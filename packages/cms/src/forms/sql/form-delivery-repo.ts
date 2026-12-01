@@ -1,3 +1,4 @@
+import type { FormDeliveryStatusRow } from "@jini-ai/core/contracts/headless/form-delivery-status";
 import type { DomainEvent, OutboxRecord } from "@jini-ai/core/contracts/events";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { type FormDeliveryQueuedJob, type FormDeliveryPlan, type FormDeliveryPlanPort } from "../delivery/types.js";
@@ -21,9 +22,6 @@ const JOB_SUBMISSION_ID = "j.submission_id";
  * just the ids a status read prints, so status reads never load answers.
  */
 
-type FormDeliveryStatusRow = {
-  bindingId: string; adapterId: string; formId: string; submissionId: string;
-} & FormDeliveryJobStatus;
 
 interface PlanRow {
   workspace_id: string;

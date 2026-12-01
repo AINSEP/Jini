@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryRolesApi, createMemoryMembersApi } from '../adapters/memory.js';
 import { runRolesApiConformance, runUsersApiConformance, runMembersApiConformance, runAuthApiConformance } from '../conformance/index.js';
 import type { AuthApiPort, MembersApiPort, RolesApiPort, UsersApiPort } from '../ports.js';
-import type { AdminMember } from '../models.js';
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 import { fixtures, member, member2 } from './people.fixtures.js';
 
 // A conformance suite is only useful if it rejects broken adapters. Each fake below violates the

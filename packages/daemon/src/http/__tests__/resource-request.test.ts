@@ -1,30 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  isRecord,
   readOptionalNonEmptyString,
   readOptionalNumber,
   resolveResourceRoot,
-  withoutUndefined,
 } from '../resource-request.js';
 import { denyAllWorkspaceRoots, type WorkspaceRootResolver } from '../workspace-root.js';
-
-describe('isRecord', () => {
-  it('accepts a plain object', () => {
-    expect(isRecord({ value: { a: 1 } })).toBe(true);
-  });
-
-  it.each([[null], [[]], ['x'], [1], [undefined]])('rejects %j', (value) => {
-    expect(isRecord({ value })).toBe(false);
-  });
-});
-
-describe('withoutUndefined', () => {
-  it('drops undefined-valued keys and keeps the rest in order, including falsy values', () => {
-    const result = withoutUndefined({ a: undefined, b: 0, c: '', d: null, e: false, f: undefined });
-    expect(result).toEqual({ b: 0, c: '', d: null, e: false });
-    expect(Object.keys(result)).toEqual(['b', 'c', 'd', 'e']);
-  });
-});
 
 describe('readOptionalNonEmptyString', () => {
   it('returns undefined for an absent field', () => {

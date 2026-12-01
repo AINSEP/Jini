@@ -1,22 +1,9 @@
-/**
- * @file Value types for plugin-declared API connections: the trusted descriptor, the durable
- * non-secret connection record and the single-use authorization attempt.
- *
- * Exists so the record store, token store and service agree on one vocabulary. Nothing here
- * names a provider: a plugin supplies endpoints, parameters and hooks; the engine supplies flow.
- */
-
-/** Lifecycle visible to hosts. Only `connected` lets tokens leave the store. */
-export type ApiConnectionStatus = 'connected' | 'reconnect-required' | 'revocation-pending' | 'disconnected';
+export type ApiConnectionStatus = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceConnectionState;
 
 /** `connect` covers first connect, reconnect and adding scopes for the same account. */
 export type ApiConnectionIntent = 'connect' | 'switch-account';
 
-/** Identity reported by the plugin's account hook; shown to people, never used as a secret. */
-export interface ApiConnectionAccount {
-  readonly accountId: string;
-  readonly displayName: string;
-}
+export type ApiConnectionAccount = import("@jini-ai/core/contracts/site/admin-surfaces-connections").AdminSurfaceConnectionAccount;
 
 /** A plugin-declared request or callback field: the name is the allowlist, maxLength the bound. */
 export interface ApiConnectionBoundedField {

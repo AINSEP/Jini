@@ -23,7 +23,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
-import type { PtyProcess, PtySpawnOptions, PtySpawn, TerminalEventData, TerminalEventRecord, TerminalSseSink, TerminalSessionState, TerminalSession, CreateTerminalOptions, CreateTerminalServiceOptions, TerminalService } from "@jini-ai/core/contracts/runtime";
+import type { PtyProcess, PtySpawnOptions, PtySpawn, TerminalEventData, TerminalEventRecord, TerminalSseSink, TerminalSessionState, CreateTerminalOptions, CreateTerminalServiceOptions, TerminalService } from "@jini-ai/core/contracts/runtime";
 const require = createRequire(import.meta.url);
 
 
@@ -37,8 +37,6 @@ function newInternalSession(
 ): InternalSession {
   return {
     id,
-    projectId:
-      typeof createOptions.projectId === 'string' && createOptions.projectId ? createOptions.projectId : null,
     cwd: createOptions.cwd,
     shell,
     cols,
@@ -165,7 +163,6 @@ export function terminalSessionState({ session }: { session: TerminalSessionStat
 
 interface InternalSession {
   id: string;
-  projectId: string | null;
   cwd: string;
   shell: string;
   cols: number;
@@ -182,10 +179,6 @@ interface InternalSession {
   bufferedBytes: number;
   pendingData: string;
   flushTimer: ReturnType<typeof setTimeout> | null;
-}
-
-function toPublicSession(session: InternalSession): TerminalSession {
-  return { ...terminalSessionState({ session }), projectId: session.projectId };
 }
 
 
@@ -226,9 +219,6 @@ export function createTerminalService(options: CreateTerminalServiceOptions): Te
     attach,
     detach,
     shutdownActive,
-    isTerminal(status: string) {
-      return TERMINAL_STATUSES.has(status);
-    },
   };
 }
 
@@ -333,7 +323,7 @@ function createTerminalFinisher({ sessions, flushData, emit }: { sessions: Map<s
 }
 
 function createTerminalSessionCreator({ sessions, loadPty, flushData, finish }: { sessions: Map<string, InternalSession>; loadPty: () => Promise<PtySpawn>; flushData: (session: InternalSession) => void; finish: ReturnType<typeof createTerminalFinisher> }, { flushThresholdBytes, flushIntervalMs }: { flushThresholdBytes: number; flushIntervalMs: number }) {
-  const create = async (createOptions: CreateTerminalOptions): Promise<TerminalSession> => {
+  const create = async (createOptions: CreateTerminalOptions): Promise<TerminalSessionState> => {
     const spawnPty = await loadPty();
     const now = Date.now();
     const id = randomUUID();
@@ -367,23 +357,20 @@ function createTerminalSessionCreator({ sessions, loadPty, flushData, finish }: 
       // re-guarded against a case the type already rules out.
       finish(session, exitCode, signal ? signalName(signal) : null);
     });
-    return toPublicSession(session);
+    return terminalSessionState({ session });
   };
 
   return create;
 }
 
 function createTerminalSessionReaders(sessions: Map<string, InternalSession>) {
-  const get = (id: string): TerminalSession | null => {
+  const get = (id: string): TerminalSessionState | null => {
     const session = sessions.get(id);
-    return session ? toPublicSession(session) : null;
+    return session ? terminalSessionState({ session }) : null;
   };
 
-  const list = (filter: { projectId?: string | null } = {}): TerminalSession[] =>
-    Array.from(sessions.values())
-      // Only a non-empty string projectId filters; anything else lists every session.
-      .filter((session) => !(typeof filter.projectId === 'string' && filter.projectId && session.projectId !== filter.projectId))
-      .map(toPublicSession);
+  const list = (): TerminalSessionState[] =>
+    Array.from(sessions.values()).map((session) => terminalSessionState({ session }));
 
   const attach = (id: string, lastEventId: number, sink: TerminalSseSink): 'attached' | 'ended' | 'not-found' => {
     const session = sessions.get(id);

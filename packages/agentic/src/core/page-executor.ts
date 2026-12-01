@@ -12,7 +12,6 @@
  * browser: "does it refuse to type into a password box" is a unit test, not an integration test.
  */
 import {
-  findCapability,
   findCapabilityInputError,
 } from '@jini-ai/core/contracts/capabilities';
 import { isAgentElementRole, isValidElementHandle } from '@jini-ai/core/agent-handles';
@@ -343,7 +342,7 @@ function validatePageCapability(
   { capabilityId, input }: { capabilityId: string; input: Record<string, unknown> },
   _optional: Record<string, never> = {},
 ): void {
-  const capability = findCapability({ capabilities: PAGE_CAPABILITIES, id: capabilityId });
+  const capability = PAGE_CAPABILITIES.find(capability => capability.id === capabilityId);
   if (capability === undefined) throw new Error(`unknown page capability: ${capabilityId}`);
 
   const inputError = findCapabilityInputError({ capability, input });

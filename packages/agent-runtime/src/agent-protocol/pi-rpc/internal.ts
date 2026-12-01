@@ -3,6 +3,7 @@
  * SendAgentEvent callback interface, the TokenUsage shape, and lightweight
  * type guards and error-extraction helpers consumed by events.ts and session.ts.
  */
+import { isRecord } from '@jini-ai/core/records';
 
 /** A plain JSON object — the base payload type for pi RPC messages. */
 export type JsonRecord = Record<string, unknown>;
@@ -16,14 +17,6 @@ export type TokenUsage = {
   cached_write_tokens?: number;
   total_tokens?: number;
 };
-/**
- * Returns `true` when `value` is a non-null object, narrowing it to
- * `JsonRecord` for safe property access on RPC message payloads.
- */
-export function isRecord(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: JsonRecord } {
-  const { value } = required;
-  return typeof value === 'object' && value !== null;
-}
 /**
  * Extracts the `code` property from an unknown thrown value when it is a
  * string — useful for matching Node.js system-error codes such as `EPIPE`.

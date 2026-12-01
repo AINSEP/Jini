@@ -1,7 +1,6 @@
 import type {
   SecretSealerPort,
   VaultContext,
-  VaultCopyResult,
   VaultDefaultQuery,
   VaultIdentity,
   VaultMeta,
@@ -15,9 +14,9 @@ import type {
  * @file The shared credential-vault service as a port. Types only.
  *
  * `@jini-ai/platform/secrets/credential-sets` declares `SecretsVaultService` as a class (the runtime
- * implementation). This is its public method surface, signature for signature, plus the three input
- * shapes copied verbatim, so a consumer that only holds a vault can name it without the runtime
- * package. The class satisfies this interface structurally; its injected deps stay private to it.
+ * implementation). This is the shared method surface and its input declarations, so consumers
+ * can name a vault without the runtime package. Platform imports these inputs and satisfies this
+ * interface structurally; its credential-copy operation remains on the concrete service only.
  */
 
 export interface VaultPutInput extends VaultContext {
@@ -37,16 +36,6 @@ export interface VaultPutInput extends VaultContext {
   isDefault?: boolean | undefined;
   /** A host-selected token, never a URI or serialized connection object. */
   hintToken?: string;
-}
-export interface VaultCopyInput {
-  /** This service owns the source repository, authorization and keyring-backed sealer. */
-  source: SecretsVaultService;
-  sourceContext: VaultContext;
-  targetContext: VaultContext;
-  ids: readonly string[];
-  overwrite: boolean;
-  /** Optional selection-time guard; otherwise the revisions read by this operation are used. */
-  sourceRevisions?: Readonly<Record<string, number>>;
 }
 
 export interface VaultRotateOptions {
@@ -84,13 +73,6 @@ export interface SecretsVaultService {
    * @complexity One indexed row lookup, then O(payload size) decryption.
    */
   findDefault(input: VaultDefaultQuery & { binding: string | null }, _options?: VaultOptions): Promise<{ summary: VaultSummary; payload: VaultMeta | null } | null>;
-  /** Copy selected rows into this service without exposing plaintext or envelopes. Each ID is
-   * attempted once; failures are isolated and raw adapter/policy/crypto errors never escape.
-   * Source reads are plain SELECTs; this operation never upgrades or writes the source.
-   * @throws VaultError for invalid scopes. Per-row failures use fixed reason codes.
-   * @complexity O(n + payload bytes), n unique IDs; sequential bounded row reads and CAS writes.
-   */
-  copyToSite(input: VaultCopyInput, _options?: VaultOptions): Promise<VaultCopyResult[]>;
   /** Human-managed scoped inventory. No envelope or plaintext is opened or returned. */
   list(input: VaultQuery, _options?: VaultOptions): Promise<VaultSummary[]>;
   /** Merge and validate complete metadata, then target only changed JSON keys with revision CAS. */

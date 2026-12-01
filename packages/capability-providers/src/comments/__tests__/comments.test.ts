@@ -8,7 +8,6 @@ const definition: CommentsProviderDefinition = { id: 'local', label: 'Local', ki
   settingsSchema: [{ key: 'key', label: 'Key', kind: 'secret', required: true }] };
 const adapter: CommentsProviderAdapter = { kind: 'stored', renderer: { renderThread: async () => ({ html: 'approved' }) },
   submission: { submit: async () => ({ ok: true, id: 'c', status: 'pending' }) }, moderation: {
-    listQueue: async () => ({ items: [], nextCursor: null }), get: async () => null,
     apply: async () => ({ ok: true }), purge: async () => ({ ok: true }),
   } };
 function harness() {
@@ -41,8 +40,6 @@ describe('comments provider contract', () => {
     expect(registry.has({ providerId: 'missing' }, {})).toBe(false);
     expect(registry.get({ providerId: 'local' }, {})).toEqual(definition);
     expect(registry.get({ providerId: 'missing' })).toBeUndefined();
-    expect(Object.isFrozen(registry.list({}))).toBe(true);
-    expect(registry.list({}, {})).toHaveLength(2);
     expect(() => registry.register({ definition, resolve: async () => adapter }, {})).toThrow(/Duplicate/);
     expect(await registry.resolve({ siteId: 'a', providerId: 'local' })).toBe(adapter);
     expect(await registry.resolve({ siteId: 'b', providerId: 'local' })).toBeUndefined();
@@ -63,7 +60,5 @@ describe('comments provider contract', () => {
     expect(await registry.active({ siteId: 'b' }, {})).toEqual({ providerId: null, revision: 0, adapter: undefined });
     await registry.select({ siteId: 'a', providerId: null, expectedRevision: 1, actorPrincipalId: 'owner' }, {});
     expect((await registry.active({ siteId: 'a' })).adapter).toBeUndefined();
-    const empty = createCommentsProviderRegistry({ selections: harness().selections }, {});
-    expect(empty.list({})).toEqual([]);
   });
 });

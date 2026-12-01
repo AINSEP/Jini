@@ -1,14 +1,10 @@
+import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+export type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { ToolAttemptAuditSink, ToolAttemptEvent } from './tool-audit.js';
 
 /** Reserved audit marker; detail is a redacted ToolGapEntry, never tool output or file content. */
 export const TOOL_GAP_AUDIT_ID = 'native_tool_gap';
-export interface ToolGapEntry {
-  type: 'tool_gap' | 'native_tool_used';
-  id: string; at: string; site: string; chatId: string; runId: string;
-  provider: string; toolUsed: string; summary: string; gapLine: string | null;
-}
-
 const GAP_ENTRY_STRING_KEYS = ['id', 'at', 'site', 'chatId', 'runId', 'provider', 'toolUsed', 'summary'] as const;
 
 /** True when a parsed row carries every public metadata field; older rows may omit `type`. */

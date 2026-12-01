@@ -1,19 +1,14 @@
 import type { RunHomeSeams } from '../ports/agent-runtime.js';
 import type { ClaudeExecutorOptions } from './claude/contracts.js';
 import type { McpJsonServerEntry } from './mcp-json-file.js';
-export type { PreparedClaudeConfigDir, ClaudeConfigDirSeams, ClaudeConfigDirIsolationOptions } from './claude/contracts.js';
+export type { ClaudeConfigDirIsolationOptions } from './claude/contracts.js';
 
-import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
-import type { StdoutJournalBlobPort } from '../tool-result-diagnostics.js';
 import type { MessageAttachmentImage } from '../attachment-content.js';
 import type { McpBridgeProbe } from './mcp-bridge-probe.js';
 import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
 import type {
    ChildProcess,
 } from 'node:child_process';
-import type {
-   Principal,
-} from '@jini-ai/core';
 import type {
    RunAgentPayload,
    RunErrorPayload,
@@ -30,9 +25,6 @@ import type {
 import type {
    RunRetrySideEffectState,
 } from '../run/core/index.js';
-import type {
-   ToolExecutor,
-} from "../tool-executor-types.js";
 import type {
    RunLifecycle,
 } from '../run-lifecycle.js';
@@ -97,17 +89,8 @@ export type AgentExecutorCompatibility =
  * `sessionID`/Codex's `thread_id`/Qoder's and Claude's `session_id` are normalized
  * by their stream parsers into this shared locator.
  *
- * `'turn-end'`'s optional `stopReason` (gap 3, capability-routed
- * continuation transport) is the same kind of internal side channel: the
- * claude-stream parser deliberately emits `stopReason` *after* every
- * `tool_use` block in the same assistant message has already been
- * translated (so a caller can decide whether to keep stdin open before
- * closing it), but v1 (pre-gap-3) discarded it and closed stdin
- * unconditionally on any `turn-end` — see `070311a07^:packages/daemon/source-map.md`'s
- * "Design decision 2" note. `wireChildLifecycle` now reads it to decide
- * whether `stop_reason: 'tool_use'` means "inject a tool result and keep
- * going" (gap 3, gated — see `ContinuationOptions`) or "close stdin as
- * before" (the unconditional default when no continuation is configured).
+ * `'turn-end'` carries the parser's stop reason so native tool turns, queued input and
+ * background tasks can finish before the child's stdin closes.
  */
 export type AgentRuntimeEventTranslation =
   | { readonly kind: 'agent'; readonly payload: RunAgentPayload; readonly sessionId?: string }
@@ -352,41 +335,8 @@ export interface StdinCloseHandle {
 }
 
 /**
- * Gap 3 (capability-routed continuation transport) — host-owned config for the
- * `'stdin-injection'` transport (claude/codebuddy only; see
- * `resolveContinuationTransport`'s doc). **Absent by default, and absent means
- * zero behavior change**: with no `ContinuationOptions`, every `turn_end`
- * closes stdin exactly as it always has (v1 behavior, unconditionally).
- *
- * `autonomousToolNames` is this task's answer to the debate's Unresolved
- * Delta (how does the loop distinguish "the agent is continuing
- * autonomously" from "the agent is waiting on a human"): rather than
- * inferring intent from the stream, the *host* pre-declares which tool
- * names are safe to auto-resolve and re-inject without a human in the loop.
- * A `tool_use` whose name is not in this set is left exactly as it was
- * before gap 3 — stdin closes, the run proceeds to its normal terminal
- * state — even though a `stopReason: 'tool_use'` was observed. This sidesteps
- * building unproven intent-detection: nothing auto-continues unless a host
- * has explicitly vetted that specific tool as autonomous-safe. A
- * human-facing "ask the user a question" tool is simply never added to this
- * set; `packages/chat/src/core/question-form.ts`'s existing text-tag
- * mechanism (a new `Run` per turn, not mid-turn injection) already covers
- * that case without needing this transport at all.
- */
-export interface ContinuationOptions {
-  /** Injected tool results are authorized through this — the same deny-by-default gate every other tool execution path in this codebase uses. No parallel authorization path. */
-  readonly toolExecutor: ToolExecutor;
-  /** The principal an injected tool call is authorized as. */
-  readonly principal: Principal;
-  /** Tool names this host has pre-classified as safe to auto-resolve without human involvement. See this interface's own doc for why this — not stream-inferred intent — is gap 3's answer to the human-in-the-loop pause question. */
-  readonly autonomousToolNames: ReadonlySet<string>;
-}
-
-/**
  * Gap 3, part 2 (MCP-callback continuation transport — the spawn-time half the spike's own
- * commit message named as undone: "Item 4 ... NOT done yet"). `resolveContinuationTransport`
- * already resolves `'mcp-callback'` for every def with `externalMcpInjection !== undefined`, but
- * the executor did not originally *act* on that resolution — `execute_delegated_tool`
+ * commit message named as undone: "Item 4 ... NOT done yet"). `execute_delegated_tool`
  * (`@jini-ai/mcp`'s `../server/tools/delegated-tool.ts`) only does anything useful once the spawned
  * CLI's own client actually launches `jini-mcp` as its MCP server subprocess.
  *
@@ -398,7 +348,7 @@ export interface ContinuationOptions {
  * `@jini-ai/server`'s `agentExecutor` passthrough; it is no longer `.mcp.json`-specific.
  *
  * **Host-resolved, not this package's to know.** `command`/`daemonUrl` have no default the way
- * `journal`/`continuation`/`classifyFailure` don't either — there is no "real" install layout or
+ * `journal`/`classifyFailure` don't either — there is no "real" install layout or
  * loopback URL this package could assume on a caller's behalf (matching every other seam on this
  * interface that defaults to *nothing* rather than a real implementation).
  */
@@ -428,8 +378,6 @@ export interface McpJsonInjectionOptions extends RunHomeSeams {
    * @example startupToolIds: ({ runId }) => visibleToolsForRun(runId).map(tool => tool.id)
    */
   readonly startupToolIds?: (requiredArgs: { readonly runId: string }, optionalArgs?: Record<string, never>) => readonly string[];
-  /** Probe a reported bridge failure before emitting its error. @default true when injection is configured. */
-  readonly probeOnFailure?: boolean;
   /** Absolute path (or PATH-resolvable name) to the `jini-mcp` bin entry (`packages/mcp/src/bin/serve.ts`) this driver tells the spawned CLI to launch as its own MCP server subprocess. */
   readonly command: string;
   /** Extra argv for `command`. @default [] */
@@ -558,10 +506,6 @@ export interface FailureClassificationContext {
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
 export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
-  /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
-  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
-  /** Required with correlation + byte journal: exact stdout blobs and durable reference records. */
-  readonly stdoutJournalBlobs?: StdoutJournalBlobPort;
   /** Host environment snapshot; baseline spawn keys and source config paths are allowlisted. Required: the executor never reads the ambient process env. */
   readonly hostEnv: NodeJS.ProcessEnv;
   /** The host's OS-facing implementations (spawn, process control, file lock, atomic writer, command shell). */
@@ -592,15 +536,6 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    */
   readonly journal?: RunByteJournal;
   /**
-   * Gap 3's stdin-tool-result injection config — see `ContinuationOptions`'s own doc, especially
-   * on why `autonomousToolNames` (not stream-inferred intent) is this task's answer to the
-   * human-in-the-loop pause question.
-   * @default undefined — every `turn_end` closes stdin unconditionally, byte-identical to
-   * pre-gap-3 behavior. Opt-in only, like `journal`: there is no safe default allowlist of
-   * "tools okay to auto-continue without a human" this package can supply on a caller's behalf.
-   */
-  readonly continuation?: ContinuationOptions;
-  /**
    * Gap 4's failure classifier — see `ClassifyFailure`'s own doc.
    * @default undefined — every `'failed'` run stays `resumable: false`, byte-identical to
    * pre-gap-4 behavior. No default classifier exists: OD's own ~20-vendor-CLI text-matching
@@ -613,13 +548,13 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * doc for the full design (why only `'claude-mcp-json'`-injection defs, why host-resolved).
    * @default undefined — no `.mcp.json` is written and no filesystem access beyond what already
    * happened (prompt-file staging) occurs on this path, byte-identical to pre-this-task behavior.
-   * Opt-in only, like `journal`/`continuation`/`classifyFailure`: there is no safe default
+   * Opt-in only, like `journal`/`classifyFailure`: there is no safe default
    * `command`/`daemonUrl` this package could assume on a caller's behalf.
    */
   readonly mcpJsonInjection?: McpJsonInjectionOptions;
   /**
-   * Ceiling on how many bytes of a `'until-close'` def's stdout this driver will hold in memory
-   * before it stops accumulating and reports the shortfall — see
+   * Ceiling on an incomplete sanitized stdout line this driver will hold in memory
+   * before dropping the oversized line and reporting the shortfall — see
    * {@link DEFAULT_BUFFERED_STDOUT_MAX_BYTES} for the threat this closes and why 8 MiB.
    * @default {@link DEFAULT_BUFFERED_STDOUT_MAX_BYTES}
    */

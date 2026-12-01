@@ -7,6 +7,7 @@
  * and the dispatcher imports the handlers. The per-agent state types below are therefore
  * statement-level `import type`. Under `verbatimModuleSyntax` an inline `import { type X }` is
  * emitted as `import {} from` and still loads the module, which would close the cycle again. */
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { AntigravityStreamState } from './defs/antigravity/event-stream.js';
 import type { CodexStreamState } from './defs/codex/event-stream.js';
 import type { CursorStreamState } from './defs/cursor-agent/event-stream.js';
@@ -37,14 +38,9 @@ export type FrameHandler = (obj: JsonObject, onEvent: StreamEventHandler, state:
 /** `[vendor field, Usage field]` pairs, in the emitted key order. */
 export type UsageFields = ReadonlyArray<readonly [string, keyof Usage]>;
 
-export function isRecord(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: JsonObject } {
-  const { value } = required;
-  return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
 /** Read a validated record without losing the type when the value is passed inline. */
 export function getRecord(required: { value: unknown }, _optional: Record<string, never> = {}): JsonObject | undefined {
-  return isRecord(required) ? required.value : undefined;
+  return isNonArrayRecord(required) ? required.value : undefined;
 }
 
 export function nonEmptyString({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | null {

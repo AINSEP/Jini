@@ -1,10 +1,7 @@
 /**
- * @file Agent Plugin admin-surface contracts. Additive copy of the type declarations in
- * `@jini-ai/agent-plugins/admin-surfaces` (`protocol.ts`, `descriptor.ts`, `plugin-state.ts`,
- * `plugin-state-persistence.ts`, `surface-capabilities.ts`) and the structural closure they read
- * (`../contracts/admin-surface-action-schema.ts`, `../lifecycle/tools/{manifest,capabilities}.ts`);
- * that package keeps its identical declarations, its runtime values and its exports until the
- * paired cutover.
+ * @file Shared Agent Plugin admin-surface contracts for the engine and its hosts.
+ * Types only; descriptor parsing, payload validation, scoped capability sessions and persistence
+ * stay in Agent Plugins. Connection host ports also consume these same declarations.
  */
 import type { VaultContext, VaultIdentity, VaultMeta, VaultSummary } from "../vault.js";
 

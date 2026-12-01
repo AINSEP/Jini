@@ -5,8 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { FetchQueryProvider } from '@jini-ai/ui/panel-kit';
 import { Login, Users, Members, useMembers, useUsers, describeIdentityError } from '../index.js';
 import { createFakeLoginPort, createFakeUsersPort, createFakeMembersPort } from '../testing.js';
-import type { AdminIdentityUser } from '../models.js';
-
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 const translate = (key: string) => key;
 const alice: AdminIdentityUser = {
   principalId: 'alice', workspaceId: 'one', username: 'alice', status: 'active',

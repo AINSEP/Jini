@@ -1,5 +1,5 @@
 import type { Dispatch, FormEvent, SetStateAction } from "react";
-import type { AdminIdentityUser, AdminPolicy, AdminRole } from "../../models.js";
+import type { AdminIdentityUser, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import type { UsersPort } from "../../ports.js";
 import type { Translate } from "@jini-ai/core/text";
 import type { UserAccountCapabilities } from "../rules.js";

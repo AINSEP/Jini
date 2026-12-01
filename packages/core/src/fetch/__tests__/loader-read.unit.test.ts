@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { missingCachedLoaderFetchError, withCachedLoaderFetch } from '../index.js';
+import { withCachedLoaderFetch } from '../index.js';
 
 /**
  * @file `withCachedLoaderFetch`, the shared guard behind every adapter's `load`: a loader created
@@ -25,7 +25,7 @@ describe('withCachedLoaderFetch', () => {
 
   it('treats an explicit undefined fetch the same as an omitted one', async () => {
     const read = vi.fn(async () => 'never');
-    await expect(withCachedLoaderFetch<string>({ key: ['k'], fetch: undefined, read })).rejects.toEqual(missingCachedLoaderFetchError({ key: ['k'] }));
+    await expect(withCachedLoaderFetch<string>({ key: ['k'], fetch: undefined, read })).rejects.toEqual(new Error('Cached loader for key ["k"] has no default fetch: call load({ key, fetch }) with a fetch of its own'));
     expect(read).not.toHaveBeenCalled();
   });
 });

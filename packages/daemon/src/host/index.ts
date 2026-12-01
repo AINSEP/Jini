@@ -1,4 +1,4 @@
-import type { AgentExecutor, createAgentExecutor } from '../agent-executor.js';
+import type { AgentExecutor, createAgentExecutor } from '../agent-executor/index.js';
 import { createRunScopedCredentials, type RunScopedCredentials } from '../run-credentials.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
 import { createDaemonRunServices, type DaemonRunServices } from '../run-services.js';
@@ -81,8 +81,7 @@ export async function createAssistantHost<Scope, Signals, Message>(
   for (const tool of tools.build({ scopeOf })) registry.register(tool);
   registerToolGapList({ registry, identity, conversations, description: tools.auditListDescription });
   const catalog = tools.catalog({ registry });
-  const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalog,
-    correlation: run.executorOptions.delegatedResultCorrelation });
+  const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalog });
   const resources = { state, listener, shutdown, reporter };
   try {
     const daemonUrl = validateBridgeUrl(listener);

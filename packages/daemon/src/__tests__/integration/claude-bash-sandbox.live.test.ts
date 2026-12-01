@@ -32,8 +32,8 @@ async function loadDaemon(_input = {}, _options = {}) {
   const extension = packagesDir ? '.js' : '.ts';
   const load = (name: string) => import(/* @vite-ignore */ new URL(name + extension, root).href);
   console.info(`[claude-bash-live] implementation: ${root.pathname}`);
-  return await Promise.all([load('agent-executor'), load('event-log'), load('run-lifecycle')]) as [
-    typeof import('../../agent-executor.js'),
+  return await Promise.all([load('agent-executor/index'), load('event-log'), load('run-lifecycle')]) as [
+    typeof import('../../agent-executor/index.js'),
     typeof import('../../event-log.js'),
     typeof import('../../run-lifecycle.js'),
   ];

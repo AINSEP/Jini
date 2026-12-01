@@ -1,20 +1,12 @@
-import type { UUID } from "../primitives/index.js";
 import { ForbiddenError } from "./errors.js";
-import { type SettingScope } from "./types.js";
 import { type SettingsWriteServiceDeps } from './write-service.js';
-import { clear } from './write-values.js';
+import { clear, type SetValueRequired } from './write-values.js';
 import { assertTargetWorkspaceMatchesAuth } from './write-value-revisions.js';
 export interface ResetNamespaceRequired {
   deps: SettingsWriteServiceDeps;
-  input: {
-    namespace: string;
-    scope: Exclude<SettingScope, never>;
-    workspaceId?: UUID | undefined;
-    principalId?: UUID | undefined;
-    callerPrincipalId: UUID;
-    /** See `SetValueRequired.input.authWorkspaceId`'s doc. Optional/additive. */
-    authWorkspaceId?: UUID | undefined;
-  };
+  input: Pick<SetValueRequired["input"],
+    "namespace" | "scope" | "workspaceId" | "principalId" | "callerPrincipalId" | "authWorkspaceId"
+  >;
 }
 
 /**
@@ -69,7 +61,6 @@ export async function resetNamespace(
   // Both adapters honour the rollback: a SQLite adapter via ROLLBACK, and
   // `repo.memory.ts` via a snapshot/restore journal.
   return deps.repo.transaction(async () => {
-    let clearedCount = 0;
     const revisionSeqs: number[] = [];
     for (const key of keysInNamespace) {
       const result = await clear({
@@ -86,9 +77,8 @@ export async function resetNamespace(
         },
       });
       revisionSeqs.push(result.revisionSeq);
-      clearedCount++;
     }
 
-    return { clearedCount, revisionSeqs };
+    return { clearedCount: revisionSeqs.length, revisionSeqs };
   });
 }

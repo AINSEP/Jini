@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasPermission } from '../permissions.js';
+import { hasPermission } from '@jini-ai/core/admin-runtime';
 
 import { retryWhileUnreachable } from '../retry-unreachable.js';
 
-import { createDictionaryTranslator, interpolate, pickPlural, splitOnPlaceholders, formatTimestamp, formatRelativeMinutesAgo, resolveActiveTabId } from '@jini-ai/core/text';
+import { createDictionaryTranslator, interpolate, pickPlural, splitOnPlaceholders, formatTimestamp, resolveActiveTabId } from '@jini-ai/core/text';
 describe('integrated object argument API', () => {
   it('retains feature/common/fallback dictionary precedence', () => {
     const translate = createDictionaryTranslator({ featureDictionary: { es: { Save: 'Guardar todo' } } }, { commonDictionary: { es: { Save: 'Guardar', Close: 'Cerrar' } } });
@@ -17,7 +17,6 @@ describe('integrated object argument API', () => {
     expect(splitOnPlaceholders({ template: 'a{x}b{y}c', tokens: ['{x}', '{y}'] })).toEqual(['a', 'b', 'c']);
     expect(pickPlural({ count: 0, forms: { one: 'row', other: 'rows' } })).toBe('rows');
     expect(formatTimestamp({ iso: '2026-10-01T12:34:56Z' })).toBe('2026-10-01 12:34');
-    expect(formatRelativeMinutesAgo({ iso: '2026-10-01T12:30:00Z', nowMs: Date.parse('2026-10-01T12:32:00Z') }, { translate: () => '{minutes} minutos' })).toBe('2 minutos');
     expect(hasPermission({ permissions: ['*'], permission: 'edit' })).toBe(true);
     expect(hasPermission({ permissions: [], permission: 'edit' })).toBe(false);
     expect(resolveActiveTabId({ tabId: 'unknown', validIds: ['first', 'second'], defaultId: 'second' })).toBe('second');

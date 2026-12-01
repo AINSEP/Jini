@@ -1,4 +1,5 @@
-import type { MfaScope, OwnerMfaDeps } from './ports.js';
+import type { MfaScope } from "@jini-ai/core/contracts/site/user-management-server";
+import type { OwnerMfaDeps } from './ports.js';
 import type { PasskeyOptions } from '../../core/types.js';
 export type { PasskeyOptions } from '../../core/types.js';
 

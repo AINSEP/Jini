@@ -1,8 +1,9 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { randomUUID } from 'node:crypto';
-import { createLineStream } from './line-stream.js';
+import { HUMAN_WAIT_KEEPALIVE_MS, createLineStream } from './line-stream.js';
 import { jsonResponse, readJsonBody } from '@jini-ai/core/contracts/server';
 import type { FrontendControl } from './frontend-control.js';
-import type { FrontendHookInput } from './frontend-hook-input.js';
+import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import type { FrontendSessionOwner } from '../frontend-session-registry.js';
 import type { ToolExecutor } from "../tool-executor-types.js";
 import type { DaemonRouteHost } from './route-host.js';
@@ -25,22 +26,20 @@ const ENVELOPE_MESSAGE = 'Expected an allowed capabilityId, object input and fro
 const UNVERIFIED_MESSAGE = 'The browser session could not be verified for this page action.';
 const NO_OWNER_MESSAGE = 'This page request has no authenticated browser owner.';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
 /** Exact browser envelope: an agent cannot borrow a run or supply execution authority.
  * @complexity O(input bytes) time and space for the frozen request; envelope has three keys.
  * @overallScore 100
  */
 function readFrontendRequest(body: unknown, allowed: ReadonlySet<string>): FrontendRequest | null {
-  if (!isRecord(body)) return null;
-  const value = body;
+  const bodyRecord = { value: body };
+  if (!isNonArrayRecord(bodyRecord)) return null;
+  const value = bodyRecord.value;
   if (Object.keys(value).length !== 3) return null;
   if (typeof value.capabilityId !== 'string' || !allowed.has(value.capabilityId)) return null;
   if (typeof value.bindToken !== 'string' || value.bindToken.length === 0) return null;
-  if (!isRecord(value.input)) return null;
-  return { capabilityId: value.capabilityId, bindToken: value.bindToken, input: structuredClone(value.input) as Record<string, unknown> };
+  const inputRecord = { value: value.input };
+  if (!isNonArrayRecord(inputRecord)) return null;
+  return { capabilityId: value.capabilityId, bindToken: value.bindToken, input: structuredClone(inputRecord.value) };
 }
 
 const refusal = ({ status, message }: { readonly status: number; readonly message: string }): Response => jsonResponse({ status, body: { error: message } });
@@ -62,7 +61,7 @@ function streamCapability({ request, host, control, executor, owner, envelope, r
   readonly owner: FrontendSessionOwner; readonly envelope: FrontendRequest; readonly runId: string;
 }): Response {
   // Human confirmation may outlive the proxy's idle-body timeout; never poll for an answer.
-  const stream = createLineStream({ scheduler: host.scheduler, signal: request.signal }, { keepAliveMs: 15_000 });
+  const stream = createLineStream({ scheduler: host.scheduler, signal: request.signal }, { keepAliveMs: HUMAN_WAIT_KEEPALIVE_MS });
   const boundExecutor: Pick<ToolExecutor, 'execute'> = {
     execute: async (call, options = {}) => {
       const signal = options.signal!;
@@ -73,7 +72,7 @@ function streamCapability({ request, host, control, executor, owner, envelope, r
   };
   // The route answers now, so the headers leave before the work does; `writeToolExecution` never rejects.
   void writeToolExecution({ stream, executor: boundExecutor, call: {
-    executionId: runId, run: { id: runId }, principal: { id: owner.principalId }, toolId: envelope.capabilityId, input: envelope.input,
+    run: { id: runId }, principal: { id: owner.principalId }, toolId: envelope.capabilityId, input: envelope.input,
   } });
   return stream.response;
 }

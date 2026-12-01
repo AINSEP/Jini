@@ -3,8 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FetchQueryProvider } from "@jini-ai/ui/panel-kit";
 import { Users, useUsers, userAccountCapabilities, isOwnerAccount, userRowMenuItems, formatGrantLabel } from "../../index.js";
 import { createFakeUsersPort } from "../../testing.js";
-import type { AdminIdentityUser } from "../../models.js";
-
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 const translate = (key: string) => key;
 const owner: AdminIdentityUser = { principalId: "owner", workspaceId: "w", username: "admin", status: "active",
   createdAt: "now", roleIds: ["owner-role"], policyIds: [], isOwner: true, isProtectedAccount: true };

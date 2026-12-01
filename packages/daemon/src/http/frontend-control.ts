@@ -81,8 +81,6 @@ export interface CreateFrontendControlOptions {
   readonly resolveBindOwner?: (required: { readonly request: RunCreateRequest }) => FrontendSessionOwner | undefined;
   /** @default `@jini-ai/daemon`'s `denyAllFrontendCapabilityPolicy` — a host grants access explicitly. */
   readonly policy?: ToolPolicy;
-  /** @default `@jini-ai/daemon`'s `DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS`. */
-  readonly timeoutMs?: number;
   /** Applied to every registration. Frontend output is untrusted page text; bound it. */
   readonly maxOutputBytes?: number;
   /**
@@ -207,7 +205,7 @@ function createBindRequest({ registry, session }: { readonly registry: FrontendS
  *
  * @complexity O(n) in `capabilities`.
  */
-export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOptions, 'policy' | 'timeoutMs' | 'maxOutputBytes' | 'onBindError'>, optionalArgs: Pick<CreateFrontendControlOptions, 'policy' | 'timeoutMs' | 'maxOutputBytes' | 'onBindError'> = {}): FrontendControl {
+export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError'>, optionalArgs: Pick<CreateFrontendControlOptions, 'policy' | 'maxOutputBytes' | 'onBindError'> = {}): FrontendControl {
   const options = { ...requiredArgs, ...optionalArgs };
   // Closed over, never exposed. See the module doc: reaching this is reaching an ungated `invoke`.
   const registry = createFrontendSessionRegistry({}, {
@@ -221,7 +219,6 @@ export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOp
     capabilities: options.capabilities,
   }, {
     ...(options.policy !== undefined ? { policy: options.policy } : {}),
-    ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
     ...(options.maxOutputBytes !== undefined ? { maxOutputBytes: options.maxOutputBytes } : {}),
   });
 

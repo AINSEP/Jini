@@ -15,6 +15,7 @@
  * ids come from the authenticated caller's execution context, never from model input — the store
  * scopes by them (see `AttachmentStore.listPendingForOwner`).
  */
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { createApiError } from '@jini-ai/protocol';
 import { jsonResponse, readJsonBody, statusForError } from '@jini-ai/core/contracts/server';
 import { AttachmentRejectedError } from './attachment-types.js';
@@ -42,20 +43,18 @@ export interface AttachmentLookupRoutesRequired {
 /** The largest body this route reads (it has always had its own 64 KB limit). */
 const LOOKUP_BODY_MAX_BYTES = 64 * 1024;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function nonEmpty(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
 function parseLookup(body: unknown): AttachmentLookupRequest | null {
-  if (!isRecord(body)) return null;
-  if (body.op === 'resolveForRun' && nonEmpty(body.ref) && nonEmpty(body.runId)) return { op: 'resolveForRun', ref: body.ref, runId: body.runId };
-  if (body.op !== 'listPendingForOwner' || !nonEmpty(body.ownerId)) return null;
-  if (body.runId !== undefined && !nonEmpty(body.runId)) return null;
-  return { op: 'listPendingForOwner', ownerId: body.ownerId, ...(body.runId === undefined ? {} : { runId: body.runId }) };
+  const candidate = { value: body };
+  if (!isNonArrayRecord(candidate)) return null;
+  const record = candidate.value;
+  if (record.op === 'resolveForRun' && nonEmpty(record.ref) && nonEmpty(record.runId)) return { op: 'resolveForRun', ref: record.ref, runId: record.runId };
+  if (record.op !== 'listPendingForOwner' || !nonEmpty(record.ownerId)) return null;
+  if (record.runId !== undefined && !nonEmpty(record.runId)) return null;
+  return { op: 'listPendingForOwner', ownerId: record.ownerId, ...(record.runId === undefined ? {} : { runId: record.runId }) };
 }
 
 async function runLookup(store: AttachmentLookup, lookup: AttachmentLookupRequest): Promise<unknown> {

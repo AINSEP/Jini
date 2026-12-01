@@ -14,7 +14,7 @@ export { useOptimisticStoredValue } from './hooks/use-optimistic-stored-value.ho
 export type { StoredValuePort, OptimisticStoredValueInput, OptimisticStoredValue } from './hooks/use-optimistic-stored-value.hooks.js';
 export { useSettlementGeneration } from './hooks/use-settlement-generation.hooks.js';
 export type { SettlementGeneration } from './hooks/use-settlement-generation.hooks.js';
-export { hasPermission } from './helpers/permissions.js';
+export { hasPermission } from '@jini-ai/core/admin-runtime';
 export { retryWhileUnreachable, UNREACHABLE_RETRY_DELAYS_MS } from './helpers/retry-unreachable.js';
 export type { DirtyGuardHostPort } from './hooks/use-dirty-guard.hooks.js';
 

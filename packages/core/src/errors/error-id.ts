@@ -8,8 +8,6 @@
  * decorator mints its IDs the same way, so a tool failure and a route incident look alike.
  */
 
-/** Options of {@link mintToolErrorId}. None yet; named so one can be added without changing the signature. */
-export interface MintErrorIdOptions {}
 
 /**
  * Mints one error ID: 64 bits from the host's random source (`crypto.randomBytes` in a Node host),
@@ -19,7 +17,7 @@ export interface MintErrorIdOptions {}
  * @returns The ID. It has the four-group shape whenever the source returns the 16 characters asked for.
  * @complexity O(1).
  */
-export function mintToolErrorId(required: { randomHex: (required: { bytes: number }) => string }, _optional: MintErrorIdOptions = {}): string {
+export function mintToolErrorId(required: { randomHex: (required: { bytes: number }) => string }, _optional: Record<string, never> = {}): string {
   const hex = required.randomHex({ bytes: 8 }).toUpperCase();
   const groups = hex.match(/.{4}/g) ?? [];
   return `ERR-${groups.join('-')}`;

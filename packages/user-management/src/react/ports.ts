@@ -1,5 +1,4 @@
-import type { AdminUser } from "./models.js";
-import type { MembersPort, RolesPort, UsersPort } from "@jini-ai/core/contracts/site/user-management-react";
+import type { AdminUser, MembersPort, RolesPort, UsersPort } from "@jini-ai/core/contracts/site/user-management-react";
 export type { MembersPort, RolesPort, UsersPort } from "@jini-ai/core/contracts/site/user-management-react";
 
 export interface LoginPort {

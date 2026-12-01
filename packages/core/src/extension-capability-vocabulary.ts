@@ -20,15 +20,9 @@
  * frozen array is a runtime value.
  */
 
+const CAPABILITIES = ["content.read", "content.extend", "hooks.attach"] as const;
 /** The capability vocabulary `plugin-runtime` and `site-glue` declare identically. */
-export type SharedExtensionCapability = "content.read" | "content.extend" | "hooks.attach";
+export type SharedExtensionCapability = (typeof CAPABILITIES)[number];
 
-/** Iterable form of {@link SharedExtensionCapability}, so both features build their own
- * (possibly wider) `Set`/vocabulary from this array rather than retyping the three string
- * literals. Frozen — a shared array a caller could mutate would defeat the point of a single
- * source of truth. */
-export const SHARED_EXTENSION_CAPABILITIES: readonly SharedExtensionCapability[] = Object.freeze([
-  "content.read",
-  "content.extend",
-  "hooks.attach",
-]);
+/** Frozen iterable vocabulary; hosts may extend it without mutating the shared declaration. */
+export const SHARED_EXTENSION_CAPABILITIES: readonly SharedExtensionCapability[] = Object.freeze(CAPABILITIES);

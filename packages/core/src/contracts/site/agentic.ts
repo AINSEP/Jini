@@ -1,8 +1,6 @@
 /**
- * @file Page-navigation metadata and the host entity-lookup seam.
- *
- * Additive verbatim copy of the declarations in `@jini-ai/agentic` (`core/page-navigation.ts`);
- * agentic keeps its identical declarations and exports until the paired cutover.
+ * @file Shared page-navigation metadata and host entity-lookup contracts.
+ * Route validation and navigation execution stay in Agentic; hosts supply routes and lookups.
  */
 
 /** Published navigation metadata. Hosts own routes and entity lookup; this module only projects

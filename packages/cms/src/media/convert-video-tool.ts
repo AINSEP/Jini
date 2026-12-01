@@ -14,8 +14,10 @@ import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-
 import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, MediaRepoPort } from "./ports.js";
 import { VideoConversionError, convertMediaVideo, type DerivedMediaLinkPort } from "./video-transcode.js";
 import type { MediaTranscoderPort } from "@jini-ai/core/contracts/site/cms-media";
+import { toolMetadata } from "@jini-ai/core/tool-metadata/media-video-conversion";
 
 export const CONVERT_VIDEO_TOOL_ID = "media_convert_video";
+const { title, actionVerb, summary, approval } = toolMetadata.media_convert_video;
 
 export const convertVideoToolDefinition: AgentToolDefinition = {
   name: CONVERT_VIDEO_TOOL_ID,
@@ -26,12 +28,7 @@ export const convertVideoToolDefinition: AgentToolDefinition = {
     "Converting can take several minutes, and the owner must approve each conversion.",
   sideEffects: "mutates-durable-state",
   authorization: { permission: "media.upload" },
-  metadata: {
-    title: "Convert video for web",
-    actionVerb: "Convert",
-    summary: "Creates a web-playable MP4 copy of this video. The original stays as it is.",
-    approval: { class: "edit", confirmation: "direct" },
-  },
+  metadata: { title, actionVerb, summary, approval },
   inputSchema: {
     type: "object",
     additionalProperties: false,

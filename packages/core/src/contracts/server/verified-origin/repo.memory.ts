@@ -17,33 +17,31 @@ export interface OriginSettingSeed {
  * @example new InMemoryOriginSettingRepo({ seeds: [{ workspaceId, origin }] });
  */
 export class InMemoryOriginSettingRepo implements OriginSettingRepoPort {
-  private readonly origins: Map<string, VerifiedOrigin>;
-  private readonly redirectAllowlists: Map<string, string[]>;
-  private readonly egressAllowlists: Map<string, string[]>;
+  private readonly settings: Map<string, { origin: VerifiedOrigin; redirectAllowlist: string[]; egressAllowlist: string[] }>;
 
   constructor({ seeds }: { seeds: readonly OriginSettingSeed[] }) {
-    this.origins = new Map();
-    this.redirectAllowlists = new Map();
-    this.egressAllowlists = new Map();
+    this.settings = new Map();
 
     for (const seed of seeds) {
-      this.origins.set(seed.workspaceId, createVerifiedOrigin(seed.origin));
-      this.redirectAllowlists.set(seed.workspaceId, normalizeHostList(seed.redirectAllowlist));
-      this.egressAllowlists.set(seed.workspaceId, normalizeHostList(seed.egressAllowlist));
+      this.settings.set(seed.workspaceId, {
+        origin: createVerifiedOrigin(seed.origin),
+        redirectAllowlist: normalizeHostList(seed.redirectAllowlist),
+        egressAllowlist: normalizeHostList(seed.egressAllowlist),
+      });
     }
   }
 
   async findByWorkspaceId({ workspaceId }: { workspaceId: string }): Promise<VerifiedOrigin | null> {
-    const origin = this.origins.get(workspaceId);
+    const origin = this.settings.get(workspaceId)?.origin;
     return origin ? { ...origin } : null;
   }
 
   async findRedirectAllowlist({ workspaceId }: { workspaceId: string }): Promise<string[]> {
-    return [...(this.redirectAllowlists.get(workspaceId) ?? [])];
+    return [...(this.settings.get(workspaceId)?.redirectAllowlist ?? [])];
   }
 
   async findEgressAllowlist({ workspaceId }: { workspaceId: string }): Promise<string[]> {
-    return [...(this.egressAllowlists.get(workspaceId) ?? [])];
+    return [...(this.settings.get(workspaceId)?.egressAllowlist ?? [])];
   }
 }
 

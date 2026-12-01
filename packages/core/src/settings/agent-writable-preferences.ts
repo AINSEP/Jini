@@ -46,9 +46,9 @@ import {
  * One agent-writable preference.
  *
  * `namespace`/`key` are the ledger coordinates; `id` is the dotted form published to the model.
- * They are kept as separate fields rather than split from `id` at call time because a key may
- * itself contain dots (`telemetry.metrics` in the withheld privacy set proves the split is not
- * unambiguous), so deriving one from the other would be a latent bug the moment the allowlist grows.
+ * The dotted id is derived from these coordinates once. Reads never split it back into fields:
+ * a key may itself contain dots (`telemetry.metrics` in the withheld privacy set proves the
+ * split is not unambiguous).
  */
 export interface AgentWritablePreference {
   /** The dotted `namespace.key`, published in the tool's `setting` enum. */
@@ -85,50 +85,43 @@ export const AGENT_PREFERENCE_WRITE_SCOPE = "user" as const;
  */
 export const AGENT_WRITABLE_PREFERENCES: readonly AgentWritablePreference[] = [
   {
-    id: "core.language.locale",
     namespace: LANGUAGE_NAMESPACE,
     key: "locale",
     valueHint:
       "A BCP-47 language code the admin UI ships a translation for, e.g. 'en' or 'es'. An unrecognized code is stored but selects no option in the UI.",
   },
   {
-    id: "core.appearance.theme",
     namespace: APPEARANCE_NAMESPACE,
     key: "theme",
     valueHint: "One of 'system', 'light', or 'dark'.",
   },
   {
-    id: "core.appearance.accentColor",
     namespace: APPEARANCE_NAMESPACE,
     key: "accentColor",
     valueHint: "A hex color, e.g. '#2563eb'. Malformed values are rejected at render time.",
   },
   {
-    id: "core.notifications.soundEnabled",
     namespace: NOTIFICATIONS_NAMESPACE,
     key: "soundEnabled",
     valueHint: "Boolean — whether a sound plays when an assistant run finishes.",
   },
   {
-    id: "core.notifications.successSoundId",
     namespace: NOTIFICATIONS_NAMESPACE,
     key: "successSoundId",
     valueHint: "Sound id for a successful run, e.g. 'ding'. An unknown id falls back to the default.",
   },
   {
-    id: "core.notifications.failureSoundId",
     namespace: NOTIFICATIONS_NAMESPACE,
     key: "failureSoundId",
     valueHint: "Sound id for a failed run, e.g. 'buzz'. An unknown id falls back to the default.",
   },
   {
-    id: "core.notifications.desktopEnabled",
     namespace: NOTIFICATIONS_NAMESPACE,
     key: "desktopEnabled",
     valueHint:
       "Boolean — the operator's INTENT to receive desktop notifications. The browser's own Notification permission is separate and not settable from here.",
   },
-];
+].map((preference) => ({ ...preference, id: `${preference.namespace}.${preference.key}` }));
 
 const BY_ID: ReadonlyMap<string, AgentWritablePreference> = new Map(
   AGENT_WRITABLE_PREFERENCES.map((pref) => [pref.id, pref]),

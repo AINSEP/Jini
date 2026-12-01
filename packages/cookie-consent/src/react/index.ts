@@ -1,3 +1,4 @@
+export type { ConsentAppearanceView, ConsentFieldProblem, ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 export { ConsentBannerFields, ConsentLookFields, ConsentRulesFields } from './ConsentFields.js';
 export type { ConsentFieldsProps, ConsentLightColors } from './ConsentFields.js';
 export { ConsentPreviewFrame } from './ConsentPreviewFrame.js';

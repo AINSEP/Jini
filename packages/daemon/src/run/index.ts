@@ -1,6 +1,5 @@
 /**
- * @module run — Public API for generic run-orchestration primitives: result and
- * error-code derivation, the safe-retry policy and its failure taxonomy, and
+ * @module run — Public API for generic run-orchestration primitives: the safe-retry policy and its failure taxonomy, and
  * post-run diagnostic tail collection.
  *
  * These are the product-neutral run-orchestration helpers extracted from the
@@ -10,10 +9,8 @@
  * out of scope here — see `archived provenance ledger`.
  */
 
-// core — result derivation, failure taxonomy, and retry policy
+// core — failure taxonomy and retry policy
 export {
-  runResultFromStatus,
-  deriveRunErrorCode,
   DEFAULT_SAFE_RUN_RETRY_MAX_ATTEMPTS,
   SAFE_RUN_RETRY_STRATEGY,
   RATE_LIMIT_RETRY_BASE_DELAY_MS,
@@ -26,8 +23,6 @@ export {
   resumableFromProcessExit,
 } from './core/index.js';
 export type {
-  RunResult,
-  RunStatusForAnalytics,
   RunFailureResult,
   RunFailureCategory,
   RunFailureDetail,

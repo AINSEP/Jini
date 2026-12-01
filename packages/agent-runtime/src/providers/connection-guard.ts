@@ -48,12 +48,10 @@ import { readProviderResponseText, MAX_PROVIDER_ERROR_BYTES } from './response-t
 import { isLoopbackApiHost, isBlockedExternalApiHostname } from '@jini-ai/core/net';
 import { isIpLiteralHostname } from '@jini-ai/core/origin-validation';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import type { DnsLookupAddress, DnsLookupFn } from '@jini-ai/core/contracts/agents';
+import type { DnsLookupAddress, DnsLookupFn, BaseUrlValidationResult, PinnedFetchInit, PinnedFetchResponse, PinnedFetch } from '@jini-ai/core/contracts/agents';
+export type { BaseUrlValidationResult, PinnedFetchInit, PinnedFetchResponse, PinnedFetch } from '@jini-ai/core/contracts/agents';
 import type { ClientRequest, IncomingMessage } from 'node:http';
 import type { RequestOptions } from 'node:https';
-
-import type { BaseUrlValidationResult, PinnedFetchInit, PinnedFetchResponse, PinnedFetch } from '@jini-ai/core/contracts/agents';
-export type { BaseUrlValidationResult, PinnedFetchInit, PinnedFetchResponse, PinnedFetch } from '@jini-ai/core/contracts/agents';
 
 /**
  * Synchronous base-URL check: scheme allow-list + literal-hostname block-list.

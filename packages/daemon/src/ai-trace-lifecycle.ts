@@ -22,7 +22,7 @@ import {
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import type { RunLifecycle } from './run-lifecycle.js';
 
-export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture' | 'exactSecrets' | 'maxCapturedChars' | 'priceUsage' | 'onSinkError' | 'now'> {
+export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture' | 'exactSecrets' | 'maxCapturedChars' | 'onSinkError' | 'now'> {
   /** Maps an agent id (`claude`, `codex`, `gemini`, …) to the provider label a backend groups by. Default: the agent id. */
   readonly providerOf?: (args: { agentId: string }) => string | null;
   /** Host session/chat id for a run's opaque `contextRef`. Default: the contextRef itself. */

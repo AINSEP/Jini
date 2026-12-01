@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatGrantLabel, grantOptionLabel, userAccountCapabilities } from "../rules.js";
-import type { AdminIdentityUser } from "../../models.js";
-
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 const user: AdminIdentityUser = { principalId: "u1", workspaceId: "w", username: "u", status: "active", createdAt: "2026-01-01", roleIds: ["r-editor"], policyIds: [] };
 
 describe("grant labels", () => {

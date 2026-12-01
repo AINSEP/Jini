@@ -6,7 +6,8 @@ import { MembersViewContext } from '../hooks/MembersPage.hooks.js';
 import type { MembersView } from '../hooks/MembersPage.hooks.js';
 import { MemberRow } from '../components/MemberRow.js';
 import { createMembersController } from '../../controllers/members.controller.js';
-import type { AdminMember, MemberRowState, MembersState } from '../../models.js';
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
+import type { MemberRowState, MembersState } from '../../models.js';
 import { member, memberApi } from '../../__tests__/people.fixtures.js';
 
 afterEach(cleanup);

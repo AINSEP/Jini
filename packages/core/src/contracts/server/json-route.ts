@@ -3,6 +3,7 @@
  * origin policy, host ports) into one `ServerRoute`, so route modules return `ServerRoute[]` and the
  * host mounts them on whatever adapter it runs.
  */
+import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
 import type { ObservabilityPort } from '../observability.js';
 import { runOperation, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
@@ -324,7 +325,7 @@ function recordPolicyFailure({ reporter, policyError }: { readonly reporter: Err
 function disconnectVerdict({ request, error }: { readonly request: Request; readonly error: unknown }): OperationVerdict | undefined {
   const { signal } = request;
   if (!signal.aborted) return undefined;
-  const abortLike = error === signal.reason || (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError');
+  const abortLike = error === signal.reason || isAbortError({ error });
   return abortLike ? { ...CANCELLED, attributes: { 'http.status_code': CLIENT_CLOSED_STATUS } } : undefined;
 }
 

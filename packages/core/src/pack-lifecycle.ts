@@ -11,10 +11,8 @@
  * the same reason in reverse: it is the only one of the three that touches an `app`.
  */
 import type { Daemon } from './daemon.js';
-import type { Pack } from './pack.js';
-import type { ToolRegistration, ToolRegistry } from './tool-registry.js';
-
-type AnyPack = Pack<any, any, string>;
+import type { AnyPack } from './daemon.js';
+import type { ToolRegistry } from './tool-registry.js';
 
 /**
  * Registers `pack.tools({ services })` for every pack in `packs` that declares one, in pack order,
@@ -28,8 +26,6 @@ type AnyPack = Pack<any, any, string>;
  * @param required.registry - The shared registry every composed pack contributes into.
  * @param required.packs - The composed packs, in composition order.
  * @param required.daemon - The `createDaemon` result holding each pack's already-built services.
- * @returns Every registration that was added, in the order it was added — so a caller can seed a
- * catalog, log an inventory, or assert on the composition without re-deriving it.
  * @throws Whatever `ToolRegistry.register` throws (notably a duplicate descriptor id), at the
  * moment of the offending registration. Composition roots should treat this as fatal: a partially
  * registered tool set is not a state anything downstream can reason about.
@@ -37,16 +33,13 @@ type AnyPack = Pack<any, any, string>;
  */
 export function registerPackTools<const Packs extends readonly AnyPack[]>(
   { registry, packs, daemon }: { registry: ToolRegistry; packs: Packs; daemon: Daemon<Packs> },
-): readonly ToolRegistration[] {
+): void {
   const services = daemon.services as Record<string, unknown>;
-  const registered: ToolRegistration[] = [];
   for (const pack of packs) {
     for (const registration of pack.tools?.({ services: services[pack.name] }) ?? []) {
       registry.register(registration);
-      registered.push(registration);
     }
   }
-  return registered;
 }
 
 /** One pack's teardown failure, kept with the pack's name so a caller can report which one failed. */

@@ -1,6 +1,6 @@
 /** Pure parser for a plugin's member login-provider preset file. Loading, admission and pinning stay with the host. */
-import { MemberLoginError, type LoginProviderPreset } from "./login-types.js";
-
+import type { LoginProviderPreset } from "@jini-ai/core/contracts/site/user-management-server";
+import { MemberLoginError } from "./login-types.js";
 const ID = /^[a-z][a-z0-9-]{0,63}$/;
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/;
 

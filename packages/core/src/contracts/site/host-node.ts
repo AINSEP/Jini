@@ -1,11 +1,11 @@
+import type { PluginTier } from "./db-data-modules.js";
 /**
  * @file The plugin host's discovery record, package-file listing and installer port, with the
  * manifest shapes they carry, as types only.
  *
- * An additive copy of the declarations in `@jini-ai/plugins/host/node` (`discovery-types.ts`,
- * `manifest-types.ts`, `plugin-claims.ts`, `node/package-files.ts`, `node/install.ts`) and of
- * `PluginIdentityExtension` from `@jini-ai/core/plugin-directory`; those modules keep their
- * identical declarations, values and exports until the paired cutover.
+ * Shared declaration owner for the Plugins manifest, discovery, package listing and installer
+ * contracts. Plugins retains its runtime implementations and established public type exports.
+ * The root plugin-directory declaration still carries the matching identity extension for packaging.
  */
 import type { PluginProviderDeclaration } from '../plugin-sdk.js';
 import type { PluginConflict } from "./plugins-host.js";
@@ -26,9 +26,7 @@ export interface BrowserProviderDeclaration {
   readonly stylesheet?: string;
 }
 
-/** Trust-tier vocabulary. Literal encoding reused verbatim from the
- * existing, approved data-module precedent (`DataModuleDecl.pluginTier`). */
-export type PluginTier = "tier-1" | "tier-2" | "tier-3";
+export type { PluginTier } from "./db-data-modules.js";
 
 /** REQ-06 field declaration — `ext.{pluginId}.{field}` (BR-06). `queryable` MUST be `false` in
  * v1 (EC-04); a `true` value is a validation error (`QUERYABLE_UNSUPPORTED_V1`), not silently
@@ -113,7 +111,6 @@ export interface PluginValidationError {
   readonly message: string;
 }
 
-
 /** In-memory, rebuilt each discovery pass — NOT persisted (state.spec.md §2). Feeds `PLUGINS_LIST`
  * once activation state is projected onto it by the caller (the HTTP route layer, C-016/C-017 —
  * discovery itself does not know about `plugin_activations`). */
@@ -132,7 +129,7 @@ export interface PluginDiscoveryRecord {
    * discovered plugin's manifest always has a validated `tier` by the time a record exists),
    * enforced behaviorally by the dedicated REQ-10 pass-through tests in `plugins-dto.unit.test.ts`
    * / `plugins-http.integration.test.ts`, not by widening this field to non-optional everywhere. */
-  readonly tier?: "tier-1" | "tier-2" | "tier-3";
+  readonly tier?: PluginTier;
   readonly status: "valid" | "invalid" | "incompatible";
   readonly errors: readonly PluginValidationError[];
   /**
@@ -201,4 +198,8 @@ export interface PluginInstallerPort {
   install(required: PluginInstallInput & { expectedDigest: string }, optional?: PluginInstallOptions): Promise<PluginInstallPreview>;
 }
 /** Not a model input: the source authoring service opts into immutable version publication. */
-export interface PluginInstallOptions { readonly versionAppend?: boolean }
+export interface PluginInstallOptions {
+  readonly versionAppend?: boolean;
+  /** Cancellation is checked before staging and again before publication. */
+  readonly signal?: AbortSignal;
+}

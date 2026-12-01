@@ -100,24 +100,9 @@ import { dirname, resolve } from "node:path";
 
 import { isUnchangedAttachment } from "./attachment-records.js";
 import { SIDECAR_DIRECTORY_NAME } from "./attachment-persistence.js";
-import { BATCH_ID_PATTERN } from "./attachment-types.js";
+import { isChatAttachmentSidecarShape, resolveContainedAttachmentPath, type SidecarRecord } from './attachment-sidecar.js';
 
 import { CHAT_ATTACHMENT_REF_PATTERN, type ChatAttachmentReadResult, type ChatAttachmentRefusal } from '@jini-ai/core/contracts/headless/chat-attachment';
-
-/** The sidecar fields this module reads, as `attachments.ts`'s `PersistedAttachmentRecord` writes
- *  them. `claimedRunId` and `batchDirectory` are deliberately not persisted by that writer — the
- *  latter is re-derived here for exactly the reason its doc gives. */
-interface SidecarRecord {
-  readonly id: string;
-  readonly filePath: string;
-  readonly size: number;
-  readonly batchId: string;
-  readonly dev: number;
-  readonly ino: number;
-  readonly mtimeMs?: number;
-  readonly ctimeMs?: number;
-  readonly ownerId?: string;
-}
 
 /** The attachment's metadata and bytes must come from the same opened descriptor. */
 interface ChatAttachmentReadHandle {
@@ -134,22 +119,6 @@ export interface AttachmentReadPorts {
   openNoFollow(required: { path: string }): Promise<ChatAttachmentReadHandle>;
 }
 
-/** Field types a sidecar must carry, checked as data so the validator stays one flat loop —
- *  mirrors `attachments.ts`'s `PERSISTED_FIELD_TYPES`. `name`/`kind`/`createdAt` are validated
- *  even though this module does not read them: a record missing them is not one that writer
- *  produced, and accepting it would mean trusting a differently-shaped file. */
-const SIDECAR_FIELD_TYPES: Readonly<Record<string, string>> = {
-  id: "string",
-  filePath: "string",
-  name: "string",
-  kind: "string",
-  size: "number",
-  batchId: "string",
-  dev: "number",
-  ino: "number",
-  createdAt: "number",
-};
-
 function refuse(refusal: ChatAttachmentRefusal): ChatAttachmentReadResult {
   return { ok: false, refusal };
 }
@@ -159,39 +128,6 @@ function refuse(refusal: ChatAttachmentRefusal): ChatAttachmentReadResult {
  *  single `.` entry point (see this file's header). */
 export function chatAttachmentSidecarFileName({ ref }: { ref: string }, _optional: Record<string, never> = {}): string {
   return `${ref.replaceAll(/[^a-zA-Z0-9-]/gu, "_")}.json`;
-}
-
-/** Validates required field types and optional legacy timestamps. Pure, O(1) time/space. */
-function hasSidecarFieldTypes({ candidate }: { candidate: Record<string, unknown> }, _options = {}): boolean {
-  return Object.entries(SIDECAR_FIELD_TYPES).every(([field, type]) => typeof candidate[field] === type)
-    && ["mtimeMs", "ctimeMs"].every(field => candidate[field] === undefined || typeof candidate[field] === "number");
-}
-
-/** `true` when `raw` has the writer's required fields and optional legacy timestamps.
- * Pure, O(1) time/space; malformed fields return `false`.
- */
-export function isChatAttachmentSidecarShape(required: { raw: unknown }, _optional: Record<string, never> = {}): required is { raw: SidecarRecord & Record<string, unknown> } {
-  const { raw } = required;
-  if (typeof raw !== "object" || raw === null) return false;
-  const candidate = raw as Record<string, unknown>;
-  if (!hasSidecarFieldTypes({ candidate })) return false;
-  return candidate.ownerId === undefined || typeof candidate.ownerId === "string";
-}
-
-/**
- * The record's real file path, or `undefined` when the sidecar does not name a file directly inside
- * its own batch directory under `canonicalUploadDirectory` — step 3 of this file's path-safety doc.
- *
- * Pure and exported so hostile records can be exercised directly, without staging files on disk.
- */
-export function resolveContainedAttachmentPath(
-  { record, canonicalUploadDirectory }: { record: SidecarRecord; canonicalUploadDirectory: string },
-  _optional: Record<string, never> = {}
-): string | undefined {
-  if (!BATCH_ID_PATTERN.test(record.batchId)) return undefined;
-  const batchDirectory = resolve(canonicalUploadDirectory, record.batchId);
-  const filePath = resolve(record.filePath);
-  return dirname(filePath) === batchDirectory ? filePath : undefined;
 }
 
 /** Reads and validates one sidecar. `ref` is re-checked against the record's own `id` because the
@@ -280,7 +216,7 @@ function isRecordedOwner({ record, ownerId }: { record: SidecarRecord; ownerId: 
 
 /** Refuse non-finite, negative or oversized metadata before reading attachment bytes.
  * The finite check remains explicit even if a caller supplies an infinite preview cap. */
-function exceedsPreviewCap({ size, maxBytes }: { size: number; maxBytes?: number }, _options = {}): boolean {
+function exceedsPreviewCap({ size, maxBytes }: { size: number; maxBytes: number | undefined }, _options = {}): boolean {
   return maxBytes !== undefined && (!Number.isFinite(size) || size < 0 || size > maxBytes);
 }
 
@@ -294,7 +230,7 @@ function selectPreviewReadResult({ prefix, info, selectRead, maxFullBytes }: {
   selectRead: NonNullable<PreviewReadOptions["selectRead"]>; maxFullBytes: number | undefined;
 }): ChatAttachmentReadResult | undefined {
   if (selectRead({ prefix }, {}) === "prefix") return { ok: true, bytes: prefix };
-  if (exceedsPreviewCap({ size: info.size, ...(maxFullBytes === undefined ? {} : { maxBytes: maxFullBytes }) })) return refuse("too-large");
+  if (exceedsPreviewCap({ size: info.size, maxBytes: maxFullBytes })) return refuse("too-large");
   return undefined;
 }
 
@@ -382,7 +318,7 @@ export async function readChatAttachmentForOwner(
 
   // Video preview has a tighter cap than upload. Refuse before allocating/reading its payload;
   // the identity gate below also proves that the current file still has this recorded size.
-  if (exceedsPreviewCap({ size: loaded.record.size, ...(maxBytes === undefined ? {} : { maxBytes }) })) return refuse("too-large");
+  if (exceedsPreviewCap({ size: loaded.record.size, maxBytes })) return refuse("too-large");
 
   return readUnchangedAttachment({ loaded, io }, delivery);
 }

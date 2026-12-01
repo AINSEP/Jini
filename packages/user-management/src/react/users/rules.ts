@@ -1,4 +1,4 @@
-import type { AdminIdentityUser } from "../models.js";
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import type { QueryKey } from "@jini-ai/core/fetch";
 import { describeIdentityError } from "../errors.js";
 import type { RowMenuItem } from "../kit.js";

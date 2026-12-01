@@ -22,9 +22,8 @@ point additionally needs a real DOM (browser or jsdom) at runtime — see Entry 
 ## What you get
 
 - **Capability vocabulary** — `CapabilityDef`/`CapabilityInputSchema`/`CapabilityRisk`
-  (`'read' | 'write'`)/`CapabilitySurface` (`'session' | 'server'`), `findCapability`,
-  `findCapabilityInputError` (validates caller input against a capability's declared schema),
-  `availableCapabilities`.
+  (`'read' | 'write'`)/`CapabilitySurface` (`'session' | 'server'`),
+  `findCapabilityInputError` (validates caller input against a capability's declared schema).
 - **The generic page-capability manifest** — `PAGE_CAPABILITIES` (`page.find_elements`,
   `page.click`, and friends — every verb addresses a published `data-agent-element` handle, never
   a caller-supplied selector or script), `PageDriver`/`FindElementsFilter`, and

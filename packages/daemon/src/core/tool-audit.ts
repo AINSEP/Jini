@@ -1,31 +1,15 @@
+import type { ToolAttemptPhase, ToolAttemptEvent, ToolAttemptAuditSink } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+export type { ToolAttemptPhase, ToolAttemptEvent, ToolAttemptAuditSink } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { Principal, RunRef, SurfaceEmitter } from '@jini-ai/core';
 import type {
-  ConfirmationDecision, ToolExecutionAuditRecord, ToolExecutionPhase,
-  ToolExecutionResult, ToolExecutionStatus, ToolExecutor,
+  ConfirmationDecision, ToolExecutionAuditRecord,
+  ToolExecutionResult, ToolExecutor,
 } from "../tool-executor-types.js";
 
-/** The daemon vocabulary, plus attempts that never acquired an execution ID. */
-/** Execution telemetry never proves a mutation occurred; domain revisions own write provenance. */
-export type ToolAttemptPhase = Extract<ToolExecutionPhase, 'requested' | ToolExecutionStatus> | 'unknown-tool';
 export const TOOL_ATTEMPT_PHASES = [
   'requested', 'completed', 'denied', 'confirmation-denied', 'timed-out', 'cancelled', 'failed', 'unknown-tool',
 ] as const satisfies readonly ToolAttemptPhase[];
 
-export interface ToolAttemptEvent {
-  readonly attemptId: string;
-  readonly executionId: string | null;
-  readonly workspaceId: string;
-  readonly runId: string;
-  readonly toolId: string;
-  readonly principalId: string;
-  readonly phase: ToolAttemptPhase;
-  readonly at: string;
-  /** Value-free metadata; never raw input, query, output or error text.
-   * Reserved native_tool_gap rows instead carry redacted command/path metadata (ToolGapEntry).
-   * They never carry file bodies, tool output or full edit patches. */
-  readonly detail?: string | null;
-}
-export interface ToolAttemptAuditSink { append(requiredArgs: Pick<ToolAttemptEvent, "attemptId" | "executionId" | "workspaceId" | "runId" | "toolId" | "principalId" | "phase" | "at">, optionalArgs?: Pick<ToolAttemptEvent, "detail">): Promise<void> }
 export interface ToolAuditDependencies {
   readonly sink: ToolAttemptAuditSink;
   readonly now: () => string;

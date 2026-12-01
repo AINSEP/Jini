@@ -1,7 +1,7 @@
 import { fakeLatencyDelay } from '../../utils/fake-latency.js';
 import type { SkillDetail, SkillFileEntry, SkillSummary } from './types.js';
 import type { SkillsPort, SkillWritePayload } from './ports.js';
-import { omitKeys } from '../../utils/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 export interface FakeSkillsPortOptions {
   /** Seed skills, body included. Defaults to one built-in demo skill. */
@@ -25,7 +25,7 @@ const DEFAULT_FAKE_SKILLS: readonly SkillDetail[] = [
 ];
 
 function toSummary(detail: SkillDetail): SkillSummary {
-  return omitKeys(detail, ['body']);
+  return omitKeys({ source: detail, keys: ['body'] });
 }
 
 /**

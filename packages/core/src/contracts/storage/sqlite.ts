@@ -6,11 +6,11 @@
  */
 
 /** A prepared statement, as much of one as the query-builder binding shim and the ops call. */
-export interface SqliteStatement {
+export interface SqliteStatement<Parameters extends unknown[] = unknown[], Result = unknown> {
   readonly reader: boolean;
-  all(...parameters: unknown[]): unknown[];
-  run(...parameters: unknown[]): { changes: number | bigint; lastInsertRowid: number | bigint };
-  iterate(...parameters: unknown[]): IterableIterator<unknown>;
+  all(...parameters: Parameters): Result[];
+  run(...parameters: Parameters): { changes: number | bigint; lastInsertRowid: number | bigint };
+  iterate(...parameters: Parameters): IterableIterator<Result>;
 }
 
 /** An embedded SQLite driver `Database`. */
@@ -39,12 +39,8 @@ export type SqliteOpener<Connection extends SqliteClient = SqliteClient> = (file
 /** Structural synchronous SQLite contract for legacy CRUD; the host owns the driver. */
 
 /** Prepared query preserving typed positional bindings and rows. */
-export interface SqliteSyncStatement<Parameters extends unknown[] = unknown[], Result = unknown> {
-  readonly reader: boolean;
-  run(...parameters: Parameters): { changes: number | bigint; lastInsertRowid: number | bigint };
+export interface SqliteSyncStatement<Parameters extends unknown[] = unknown[], Result = unknown> extends SqliteStatement<Parameters, Result> {
   get(...parameters: Parameters): Result | undefined;
-  all(...parameters: Parameters): Result[];
-  iterate(...parameters: Parameters): IterableIterator<Result>;
 }
 /** Callable transaction with the driver's explicit lock modes. */
 export interface SqliteSyncTransaction<Args extends unknown[], Result> {

@@ -1,7 +1,9 @@
 import type { MailProviderCredentialInput } from "@jini-ai/core/contracts/site/cms-mail";
+import type { MailSuppressionEntry } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailSuppressionEntry };
 import type { ProviderDomainVerification } from "./api/mail-status-api.types.js";
 import type { MailFeedbackSetupReport } from "@jini-ai/core/contracts/site/platform-mail";
-import type { MailCaptureClearAnswer, MailProviderField, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
+import type { MailCaptureClearAnswer, MailProviderField as CoreMailProviderField, MailDeliveryLane, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
 
 /**
  * @file The wire shapes of the host admin's Email page client (the round-2 mail routes,
@@ -12,7 +14,10 @@ import type { MailCaptureClearAnswer, MailProviderField, MailSuppressionScope } 
 
 // --- providers (`platform/mail/mail-status.ts`) ---------------------------------------------
 
-type MailLane = "transactional" | "bulk";
+export type MailLane = MailDeliveryLane;
+
+/** One credential field a provider's setup form shows — declared by the provider, never by a vendor branch here. */
+export type MailProviderField = { -readonly [K in keyof CoreMailProviderField]: CoreMailProviderField[K] };
 
 export interface MailProviderConfiguration {
   pluginId?: string;
@@ -116,13 +121,7 @@ export interface MailActivityFilter {
   recipient?: string | undefined;
 }
 
-export interface MailSuppressionEntry {
-  address: string;
-  scope: MailSuppressionScope;
-  reason: "bounced" | "complained" | "manual";
-  createdAt: string;
-  revision: string;
-}
+export type { MailSuppressionScope } from "@jini-ai/core/contracts/mail";
 
 export interface MailSuppressionPage {
   items: MailSuppressionEntry[];

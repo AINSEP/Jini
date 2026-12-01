@@ -1,7 +1,6 @@
 import type { SettingScope, SettingDefinitionRecord } from "./types.js";
 import type { SetValueRequired, ClearValueRequired } from "./write-values.js";
 import type { ResetNamespaceRequired } from "./write-reset.js";
-import type { ChangeFeedViewer, ChangeFeedBatch } from "./change-feed.js";
 
 export type Authorize = (required: {
   principalId: string; workspaceId: string; permission: string; entityType: string;
@@ -20,7 +19,6 @@ export interface SettingsPermissions {
 }
 export type EffectiveSettingRow = { key: string; value: unknown; sourceLayer: string; defVersion: number };
 export type RawSetting = { key: string; global: unknown; workspace: unknown; user: unknown; default: unknown };
-export type DefinitionResult = { applied: Array<{ key: string; op: string; status: string }> } | { unknownOp: string };
 export interface SettingsService {
   listDefinitions(required: { workspaceId: string }): Promise<SettingDefinitionRecord[]>;
   effective(required: { namespace: string; workspaceId: string; principalId: string | undefined }): Promise<EffectiveSettingRow[]>;
@@ -28,12 +26,6 @@ export interface SettingsService {
   set(required: SetValueRequired["input"]): Promise<{ value: unknown; revisionSeq: number }>;
   clear(required: ClearValueRequired["input"]): Promise<{ revisionSeq: number }>;
   reset(required: ResetNamespaceRequired["input"]): Promise<{ clearedCount: number; revisionSeqs: number[] }>;
-  definitions(required: { items: readonly unknown[]; callerPrincipalId: string; authWorkspaceId: string }): Promise<DefinitionResult>;
-}
-export interface SettingsChangeFeed {
-  head(required: Record<string, never>): Promise<number>;
-  /** Cursor advances across invisible rows. The emitted id MUST use batch.cursor, never head. */
-  collect(required: { sinceSeq: number; limit: number; viewer: ChangeFeedViewer }): Promise<ChangeFeedBatch & { examinedCount: number }>;
 }
 export type TargetWorkspaceResolution = { ok: true; workspaceId: string | undefined } | { ok: false; error: string };
 /** Pin writes to the authorized workspace, rejecting a conflicting body target.
@@ -69,6 +61,7 @@ export async function resolveUserLayerReadTarget(required: {
     workspaceId: deps.workspaceId, entityType: "setting-value" });
   return result.allowed ? { allowed: true, principalId: input.requestedPrincipalId } : { allowed: false, reason: result.reason };
 }
+
 /** Select caller policy for the CMS scope and self/other-user split; pure, O(1).
  * @example settingsWritePermission({ permissions, scope: "user", callerPrincipalId, targetPrincipalId });
  */

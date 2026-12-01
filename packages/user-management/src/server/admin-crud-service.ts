@@ -5,20 +5,9 @@ import { validatePasswordPolicy } from "./password-policy.js";
 import { normalizeUsername } from "./username.js";
 import { isKnownPermission } from "../core/permissions.js";
 import { principalKindMayExercisePermission } from "../core/principal-kind-policy.js";
-import type { AuthServiceDeps } from "./auth-service.js";
-import type { UsernameChangePort } from "../core/runtime-ports.js";
-import {
-  IdentityConflictError,
-  IdentityNotFoundError,
-  IdentityValidationError,
-  OwnerRequiredError,
-  PermissionUnknownError,
-  type PolicyPermissionRecord,
-  type PolicyRecord,
-  type PrincipalRecord,
-  type RoleRecord,
-  type UserRecord,
-} from "../core/types.js";
+import type { AuthServiceDeps, UsernameChangePort } from "@jini-ai/core/contracts/site/user-management-server";
+import type { PolicyPermissionRecord, PolicyRecord, PrincipalRecord, RoleRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
+import { IdentityConflictError, IdentityNotFoundError, IdentityValidationError, OwnerRequiredError, PermissionUnknownError } from "../core/types.js";
 
 const USER_MANAGE = "user.manage";
 const ROLE_MANAGE = "role.manage";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SETTINGS_DIALOG_DICTIONARIES, translateSettingsDialog } from "../index.js";
+import { SETTINGS_DIALOG_DICTIONARIES } from "../index.js";
 
 /**
  * One parity test regardless of how many locales `SETTINGS_DIALOG_DICTIONARIES` grows to — per-
@@ -36,18 +36,19 @@ describe("cms settings-dialog dictionaries: cross-locale key parity", () => {
   });
 
   // REGRESSION: fails if the removed Composio key is restored in any locale.
-  it("has exactly 23 chrome keys after removing the retired account-provider description", () => {
+  it("has exactly 17 chrome keys after retiring unused descriptions", () => {
     const [firstLocale] = locales;
     if (!firstLocale) throw new Error("SETTINGS_DIALOG_DICTIONARIES is empty");
-    expect(Object.keys(SETTINGS_DIALOG_DICTIONARIES[firstLocale]!).length).toBe(23);
+    expect(Object.keys(SETTINGS_DIALOG_DICTIONARIES[firstLocale]!).length).toBe(17);
     for (const locale of locales) {
       expect(Object.keys(SETTINGS_DIALOG_DICTIONARIES[locale]!)).not.toContain("Third-party accounts and APIs via Composio.");
     }
   });
 
-  // PARITY
-  it("retains all five other potentially orphaned descriptions in every locale", () => {
-    const retainedKeys = [
+  // REGRESSION: retired copy must not reappear in any locale.
+  it("omits all six retired descriptions in every locale", () => {
+    const retiredKeys = [
+      "Theme and accent color for this settings surface. Saved per operator.",
       "Add MCP tools from external services.",
       "API keys for image, video, and audio generation.",
       "Custom skills your assistant can invoke mid-task.",
@@ -55,36 +56,9 @@ describe("cms settings-dialog dictionaries: cross-locale key parity", () => {
       "Connect an MCP client. Showing sample output — not yet wired to a live server.",
     ];
     for (const locale of locales) {
-      for (const key of retainedKeys) {
-        expect(Object.keys(SETTINGS_DIALOG_DICTIONARIES[locale]!)).toContain(key);
+      for (const key of retiredKeys) {
+        expect(Object.keys(SETTINGS_DIALOG_DICTIONARIES[locale]!)).not.toContain(key);
       }
     }
-  });
-});
-
-describe("translateSettingsDialog", () => {
-  // REGRESSION: fails if the removed Composio key is restored in the Spanish dictionary.
-  it("falls back to the raw key for the retired account-provider description", () => {
-    const key = "Third-party accounts and APIs via Composio.";
-    expect(translateSettingsDialog({ locale: "es", key })).toBe(key);
-  });
-
-  it("returns the real translation for a known key in a known locale", () => {
-    expect(translateSettingsDialog({ locale: "es", key: "Skills" })).toBe(SETTINGS_DIALOG_DICTIONARIES.es!["Skills"]);
-    expect(translateSettingsDialog({ locale: "es", key: "Skills" })).not.toBe("Skills");
-  });
-
-  it("falls back to the raw key for an unknown locale", () => {
-    expect(translateSettingsDialog({ locale: "xx-not-a-locale", key: "Skills" })).toBe("Skills");
-  });
-
-  it("falls back to the raw key for a key missing from every dictionary", () => {
-    expect(translateSettingsDialog({ locale: "es", key: "this.key.does.not.exist.anywhere" })).toBe(
-      "this.key.does.not.exist.anywhere",
-    );
-  });
-
-  it("returns the raw key for English (no en dictionary is shipped, by design)", () => {
-    expect(translateSettingsDialog({ locale: "en", key: "Skills" })).toBe("Skills");
   });
 });

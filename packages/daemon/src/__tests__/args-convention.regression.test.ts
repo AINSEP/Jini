@@ -1,7 +1,6 @@
+import { isSupportedStreamFormat } from '../agent-executor/launch.js';
 import { describe, expect, it, vi } from 'vitest';
-import { AgentExecutorError, isSupportedStreamFormat } from '../agent-executor/index.js';
-import { LegacyMigrationError } from '../legacy-data-migration.js';
-import { RunContextNotBoundError } from '../continuation/run-scoped-context-store.js';
+import { AgentExecutorError } from '../agent-executor/index.js';
 import { ScheduledRunPersistenceError } from '../routines/routine-errors.js';
 import { AgentSessionStoreError } from '../store/agent-sessions/errors.js';
 import { createInactivityWatchdog } from '../close-status.js';
@@ -12,10 +11,6 @@ describe('public object arguments retain errors and fail closed predicates', () 
   it('retains machine codes, messages, class identities and driver causes', () => {
     const executor = new AgentExecutorError({ code: 'AGENT_NOT_FOUND', message: 'missing agent' });
     expect([executor.name, executor.code, executor.message]).toEqual(['AgentExecutorError', 'AGENT_NOT_FOUND', 'missing agent']);
-    const migration = new LegacyMigrationError({ code: 'blocked', message: 'existing payload' });
-    expect([migration.name, migration.code, migration.message]).toEqual(['LegacyMigrationError', 'blocked', 'existing payload']);
-    const context = new RunContextNotBoundError({ runId: 'r1' });
-    expect(context.runId).toBe('r1');
     const cause = new Error('driver failure');
     const store = new AgentSessionStoreError({ code: 'unavailable' }, { cause });
     expect([store.name, store.code, store.message, store.cause]).toEqual(['AgentSessionStoreError', 'unavailable', 'agent session store unavailable', cause]);
@@ -63,7 +58,7 @@ describe('watchdog lifetime', () => {
 // Only an explicit bypass request may grant that authority.
 describe('agent permission policy', () => {
   it('defaults build options to restricted and preserves explicit bypass', async () => {
-    const { buildAgentBuildArgsOptions } = await import('../agent-executor/index.js');
+    const { buildAgentBuildArgsOptions } = await import('../agent-executor/launch.js');
     expect(buildAgentBuildArgsOptions({ input: {}, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'restricted' });
     expect(buildAgentBuildArgsOptions({ input: { permissionMode: 'bypass' }, systemPromptOverlay: undefined })).toEqual({ permissionMode: 'bypass' });
     expect(() => buildAgentBuildArgsOptions({ input: { permissionMode: 'unknown' as never }, systemPromptOverlay: undefined })).toThrow('AgentExecutor: permissionMode must be restricted or bypass');

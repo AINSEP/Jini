@@ -1,3 +1,4 @@
+import { escapeHtml } from '@jini-ai/core/text';
 import type { AdminMenuAuthoring, AdminMenuItem, AdminMenuMode } from "./api/menus-api.types.js";
 import { escapeHtml } from "@jini-ai/core/text";
 

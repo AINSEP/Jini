@@ -1,10 +1,10 @@
 import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
-import { createRunEventQueue, receivedJournalEntry, attachMessageRelay } from './event-io.js';
+import { createRunEventQueue, createRawChannelListener, attachMessageRelay } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, reportPostCloseFailure } from './event-cleanup.js';
 import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects, translateAcpError } from './event-translation.js';
-import { errorMessage } from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
 import type { RunLifecycle } from '../run-lifecycle.js';
@@ -107,16 +107,8 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
 
   if (ctx.model) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'starting_model', model: ctx.model! } } }));
 
-  child.stdout?.on('data', (chunk: Buffer | string) => {
-    const text = chunk.toString('utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry({ channel: 'stdout', content: text }) }));
-    enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'stdout', data: { chunk: text } } }));
-  });
-  child.stderr?.on('data', (chunk: Buffer | string) => {
-    const text = chunk.toString('utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry({ channel: 'stderr', content: text }) }));
-    enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'stderr', data: { chunk: text } } }));
-  });
+  child.stdout?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stdout' }));
+  child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
   child.stdin?.on('error', () => {});
   child.on('error', () => {});
 
@@ -303,7 +295,7 @@ export async function runAcpDispatch({ input, deps }: { readonly input: RunAcpDi
     await deps.releaseStagedResources();
     // `failBeforeSpawn` always rejects (`Promise<never>`); return its rejection after cleanup.
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach ACP session for agent "${input.agentId}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach ACP session for agent "${input.agentId}": ${errorMessageOf({ error: err })}` },
     );
   }
 }

@@ -1,4 +1,4 @@
-import type { MailProviderSetting, MailTestModeSetting } from "@jini-ai/core/contracts/mail";
+import type { MailProviderSetting as CoreMailProviderSetting, MailTestModeSetting } from "@jini-ai/core/contracts/mail";
 import type { JsonValue } from "@jini-ai/core/primitives";
 import { ensureSettingDefinitions, getEffective, resolveDefinitionRaw, DefinitionNotFoundError, SCOPE_BIT, type EnsureSettingDefinitionsDeps, type SetValueRequired, type SettingsRepoPort, type SettingsValueWriteOptions } from "@jini-ai/core/settings";
 
@@ -16,6 +16,9 @@ import { set, type SiteSettingsWritePolicies } from "./site-title-write.js";
  * A malformed stored value fails closed: an invalid provider reads as both lanes unconfigured (never
  * as "unset", which would re-run the first-boot migration), an invalid test mode as `off`.
  */
+
+/** Keep the settings reader's mutable view while core owns the provider selection fields. */
+export type MailProviderSetting = { -readonly [K in keyof CoreMailProviderSetting]: CoreMailProviderSetting[K] };
 
 export const MAIL_PROVIDER_NAMESPACE = "core.mail";
 export const MAIL_PROVIDER_KEY = "provider";

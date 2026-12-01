@@ -5,7 +5,6 @@ import { createToolExecutor, type ToolExecutor } from '../index.js';
 import {
   constrainPrincipalToReadOnlyTools,
   principalIsReadOnlyConstrained,
-  readOnlyToolRefusalMessage,
   readOnlyRemedyRefusalMessage,
   refuseNonReadOnlyDispatch,
   withReadOnlyToolConstraint,
@@ -271,7 +270,7 @@ test('gate forwards identity, input, signal and surface emitter; controls delega
 });
 
 test('host wording is required and retained verbatim on both refusal surfaces', () => {
-  assert.equal(readOnlyToolRefusalMessage({ toolId: 'set', messages }), 'Tool "set" cannot run in this read-only execution.');
+  assert.equal(messages.toolRefusalMessage({ toolId: 'set' }), 'Tool "set" cannot run in this read-only execution.');
   assert.equal(readOnlyRemedyRefusalMessage({ refusal: 'exact refusal', formatMessage: ({ refusal }) => `Recovery refused: ${refusal}` }), 'Recovery refused: exact refusal');
 });
 
@@ -282,7 +281,7 @@ test('PARITY: canonical read-only defaults retain exact gateway refusal text', a
   assert.equal(canonical.principalIsReadOnlyConstrained({ principal: PRINCIPAL }), false);
   const { registry, gate } = harness();
   const expected = 'tool "set" is not registered as read-only — this gateway executes only tools whose registration declares readOnly; call it through execute_delegated_tool instead';
-  assert.equal(canonical.readOnlyToolRefusalMessage({ toolId: 'set' , messages: canonical.defaultDaemonMessages.readOnly }), expected);
+  assert.equal(canonical.defaultDaemonMessages.readOnly.toolRefusalMessage({ toolId: 'set' }), expected);
   assert.equal(canonical.refuseNonReadOnlyDispatch({ principal: constrained, toolId: 'set', registry , messages: canonical.defaultDaemonMessages.readOnly }), expected);
   assert.equal(canonical.refuseNonReadOnlyDispatch({ principal: constrained, toolId: 'set', registry: undefined , messages: canonical.defaultDaemonMessages.readOnly }), canonical.defaultDaemonMessages.readOnly.unverifiableMessage);
   const wrapper = canonical.withReadOnlyToolConstraint({ inner: gate, registry, messages: canonical.defaultDaemonMessages.readOnly, idGenerator: { newId: () => "denial" } });
@@ -295,7 +294,7 @@ test('canonical dispatch preflight fails closed for every unverified registratio
   assert.equal(canonical.refuseNonReadOnlyDispatch({ principal: READ_ONLY, toolId: 'unknown', registry, messages: canonical.defaultDaemonMessages.readOnly }),
     'no tool "unknown" is registered; use search_tools');
   for (const toolId of ['set', 'unclassified']) {
-    assert.equal(canonical.refuseNonReadOnlyDispatch({ principal: READ_ONLY, toolId, registry , messages: canonical.defaultDaemonMessages.readOnly }), canonical.readOnlyToolRefusalMessage({ toolId , messages: canonical.defaultDaemonMessages.readOnly }));
+    assert.equal(canonical.refuseNonReadOnlyDispatch({ principal: READ_ONLY, toolId, registry , messages: canonical.defaultDaemonMessages.readOnly }), canonical.defaultDaemonMessages.readOnly.toolRefusalMessage({ toolId }));
   }
   assert.equal(canonical.refuseNonReadOnlyDispatch({ principal: READ_ONLY, toolId: 'verify', registry: undefined , messages: canonical.defaultDaemonMessages.readOnly }), canonical.defaultDaemonMessages.readOnly.unverifiableMessage);
   assert.equal(canonical.refuseNonReadOnlyDispatch({ principal: READ_ONLY, toolId: 'verify', registry , messages: canonical.defaultDaemonMessages.readOnly }), null);

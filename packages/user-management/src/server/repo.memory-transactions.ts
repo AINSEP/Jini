@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { IdentityRepos, IdentityTransactionPort } from '../core/ports.js';
+import type { IdentityRepos, IdentityTransactionPort } from "@jini-ai/core/contracts/site/user-management";
 import { InMemoryIdentityRows } from './repo.memory.js';
 
 /**

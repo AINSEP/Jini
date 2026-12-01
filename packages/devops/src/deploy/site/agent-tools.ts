@@ -26,7 +26,7 @@
 import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
 export type AgentToolSideEffect = "none" | "mutates-durable-state" | "mints-token";
 
-export type AgentToolActorClassRule = "confirmer-must-equal-own-delegatedBy" | "user-only" | "none";
+export type { AgentToolActorClassRule } from "@jini-ai/core";
 
 /**
  * JSON Schema for this tool's `input`, published via `ToolDescriptor.inputSchema`

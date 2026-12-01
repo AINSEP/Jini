@@ -1,3 +1,4 @@
+import type { ToolAuthorizationContext } from '@jini-ai/core';
 import {
   createToolRegistry,
   ToolInputError,
@@ -17,7 +18,6 @@ import {
 import {
   type ConfirmationDecision,
   type ExecutionDelegate,
-  type ToolAuthorizationRequest,
   type ToolConfirmationRequest,
 } from '../tool-executor-types.js';
 
@@ -149,7 +149,7 @@ describe('@jini-ai/daemon — ToolExecutor — authorization', () => {
     // TypeError out of `execute()` rather than returning a decision.
     class Gate implements ExecutionDelegate {
       private readonly granted = new Set(['granted']);
-      onAuthorize(request: ToolAuthorizationRequest): AuthorizationDecision {
+      onAuthorize(request: ToolAuthorizationContext): AuthorizationDecision {
         return this.granted.has(request.tool.id) ? 'allow' : 'deny';
       }
     }
@@ -172,7 +172,7 @@ describe('@jini-ai/daemon — ToolExecutor — authorization', () => {
     // Pins the argument plumbing across the `authorizeToolInvocation` package boundary. It needs
     // a test because `Principal` and `RunRef` are mutually assignable structural `{id}` shapes, so
     // transposing those two positional arguments would typecheck silently.
-    const seen: ToolAuthorizationRequest[] = [];
+    const seen: ToolAuthorizationContext[] = [];
     const registry = registryWith({
       descriptor: { id: 'echo', description: 'echoes' },
       handler: async () => 'ok',

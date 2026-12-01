@@ -142,3 +142,5 @@ export function toAdminDeliveryResponse(delivery: WebhookDeliveryRow): AdminWebh
     deadAt: delivery.deadAt,
   };
 }
+
+export type { AdminWebhookDeliverySummary, AdminWebhookDeliveryResponse };

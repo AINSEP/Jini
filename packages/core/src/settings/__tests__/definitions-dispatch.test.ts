@@ -43,7 +43,7 @@ async function seeded(...keys: string[]): Promise<{ ctx: DefinitionOpContext; re
 }
 
 function item(key: string, extra: Partial<DefinitionOpRequestItem> = {}): DefinitionOpRequestItem {
-  return { namespace: "core.ns", key, ownerKind: "core", workspaceId: null, ...extra };
+  return { namespace: "core.ns", key, workspaceId: null, ...extra };
 }
 
 test("parseNonRegisterDefinitionOp narrows only the four table ops, never register or a prototype key", () => {

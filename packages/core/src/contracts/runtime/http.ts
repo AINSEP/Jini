@@ -38,9 +38,7 @@ export interface EgressPolicy {
   readonly maxResponseBytes: number;
   readonly maxDecompressedBytes: number;
 
-  /** Reserved descriptor, not an implemented pacing mechanism. Untrusted fan-out requires a host
-   * concurrency/budget limiter; omission is appropriate only for trusted low-fan-out callers. */
-  readonly rateLimit?: { readonly maxConcurrent: number; readonly maxPerMinute: number };
+  // Untrusted fan-out requires a host concurrency/budget limiter; this policy does not pace requests.
 }
 
 export type GuardedHttpRequired = { transport: PinnedHttpTransport; policy: EgressPolicy; dns: DnsResolver; clock: GuardedClock; userAgent: string };

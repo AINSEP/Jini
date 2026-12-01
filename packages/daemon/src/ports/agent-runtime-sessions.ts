@@ -3,14 +3,11 @@ import type { ChildProcess } from 'node:child_process';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 
 /** A JSON-RPC 2.0 request or response identifier. May be a numeric integer or a string. */
-export type JsonRpcId = string | number;
+type JsonRpcId = string | number;
 
 /** An arbitrary JSON object with string keys and unknown values. Used as a loose type for parsed RPC frames. */
 /** ACP records may contain unvalidated provider values; this does not assert JSON safety. */
-export type UnknownRecord = Record<string, unknown>;
-
-/** The Node `ChildProcess` handle for a spawned ACP agent subprocess. */
-export type AcpChildProcess = ChildProcess;
+type UnknownRecord = Record<string, unknown>;
 
 /**
  * Loose descriptor for a single MCP server entry as supplied by a caller.
@@ -26,7 +23,7 @@ export interface AcpMcpServerInput {
 }
 
 /** One option offered by an ACP agent for a pending tool permission request. */
-export interface AcpPermissionOption {
+interface AcpPermissionOption {
   readonly optionId: string;
   readonly kind?: string;
   readonly name?: string;
@@ -75,7 +72,7 @@ export interface AcpSessionController {
 export interface AttachAcpSessionOptions {
   /** Host-authorized parity: bypass native permission requests; disable silence watchdog. */
   cliParity?: boolean;
-  child: AcpChildProcess;
+  child: ChildProcess;
   prompt: string;
   cwd?: string;
   model?: string | null;
@@ -109,9 +106,9 @@ export interface AttachAcpSessionOptions {
 }
 
 /** A plain JSON object — the base payload type for pi RPC messages. */
-export type JsonRecord = Record<string, unknown>;
+type JsonRecord = Record<string, unknown>;
 /** Callback signature for forwarding a typed event to the daemon's SSE layer. */
-export type SendAgentEvent = (requiredArgs: { event: string; payload: JsonRecord }) => void;
+type SendAgentEvent = (requiredArgs: { event: string; payload: JsonRecord }) => void;
 
 /** Options for `attachPiRpcSession`. All fields map directly to the pi RPC protocol. */
 export type PiRpcSessionOptions = {

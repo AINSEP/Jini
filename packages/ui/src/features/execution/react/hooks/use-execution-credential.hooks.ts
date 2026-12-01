@@ -7,9 +7,7 @@ import type { SettingsSliceRefreshPort } from "../../../panel-kit/hooks/settings
 /** The metadata read by this controller. Hosts retain any additional write-only view fields. */
 export interface ExecutionCredentialView { isSet: boolean; masked: string | null; baseUrl: string | null }
 /** Explicit key and non-secret patches remain distinct; the controller never autosaves a key. */
-export interface ExecutionCredentialPatch {
-  apiKey?: string; protocol?: string; providerId?: string | null; baseUrl?: string; model?: string; maxTokens?: number;
-}
+export type ExecutionCredentialPatch = import("@jini-ai/core/contracts/site/api-ai-assistant-api-types").AdminExecutionCredentialPatch;
 /** The host owns routes and authorization; only a write-only view may be returned. */
 export interface ExecutionCredentialPort<TStored extends ExecutionCredentialView> {
   loadAdminExecutionCredential(required: Record<string, never>, optional?: Record<string, never>): Promise<TStored>;
@@ -441,4 +439,3 @@ export function useExecutionCredential<TStored extends ExecutionCredentialView>(
     dismissLegacyPrompt,
   };
 }
-

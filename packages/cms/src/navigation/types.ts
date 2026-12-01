@@ -22,7 +22,7 @@
  * this library introduces; the entries repo, revisions, `entry_refs`, and the command
  * gateway are reused unchanged from the generic entries model.
  */
-import type { ISODateTime, JsonObject, UUID } from "@jini-ai/core/primitives";
+import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 
 // ---------------------------------------------------------------------------
 // Content-type identity
@@ -55,53 +55,19 @@ export interface NavEntryTarget {
   readonly entryId: UUID;
 }
 
-/** A link to a taxonomy term (category/tag archive). Integrity-tracked. */
-export interface NavTermTarget {
-  readonly kind: "termRef";
-  /** Target term id. Extracted to `entry_refs` (target kind = term). */
-  readonly termId: UUID;
-  /** Taxonomy the term belongs to, for archive-route resolution. */
-  readonly taxonomy: string;
-}
+export type NavTermTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuTermTargetDto;
 
-/** An absolute or site-relative external URL. Validated, not ref-tracked. */
-export interface NavUrlTarget {
-  readonly kind: "url";
-  /** Sanitized/validated at write time (scheme allowlist, no `javascript:`). */
-  readonly href: string;
-}
+export type NavUrlTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuUrlTargetDto;
 
-/** A named core route (e.g. `home`, `search`), resolved by the routing lib. */
-export interface NavRouteTarget {
-  readonly kind: "route";
-  readonly route: string;
-  /** Optional static params passed to the route resolver. */
-  readonly params?: JsonObject | undefined;
-}
+export type NavRouteTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuRouteTargetDto;
 
-/** v1 discriminated union of link targets. */
-export type NavTarget = NavEntryTarget | NavTermTarget | NavUrlTarget | NavRouteTarget;
+export type NavTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuTargetDto;
 
 // ---------------------------------------------------------------------------
 // The stored item tree (lives in entry `bodyJson`)
 // ---------------------------------------------------------------------------
 
-/**
- * Presentational attributes carried on an item, kept separate from identity and
- * target so the render model can pass them through without interpreting them.
- */
-export interface NavItemAttrs {
-  readonly openInNewTab?: boolean | undefined;
-  /** `rel` tokens (e.g. `nofollow`); unknown tokens are dropped and a new-tab link always gets
-   *  `noopener noreferrer` — see `link-rel.ts`. */
-  readonly rel?: string | undefined;
-  /** Theme-facing CSS class hint. */
-  readonly cssClass?: string | undefined;
-  /** Optional description/subtitle (mega-menu-adjacent, cosmetic in v1). */
-  readonly description?: string | undefined;
-  /** Icon token resolved by the theme's icon set, if any. */
-  readonly icon?: string | undefined;
-}
+export type NavItemAttrs = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuAttrsDto;
 
 /**
  * One node in the menu tree. **Ordering = array order** among siblings;
@@ -138,14 +104,13 @@ export interface NavMenuDoc {
   readonly html?: string | undefined;
 }
 
-/** `"items"` renders the item tree; `"html"` renders the author's own markup (`menu-html.ts`). */
-export type NavMenuMode = "items" | "html";
+export type NavMenuMode = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuMode;
 
 // ---------------------------------------------------------------------------
 // The menu read model (a typed view over the generic entries row)
 // ---------------------------------------------------------------------------
 
-export type MenuStatus = "draft" | "published" | "trash";
+export type MenuStatus = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuStatus;
 
 /**
  * A typed read model over a `type='menu'` entries row (universal

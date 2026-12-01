@@ -1,7 +1,7 @@
 import { formatByteLimit } from '@jini-ai/core/text';
 import { chmod, open, rm, type FileHandle } from 'node:fs/promises';
 import { AttachmentRejectedError } from './attachment-types.js';
-import { SIGNATURE_BYTES } from './attachment-signatures.js';
+import { SIGNATURE_BYTES } from '@jini-ai/core/primitives';
 
 /**
  * One chunk of a request body as a `Buffer`. A web request body yields `Uint8Array` chunks, which are not
@@ -23,14 +23,13 @@ function chunkBuffer(chunk: unknown): Buffer {
  * An optional already-open `handle` transfers ownership here: it is closed on success or failure.
  * This lets the upload route recover a directory/open race before consuming any request bytes.
  */
-export async function writeBoundedAttachmentBody(requiredArgs: { request: AsyncIterable<unknown>; filePath: string; maxBytes: number }, optionalArgs: { mode?: number; handle?: FileHandle } = {}): Promise<{ size: number; signature: Uint8Array }> {
+export async function writeBoundedAttachmentBody(requiredArgs: { request: AsyncIterable<unknown>; filePath: string; maxBytes: number }, optionalArgs: { handle?: FileHandle } = {}): Promise<{ size: number; signature: Uint8Array }> {
   const {
     request,
     filePath,
     maxBytes,
-    mode = 0o600,
-  }: { request: AsyncIterable<unknown>; filePath: string; maxBytes: number; mode?: number } = { ...requiredArgs, ...optionalArgs };
-  const handle = optionalArgs.handle ?? await open(filePath, 'wx', mode);
+  }: { request: AsyncIterable<unknown>; filePath: string; maxBytes: number } = { ...requiredArgs, ...optionalArgs };
+  const handle = optionalArgs.handle ?? await open(filePath, 'wx', 0o600);
   let total = 0;
   let signature = Buffer.alloc(0);
   try {
@@ -50,7 +49,7 @@ export async function writeBoundedAttachmentBody(requiredArgs: { request: AsyncI
       await handle.write(buffer);
     }
     await handle.close();
-    await chmod(filePath, mode);
+    await chmod(filePath, 0o600);
     return { size: total, signature };
   } catch (error) {
     // Reached both while the handle is still open (the byte cap tripped, or the request stream

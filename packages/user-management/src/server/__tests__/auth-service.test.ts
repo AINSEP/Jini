@@ -4,14 +4,8 @@ import { NodeSessionTokens } from "../session-tokens.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import {
-  createSessionForPrincipal,
-  getEffectivePermissions,
-  login,
-  logout,
-  validateSession,
-  type AuthServiceDeps,
-} from "../auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import { createSessionForPrincipal, getEffectivePermissions, login, logout, validateSession } from "../auth-service.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";
 import {
   InMemoryPolicyPermissionRepo,
@@ -25,8 +19,7 @@ import {
   InMemoryUserRepo,
 } from "../repo.memory.js";
 import { AuthInvalidCredentialsError } from "../../core/types.js";
-import type { IdentityRepos } from "../../core/ports.js";
-
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 /**
  * @file Login / logout / session validation.
  * See docs/decisions/DR-001-identity-and-session-boundary.md.

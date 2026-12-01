@@ -1,3 +1,5 @@
+import type { MediaToolSummary } from "@jini-ai/core/contracts/site/media-tool-ports";
+import { toMediaToolSummary } from "./tool-summary.js";
 import { DocumentTextExtractionError, type DocumentTextExtractorPort } from './document-text.js';
 import { readDocumentText } from "./document-read.js";
 import { documentContentType, documentDisplayFilename } from "./document-types.js";
@@ -150,49 +152,18 @@ function isMediaShapeRejection({ error }: { error: unknown }): boolean {
   return error instanceof MediaValidationError;
 }
 
-/** What a Media tool returns to the model — see {@link toMediaToolView}. */
-interface MediaToolView {
-  source?: import('./types.js').MediaProvenance | undefined;
-  id: string;
-  createdBy: string | null;
-  /** The asset's short lookup name (2026-09-16) — a page marker can reference this instead of the
-   *  long `id`; see `media_update_metadata`'s `slug` field for how to change it. */
-  slug: string;
-  title: string;
-  alt: string;
-  caption: string;
-  /** Absent means never described; an empty string is an explicit clear. */
-  description?: string | undefined;
-  credit: string;
-  sha256: string;
+/** Asset details plus the presentation overrides only ordinary asset tools expose. */
+interface MediaToolView extends MediaToolSummary {
   status: MediaRecord["status"];
-  version: number;
-  /** Asset-wide presentation overrides (2026-09-16) — see `media_update_metadata`'s own schema doc
-   *  for why these are readable here: a model must see the CURRENT value before it can safely
-   *  replace it (`htmlAttributes`/`cssClass` are whole-value replaces, not patches). */
   cssClass: string | null;
   htmlAttributes: string | null;
 }
 
-/**
- * Projects a `MediaRecord` into an explicit model-facing shape rather than returning the domain
- * record verbatim — the same discipline Forms' `toFormDefinitionView` applies. `workspaceId`/
- * `createdAt`/`updatedAt` are dropped for the identical reasons given there.
- */
-function toMediaToolView(record: MediaRecord): MediaToolView {
+/** Select public editorial details without exposing workspace or storage metadata. */
+function toMediaToolView({ record }: { record: MediaRecord }, _optional: Record<string, never> = {}): MediaToolView {
   return {
     ...(record.source.provenance ? { source: record.source.provenance } : {}),
-    id: record.id,
-    createdBy: record.createdBy ?? null,
-    slug: record.slug,
-    title: record.title,
-    alt: record.alt,
-    caption: record.caption,
-    ...(record.description === undefined ? {} : { description: record.description }),
-    credit: record.credit,
-    sha256: record.source.sha256,
-    status: record.status,
-    version: record.version,
+    ...toMediaToolSummary({ record }),
     cssClass: record.cssClass,
     htmlAttributes: record.htmlAttributes,
   };
@@ -216,7 +187,7 @@ interface MediaToolViewWithPublicUrl extends MediaToolView {
  */
 async function toMediaToolViewsWithPublicUrls(routeDeps: MediaToolDeps, records: readonly MediaRecord[]): Promise<MediaToolViewWithPublicUrl[]> {
   const urls = routeDeps.resolvePublicUrls ? await routeDeps.resolvePublicUrls({ assets: records.filter(row => row.kind !== 'document') }) : new Map<string, string | null>();
-  return records.map((record) => ({ ...toMediaToolView(record), publicUrl: urls.get(record.id) ?? null }));
+  return records.map((record) => ({ ...toMediaToolView({ record }), publicUrl: urls.get(record.id) ?? null }));
 }
 
 function libraryListHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
@@ -362,7 +333,7 @@ function mediaUpdateHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHa
           htmlAttributes: typeof input.htmlAttributes === "string" ? input.htmlAttributes : undefined,
         },
       });
-      return { media: toMediaToolView(media) };
+      return { media: toMediaToolView({ record: media }) };
     } });
   };
 }
@@ -376,7 +347,7 @@ function mediaTrashHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHan
       deps: { clock: routeDeps.clock, mediaRepo: routeDeps.mediaRepo },
       input: { workspaceId: routeDeps.workspaceId, id: mediaId },
     });
-    return { media: toMediaToolView(media) };
+    return { media: toMediaToolView({ record: media }) };
   };
 }
 

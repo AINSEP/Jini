@@ -2,9 +2,10 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
 
-import { IdentityNotFoundError, type UserRecord } from "../../../core/types.js";
+import type { UserRecord } from "@jini-ai/core/contracts/site/user-management";
+import { IdentityNotFoundError } from "../../../core/types.js";
 import type { updateUser } from "../../../server/admin-crud-service.js";
-import type { AuthServiceDeps } from "../../../server/auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import type { AdminUserResponse } from "../../http/users.js";
 import {
   adminUserWithGrants, principalIdParam, rejectUserError, rejectUserInTrash, USER_CONFLICT_OWN_CODE, USER_FORBIDDEN, USER_NOT_FOUND,

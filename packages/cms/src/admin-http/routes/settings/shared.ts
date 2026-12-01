@@ -1,3 +1,5 @@
+import type { SettingsErrorMapping as SettingsErrorRung } from "@jini-ai/core/contracts/site/http-kit-settings";
+export type { SettingsErrorRung };
 import { ok, type JsonRouteAuthorize, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit-settings";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";

@@ -126,17 +126,7 @@ export async function registerDefinitions(
 ): Promise<{ registered: string[] }> {
   const { deps, input } = required;
 
-  const authResult = await deps.authorize({
-    principalId: input.callerPrincipalId,
-    permission: "settings.definitions.manage",
-    workspaceId: input.authWorkspaceId,
-    entityType: "setting-definition",
-  });
-  if (!authResult.allowed) {
-    throw new ForbiddenError(
-      `principal '${input.callerPrincipalId}' is not authorized for 'settings.definitions.manage' (${authResult.reason})`
-    );
-  }
+  await authorizeDefinitionsManage({ deps, callerPrincipalId: input.callerPrincipalId, authWorkspaceId: input.authWorkspaceId });
 
   const registered: string[] = [];
   for (const definitionInput of input.definitions) {
@@ -151,10 +141,9 @@ export async function registerDefinitions(
 }
 
 /**
- * The single authorization gate shared by every definition-
- * lifecycle op (rename/retype/deprecate/tombstone), matching
- * `registerDefinitions`'s own `settings.definitions.manage` check (same
- * permission also gates `purge`/`coerce` per §7 — high privilege, human-only).
+ * The single authorization gate shared by registration and every definition-
+ * lifecycle op (rename/retype/deprecate/tombstone). The same
+ * permission also gates `purge`/`coerce` per §7 — high privilege, human-only.
  */
 export async function authorizeDefinitionsManage(
   { deps, callerPrincipalId, authWorkspaceId }: { deps: SettingsWriteServiceDeps; callerPrincipalId: UUID; authWorkspaceId: UUID },

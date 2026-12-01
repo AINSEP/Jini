@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { PAGE_CAPABILITIES } from '@jini-ai/agentic';
 import {
-  findCapability,
   findCapabilityInputError,
   type CapabilityDef,
 } from '@jini-ai/core/contracts/capabilities';
@@ -42,8 +41,8 @@ describe('chat-capabilities × page-capabilities: the real combined manifest', (
   });
 
   it('accepts the real shipped chat capabilities with valid input', () => {
-    expect(findCapabilityInputError({ capability: findCapability({ capabilities: ALL, id: 'chat.get_state' })!, input: {} })).toBeNull();
-    expect(findCapabilityInputError({ capability: findCapability({ capabilities: ALL, id: 'chat.send_message' })!, input: { prompt: 'hi' } })).toBeNull();
+    expect(findCapabilityInputError({ capability: ALL.find(capability => capability.id === 'chat.get_state')!, input: {} })).toBeNull();
+    expect(findCapabilityInputError({ capability: ALL.find(capability => capability.id === 'chat.send_message')!, input: { prompt: 'hi' } })).toBeNull();
   });
 });
 

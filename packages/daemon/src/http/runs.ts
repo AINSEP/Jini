@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * Generic HTTP/SSE projection of the kernel RunLifecycle. The routes own no
  * agent, tool, or product vocabulary: a host optionally supplies `onStarted`
@@ -102,10 +103,6 @@ export interface RunCancelResponse {
   readonly run: RunStatus;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function optionalString(body: Record<string, unknown>, key: string): string | undefined | null {
   const value = body[key];
   if (value === undefined) return undefined;
@@ -113,13 +110,14 @@ function optionalString(body: Record<string, unknown>, key: string): string | un
 }
 
 function parseRunCreate(input: RouteInputContext): Result<RunCreateRequest> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const contextRef = optionalString(input.body, 'contextRef');
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const contextRef = optionalString(bodyRecord.value, 'contextRef');
   if (contextRef === undefined || contextRef === null) {
     return err({ error: validationError({ message: 'contextRef must be a non-empty string' }, { issues: [{ path: 'contextRef', message: 'required non-empty string' }] }) });
   }
-  const agentId = optionalString(input.body, 'agentId');
-  const idempotencyKey = optionalString(input.body, 'idempotencyKey');
+  const agentId = optionalString(bodyRecord.value, 'agentId');
+  const idempotencyKey = optionalString(bodyRecord.value, 'idempotencyKey');
   if (agentId === null || idempotencyKey === null) {
     return err({ error: validationError({ message: 'optional string fields must be non-empty when provided' }) });
   }
@@ -167,15 +165,16 @@ function parseAttachmentIds(value: unknown): Result<readonly string[] | undefine
 function parseRunMessage(input: RouteInputContext): Result<RunMessageRequest> {
   const parsedRunId = parseRunId(input);
   if (!parsedRunId.ok) return parsedRunId;
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const text = optionalString(input.body, 'text');
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const text = optionalString(bodyRecord.value, 'text');
   if (text === undefined || text === null) {
     return err({ error: validationError({ message: 'text must be a non-empty string' }, { issues: [{ path: 'text', message: 'required non-empty string' }] }) });
   }
   if (text.length > RUN_MESSAGE_MAX_CHARS) {
     return err({ error: validationError({ message: `text must be at most ${RUN_MESSAGE_MAX_CHARS} characters` }, { issues: [{ path: 'text', message: 'too long' }] }) });
   }
-  const attachmentIds = parseAttachmentIds(input.body.attachmentIds);
+  const attachmentIds = parseAttachmentIds(bodyRecord.value.attachmentIds);
   if (!attachmentIds.ok) return attachmentIds;
   return ok({ value: { runId: parsedRunId.value, text, ...(attachmentIds.value === undefined ? {} : { attachmentIds: attachmentIds.value }) } });
 }
@@ -204,8 +203,9 @@ function parseRunCancel(input: RouteInputContext): Result<{ runId: string; reaso
   const parsedRunId = parseRunId(input);
   if (!parsedRunId.ok) return parsedRunId;
   if (input.body === undefined || input.body === null) return ok({ value: { runId: parsedRunId.value } });
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object when provided' }) });
-  const reason = optionalString(input.body, 'reason');
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object when provided' }) });
+  const reason = optionalString(bodyRecord.value, 'reason');
   if (reason === null) return err({ error: validationError({ message: 'reason must be a non-empty string when provided' }) });
   return ok({ value: { runId: parsedRunId.value, ...(reason === undefined ? {} : { reason }) } });
 }
@@ -266,11 +266,6 @@ export const runMessageRoute = defineJsonRoute<RunMessageRequest, RunMessageResp
   }
 }, { requireSameOrigin: true, successStatus: 202 });
 
-/** The JSON answer for a stream that could not be opened. It is sent only while nothing has been committed to the client yet. */
-function streamFailureResponse(failure: Exclude<Awaited<ReturnType<RunLifecycle['stream']>>, { kind: 'ok' }>): Response {
-  return errorResponse({ error: streamFailureError(failure) });
-}
-
 function streamFailureError(failure: Exclude<Awaited<ReturnType<RunLifecycle['stream']>>, { kind: 'ok' }>): ApiError {
   if (failure.kind === 'unknown-run') return createApiError({ code: 'NOT_FOUND', message: 'run was not found' });
   if (failure.kind === 'invalid-cursor') return createApiError({ code: 'BAD_REQUEST', message: `invalid replay cursor "${failure.requestedCursor}"` });
@@ -310,7 +305,7 @@ function openRunEventStream(
       live = true;
       if (subscribed.kind !== 'ok') {
         stream.end();
-        latch.commit({ response: streamFailureResponse(subscribed) });
+        latch.commit({ response: errorResponse({ error: streamFailureError(subscribed) }) });
         return;
       }
       // The client may have left (or the live-frame cap been hit) while `stream()` was resolving: unsubscribe now instead of leaking it.
@@ -328,7 +323,7 @@ function openRunEventStream(
 
 /**
  * Path the run event stream is mounted at. Exported as a constant so a caller that needs to know
- * this route exists — a reverse proxy's forward list, `route-manifest.ts` — references it rather than
+ * this route exists, such as a host's reverse-proxy forward list, references it rather than
  * restating the literal and later drifting from it.
  */
 export const RUN_EVENTS_ROUTE_PATH = '/api/runs/:runId/events';

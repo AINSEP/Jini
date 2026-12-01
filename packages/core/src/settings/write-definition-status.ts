@@ -112,16 +112,7 @@ export interface DeprecateDefinitionRequired {
   };
 }
 
-export interface TombstoneDefinitionRequired {
-  deps: SettingsWriteServiceDeps;
-  input: {
-    namespace: string;
-    key: string;
-    workspaceId: UUID | null;
-    callerPrincipalId: UUID;
-    authWorkspaceId: UUID;
-  };
-}
+export type TombstoneDefinitionRequired = DeprecateDefinitionRequired;
 
 /**
  * `deprecateDefinition`/`tombstoneDefinition` were a jaccard-1.0

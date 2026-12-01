@@ -1,3 +1,4 @@
+import { CHECK_MESSAGES_INSTRUCTION } from './tool-target.js';
 import { isReadOnlyTool, toolDiscoveryMetadata, type Principal, type ToolRegistry } from '@jini-ai/core';
 import type { ToolExecutor } from "../tool-executor-types.js";
 import type { IdGenerator } from '@jini-ai/core/primitives';
@@ -45,7 +46,7 @@ export const defaultDaemonMessages = {
       `tool "${toolId}" is not registered as read-only — this gateway executes only tools whose registration declares readOnly; call it through execute_delegated_tool instead`,
     unknownToolMessage: ({ toolId, candidates }: { toolId: string; candidates: readonly string[] }) =>
       toolId === 'check_messages'
-        ? 'check_messages is an MCP-local tool; call check_messages directly, never as toolId in a delegated gateway'
+        ? CHECK_MESSAGES_INSTRUCTION
         : `no tool "${toolId}" is registered; use search_tools${didYouMean(candidates)}`,
   },
 };
@@ -146,14 +147,6 @@ function readOnlyGuidance(
   return targets.every(id => allowed.has(id)) ? entry : null;
 }
 
-/** @returns Required host wording for a registered non-read-only tool. */
-export function readOnlyToolRefusalMessage(
-  { toolId, messages }: { toolId: string; messages: ReadOnlyToolMessages },
-  _optional: Record<string, never> = {},
-): string {
-  return messages.toolRefusalMessage({ toolId });
-}
-
 // Unknown registrations and omitted read-only classification both lack evidence of safety.
 // Every dispatch/preflight consults this decision; recovery preflight prevents asking a human
 // for form input that the innermost gate would refuse after submission.
@@ -171,7 +164,7 @@ export function checkReadOnlyTool(
   const descriptor = tools.find((candidate) => candidate.id === toolId);
   if (!descriptor) return messages.unknownToolMessage({ toolId, candidates: toolCandidates({ toolId, tools }) });
   if (isReadOnlyTool({ descriptor })) return null;
-  return readOnlyToolRefusalMessage({ toolId, messages });
+  return messages.toolRefusalMessage({ toolId });
 }
 
 /**

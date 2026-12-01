@@ -1,3 +1,4 @@
+import { escapeHtml } from '@jini-ai/core/text';
 import { htmlUrlLocations } from './html-url-locations.js';
 export { exportUrlLocations } from './html-url-locations.js';
 import { ExportPathError } from './contracts.js';
@@ -11,7 +12,6 @@ const LOCAL_CSS_ORIGIN = 'https://export-local.invalid';
 /** JSON keys whose string values are links. */
 const LINK_KEYS: ReadonlySet<string> = new Set(['href', 'url', 'src']);
 
-function escapeHtml(value: string): string { return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!); }
 function safeHref(value: string): string {
   const href = value.trim();
   if (href.startsWith('#') || /^https?:\/\//i.test(href) || /^mailto:/i.test(href)) return href;
@@ -122,8 +122,8 @@ export function redirectOutcomeFor(required: { status: number; locationHeader: s
 /** Scheme-check before escaping all three URL sinks. Unsafe destinations degrade to '#'. */
 export function renderRedirectStub(required: { location: string }, optional: { basePath?: string } = {}): string {
   const location = prefix(required.location, optional.basePath ?? '');
-  const safeTarget = escapeHtml(safeHref(location));
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${safeTarget}"><link rel="canonical" href="${safeTarget}"><title>Redirecting…</title></head><body>Redirecting to <a href="${safeTarget}">${escapeHtml(location)}</a>.</body></html>\n`;
+  const safeTarget = escapeHtml({ text: safeHref(location) });
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${safeTarget}"><link rel="canonical" href="${safeTarget}"><title>Redirecting…</title></head><body>Redirecting to <a href="${safeTarget}">${escapeHtml({ text: location })}</a>.</body></html>\n`;
 }
 /** HTML URL attributes; form actions are diagnostic references, never crawled as assets. */
 export function* extractHtmlReferences(required: { html: string }, _optional: Record<string, never> = {}): Generator<{ url: string; attribute: string }> {

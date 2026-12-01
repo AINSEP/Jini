@@ -1,23 +1,14 @@
 /**
- * @file The daemon HTTP pack's pending-attachment summary and frontend-hook input, as types only.
- *
- * An additive copy of the declarations in `@jini-ai/daemon/http` (`attachment-types.ts`,
- * `attachment-records.ts`, `frontend-hook-input.ts`); that package keeps its identical
- * declarations and exports until the paired cutover. `AttachmentClaim` and `AttachmentStore` are owned
- * here (moved from `@jini-ai/daemon/http`), so a domain package can type a run-attachment lookup
- * without depending on the daemon.
+ * @file Shared daemon HTTP attachment and frontend-hook contracts. Types only.
+ * Domains can type run-attachment lookup without depending on the daemon.
  */
 
 /**
  * A staged upload as it crosses the wire and as `claim()` returns it.
  *
- * Deliberately declared here rather than imported from `@jini-ai/chat/core`, whose `ChatAttachment`
- * this mirrors field-for-field: the same reason `media.ts` declares its own `MediaTask`/
- * `MediaDispatchEngine` port types instead of depending on `@jini-ai/media`. A transport package
- * should not acquire a dependency on a *domain* package (`jini.domain: "chat"`) to describe an
- * upload that has nothing chat-specific about it. `attachments.test.ts` holds a compile-time
- * assignability check in both directions against the real `ChatAttachment`, so the mirror cannot
- * silently drift — the drift risk is paid for with a test rather than with a dependency edge.
+ * Shared fields live in Core so transport and chat packages do not depend on each other.
+ * Chat uses `order` for display; the attachment store never sets it. The daemon's parity test
+ * continues to pin both public names to this shape.
  *
  * `path` means two different things at two different times, on purpose:
  * - as returned by `register()` / over the wire: an opaque `attachment:<uuid>` capability id;

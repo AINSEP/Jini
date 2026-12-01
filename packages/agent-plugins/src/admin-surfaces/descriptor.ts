@@ -11,7 +11,6 @@
  * surface can reach. Containment on disk (symlinks) is the lifecycle's job (`readTrustedPluginFile`);
  * this file only guarantees the declared strings cannot name anything outside the package root.
  */
-import type { AgentPluginToolEffect } from '../lifecycle/tools/manifest.js';
 import { checkAdminSurfaceActionSchema, type AdminSurfaceActionSchema } from './action-schema.js';
 import { parseAdminSurfaceCapabilityDeclarations, type AdminSurfaceCapabilityDeclarations } from './capability-declarations.js';
 
@@ -19,14 +18,7 @@ import { parseAdminSurfaceCapabilityDeclarations, type AdminSurfaceCapabilityDec
 export const ADMIN_SURFACE_CSP_DIRECTIVES = ['script-src', 'style-src', 'img-src', 'font-src', 'connect-src', 'frame-src'] as const;
 export type AdminSurfaceCspDirective = (typeof ADMIN_SURFACE_CSP_DIRECTIVES)[number];
 
-export interface AdminSurfaceAction {
-  readonly name: string;
-  /** Assistant confirmation class; omitted declarations are writes. */
-  readonly effect?: AgentPluginToolEffect;
-  readonly input: AdminSurfaceActionSchema;
-  /** When declared, the dispatcher refuses a handler result that does not conform. */
-  readonly result?: AdminSurfaceActionSchema;
-}
+export type AdminSurfaceAction = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceAction;
 
 export interface AdminSurfaceDescriptor extends AdminSurfaceCapabilityDeclarations {
   readonly id: string;

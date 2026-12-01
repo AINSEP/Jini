@@ -1,7 +1,6 @@
 /**
- * @file Canonical page-publication and site-guide contracts, shared by hosts and Agentic policy.
- *
- * Read-only learning contracts. Hosts supply facts; plugins supply prose, never read effects.
+ * @file Shared page-publication and site-guide contracts. Runtime policy stays in Agentic.
+ * Hosts supply facts; plugins supply prose, never read effects.
  */
 
 /** Public annotations are eligibility only when present in a server-issued manifest. */

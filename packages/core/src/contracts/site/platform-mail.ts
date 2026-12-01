@@ -5,9 +5,9 @@ import type { EmailAddress, MailerFeedbackEvent, MailSuppressionScope } from "..
  * @file The record and port types of the mail activity ledger and the suppression admin list, as
  * the activity operations consume them. Types only: a host's SQL repos implement these ports.
  *
- * Additive copy of the declarations in `@jini-ai/platform/mail` (`activity/ports.ts`,
- * `activity/vocabulary.ts`, `activity/activity.ts`, `activity/suppressions.ts`, `feedback.ts`,
- * `sender-identity.ts`). The rest of that entry's types already live in `../mail.js`.
+ * Shared declaration owner for Platform mail activity, suppressions, feedback and sender identity.
+ * Platform retains the runtime vocabulary arrays and existing public type exports.
+ * The rest of that entry's types live in `../mail.js`.
  */
 
 /**

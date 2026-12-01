@@ -246,7 +246,7 @@ declare function invalidateDefinitionNamespaceCache(required: { repo: SettingsRe
 declare function invalidateWorkspaceSettingsCache(_required: { repo: SettingsRepoPort; workspaceId: string }, _optional: { principalId?: string | undefined } = {}): void;
 declare function resolveDefinitionRaw( deps: { repo: SettingsRepoPort }, input: { namespace: string; key: string; workspaceId: string | null } ): Promise<SettingDefinitionRecord | null>;
 declare function resolveDefinition( deps: { repo: SettingsRepoPort }, input: { namespace: string; key: string; workspaceId: string | null } ): Promise<SettingDefinitionRecord | null>;
-declare function getEffective( required: { deps: { repo: SettingsRepoPort }; namespace: string; key: string; scopeContext: SettingScopeContext }, optional: { coercers?: ReadonlyMap<string, SettingCoercer> } = {} ): Promise<ResolvedSetting | null>;
+declare function getEffective( required: { deps: { repo: SettingsRepoPort }; namespace: string; key: string; scopeContext: SettingScopeContext }, optional: Record<string, never> = {} ): Promise<ResolvedSetting | null>;
 declare function deriveRequiredPermission(input: { scope: SettingScope; targetPrincipalId?: UUID | undefined; callerPrincipalId: UUID; }): string;
 declare function registerDefinitions( required: RegisterDefinitionsRequired ): Promise<{ registered: string[] }>;
 declare function set(required: SetValueRequired): Promise<{ value: JsonValue; revisionSeq: number }>;
@@ -266,11 +266,9 @@ declare function ensureSettingsUiTabDefinitions( deps: EnsureSettingDefinitionsD
 declare function resolveAgentWritablePreference(required: { settingId: string }, optional: Record<string, never> = {}): AgentWritablePreference | undefined;
 declare function getSettingsAgentToolCatalog(): AgentToolDefinition[];
 declare function buildSettingsRegistrations(routeDeps: SettingsToolDeps): ToolRegistration[];
-declare function translateSettingsDialog({ locale, key }: { locale: string; key: string }, _optional: Record<string, never> = {}): string;
-declare function findAgentWriteRule(required: { rules: readonly AgentSettingWriteRule[]; target: { namespace: string; key: string } }, optional: Record<string, never> = {}): AgentSettingWriteRule | undefined;
 ```
 
-Types/data: `SettingScope`, `SettingOwnerKind`, `DefinitionStatus`, `ValueState`, `RevisionEntityKind`, `RevisionOp`, `SCOPE_BIT`, `SettingValueSchema`, `SettingDefinitionRecord`, `SettingValueRecord`, `SettingRevisionRecord`, `SettingScopeContext`, `SettingsRepoPort`, `DefinitionInput`, `ResolvedSetting`, `AuthorizeFn`, `SettingsWriteServiceDeps`, `RegisterDefinitionsRequired`, `SetValueRequired`, `ClearValueRequired`, `ResetNamespaceRequired`, `RenameDefinitionRequired`, `RetypeDefinitionRequired`, `ReconcileDefinitionDefaultRequired`, `DeprecateDefinitionRequired`, `TombstoneDefinitionRequired`, `PurgeServiceDeps`, `PurgeTenantSettingsRequired`, `ChangeFeedViewer`, `ChangeFeedBatch`, `DefinitionOpRequestItem`, `DefinitionOpContext`, `DefinitionOpHandler`, `NON_REGISTER_DEFINITION_OP_NAMES`, `NonRegisterDefinitionOp`, `NON_REGISTER_DEFINITION_OPS`, `SettingDefinitionSpec`, `EnsureSettingDefinitionsDeps`, `EnsureSettingDefinitionsInput`, `INSTRUCTIONS_NAMESPACE`, `NOTIFICATIONS_NAMESPACE`, `PRIVACY_NAMESPACE`, `APPEARANCE_NAMESPACE`, `LANGUAGE_NAMESPACE`, `EnsureSettingsUiTabDefinitionsInput`, `AgentWritablePreference`, `AGENT_PREFERENCE_WRITE_SCOPE`, `AGENT_WRITABLE_PREFERENCES`, `AGENT_WRITABLE_PREFERENCE_IDS`, `AGENT_PREFERENCE_REQUIRED_SCOPE_BIT`, `SettingsAgentToolSideEffect`, `SettingsAgentToolDefinition`, `SettingsToolDeps`, `settingsDerivedRisk`, `SETTINGS_DIALOG_DICTIONARIES`, `AgentSettingWriteRule`, `AGENT_WRITE_CONFIRMATION_SETTINGS`, `AGENT_WRITE_DENIED_SETTINGS`, `SettingsValueWriteToolId`, `SettingsWriteConfirmation`.
+Types/data: `SettingScope`, `SettingOwnerKind`, `DefinitionStatus`, `ValueState`, `RevisionEntityKind`, `RevisionOp`, `SCOPE_BIT`, `SettingValueSchema`, `SettingDefinitionRecord`, `SettingValueRecord`, `SettingRevisionRecord`, `SettingScopeContext`, `SettingsRepoPort`, `DefinitionInput`, `ResolvedSetting`, `AuthorizeFn`, `SettingsWriteServiceDeps`, `RegisterDefinitionsRequired`, `SetValueRequired`, `ClearValueRequired`, `ResetNamespaceRequired`, `RenameDefinitionRequired`, `RetypeDefinitionRequired`, `ReconcileDefinitionDefaultRequired`, `DeprecateDefinitionRequired`, `TombstoneDefinitionRequired`, `PurgeServiceDeps`, `PurgeTenantSettingsRequired`, `ChangeFeedViewer`, `ChangeFeedBatch`, `DefinitionOpRequestItem`, `DefinitionOpContext`, `DefinitionOpHandler`, `NON_REGISTER_DEFINITION_OP_NAMES`, `NonRegisterDefinitionOp`, `NON_REGISTER_DEFINITION_OPS`, `SettingDefinitionSpec`, `EnsureSettingDefinitionsDeps`, `EnsureSettingDefinitionsInput`, `INSTRUCTIONS_NAMESPACE`, `NOTIFICATIONS_NAMESPACE`, `PRIVACY_NAMESPACE`, `APPEARANCE_NAMESPACE`, `LANGUAGE_NAMESPACE`, `EnsureSettingsUiTabDefinitionsInput`, `AgentWritablePreference`, `AGENT_PREFERENCE_WRITE_SCOPE`, `AGENT_WRITABLE_PREFERENCES`, `AGENT_WRITABLE_PREFERENCE_IDS`, `AGENT_PREFERENCE_REQUIRED_SCOPE_BIT`, `SettingsAgentToolSideEffect`, `SettingsAgentToolDefinition`, `SettingsToolDeps`, `settingsDerivedRisk`, `SETTINGS_DIALOG_DICTIONARIES`, `AgentSettingWriteRule`, `AGENT_WRITE_CONFIRMATION_SETTINGS`, `SettingsWriteConfirmation`.
 
 ```ts
 interface DefinitionInput { namespace: string; key: string; ownerKind: SettingOwnerKind; workspaceId: string | null; ownerId?: string | null | undefined; schema: SettingValueSchema; defaultValue: JsonValue | null; scopes: number; secret: boolean; }
@@ -289,7 +287,7 @@ interface PurgeTenantSettingsRequired { deps: PurgeServiceDeps; input: { workspa
 interface EnsureSettingDefinitionsDeps { settingsRepo: SettingsRepoPort; clock: Clock; ids: IdGenerator; principals: PrincipalRepoPort; }
 interface EnsureSettingDefinitionsInput { namespace: string; definitions: readonly SettingDefinitionSpec[]; systemPrincipalId: UUID; }
 interface EnsureSettingsUiTabDefinitionsInput { systemPrincipalId: UUID; }
-interface SettingsToolDeps { authorize: AuthorizeFn; workspaceId: string; clock: Clock; idGen: { newId(): string }; settingsReady: Promise<void>; settingsUiTabsReady: Promise<void>; settingsRepo: SettingsRepoPort; principalRepo: PrincipalRepoPort; extraDeniedSettings?: readonly AgentSettingWriteRule[]; extraConfirmationSettings?: readonly AgentSettingWriteRule[]; confirmWrite?: (request: SettingsWriteConfirmation) => Promise<boolean>; setValue?: typeof setSettingValue; }
+interface SettingsToolDeps { authorize: AuthorizeFn; workspaceId: string; clock: Clock; idGen: { newId(): string }; settingsReady: Promise<void>; settingsUiTabsReady: Promise<void>; settingsRepo: SettingsRepoPort; principalRepo: PrincipalRepoPort; extraDeniedSettings?: readonly AgentSettingWriteRule[]; confirmationSettings?: readonly AgentSettingWriteRule[]; confirmWrite?: (request: SettingsWriteConfirmation) => Promise<boolean>; setValue?: typeof setSettingValue; }
 ```
 
 - `new InMemorySettingsRepo( seed: { definitions?: SettingDefinitionRecord[]; globalValues?: SettingValueRecord[]; workspaceValues?: SettingValueRecord[]; userValues?: SettingValueRecord[]; revisions?: SettingRevisionRecord[]; } = {} )` → `InMemorySettingsRepo`; methods implement `SettingsRepoPort`.
@@ -562,7 +560,7 @@ const fetched = await fetchImage({ url, httpClient, outboundGuard, sniffer,
 
 Blob stores implement `put(PutBlobInput)` → `Promise<{storageKey}>`, `putIfAbsent(PutBlobInput)` → `Promise<{storageKey,written}>`, `get({storageKey})` → `Promise<Uint8Array>`, `exists({storageKey})` → `Promise<boolean>`, `remove({storageKey})` → `Promise<void>`. `ImageTransformerPort.transform({bytes,params})` returns `Promise<{bytes,contentType}>`; reference and Sharp adapters share this signature. Rendition results are `{outcome:"ok",bytes,contentType} | {outcome:"gone"} | {outcome:"not-found"}`.
 
-Catalog exports are arrays of tool definitions with names, input schemas, permission/side-effect/actor metadata; derived-risk exports are maps keyed by tool ID. Lifecycle dispatch maps pair operation names with handlers of the exported handler type. Numeric defaults, allowlists and regex constants are expanded in `behavior.spec.md`. Settings dictionaries are translation data; `translateSettingsDialog` resolves a locale/key to text, not a component.
+Catalog exports are arrays of tool definitions with names, input schemas, permission/side-effect/actor metadata; derived-risk exports are maps keyed by tool ID. Lifecycle dispatch maps pair operation names with handlers of the exported handler type. Numeric defaults, allowlists and regex constants are expanded in `behavior.spec.md`. Settings dictionaries are translation data; the settings screen supplies its lookup and fallback behavior.
 
 Repository method schemas are the exported `*RepoPort` interfaces linked above. Memory adapters expose their methods, plus diagnostic methods/collections where declared in their source; they do not gain stronger persistence/authorization guarantees from these exports. Taxonomy memory repositories without explicit constructors use `new X()`; `InMemoryContentLookup` accepts an empty required object plus optional seed. Settings memory repo retains its one-object optional seed constructor. The package supplies no change-set/revert registry, concrete database adapter, UI component or theme loader. Settings HTTP routes are provided explicitly through `./http/settings`.
 
@@ -616,25 +614,13 @@ await trash.list({ workspaceId: 'tenant-a', now: new Date().toISOString(), limit
 ```
 
 
-## ./http/settings
+## Settings HTTP
 
-
-`registerSettingsRoutes(required: SettingsHttpRequired, optional: SettingsHttpOptions = {}) => {dispose():void}`. Required ports: `app.get/post/put/delete`, one `workspaceId`, `ready:Promise<void>`, `service`, `changeFeed`, `principalResolver({request,response}) => {id} | null` sync/async, async `authorize({principalId,workspaceId,permission,entityType}) => {allowed,reason}`, `scheduler.every({intervalMs,callback}) => cancellationCallback`, `routes`, `permissions`. Options: `pollIntervalMs`, `keepaliveIntervalMs`, `reauthorizeIntervalMs`, `revisionPageSize`, `onError({operation,error})`.
-
-`SettingsRoutes` supplies `definitions`, `effective`, `raw`, `value`, `reset`, `events`, `workspaceParam`. `SettingsPermissions` supplies `read`, `readRaw`, `readDefinitions`, `readOtherUser`, `manageDefinitions`, `writeGlobal`, `writeWorkspace`, `writeUserSelf`, `writeUserOther`, `reset:{global,workspace,user}`.
-
-Service async methods: `listDefinitions({workspaceId})`, `effective({namespace,workspaceId,principalId})`, `raw({namespace,key,workspaceId,principalId})`, `set(input)`, `clear(input)`, `reset(input)`, `definitions({items,callerPrincipalId,authWorkspaceId})`. CMS mutation inputs are the current `@jini-ai/cms/settings` write contracts. Returns: definition records, `EffectiveSettingRow[]`, `RawSetting|null`, `{value,revisionSeq}`, `{revisionSeq}`, `{clearedCount,revisionSeqs}`, `{applied:[{key,op,status}]}` or `{unknownOp}` respectively. Feed async `head({}) => number`, `collect({sinceSeq,limit,viewer:{workspaceId,principalId}}) => {namespaces,cursor,examinedCount}`.
-
-Eight endpoints use host-supplied paths: GET/POST definitions; GET effective with `namespace,principalId?`; GET raw with `namespace,key,principalId?`; PUT value `{namespace,key,scope,valueJson,workspaceId?,principalId?}`; DELETE value same without value; POST reset `{namespace,scope,workspaceId?,principalId?}`; GET events with `Last-Event-ID`. Successful reads use `{data}` except raw's `{key,global,workspace,user,default}`; mutations return service results; feed emits `settings-changed` with `{namespaces}`.
-
-Additional exports are **one-object** operations: `createCmsSettingsService({deps: SettingsWriteServiceDeps,permissions}) => SettingsService`; `createCmsSettingsChangeFeed({repo:SettingsRepoPort}) => SettingsChangeFeed`; `resolveTargetWorkspaceId({workspaceId,input:{bodyWorkspaceId,scope}}) => TargetWorkspaceResolution`; `resolveUserLayerReadTarget({deps:{workspaceId,authorize,permission},input:{requestedPrincipalId,callerPrincipalId}}) => Promise<UserLayerReadTarget>`; `settingsWritePermission({permissions,scope,callerPrincipalId,targetPrincipalId}) => string`; `respondToSettingsError({response,error,mappings}) => void`. Public `SettingsErrorMapping` has `matches(error)`, `status`, `code`. Resolution unions are `{ok:true,workspaceId:string|undefined}|{ok:false,error}` and `{allowed:true,principalId:string|undefined}|{allowed:false,reason}`.
-
-```ts
-import { createCmsSettingsService, createCmsSettingsChangeFeed, registerSettingsRoutes } from '@jini-ai/cms/http/settings';
-const mounted = registerSettingsRoutes({ app, workspaceId, ready, service: createCmsSettingsService({ deps: cmsPorts, permissions }), changeFeed: createCmsSettingsChangeFeed({ repo: cmsPorts.repo }), principalResolver, authorize, scheduler, routes, permissions });
-mounted.dispose();
-```
-
+The dormant standalone registrar and its stream have been retired (w2-094).
+`@jini-ai/http-kit/settings` retains `respondToSettingsError({response,error,mappings})`
+and `SettingsErrorMapping` (`matches`, `status`, `code`). Mounted settings routes, batch
+registration, and resumable events live in `src/admin-http/routes/settings/`.
+`createCmsSettingsService` and the workspace/principal policy helpers remain on Core settings.
 
 ## Supplementary public contracts
 
@@ -643,7 +629,7 @@ These names are also reachable through the current export map. Parameter declara
 | Additional exported names | Kind and source |
 |---|---|
 | `AliasDepthExceededError`, `DefinitionNotFoundError`, `DefinitionTombstonedError`, `PrincipalNotFoundError`, `PurgeRequiredError`, `RenameRetypeConflictError`, `ScopeNotAllowedError`, `ValueValidationFailedError` | class; [errors.ts](../../src/settings/errors.ts) |
-| `Authorize`, `DefinitionResult`, `PrincipalResolver`, `Scheduler` | type; [contracts.ts](../../src/http/settings/contracts.ts) |
+| `Authorize` | type; Core settings route policy |
 | `ContentRecordNotFoundError`, `TaxonomyHasAssignedContentError`, `TaxonomyRecordNotFoundError`, `TaxonomyVersionConflictError`, `TermHasAssignedContentError`, `TermHasChildTermsError`, `TermRecordNotFoundError` | class; [write-service.ts](../../src/taxonomy/write-service.ts) |
 | `ContentTypeAlreadyExistsError`, `ContentTypeLifecycleError`, `ContentTypeNotFoundError`, `ForbiddenError`, `InvalidFieldKindError`, `InvalidFieldNameGrammarError`, `InvalidFieldShapeError`, `InvalidKeyGrammarError`, `QueryableFieldCapExceededError`, `ReservedContentTypeKeyError`, `StorageOnlyFieldNotQueryableError`, `ValidationError`, `VersionConflictError` | class; [errors.ts](../../src/content-types/errors.ts) |
 | `ContentTypeMismatchError`, `HierarchyCycleDetectedError`, `ParentCrossTaxonomyError`, `TaxonomyNotApplicableError`, `TaxonomyNotHierarchicalError`, `TermNotFoundError`, `WorkspaceMismatchError` | class; [validation-chain.ts](../../src/taxonomy/validation-chain.ts) |

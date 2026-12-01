@@ -47,7 +47,7 @@ export function mergeSpans(spans: readonly Span[], { keepAdjacent = false } = {}
 }
 
 /** Literal-only replacements preserve adjacent occurrences as distinct markers and counts. */
-function startsSeparateSpan({ start, end, keepAdjacent }: { start: number; end: number; keepAdjacent: boolean }, _options = {}): boolean {
+export function startsSeparateSpan({ start, end, keepAdjacent }: { start: number; end: number; keepAdjacent: boolean }, _options = {}): boolean {
   return keepAdjacent ? start >= end : start > end;
 }
 

@@ -231,7 +231,7 @@ describe('AgentExecutor.sendUserMessage — a message sent during a run reaches 
 
   it('journals a mid-run message as trusted host stdin bytes, without the image data', async () => {
     const recorded: unknown[] = [];
-    const journal: RunByteJournal = { record: async ({ entry }) => { recorded.push(entry); }, read: async () => [] };
+    const journal: RunByteJournal = { record: async ({ entry }) => { recorded.push(entry); } };
     const h = createHarness(createDef({}), { journal });
     const runId = await startRun(h);
     const delivery = h.executor.sendUserMessage({ runId, text: 'look again' }, { imageContents: [{ mimeType: 'image/png', data: 'iVBORw==' }] });

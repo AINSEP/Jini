@@ -1,3 +1,5 @@
+import type { SearchUnavailableReason, SearchServiceResult } from "@jini-ai/core/contracts/site/search";
+export type { SearchUnavailableReason, SearchServiceResult };
 /**
  * @file The two runtime objects a host consumes (FROZEN for this build, 2026-10-21; change additively).
  *
@@ -5,20 +7,8 @@
  * {@link SearchService}. The composition root alone holds the {@link SearchIndexer} and wires it to
  * the host event bus and a background job.
  */
-import type { SearchPage, SearchQuery } from './contract.js';
+import type { SearchQuery } from './contract.js';
 import type { SearchSiteTargets, SearchSourceEvent, SearchStatusCounts } from './ports.js';
-
-export type SearchUnavailableReason =
-  | 'not_configured'        // no active target, or the active provider is not registered
-  | 'timeout'               // the provider exceeded the service deadline
-  | 'provider_unavailable'  // the provider answered `unknown`
-  | 'provider_error'        // the provider answered `rejected` for a reason other than invalid input
-  | 'access_check_failed';  // the fail-closed revalidation step failed
-
-export type SearchServiceResult =
-  | { readonly status: 'ok'; readonly providerId: string; readonly page: SearchPage }
-  | { readonly status: 'invalid'; readonly message: string }
-  | { readonly status: 'unavailable'; readonly reason: SearchUnavailableReason };
 
 export interface SearchTargetStatus {
   readonly providerId: string;

@@ -1,12 +1,13 @@
+import type { SkillInstallPayload } from "@jini-ai/core/contracts/site/skill-install";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { authorizeSkills, rejectSkillInput, rejectSkillInputError, type SkillInputErrorTest, type SkillRoutePrincipal } from "./shared.js";
 
-/** One uploaded skill file: a package-relative path and its base64 bytes. */
-export interface SkillUploadFile { path: string; contentBase64: string }
+/** The client payload owns writable upload entries; the installer contract uses readonly ones. */
+export type SkillUploadFile = Extract<SkillInstallPayload, { files: unknown[] }>["files"][number];
 
 /** What the installer receives: the served workspace plus exactly one source. */
-type SkillInstallRequest = { workspaceId: string } & ({ githubUrl: string } | { archiveBase64: string } | { files: SkillUploadFile[] });
+export type SkillInstallRequest = { workspaceId: string } & SkillInstallPayload;
 
 /** The installed skill as the admin client lists it. */
 export interface InstalledSkill { readonly toolId: string; readonly name: string; readonly description: string; readonly enabled: boolean; readonly source: unknown }

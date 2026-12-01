@@ -129,7 +129,7 @@ export function assertRepairKeywords(
 }
 
 /** One required property the input lacks, and the tool its schema names as the place valid values come from. */
-export interface MissingArgumentGuidance {
+interface MissingArgumentGuidance {
   readonly property: string;
   readonly toolId: string;
   /** The same words on every path that gives this guidance. */

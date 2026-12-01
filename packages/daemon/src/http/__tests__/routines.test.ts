@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { RoutineActiveError } from '../../routines/routine-errors.js';
-import { denyAllOrigins } from '@jini-ai/core/contracts/server/testing';
-import { fakeDaemonRouteHost } from './fakes/route-host.js';
-import { jsonRequest, serveRoutes } from './fakes/serve-routes.js';
-import { describeRoutes } from '../route-table.js';
 import {
   createInMemoryRoutineStore,
   validateSchedule,
@@ -13,7 +9,6 @@ import {
   type RoutineStore,
 } from '../../index.js';
 import {
-  routineRoutes,
   createRoutineCreateRoute,
   createRoutineListRoute,
   createRoutineGetRoute,
@@ -21,20 +16,16 @@ import {
   createRoutineRunNowRoute,
   createRoutineUpdateRoute,
   createRoutineDeleteRoute,
-  routineCreateRoute,
-  routineDeleteRoute,
   routineGetRoute,
   routineListRoute,
   routineRunNowRoute,
   routineRunsListRoute,
-  routineUpdateRoute,
-  type RoutineHttpDeps,
   type RoutineScheduler,
 } from '../routines.js';
 
 // `validateSchedule`/`validateTarget` (real @jini-ai/daemon logic, unmocked in every other test in this
 // file via the wrapping vi.fn below) always throw genuine `Error` instances in practice — confirmed by
-// reading their source. `parseSchedule`'s `errorMessage` fallback for a non-Error throw is therefore
+// reading their source. `parseSchedule`'s shared error converter fallback for a non-Error throw is therefore
 // dead through any real input; this mock lets exactly one test prove that defensive branch works
 // without weakening real validation for every other test (the wrapper delegates to the actual
 // implementation by default).
@@ -42,7 +33,6 @@ vi.mock('../../index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../index.js')>();
   return { ...actual, validateSchedule: vi.fn(actual.validateSchedule) };
 });
-
 
 function validCreateBody(overrides: Record<string, unknown> = {}) {
   return {
@@ -69,201 +59,13 @@ function makeScheduler(overrides: Partial<RoutineScheduler> = {}): RoutineSchedu
   };
 }
 
-function makeDeps(overrides: Partial<RoutineHttpDeps> = {}): RoutineHttpDeps {
+function makeDeps(overrides: Partial<{ store: RoutineStore; scheduler: RoutineScheduler }> = {}): { store: RoutineStore; scheduler: RoutineScheduler } {
   return { store: createInMemoryRoutineStore({}), scheduler: makeScheduler(), ...overrides };
 }
 
 // ---------------------------------------------------------------------------
 // parse
 // ---------------------------------------------------------------------------
-
-describe('routineCreateRoute.parse', () => {
-  it('rejects a non-object body', () => {
-    const result = routineCreateRoute.parse({ body: 'nope', query: {}, params: {} });
-    expect(result).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'body must be a JSON object' } });
-  });
-
-  it('rejects a missing/blank name', () => {
-    const result = routineCreateRoute.parse({ body: validCreateBody({ name: '  ' }), query: {}, params: {} });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.message).toBe('name is required');
-  });
-
-  it('rejects a missing/blank prompt', () => {
-    const result = routineCreateRoute.parse({ body: validCreateBody({ prompt: '' }), query: {}, params: {} });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.message).toBe('prompt is required');
-  });
-
-  it('rejects an invalid schedule, surfacing validateSchedule\'s own message', () => {
-    const result = routineCreateRoute.parse({
-      body: validCreateBody({ schedule: { kind: 'hourly', minute: 99 } }),
-      query: {},
-      params: {},
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.message).toMatch(/hourly\.minute/);
-  });
-
-  it('rejects an invalid target, surfacing validateTarget\'s own message', () => {
-    const result = routineCreateRoute.parse({
-      body: validCreateBody({ target: { mode: 'reuse', projectId: '' } }),
-      query: {},
-      params: {},
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.message).toMatch(/projectId/);
-  });
-
-  it('rejects a non-string/empty skillId', () => {
-    const result = routineCreateRoute.parse({ body: validCreateBody({ skillId: '' }), query: {}, params: {} });
-    expect(result.ok).toBe(false);
-  });
-
-  it('rejects a non-string/empty agentId', () => {
-    const result = routineCreateRoute.parse({ body: validCreateBody({ agentId: '' }), query: {}, params: {} });
-    expect(result.ok).toBe(false);
-  });
-
-  it('accepts an explicit null skillId/agentId', () => {
-    const result = routineCreateRoute.parse({
-      body: validCreateBody({ skillId: null, agentId: null }),
-      query: {},
-      params: {},
-    });
-    expect(result).toEqual({
-      ok: true,
-      value: expect.objectContaining({ skillId: null, agentId: null }),
-    });
-  });
-
-  it('omits skillId/agentId entirely when absent, rather than as undefined', () => {
-    const result = routineCreateRoute.parse({ body: validCreateBody(), query: {}, params: {} });
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect('skillId' in result.value).toBe(false);
-      expect('agentId' in result.value).toBe(false);
-    }
-  });
-
-  it('accepts skillId/agentId strings without trimming (matches OD, which trims name/prompt but not these two)', () => {
-    const result = routineCreateRoute.parse({
-      body: validCreateBody({ skillId: ' skill-1 ', agentId: 'agent-1' }),
-      query: {},
-      params: {},
-    });
-    expect(result).toEqual({
-      ok: true,
-      value: expect.objectContaining({ skillId: ' skill-1 ', agentId: 'agent-1' }),
-    });
-  });
-
-  it('rejects a non-object context', () => {
-    const result = routineCreateRoute.parse({ body: validCreateBody({ context: 'nope' }), query: {}, params: {} });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.message).toBe('context must be an object');
-  });
-
-  it('rejects a context array field that is not an array', () => {
-    const result = routineCreateRoute.parse({
-      body: validCreateBody({ context: { skillIds: 'nope' } }),
-      query: {},
-      params: {},
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.message).toBe('context.skillIds must be an array');
-  });
-
-  it('rejects a context array field with a non-string entry', () => {
-    const result = routineCreateRoute.parse({
-      body: validCreateBody({ context: { skillIds: [42] } }),
-      query: {},
-      params: {},
-    });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.message).toBe('context.skillIds must contain strings');
-  });
-
-  it('trims and de-duplicates context array entries, dropping blanks', () => {
-    const result = routineCreateRoute.parse({
-      body: validCreateBody({ context: { skillIds: [' a ', 'a', '', '  ', 'b'] } }),
-      query: {},
-      params: {},
-    });
-    expect(result).toEqual({ ok: true, value: expect.objectContaining({ context: { skillIds: ['a', 'b'] } }) });
-  });
-
-  it('drops a context field entirely when its cleaned array is empty, rather than keeping []', () => {
-    const result = routineCreateRoute.parse({
-      body: validCreateBody({ context: { skillIds: ['', '  '] } }),
-      query: {},
-      params: {},
-    });
-    expect(result).toEqual({ ok: true, value: expect.objectContaining({ context: {} }) });
-  });
-
-  it('defaults context to {} when absent or null', () => {
-    expect(routineCreateRoute.parse({ body: validCreateBody(), query: {}, params: {} })).toEqual({
-      ok: true,
-      value: expect.objectContaining({ context: {} }),
-    });
-    expect(routineCreateRoute.parse({ body: validCreateBody({ context: null }), query: {}, params: {} })).toEqual({
-      ok: true,
-      value: expect.objectContaining({ context: {} }),
-    });
-  });
-
-  it('accepts every context field (skillIds/pluginIds/mcpServerIds/connectorIds)', () => {
-    const result = routineCreateRoute.parse({
-      body: validCreateBody({
-        context: { skillIds: ['s1'], pluginIds: ['p1'], mcpServerIds: ['m1'], connectorIds: ['c1'] },
-      }),
-      query: {},
-      params: {},
-    });
-    expect(result).toEqual({
-      ok: true,
-      value: expect.objectContaining({
-        context: { skillIds: ['s1'], pluginIds: ['p1'], mcpServerIds: ['m1'], connectorIds: ['c1'] },
-      }),
-    });
-  });
-
-  it('rejects a non-boolean enabled', () => {
-    const result = routineCreateRoute.parse({ body: validCreateBody({ enabled: 'yes' }), query: {}, params: {} });
-    expect(result.ok).toBe(false);
-  });
-
-  it('omits enabled entirely when absent, and includes it when provided', () => {
-    const absent = routineCreateRoute.parse({ body: validCreateBody(), query: {}, params: {} });
-    expect(absent.ok && 'enabled' in absent.value).toBe(false);
-    const present = routineCreateRoute.parse({ body: validCreateBody({ enabled: false }), query: {}, params: {} });
-    expect(present).toEqual({ ok: true, value: expect.objectContaining({ enabled: false }) });
-  });
-
-  it('falls back to String(error) for a non-Error throw from validateSchedule (defensive; real validateSchedule always throws genuine Errors)', () => {
-    vi.mocked(validateSchedule).mockImplementationOnce(() => {
-      // eslint-disable-next-line @typescript-eslint/no-throw-literal
-      throw 'raw schedule failure';
-    });
-    const result = routineCreateRoute.parse({ body: validCreateBody(), query: {}, params: {} });
-    expect(result).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'raw schedule failure' } });
-  });
-
-  it('accepts a fully valid minimal body', () => {
-    const result = routineCreateRoute.parse({ body: validCreateBody(), query: {}, params: {} });
-    expect(result).toEqual({
-      ok: true,
-      value: {
-        name: 'Daily brief',
-        prompt: 'Summarize the day',
-        schedule: { kind: 'hourly', minute: 5 },
-        target: { mode: 'create_each_run' },
-        context: {},
-      },
-    });
-  });
-});
 
 describe('routineGetRoute.parse (parseRoutineId)', () => {
   it('accepts a non-empty id path parameter', () => {
@@ -283,125 +85,6 @@ describe('routineGetRoute.parse (parseRoutineId)', () => {
 
   it('rejects an empty-string id', () => {
     expect(routineGetRoute.parse({ body: {}, query: {}, params: { id: '' } }).ok).toBe(false);
-  });
-});
-
-describe('routineUpdateRoute.parse', () => {
-  it('rejects a missing id before validating the body', () => {
-    const result = routineUpdateRoute.parse({ body: {}, query: {}, params: {} });
-    expect(result).toEqual({
-      ok: false,
-      error: { code: 'BAD_REQUEST', message: 'id must be a non-empty path parameter' },
-    });
-  });
-
-  it('rejects a non-object body', () => {
-    const result = routineUpdateRoute.parse({ body: 'nope', query: {}, params: { id: 'routine-1' } });
-    expect(result).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'body must be a JSON object' } });
-  });
-
-  it('accepts an empty patch object (no fields to update)', () => {
-    const result = routineUpdateRoute.parse({ body: {}, query: {}, params: { id: 'routine-1' } });
-    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: {} } });
-  });
-
-  it('validates and includes only the fields present in the body', () => {
-    const result = routineUpdateRoute.parse({
-      body: { name: 'new name', enabled: false },
-      query: {},
-      params: { id: 'routine-1' },
-    });
-    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: { name: 'new name', enabled: false } } });
-  });
-
-  it('rejects an invalid name when present', () => {
-    const result = routineUpdateRoute.parse({ body: { name: '' }, query: {}, params: { id: 'routine-1' } });
-    expect(result.ok).toBe(false);
-  });
-
-  it('rejects an invalid prompt when present', () => {
-    const result = routineUpdateRoute.parse({ body: { prompt: '' }, query: {}, params: { id: 'routine-1' } });
-    expect(result.ok).toBe(false);
-  });
-
-  it('includes a valid prompt patch', () => {
-    const result = routineUpdateRoute.parse({ body: { prompt: 'new prompt' }, query: {}, params: { id: 'routine-1' } });
-    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: { prompt: 'new prompt' } } });
-  });
-
-  it('rejects an invalid schedule when present', () => {
-    const result = routineUpdateRoute.parse({
-      body: { schedule: { kind: 'hourly', minute: 99 } },
-      query: {},
-      params: { id: 'routine-1' },
-    });
-    expect(result.ok).toBe(false);
-  });
-
-  it('includes a valid schedule patch', () => {
-    const result = routineUpdateRoute.parse({
-      body: { schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' } },
-      query: {},
-      params: { id: 'routine-1' },
-    });
-    expect(result).toEqual({
-      ok: true,
-      value: { id: 'routine-1', patch: { schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' } } },
-    });
-  });
-
-  it('rejects an invalid target when present', () => {
-    const result = routineUpdateRoute.parse({
-      body: { target: { mode: 'reuse', projectId: '' } },
-      query: {},
-      params: { id: 'routine-1' },
-    });
-    expect(result.ok).toBe(false);
-  });
-
-  it('includes a valid target patch', () => {
-    const result = routineUpdateRoute.parse({
-      body: { target: { mode: 'reuse', projectId: 'proj-1' } },
-      query: {},
-      params: { id: 'routine-1' },
-    });
-    expect(result).toEqual({
-      ok: true,
-      value: { id: 'routine-1', patch: { target: { mode: 'reuse', projectId: 'proj-1' } } },
-    });
-  });
-
-  it('accepts and clears skillId/agentId to null', () => {
-    const result = routineUpdateRoute.parse({
-      body: { skillId: null, agentId: null },
-      query: {},
-      params: { id: 'routine-1' },
-    });
-    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: { skillId: null, agentId: null } } });
-  });
-
-  it('rejects an invalid skillId/agentId when present', () => {
-    expect(routineUpdateRoute.parse({ body: { skillId: 42 }, query: {}, params: { id: 'routine-1' } }).ok).toBe(false);
-    expect(routineUpdateRoute.parse({ body: { agentId: '' }, query: {}, params: { id: 'routine-1' } }).ok).toBe(false);
-  });
-
-  it('rejects an invalid context when present', () => {
-    const result = routineUpdateRoute.parse({ body: { context: 'nope' }, query: {}, params: { id: 'routine-1' } });
-    expect(result.ok).toBe(false);
-  });
-
-  it('includes a valid context patch', () => {
-    const result = routineUpdateRoute.parse({
-      body: { context: { skillIds: ['a'] } },
-      query: {},
-      params: { id: 'routine-1' },
-    });
-    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: { context: { skillIds: ['a'] } } } });
-  });
-
-  it('rejects a non-boolean enabled when present', () => {
-    const result = routineUpdateRoute.parse({ body: { enabled: 'no' }, query: {}, params: { id: 'routine-1' } });
-    expect(result.ok).toBe(false);
   });
 });
 
@@ -493,96 +176,6 @@ describe('routineListRoute.handle', () => {
   });
 });
 
-describe('routineCreateRoute.handle', () => {
-  it('creates a routine, reschedules it, and returns it with nextRunAt overlaid', async () => {
-    const scheduler = makeScheduler({ nextRunAt: vi.fn(() => new Date('2030-01-01T00:00:00Z')) });
-    const deps = makeDeps({ scheduler });
-    const result = await routineCreateRoute.handle({ input: { name: 'n', prompt: 'p', schedule: { kind: 'hourly', minute: 1 }, target: { mode: 'create_each_run' }, context: {} }, deps }
-    );
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.value.routine.name).toBe('n');
-      expect(result.value.routine.nextRunAt).toBe(new Date('2030-01-01T00:00:00Z').getTime());
-    }
-    expect(scheduler.rescheduleOne).toHaveBeenCalledWith({ routineId: (await deps.store.list())[0]!.id });
-  });
-
-  it('rejects a reuse target whose project does not exist, when projectExists is supplied', async () => {
-    const deps = makeDeps({ projectExists: vi.fn(() => false) });
-    const result = await routineCreateRoute.handle({
-      input: {
-        name: 'n',
-        prompt: 'p',
-        schedule: { kind: 'hourly', minute: 1 },
-        target: { mode: 'reuse', projectId: 'missing-project' },
-        context: {},
-      }, deps
-    }
-    );
-    expect(result).toEqual({
-      ok: false,
-      error: { code: 'NOT_FOUND', message: 'target project missing-project not found' },
-    });
-    expect(await deps.store.list()).toEqual([]);
-  });
-
-  it('accepts a reuse target whose project exists, when projectExists is supplied', async () => {
-    const projectExists = vi.fn(() => true);
-    const deps = makeDeps({ projectExists });
-    const result = await routineCreateRoute.handle({
-      input: {
-        name: 'n',
-        prompt: 'p',
-        schedule: { kind: 'hourly', minute: 1 },
-        target: { mode: 'reuse', projectId: 'proj-1' },
-        context: {},
-      }, deps
-    }
-    );
-    expect(result.ok).toBe(true);
-    expect(projectExists).toHaveBeenCalledWith({ projectId: 'proj-1' });
-  });
-
-  it('accepts any reuse target when projectExists is not supplied (permissive default)', async () => {
-    const deps = makeDeps();
-    const result = await routineCreateRoute.handle({
-      input: {
-        name: 'n',
-        prompt: 'p',
-        schedule: { kind: 'hourly', minute: 1 },
-        target: { mode: 'reuse', projectId: 'whatever' },
-        context: {},
-      }, deps
-    }
-    );
-    expect(result.ok).toBe(true);
-  });
-
-  it('does not consult projectExists for a create_each_run target', async () => {
-    const projectExists = vi.fn(() => false);
-    const deps = makeDeps({ projectExists });
-    const result = await routineCreateRoute.handle({ input: { name: 'n', prompt: 'p', schedule: { kind: 'hourly', minute: 1 }, target: { mode: 'create_each_run' }, context: {} }, deps }
-    );
-    expect(result.ok).toBe(true);
-    expect(projectExists).not.toHaveBeenCalled();
-  });
-
-  it('supports an async projectExists predicate', async () => {
-    const deps = makeDeps({ projectExists: async () => true });
-    const result = await routineCreateRoute.handle({
-      input: {
-        name: 'n',
-        prompt: 'p',
-        schedule: { kind: 'hourly', minute: 1 },
-        target: { mode: 'reuse', projectId: 'proj-1' },
-        context: {},
-      }, deps
-    }
-    );
-    expect(result.ok).toBe(true);
-  });
-});
-
 describe('routineGetRoute.handle', () => {
   it('returns NOT_FOUND for an unknown id', async () => {
     const deps = makeDeps();
@@ -598,73 +191,6 @@ describe('routineGetRoute.handle', () => {
     const result = await routineGetRoute.handle({ input: routine.id, deps });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.routine.nextRunAt).toBe(fireAt.getTime());
-  });
-});
-
-describe('routineUpdateRoute.handle', () => {
-  it('returns NOT_FOUND for an unknown id', async () => {
-    const deps = makeDeps();
-    const result = await routineUpdateRoute.handle({ input: { id: 'missing', patch: { name: 'x' } }, deps });
-    expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'routine not found' } });
-  });
-
-  it('applies the patch, reschedules, and returns the updated routine', async () => {
-    const store = createInMemoryRoutineStore({});
-    const routine = await store.create(validCreateBody() as any);
-    const scheduler = makeScheduler();
-    const deps = makeDeps({ store, scheduler });
-    const result = await routineUpdateRoute.handle({ input: { id: routine.id, patch: { name: 'renamed' } }, deps });
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.routine.name).toBe('renamed');
-    expect(scheduler.rescheduleOne).toHaveBeenCalledWith({ routineId: routine.id });
-  });
-
-  it('validates a reuse target project via projectExists before applying the patch', async () => {
-    const store = createInMemoryRoutineStore({});
-    const routine = await store.create(validCreateBody() as any);
-    const projectExists = vi.fn(() => false);
-    const deps = makeDeps({ store, projectExists });
-    const result = await routineUpdateRoute.handle({ input: { id: routine.id, patch: { target: { mode: 'reuse', projectId: 'missing' } } }, deps }
-    );
-    expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'target project missing not found' } });
-    // The store was never mutated since the check failed before store.update() was called.
-    expect((await store.get({ id: routine.id }))!.target).toEqual({ mode: 'create_each_run' });
-  });
-
-  it('does not consult projectExists when the patch has no target field', async () => {
-    const store = createInMemoryRoutineStore({});
-    const routine = await store.create(validCreateBody() as any);
-    const projectExists = vi.fn(() => false);
-    const deps = makeDeps({ store, projectExists });
-    const result = await routineUpdateRoute.handle({ input: { id: routine.id, patch: { name: 'x' } }, deps });
-    expect(result.ok).toBe(true);
-    expect(projectExists).not.toHaveBeenCalled();
-  });
-});
-
-describe('routineDeleteRoute.handle', () => {
-  it('returns NOT_FOUND for an unknown id', async () => {
-    const deps = makeDeps();
-    const result = await routineDeleteRoute.handle({ input: 'missing', deps });
-    expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'routine not found' } });
-  });
-
-  it('unschedules and deletes an existing routine', async () => {
-    const store = createInMemoryRoutineStore({});
-    const routine = await store.create(validCreateBody() as any);
-    const scheduler = makeScheduler();
-    const deps = makeDeps({ store, scheduler });
-    const result = await routineDeleteRoute.handle({ input: routine.id, deps });
-    expect(result).toEqual({ ok: true, value: { ok: true } });
-    expect(scheduler.unschedule).toHaveBeenCalledWith({ routineId: routine.id });
-    expect(await store.get({ id: routine.id })).toBeNull();
-  });
-
-  it('still calls unschedule() even when the id turns out not to exist (matches OD\'s own unconditional unschedule-before-delete ordering)', async () => {
-    const scheduler = makeScheduler();
-    const deps = makeDeps({ scheduler });
-    await routineDeleteRoute.handle({ input: 'missing', deps });
-    expect(scheduler.unschedule).toHaveBeenCalledWith({ routineId: 'missing' });
   });
 });
 
@@ -790,138 +316,6 @@ describe('routineRunsListRoute.handle', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// routineRoutes — the list, same-origin, and the confirmed-bug regression
-// ---------------------------------------------------------------------------
-
-describe('routineRoutes', () => {
-  const serve = ({ deps, denyOrigins = false }: { deps: RoutineHttpDeps; denyOrigins?: boolean }) =>
-    serveRoutes({ routes: routineRoutes({ deps, host: fakeDaemonRouteHost({}, denyOrigins ? { originPolicy: denyAllOrigins } : {}) }) });
-  const send = async ({ deps, method = 'GET', path, body, denyOrigins = false }: { deps: RoutineHttpDeps; method?: string; path: string; body?: unknown; denyOrigins?: boolean }) => {
-    const response = await serve({ deps, denyOrigins })(jsonRequest({ path, method }, { body }));
-    return { status: response.status, body: await response.json() as unknown };
-  };
-
-  it('lists exactly the seven routine routes, the four writes behind the same-origin gate', () => {
-    expect(describeRoutes({ routes: routineRoutes({ deps: makeDeps(), host: fakeDaemonRouteHost() }) })).toEqual([
-      { method: 'GET', path: '/api/routines', gates: [] },
-      { method: 'POST', path: '/api/routines', gates: ['same-origin'] },
-      { method: 'GET', path: '/api/routines/:id', gates: [] },
-      { method: 'PATCH', path: '/api/routines/:id', gates: ['same-origin'] },
-      { method: 'DELETE', path: '/api/routines/:id', gates: ['same-origin'] },
-      { method: 'POST', path: '/api/routines/:id/run', gates: ['same-origin'] },
-      { method: 'GET', path: '/api/routines/:id/runs', gates: [] },
-    ]);
-  });
-
-  it('does not require same-origin for the three read-only GET routes', async () => {
-    const store = createInMemoryRoutineStore({});
-    const routine = await store.create(validCreateBody() as any);
-    const deps = makeDeps({ store });
-    const statuses = await Promise.all(['/api/routines', `/api/routines/${routine.id}`, `/api/routines/${routine.id}/runs`].map(async (path) => (await send({ deps, path, denyOrigins: true })).status));
-    expect(statuses).toEqual([200, 200, 200]);
-  });
-
-  it.each([
-    ['POST', '/api/routines', validCreateBody()],
-    ['PATCH', '/api/routines/routine-1', {}],
-    ['DELETE', '/api/routines/routine-1', undefined],
-    ['POST', '/api/routines/routine-1/run', {}],
-  ] as const)('requires same-origin for %s %s', async (method, path, body) => {
-    expect((await send({ deps: makeDeps(), method, path, body, denyOrigins: true })).status).toBe(403);
-  });
-
-  it('serves GET and POST /api/routines end to end, creating a routine through the real JSON route pipeline', async () => {
-    const deps = makeDeps();
-    const created = await send({ deps, method: 'POST', path: '/api/routines', body: validCreateBody() });
-    expect(created.status).toBe(201);
-    const createdBody = created.body as { routine: { id: string; name: string } };
-    expect(createdBody.routine.name).toBe('Daily brief');
-
-    const listed = await send({ deps, path: '/api/routines' });
-    expect(listed.status).toBe(200);
-    expect((listed.body as { routines: { id: string }[] }).routines.map((routine) => routine.id)).toEqual([createdBody.routine.id]);
-  });
-
-  it('serves GET, PATCH, and DELETE /api/routines/:id end to end, then 404s the deleted id', async () => {
-    const store = createInMemoryRoutineStore({});
-    const routine = await store.create(validCreateBody() as any);
-    const scheduler = makeScheduler();
-    const deps = makeDeps({ store, scheduler });
-
-    const got = await send({ deps, path: `/api/routines/${routine.id}` });
-    expect(got.status).toBe(200);
-    expect((got.body as { routine: { id: string } }).routine.id).toBe(routine.id);
-
-    const patched = await send({ deps, method: 'PATCH', path: `/api/routines/${routine.id}`, body: { name: 'renamed' } });
-    expect(patched.status).toBe(200);
-    expect((patched.body as { routine: { name: string } }).routine.name).toBe('renamed');
-    expect(scheduler.rescheduleOne).toHaveBeenCalledWith({ routineId: routine.id });
-
-    expect(await send({ deps, method: 'DELETE', path: `/api/routines/${routine.id}` })).toEqual({ status: 200, body: { ok: true } });
-
-    expect(await send({ deps, path: `/api/routines/${routine.id}` })).toEqual({
-      status: 404,
-      body: { error: { code: 'NOT_FOUND', message: 'routine not found' } },
-    });
-  });
-
-  it('serves POST /api/routines/:id/run and GET /api/routines/:id/runs end to end', async () => {
-    const store = createInMemoryRoutineStore({});
-    const routine = await store.create(validCreateBody() as any);
-    const deps = makeDeps({ store });
-
-    const started = await send({ deps, method: 'POST', path: `/api/routines/${routine.id}/run` });
-    expect(started.status).toBe(202);
-    expect(started.body).toMatchObject({
-      run: null, // no host bridge wired in this test — see module doc
-      projectId: 'project-1',
-      conversationId: 'conversation-1',
-      agentRunId: 'agent-run-1',
-    });
-
-    expect(await send({ deps, path: `/api/routines/${routine.id}/runs` })).toEqual({ status: 200, body: { runs: [], nextCursor: null } });
-    expect((await send({ deps, path: `/api/routines/${routine.id}/runs?cursor=garbage` })).status).toBe(400);
-  });
-
-  it('rejects a cross-origin create request with 403 before the routine store is ever called', async () => {
-    const store = createInMemoryRoutineStore({});
-    const createSpy = vi.spyOn(store, 'create');
-    const response = await send({ deps: makeDeps({ store }), method: 'POST', path: '/api/routines', body: validCreateBody(), denyOrigins: true });
-    expect(response.status).toBe(403);
-    expect(createSpy).not.toHaveBeenCalled();
-  });
-
-  describe('confirmed-bug regression: GET/:id, DELETE/:id, and GET/:id/runs must not crash (or silently 500-loop) on a throwing store, matching every sibling route\'s try/catch discipline', () => {
-    function throwingStore(): RoutineStore {
-      const boom = () => {
-        throw new Error('store exploded');
-      };
-      return {
-        list: async () => [],
-        get: boom,
-        create: async (input: unknown) =>
-          ({ ...(input as object), id: 'x', nextRunAt: null, lastRun: null, createdAt: 0, updatedAt: 0 }) as Routine,
-        update: boom,
-        delete: boom,
-        listRuns: boom,
-        getLatestRun: async () => null,
-      } as unknown as RoutineStore;
-    }
-
-    it.each([
-      ['GET', '/api/routines/x'],
-      ['DELETE', '/api/routines/x'],
-      ['GET', '/api/routines/x/runs'],
-    ] as const)('%s %s returns 500 INTERNAL_ERROR instead of throwing', async (method, path) => {
-      const response = await send({ deps: makeDeps({ store: throwingStore() }), method, path });
-      expect(response.status).toBe(500);
-      expect((response.body as { error: { code: string } }).error.code).toBe('INTERNAL_ERROR');
-    });
-  });
-});
-
-
 describe('host-bound routine factories', () => {
   it('POST ignores body ownerId and uses resolveCreator', async () => {
     const deps = makeDeps();
@@ -948,11 +342,7 @@ describe('host-bound routine factories', () => {
     expect(await spec.handle({ input: parsed.value, deps: { ...deps, resolveCreator: async () => 'owner' } })).toMatchObject({ ok: true,
       value: { routine: { agentId: 'claude', model: 'model-1' } } });
   });
-  it('legacy no-creator creation', async () => {
-    const deps = makeDeps();
-    expect(await routineCreateRoute.handle({ input: validCreateBody() as Parameters<typeof deps.store.create>[0], deps })).toMatchObject({ ok: true });
-    expect((await deps.store.list())[0]?.creatorId).toBeUndefined();
-  });
+
   it.each([['SQLITE_BUSY', 'SERVICE_UNAVAILABLE', 'ROUTINES_BUSY'], ['SQLITE_FULL', 'INSUFFICIENT_STORAGE', 'ROUTINES_DISK_FULL']])(
     'maps %s without exposing driver text', async (code, expected, reason) => {
       const deps = makeDeps(); vi.spyOn(deps.store, 'list').mockRejectedValue(Object.assign(new Error('private path'), { code }));
@@ -1072,5 +462,313 @@ describe('host-bound routine route behavior', () => {
     await expect(remove.handle({ input: { id: 'r' }, deps })).rejects.toBe(unexpected);
     expect(deps.scheduler.rescheduleOne).not.toHaveBeenCalled();
     expect(deps.scheduler.unschedule).not.toHaveBeenCalled();
+  });
+});
+
+describe('createRoutineCreateRoute.parse', () => {
+  const spec = createRoutineCreateRoute({ path: '/admin/routines', copy: {} });
+  it('rejects a non-object body', () => {
+    const result = spec.parse({ body: 'nope', query: {}, params: {} });
+    expect(result).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'body must be a JSON object' } });
+  });
+
+  it('rejects a missing/blank name', () => {
+    const result = spec.parse({ body: validCreateBody({ name: '  ' }), query: {}, params: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toBe('name is required');
+  });
+
+  it('rejects a missing/blank prompt', () => {
+    const result = spec.parse({ body: validCreateBody({ prompt: '' }), query: {}, params: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toBe('prompt is required');
+  });
+
+  it('rejects an invalid schedule, surfacing validateSchedule\'s own message', () => {
+    const result = spec.parse({
+      body: validCreateBody({ schedule: { kind: 'hourly', minute: 99 } }),
+      query: {},
+      params: {},
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toMatch(/hourly\.minute/);
+  });
+
+  it('rejects an invalid target, surfacing validateTarget\'s own message', () => {
+    const result = spec.parse({
+      body: validCreateBody({ target: { mode: 'reuse', projectId: '' } }),
+      query: {},
+      params: {},
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toMatch(/projectId/);
+  });
+
+  it('rejects a non-string/empty skillId', () => {
+    const result = spec.parse({ body: validCreateBody({ skillId: '' }), query: {}, params: {} });
+    expect(result.ok).toBe(false);
+  });
+
+  it('rejects a non-string/empty agentId', () => {
+    const result = spec.parse({ body: validCreateBody({ agentId: '' }), query: {}, params: {} });
+    expect(result.ok).toBe(false);
+  });
+
+  it('accepts an explicit null skillId/agentId', () => {
+    const result = spec.parse({
+      body: validCreateBody({ skillId: null, agentId: null }),
+      query: {},
+      params: {},
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ skillId: null, agentId: null }),
+    });
+  });
+
+  it('omits skillId/agentId entirely when absent, rather than as undefined', () => {
+    const result = spec.parse({ body: validCreateBody(), query: {}, params: {} });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect('skillId' in result.value).toBe(false);
+      expect('agentId' in result.value).toBe(false);
+    }
+  });
+
+  it('accepts skillId/agentId strings without trimming (matches OD, which trims name/prompt but not these two)', () => {
+    const result = spec.parse({
+      body: validCreateBody({ skillId: ' skill-1 ', agentId: 'agent-1' }),
+      query: {},
+      params: {},
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({ skillId: ' skill-1 ', agentId: 'agent-1' }),
+    });
+  });
+
+  it('rejects a non-object context', () => {
+    const result = spec.parse({ body: validCreateBody({ context: 'nope' }), query: {}, params: {} });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toBe('context must be an object');
+  });
+
+  it('rejects a context array field that is not an array', () => {
+    const result = spec.parse({
+      body: validCreateBody({ context: { skillIds: 'nope' } }),
+      query: {},
+      params: {},
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toBe('context.skillIds must be an array');
+  });
+
+  it('rejects a context array field with a non-string entry', () => {
+    const result = spec.parse({
+      body: validCreateBody({ context: { skillIds: [42] } }),
+      query: {},
+      params: {},
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toBe('context.skillIds must contain strings');
+  });
+
+  it('trims and de-duplicates context array entries, dropping blanks', () => {
+    const result = spec.parse({
+      body: validCreateBody({ context: { skillIds: [' a ', 'a', '', '  ', 'b'] } }),
+      query: {},
+      params: {},
+    });
+    expect(result).toEqual({ ok: true, value: expect.objectContaining({ context: { skillIds: ['a', 'b'] } }) });
+  });
+
+  it('drops a context field entirely when its cleaned array is empty, rather than keeping []', () => {
+    const result = spec.parse({
+      body: validCreateBody({ context: { skillIds: ['', '  '] } }),
+      query: {},
+      params: {},
+    });
+    expect(result).toEqual({ ok: true, value: expect.objectContaining({ context: {} }) });
+  });
+
+  it('omits absent context and defaults explicit null to {}', () => {
+    expect(spec.parse({ body: validCreateBody(), query: {}, params: {} })).toEqual({
+      ok: true,
+      value: { name: 'Daily brief', prompt: 'Summarize the day', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } },
+    });
+    expect(spec.parse({ body: validCreateBody({ context: null }), query: {}, params: {} })).toEqual({
+      ok: true,
+      value: expect.objectContaining({ context: {} }),
+    });
+  });
+
+  it('accepts every context field (skillIds/pluginIds/mcpServerIds/connectorIds)', () => {
+    const result = spec.parse({
+      body: validCreateBody({
+        context: { skillIds: ['s1'], pluginIds: ['p1'], mcpServerIds: ['m1'], connectorIds: ['c1'] },
+      }),
+      query: {},
+      params: {},
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        context: { skillIds: ['s1'], pluginIds: ['p1'], mcpServerIds: ['m1'], connectorIds: ['c1'] },
+      }),
+    });
+  });
+
+  it('rejects a non-boolean enabled', () => {
+    const result = spec.parse({ body: validCreateBody({ enabled: 'yes' }), query: {}, params: {} });
+    expect(result.ok).toBe(false);
+  });
+
+  it('omits enabled entirely when absent, and includes it when provided', () => {
+    const absent = spec.parse({ body: validCreateBody(), query: {}, params: {} });
+    expect(absent.ok && 'enabled' in absent.value).toBe(false);
+    const present = spec.parse({ body: validCreateBody({ enabled: false }), query: {}, params: {} });
+    expect(present).toEqual({ ok: true, value: expect.objectContaining({ enabled: false }) });
+  });
+
+  it('falls back to String(error) for a non-Error throw from validateSchedule (defensive; real validateSchedule always throws genuine Errors)', () => {
+    vi.mocked(validateSchedule).mockImplementationOnce(() => {
+      // eslint-disable-next-line @typescript-eslint/no-throw-literal
+      throw 'raw schedule failure';
+    });
+    const result = spec.parse({ body: validCreateBody(), query: {}, params: {} });
+    expect(result).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'raw schedule failure', details: { reason: 'INVALID_SCHEDULE' } } });
+  });
+
+  it('accepts a fully valid minimal body', () => {
+    const result = spec.parse({ body: validCreateBody(), query: {}, params: {} });
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        name: 'Daily brief',
+        prompt: 'Summarize the day',
+        schedule: { kind: 'hourly', minute: 5 },
+        target: { mode: 'create_each_run' },
+      },
+    });
+  });
+});
+
+describe('createRoutineUpdateRoute.parse', () => {
+  const spec = createRoutineUpdateRoute({ path: '/admin/routines/:id', copy: {} });
+  it('rejects a missing id before validating the body', () => {
+    const result = spec.parse({ body: {}, query: {}, params: {} });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'BAD_REQUEST', message: 'id must be a non-empty path parameter', details: { reason: 'INVALID_SCHEDULE' } },
+    });
+  });
+
+  it('rejects a non-object body', () => {
+    const result = spec.parse({ body: 'nope', query: {}, params: { id: 'routine-1' } });
+    expect(result).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'body must be a JSON object', details: { reason: 'INVALID_SCHEDULE' } } });
+  });
+
+  it('accepts an empty patch object (no fields to update)', () => {
+    const result = spec.parse({ body: {}, query: {}, params: { id: 'routine-1' } });
+    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: {} } });
+  });
+
+  it('validates and includes only the fields present in the body', () => {
+    const result = spec.parse({
+      body: { name: 'new name', enabled: false },
+      query: {},
+      params: { id: 'routine-1' },
+    });
+    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: { name: 'new name', enabled: false } } });
+  });
+
+  it('rejects an invalid name when present', () => {
+    const result = spec.parse({ body: { name: '' }, query: {}, params: { id: 'routine-1' } });
+    expect(result.ok).toBe(false);
+  });
+
+  it('rejects an invalid prompt when present', () => {
+    const result = spec.parse({ body: { prompt: '' }, query: {}, params: { id: 'routine-1' } });
+    expect(result.ok).toBe(false);
+  });
+
+  it('includes a valid prompt patch', () => {
+    const result = spec.parse({ body: { prompt: 'new prompt' }, query: {}, params: { id: 'routine-1' } });
+    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: { prompt: 'new prompt' } } });
+  });
+
+  it('rejects an invalid schedule when present', () => {
+    const result = spec.parse({
+      body: { schedule: { kind: 'hourly', minute: 99 } },
+      query: {},
+      params: { id: 'routine-1' },
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it('includes a valid schedule patch', () => {
+    const result = spec.parse({
+      body: { schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' } },
+      query: {},
+      params: { id: 'routine-1' },
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: { id: 'routine-1', patch: { schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' } } },
+    });
+  });
+
+  it('rejects an invalid target when present', () => {
+    const result = spec.parse({
+      body: { target: { mode: 'reuse', projectId: '' } },
+      query: {},
+      params: { id: 'routine-1' },
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it('includes a valid target patch', () => {
+    const result = spec.parse({
+      body: { target: { mode: 'reuse', projectId: 'proj-1' } },
+      query: {},
+      params: { id: 'routine-1' },
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: { id: 'routine-1', patch: { target: { mode: 'reuse', projectId: 'proj-1' } } },
+    });
+  });
+
+  it('accepts and clears skillId/agentId to null', () => {
+    const result = spec.parse({
+      body: { skillId: null, agentId: null },
+      query: {},
+      params: { id: 'routine-1' },
+    });
+    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: { skillId: null, agentId: null } } });
+  });
+
+  it('rejects an invalid skillId/agentId when present', () => {
+    expect(spec.parse({ body: { skillId: 42 }, query: {}, params: { id: 'routine-1' } }).ok).toBe(false);
+    expect(spec.parse({ body: { agentId: '' }, query: {}, params: { id: 'routine-1' } }).ok).toBe(false);
+  });
+
+  it('rejects an invalid context when present', () => {
+    const result = spec.parse({ body: { context: 'nope' }, query: {}, params: { id: 'routine-1' } });
+    expect(result.ok).toBe(false);
+  });
+
+  it('includes a valid context patch', () => {
+    const result = spec.parse({
+      body: { context: { skillIds: ['a'] } },
+      query: {},
+      params: { id: 'routine-1' },
+    });
+    expect(result).toEqual({ ok: true, value: { id: 'routine-1', patch: { context: { skillIds: ['a'] } } } });
+  });
+
+  it('rejects a non-boolean enabled when present', () => {
+    const result = spec.parse({ body: { enabled: 'no' }, query: {}, params: { id: 'routine-1' } });
+    expect(result.ok).toBe(false);
   });
 });

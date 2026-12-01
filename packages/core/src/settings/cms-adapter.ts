@@ -1,13 +1,22 @@
-import { getEffective, resolveDefinition, type DefinitionInput } from "./settings.js";
+import { listSettingsDefinitions, readEffectiveSettings, readRawSetting } from "./read-service.js";
 import { registerDefinitions, type SettingsWriteServiceDeps } from "./write-service.js";
-import { set, clear } from "./write-values.js";
+import { clear } from "./write-values.js";
 import { resetNamespace } from "./write-reset.js";
+import type { SettingsService, SettingsPermissions } from "./route-policy.js";
+
+import type { DefinitionInput } from "./settings.js";
 import { NON_REGISTER_DEFINITION_OPS, parseNonRegisterDefinitionOp, type DefinitionOpRequestItem } from "./definitions-dispatch.js";
-import { collectChangedNamespaces } from "./change-feed.js";
+import { collectChangedNamespaces, type ChangeFeedViewer, type ChangeFeedBatch } from "./change-feed.js";
 import type { SettingsRepoPort } from "./ports.js";
 import type { SettingOwnerKind, SettingValueSchema } from "./types.js";
 import type { JsonValue } from "../primitives/index.js";
-import type { SettingsService, SettingsPermissions, SettingsChangeFeed, DefinitionResult } from "./route-policy.js";
+
+export type DefinitionResult = { applied: Array<{ key: string; op: string; status: string }> } | { unknownOp: string };
+export interface SettingsChangeFeed {
+  head(required: Record<string, never>): Promise<number>;
+  /** Cursor advances across invisible rows. The emitted id must use batch.cursor. */
+  collect(required: { sinceSeq: number; limit: number; viewer: ChangeFeedViewer }): Promise<ChangeFeedBatch & { examinedCount: number }>;
+}
 
 /** Translate the CMS permission vocabulary to host policy before any write reaches the chokepoint. */
 function withHostPermissions(
@@ -34,47 +43,23 @@ function withHostPermissions(
 }
 
 /** Keep the CMS write chokepoint while translating its permission vocabulary to host policy.
- * Bind the CMS ledger and write chokepoint without copying their domain logic.
+ * Bind ledger reads, clear and reset; hosts must supply their validated setter to SettingsService.
  * Effective reads scan definitions and resolve each namespace key; mutations inherit CMS transactions/errors.
  * @complexity O(1) setup. Per operation: O(definitions + keys) reads, or O(batch size) writes.
  * @example createCmsSettingsService({ deps: cmsPorts, permissions });
  */
 export function createCmsSettingsService(required: {
   deps: SettingsWriteServiceDeps; permissions: SettingsPermissions;
-}): SettingsService {
+}): Omit<SettingsService, "set"> & {
+  definitions(input: { items: readonly unknown[]; callerPrincipalId: string; authWorkspaceId: string }): Promise<DefinitionResult>;
+} {
   const { deps: original, permissions } = required;
   const deps = withHostPermissions({ original, permissions });
   const repo = deps.repo;
-  const listDefinitions: SettingsService["listDefinitions"] = async ({ workspaceId }) => {
-    const [platform, workspace] = await Promise.all([
-      repo.listActiveDefinitions({ workspaceId: null }), repo.listActiveDefinitions({ workspaceId }),
-    ]);
-    return [...platform, ...workspace];
-  };
   return {
-    listDefinitions,
-    effective: async ({ namespace, workspaceId, principalId }) => {
-      const defs = await listDefinitions({ workspaceId });
-      const keys = new Set(defs.filter((d) => d.namespace === namespace).map((d) => d.key));
-      const data = [];
-      for (const key of keys) {
-        const result = await getEffective({ deps: { repo }, namespace, key, scopeContext: { workspaceId, principalId } });
-        if (result) data.push({ key, value: result.value, sourceLayer: result.sourceLayer, defVersion: result.defVersion });
-      }
-      return data;
-    },
-    raw: async ({ namespace, key, workspaceId, principalId }) => {
-      const definition = await resolveDefinition({ repo }, { namespace, key, workspaceId });
-      if (!definition) return null;
-      const settingId = definition.settingId;
-      const records = await Promise.all([
-        repo.getGlobalValue(settingId), repo.getWorkspaceValue({ workspaceId, settingId }),
-        principalId ? repo.getUserValue({ workspaceId, principalId, settingId }) : Promise.resolve(null),
-      ]);
-      const values = records.map((r) => r?.state === "set" ? r.valueJson : null);
-      return { key: `${namespace}.${key}`, global: values[0], workspace: values[1], user: values[2], default: definition.defaultValue };
-    },
-    set: (input) => set({ deps, input }),
+    listDefinitions: (input) => listSettingsDefinitions({ repo, ...input }),
+    effective: (input) => readEffectiveSettings({ repo, ...input }),
+    raw: (input) => readRawSetting({ repo, ...input }),
     clear: (input) => clear({ deps, input }),
     reset: async (input) => {
       const definitions = await repo.listActiveDefinitions({ workspaceId: input.scope === "global" ? null : (input.workspaceId ?? input.authWorkspaceId ?? null) });
@@ -141,9 +126,9 @@ const OPTIONAL_OP_FIELDS = ["newNamespace", "newKey", "schemaJson", "coercionJso
 type OptionalOpFields = Pick<DefinitionOpRequestItem, (typeof OPTIONAL_OP_FIELDS)[number]>;
 
 function toOpItem(item: ParsedDefinitionItem): DefinitionOpRequestItem {
-  const { namespace, key, ownerKind, workspaceId, defaultValue, raw } = item;
+  const { namespace, key, workspaceId, defaultValue, raw } = item;
   const present = OPTIONAL_OP_FIELDS.filter((field) => raw[field] !== undefined).map((field) => [field, raw[field]]);
-  return { namespace, key, ownerKind, workspaceId, defaultJson: defaultValue, ...(Object.fromEntries(present) as OptionalOpFields) };
+  return { namespace, key, workspaceId, defaultJson: defaultValue, ...(Object.fromEntries(present) as OptionalOpFields) };
 }
 
 /** Adapt the ledger through CMS tenant/principal disclosure rules, returning names and cursors only.

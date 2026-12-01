@@ -12,15 +12,8 @@ import type { ToolExecutionContext, ToolExecutionOptions } from '../tool-registr
 export type SurfaceCardUri = `ui://${string}`;
 export type SurfaceCardApp = BridgeScriptSpec;
 export type SurfaceCardDetail = SurfaceDetail;
-export type SurfaceCardChoice = SelectOption;
 
 
-export type SurfaceCardStringField = StringField;
-export type SurfaceCardEnumField = EnumField;
-export type SurfaceCardMultiEnumField = MultiEnumField;
-export type SurfaceCardField = SurfaceField;
-/** A secret field never carries a value. `allowBlank` keeps a stored value or permits a public client. */
-export type SurfaceCardSecretField = SecretCardField;
 
 
 export type SurfaceCardSecretForm = SecretCardForm;

@@ -17,6 +17,7 @@ import {
   AGENT_PAGE_ATTRIBUTE,
   AGENT_ROLE_ATTRIBUTE,
   isValidElementHandle,
+  assertElementHandle,
   type AgentElementRole,
 } from './element-handles.js';
 import { omitKeys } from '../records.js';
@@ -54,12 +55,7 @@ export type AgentHandleProps = {
  *   capabilities, `resolveHandleSelector`) could not later resolve.
  */
 export function agentHandle({ handle }: { handle: string }, options: AgentHandleOptions = {}): AgentHandleProps {
-  if (!isValidElementHandle({ handle })) {
-    throw new Error(
-      `invalid element handle "${handle.slice(0, 128)}": `
-      + 'handles are lowercase words joined by single hyphens, and are never CSS selectors',
-    );
-  }
+  assertElementHandle({ handle });
   const props: Record<string, string> = { [AGENT_ELEMENT_ATTRIBUTE]: handle };
   if (options.role !== undefined) props[AGENT_ROLE_ATTRIBUTE] = options.role;
   if (options.label !== undefined) props[AGENT_LABEL_ATTRIBUTE] = options.label;

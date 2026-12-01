@@ -4,8 +4,7 @@ import { createFakeUsersPort } from "../../testing.js";
 import { Users, type UsersHookDependencies, type UsersProps } from "../Users.js";
 import type { UsersController, UsersOptions } from "../hooks/use-users.hooks.js";
 import type { ChangeUsernameController } from "../hooks/use-change-username.hooks.js";
-import type { AdminIdentityUser, AdminPolicy, AdminRole } from "../../models.js";
-
+import type { AdminIdentityUser, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 /**
  * Characterization pins for `Users` and its per-row `UserRow` (complexity lot L182a). They drive the
  * screen through the injected `useUsersHook` seam with a hand-built, fully typed `UsersController`,

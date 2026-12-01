@@ -68,15 +68,6 @@ function matchSegments({ pattern, pathname, lenient }: { pattern: string; pathna
   return malformed ? 'malformed' : { params };
 }
 
-/**
- * Matches a registered `pattern` (e.g. `/notes/:id`) against a URL `pathname` with the contract's
- * path syntax. Returns the decoded `:name` params, or `null`. One matcher, so every adapter agrees.
- */
-export function matchServerPath({ pattern, pathname }: { readonly pattern: string; readonly pathname: string }, _optional: Record<string, never> = {}): Record<string, string> | null {
-  const found = matchSegments({ pattern, pathname, lenient: false });
-  return found === null || found === 'malformed' ? null : found.params;
-}
-
 /** `:name` segments become `:`, so paths that differ only in param names compare equal (and, for a lenient table, in letter case). */
 function pathShape({ path, lenient }: { path: string; lenient: boolean }): string {
   return path.split('/').map((segment) => (segment.startsWith(':') ? ':' : lenient ? segment.toLowerCase() : segment)).join('/');

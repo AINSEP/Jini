@@ -1,5 +1,5 @@
-
-
+import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
+export type { CredentialTokenHint, CredentialConnection } from "@jini-ai/core/contracts/site/secrets-credential-token";
 /** Shared credential validation; application detection policy is injected at the metadata boundary. */
 export const CREDENTIAL_TOKEN_LIMIT = 8192;
 export const CREDENTIAL_MESSAGES = {
@@ -62,7 +62,6 @@ export function normalizeCredentialToken(
   return (required.value as string).trim();
 }
 
-export interface CredentialTokenHint { length: number; last4: string | null }
 /** Call only on a server-side unsealed value; short tokens expose no characters. */
 export function credentialTokenHint({ token }: { token: string }, _optional = {}): CredentialTokenHint {
   return { length: token.length, last4: token.length >= 12 ? token.slice(-4) : null };
@@ -89,5 +88,3 @@ export function assertCredentialFreeField(
   } catch { /* A label/argument is ordinarily not an absolute URL. */ }
   if (credential) throw new CredentialInputError('plain', field);
 }
-
-export type CredentialConnection = 'connected' | 'auth' | 'timeout' | 'unreachable' | 'saved';

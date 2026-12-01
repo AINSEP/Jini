@@ -1,5 +1,5 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { Logger } from '@jini-ai/core/primitives';
-import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 /**
  * @module delegated-tools
  *
@@ -112,8 +112,6 @@ export interface DelegatedToolsHttpDeps {
    * deadline. A throw is contained; absent facts remain unknown. No calls on the success path.
    */
   readonly recoverInterruptedTool?: (required: { principal: Principal; runId: string; toolId: string; result: ToolExecutionResult }) => Promise<string | undefined>;
-  /** The same negotiated digest store supplied to the run lifecycle and agent executor. */
-  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   readonly lifecycle: RunLifecycle;
   readonly toolExecutor: ToolExecutor;
   /** Host-owned: resolves the `Principal` a given delegated-tool-call request executes as. Mandatory — see module doc; there is no safe default identity this package could assume on a host's behalf. */
@@ -225,7 +223,8 @@ function warnDescriberBreach(deps: DelegatedToolsHttpDeps): void {
 }
 
 function isDisclosure(value: unknown): value is DelegatedToolErrorDisclosureResult {
-  return isRecord(value) && typeof value['errorId'] === 'string' && value['errorId'].length > 0 && typeof value['message'] === 'string' && value['message'].length > 0;
+  const disclosure = { value };
+  return isNonArrayRecord(disclosure) && typeof disclosure.value['errorId'] === 'string' && disclosure.value['errorId'].length > 0 && typeof disclosure.value['message'] === 'string' && disclosure.value['message'].length > 0;
 }
 
 /**
@@ -277,27 +276,24 @@ function stampedIdOf(result: ToolExecutionResult): { readonly errorId?: string }
   return errorId === undefined ? {} : { errorId };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function requireNonEmptyString(body: Record<string, unknown>, key: string): string | undefined {
   const value = body[key];
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 }
 
 function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedToolExecuteRequest> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
 
-  const runId = requireNonEmptyString(input.body, 'runId');
+  const runId = requireNonEmptyString(bodyRecord.value, 'runId');
   if (runId === undefined) {
     return err({ error: validationError({ message: 'runId must be a non-empty string' }, { issues: [{ path: 'runId', message: 'required non-empty string' }] }) });
   }
-  const toolUseId = requireNonEmptyString(input.body, 'toolUseId');
+  const toolUseId = requireNonEmptyString(bodyRecord.value, 'toolUseId');
   if (toolUseId === undefined) {
     return err({ error: validationError({ message: 'toolUseId must be a non-empty string' }, { issues: [{ path: 'toolUseId', message: 'required non-empty string' }] }) });
   }
-  const toolId = requireNonEmptyString(input.body, 'toolId');
+  const toolId = requireNonEmptyString(bodyRecord.value, 'toolId');
   if (toolId === undefined) {
     return err({ error: validationError({ message: 'toolId must be a non-empty string' }, { issues: [{ path: 'toolId', message: 'required non-empty string' }] }) });
   }
@@ -308,8 +304,8 @@ function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedTo
   // Only a literal `true` arms the constraint. Anything else (absent, `false`, a truthy string) is
   // "unconstrained", never a parse error: this field can only ever TIGHTEN a call, so a malformed
   // value that fell through to the normal gateway is the same outcome as not sending it at all.
-  const requireReadOnly = input.body['requireReadOnly'] === true ? { requireReadOnly: true } : {};
-  return ok({ value: { runId, toolUseId, toolId, input: input.body.input, ...requireReadOnly } });
+  const requireReadOnly = bodyRecord.value['requireReadOnly'] === true ? { requireReadOnly: true } : {};
+  return ok({ value: { runId, toolUseId, toolId, input: bodyRecord.value.input, ...requireReadOnly } });
 }
 
 /**

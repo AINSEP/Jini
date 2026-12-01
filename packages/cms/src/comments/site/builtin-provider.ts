@@ -111,8 +111,6 @@ export function createBuiltinCommentsProvider(deps: BuiltinCommentsDeps, _option
       return result.ok ? { ok: true, id: result.comment.id, status: result.comment.status } : result;
     } },
     moderation: {
-      async listQueue({ siteId, ...input }, _optional = {}) { assertSite({ siteId }); await deps.ready; return deps.repo.listModerationQueue({ ...input, workspaceId: siteId }); },
-      async get({ siteId, id }, _optional = {}) { assertSite({ siteId }); await deps.ready; return deps.repo.findById({ workspaceId: siteId, id }); },
       async apply({ siteId, action, ...input }, _optional = {}) {
         await assertEnabled({ siteId });
         const statuses = { approve: 'approved', mark_spam: 'spam', trash: 'trash', restore: 'approved' } as const;

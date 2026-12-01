@@ -15,6 +15,7 @@
  * it names a specific product route and product feature with no generic
  * equivalent; see `archived provenance ledger`.
  */
+import { parseHttpUrl } from './http-url.js';
 
 import type { Logger } from "./primitives/index.js";
 
@@ -62,30 +63,12 @@ function splitAllowedOriginsEnv(config: OriginValidationEnvConfig, env: Readonly
     .filter(Boolean);
 }
 
-/** Parses `value` as a URL, or `undefined` when it is unparseable or not HTTP(S). Shared by
- * allow-list parsing and the Origin check so both agree on what counts as a web origin. */
-function parseHttpUrl(value: string): URL | undefined {
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    return undefined;
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
-  return parsed;
-}
-
 /** The protocol://host origin of an absolute HTTP(S) URL, or `undefined` when `value` is
  * unparseable or another scheme. Never throws, so a host may read an operator-configured origin
  * (e.g. a public-URL env var) inside a request or tool call and degrade instead of failing.
  * @complexity O(value.length). */
 export function httpOriginOf({ value }: { value: string }, _optional: Record<string, never> = {}): string | undefined {
-  return parseHttpUrl(value)?.origin;
-}
-
-/** Normalizes one entry to a protocol://host origin; invalid or non-HTTP(S) entries are rejected. */
-function parseAllowedOrigin(entry: string): string | undefined {
-  return httpOriginOf({ value: entry });
+  return parseHttpUrl({ value })?.origin;
 }
 
 /**
@@ -105,7 +88,7 @@ export function configuredAllowedOrigins({ config, env }: OriginValidationArgs,
 ): string[] {
   const origins: string[] = [];
   for (const entry of splitAllowedOriginsEnv(config, env)) {
-    const origin = parseAllowedOrigin(entry);
+    const origin = httpOriginOf({ value: entry });
     if (origin === undefined) {
       logger?.warn({
         message: `[@jini-ai/core] ignoring malformed ${config.allowedOriginsEnvVar} entry (must be an http:// or https:// origin): ${entry}`,
@@ -124,7 +107,7 @@ export function configuredAllowedOrigins({ config, env }: OriginValidationArgs,
  * a smaller-than-intended allow-list, or throwing on whichever request first reaches the guard.
  */
 export function assertValidAllowedOrigins({ config, env }: OriginValidationArgs): void {
-  const invalid = splitAllowedOriginsEnv(config, env).filter((entry) => parseAllowedOrigin(entry) === undefined);
+  const invalid = splitAllowedOriginsEnv(config, env).filter((entry) => httpOriginOf({ value: entry }) === undefined);
   if (invalid.length === 0) return;
   throw new Error(
     `${config.allowedOriginsEnvVar} has ${invalid.length} invalid entr${invalid.length === 1 ? 'y' : 'ies'} ` +
@@ -257,7 +240,7 @@ export function isAllowedBrowserOrigin(
   const originText = String(origin);
   if (extraAllowedOrigins.includes(originText)) return true;
 
-  const parsedOrigin = parseHttpUrl(originText);
+  const parsedOrigin = parseHttpUrl({ value: originText });
   if (!parsedOrigin) return false;
 
   const requestHost = parseHostHeader({ value: hostHeader });

@@ -37,20 +37,6 @@ export type MediaGridTab = "all" | "images" | "videos" | "trash";
 export type MediaGridOrder = "created" | "alphabetical";
 
 /**
- * One request to the bounded media grid route. A page request names a tab, an order, an optional
- * page size (bounded server-side to 1..100, default 50) and the opaque `nextCursor` of the previous
- * page. An exact lookup (`itemId`) is a distinct mode: it reads that one asset in the tab, takes no
- * cursor, and never scans pages to find it.
- */
-export interface MediaGridRequest {
-  tab: MediaGridTab;
-  orderBy: MediaGridOrder;
-  limit?: number;
-  cursor?: string;
-  itemId?: string;
-}
-
-/**
  * One bounded grid answer. `media` is the page (or the one exact-lookup asset); `nextCursor` is the
  * position after its last row, `null` on the last page and for an exact lookup. `counts` and
  * `hasUntypedActive` describe every matching row in the workspace, never just this page.

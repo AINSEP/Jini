@@ -23,7 +23,6 @@ spec_mode: reverse_spec
 | RoleMarkerGuard / stream handlers | New per message/stream; buffered text, parser state and deduplication sets | Memory only; feed then flush; discard after stream; no durable replay |
 | ACP / pi controllers | One attached child, one prompt turn | Protocol state in memory; durable upstream session ID/path returned for host to persist |
 | Prepared prompt/log resources | One temporary directory per opted-in run | Disk; caller owns cleanup on every exit path; cleanup uses recursive force removal |
-| Def runtimeLock | Host-held acquisition spanning buildArgs, spawn and child consumption of a shared settings-file side effect | In-process mutex; waitForHandoff or process exit releases hold; no distributed locking guarantee |
 
 ## Model catalog transitions
 

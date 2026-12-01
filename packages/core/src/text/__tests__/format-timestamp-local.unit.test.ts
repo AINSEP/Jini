@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-import { formatRelativeMinutesAgo, formatTimestamp } from "../format-timestamp.js";
+import { formatTimestamp } from "../format-timestamp.js";
 
 // The viewer's zone is an explicit input, so the host process zone is set to an unrelated one:
 // any leak of ambient state would render Tokyo time instead of the requested Los Angeles time.
@@ -60,24 +60,6 @@ test("zone-less ISO text is already local wall time", () => {
 
 test("invalid input remains visible", () => {
   expect(formatTimestamp({ iso: "invalid timestamp" }, LA)).toBe("invalid timestamp");
-});
-
-const NOW = new Date("2026-09-06T00:10:00.000Z").getTime();
-
-test("formatRelativeMinutesAgo: under a minute reads 'less than a minute ago'", () => {
-  expect(formatRelativeMinutesAgo({ iso: "2026-09-06T00:09:45.000Z", nowMs: NOW })).toBe("less than a minute ago");
-});
-
-test("formatRelativeMinutesAgo: exactly one minute is singular", () => {
-  expect(formatRelativeMinutesAgo({ iso: "2026-09-06T00:09:00.000Z", nowMs: NOW })).toBe("1 minute ago");
-});
-
-test("formatRelativeMinutesAgo: several minutes is plural", () => {
-  expect(formatRelativeMinutesAgo({ iso: "2026-09-06T00:03:00.000Z", nowMs: NOW })).toBe("7 minutes ago");
-});
-
-test("formatRelativeMinutesAgo: a timestamp at or after 'now' never goes negative", () => {
-  expect(formatRelativeMinutesAgo({ iso: "2026-09-06T00:15:00.000Z", nowMs: NOW })).toBe("less than a minute ago");
 });
 
 test("preserves invalid ISO-shaped instants and non-ISO zone suffixes instead of reinterpreting them", () => {

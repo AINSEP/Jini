@@ -1,6 +1,6 @@
 import { requireOwnerFactor } from './mfa/service.js';
 import type { OwnerMfaDeps } from './mfa/ports.js';
-import type { AuthServiceDeps } from './auth-service.js';
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { resetUserPassword } from './admin-crud-service.js';
 import { inIdentityTransaction } from './identity-transaction.js';
 import { IdentityValidationError, OwnerRequiredError } from '../core/types.js';

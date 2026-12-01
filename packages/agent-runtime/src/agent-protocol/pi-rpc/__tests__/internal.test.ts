@@ -1,6 +1,7 @@
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { describe, expect, it } from 'vitest';
-import { isRecord, errorCode, getRecord } from '../internal.js';
+import { isRecord } from '@jini-ai/core/records';
+import { errorCode, getRecord } from '../internal.js';
 
 describe('isRecord', () => {
   it('returns true for plain objects and arrays', () => {

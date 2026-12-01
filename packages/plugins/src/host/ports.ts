@@ -1,6 +1,6 @@
 import type { PluginManifestReadOptions } from "./plugin-format.js";
 /** Host contracts only. No product SDK, content-type implementation or executable importer lives here. */
-import type { PluginManifest, PluginValidationError } from './manifest-types.js';
+import type { PluginManifest, PluginValidationError } from '@jini-ai/core/contracts/site/host-node';
 import type { PluginDiscoveryRecord } from './discovery-types.js';
 import type { ClaimMode } from './claim-conflicts.js';
 import type { DefinedPlugin, HookPoints, PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';

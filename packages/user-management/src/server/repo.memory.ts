@@ -10,8 +10,6 @@ import type {
   RoleRecord,
   SessionRecord,
   UserRecord,
-} from "../core/types.js";
-import type {
   PolicyPermissionRepoPort,
   PolicyRepoPort,
   PrincipalPolicyRepoPort,
@@ -21,7 +19,7 @@ import type {
   RoleRepoPort,
   SessionRepoPort,
   UserRepoPort,
-} from "../core/ports.js";
+} from "@jini-ai/core/contracts/site/user-management";
 
 /**
  * @file In-memory adapters for the `user-management` repo ports.

@@ -4,8 +4,7 @@ import { act, renderHook, waitFor } from '../../__tests__/fetch-query-support.js
 import { expect, it } from 'vitest';
 import { createFakeMembersPort } from '../../testing.js';
 import { useMembers } from '../hooks/use-members.hooks.js';
-import type { AdminMember } from '../../models.js';
-
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 it('keeps disable pending until the authoritative roster is refreshed', async () => {
   const member: AdminMember = { id: 'm1', workspaceId: 'ws1', name: 'Example', email: 'example@example.com', status: 'active',
     createdAt: '2026-10-01T00:00:00Z', updatedAt: '2026-10-01T00:00:00Z', version: 1 };

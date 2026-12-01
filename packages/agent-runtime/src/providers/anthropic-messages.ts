@@ -1,4 +1,3 @@
-import { redactSecrets } from '@jini-ai/core/redaction';
 /**
  * @module providers/anthropic-messages
  *
@@ -74,6 +73,7 @@ import { redactSecrets } from '@jini-ai/core/redaction';
  *    `__tests__/anthropic-messages.test.ts`'s "never emits end twice" case
  *    for the integration-level regression proof.
  */
+import { redactSecrets } from '@jini-ai/core/redaction';
 import { createRoleMarkerGuard, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { extractProviderErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';

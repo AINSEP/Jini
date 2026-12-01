@@ -34,11 +34,6 @@ export interface DaemonConfig<Packs extends readonly AnyPack[], BoundIds extends
   bindings: Bindings<BoundIds>;
 }
 
-/** Optional transport metadata, separate from required packs and bindings. */
-export interface DaemonOptions {
-  transports?: readonly unknown[];
-}
-
 function makeContainer(pack: AnyPack, bound: Bindings<any>): PackContainer {
   const declaredIds = new Set(pack.deps.map((d: AnyToken<unknown, string>) => d.id));
   const guard = (id: string) => {
@@ -75,7 +70,7 @@ export function createDaemon<const Packs extends readonly AnyPack[], BoundIds ex
     (MissingTokenIds<Packs, BoundIds> extends never
       ? unknown
       : { readonly __missingBindings: MissingTokenIds<Packs, BoundIds> }),
-  _optional: DaemonOptions = {},
+  _optional: Record<string, never> = {},
 ): Daemon<Packs> {
   // Validate the whole composition before service factories acquire resources;
   // checking one pack at a time could leave earlier packs initialized on failure.

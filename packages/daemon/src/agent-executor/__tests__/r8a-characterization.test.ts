@@ -8,7 +8,7 @@ import { createFakeChild, createDef, createRig, stopResult, flush, type FakeChil
  * (only the way the fakes are passed changes). Pins, each proven to fail by one local mutation
  * (recorded in cloud-results/daemon-r8a.md):
  * - spawn and listener registration happen in one synchronous turn (R1);
- * - the run's lock is released before its staged files are cleaned, once each (R2);
+ * - staged files are cleaned once, after the child closes (R2);
  * - a cancel lists processes once and stops exactly the child's tree (R5);
  * - failing process ports surface as typed errors or cleanup reports (R6);
  * - every CLI argument reaches spawn, on Linux and on a pinned win32 `.cmd` shim (R14).
@@ -16,7 +16,7 @@ import { createFakeChild, createDef, createRig, stopResult, flush, type FakeChil
 
 
 describe('R1: spawn and listener registration share one synchronous turn', () => {
-  it('a child that emits "error" on the very next microtask is heard, fails the run once, and releases lock then files', async () => {
+  it('a child that emits "error" on the very next microtask is heard, fails the run once, and cleans staged files', async () => {
     const child = createFakeChild(5001);
     const emitFailures: unknown[] = [];
     const spawn = (() => {
@@ -35,34 +35,34 @@ describe('R1: spawn and listener registration share one synchronous turn', () =>
     await expect(Promise.race([rig.executor.run({ runId, agentId: 'r8a-agent', prompt: 'hi', cwd: '/work' }), deadline]))
       .rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED', message: expect.stringContaining('spawn ENOENT r8a') });
     expect(emitFailures).toEqual([]);
-    expect(rig.events).toEqual(['acquire', 'release', 'cleanup']);
+    expect(rig.events).toEqual(['cleanup']);
   });
 });
 
-describe('R2: lock and staged files outlive run() and are released in order, once', () => {
-  it('keeps both while the child lives; on exit the lock goes first, then the files on close', async () => {
+describe('R2: staged files outlive run() and are cleaned once', () => {
+  it('keeps staged files while the child lives and cleans them on close', async () => {
     const child = createFakeChild(5002);
     const spawn = (() => { queueMicrotask(() => child.emit('spawn')); return child as unknown as ChildProcess; }) as unknown as SpawnPort;
     const rig = createRig({ def: createDef(), spawn });
     const runId = await rig.start();
     await rig.executor.run({ runId, agentId: 'r8a-agent', prompt: 'hi', cwd: '/work' });
     await flush();
-    expect(rig.events).toEqual(['acquire']);
+    expect(rig.events).toEqual([]);
     child.emit('exit', 0, null);
-    expect(rig.events).toEqual(['acquire', 'release']);
+    expect(rig.events).toEqual([]);
     child.emit('close', 0, null);
     await rig.lifecycle.waitForTerminal({ runId });
     await flush();
-    expect(rig.events).toEqual(['acquire', 'release', 'cleanup']);
+    expect(rig.events).toEqual(['cleanup']);
   });
 
-  it('on a synchronous spawn failure the lock is released before the staged files are cleaned', async () => {
+  it('on a synchronous spawn failure the staged files are cleaned', async () => {
     const spawn = (() => { throw new Error('EACCES r8a'); }) as unknown as SpawnPort;
     const rig = createRig({ def: createDef(), spawn });
     const runId = await rig.start();
     await expect(rig.executor.run({ runId, agentId: 'r8a-agent', prompt: 'hi', cwd: '/work' }))
       .rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-    expect(rig.events).toEqual(['acquire', 'release', 'cleanup']);
+    expect(rig.events).toEqual(['cleanup']);
   });
 });
 

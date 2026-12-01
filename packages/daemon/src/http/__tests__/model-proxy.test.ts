@@ -864,6 +864,18 @@ async function callCatchAll(provider: string, body: unknown, deps: ProxyTestDeps
 }
 
 describe('model-proxy pins — shared request validation (every provider, both route shapes)', () => {
+  it.each(['fixed', 'catch-all'] as const)('%s checks origin once before validating the body', async (shape) => {
+    const policy = vi.spyOn(testOriginPolicy, 'isSameOrigin');
+    try {
+      const response = shape === 'fixed' ? await callFixed('anthropic', {}) : await callCatchAll('anthropic', {});
+      expect(response.status).toHaveBeenCalledWith(400);
+      expect(policy).toHaveBeenCalledTimes(1);
+      expect(injectedFetch).not.toHaveBeenCalled();
+    } finally {
+      policy.mockRestore();
+    }
+  });
+
   const commonRefusals: Array<[string, (base: Record<string, unknown>) => unknown, ReturnType<typeof badRequest>]> = [
     ['an array body', () => [], badRequest('body must be a JSON object')],
     ['a missing apiKey', (b) => ({ ...b, apiKey: undefined }), badRequest('apiKey must be a non-empty string', 'apiKey', 'required non-empty string')],

@@ -1,3 +1,4 @@
+import { isAbortError } from '@jini-ai/core/text';
 import { assertRequestFactsPort, requestScopedDeps, routeRequestInput, routeBodyRefusal, writeBodyRefusal, applyAdmittedResponseHeaders, applyResponseHeaders } from './adapter-request.js';
 /**
  * The module's top orchestration layer: wires request parsing, the same-origin guard, a route's
@@ -207,7 +208,7 @@ function recordQuietly({ reporter, error, step }: { readonly reporter: ErrorRepo
  */
 function disconnectVerdict({ signal, error }: { readonly signal: AbortSignal; readonly error: unknown }): OperationVerdict | undefined {
   if (!signal.aborted) return undefined;
-  const abortLike = error === signal.reason || (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError');
+  const abortLike = error === signal.reason || isAbortError({ error });
   return abortLike ? { outcome: 'cancelled', failed: false, attributes: { 'http.status_code': CLIENT_CLOSED_STATUS } } : undefined;
 }
 

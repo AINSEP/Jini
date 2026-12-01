@@ -25,13 +25,9 @@ describe('@jini-ai/daemon/http barrel', () => {
     expect(new HttpBarrel.AttachmentRejectedError({ reason: 'invalid-batch', message: 'nope' }).reason).toBe('invalid-batch');
   });
 
-  it('re-exports cancelRunsOwnedBy', () => {
-    expect(typeof HttpBarrel.cancelRunsOwnedBy).toBe('function');
-  });
 
-  it('re-exports the host-tools editors route and registrar', () => {
+  it('re-exports the host-tools registrar', () => {
     expect(typeof HttpBarrel.hostToolsRoutes).toBe('function');
-    expect(HttpBarrel.hostEditorsRoute.path).toBe('/api/editors');
   });
 
   it('re-exports the active-context routes and registrar', () => {
@@ -60,8 +56,6 @@ describe('@jini-ai/daemon/http barrel', () => {
     expect(typeof HttpBarrel.delegatedToolRoutes).toBe('function');
     expect(HttpBarrel.delegatedToolExecuteRoute.path).toBe('/api/delegated-tool-calls');
     expect(typeof HttpBarrel.frontendSessionRoutes).toBe('function');
-    expect(typeof HttpBarrel.parseCapabilityQuery).toBe('function');
     expect(HttpBarrel.FRONTEND_SESSION_STREAM_ROUTE_PATH).toBe('/api/frontend-sessions/stream');
-    expect(HttpBarrel.frontendSessionResponseRoute.path).toBe('/api/frontend-sessions/:sessionId/responses');
   });
 });

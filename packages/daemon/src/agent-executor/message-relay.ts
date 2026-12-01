@@ -10,8 +10,6 @@ export interface RunMessageRelay {
 /**
  * Whether a def's live process can take another user message mid-run: only a stream-json stdin
  * transport keeps stdin open for more JSONL user lines (see `RuntimeAgentDef.promptInputFormat`).
- * Deliberately not `resolveContinuationTransport`: that answers how a tool result gets back, and
- * reports `'mcp-callback'` for Claude even though its stdin takes user lines all the same.
  * Native stream-json input wins even when the engine also has MCP.
  */
 export function acceptsMidRunUserMessages({ def }: { def: RuntimeAgentDef }, _options = {}): boolean {

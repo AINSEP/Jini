@@ -1,3 +1,4 @@
+import type { RuntimeMode } from "./core-runtime-mode.js";
 /**
  * @file Site-key wire shapes: the admin's view of the key that seals a site's stored credentials.
  *
@@ -6,10 +7,7 @@
  * and the runtime list of states; this module only names the JSON each route returns.
  */
 
-/** Mirrors the host's `resolveRuntimeMode()` closed union — the site key tab's own copy of "is
- *  this a production deployment" (the fact that decides whether the generate action can matter at
- *  all — see `AdminSiteKeyStatus`'s doc). */
-export type AdminSiteKeyRuntimeMode = "production" | "local";
+export type AdminSiteKeyRuntimeMode = RuntimeMode;
 
 /**
  * `GET .../system/site-key`'s `state` field — the one union both the host's server route (its

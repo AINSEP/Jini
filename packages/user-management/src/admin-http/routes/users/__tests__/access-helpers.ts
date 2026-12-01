@@ -2,7 +2,7 @@ import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import { deletePolicy, deleteRole, updatePolicy, updateRole, writePolicyPermission } from "../../../../server/admin-crud-service.js";
-import type { AuthServiceDeps } from "../../../../server/auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { createPolicy, createRole } from "../../../../server/grant-service.js";
 import { createTransactionalInMemoryIdentityRepos } from "../../../../server/repo.memory-transactions.js";
 import {

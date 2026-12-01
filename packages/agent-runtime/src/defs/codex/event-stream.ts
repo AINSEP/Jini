@@ -1,5 +1,6 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { dispatchFrame, extractErrorMessage, getRecord, isRecord, nonEmptyString, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromItems, trimmedNonBlank } from '../../json-event-stream-shared.js';
+import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromItems, trimmedNonBlank } from '../../json-event-stream-shared.js';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
 
 export type CodexStreamState = {
@@ -28,7 +29,7 @@ function parseJsonObjectsFromContent(value: string): JsonObject[] {
 }
 
 function isRecordElement(value: unknown): value is JsonObject {
-  return isRecord({ value });
+  return isNonArrayRecord({ value });
 }
 
 function extractConnectorApiError(value: JsonObject): JsonObject | null {

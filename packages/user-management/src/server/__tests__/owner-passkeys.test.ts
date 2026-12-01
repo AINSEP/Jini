@@ -6,8 +6,9 @@ import { seedIdentity } from '../seed.js';
 import { NodeSessionTokens } from '../session-tokens.js';
 import { createTransactionalInMemoryIdentityRepos } from '../repo.memory-transactions.js';
 import * as memory from '../repo.memory.js';
-import { login as legacyLogin, type AuthServiceDeps } from '../auth-service.js';
-import type { MfaFactor, MfaPending, OwnerMfaDeps } from '../mfa/ports.js';
+import type { AuthServiceDeps, MfaFactor, MfaPending } from "@jini-ai/core/contracts/site/user-management-server";
+import { login as legacyLogin } from '../auth-service.js';
+import type { OwnerMfaDeps } from '../mfa/ports.js';
 import { beginOwnerLogin, completeOwnerLogin, beginOwnerEnrollment, confirmOwnerEnrollment, removeOwnerFactor } from '../mfa/service.js';
 
 import { beginOwnerPasskeyEnrollment, confirmOwnerPasskeyEnrollment, beginOwnerPasskeyLogin, completeOwnerPasskeyLogin, removeOwnerPasskey } from '../mfa/passkey-service.js';

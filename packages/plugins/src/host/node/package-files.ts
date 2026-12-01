@@ -1,3 +1,5 @@
+import type { PluginPackageFileOmission, PluginPackageFile, PluginPackageFiles } from "@jini-ai/core/contracts/site/host-node";
+export type { PluginPackageFileOmission, PluginPackageFile, PluginPackageFiles };
 /**
  * @file `readPluginPackageFiles()` — the read-only, bounded file listing behind the admin Plugins
  * screen's package-files viewer (`PLUGIN_FILES`, `routes/plugins/files.ts`, 2026-09-13).
@@ -36,13 +38,7 @@ import { sitePluginRoot } from "./discovery.js";
 /** Every packaged file is opened read-only and without following a final-component symlink. */
 const READ_NO_FOLLOW = readNoFollowFlags({ constants });
 
-export interface PluginPackageFileLimits {
-  readonly maxFiles: number;
-  /** Files, symlinks, and directories visited — bounds `readdir` calls on a wide, deep tree. */
-  readonly maxEntries: number;
-  readonly maxFileBytes: number;
-  readonly maxTotalBytes: number;
-}
+export type PluginPackageFileLimits = import("@jini-ai/core/contracts/site/cms-plugins").AdminPluginFileLimitsDto;
 
 /** Sized for a plugin package (a manifest, an entry file, a handful of skills or assets), not a
  *  vendored dependency tree. Sent to the client with every listing so its notices never hardcode them. */
@@ -52,24 +48,6 @@ export const PLUGIN_PACKAGE_FILE_LIMITS: PluginPackageFileLimits = {
   maxFileBytes: 512 * 1024,
   maxTotalBytes: 4 * 1024 * 1024,
 };
-
-export type PluginPackageFileOmission = "binary" | "too-large" | "symlink" | "unreadable";
-
-export interface PluginPackageFile {
-  /** `/`-separated, relative to the plugin's own directory. */
-  readonly relativePath: string;
-  /** Bytes on disk; `0` for a symlink or a file that could not be opened. */
-  readonly sizeBytes: number;
-  /** The file's UTF-8 text — `null` exactly when `omitted` is set. */
-  readonly content: string | null;
-  readonly omitted: PluginPackageFileOmission | null;
-}
-
-export interface PluginPackageFiles {
-  readonly files: readonly PluginPackageFile[];
-  /** A file-count, entry, or total-byte cap stopped the walk before every file was listed. */
-  readonly truncated: boolean;
-}
 
 /** `rootDir` is a symlink, not a directory, or resolves outside `containerDir`. The message names
  *  server paths — a route must not echo it to a client. */

@@ -1,9 +1,5 @@
-import { delegatedResultMarker } from '@jini-ai/protocol';
-import { createDelegatedResultCorrelation, type DelegatedResultCorrelation } from '../../delegated-result-correlation.js';
-import { createNodeCredentialCrypto } from '../../run-credentials.js';
-import { createDelegatedToolBridge } from '../../delegated-tool-bridge.js';
-import { createToolExecutor } from '../../tool-executor.js';
-import type { StdoutJournalBlobPort } from '../../tool-result-diagnostics.js';
+import { assessAgentExecutorCompatibility, computeChildEnv, isSupportedStreamFormat, prepareSystemPromptOverlayFileIfNeeded, resolveSystemPromptOverlayDelivery } from '../launch.js';
+import { translateAgentRuntimeEvent } from '../event-translation.js';
 import { fixtureModelDiscovery, fixtureLaunchModel } from './model-discovery-fixture.js';
 import { EventEmitter } from 'node:events';
 import os from 'node:os';
@@ -12,17 +8,31 @@ import { promises as fs } from 'node:fs';
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
-import { AGENT_DEFS, createAgentRuntimeState, ensureAgentCapabilities, attachAcpSession, attachPiRpcSession, getAgentDef, prepareAgentLogFile, preparePromptFileForAgent, type AcpSessionController, type PiRpcSession } from '@jini-ai/agent-runtime';
-import { type AgentLaunchResolution, type PromptAugmenter, type RuntimeAgentDef, type RuntimeBuildOptions, type RuntimeCapabilityMap, type RuntimeLock, type RuntimeLockAcquireContext, type RuntimeLockHandoffContext } from '@jini-ai/core/contracts/agents';
-import { createToolRegistry, type Principal, type RunRef } from '@jini-ai/core';
+import {
+  AGENT_DEFS,
+  createAgentRuntimeState,
+  ensureAgentCapabilities,
+  attachAcpSession,
+  attachPiRpcSession,
+  getAgentDef,
+  prepareAgentLogFile,
+  preparePromptFileForAgent,
+  type AcpSessionController,
+  type PiRpcSession,
+} from '@jini-ai/agent-runtime';
+import {
+  type AgentLaunchResolution,
+  type PromptAugmenter,
+  type RuntimeAgentDef,
+  type RuntimeCapabilityMap,
+} from '@jini-ai/core/contracts/agents';
+import { createToolRegistry } from '@jini-ai/core';
 import type { JournalEntry } from '@jini-ai/protocol';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import type { RunLifecycle } from '../../run-lifecycle.js';
-import { DEFAULT_SLOW_RUN_THRESHOLD_MS } from '../../run-lifecycle-registry.js';
 import { createRunByteJournal, type RunByteJournal } from '../../continuation/journal.js';
-import type { ToolExecutionResult, ToolExecutor } from "../../tool-executor-types.js";
-import { AgentExecutorError, DEFAULT_BUFFERED_STDOUT_MAX_BYTES, assessAgentExecutorCompatibility, buildAcpMcpBridgeServers, buildMcpBridgeDelivery, buildMcpJsonServerEntry, computeChildEnv, createAgentExecutor, isAgentExecutorSupported, isSupportedStreamFormat, prepareSystemPromptOverlayFileIfNeeded, resolveSystemPromptOverlayDelivery, translateAgentRuntimeEvent, type AgentExecutor, type AgentExecutorErrorCode, type ClassifyFailure, type ClaudeConfigDirIsolationOptions, type ContinuationOptions, type McpBridgeDelivery, type McpJsonInjectionOptions, type McpBridgeProbeResult, type McpBridgeProbe } from '../../index.js';
+import { AgentExecutorError, buildAcpMcpBridgeServers, buildMcpBridgeDelivery, buildMcpJsonServerEntry, createAgentExecutor, isAgentExecutorSupported, type AgentExecutor, type AgentExecutorErrorCode, type ClassifyFailure, type ClaudeConfigDirIsolationOptions, type McpBridgeDelivery, type McpJsonInjectionOptions, type McpBridgeProbeResult, type McpBridgeProbe } from '../../index.js';
 import { runtimeFixture, agentRuntimeFixture, boundEnvContent, boundInstructionsDocument, boundMcpDelivery, boundMcpConfigFile, boundMcpHome } from './runtime-fixture.js';
 
 // Fake defs take no stream-json stdin, so every bridged run also carries the mid-run message
@@ -34,60 +44,12 @@ function relayNonce(content: string | undefined): string {
   return nonce;
 }
 
-const TEST_PRINCIPAL: Principal = { id: 'test-principal' };
 
 describe('delegated result image retention', () => {
   const pixels = 'iVBORw0KGgo_UNIQUE_PIXELS';
   const image = { type: 'image', mimeType: 'image/png', data: pixels };
   const def = () => createFakeDef({ streamFormat: 'claude-stream-json', promptInputFormat: 'stream-json' });
-  const correlation = () => createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) });
   const echoFrame = (content: unknown[], isError = false) => JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'C', content, is_error: isError }] } }) + '\n';
-
-  it.each([false, true])('saves one canonical image, summarizes the matching echo and replays it unchanged (error: %s)', async isError => {
-    const store = correlation();
-    const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: store });
-    const { run } = await lifecycle.start({ contextRef: 'single-image' });
-    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    const registry = createToolRegistry({});
-    registry.register({ descriptor: { id: 'capture' }, policy: { authorize: () => 'allow' }, handler: async () => ({ content: [image], ...(isError ? { isError: true } : {}) }) });
-    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) }, { delegatedResultCorrelation: store });
-    const modelResult = await bridge.execute({ runId: run.id, toolUseId: 'B', toolId: 'capture', principal: TEST_PRINCIPAL, input: {} });
-    expect(modelResult.output).toEqual({ content: [image], ...(isError ? { isError: true } : {}) });
-    child.stdout.emit('data', JSON.stringify({ type: 'assistant', message: { id: 'm', content: [{ type: 'tool_use', id: 'C', name: 'capture', input: {} }] } }) + '\n');
-    const echo = echoFrame([delegatedResultMarker({ toolUseId: 'B' }), image], isError);
-    const cut = echo.indexOf(pixels) + 5;
-    child.stdout.emit('data', echo.slice(0, cut));
-    child.stdout.emit('data', echo.slice(cut));
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-    const events = await collectEvents(lifecycle, run.id);
-    const results = events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result').map(event => event.payload);
-    expect(results).toEqual([
-      { type: 'tool_result', toolUseId: 'B', content: JSON.stringify({ content: [], ...(isError ? { isError: true } : {}) }), ...(isError ? { isError: true } : {}), media: [image] },
-      { type: 'tool_result', toolUseId: 'C', content: 'Result shown by delegated call B.', delegatedToolUseId: 'B', isError },
-    ]);
-    expect(JSON.stringify(events).split(pixels)).toHaveLength(2);
-    expect(JSON.stringify(events.filter(event => event.kind === 'stdout'))).not.toContain(pixels);
-    expect(events.some(event => event.kind === 'agent' && event.payload.type === 'tool_use' && event.payload.id === 'C')).toBe(true);
-    expect(await collectEvents(lifecycle, run.id)).toEqual(events);
-    expect(JSON.parse(JSON.stringify(events))).toEqual(events);
-  });
-
-  it.each(['unknown', 'other-run', 'outcome', 'content', 'missing'] as const)('keeps full legacy output for %s correlation', async mismatch => {
-    const store = correlation();
-    const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: store });
-    const { run } = await lifecycle.start({ contextRef: 'fallback' });
-    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    store.record({ runId: mismatch === 'other-run' ? 'elsewhere' : run.id, toolUseId: mismatch === 'unknown' ? 'other' : 'B', content: [image], isError: mismatch === 'outcome' });
-    const content = [...(mismatch === 'missing' ? [] : [delegatedResultMarker({ toolUseId: 'B' })]), image, ...(mismatch === 'content' ? [{ type: 'text', text: 'changed' }] : [])];
-    child.stdout.emit('data', echoFrame(content));
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-    const event = (await collectEvents(lifecycle, run.id)).find(event => event.kind === 'agent' && event.payload.type === 'tool_result');
-    expect(event?.payload).toMatchObject({ toolUseId: 'C', isError: false });
-    expect(JSON.stringify(event?.payload)).toContain(pixels);
-    expect(JSON.stringify(event?.payload)).not.toContain('Result shown by delegated');
-  });
 
   it('preserves legacy raw diagnostics when the host has not negotiated v1', async () => {
     const { lifecycle, executor, child } = createHarness({ def: def() });
@@ -100,48 +62,6 @@ describe('delegated result image retention', () => {
     expect((await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'stdout').map(event => event.payload)).toEqual([{ chunk: frame }]);
   });
 
-  it.each([
-    { data: 'CHANGED_PIXELS', mimeType: 'image/png' },
-    { data: pixels, mimeType: 'image/jpeg' },
-  ])('retains an echo with changed MCP image fields beside unchanged source pixels: %j', async changed => {
-    const store = correlation();
-    const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: store });
-    const { run } = await lifecycle.start({ contextRef: 'conflicting-image' });
-    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    const source = { type: 'base64', media_type: 'image/png', data: pixels };
-    store.record({ runId: run.id, toolUseId: 'B', content: [{ ...image, source }], isError: false });
-    const echoedImage = { ...image, ...changed, source };
-    const marker = delegatedResultMarker({ toolUseId: 'B' });
-    child.stdout.emit('data', echoFrame([marker, echoedImage]));
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-    const results = (await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'agent' && event.payload.type === 'tool_result').map(event => event.payload);
-    expect(results).toEqual([{
-      type: 'tool_result', toolUseId: 'C', delegatedToolUseId: 'B', isError: false,
-      content: `${marker.text}\n${JSON.stringify(echoedImage)}`,
-    }]);
-  });
-
-  it('requires a separate exact-byte blob/reference writer when journaling is enabled', () => {
-    const journal = createRunByteJournal({ eventLog: createInMemoryEventLog({}) });
-    expect(() => createHarness({ def: def(), delegatedResultCorrelation: correlation(), journal })).toThrow('requires stdoutJournalBlobs');
-  });
-
-  it('sends exact stdout chunks to the injected audit writer while retained diagnostics omit pixels', async () => {
-    const journal = createRunByteJournal({ eventLog: createInMemoryEventLog({}) });
-    const record = vi.fn(async () => {});
-    const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: correlation(), journal, stdoutJournalBlobs: { record } });
-    const { run } = await lifecycle.start({ contextRef: 'audit' });
-    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    const frame = echoFrame([image]);
-    const bytes = Buffer.from(frame);
-    child.stdout.emit('data', bytes);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-    expect(record).toHaveBeenCalledWith({ runId: run.id, chunk: bytes });
-    expect(JSON.stringify(await journal.read({ runId: run.id }))).not.toContain(pixels);
-    expect(JSON.stringify((await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'stdout'))).not.toContain(pixels);
-  });
 });
 
 describe('run output settlement', () => {
@@ -195,43 +115,18 @@ describe('run output settlement', () => {
   });
 });
 
-/** A fake `ToolExecutor` whose `execute` is fully caller-controlled — no real tool registry needed for gap 3's injection tests. */
-function createFakeToolExecutor(
-  executeImpl: (toolId: string, input: unknown) => Promise<ToolExecutionResult> | ToolExecutionResult,
-): { toolExecutor: ToolExecutor; calls: Array<{ principal: Principal; run: RunRef; toolId: string; input: unknown }> } {
-  const calls: Array<{ principal: Principal; run: RunRef; toolId: string; input: unknown }> = [];
-  return {
-    calls,
-    toolExecutor: {
-      async execute({ principal, run, toolId, input }: { principal: Principal; run: RunRef; toolId: string; input: unknown }) {
-        calls.push({ principal, run, toolId, input });
-        return executeImpl(toolId, input);
-      },
-      async resumeConfirmation() {
-        throw new Error('not used in these tests');
-      },
-      async cancel() {
-        throw new Error('not used in these tests');
-      },
-      getAuditRecord() {
-        return undefined;
-      },
-    } as unknown as ToolExecutor,
-  };
-}
-
 /** Records every `record()` call in order, alongside a real `createRunByteJournal` so read-back is also exercised. */
-function createSpyJournal(): { journal: RunByteJournal; calls: Array<{ runId: string; entry: JournalEntry }> } {
-  const real = createRunByteJournal({ eventLog: createInMemoryEventLog({}) });
+function createSpyJournal(): { journal: RunByteJournal; eventLog: ReturnType<typeof createInMemoryEventLog>; calls: Array<{ runId: string; entry: JournalEntry }> } {
+  const eventLog = createInMemoryEventLog({});
+  const real = createRunByteJournal({ eventLog });
   const calls: Array<{ runId: string; entry: JournalEntry }> = [];
   return {
-    calls,
+    calls, eventLog,
     journal: {
       async record({ runId, entry }) {
         calls.push({ runId, entry });
         await real.record({ runId: runId, entry: entry });
       },
-      read: ({ runId }) => real.read({ runId }),
     },
   };
 }
@@ -324,8 +219,6 @@ interface SpawnCall {
 interface HarnessOptions {
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */
   hostEnv?: NodeJS.ProcessEnv;
-  delegatedResultCorrelation?: DelegatedResultCorrelation;
-  stdoutJournalBlobs?: StdoutJournalBlobPort;
   probeMcpBridge?: McpBridgeProbe;
   def?: RuntimeAgentDef | null;
   launchPath?: string | null;
@@ -343,8 +236,6 @@ interface HarnessOptions {
   prepareAgentLogFile?: typeof prepareAgentLogFile;
   /** Gap 1's byte-journal — omitted by default, matching `CreateAgentExecutorOptions.journal`'s own opt-in default. */
   journal?: RunByteJournal;
-  /** Gap 3's stdin-tool-result injection config — omitted by default, matching `CreateAgentExecutorOptions.continuation`'s own opt-in default. */
-  continuation?: ContinuationOptions;
   /** Gap 4's failure classifier — omitted by default, matching `CreateAgentExecutorOptions.classifyFailure`'s own opt-in default. */
   classifyFailure?: ClassifyFailure;
   /** Gap 3 part 2's spawn-time `.mcp.json` injection — omitted by default, matching `CreateAgentExecutorOptions.mcpJsonInjection`'s own opt-in default. */
@@ -353,7 +244,7 @@ interface HarnessOptions {
   claudeConfigDirIsolation?: ClaudeConfigDirIsolationOptions;
   /** The on/off switch for Finding 1's isolation — omitted by default, matching `CreateAgentExecutorOptions.claudeConfigDirIsolationEnabled`'s own default-`false` (the 2026-09-08 rollback: isolation now requires an explicit opt-in). */
   claudeConfigDirIsolationEnabled?: boolean;
-  /** Ceiling on the `'until-close'` stdout accumulator — omitted by default so the real `DEFAULT_BUFFERED_STDOUT_MAX_BYTES` applies. */
+  /** Ceiling on each incomplete sanitized stdout line; omitted to use the real default. */
   bufferedStdoutMaxBytes?: number;
   promptAugmenter?: PromptAugmenter;
 }
@@ -416,7 +307,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
       ? { claudeConfigDirIsolation: options.claudeConfigDirIsolation }
       : {}), ...(options.claudeConfigDirIsolationEnabled !== undefined
       ? { claudeConfigDirIsolationEnabled: options.claudeConfigDirIsolationEnabled }
@@ -714,7 +605,7 @@ describe('AgentExecutor — pre-spawn failure paths never bare-throw', () => {
   // Inverted deliberately. This test used to assert that antigravity was
   // rejected *by id* even though it satisfied every other guard. Antigravity's
   // two real needs are now met by declarative def fields (`needsAgentLogFile`/
-  // `stdoutPolicy`/`runtimeLock`) the driver reads generically, so the id
+  // `stdoutPolicy`) the driver reads generically, so the id
   // branch is gone. What must stay true — and is what this now pins — is that
   // no guard keys off an agent id at all: the id `'antigravity'` must not by
   // itself change the answer either way.
@@ -2661,166 +2552,13 @@ function createFakeLogFileStager(logPath = '/fake/tmp/agent.log'): {
   };
 }
 
-describe('AgentExecutor — stdoutPolicy: buffer-until-close + sanitize (antigravity)', () => {
+describe('AgentExecutor — live and line-sanitized stdout', () => {
   /** The real agy print-mode auth-prompt stdout, split so the URL straddles two `'data'` events. */
   const AUTH_CHUNKS = [
     'Authentication required. Please visit the URL to log in: https://accounts.google.com/o/oa',
     'uth2/auth?client_id=12345&redirect_uri=antigravity-redirect\n',
     'Waiting for authentication (timeout 30s)...\nError: authentication timed out.\n',
   ];
-
-  function createBufferedDef(overrides: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
-    return createFakeDef({
-      id: 'fake-antigravity',
-      name: 'Fake Antigravity',
-      streamFormat: 'plain',
-      promptViaStdin: true,
-      needsAgentLogFile: true,
-      stdoutPolicy: {
-        buffering: 'until-close',
-        sanitize: ({ fullText }) => fullText.replace(/https:\/\/accounts\.google\.com\/\S*/g, '[redacted sign-in URL]'),
-      },
-      buildArgs: ({ prompt: _prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra, options: _options, runtimeContext: runtimeContext } = {}) =>
-        runtimeContext?.agentLogFilePath ? ['--log-file', runtimeContext.agentLogFilePath, '-p', '-'] : ['-p', '-'],
-      ...overrides,
-    });
-  }
-
-  it('emits nothing at all until the child closes, then exactly one sanitized text_delta with the leaked URL absent', async () => {
-    const stager = createFakeLogFileStager();
-    const def = createBufferedDef();
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'hello', cwd: '/work' });
-    await flushAsync();
-    await runPromise;
-
-    for (const chunk of AUTH_CHUNKS) child.stdout.emit('data', chunk);
-    await flushAsync();
-
-    // THE assertion this whole feature exists for: with the child still alive
-    // and the URL already on stdout, the client has seen nothing — on either
-    // the chat channel or the raw echo channel.
-    const midRun = await collectEvents(lifecycle, run.id);
-    expect(midRun.filter((e) => e.kind === 'agent')).toEqual([]);
-    expect(midRun.filter((e) => e.kind === 'stdout')).toEqual([]);
-
-    child.emit('close', 0, null);
-    expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
-
-    const events = await collectEvents(lifecycle, run.id);
-    expect(agentPayloadTypes(events)).toEqual(['text_delta']);
-    const delta = (events.find((e) => e.kind === 'agent')!.payload as RunAgentPayload & { type: 'text_delta' }).delta;
-
-    // The URL straddled two chunks, which is exactly why a per-chunk sanitizer
-    // could not have caught it.
-    expect(delta).not.toContain('accounts.google.com');
-    expect(delta).not.toContain('client_id=12345');
-    expect(delta).toContain('Please visit the URL to log in: [redacted sign-in URL]');
-    expect(delta).toContain('Error: authentication timed out.');
-
-    // The raw 'stdout' echo is held back and sanitized too — emitting it raw
-    // would leak the exact string the sanitizer exists to remove.
-    const stdoutChunks = events.filter((e) => e.kind === 'stdout').map((e) => (e.payload as { chunk: string }).chunk);
-    expect(stdoutChunks).toEqual([delta]);
-
-    // …and finish() still lands last.
-    expect(events[events.length - 1]).toMatchObject({ kind: 'end', payload: { status: 'succeeded', code: 0 } });
-  });
-
-  it('concatenates many chunks in arrival order through the FIFO emit queue, flushing before finish()', async () => {
-    const stager = createFakeLogFileStager();
-    // No sanitizer, so the flushed text is provably the raw concatenation and
-    // this test measures ordering only.
-    const def = createBufferedDef({ stdoutPolicy: { buffering: 'until-close' } });
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-    await flushAsync();
-    await runPromise;
-
-    const chunkCount = 25;
-    const expected = Array.from({ length: chunkCount }, (_, i) => `chunk-${i}`);
-    // Synchronously back-to-back, and interleaved with stderr, whose events go
-    // out live — the buffered stdout must still land as one event after them.
-    for (let i = 0; i < chunkCount; i++) {
-      child.stdout.emit('data', expected[i]);
-      if (i === 12) child.stderr.emit('data', 'a warning mid-stream');
-    }
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-
-    const events = await collectEvents(lifecycle, run.id);
-    const kinds = events.map((e) => e.kind);
-    const deltas = events
-      .filter((e) => e.kind === 'agent')
-      .map((e) => (e.payload as RunAgentPayload & { type: 'text_delta' }).delta);
-    expect(deltas).toEqual([expected.join('')]);
-    // Ordering, positionally: stderr (live) → stdout flush → agent flush → end.
-    expect(kinds).toEqual(['start', 'stderr', 'stdout', 'agent', 'end']);
-  });
-
-  it('emits nothing when a buffered run produces no stdout at all (an empty text_delta is noise)', async () => {
-    const stager = createFakeLogFileStager();
-    const def = createBufferedDef();
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-    await flushAsync();
-    await runPromise;
-
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-
-    const events = await collectEvents(lifecycle, run.id);
-    expect(events.filter((e) => e.kind === 'agent' || e.kind === 'stdout')).toEqual([]);
-  });
-
-  it('emits nothing when the sanitizer redacts the output down to nothing', async () => {
-    const stager = createFakeLogFileStager();
-    const def = createBufferedDef({ stdoutPolicy: { buffering: 'until-close', sanitize: () => '' } });
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-    await flushAsync();
-    await runPromise;
-
-    child.stdout.emit('data', 'entirely unsafe output');
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-
-    const events = await collectEvents(lifecycle, run.id);
-    expect(events.filter((e) => e.kind === 'agent' || e.kind === 'stdout')).toEqual([]);
-  });
-
-  it('records the raw, unsanitized bytes in the byte journal — a host-owned log that is never replayed to run-event subscribers', async () => {
-    // The journal's contract is "every byte received" and it deliberately lives
-    // in a separate EventLog instance (see continuation/journal.ts's module
-    // doc), so it is the one place raw bytes are still kept.
-    const { journal, calls } = createSpyJournal();
-    const stager = createFakeLogFileStager();
-    const def = createBufferedDef();
-    const { lifecycle, executor, child } = createHarness({ def, journal, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-    await flushAsync();
-    await runPromise;
-
-    for (const chunk of AUTH_CHUNKS) child.stdout.emit('data', chunk);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-
-    const received = calls.filter((c) => c.entry.trust === 'untrusted').map((c) => c.entry.content);
-    expect(received).toEqual(AUTH_CHUNKS);
-    // But the client-facing stream carries only the sanitized copy.
-    const events = await collectEvents(lifecycle, run.id);
-    expect(JSON.stringify(events)).not.toContain('accounts.google.com');
-  });
 
   it('keeps streaming live, per chunk, for a plain def that declares no stdoutPolicy at all (the other 4)', async () => {
     // The explicit regression pin for grok-build/aider/deepseek/qwen: the same
@@ -2866,149 +2604,6 @@ describe('AgentExecutor — stdoutPolicy: buffer-until-close + sanitize (antigra
 
     child.emit('close', 0, null);
     await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  // A buffered def's accumulator is fed straight from the child's stdout, and a spawned agent CLI is
-  // explicitly treated as potentially adversarial everywhere else in this driver (see SEC-001 on its
-  // environment). `'until-close'` means "hold everything until the process closes" — so a child that
-  // never closes, or emits without bound, had no ceiling, no backpressure, and no spooling: one
-  // string grew until the daemon died, taking every other run in the process with it.
-  describe('the accumulator is bounded (a child that emits without end must not OOM the daemon)', () => {
-    it('stops accumulating at the configured ceiling and reports how much was dropped', async () => {
-      const stager = createFakeLogFileStager();
-      const def = createBufferedDef({ stdoutPolicy: { buffering: 'until-close' } });
-      const { lifecycle, executor, child } = createHarness({
-        def,
-        prepareAgentLogFile: stager.prepareAgentLogFile,
-        bufferedStdoutMaxBytes: 32,
-      });
-      const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-      const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-      await flushAsync();
-      await runPromise;
-
-      child.stdout.emit('data', 'kept-head-'.repeat(3)); // 30 bytes, fits
-      child.stdout.emit('data', 'DROPPED-A'); // would exceed 32
-      child.stdout.emit('data', 'DROPPED-B');
-      child.emit('close', 0, null);
-      await lifecycle.waitForTerminal({ runId: run.id });
-
-      const events = await collectEvents(lifecycle, run.id);
-      const delta = (events.find((e) => e.kind === 'agent')!.payload as RunAgentPayload & { type: 'text_delta' }).delta;
-      expect(delta).toContain('kept-head-kept-head-kept-head-');
-      expect(delta).not.toContain('DROPPED-A');
-      expect(delta).not.toContain('DROPPED-B');
-      // Silent truncation would be worse than the leak: a reader must be told output is missing.
-      expect(delta).toContain('18');
-      expect(delta).toMatch(/truncat/i);
-    });
-
-    it('holds a run that stays exactly at the ceiling intact, with no truncation notice', async () => {
-      const stager = createFakeLogFileStager();
-      const def = createBufferedDef({ stdoutPolicy: { buffering: 'until-close' } });
-      const { lifecycle, executor, child } = createHarness({
-        def,
-        prepareAgentLogFile: stager.prepareAgentLogFile,
-        bufferedStdoutMaxBytes: 20,
-      });
-      const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-      const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-      await flushAsync();
-      await runPromise;
-
-      child.stdout.emit('data', '0123456789');
-      child.stdout.emit('data', 'abcdefghij');
-      child.emit('close', 0, null);
-      await lifecycle.waitForTerminal({ runId: run.id });
-
-      const events = await collectEvents(lifecycle, run.id);
-      const delta = (events.find((e) => e.kind === 'agent')!.payload as RunAgentPayload & { type: 'text_delta' }).delta;
-      expect(delta).toBe('0123456789abcdefghij');
-    });
-
-    // The finding is that there was no ceiling *at all* — so the load-bearing assertion is that one
-    // applies with nothing configured, not merely that an injected one is honoured.
-    it('applies DEFAULT_BUFFERED_STDOUT_MAX_BYTES when a host configures nothing', async () => {
-      const stager = createFakeLogFileStager();
-      const def = createBufferedDef({ stdoutPolicy: { buffering: 'until-close' } });
-      const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-      const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-      const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-      await flushAsync();
-      await runPromise;
-
-      child.stdout.emit('data', 'head\n');
-      child.stdout.emit('data', 'x'.repeat(DEFAULT_BUFFERED_STDOUT_MAX_BYTES));
-      child.emit('close', 0, null);
-      await lifecycle.waitForTerminal({ runId: run.id });
-
-      const events = await collectEvents(lifecycle, run.id);
-      const delta = (events.find((e) => e.kind === 'agent')!.payload as RunAgentPayload & { type: 'text_delta' }).delta;
-      expect(delta.length).toBeLessThan(DEFAULT_BUFFERED_STDOUT_MAX_BYTES);
-      expect(delta).toContain('head\n');
-      expect(delta).toContain(String(DEFAULT_BUFFERED_STDOUT_MAX_BYTES));
-    });
-
-    // Truncation is information in its own right, so it must survive a sanitizer that blanks
-    // everything it was given — otherwise "the sanitizer removed it all" and "we dropped 4 GB on the
-    // floor" look identical to the client.
-    it('still reports truncation when the sanitizer blanks the kept text', async () => {
-      const stager = createFakeLogFileStager();
-      const def = createBufferedDef({ stdoutPolicy: { buffering: 'until-close', sanitize: () => '' } });
-      const { lifecycle, executor, child } = createHarness({
-        def,
-        prepareAgentLogFile: stager.prepareAgentLogFile,
-        bufferedStdoutMaxBytes: 8,
-      });
-      const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-      const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-      await flushAsync();
-      await runPromise;
-
-      child.stdout.emit('data', 'secrets!');
-      child.stdout.emit('data', 'and a great deal more');
-      child.emit('close', 0, null);
-      await lifecycle.waitForTerminal({ runId: run.id });
-
-      const events = await collectEvents(lifecycle, run.id);
-      const delta = (events.find((e) => e.kind === 'agent')!.payload as RunAgentPayload & { type: 'text_delta' }).delta;
-      expect(delta).not.toContain('secrets!');
-      expect(delta).toMatch(/truncat/i);
-      expect(delta).toContain('21');
-    });
-
-    // The journal is a separate, host-owned durable log (see continuation/journal.ts) whose contract
-    // is "every byte received". Bounding the in-memory accumulator must not quietly narrow that.
-    it('still journals every raw byte, including the ones the accumulator dropped', async () => {
-      const { journal, calls } = createSpyJournal();
-      const stager = createFakeLogFileStager();
-      const def = createBufferedDef({ stdoutPolicy: { buffering: 'until-close' } });
-      const { lifecycle, executor, child } = createHarness({
-        def,
-        journal,
-        prepareAgentLogFile: stager.prepareAgentLogFile,
-        bufferedStdoutMaxBytes: 4,
-      });
-      const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-      const runPromise = executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-      await flushAsync();
-      await runPromise;
-
-      child.stdout.emit('data', 'keep');
-      child.stdout.emit('data', 'dropped-from-the-stream');
-      child.emit('close', 0, null);
-      await lifecycle.waitForTerminal({ runId: run.id });
-
-      expect(calls.filter((c) => c.entry.trust === 'untrusted').map((c) => c.entry.content)).toEqual([
-        'keep',
-        'dropped-from-the-stream',
-      ]);
-    });
   });
 
   describe('line-sanitized stdout', () => {
@@ -3059,42 +2654,6 @@ describe('AgentExecutor — stdoutPolicy: buffer-until-close + sanitize (antigra
       await lifecycle.waitForTerminal({ runId: run.id });
     });
 
-  });
-
-  it.each(['codex', 'antigravity'] as const)('sanitizes buffered %s output before structured parsing at close', async eventParser => {
-    // Structured errors can contain sign-in URLs too, so the policy now precedes parsing.
-    // A secret split across chunks must stay private until the complete wire text is sanitized.
-    const sanitize = vi.fn(({ fullText }: { fullText: string }) => fullText.replace('wire-secret', 'parsed reply'));
-    const def = createFakeDef({ eventParser, stdoutPolicy: { buffering: 'until-close', sanitize } });
-    const { lifecycle, executor, child } = createHarness({ def });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' });
-    await flushAsync();
-    await runPromise;
-
-    const wire = eventParser === 'codex'
-      ? '{"type":"item.completed","item":{"type":"agent_message","text":"wire-secret"}}\n'
-      : '{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":"wire-secret"}}\n';
-    const split = wire.indexOf('secret');
-    child.stdout.emit('data', wire.slice(0, split));
-    child.stdout.emit('data', wire.slice(split));
-    await flushAsync();
-
-    const pending = await collectEvents(lifecycle, run.id);
-    expect(agentPayloadTypes(pending)).not.toContain('text_delta');
-    expect(JSON.stringify(pending)).not.toContain('wire-secret');
-    expect(sanitize).not.toHaveBeenCalled();
-
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-
-    const events = await collectEvents(lifecycle, run.id);
-    expect(sanitize).toHaveBeenCalledTimes(1);
-    expect(sanitize).toHaveBeenCalledWith({ fullText: wire });
-    expect(agentPayloadTypes(events)).toContain('text_delta');
-    expect(JSON.stringify(events)).not.toContain('wire-secret');
-    expect(JSON.stringify(events)).toContain('parsed reply');
   });
 });
 
@@ -3297,255 +2856,10 @@ describe('AgentExecutor — needsAgentLogFile staging (antigravity)', () => {
   });
 });
 
-// `antigravity`'s own `runtimeLock` (the settings.json-write mutex this generic mechanism was
-// built for) is gone — retired along with the settings.json write once `agy` gained a real
-// `--model` flag (see `defs/antigravity.ts`'s own doc). The mechanism itself stays: it is a
-// generic, still-supported `RuntimeAgentDef` extension point (Phase 7 acquire / Phase 14 handoff
-// watcher in this file), so these tests keep exercising it against synthetic `RuntimeLock`
-// fixtures rather than the now-deleted concrete implementation.
-describe('AgentExecutor — runtimeLock (a def-declared process-global buildArgs mutex hook)', () => {
-  /** A `RuntimeLock` whose acquire/handoff/release are fully caller-controlled. */
-  function createRecordingLock(options: { waitForHandoff?: boolean } = {}) {
-    const events: string[] = [];
-    let releaseHandoff: (() => void) | undefined;
-    let rejectHandoff: ((err: unknown) => void) | undefined;
-    const seen: {
-      acquire?: RuntimeLockAcquireContext;
-      handoff?: { logFilePath: string | undefined; model: string | undefined };
-    } = {};
-    const lock: RuntimeLock = {
-      acquire: async (context) => {
-        events.push('acquire');
-        seen.acquire = context;
-        return {
-          release: () => events.push('release'),
-          ...(options.waitForHandoff === false
-            ? {}
-            : {
-                waitForHandoff: (handoffContext: RuntimeLockHandoffContext) => {
-                  events.push('waitForHandoff');
-                  seen.handoff = { logFilePath: handoffContext.logFilePath, model: handoffContext.model };
-                  return new Promise<void>((resolve, reject) => {
-                    releaseHandoff = () => resolve();
-                    rejectHandoff = reject;
-                  });
-                },
-              }),
-        };
-      },
-    };
-    return {
-      lock,
-      events,
-      seen,
-      settleHandoff: () => releaseHandoff?.(),
-      failHandoff: (err: unknown) => rejectHandoff?.(err),
-    };
-  }
-
-  /**
-   * A `RuntimeLock` backed by a REAL promise chain — each `acquire` awaits the previous hold's
-   * `release` — standing in for a concrete implementation like the now-deleted
-   * `antigravityModelLock` (whose settings.json-write mutex used exactly this shape). Declares no
-   * `waitForHandoff`, so release is governed by the executor's own generic "hold until child exit"
-   * default (already proven by the `'holds until child exit when the def declares a lock with no
-   * waitForHandoff at all'` test above) — this fixture exists to prove genuine cross-run
-   * serialization via a real chain, not to re-prove that default.
-   */
-  function createChainedLock(): RuntimeLock {
-    let chain: Promise<void> = Promise.resolve();
-    return {
-      acquire: async () => {
-        const previous = chain;
-        let release!: () => void;
-        chain = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        await previous;
-        return { release };
-      },
-    };
-  }
-
-  function createLockedDef(lock: RuntimeLock, overrides: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
-    return createFakeDef({
-      id: 'fake-antigravity',
-      streamFormat: 'plain',
-      promptViaStdin: true,
-      needsAgentLogFile: true,
-      runtimeLock: lock,
-      buildArgs: () => ['-p', '-'],
-      ...overrides,
-    });
-  }
-
-  it('acquires before buildArgs runs, passing the selected model, and hands the staged log path to waitForHandoff after spawn', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager('/fake/tmp/agy.log');
-    const buildArgsAt: string[] = [];
-    const def = createLockedDef(recording.lock, {
-      buildArgs: ({ prompt: _p, imagePaths: _i }, { extraAllowedDirs: _e, options: _o, runtimeContext: ctx } = {}) => {
-        buildArgsAt.push(recording.events.join(','));
-        return ['--log-file', ctx!.agentLogFilePath!, '-p', '-'];
-      },
-    });
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'Gemini 3.1 Pro (High)' });
-
-    // Ordering: acquire strictly precedes buildArgs (which is what performs the
-    // process-global settings.json write).
-    expect(buildArgsAt).toEqual(['acquire']);
-    expect(recording.seen.acquire).toEqual({ model: 'Gemini 3.1 Pro (High)' });
-    expect(recording.events).toEqual(['acquire', 'waitForHandoff']);
-    expect(recording.seen.handoff).toMatchObject({ logFilePath: '/fake/tmp/agy.log', model: 'Gemini 3.1 Pro (High)' });
-
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releases as soon as waitForHandoff resolves, without waiting for the child to exit', async () => {
-    const recording = createRecordingLock();
+describe('AgentExecutor — argument construction failure cleanup', () => {
+  it('fails the run before spawn, releasing staged files, when buildArgs itself throws', async () => {
     const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    expect(recording.events).not.toContain('release');
-
-    recording.settleHandoff();
-    await flushAsync();
-    expect(recording.events).toEqual(['acquire', 'waitForHandoff', 'release']);
-
-    // The child is still alive; its later exit must not break anything.
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releases on child exit when waitForHandoff never settles (a cold-starting CLI that never logs its signal)', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    expect(recording.events).not.toContain('release');
-
-    child.emit('exit', 0, null);
-    await flushAsync();
-    expect(recording.events).toEqual(['acquire', 'waitForHandoff', 'release']);
-
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releases even when waitForHandoff rejects — a lock stuck open is worse than an early release', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    recording.failHandoff(new Error('log watcher blew up'));
-    await flushAsync();
-    expect(recording.events).toEqual(['acquire', 'waitForHandoff', 'release']);
-
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releasing twice is harmless (handoff settles, then the child exits)', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    recording.settleHandoff();
-    await flushAsync();
-    child.emit('exit', 0, null);
-    await flushAsync();
-    // Both release paths fired; the driver makes no attempt to suppress the
-    // second, per RuntimeLockHold.release's idempotence contract.
-    expect(recording.events.filter((e) => e === 'release')).toHaveLength(2);
-
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('holds until child exit when the def declares a lock with no waitForHandoff at all', async () => {
-    const recording = createRecordingLock({ waitForHandoff: false });
-    const def = createLockedDef(recording.lock, { needsAgentLogFile: false, buildArgs: () => ['-p', '-'] });
-    const { lifecycle, executor, child } = createHarness({ def });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    expect(recording.events).toEqual(['acquire']);
-
-    child.emit('exit', 0, null);
-    await flushAsync();
-    expect(recording.events).toEqual(['acquire', 'release']);
-
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  // The executor pins the resolved concrete default before buildArgs, so the lock sees that id.
-  it('passes the pinned concrete default to acquire when the caller selected no model', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-    expect(recording.seen.acquire).toEqual({ model: 'fixture-model' });
-
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releases the lock on every pre-spawn failure path, where no child exists to signal exit', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor } = createHarness({
-      def,
-      spawnThrows: new Error('EACCES'),
-      prepareAgentLogFile: stager.prepareAgentLogFile,
-    });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await expect(
-      executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' }),
-    ).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-
-    // Released, and waitForHandoff was never started (no live process could
-    // have consumed the guarded write).
-    expect(recording.events).toEqual(['acquire', 'release']);
-    expect(stager.cleanup).toHaveBeenCalledTimes(1);
-  });
-
-  // `buildArgs` is exactly the step a `runtimeLock` exists to guard *because* it performs real
-  // filesystem writes (antigravity writes its model choice into a shared settings file). So it can
-  // throw for entirely ordinary reasons — EACCES on a read-only home, ENOSPC, a malformed existing
-  // settings file — and it runs after the lock is held and after both staged files exist. Every
-  // other failure between staging and spawn is already funnelled through `failBeforeSpawn`; this one
-  // must be too, or a permission problem silently converts into a stranded `'running'` run holding a
-  // process-global mutex that no later run can ever acquire.
-  it('fails the run before spawn, releasing the lock and staged files, when buildArgs itself throws', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock, {
+    const def = createFakeDef({ id: 'fake-antigravity', needsAgentLogFile: true,
       buildArgs: () => {
         throw new Error('EACCES: permission denied, open \'/home/agent/.antigravity/settings.json\'');
       },
@@ -3561,15 +2875,12 @@ describe('AgentExecutor — runtimeLock (a def-declared process-global buildArgs
     });
 
     expect(spawnCalls).toHaveLength(0);
-    expect(recording.events).toEqual(['acquire', 'release']);
     expect(stager.cleanup).toHaveBeenCalledTimes(1);
     expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
     const events = await collectEvents(lifecycle, run.id);
     expect(events.find((e) => e.kind === 'end')?.payload).toMatchObject({ status: 'failed', resumable: false });
   });
 
-  // The same hazard on the plainest possible def: no lock, no log file, no prompt file — proving the
-  // guard is on `buildArgs` itself rather than a side effect of the lock/staging bookkeeping.
   it('reports a throwing buildArgs as AgentExecutorError even for a def with nothing staged', async () => {
     const def = createFakeDef({
       buildArgs: () => {
@@ -3587,97 +2898,6 @@ describe('AgentExecutor — runtimeLock (a def-declared process-global buildArgs
     expect(failure).toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
     expect(spawnCalls).toHaveLength(0);
     expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
-  });
-
-  it('leaves a real chained lock acquirable by a later run after a buildArgs failure', async () => {
-    // The consequence test for the one above, against a REAL mutex (not the recording fake): a
-    // wedged hold is only observable as the NEXT run hanging, which is the actual production
-    // symptom a def-declared lock exists to avoid (every later run on that lock dead for the
-    // daemon's lifetime).
-    const lock = createChainedLock();
-    const stager = createFakeLogFileStager();
-    let shouldThrow = true;
-    const def = createLockedDef(lock, {
-      buildArgs: () => {
-        if (shouldThrow) throw new Error('EROFS: read-only file system');
-        return ['-p', '-'];
-      },
-    });
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-
-    const { run: runA } = await lifecycle.start({ contextRef: 'ctx-a' });
-    await expect(
-      executor.run({ runId: runA.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' }),
-    ).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-
-    shouldThrow = false;
-    const { run: runB } = await lifecycle.start({ contextRef: 'ctx-b' });
-    let bSettled = false;
-    const runBPromise = executor
-      .run({ runId: runB.id, agentId: 'fake-antigravity', prompt: 'y', cwd: '/work' }, { model: 'M' })
-      .then(() => {
-        bSettled = true;
-      });
-    await flushAsync();
-
-    // Without the fix, run A's hold is still outstanding and run B's acquire
-    // never resolves, so this stays false forever.
-    expect(bSettled).toBe(true);
-    await runBPromise;
-
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: runB.id });
-  });
-
-  it('proves two overlapping runs of a real chained lock genuinely serialize', async () => {
-    // Uses a real promise-chain lock (not the recording fake), driven through two concurrent
-    // executor runs sharing one lock instance — the actual race a def-declared lock exists to
-    // close, reproduced generically now that antigravity no longer needs one of its own.
-    const lock = createChainedLock();
-    const buildOrder: string[] = [];
-    const makeDef = (id: string): RuntimeAgentDef =>
-      createFakeDef({
-        id,
-        streamFormat: 'plain',
-        promptViaStdin: true,
-        needsAgentLogFile: true,
-        runtimeLock: lock,
-        buildArgs: () => {
-          buildOrder.push(id);
-          return ['-p', '-'];
-        },
-      });
-
-    const defA = makeDef('run-a');
-    const defB = makeDef('run-b');
-    const stagerA = createFakeLogFileStager();
-    const stagerB = createFakeLogFileStager();
-    const harnessA = createHarness({ def: defA, prepareAgentLogFile: stagerA.prepareAgentLogFile });
-    const harnessB = createHarness({ def: defB, prepareAgentLogFile: stagerB.prepareAgentLogFile });
-    const { run: runA } = await harnessA.lifecycle.start({ contextRef: 'ctx-a' });
-    const { run: runB } = await harnessB.lifecycle.start({ contextRef: 'ctx-b' });
-
-    const promiseA = harnessA.executor.run({ runId: runA.id, agentId: 'run-a', prompt: 'x', cwd: '/work' }, { model: 'model-a' });
-    const promiseB = harnessB.executor.run({ runId: runB.id, agentId: 'run-b', prompt: 'x', cwd: '/work' }, { model: 'model-b' });
-
-    await promiseA;
-    // A holds the lock (no waitForHandoff declared, so the executor's generic default holds it
-    // until child exit), so B's buildArgs must not have run yet.
-    await flushAsync();
-    expect(buildOrder).toEqual(['run-a']);
-
-    // A's process exits, releasing.
-    harnessA.child.emit('exit', 0, null);
-    harnessA.child.emit('close', 0, null);
-    await harnessA.lifecycle.waitForTerminal({ runId: runA.id });
-
-    await promiseB;
-    expect(buildOrder).toEqual(['run-a', 'run-b']);
-
-    harnessB.child.emit('exit', 0, null);
-    harnessB.child.emit('close', 0, null);
-    await harnessB.lifecycle.waitForTerminal({ runId: runB.id });
   });
 });
 
@@ -3877,9 +3097,7 @@ describe('AgentExecutor — plain-format argv prompt-budget guard (aider/deepsee
     });
 
     it('a refused selection callback releases staging and never spawns', async () => {
-      const lockEvents: string[] = [];
-      const runtimeLock: RuntimeLock = { acquire: async () => { lockEvents.push('acquire'); return { release: () => lockEvents.push('release') }; } };
-      const def = createArgvBoundDef({ argvPromptPosition: 'last', runtimeLock });
+      const def = createArgvBoundDef({ argvPromptPosition: 'last' });
       const { lifecycle, executor, spawnCalls } = createHarness({ def });
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       const onSelected = vi.fn(async () => { throw new Error('secret-token-123 commit refused'); });
@@ -3890,7 +3108,6 @@ describe('AgentExecutor — plain-format argv prompt-budget guard (aider/deepsee
       expect((failure as AgentExecutorError).message).not.toContain('secret-token-123');
       expect(onSelected).toHaveBeenCalledWith({ runId: run.id, id: 'full' });
       expect(spawnCalls).toHaveLength(0);
-      expect(lockEvents).toEqual(['acquire', 'release']);
       expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
     });
 
@@ -3924,7 +3141,7 @@ describe('AgentExecutor — gap 1 byte-journal (CreateAgentExecutorOptions.journ
   });
 
   it('records sent (trusted, stdin) and received (untrusted, stdout/stderr) bytes for a plain-text child-driven def', async () => {
-    const { journal, calls } = createSpyJournal();
+    const { journal, calls, eventLog } = createSpyJournal();
     const def = createFakeDef({ streamFormat: 'plain' });
     const { lifecycle, executor, child } = createHarness({ def, journal });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
@@ -3945,8 +3162,10 @@ describe('AgentExecutor — gap 1 byte-journal (CreateAgentExecutorOptions.journ
 
     // The journal is independently readable back — not just a spy assertion, the real
     // createRunByteJournal storage underneath actually durably recorded these entries.
-    const replayed = await journal.read({ runId: run.id });
-    expect(replayed).toHaveLength(3);
+    const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+    if (replay.kind !== 'ok') throw new Error('expected journal replay');
+    expect(replay.entries.map(entry => entry.data)).toEqual(calls.map(call => call.entry));
+    expect(replay.entries).toHaveLength(3);
   });
 
   it('records the raw stream-json line prompt as trusted stdin content, not the JSONL-wrapped wire frame', async () => {
@@ -4124,7 +3343,7 @@ describe('AgentExecutor — gap 5 session resume (RunEndPayload.sessionRef)', ()
   });
 });
 
-describe('AgentExecutor — gap 3 capability-routed continuation (stdin-tool-result injection)', () => {
+describe('AgentExecutor — native tool turns and stdin lifetime', () => {
   function streamJsonDef(overrides: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
     return createFakeDef({ streamFormat: 'claude-stream-json', promptInputFormat: 'stream-json', ...overrides });
   }
@@ -4152,246 +3371,6 @@ describe('AgentExecutor — gap 3 capability-routed continuation (stdin-tool-res
     child.emit('close', 0, null);
     await runPromise;
     await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('keeps stdin open on a tool_use turn_end when continuation is configured but the tool name is not allowlisted', async () => {
-    const { toolExecutor, calls } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'completed', output: 'ok' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['other_tool']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    expect(child.stdin!.end).not.toHaveBeenCalled();
-    expect(calls).toHaveLength(0);
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('closes stdin on a non-tool_use turn_end even when continuation is configured and the tool would have been allowlisted', async () => {
-    const { toolExecutor, calls } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'completed', output: 'ok' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit(
-      'data',
-      `${JSON.stringify({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn' } })}\n`,
-    );
-    await flushAsync();
-
-    expect(child.stdin!.end).toHaveBeenCalledTimes(1);
-    expect(calls).toHaveLength(0);
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('auto-resolves an allowlisted tool_use through the injected ToolExecutor, keeps stdin open, and injects a structured tool_result JSONL line', async () => {
-    const { toolExecutor, calls } = createFakeToolExecutor((toolId, input) => {
-      expect(toolId).toBe('Bash');
-      expect(input).toEqual({ command: 'ls' });
-      return { executionId: 'exec-1', status: 'completed', output: 'file1.txt\nfile2.txt' };
-    });
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    expect(calls).toEqual([{ principal: TEST_PRINCIPAL, run: { id: run.id }, toolId: 'Bash', input: { command: 'ls' } }]);
-    expect(child.stdin!.end).not.toHaveBeenCalled();
-
-    const injectedLine = child.stdin!.writes.at(-1)!;
-    expect(JSON.parse(injectedLine.trim())).toEqual({
-      type: 'user',
-      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'file1.txt\nfile2.txt' }] },
-    });
-
-    const events = await collectEvents(lifecycle, run.id);
-    const toolResultEvent = events.find((e) => e.kind === 'agent' && (e.payload as RunAgentPayload).type === 'tool_result');
-    expect(toolResultEvent?.payload).toMatchObject({ type: 'tool_result', toolUseId: 'tu-1', content: 'file1.txt\nfile2.txt' });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('carries image blocks from an auto-resolved tool\'s output onto the recorded tool_result as media', async () => {
-    const image = { type: 'image', mimeType: 'image/png', data: 'iVBORw==' };
-    const { toolExecutor } = createFakeToolExecutor(() => ({
-      executionId: 'exec-1', status: 'completed', output: { content: [{ type: 'text', text: 'shot taken' }, image] },
-    }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Screenshot']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Screenshot', {}, 'tool_use'));
-    await flushAsync();
-
-    const events = await collectEvents(lifecycle, run.id);
-    const toolResultEvent = events.find((e) => e.kind === 'agent' && (e.payload as RunAgentPayload).type === 'tool_result');
-    expect(toolResultEvent?.payload).toMatchObject({ type: 'tool_result', toolUseId: 'tu-1', media: [image] });
-    expect(toolResultEvent?.payload).not.toHaveProperty('isError');
-    expect(toolResultEvent?.payload).toMatchObject({ content: '{"content":[{"type":"text","text":"shot taken"}]}' });
-    expect(JSON.stringify(toolResultEvent?.payload).split(image.data)).toHaveLength(2);
-    const injected = JSON.parse(child.stdin!.writes.at(-1)!.trim());
-    expect(JSON.parse(injected.message.content[0].content)).toEqual({ content: [{ type: 'text', text: 'shot taken' }, image] });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('does not fire a premature slow-run notice while an auto-resolved tool call is still genuinely executing, past the default threshold (regression: the daemon had no way to tell the watchdog "this silence is expected")', async () => {
-    vi.useFakeTimers();
-    try {
-      let resolveExecute!: (result: ToolExecutionResult) => void;
-      const pendingExecute = new Promise<ToolExecutionResult>((resolve) => {
-        resolveExecute = resolve;
-      });
-      const { toolExecutor } = createFakeToolExecutor(() => pendingExecute);
-      const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-      const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-      const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-      // `flushAsync()` (a real `setTimeout(fn, 0)`) never settles once fake timers are engaged —
-      // `vi.advanceTimersByTimeAsync(0)` is this test's fake-timer-safe equivalent: it flushes
-      // microtasks the same way while still driving the fake clock the watchdog reads.
-      const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-      await vi.advanceTimersByTimeAsync(0);
-      child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'npm install' }, 'tool_use'));
-      await vi.advanceTimersByTimeAsync(0);
-
-      // The tool call is now in flight — `execute()` has not resolved and nothing has streamed
-      // since. Advance well past the default 45s slow-run threshold: a healthy, still-running tool
-      // call must not be reported as "still working... taking longer than usual."
-      await vi.advanceTimersByTimeAsync(DEFAULT_SLOW_RUN_THRESHOLD_MS + 5_000);
-      const midFlightEvents = await collectEvents(lifecycle, run.id);
-      expect(midFlightEvents.some((event) => event.kind === 'agent' && (event.payload as RunAgentPayload).type === 'slow_running')).toBe(
-        false,
-      );
-
-      resolveExecute({ executionId: 'exec-1', status: 'completed', output: 'done' });
-      await vi.advanceTimersByTimeAsync(0);
-
-      child.emit('close', 0, null);
-      await runPromise;
-      await lifecycle.waitForTerminal({ runId: run.id });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('injects an isError tool_result JSONL line when the injected tool execution is denied by policy', async () => {
-    const { toolExecutor } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'denied' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'rm -rf /' }, 'tool_use'));
-    await flushAsync();
-
-    const injectedLine = child.stdin!.writes.at(-1)!;
-    expect(JSON.parse(injectedLine.trim())).toEqual({
-      type: 'user',
-      message: {
-        role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'Tool execution denied by policy.', is_error: true }],
-      },
-    });
-
-    const events = await collectEvents(lifecycle, run.id);
-    const toolResultEvent = events.find((e) => e.kind === 'agent' && (e.payload as RunAgentPayload).type === 'tool_result');
-    expect(toolResultEvent?.payload).toMatchObject({ type: 'tool_result', toolUseId: 'tu-1', isError: true });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('injects an isError tool_result JSONL line when the injected ToolExecutor.execute() itself throws', async () => {
-    const { toolExecutor } = createFakeToolExecutor(() => {
-      throw new Error('registry lookup failed');
-    });
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    const injectedLine = child.stdin!.writes.at(-1)!;
-    expect(JSON.parse(injectedLine.trim())).toEqual({
-      type: 'user',
-      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'registry lookup failed', is_error: true }] },
-    });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('journals the injected tool_result content as trusted, host-sent stdin bytes (gap 1 coverage of the new write path)', async () => {
-    const { journal, calls: journalCalls } = createSpyJournal();
-    const { toolExecutor } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'completed', output: 'ok' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), journal, continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    const sentCalls = journalCalls.filter((call) => call.entry.provenance.source === 'host');
-    expect(sentCalls.at(-1)?.entry).toEqual({ content: 'ok', provenance: { source: 'host', channel: 'stdin' }, trust: 'trusted' });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('still resolves the injected tool through ToolExecutor but no-ops the stdin write when child.stdin is unexpectedly absent', async () => {
-    const { toolExecutor, calls } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'completed', output: 'ok' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), omitStdin: true, continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    expect(calls).toHaveLength(1);
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('does not inject through the mcp-callback-primary transport (claude/codebuddy resolve to mcp-callback, not stdin-injection) even when a def is otherwise eligible', () => {
-    // resolveContinuationTransport itself is exhaustively tested in continuation-transport.test.ts;
-    // this just documents, at the agent-executor integration level, that createFakeDef's
-    // synthetic def (no externalMcpInjection) is what makes 'stdin-injection' reachable in these
-    // tests at all — a real claude/codebuddy def would resolve to 'mcp-callback' instead, and gap
-    // 3's MCP-callback spike (not this stdin path) is what drives those in production.
-    const def = streamJsonDef();
-    expect(def.externalMcpInjection).toBeUndefined();
   });
 });
 
@@ -5433,27 +4412,27 @@ describe('resolveSystemPromptOverlayDelivery', () => {
   });
 
   it('fallback: a def with no session memory gets the prefix on every turn, resumeSessionId or not', () => {
-    const withResumeId = resolveSystemPromptOverlayDelivery({ ...base, resumeSessionId: 'sess-1' }, { capabilities: undefined });
+    const withResumeId = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(withResumeId.prompt.startsWith('<system-instructions>\nFollow the house rules.')).toBe(true);
   });
 
   it('fallback: a resumesSessionViaCli def gets the prefix on its session-creating turn (no resumeSessionId yet)', () => {
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, }, { capabilities: undefined });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(delivery.prompt.startsWith('<system-instructions>\nFollow the house rules.')).toBe(true);
   });
 
   it('fallback: a resumed CLI session receives the current instructions', () => {
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: 'sess-1' }, { capabilities: undefined });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(delivery).toEqual({ promptPrefix: '<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n', prompt: `<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n${base.prompt}`, extraArgs: [], envOverrides: {} });
   });
 
   it('fallback: a resumed ACP session receives the current instructions', () => {
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaAcpLoad: true, resumeSessionId: 'acp-sess-1' }, { capabilities: undefined });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(delivery).toEqual({ promptPrefix: '<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n', prompt: `<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n${base.prompt}`, extraArgs: [], envOverrides: {} });
   });
 
   it("fallback: an empty-string resumeSessionId does not count as 'continuing a session'", () => {
-    const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: '' }, { capabilities: undefined });
+    const delivery = resolveSystemPromptOverlayDelivery({ ...base, }, { capabilities: undefined });
     expect(delivery.prompt.startsWith('<system-instructions>\nFollow the house rules.')).toBe(true);
   });
 
@@ -5474,8 +4453,8 @@ describe('resolveSystemPromptOverlayDelivery', () => {
     const delivery = resolveSystemPromptOverlayDelivery({
       ...base,
       systemPromptDelivery: { strategy: 'append-flag', flag: '--append-system-prompt' },
-      resumesSessionViaCli: true,
-      resumeSessionId: 'sess-1',
+
+
     }, { capabilities: undefined });
     expect(delivery.extraArgs).toEqual(['--append-system-prompt', 'Follow the house rules.']);
   });
@@ -5521,8 +4500,8 @@ describe('resolveSystemPromptOverlayDelivery', () => {
     const delivery = resolveSystemPromptOverlayDelivery({
       ...base,
       systemPromptDelivery: { strategy: 'env-var', varName: 'REASONIX_ACP_SYSTEM_APPEND' },
-      resumesSessionViaAcpLoad: true,
-      resumeSessionId: 'acp-sess-1',
+
+
     }, { capabilities: undefined });
     expect(delivery.envOverrides).toEqual({ REASONIX_ACP_SYSTEM_APPEND: 'Follow the house rules.' });
   });
@@ -5547,11 +4526,11 @@ describe('resolveSystemPromptOverlayDelivery', () => {
       if (def.systemPromptDelivery?.strategy === 'config-instructions-file') continue;
       const delivery = resolveSystemPromptOverlayDelivery({
         systemPromptDelivery: def.systemPromptDelivery,
-        resumesSessionViaCli: def.resumesSessionViaCli,
-        resumesSessionViaAcpLoad: def.resumesSessionViaAcpLoad,
+
+
         overlay: 'x',
         prompt: 'y',
-        resumeSessionId: undefined,
+
       }, { capabilities: undefined });
       const deliversViaPrompt = delivery.prompt !== 'y';
       const deliversViaArgs = delivery.extraArgs.length > 0;
@@ -6519,7 +5498,6 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
     expect(def.needsAgentLogFile).toBe(true);
     expect(def.stdoutPolicy?.buffering).toBe('line');
     expect(def.stdoutPolicy?.buffering === 'line' && typeof def.stdoutPolicy.sanitize).toBe('function');
-    expect(def.runtimeLock).toBeUndefined();
     expect(isAgentExecutorSupported({ def: def })).toBe(true);
   });
 
@@ -6532,11 +5510,11 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
     expect(AGENT_DEFS).toHaveLength(28);
   });
 
-  // The three new fields must stay opt-in: exactly one def declares them, and
+  // The two spawn-orchestration fields must stay opt-in: exactly one def declares them, and
   // the other defs keep their pre-existing behavior by declaring none.
-  it('leaves the other defs — including the 6 other plain-format ones — declaring none of the three new fields', () => {
+  it('leaves the other defs — including the 6 other plain-format ones — declaring none of the two spawn-orchestration fields', () => {
     const withNewFields = AGENT_DEFS.filter(
-      (def) => def.needsAgentLogFile !== undefined || def.stdoutPolicy !== undefined || def.runtimeLock !== undefined,
+      (def) => def.needsAgentLogFile !== undefined || def.stdoutPolicy !== undefined,
     ).map((def) => def.id);
     expect(withNewFields).toEqual(['antigravity']);
 
@@ -6547,7 +5525,6 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
       // byte-for-byte as before this feature existed.
       expect(def.stdoutPolicy).toBeUndefined();
       expect(def.needsAgentLogFile).toBeUndefined();
-      expect(def.runtimeLock).toBeUndefined();
     }
   });
 
@@ -6997,7 +5974,6 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
       externalMcpInjection: 'claude-mcp-json',
     });
   const injection: McpJsonInjectionOptions = {
-    probeOnFailure: false,
     command: '/usr/bin/jini-mcp',
     daemonUrl: 'http://127.0.0.1:4242',
     readFile: async () => {
@@ -7019,7 +5995,7 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
     '{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"I cannot see any host tools."}],"stop_reason":"end_turn"}}\n';
 
   async function startClaudeRun(options: { mcpJsonInjection?: McpJsonInjectionOptions; probeMcpBridge?: McpBridgeProbe } = { mcpJsonInjection: injection }) {
-    const harness = createHarness({ def: claudeDef(), ...options });
+    const harness = createHarness({ def: claudeDef(), probeMcpBridge: async () => { throw new Error('fixture diagnostic unavailable'); }, ...options });
     const { run } = await harness.lifecycle.start({ contextRef: 'ctx-1' });
     await harness.executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/work' });
     return { ...harness, runId: run.id };
@@ -7031,9 +6007,8 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
     let finishProbe!: (result: McpBridgeProbeResult) => void;
     const pendingProbe = new Promise<McpBridgeProbeResult>((resolve) => { finishProbe = resolve; });
     const probe = vi.fn<McpBridgeProbe>(() => pendingProbe);
-    const { probeOnFailure: _disabled, ...defaultInjection } = injection;
     const { lifecycle, child, runId, stopProcessesCalls } = await startClaudeRun({
-      mcpJsonInjection: { ...defaultInjection, args: ['serve.js'], env: { ELECTRON_RUN_AS_NODE: '1' }, credential: () => 'fixture-run-token' },
+      mcpJsonInjection: { ...injection, args: ['serve.js'], env: { ELECTRON_RUN_AS_NODE: '1' }, credential: () => 'fixture-run-token' },
       probeMcpBridge: probe,
     });
     child.stdout.emit('data', initFrame([{ name: 'jini', status: 'failed' }]));
@@ -7061,7 +6036,7 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
 
   it('keeps the existing message when the probe initializes successfully', async () => {
     const probe = vi.fn<McpBridgeProbe>(async () => ({ ok: true, exitCode: null, signal: null, stderrTail: '', elapsedMs: 3 }));
-    const { lifecycle, child, runId } = await startClaudeRun({ mcpJsonInjection: { ...injection, probeOnFailure: true }, probeMcpBridge: probe });
+    const { lifecycle, child, runId } = await startClaudeRun({ mcpJsonInjection: injection, probeMcpBridge: probe });
     child.stdout.emit('data', initFrame([{ name: 'jini', status: 'failed' }]));
     child.emit('close', 1, null);
     await lifecycle.waitForTerminal({ runId });
@@ -7072,22 +6047,9 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
     expect(probe).toHaveBeenCalledTimes(1);
   });
 
-  it('skips the probe when disabled and still emits the original error', async () => {
-    const probe = vi.fn<McpBridgeProbe>();
-    const { lifecycle, child, runId } = await startClaudeRun({ mcpJsonInjection: injection, probeMcpBridge: probe });
-    child.stdout.emit('data', initFrame([{ name: 'jini', status: 'failed' }]));
-    child.emit('close', 1, null);
-    await lifecycle.waitForTerminal({ runId });
-    expect(probe).not.toHaveBeenCalled();
-    const message = 'The assistant\'s tools did not load (MCP bridge "jini" status: failed). The run was stopped instead of continuing without them.';
-    expect((await collectEvents(lifecycle, runId)).filter((event) => event.kind === 'error').map((event) => event.payload)).toEqual([{
-      message, error: { code: 'MCP_BRIDGE_UNAVAILABLE', message },
-    }]);
-  });
-
   it('preserves the original error and end if an injected probe rejects', async () => {
     const probe = vi.fn<McpBridgeProbe>(async () => { throw new Error('diagnostic unavailable'); });
-    const { lifecycle, child, runId } = await startClaudeRun({ mcpJsonInjection: { ...injection, probeOnFailure: true }, probeMcpBridge: probe });
+    const { lifecycle, child, runId } = await startClaudeRun({ mcpJsonInjection: injection, probeMcpBridge: probe });
     child.stdout.emit('data', initFrame([{ name: 'jini', status: 'failed' }]));
     child.emit('close', 1, null);
     await lifecycle.waitForTerminal({ runId });

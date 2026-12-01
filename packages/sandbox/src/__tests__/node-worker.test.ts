@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "vitest";
 import { renderInWorkerSandbox, resolveDefaultTimeoutMs, runInWorkerSandbox } from "../node-worker.js";
-import type { WorkerSandboxRequired, WorkerHandle } from "../node-worker.js";
+import type { WorkerSandboxRequired, WorkerHandle, SandboxRenderResult } from "../node-worker.js";
 
 function harness(terminate?: () => Promise<number>) {
   const emitter = new EventEmitter();
@@ -148,4 +148,11 @@ test("teardown is best effort: a terminate that throws synchronously or rejects 
     assert.equal(await result, "kept");
     assert.equal(calls, 1);
   }
+});
+
+test("render reply fixtures retain the success HTML and refusal error variants", () => {
+  const rendered: SandboxRenderResult = { ok: true, html: "<p>hi</p>" };
+  const refused: SandboxRenderResult = { ok: false, error: "timeout" };
+  assert.equal(rendered.ok && rendered.html, "<p>hi</p>");
+  assert.equal(!refused.ok && refused.error, "timeout");
 });

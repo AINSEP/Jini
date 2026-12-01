@@ -54,10 +54,10 @@ await disposePacks({ packs: [pack] as const, daemon });
 | `redactSecrets` | `({ input: string }, options: SecretRedactionOptions = {}): string` |
 | `redactSecretsWithCounts` | `({ input: string }, options: SecretRedactionOptions = {}): { redacted: string; counts: Record<string, number> }` |
 | `isTruthyEnvFlag` | `({ value: unknown }): boolean` |
-| `isApiAuthDisabled`, `isApiTokenMiddlewareEnabled` | `({ config: ApiTokenAuthEnvConfig, env }): boolean` |
+| `isApiTokenMiddlewareEnabled` | `({ config: ApiTokenAuthEnvConfig, env }): boolean` |
 | `apiTokenFromEnv` | `({ config: ApiTokenAuthEnvConfig, env }): string` |
 
-`ToolRegistryToken` is the singleton token `jini.toolRegistry`, version 1. `Principal` is `{ id: string, roles?: readonly string[] }`; `RunRef` is `{ id: string }`. `ToolDescriptor` carries `id`, optional `description`, `inputSchema`, `requiresConfirmation`, `timeoutMs`, `maxOutputBytes`, and `readOnly`. Metadata does not execute or validate anything in this package.
+`Principal` is `{ id: string, roles?: readonly string[] }`; `RunRef` is `{ id: string }`. `ToolDescriptor` carries `id`, optional `description`, `inputSchema`, `requiresConfirmation`, `timeoutMs`, `maxOutputBytes`, and `readOnly`. Metadata does not execute or validate anything in this package.
 
 `ToolRegistration` is `{ descriptor, handler, policy }`. `ToolHandler(required: ToolExecutionContext, optional?: ToolExecutionOptions): Promise<unknown>` receives `{ executionId, principal, run, input, signal }` and optional `emitSurface`. `SurfaceEmitter(emission: SurfaceEmission): Promise<void>` accepts `{ channel, payload }`. `ToolPolicy.authorize(ctx: ToolAuthorizationContext): AuthorizationDecision | Promise<AuthorizationDecision>` receives `{ principal, run, tool, input }`; decision is `'allow' | 'deny'`. All named types in this paragraph are exported.
 
@@ -194,7 +194,7 @@ nowIso({ clock }: { clock: Clock }): ISODateTime;
 pathContains({ root, target }: { root: string; target: string }, { caseSensitive = true, separator = '/' }: { caseSensitive?: boolean; separator?: '/' | '\\' } = {}): boolean;
 ```
 
-Zero-argument getters/factories above are deliberate current signatures. `JsonPrimitive`, recursive `JsonValue`, `JsonObject`, and `JsonArray` describe JSON data, not arbitrary unknown-valued records. No runtime UUID or timestamp validation is added by these aliases.
+Zero-argument getters/factories above are deliberate current signatures. `JsonPrimitive`, recursive `JsonValue`, and `JsonObject` describe JSON data, not arbitrary unknown-valued records. No runtime UUID or timestamp validation is added by these aliases.
 
 `HttpClientPort.send({ request: HttpRequest }, { redirect?: RequestRedirect }?): Promise<HttpResponse>` is the canonical egress contract. `HttpRequest` requires method (`GET | HEAD | POST | PUT | PATCH | DELETE`), URL, readonly string headers, and at least one socket budget (`idleTimeoutMs` or legacy `timeoutMs`); optional body, totalDeadlineMs, signal and maxResponseBytes remain request fields. `HttpResponse` requires status, headers and bodyText; optional setCookies, bodyBytes, bodyTruncated, bodyBytesTruncated and finalUrl preserve binary completeness and guarded-hop provenance. `RequestRedirect` is `follow | error | manual`. The kernel defines contracts; it supplies no HTTP transport.
 

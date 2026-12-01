@@ -1,3 +1,6 @@
+import type { SiteOAuthBindings as SharedApiSiteBindings, ProjectKeyTransaction as SharedApiTransaction, KeyAttachments } from "@jini-ai/core/contracts/site/project-key-attachments";
+export type { SharedApiSiteBindings, SharedApiTransaction };
+export type SharedApiKeyAttachments = Pick<KeyAttachments, "attach" | "detach" | "isAttached">;
 import { ApiConnectionError } from './errors.js';
 import type { ApiConnectionSharedFactoryInput, ApiConnectionSharedIssuingContext, ApiConnectionSharedStorage, DeclaredApiConnection } from './host-ports.js';
 import { deriveApiConnectionKey } from './keys.js';
@@ -11,23 +14,6 @@ export interface SharedApiOwnerStorage extends ApiConnectionSharedStorage {
   readConnection(required: { credentialId: string }): Promise<SharedOAuthConnection | null>;
   saveContext(required: { credentialId: string; context: SharedOAuthIssuingContext }): Promise<void>;
 }
-
-/** The host's token-free per-site binding of one consumer to one shared credential. */
-export interface SharedApiSiteBindings {
-  read(input: { consumerId: string }, options?: Record<string, never>): Promise<{ credentialId: string } | null>;
-  set(input: { consumerId: string; credentialId: string }, options?: Record<string, never>): Promise<void>;
-  remove(input: { consumerId: string }, options?: Record<string, never>): Promise<void>;
-}
-
-/** The host's site-to-key grants; only the meta UUID identifies a site. */
-export interface SharedApiKeyAttachments {
-  attach(required: { siteId: string; keyId: string; siteName: string }, optional?: Record<string, never>): Promise<void>;
-  detach(required: { siteId: string; keyId: string }, optional?: Record<string, never>): Promise<void>;
-  isAttached(required: { siteId: string; keyId: string }, optional?: Record<string, never>): Promise<boolean>;
-}
-
-/** The host's owner transaction: grant, binding and generation checks run inside one `run`. */
-export type SharedApiTransaction = <T>(required: { run: () => Promise<T> }, optional?: Record<string, never>) => Promise<T>;
 
 export interface SharedApiConnectionDeps {
   readonly storage: SharedApiOwnerStorage;

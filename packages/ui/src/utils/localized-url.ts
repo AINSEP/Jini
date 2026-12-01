@@ -1,4 +1,4 @@
-import { trimTrailingChars } from './trim-chars.js';
+import { trimCharsEnd } from '@jini-ai/core/primitives';
 // Build a locale-segmented URL against a host-supplied base and locale-map,
 // e.g. for linking out to a marketing/docs site in the reader's language.
 //
@@ -17,7 +17,7 @@ export interface LocalizedUrlOptions {
 }
 
 export function buildLocalizedUrl({ locale, ...options }: { locale: string } & LocalizedUrlOptions, _optional: Record<string, never> = {}): string {
-  const base = trimTrailingChars({ value: options.baseUrl, chars: '/' });
+  const base = trimCharsEnd({ text: options.baseUrl, chars: '/' });
   const segment = options.localeSegments?.[locale];
   return segment ? `${base}/${segment}/` : `${base}/`;
 }

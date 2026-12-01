@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { AdminIdentityUser } from "../../models.js";
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { KEYS } from "../rules.js";
 import type { UsersDependencies } from "./use-users.hooks.js";
 import { useAsyncAction as useAsyncActionDefault, useFetchMutation as useFetchMutationDefault } from "../../kit.js";

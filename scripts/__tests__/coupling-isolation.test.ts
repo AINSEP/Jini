@@ -28,8 +28,8 @@ describe('platform OS helper import isolation', () => {
   // The core/text barrel gained pure helpers (ca2c66153, 6f8dc8c24, acde4493a, b97726192, 70b2a894d)
   // and redact.ts was split into sibling redaction modules (1ff48eb52).
   const text = ['descriptor-i18n', 'dictionary-translator', 'escape', 'format-byte-size', 'format-timestamp', 'index',
-    'is-abort-error', 'line-tail', 'merge-locale-overlays', 'mime', 'redact-urls', 'resolve-active-tab-id',
-    'sanitize-untrusted-text', 'tagged-text-suppression', 'template-i18n', 'upload-limit-message']
+    'is-abort-error', 'line-tail', 'merge-locale-overlays', 'mime', 'resolve-active-tab-id',
+    'sanitize-untrusted-text', 'template-i18n', 'upload-limit-message']
     .map(name => `packages/core/src/text/${name}.ts`)
     .concat(['redact', 'redaction-collectors', 'redaction-exact-secrets', 'redaction-labels', 'redaction-patterns',
       'redaction-spans', 'secret-shapes', 'primitives/trim-chars'].map(name => `packages/core/src/${name}.ts`));

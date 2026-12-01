@@ -25,9 +25,7 @@ Current functions generally accept `(required, optional = {})`. An empty optiona
 
 | Function | Signature | Return |
 | --- | --- | --- |
-| Lookup | `findCapability({ capabilities, id }, {} = {})` | `CapabilityDef \| undefined` |
 | Input check | `findCapabilityInputError({ capability, input }, {} = {})` | `string \| null` |
-| Session filter | `availableCapabilities({ capabilities, hasSession }, {} = {})` | `readonly CapabilityDef[]` |
 | Execute | `executePageCapability({ driver, capabilityId, input }, {} = {})` | `Promise<unknown>`; concrete outputs below |
 | State projection | `projectElementState({ raw }, {} = {})` | `AgentElementState` |
 

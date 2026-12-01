@@ -34,23 +34,6 @@ export interface VendorCredentialSetRecord {
   readonly updatedAt: string;
 }
 
-// No field may carry sealed material, a token, or decrypted connection input. The short suffix is
-// deliberate recognition metadata; it is not enough material to recover a long secret.
-export interface VendorCredentialSetSummary {
-  readonly id: string;
-  readonly vendorId: string;
-  /** Optional for compatibility with historical summaries. */
-  readonly credentialType?: "vendor";
-  readonly worksFor?: readonly string[];
-  readonly label: string;
-  readonly configured: true;
-  readonly isDefault: boolean;
-  readonly tokenTail: string;
-  readonly accountLabel: string | null;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-
 export interface VendorCredentialSetRepoPort {
   // Clear other defaults atomically with insert/update: a read-then-clear sequence can race.
   insert(record: VendorCredentialSetRecord): Promise<void>;

@@ -6,10 +6,8 @@ import { InMemoryPrincipalRepo, InMemoryUserRepo, InMemorySessionRepo, InMemoryR
 import { seedIdentity } from "../seed.js";
 import { createUser } from "../grant-service.js";
 import { NodeSessionTokens } from "../session-tokens.js";
-import type { AuthServiceDeps } from "../auth-service.js";
+import type { AuthServiceDeps, UsernameChangePort } from "@jini-ai/core/contracts/site/user-management-server";
 import type { IdentityToolDeps } from "../agent-tool-registrations.js";
-import type { UsernameChangePort } from "../../core/runtime-ports.js";
-
 export async function renameHarness() {
   const repos = createTransactionalInMemoryIdentityRepos({ repos: {
     principals: new InMemoryPrincipalRepo({}), users: new InMemoryUserRepo({ assertVersionedWrite }), sessions: new InMemorySessionRepo({}),

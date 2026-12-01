@@ -241,8 +241,6 @@ function renderResultPage(outcome: OAuthCallbackOutcome): string {
 </body></html>`;
 }
 
-
-
 function callbackOutcome(
   { params, expectedState }: { params: URLSearchParams; expectedState: string },
   _options = {},

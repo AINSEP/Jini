@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { LEGACY_PROJECTS_DDL, listProjects,listLatestProjectRunStatuses,listLatestConversationRunStatuses,listFirstConversationRunStatuses,listLatestRunStatuses,listProjectsAwaitingInput,listConversationsAwaitingInput,getProject,insertProject,updateProject,deleteProject } from '../../store/projects/sqlite.js';
 import { LEGACY_AGENT_SESSIONS_DDL, getAgentSession,upsertAgentSession,getAgentSessionRecord,latestCompletedAssistantMessageId,updateAgentSessionStableHash,clearAgentSession } from '@jini-ai/daemon/store/agent-sessions/sqlite';
-import { parseJsonOrUndef, row, rows } from '@jini-ai/core/contracts/storage';
+import { parseJsonOrUndef, rows } from '@jini-ai/core/contracts/storage';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 import { LEGACY_CHAT_TEST_DDL, seedConversation, seedHistoryMessage } from './legacy-chat-fixture.js';
 
@@ -387,15 +387,8 @@ describe('core helpers', () => {
     expect(parseJsonOrUndef({ s: 42 })).toBeUndefined();
   });
 
-  it('row narrows a get() result to DbRow | null', () => {
-    expect(row({ value: { a: 1 } })).toEqual({ a: 1 });
-    expect(row({ value: null })).toBeNull();
-    expect(row({ value: 'x' })).toBeNull();
-    expect(row({ value: 0 })).toBeNull();
-  });
-
   it('rows maps an all() result, replacing non-objects with {}', () => {
-    expect(rows({ value: [{ a: 1 }, null, 'x'] })).toEqual([{ a: 1 }, {}, {}]);
+    expect(rows({ value: [{ a: 1 }, null, 'x', 0] })).toEqual([{ a: 1 }, {}, {}, {}]);
     expect(rows({ value: [] })).toEqual([]);
   });
 });

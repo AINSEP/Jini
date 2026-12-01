@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FetchQueryProvider } from "@jini-ai/ui/panel-kit";
 import { realUmKit } from "../../__tests__/fetch-query-support.js";
 import { UserManagementKitProvider } from "../../kit.js";
-import type { AdminIdentityUser, AdminRole } from "../../models.js";
+import type { AdminIdentityUser, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import type { UsersPort } from "../../ports.js";
 import { createFakeUsersPort, type FakeUsersPortOptions } from "../../testing.js";
 import { useUsers, type UsersOptions } from "../hooks/use-users.hooks.js";

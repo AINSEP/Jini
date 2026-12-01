@@ -3,7 +3,6 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
 
 /** recovery registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
-  // Restore execution completes the human ceremony; it is deliberately not agent-callable.
   "backup_execute_restore": {
     title: 'Restore this site backup',
     summary: 'This replaces current site data with the selected backup.',

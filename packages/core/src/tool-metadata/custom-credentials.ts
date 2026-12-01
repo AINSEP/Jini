@@ -9,7 +9,7 @@ export const toolMetadata = {
   site_restart: {
     title: 'Restart this site',
     summary: 'This restarts the site so its saved provider settings can take effect.',
-    search: { keywords: "restart site provider settings apply" }, approval: { class: "edit", confirmation: "plan", input: "human-form" }, mcpUi: { redeemable: true, exchangeOnly: true } },
+    search: { keywords: "restart site provider settings apply" }, approval: { class: "edit", confirmation: "plan", input: "human-form" } },
   "credential_copy_from_project": {
     search: {
       keywords: "use saved shared keys reuse credentials local project site grant revoke",

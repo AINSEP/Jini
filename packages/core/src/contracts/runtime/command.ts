@@ -81,9 +81,3 @@ export function planCommandInvocation(
   }
   return { args, command };
 }
-
-/** A host may swap the planner; `planCommandInvocation` satisfies it. */
-export type CommandInvocationPort = (
-  required: { command: string; platform: RuntimePlatform; env: Readonly<Record<string, string | undefined>> },
-  optional?: { args?: string[]; fallbackComSpec?: string | undefined },
-) => CommandInvocation;

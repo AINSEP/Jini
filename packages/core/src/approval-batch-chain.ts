@@ -1,6 +1,5 @@
-import { createApprovalHandler, expandBatchContexts, type ApprovalSteps } from './approval.js';
+import { createApprovalHandler, prepareBatchEntries, type ApprovalSteps } from './approval.js';
 import { DEFAULT_MAX_BATCH_ITEMS, type BatchItemResult } from './batch-tool-inputs.js';
-import { requireInputRecord } from './registration-kit.js';
 import { ToolInputError } from './tool-input-errors.js';
 import type { ToolExecutionContext, ToolExecutionOptions, ToolHandler } from './tool-registry.js';
 
@@ -83,13 +82,7 @@ export function createChainedBatchHandler<TPrepared, TCommitted>(
 ): ToolHandler {
   type Batch = { batch: boolean; entries: Entry<TPrepared>[] };
   return createApprovalHandler<Batch, undefined>({
-    prepare: async ({ ctx }, options) => {
-      const input = requireInputRecord({ input: ctx.input });
-      if (!Object.hasOwn(input, 'items')) return { batch: false, entries: [{ ctx, prepared: await required.prepare({ ctx }, options) }] };
-      const entries: Entry<TPrepared>[] = [];
-      for (const itemCtx of expandBatchContexts({ ctx, input, maxItems })) entries.push({ ctx: itemCtx, prepared: await required.prepare({ ctx: itemCtx }, options) });
-      return { batch: true, entries };
-    },
+    prepare: ({ ctx }, options) => prepareBatchEntries({ ctx, steps: required, maxItems }, options),
     describe: () => ({ ask: false, description: undefined }),
     askHuman: async () => { throw new Error('Direct batches have no approval transport'); },
     notConfirmed: () => { throw abandoned(); },

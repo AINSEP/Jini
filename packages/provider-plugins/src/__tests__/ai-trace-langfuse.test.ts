@@ -5,7 +5,6 @@ import {
   createAiTraceRecorder,
   createFanOutAiTraceSink,
   createRecordingAiTraceSink,
-  noopAiTraceSink,
   type AiTraceSink,
 } from '@jini-ai/core/contracts/ai-trace';
 import { createLangfuseAiTraceSink, createLangfuseClient, toLangfuseCall, type LangfuseCall, type LangfuseClientPort } from '../ai-trace-langfuse/langfuse.js';
@@ -52,7 +51,7 @@ describe('Langfuse mapping', () => {
   it('maps the same scenario 1:1 onto Langfuse trace/generation/spans with error levels', async () => {
     const recording = createRecordingAiTraceSink();
     const client = fakeLangfuseClient();
-    runScenario(createFanOutAiTraceSink({ sinks: [recording, createLangfuseAiTraceSink({ client }), noopAiTraceSink] }));
+    runScenario(createFanOutAiTraceSink({ sinks: [recording, createLangfuseAiTraceSink({ client })] }));
     expect(client.calls).toEqual(recording.events.map((event) => toLangfuseCall({ event })));
     expect(client.calls.map((c) => c.method)).toEqual(['trace', 'span', 'span', 'generation', 'trace']);
     const [trace, failedSpan, okSpan, generation, final] = client.calls.map((c) => c.body);

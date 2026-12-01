@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AuthServiceDeps } from '../../../server/auth-service.js';
-import type { MfaStore } from '../../../server/mfa/ports.js';
+import type { AuthServiceDeps, MfaStore } from "@jini-ai/core/contracts/site/user-management-server";
 import { createSealedMfaSecrets } from '../../../server/mfa/secret-adapter.js';
 import { createOtplibTotp } from '../../../server/mfa/totp-adapter.js';
 import { composeOwnerMfaDeps, type OwnerMfaSource } from '../mfa-deps.js';

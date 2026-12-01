@@ -1,47 +1,8 @@
-/**
- * Finding 1 of SEC-assistant-env-isolation-2026-09-07 — a staged, run-scoped `claude` CLI config
- * directory, the `CLAUDE_CONFIG_DIR`-isolation analogue of {@link PreparedCodexHome} above.
- *
- * **The bug this closes:** `BASELINE_AGENT_ENV_KEYS` forwards `HOME` verbatim and neither this
- * package nor `@jini-ai/agent-runtime` ever set `CLAUDE_CONFIG_DIR`, so a spawned `claude` child
- * resolved its config (skills, plugins, agents, memory-path index, settings) from the OPERATOR's
- * own real `$HOME/.claude` — a personal grant (including `Task`/`Edit`/`Write`/`Cron*`/worktree
- * tools on this host) the host process never intended to hand the model.
- */
-export type PreparedClaudeConfigDir = {
-  /** Absolute path to hand to the spawned child as its `CLAUDE_CONFIG_DIR` env var. */
-  readonly path: string;
-  /** Recursively removes the staged directory — it may hold a copied login credential (see {@link prepareClaudeConfigDirForRun}'s doc), the same confidentiality-cleanup duty as {@link PreparedCodexHome.cleanup}. Safe to call more than once. */
-  readonly cleanup: () => Promise<void>;
-};
+import type { AgentRuntimeStrategies } from '../../ports/agent-runtime.js';
 
-/** The Claude-config-dir mechanism's injectable filesystem seams, real by default — the directory-staging analogue of {@link CodexHomeSeams}, kept as its own small options bag (see {@link CreateAgentExecutorOptions.claudeConfigDirIsolation}) rather than folded into {@link McpJsonInjectionOptions}: isolating the operator's personal config is an env-hygiene concern independent of whether this host configured MCP federation at all, and must not be gated on that unrelated flag. */
-export interface ClaudeConfigDirSeams {
-  readonly mkdtemp: ({ prefix }: { readonly prefix: string }) => Promise<string>;
-  readonly readFile: ({ path }: { readonly path: string }) => Promise<string>;
-  readonly writeFile: ({ path, content }: { readonly path: string; readonly content: string }) => Promise<void>;
-  readonly removeDir: ({ path }: { readonly path: string }) => Promise<void>;
-}
-
-/**
- * `CreateAgentExecutorOptions.claudeConfigDirIsolation` — every field optional and real-filesystem
- * by default, matching the executor's standing "no real disk I/O by default in tests" convention (see
- * `preparePromptFileForAgent`/`prepareAgentLogFile`'s identical shape). Unlike
- * {@link McpJsonInjectionOptions}, this bag is never itself a gate: {@link
- * prepareClaudeConfigDirIfNeeded} stages a scratch directory for every `claude`-def run regardless
- * of whether a host supplies overrides here — this options bag only lets a test observe/replace the
- * filesystem calls, the same way `preparePromptFileForAgent`'s own default does.
- */
-export interface ClaudeConfigDirIsolationOptions {
-  /** @default the real `fs.promises.mkdtemp(path.join(os.tmpdir(), prefix))` */
-  readonly mkdtemp?: ({ prefix }: { readonly prefix: string }) => Promise<string>;
-  /** Reads the operator's real `.credentials.json`, if any — see {@link prepareClaudeConfigDirForRun}'s own doc. @default the real `fs.promises.readFile` (utf8) */
-  readonly readFile?: ({ path }: { readonly path: string }) => Promise<string>;
-  /** Writes the copied `.credentials.json` into the scratch directory. @default the real `fs.promises.writeFile` (utf8) */
-  readonly writeFile?: ({ path, content }: { readonly path: string; readonly content: string }) => Promise<void>;
-  /** @default `fs.promises.rm(path, { recursive: true, force: true })` — already-gone is success, not an error. */
-  readonly removeDir?: ({ path }: { readonly path: string }) => Promise<void>;
-}
+type ConfigDirSlot = NonNullable<AgentRuntimeStrategies['configDir']>;
+/** Match the injected config-directory staging slot, including exact optional seam semantics. */
+export type ClaudeConfigDirIsolationOptions = NonNullable<NonNullable<Parameters<ConfigDirSlot['stage']>[1]>['seams']>;
 
 export interface ClaudeExecutorOptions {
   /**

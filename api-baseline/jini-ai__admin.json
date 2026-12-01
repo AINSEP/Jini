@@ -766,7 +766,7 @@
    "MediaProvider": "interface:58ad8d567e",
    "MediaProviderConfiguration": "interface:b75969c0dc",
    "MediaProviderConfigurationMap": "type:820786d74a",
-   "MediaProviderOption": "interface:0937c4eae6",
+   "MediaProviderOption": "interface:c061ff0677",
    "MediaProvidersPort": "interface:b1dff2c105",
    "MediaQuery": "interface:796adf3045",
    "MediaRequestOptions": "interface:2690ab868f",

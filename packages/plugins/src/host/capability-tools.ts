@@ -5,7 +5,7 @@ import { attachPluginContributionTools, type PluginToolContributionPorts } from 
 import type { PluginContributionRegistry } from "./contributions.js";
 import type { PluginActivationRepoPort } from "./activation.js";
 import type { PluginDiscoveryRecord } from "./discovery-types.js";
-import type { PluginManifest, PluginManifestFieldDecl } from "./manifest-types.js";
+import type { PluginManifest, PluginManifestFieldDecl } from "@jini-ai/core/contracts/site/host-node";
 import { capabilityToolIdFor } from "./plugin-claims.js";
 
 /**

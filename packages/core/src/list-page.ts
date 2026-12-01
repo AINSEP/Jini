@@ -67,7 +67,8 @@ export function decodeListCursor(required: { cursor: string; shape: ListPosition
   try {
     parsed = JSON.parse(fromBase64Url(required.cursor));
   } catch {
-    throw new ToolInputError({ message: 'invalid cursor: pass the nextCursor value from the previous page unchanged' });
+    // Decode failures share the shape guard's refusal; neither restarts the scan.
+    parsed = undefined;
   }
   if (
     !Array.isArray(parsed) ||
@@ -95,7 +96,7 @@ export function parseListPageRequest(
   const defaultLimit = Math.min(optional.defaultLimit ?? DEFAULT_LIST_LIMIT, maxLimit);
   const rawLimit = readRawLimit({ limit: required.value.limit });
   const rawCursor = readRawCursor({ cursor: required.value.cursor });
-  return { limit: Math.min(rawLimit ?? defaultLimit, maxLimit), cursor: typeof rawCursor === 'string' ? rawCursor : null };
+  return { limit: Math.min(rawLimit ?? defaultLimit, maxLimit), cursor: rawCursor };
 }
 
 /** A digit-only string limit is coerced; anything that is not a positive safe integer is refused. */
@@ -108,11 +109,11 @@ function readRawLimit({ limit }: { limit: unknown }, _optional = {}): number | u
 }
 
 /** A cursor is absent (undefined/null) or a non-empty string; anything else is refused. */
-function readRawCursor({ cursor }: { cursor: unknown }, _optional = {}): string | null | undefined {
+function readRawCursor({ cursor }: { cursor: unknown }, _optional = {}): string | null {
   if (cursor !== undefined && cursor !== null && (typeof cursor !== 'string' || cursor.length === 0)) {
     throw new ToolInputError({ message: "'cursor' must be the nextCursor string from the previous page" });
   }
-  return cursor;
+  return cursor ?? null;
 }
 
 /**

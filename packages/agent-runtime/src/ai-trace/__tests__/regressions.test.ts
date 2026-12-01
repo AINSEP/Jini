@@ -3,9 +3,7 @@ import {
   createAiTraceRecorder,
   createRecordingAiTraceSink,
   createFanOutAiTraceSink,
-  createLazyAiTraceSink,
   type AiTraceEvent,
-  type AiTraceSink,
 } from '@jini-ai/core/contracts/ai-trace';
 import { runGoogleToolTurn } from '../../providers/google-messages.js';
 import { runAnthropicToolTurn } from '../../providers/anthropic-messages.js';
@@ -89,9 +87,8 @@ describe('error capture policy (review #1)', () => {
 });
 
 describe('request boundaries, usage snapshots, and tool identity (review #5–#7)', () => {
-  it('keeps Google final-frame text with its usage, merges snapshots, and prices once', async () => {
-    const priceUsage = vi.fn(() => 0.25);
-    const { sink, recorder } = fixture({ capture: 'full', priceUsage });
+  it('keeps Google final-frame text with its usage and merges snapshots without inventing cost', async () => {
+    const { sink, recorder } = fixture({ capture: 'full' });
     const usageMetadata = { promptTokenCount: 10, candidatesTokenCount: 2, cachedContentTokenCount: 3, thoughtsTokenCount: 1 };
     const network = transport({ requests: [[
       { usageMetadata },
@@ -100,15 +97,13 @@ describe('request boundaries, usage snapshots, and tool identity (review #5–#7
     await runGoogleToolTurn({ apiKey: 'fixture', model: 'gemini', contents: [{ role: 'user', parts: [{ text: 'hi' }] }], onEvent: (event) => recorder.observe(event) }, network);
     recorder.finish({ outcome: 'succeeded' });
     expect(sink.events.filter((e) => e.kind === 'model_turn')).toMatchObject([
-      { output: { text: 'answer' }, usage: { inputTokens: 10, outputTokens: 3, cacheReadTokens: 3, reasoningTokens: 1 }, costUsd: 0.25 },
+      { output: { text: 'answer' }, usage: { inputTokens: 10, outputTokens: 3, cacheReadTokens: 3, reasoningTokens: 1 }, costUsd: null },
     ]);
-    expect(priceUsage).toHaveBeenCalledTimes(1);
-    expect(sink.events.at(-1)).toMatchObject({ totals: { turns: 1, inputTokens: 10, outputTokens: 3, costUsd: 0.25 } });
+    expect(sink.events.at(-1)).toMatchObject({ totals: { turns: 1, inputTokens: 10, outputTokens: 3, costUsd: null } });
   });
 
   it('retains omitted counters and replaces repeated reported costs within one request', () => {
-    const priceUsage = vi.fn(() => 100);
-    const { sink, recorder } = fixture({ priceUsage });
+    const { sink, recorder } = fixture();
     recorder.observe({ type: 'status', label: 'requesting' });
     recorder.observe({ type: 'usage', usage: { input_tokens: 9, cache_creation_input_tokens: 2 }, costUsd: 0.1 });
     recorder.observe({ type: 'usage', usage: { output_tokens: 4 }, costUsd: 0.2 });
@@ -118,7 +113,6 @@ describe('request boundaries, usage snapshots, and tool identity (review #5–#7
       { usage: { inputTokens: 9, outputTokens: 4, cacheWriteTokens: 2 }, costUsd: 0.2, costSource: 'provider' },
     ]);
     expect(sink.events.at(-1)).toMatchObject({ totals: { turns: 1, inputTokens: 9, outputTokens: 4, costUsd: 0.2 } });
-    expect(priceUsage).not.toHaveBeenCalled();
   });
 
   it('sums boundary-less CLI step usage (OpenCode step_finish) instead of keeping only the last step', () => {
@@ -196,16 +190,6 @@ describe('request boundaries, usage snapshots, and tool identity (review #5–#7
 });
 
 describe('failure isolation (review #2, #3, #9)', () => {
-  it('contains a pricing failure and a throwing error reporter while still finishing the trace', () => {
-    const failure = new Error('pricing');
-    const onSinkError = vi.fn(() => { throw new Error('logger'); });
-    const { sink, recorder } = fixture({ priceUsage: () => { throw failure; }, onSinkError });
-    recorder.observe({ type: 'usage', usage: { input_tokens: 1 } });
-    expect(() => recorder.finish({ outcome: 'succeeded' })).not.toThrow();
-    expect(onSinkError).toHaveBeenCalledWith(failure);
-    expect(sink.events.at(-1)).toMatchObject({ kind: 'run_finished', totals: { turns: 1, inputTokens: 1, costUsd: null } });
-  });
-
   it.each(['sync', 'async'] as const)('isolates %s sink cleanup failures and a broken reporter', async (mode) => {
     const failure = new Error('backend');
     const broken = () => { if (mode === 'sync') throw failure; return Promise.reject(failure); };
@@ -220,32 +204,5 @@ describe('failure isolation (review #2, #3, #9)', () => {
     expect(healthy.flush).toHaveBeenCalledTimes(1);
     expect(healthy.shutdown).toHaveBeenCalledTimes(1);
     expect(onSinkError).toHaveBeenCalledTimes(3);
-  });
-
-  it('contains queued replay failures individually and continues with later events', async () => {
-    let resolve!: (sink: AiTraceSink) => void;
-    const onSinkError = vi.fn(() => { throw new Error('logger'); });
-    const lazy = createLazyAiTraceSink({ load: () => new Promise((done) => { resolve = done; }) }, { onSinkError });
-    const { sink: expected, recorder } = fixture();
-    recorder.start({});
-    recorder.finish({ outcome: 'succeeded' });
-    for (const event of expected.events) lazy.record(event);
-    const seen: AiTraceEvent[] = [];
-    resolve({ record(event) { if (event.kind === 'run_started') throw new Error('replay'); seen.push(event); } });
-    await expect(lazy.ready).resolves.toBeUndefined();
-    expect(seen).toEqual([expected.events[1]]);
-    expect(onSinkError).toHaveBeenCalledTimes(1);
-    lazy.record(expected.events[1]!);
-    expect(seen).toEqual([expected.events[1], expected.events[1]]);
-  });
-
-  it.each(['throw', 'reject'] as const)('contains initialization %s and throwing load-error callbacks', async (mode) => {
-    const failure = new Error('load');
-    const onLoadError = vi.fn(() => { throw new Error('logger'); });
-    const lazy = createLazyAiTraceSink({ load: () => { if (mode === 'throw') throw failure; return Promise.reject(failure); } }, { onLoadError });
-    await expect(lazy.ready).resolves.toBeUndefined();
-    await expect(lazy.flush!()).resolves.toBeUndefined();
-    await expect(lazy.shutdown!()).resolves.toBeUndefined();
-    expect(onLoadError).toHaveBeenCalledWith(failure);
   });
 });

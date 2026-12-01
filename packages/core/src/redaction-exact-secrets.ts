@@ -1,5 +1,5 @@
 import { CATEGORY, GENERATED_MARKER, MASK_AWARE_LABELED_SECRET_RE, URL_SECRET_PARAM_RE } from './redaction-patterns.js';
-import { collectMatches, mergeSpans, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
+import { collectMatches, mergeSpans, startsSeparateSpan, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 
 /** Each usable secret plus its JSON-escaped spelling (`ab"cd` echoed inside JSON as `ab\"cd`). */
 function exactNeedles(secrets: ReadonlyArray<string | undefined | null>, literalOnly = false): Set<string> {
@@ -29,7 +29,7 @@ export function collectExactSecrets({ text, add, secrets }: SpanPass & { secrets
     let runEnd = -1;
     forEachOccurrence(text, needle, (at) => {
       if (insideSyntax(at, at + needle.length)) return;
-      if (beginsSecretRun({ at, runEnd, literalOnly: options.literalOnly === true })) {
+      if (startsSeparateSpan({ start: at, end: runEnd, keepAdjacent: options.literalOnly === true })) {
         add(runStart, runEnd, CATEGORY.exactSecret);
         runStart = at;
       }
@@ -62,11 +62,6 @@ function syntaxContainment({ ranges }: { ranges: readonly Span[] }, _options = {
     const range = ranges[cursor];
     return range !== undefined && range.start <= start && range.end >= end;
   };
-}
-
-/** Heuristic union joins adjacent hits; exact-only retains one marker for each adjacent occurrence. */
-function beginsSecretRun({ at, runEnd, literalOnly }: { at: number; runEnd: number; literalOnly: boolean }, _options = {}): boolean {
-  return literalOnly ? at >= runEnd : at > runEnd;
 }
 
 /** Calls `visit` with the start of every occurrence of `needle` in order, overlapping ones included.

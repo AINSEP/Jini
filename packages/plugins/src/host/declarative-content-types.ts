@@ -30,7 +30,7 @@
 import type { ContentTypeFieldDef, ContentTypeFieldKind, ContentTypeRecord } from "@jini-ai/core/contracts/content-types";
 
 import { PluginInvalidError } from "./activation.js";
-import type { PluginValidationError } from "./manifest-types.js";
+import type { PluginValidationError } from "@jini-ai/core/contracts/site/host-node";
 import type { DeclaredContentType, DeclaredContentTypePlan } from "./ports.js";
 
 /** Bound: how many content types one plugin may declare.

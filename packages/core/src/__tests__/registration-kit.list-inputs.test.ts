@@ -32,13 +32,6 @@ describe('readToolLimit', () => {
     });
   }
 
-  it('names a non-default key in the message', () => {
-    expect(() => readToolLimit({ input: { pageSize: 0 }, ...bounds }, { key: 'pageSize' })).toThrow(
-      "'pageSize' must be an integer between 1 and 100",
-    );
-    expect(readToolLimit({ input: { pageSize: 7 }, ...bounds }, { key: 'pageSize' })).toBe(7);
-  });
-
   it('throws ToolInputError specifically, so the transport answers 400 rather than a redacted 500', () => {
     expect(() => readToolLimit({ input: { limit: 0 }, ...bounds })).toThrow(ToolInputError);
   });

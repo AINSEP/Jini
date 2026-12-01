@@ -1,4 +1,6 @@
-import { runAcpDispatch, runPiRpcDispatch } from '../index.js';
+import { runAcpDispatch } from '../acp-events.js';
+import { runPiRpcDispatch } from '../pi-rpc-events.js';
+
 import type { ChildProcess } from 'node:child_process';
 import type { attachAcpSession, attachPiRpcSession } from '@jini-ai/agent-runtime';
 import type { RunProtocolEvent } from '@jini-ai/protocol';

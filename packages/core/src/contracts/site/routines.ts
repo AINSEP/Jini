@@ -44,5 +44,3 @@ export interface RoutineRow {
   updatedAt: number;
   lastRun: RoutineRunSummary | null;
 }
-
-export type RoutineAvailability = { state: 'ready' | 'desktop-only' | 'assistant-off' | 'other-window' | 'error' };

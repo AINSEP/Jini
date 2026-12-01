@@ -1,4 +1,7 @@
-/** @file Shared consent settings view contracts; independent of React. */
+/**
+ * @file Shared consent settings view contracts. Types only; none of these shapes reference React.
+ * The cookie-consent package owns the React components and re-exports these public view types.
+ */
 
 /** Bounded appearance tokens, as the engine accepts them: opaque hex colors and `Npx` lengths. */
 export interface ConsentAppearanceView {

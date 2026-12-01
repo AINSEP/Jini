@@ -119,11 +119,6 @@
     "value": 1
   },
   {
-    "file": "packages/daemon/src/legacy-data-migration.ts",
-    "rule": "console",
-    "value": 1
-  },
-  {
     "file": "packages/daemon/src/routines/scheduler.ts",
     "rule": "console",
     "value": 2

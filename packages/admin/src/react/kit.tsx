@@ -1,3 +1,5 @@
+import type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
+export type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
 /**
  * @file The UI contract every @jini-ai/admin React screen renders through. Admin imports no UI
  * package (owner 2026-11-15: everything injected): it states the primitives, hooks, fetch-query
@@ -389,14 +391,6 @@ export type KitDictionaries = Readonly<Partial<Record<string, Readonly<Record<st
 export interface KitNotificationsPreferences {
   readonly soundEnabled: boolean; readonly successSoundId: string; readonly failureSoundId: string; readonly desktopEnabled: boolean;
 }
-/** A post/page draft as the autosave writes it (block document or raw HTML body). */
-export type StandingDraftAutosaveInput =
-  | { bodyFormat: 'doc'; bodyJson: Record<string, unknown>; title: string; slug: string; baseVersion: number }
-  | { bodyFormat: 'html'; bodyHtml: string; title: string; slug: string; baseVersion: number };
-export interface StandingDraftAutosaveSnapshot {
-  bodyFormat: 'doc' | 'html'; bodyJson?: Record<string, unknown>; bodyHtml?: string; title: string; slug: string; baseVersion: number;
-  savedAt: string; savedByPrincipalId: string; serverUpdatedAt?: string | undefined;
-}
 type BackupPrincipal = { principalId?: string | null | undefined };
 /** The local-tab mirror of an unsaved draft; a `null` principal skips storage entirely. */
 export interface StandingDraftLocalBackup {
@@ -491,7 +485,17 @@ export interface AdminKitValues extends AdminSurfaceProtocolKit {
 }
 
 /** The host's execution contract lives in core; admin re-exports it by name so screens import one kit. */
-export type { ApiProtocol, ByokConfig, ByokProviderCredentials, ExecutionCardAgent, ExecutionConfig, ExecutionMode, ExecutionPort, LocalCliConfig, ProviderPreset } from '@jini-ai/core/contracts/execution';
+export type {
+  ApiProtocol,
+  ByokConfig,
+  ByokProviderCredentials,
+  ExecutionCardAgent,
+  ExecutionConfig,
+  ExecutionMode,
+  ExecutionPort,
+  LocalCliConfig,
+  ProviderPreset,
+} from '@jini-ai/core/contracts/execution';
 export type { DetectedAgent } from '@jini-ai/core/contracts/site/agent-runtime';
 export type { FetchQueryEnvironmentPort, QueryKey } from '@jini-ai/core/fetch';
 export type { AddSourceInput, AddSourceResult, CreateExecutionPortOptions, CursorPages, ExecutionCredentialController, ExecutionCredentialEffects,
@@ -507,7 +511,6 @@ export interface StandingDraftAutosavePort {
   getAutosave(required: { id: string }, optional?: Record<string, never>): Promise<{ autosave: StandingDraftAutosaveSnapshot | null }>;
   discardAutosave(required: { id: string }, optional?: Record<string, never>): Promise<{ ok: boolean }>;
 }
-export interface StandingDraftStaleBasis { baseVersion: number; draft: StandingDraftAutosaveInput }
 export interface StandingDraftAutosaveController {
   recoverableDraft: StandingDraftAutosaveSnapshot | null; staleBasis: StandingDraftStaleBasis | null; dismissRecoverable: () => void;
   scheduleAutosave: (draft: StandingDraftAutosaveInput) => void;
@@ -520,7 +523,44 @@ export interface StandingDraftAutosaveOptions {
 }
 
 /* ---------- chat (the host's chat library: its translator and the run posters; shapes restated) ---------- */
-export type { A2uiSurfaceCardProps, AgentEvent, ChatAttachment, ChatMessage, ChatPaneAgent, ChatPaneAgentOption, ChatPaneAgentSelection, ChatPaneRuntimeAccess, ChatPaneComposerHandle, ChatPaneWorkingDirectoryAccess, ChatRole, ChatRunStatus, ChatTransport, ExtEventCall, ExtEventRenderProps, FabPositionInput, FabPositionResult, FeedbackChange, I18nAdapter, KitA2uiActionDeliveryOutcome, KitA2uiActionPosterInput, KitChatAttachment, KitChatTranslator, KitDeliverMidRunMessage, KitDeliverTypedAnswer, KitMidRunMessageDelivery, KitPosterRequestOptions, KitRedactUserText, KitSecretRedactionSignal, KitTypedAnswerDelivery, KitUserTextRedactionOptions, ReattachRunOptions, RunHandlers, SecretRedactionSignal, StartRunInput, ToolResultMediaBlock } from './kit-chat-types.js';
+export type {
+  A2uiSurfaceCardProps,
+  AgentEvent,
+  ChatAttachment,
+  ChatMessage,
+  ChatPaneAgent,
+  ChatPaneAgentOption,
+  ChatPaneAgentSelection,
+  ChatPaneRuntimeAccess,
+  ChatPaneComposerHandle,
+  ChatPaneWorkingDirectoryAccess,
+  ChatRole,
+  ChatRunStatus,
+  ChatTransport,
+  ExtEventCall,
+  ExtEventRenderProps,
+  FabPositionInput,
+  FabPositionResult,
+  FeedbackChange,
+  I18nAdapter,
+  KitA2uiActionDeliveryOutcome,
+  KitA2uiActionPosterInput,
+  KitChatAttachment,
+  KitChatTranslator,
+  KitDeliverMidRunMessage,
+  KitDeliverTypedAnswer,
+  KitMidRunMessageDelivery,
+  KitPosterRequestOptions,
+  KitRedactUserText,
+  KitSecretRedactionSignal,
+  KitTypedAnswerDelivery,
+  KitUserTextRedactionOptions,
+  ReattachRunOptions,
+  RunHandlers,
+  SecretRedactionSignal,
+  StartRunInput,
+  ToolResultMediaBlock,
+} from './kit-chat-types.js';
 export type { AgentInventoryEntry, AgentInventorySnapshot, AgentInventorySnapshotArgs, AssistantChatsClient, AssistantChatsClientPorts, AssistantChatsPort, AssistantConversation,
   AttemptResult, ChatAttachmentValidatorInput, ChatAttachmentValidatorOptions, ComposerDiscoveryArgument, ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome,
   ComposerDiscoverySelection, DeliverTypedAnswer, DurableRunBinding, DurableSubscriptionPorts, ExtEventRenderer, ExtEventRendererOptions,
