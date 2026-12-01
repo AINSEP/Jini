@@ -65,6 +65,7 @@ it.each([
   { conversations: [{ ...snapshot({}).conversations[0], createdAt: '12' }] },
   { conversations: [{ ...snapshot({}).conversations[0], updatedAt: Number.NaN }] },
   { conversations: [{ ...snapshot({}).conversations[0], title: 42 }] },
+  { conversations: [{ ...snapshot({}).conversations[0], messages: {} }] },
   { conversations: [{ ...snapshot({}).conversations[0], messages: [{ id: 'x', role: 'user', content: 1 }] }] },
   { conversations: [{ ...snapshot({}).conversations[0], messages: [{ id: 'x', role: 'user', content: '' }, { id: 'x', role: 'user', content: '' }] }] },
   { conversations: [snapshot({}).conversations[0], snapshot({}).conversations[0]] },

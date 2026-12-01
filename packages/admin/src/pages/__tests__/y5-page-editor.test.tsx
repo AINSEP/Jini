@@ -1002,6 +1002,30 @@ test("a canvas serialization failure blocks overwrite and Back while preserving 
   expect(result.current.html).toBe("<p>Intact local copy</p>");
 });
 
+test("a canvas serialization failure blocks a dirty page save without losing the working copy", async () => {
+  const binding = editorBinding();
+  const failure = new Error("Cannot serialize this canvas");
+  binding.hooks.useWiredInteractiveEditorFlush = ({ setHtml }) => useInteractiveEditorFlush({
+    setHtml, isEditorSourceError: ({ error }) => error === failure,
+    normalizeEmbedMarkerQuoting: ({ html }) => html, logger: { warn: () => {} },
+  });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => {
+    result.current.setTitle("Unsaved title");
+    result.current.setHtml("<p>Intact local copy</p>");
+  });
+  const flush = vi.fn(async () => { throw failure; });
+  result.current.interactiveEditorRef.current = { flush };
+  await act(() => result.current.save("published"));
+  expect(flush.mock.calls).toEqual([[]]);
+  expect(result.current).toMatchObject({ title: "Unsaved title", html: "<p>Intact local copy</p>",
+    error: "Can't edit this source visually. Use HTML.", saving: false });
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+  expect((await binding.port.getPage({ routeSlug: "page" })).post).toEqual(editorPage);
+});
+
 test("Back without a mounted canvas prevents navigation only when the operator declines to lose edits", async () => {
   const binding = editorBinding();
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);

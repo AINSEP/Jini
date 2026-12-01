@@ -334,3 +334,24 @@ it("forwards an operation's structural parent to the provider, never as an attri
     { name: "plain", attributes: { source: "admin" } },
   ]);
 });
+
+it('contains a failing error-context reader, warns once, and continues reporting healthy errors', async () => {
+  const reports: ErrorReport[] = [];
+  const warnings: string[] = [];
+  const tracker = createTracker({ observability: { ...createNoopObservabilityPort({}),
+    reportError(report) { reports.push(report); },
+  } }, { warn: message => { warnings.push(message); } });
+  // Hosts can supply lazy context fields; a failed reader must not fail application work.
+  const context = { get route(): string { throw new Error('private route context'); } };
+  const failure = new Error('application failure');
+  tracker.error({ error: failure }, { context });
+  tracker.error({ error: failure }, { context });
+  expect(warnings).toEqual([WARNING]);
+  expect(reports).toEqual([]);
+  const healthy = new Error('healthy report');
+  tracker.error({ error: healthy }, { context: { operation: 'page.save' } });
+  expect(reports.map(report => ({ message: (report.error as Error).message, context: report.context }))).toEqual([
+    { message: 'healthy report', context: { operation: 'page.save' } },
+  ]);
+  expect(await tracker.trace({ name: 'retry', run: () => 'saved' })).toBe('saved');
+});

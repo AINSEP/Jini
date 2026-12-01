@@ -167,6 +167,35 @@ it('will not initialize an empty database when opening an existing writer', () =
   }
 });
 
+it('refuses a read-only schema reset between the preflight and ledger validation', () => {
+  const native = new Database(':memory:');
+  const checkIntegrity = vi.fn();
+  try {
+    migrateImportIndex({ db: native as unknown as SqliteSyncClient, clock: { nowMs: () => 1 } });
+    let versionReads = 0;
+    const db = new Proxy(native, {
+      get(target, key) {
+        if (key === 'pragma') return (sql: string, options: { simple?: boolean } = {}) => {
+          if (sql === 'user_version' && ++versionReads === 2) target.pragma('user_version = 0');
+          return target.pragma(sql, options);
+        };
+        const value: unknown = Reflect.get(target, key);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    }) as unknown as SqliteSyncClient;
+    expect(() => openImportIndex({
+      file: ':memory:', open: () => db, clock: { nowMs: () => 2 }, policy,
+      checkIntegrity, integrityMemo: createImportIndexIntegrityMemo({}),
+    }, { readonly: true })).toThrow(expect.objectContaining({
+      code: 'IMPORT_HISTORY_DAMAGED', status: 503,
+      message: 'Import history could not be read. Imports are paused and nothing was changed. Contact support with this error ID.',
+    }));
+    expect(versionReads).toBe(2);
+    expect(checkIntegrity).not.toHaveBeenCalled();
+    expect(native.open).toBe(false);
+  } finally { if (native.open) native.close(); }
+});
+
 it('accepts a migration that completed before the writer acquired its lock', () => {
   const native = new Database(':memory:');
   const db = native as unknown as SqliteSyncClient;

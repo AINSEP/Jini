@@ -1,9 +1,11 @@
 import { join } from "node:path";
+import { setImmediate } from 'node:timers/promises';
 import type { StaticPublishFormDestinationPort } from "../adapter.js";
 import { publishFixture } from "./publish.fixture.js";
 import assert from 'node:assert/strict';
 import { expect, test, vi } from 'vitest';
 import { adaptInstalledTarget, publishStaticSite, type StaticPublishDeps, type StaticPublishInput } from '../adapter.js';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 
 test('a non-Error credential resolution failure remains a setup refusal without reaching export', async () => {
   const f = publishFixture();
@@ -45,6 +47,39 @@ test('forms preparation uses the supplied host kit and reports an Error refusal 
     basePath: '/docs', publicUrl: 'https://studio.example.test/docs/' });
   expect(f.exportSiteBound.mock.invocationCallOrder[0]!).toBeLessThan(prepare.mock.invocationCallOrder[0]!);
   expect(f.publish).not.toHaveBeenCalled();
+});
+
+test('passes observability into both constructed host kits and awaits the receiver key save after publication', async () => {
+  const f = publishFixture();
+  const observability = createNoopObservabilityPort({});
+  const createDeployHostKit = vi.fn<StaticPublishDeps['createDeployHostKit']>(() => f.kit);
+  let finishSave!: () => void;
+  const saved = new Promise<void>(resolve => { finishSave = resolve; });
+  let startedSave!: () => void;
+  const saving = new Promise<void>(resolve => { startedSave = resolve; });
+  const save = vi.fn<NonNullable<Awaited<ReturnType<StaticPublishFormDestinationPort['prepare']>>['save']>>(() => {
+    startedSave();
+    return saved;
+  });
+  const prepare = vi.fn<StaticPublishFormDestinationPort['prepare']>().mockResolvedValue({ save });
+  const previewInput = vi.fn<StaticPublishFormDestinationPort['previewInput']>();
+  let settled = false;
+  const pending = publishStaticSite({ ...f.deps, observability, createDeployHostKit,
+    formDestination: { prepare, previewInput } }, f.input).then(outcome => { settled = true; return outcome; });
+  try {
+    await saving;
+    // Drain queued continuations so dropping the save await would already settle publication.
+    await setImmediate();
+    expect(settled).toBe(false);
+    expect(createDeployHostKit.mock.calls).toEqual([[{ observability }], [{ observability }]]);
+    expect(f.create).toHaveBeenCalledExactlyOnceWith({ credential: { token: 'fixture-token-93481' },
+      config: { target: 'host', bucket: 'studio' }, kit: f.kit });
+    expect(prepare).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'workspace-7', hostingTargetId: 'host', projectName: 'Studio', kit: f.kit });
+    expect(save.mock.calls).toEqual([[{ url: f.url }]]);
+    expect(save.mock.invocationCallOrder[0]!).toBeGreaterThan(f.publish.mock.invocationCallOrder[0]!);
+  } finally { finishSave(); }
+  expect(await pending).toEqual({ ok: true, targetId: 'host', url: f.url, status: 'ready', basePath: '/docs' });
+  expect(f.warn.mock.calls).toEqual([]);
 });
 
 test('a credential changed since domain review cannot reach export or publication', async () => {

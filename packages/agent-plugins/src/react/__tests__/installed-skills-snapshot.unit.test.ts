@@ -96,3 +96,33 @@ test('treats a first 304 as a failure and does not send a validator without an E
   expect(await source.reload()).toEqual([]);
   expect(request.mock.calls.map(([, options]) => options.headers)).toEqual([{}, {}, {}]);
 });
+
+test('concurrent initial list and reload callers share one request and its recovered skill snapshot', async () => {
+  const body = { skills: [{ toolId: 'shared', name: 'Shared', description: 'One pending listing' }] };
+  let release!: (value: typeof body) => void;
+  const response = new Promise<typeof body>(resolve => { release = resolve; });
+  const request = vi.fn<Request>(async <T,>(input: Parameters<Request>[0], options: Parameters<Request>[1]) => {
+    expect(input).toEqual({ path: '/workspace/skills', method: 'GET' });
+    expect(options.headers).toEqual({});
+    return await response as T;
+  });
+  const reportFailure = vi.fn();
+  const source = createInstalledSkillsComposerCapabilitySource({
+    request: <T,>(input: Parameters<Request>[0], options: Parameters<Request>[1]) => request(input, options) as Promise<T>,
+    path: '/workspace/skills', isNotModified: () => false, reportFailure,
+  });
+  const first = source.list();
+  const second = source.list();
+  const third = source.reload();
+  try {
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally { release(body); }
+  const capabilities = await first;
+  expect(await second).toBe(capabilities);
+  expect(await third).toBe(capabilities);
+  expect(await source.list()).toBe(capabilities);
+  expect(capabilities.map(({ item }) => item.id)).toEqual(['installed-skill:shared']);
+  expect(reportFailure.mock.calls).toEqual([]);
+});

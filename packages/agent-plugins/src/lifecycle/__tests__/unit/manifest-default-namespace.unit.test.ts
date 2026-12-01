@@ -114,3 +114,15 @@ test("recognizes legacy MCP declarations on either source without treating unrel
   expect(hasLegacyAgentPluginServerMetadata({ value: { formerToken: {} }, server: {} }, { legacyMcpAliases })).toBe(true);
   expect(hasLegacyAgentPluginServerMetadata({ value: {}, server: { formerToken: {} } }, { legacyMcpAliases })).toBe(true);
 });
+
+test('keeps the portable lifecycle namespace when no canonical or bound legacy extension exists', () => {
+  const value = { extensions: { unrelated: { id: 'publisher/unrelated' } } };
+  expect(resolveAgentPluginLifecycleNamespace({ value, extensionNamespace: 'jini' })).toBe('jini');
+  expect(resolveAgentPluginLifecycleNamespace({ value, extensionNamespace: 'jini' }, {
+    legacyIdentity: { namespace: 'former-host', warning: 'Legacy metadata' },
+  })).toBe('jini');
+  expect(hasLegacyAgentPluginServerMetadata({ value: { undefined: true }, server: { undefined: true } })).toBe(false);
+  expect(hasLegacyAgentPluginServerMetadata({ value: {}, server: {} }, {
+    legacyMcpAliases: { names: {}, warning: 'No aliases' },
+  })).toBe(false);
+});
