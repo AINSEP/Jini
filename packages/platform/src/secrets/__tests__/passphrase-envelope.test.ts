@@ -3,7 +3,8 @@ import { hkdfSync, scryptSync } from "node:crypto";
 import { test } from "vitest";
 
 // Import the public barrel so the release test also checks the promised export.
-import { openWithPassphrase, sealWithPassphrase } from "../index.js";
+import { openWithPassphrase } from "../index.js";
+import { createPassphraseFixture as sealWithPassphrase } from "./fixtures/passphrase-envelope.js";
 import { FixedRootKeyKeyring } from "../keyring.env.js";
 import { AesGcmSecretSealer } from "../secret-sealer.aesgcm.js";
 
@@ -17,20 +18,9 @@ test("portable JSON round-trips UTF-8 payload without a host key or filesystem",
   assert.doesNotMatch(envelope, /fixture-secret-value|portable recovery phrase/);
 });
 
-test("empty payload round-trips; an empty passphrase is refused before any KDF work", async () => {
+test("empty payload round-trips", async () => {
   const envelope = await sealWithPassphrase({ payload: "", passphrase: "x" });
   assert.equal(await openWithPassphrase({ envelope, passphrase: "x" }), "");
-  await assert.rejects(() => sealWithPassphrase({ payload, passphrase: "" }), {
-    name: "TypeError", message: "Passphrase envelope: passphrase must not be empty",
-  });
-});
-
-test("each export gets a fresh salt and nonce", async () => {
-  const first = JSON.parse(await sealWithPassphrase({ payload, passphrase }));
-  const second = JSON.parse(await sealWithPassphrase({ payload, passphrase }));
-  assert.notEqual(first.header.kdf.salt, second.header.kdf.salt);
-  assert.notEqual(first.sealed.nonce, second.sealed.nonce);
-  assert.notEqual(first.sealed.ciphertext, second.sealed.ciphertext);
 });
 
 test("wrong passphrase fails without disclosing input values", async () => {
@@ -139,17 +129,7 @@ for (const patch of [
 }
 
 test("bounds UTF-8 payload and serialized input sizes before crypto work", async () => {
-  await assert.rejects(() => sealWithPassphrase({ payload: "é".repeat(8 * 1024 * 1024 + 1), passphrase }), /size limit exceeded/);
   await assert.rejects(() => openWithPassphrase({ envelope: " ".repeat(24 * 1024 * 1024 + 1), passphrase }), /size limit exceeded/);
-});
-
-test("rejects invalid randomness for both salt and nonce", async () => {
-  await assert.rejects(() => sealWithPassphrase({ payload, passphrase }, {
-    randomBytesFn: () => Buffer.alloc(15),
-  }), /salt must contain exactly 16 bytes/);
-  await assert.rejects(() => sealWithPassphrase({ payload, passphrase }, {
-    randomBytesFn: ({ byteLength }) => Buffer.alloc(byteLength === 16 ? 16 : 11),
-  }), /IV must contain exactly 12 bytes/);
 });
 
 function invalidFixture() {

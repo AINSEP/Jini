@@ -7,7 +7,12 @@ vi.mock("node:crypto", async (importOriginal) => {
   return { ...actual, scrypt: (_p: unknown, _s: unknown, _len: unknown, _opts: unknown, cb: (error: Error | null, key?: Buffer) => void) => cb(new RangeError("scrypt: memory limit exceeded")) };
 });
 
-it("a scrypt failure rejects sealing with the KDF error itself", async () => {
-  const { sealWithPassphrase } = await import("../passphrase-envelope.js");
-  await expect(sealWithPassphrase({ payload: "p", passphrase: "x" })).rejects.toThrow(new RangeError("scrypt: memory limit exceeded"));
+it("a scrypt failure rejects opening with the KDF error itself", async () => {
+  const { openWithPassphrase } = await import("../passphrase-envelope.js");
+  const envelope = JSON.stringify({
+    header: { format: "jini-passphrase-envelope", version: 1,
+      kdf: { name: "scrypt", salt: "ab".repeat(16), N: 32768, r: 8, p: 1 } },
+    sealed: { alg: "aes-256-gcm", keyId: "v1", nonce: Buffer.alloc(12).toString("base64"), ciphertext: Buffer.alloc(16).toString("base64") },
+  });
+  await expect(openWithPassphrase({ envelope, passphrase: "x" })).rejects.toThrow(new RangeError("scrypt: memory limit exceeded"));
 });

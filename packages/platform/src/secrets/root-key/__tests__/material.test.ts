@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { findFirstPresentMaterial, inspectSiteKeyMaterial, readSiteMetaId, revealSiteKeyMaterial } from "../material.js";
+import { firstPresentSiteKey, inspectSiteKeyMaterial, readSiteMetaId, revealSiteKeyMaterial } from "../material.js";
 
 it("an invalid first-present key stops source inspection before a later valid key", () => {
   const readSiteKeySourceMaterial = vi.fn(({ source }: { source: { kind: string } }) => ({ raw: source.kind === "env" ? "invalid" : "aa".repeat(32), envVarName: "HOST_KEY" }));
@@ -12,14 +12,14 @@ it("an invalid first-present key stops source inspection before a later valid ke
 it('first-present lookups skip misses but stop on an empty file rather than another valid key', () => {
   const sources = [{ kind: 'env' }, { kind: 'file', path: '/empty' }, { kind: 'legacy-file', path: '/legacy' }];
   const env = { HOST_KEY: '' };
-  const readRawSiteKeyMaterial = vi.fn((source: { kind: string }, _env: Record<string, string | undefined>) => {
+  const readSiteKeySourceMaterial = vi.fn(({ source }: { source: { kind: string }; env: Record<string, string | undefined> }) => {
     if (source.kind === 'env') return undefined;
-    if (source.kind === 'file') return '';
+    if (source.kind === 'file') return { raw: '' };
     throw new Error('Lower-priority material must not be read');
   });
-  expect(findFirstPresentMaterial({ sources, env, readRawSiteKeyMaterial })).toBe('');
-  expect(readRawSiteKeyMaterial.mock.calls).toEqual([[sources[0], env], [sources[1], env]]);
-  expect(findFirstPresentMaterial({ sources: [sources[0]!], env, readRawSiteKeyMaterial })).toBeUndefined();
+  expect(firstPresentSiteKey({ sources, env, readSiteKeySourceMaterial })).toEqual({ source: sources[1], material: { raw: '' }, parsed: { ok: false, reason: 'empty', hexDigits: 0 } });
+  expect(readSiteKeySourceMaterial.mock.calls).toEqual([[{ source: sources[0], env }], [{ source: sources[1], env }]]);
+  expect(firstPresentSiteKey({ sources: [sources[0]!], env, readSiteKeySourceMaterial })).toBeUndefined();
 });
 
 it('reports an absent source, and a later valid source reveals only trimmed key material', () => {

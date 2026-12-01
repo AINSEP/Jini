@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { sealWithPassphrase } from "../passphrase-envelope.js";
+import { createPassphraseFixture as sealWithPassphrase } from "./fixtures/passphrase-envelope.js";
 import { readLegacyOwnerBackup } from "../legacy-owner.js";
 
 const input = { kind: "vendor" as const, ownerKey: "plugin", provider: "provider", label: "Shared API key",

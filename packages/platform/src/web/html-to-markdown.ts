@@ -3,7 +3,7 @@ import { fromParse5 } from "hast-util-from-parse5";
 import { defaultHandlers, toMdast } from "hast-util-to-mdast";
 import { toMarkdown, type Handle } from "mdast-util-to-markdown";
 import { gfmTableToMarkdown } from "mdast-util-gfm-table";
-import { boundHtml } from "./html-resource.js";
+import { boundHtml, isElement } from "./html-resource.js";
 import { absolute, ASSET_PROTOCOLS, attr, imageSource, LINK_PROTOCOLS } from "./html-document.js";
 
 /**
@@ -16,11 +16,6 @@ type Element = DefaultTreeAdapterMap["element"];
 const SKIPPED: ReadonlySet<string> = new Set(["head", "script", "style", "noscript", "template", "svg", "iframe", "object", "canvas", "select", "input", "textarea"]);
 /** Beyond this nesting, a subtree degrades to its plain text instead of recursing further. */
 const MAX_DEPTH = 300;
-
-/** Narrow a parser node before accessing element attributes. */
-function isElement(node: Node): node is Element {
-  return "tagName" in node;
-}
 
 /** A node's children for {@link plainText}; skipped elements and leaves contribute none. */
 function scannableChildren(node: Node): readonly Node[] {

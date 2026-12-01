@@ -68,15 +68,15 @@ export function createSiteKeySources(required: {
 function siteKeySources({ input, config }: { input: SiteKeySourcesInput; config: Parameters<typeof createSiteKeySources>[0] }, _optional = {}): SiteKeySource[] {
   const envSource: SiteKeySource = { kind: "env" };
   if (input.mode === "production") {
-    return [envSource, { kind: "volume-file", path: join(input.cwd, ...config.volumeSegments) }, { kind: "legacy-volume-file", path: legacyVolumeFilePath({ cwd: input.cwd, segments: config.legacyVolumeSegments }) }];
+    return [envSource, { kind: "volume-file", path: join(input.cwd, ...config.volumeSegments) }, { kind: "legacy-volume-file", path: join(input.cwd, ...config.legacyVolumeSegments) }];
   }
   config.assertHomeIsolation({ homeDir: input.home });
   const sources: SiteKeySource[] = [];
   if (input.siteKeyId && isSafeSiteKeyId({ id: input.siteKeyId })) {
-    sources.push({ kind: "per-site-file", path: perSiteFilePath({ home: input.home, siteKeyId: input.siteKeyId, segments: config.localSegments }) });
+    sources.push({ kind: "per-site-file", path: join(input.home, ...config.localSegments, `${input.siteKeyId}.hex`) });
   }
   sources.push(envSource);
-  sources.push({ kind: "legacy-shared-file", path: legacySharedFilePath({ home: input.home, segments: config.sharedSegments }) });
+  sources.push({ kind: "legacy-shared-file", path: join(input.home, ...config.sharedSegments) });
   return sources;
 }
 
@@ -123,21 +123,4 @@ function resolveSiteKeyFingerprint({ meta, field }: { meta: Record<string, unkno
   if (meta === undefined) return undefined;
   const fingerprint = meta[field];
   return typeof fingerprint === "string" && fingerprint.length > 0 ? fingerprint : undefined;
-}
-
-/** the configured per-site key path — A.1's per-site local path. */
-function perSiteFilePath({ home, siteKeyId, segments }: { home: string; siteKeyId: string; segments: readonly string[] }, _optional = {}): string {
-  return join(home, ...segments, `${siteKeyId}.hex`);
-}
-
-/** the configured legacy shared key path — the one shared file every install had before per-site
- *  keys, still read (never written by a reader) as an adoption source. */
-function legacySharedFilePath({ home, segments }: { home: string; segments: readonly string[] }, _optional = {}): string {
-  return join(home, ...segments);
-}
-
-/** the configured legacy volume key path — the production durable-volume path
- *  (`keyring.env.ts`'s `defaultSiteKeyFilePath` production branch), reused here unchanged. */
-function legacyVolumeFilePath({ cwd, segments }: { cwd: string; segments: readonly string[] }, _optional = {}): string {
-  return join(cwd, ...segments);
 }

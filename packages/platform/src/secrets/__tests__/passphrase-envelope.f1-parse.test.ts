@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { openWithPassphrase, sealWithPassphrase } from "../index.js";
+import { openWithPassphrase } from "../index.js";
+import { createPassphraseFixture as sealWithPassphrase } from "./fixtures/passphrase-envelope.js";
 
 // F1 fix wave (Stryker L1 §4 passphrase-envelope.ts:88-124 — salt regex anchors, ±16 ciphertext
 // bound, typeof/isRecord guards, size limit). One sealed envelope, then exactly one field broken
