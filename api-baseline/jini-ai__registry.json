@@ -29,7 +29,6 @@
    "ToolCatalogScope": "interface:fc7b6ee731",
    "ToolDescriptor": "interface:bc781f1906",
    "ToolDescriptorSource": "interface:3942a2450e",
-   "appendToolKeywords": "function:d7f6b460f7",
    "buildToolCatalogQuery": "function:eb201328ee",
    "collectDeclaredToolKeywords": "function:7dacc629fc",
    "createLiveToolCatalogQuery": "function:2c6908c299",

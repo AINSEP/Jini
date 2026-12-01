@@ -16,9 +16,9 @@ function releaseInput({ release }: Readonly<Record<string, unknown>>, _options =
  * The rate defaults to 0: errors only.
  *   The host's attribution attributes become tags on every event and transaction; a blank
  *   `environment` defaults to its `deployment.environment`.
- * @param optional `{ context, exportEnabled?, client?, transport? }`: `context` is diagnostics' helpers as the domain's provider
+ * @param optional `{ context, exportEnabled?, transport? }`: `context` is diagnostics' helpers as the domain's provider
  *   contract registers them; explicit host export permission (defaults
- *   false), a host-owned client to reuse, or a test transport. Permission never grants consent.
+ *   false), or a test transport. Permission never grants consent.
  * @returns `{ port, dispose }`. @throws SentryProviderConfigError at initialize when `context` is incomplete; TypeError on invalid card fields or a malformed attribution.
  */
 export function createSentryProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {

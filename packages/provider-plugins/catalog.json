@@ -38,10 +38,5 @@
     "id": "payments-stripe",
     "version": "0.7.4",
     "path": "plugins/payments-stripe/0.7.4"
-  },
-  {
-    "id": "xai",
-    "version": "0.7.4",
-    "path": "plugins/xai/0.7.4"
   }
 ]

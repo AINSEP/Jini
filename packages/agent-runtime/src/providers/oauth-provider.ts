@@ -15,7 +15,7 @@
  * generic-provider-material classification this task asked for — so the
  * dance is now a config-driven `beginOAuthPkce`/`completeOAuthPkce`/
  * `refreshOAuthPkceToken` triad taking an {@link OAuthPkceProviderConfig},
- * (the concrete xAI preset now lives in `@jini-ai/provider-plugins/xai/preset`).
+ * (the concrete xAI preset now lives in `packages/provider-plugins/src/xai/preset.ts` (internal to its routes)).
  */
 import {
   buildAuthorizeUrl,

@@ -6,7 +6,7 @@ import { readSession } from "./session-reading.js";
 import { verifyStripeSignature } from "./webhook-signature.js";
 import { translateStripeEvent } from "./webhook.js";
 
-export const STRIPE_CAPABILITIES: ProviderCapabilities = { refunds: "none", capture: "auto", void: false, disputes: false,
+const STRIPE_CAPABILITIES: ProviderCapabilities = { refunds: "none", capture: "auto", void: false, disputes: false,
   retrieve: "payment", echoesCorrelation: true, confirmation: ["redirect"], currencies: STRIPE_CURRENCIES };
 
 /** Retrieves one session with its PI; incomplete or mismatched snapshots cannot confirm money.

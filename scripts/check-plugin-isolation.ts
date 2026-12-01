@@ -190,12 +190,12 @@ function assertAgentPluginsPackage(
 /** Every provider runtime ships here, each with its own `plugins/<id>/` folder and subpath. */
 export const PROVIDER_PLUGINS_PACKAGE = '@jini-ai/provider-plugins';
 
-/** Whether a `provider-plugins/src/<name>` folder is a provider LIBRARY module, not a plugin: the K06
- * `model-proxy-<vendor>` registrations a host injects into the daemon model proxy. Such a folder is never a
+/** Whether a `provider-plugins/src/<name>` folder is a provider LIBRARY module, not a plugin: xAI routes/media
+ * and the `model-proxy-<vendor>` registrations hosts inject into the daemon. Such a folder is never a
  * plugin id and never a payload; it ships only as its tsc-emitted `dist/<name>/` files. The single owner used by
  * the packed guard, the release plugin-id list and the catalog generator. O(1). */
 export function isProviderLibraryModule(required: { name: string }, _optional: Record<string, never> = {}): boolean {
-  return /^model-proxy-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(required.name);
+  return required.name === 'xai' || /^model-proxy-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(required.name);
 }
 
 /** Whether `<version>/licenses/<npm-package>/<file>` is a license record retained by the provider build
