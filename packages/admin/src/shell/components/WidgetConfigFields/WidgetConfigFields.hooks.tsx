@@ -1,4 +1,3 @@
-import { COLLECTION_DISPLAYABLE_FIELD_KINDS, humanizeFieldName } from "@jini-ai/core/contracts/content-types";
 import { useFetchQuery } from "../../../react/kit.js";
 import type { QueryKey } from "@jini-ai/core/fetch";
 import { useCallback, useRef, useState } from "react";
@@ -97,38 +96,16 @@ function isScalar(value: unknown): value is Scalar {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 }
 
-/** The one `[field, value]` pair of a plain, single-key object, or `null` for anything else
- *  (missing, multi-key, an array, …) — split out so {@link readFilterClause} reads as one
- *  straight-line sequence of early returns instead of one compound condition. */
-function singleEntry({ value }: { value: unknown }, _options: Record<string, never> = {}): [string, unknown] | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const [key, ...others] = Object.keys(value as Record<string, unknown>);
-  return key !== undefined && others.length === 0 ? [key, (value as Record<string, unknown>)[key]] : null;
-}
-
 /** Reads the Collection list widget's single supported `where` clause (plan A1: "one filter row")
  *  back out of `config.where`, tolerating anything not shaped like `{ [field]: scalar }`. */
 function readFilterClause(config: Record<string, unknown>): { field: string; value: string } | null {
-  const entry = singleEntry({ value: config.where });
-  if (entry === null) return null;
-  const [field, value] = entry;
+  const where = config.where;
+  if (typeof where !== "object" || where === null || Array.isArray(where)) return null;
+  const [field, ...others] = Object.keys(where);
+  if (field === undefined || others.length !== 0) return null;
+  const value = (where as Record<string, unknown>)[field];
   if (!isScalar(value)) return null;
   return { field, value: String(value) };
-}
-
-function stringConfigValue({ config, key }: { config: Record<string, unknown>; key: string }, _options: Record<string, never> = {}): string {
-  const value = config[key];
-  return typeof value === "string" ? value : "";
-}
-
-function numberConfigValue({ config, key }: { config: Record<string, unknown>; key: string }, _options: Record<string, never> = {}): number | "" {
-  const value = config[key];
-  return typeof value === "number" ? value : "";
-}
-
-function stringArrayConfigValue({ config, key }: { config: Record<string, unknown>; key: string }, _options: Record<string, never> = {}): string[] {
-  const value = config[key];
-  return Array.isArray(value) ? (value as string[]) : [];
 }
 
 /** Sort values every collection supports; any other sort value is a field name (optionally `-` prefixed). */
@@ -244,16 +221,17 @@ function useRecentEntriesState(
   const [filterFieldDraft, setFilterFieldDraft] = useState<string | null>(null);
   const [filterValueDraft, setFilterValueDraft] = useState<string | null>(null);
 
-  const clause = readFilterClause(config);
+  const clause = readFilterClause(config) ?? { field: "", value: "" };
+  const { collection, sort, layout, columns, fields } = config;
   const values = {
-    collection: stringConfigValue({ config, key: "collection" }),
-    sort: stringConfigValue({ config, key: "sort" }),
-    layout: stringConfigValue({ config, key: "layout" }),
-    columns: numberConfigValue({ config, key: "columns" }),
-    fields: stringArrayConfigValue({ config, key: "fields" }),
-    filterField: filterFieldDraft ?? clause?.field ?? "",
+    collection: typeof collection === "string" ? collection : "",
+    sort: typeof sort === "string" ? sort : "",
+    layout: typeof layout === "string" ? layout : "",
+    columns: typeof columns === "number" ? columns : ("" as const),
+    fields: Array.isArray(fields) ? (fields as string[]) : [],
+    filterField: filterFieldDraft ?? clause.field,
     // Keep raw partial input ("t", "1.", even "") instead of its coerced stored value.
-    filterValue: filterValueDraft ?? clause?.value ?? "",
+    filterValue: filterValueDraft ?? clause.value,
   };
 
   const patch: RecentEntriesPatch = ({ mutate }, _options = {}) => {
