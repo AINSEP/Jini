@@ -38,6 +38,56 @@ describe('asMailAdapterModule', () => {
   });
 });
 
+describe('mail descriptor validation boundaries', () => {
+  it.each([1, 2])('refuses nonstring and invalid provider ids in schema %i', version => {
+    for (const id of [42, 'bad-id']) {
+      expect(parseMailAdaptersFile({ raw: file(version, [{ ...(version === 1 ? v1 : v2), id }]), parseSetup: parseMailProviderSetupProperty }))
+        .toEqual({ ok: false, reason: 'adapters[0].id must match ^[a-z][a-z0-9_]{0,63}$' });
+    }
+  });
+
+  it('refuses duplicate ids at the second declaration', () => {
+    expect(parseMailAdaptersFile({ raw: file(1, [v1, { ...v1, label: 'Another relay' }]) }))
+      .toEqual({ ok: false, reason: "adapters[1].id 'relay' is declared twice" });
+  });
+
+  it.each([1, 2])('refuses a non-object entry in schema %i', version => {
+    expect(parseMailAdaptersFile({ raw: file(version, [null]), parseSetup: parseMailProviderSetupProperty }))
+      .toEqual({ ok: false, reason: 'adapters[0] must be an object' });
+  });
+
+  it.each([
+    ['label', ' ', 'label must be a non-empty string'],
+    ['label', 'x'.repeat(101), 'label must be a non-empty string'],
+    ['module', 42, 'module must be a relative path ending in .mjs'],
+    ['module', 'relay.js', 'module must be a relative path ending in .mjs'],
+    ['credentialLabel', 42, 'credentialLabel must be a non-empty string'],
+  ])('refuses invalid v1 %s = %j', (key, value, reason) => {
+    expect(parseMailAdaptersFile({ raw: file(1, [{ ...v1, [key]: value }]) }))
+      .toEqual({ ok: false, reason: `adapters[0].${reason}` });
+  });
+
+  it.each([null, 'token', ['token', ''], ['token', 42]])('refuses malformed credential keys %j before setup validation', credentialKeys => {
+    expect(parseMailAdaptersFile({ raw: file(2, [{ ...v2, credentialKeys }]), parseSetup: () => { throw new Error('invalid keys reached setup'); } }))
+      .toEqual({ ok: false, reason: 'adapters[0].credentialKeys must be an array of field names' });
+  });
+
+  it('refuses a malformed v2 base descriptor before considering setup', () => {
+    expect(parseMailAdaptersFile({ raw: file(2, [{ ...v2, label: null }]), parseSetup: parseMailProviderSetupProperty }))
+      .toEqual({ ok: false, reason: 'adapters[0].label must be a non-empty string' });
+  });
+
+  it('drops a non-object optional card while retaining the complete adapter', () => {
+    expect(parseMailAdaptersFile({ raw: file(2, [{ ...v2, credentialCard: [] }]), parseSetup: () => ({}) }))
+      .toEqual({ ok: true, descriptors: [{ ...v2, schemaVersion: 2, credentialLabel: 'Mail — Relay API', credentialCardRefusal: 'adapters[0].credentialCard must be an object' }] });
+  });
+
+  it('drops a card missing its required title while retaining the adapter', () => {
+    expect(parseMailAdaptersFile({ raw: file(2, [{ ...v2, credentialCard: { baseUrl: 'https://relay.example' } }]), parseSetup: () => ({}) }))
+      .toEqual({ ok: true, descriptors: [{ ...v2, schemaVersion: 2, credentialLabel: 'Mail — Relay API', credentialCardRefusal: 'adapters[0].credentialCard.title must be a non-empty string' }] });
+  });
+});
+
 describe('optional credential-card copy', () => {
   const card = {
     title: 'Relay key', baseUrl: 'https://relay.example/v1', intro: 'Create the key in Relay.',

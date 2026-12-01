@@ -6,7 +6,7 @@ import {
 } from '@jini-ai/platform/mail';
 import { createPluginContributionLoader } from '../../contribution-loader.js';
 import { createMailCatalog, type MailCatalogDeps } from '../catalog.js';
-import { createMailContributions, type MailAdapterModule } from '../contribution.js';
+import { createMailContributions, type MailAdapterModule, type MailAdapterRegistry } from '../contribution.js';
 import { createMailConfiguration } from '../configuration.js';
 
 const plugin = { pluginId: 'postal', packageRoot: '/trusted/postal' };
@@ -38,22 +38,23 @@ function fixture() {
     if (item !== plugin || filename !== 'mail-adapters.json') throw new Error('unexpected read');
     return JSON.stringify(descriptors);
   });
+  const importModule = vi.fn<Parameters<typeof createPluginContributionLoader>[0]['importModule']>(async ({ plugin: item, modulePath }) => {
+    if (item !== plugin) throw new Error('wrong adapter owner');
+    switch (modulePath) {
+      case 'relay.mjs': return { exported: relayModule };
+      case 'mismatch.mjs': return { exported: { ...relayModule, id: 'another' } };
+      case 'feedback.mjs': return { exported: { ...relayModule, id: 'bad_feedback' } };
+      case 'anonymous.mjs': return { exported: { ...relayModule, id: 'anonymous', domainReadConnection: undefined } };
+      default: throw new Error('unexpected module');
+    }
+  });
   const loader = createPluginContributionLoader({
     readFile,
     findPackages: async ({ workspaceId, requireActive, orderByPluginId }) => {
       if (workspaceId !== 'site-relay' || requireActive !== true || orderByPluginId !== true) throw new Error('expected trusted active workspace read');
       return [{ trusted: plugin }, { refusal: 'catalog omitted an untrusted plugin' }];
     },
-    importModule: async ({ plugin: item, modulePath }) => {
-      if (item !== plugin) throw new Error('wrong adapter owner');
-      switch (modulePath) {
-        case 'relay.mjs': return { exported: relayModule };
-        case 'mismatch.mjs': return { exported: { ...relayModule, id: 'another' } };
-        case 'feedback.mjs': return { exported: { ...relayModule, id: 'bad_feedback' } };
-        case 'anonymous.mjs': return { exported: { ...relayModule, id: 'anonymous', domainReadConnection: undefined } };
-        default: throw new Error('unexpected module');
-      }
-    },
+    importModule,
   });
   const contributions = createMailContributions({
     filename: 'mail-adapters.json', parseSetup: parseMailProviderSetupProperty,
@@ -75,7 +76,7 @@ function fixture() {
     log: () => { throw new Error('unexpected local preview'); },
     resolvePluginAccountToken,
   };
-  return { catalog, deps, contributions, readFile, resolvePluginAccountToken, relayModule };
+  return { catalog, deps, contributions, readFile, importModule, resolvePluginAccountToken, relayModule };
 }
 
 test('retains valid descriptor owners and exposes loader, key-card and v2-module refusals in order', async () => {
@@ -182,4 +183,75 @@ test('the contributed provider adapts the guarded HTTP seam and delivers through
   expect(client.send.mock.calls).toEqual([[{ request }, { redirect: 'error' }]]);
   const message = { workspaceId: 'site-relay', to: { email: 'recipient@example.test' }, from: { email: 'sender@example.test' }, subject: 'Relay fixture', text: 'Your digest' };
   await expect(mailer.send({ message, workspaceId: 'site-relay', idempotencyKey: 'mail-17', sourceContext: { module: 'digest' } })).resolves.toEqual({ ok: true, providerMessageId: 'console-1', acceptedAt: '1970-01-01T00:00:00.000Z' });
+});
+
+test('a refused contained module reports the descriptor and owner through the real loader', async () => {
+  const f = fixture();
+  f.readFile.mockResolvedValueOnce(JSON.stringify({ schemaVersion: 2, adapters: [{ ...relay, module: 'unavailable.mjs' }] }));
+  f.importModule.mockResolvedValueOnce('contained module unavailable');
+  const loaded = await f.contributions.loadMailAdapterRegistryFromSource(plugin);
+  expect(loaded.list()).toEqual([]);
+  expect(loaded.refusals).toEqual(["mail adapter 'relay' from 'postal' was not loaded: contained module unavailable"]);
+  expect(f.importModule.mock.calls).toEqual([[{ plugin, modulePath: 'unavailable.mjs' }]]);
+});
+
+test('legacy modules receive token/baseUrl defaults while v2 modules retain their declared setup', async () => {
+  const f = fixture();
+  const module: MailAdapterModule = { create: f.relayModule.create };
+  const setup = { fields: [] };
+  const adapters: MailAdapterRegistry = { refusals: [], list: () => [
+    { pluginId: 'postal', descriptor: { id: 'legacy', label: 'Legacy', module: 'legacy.mjs', credentialLabel: 'Legacy key' }, module },
+    { pluginId: 'postal', descriptor: { schemaVersion: 2 as const, id: 'relay', label: 'Relay', module: 'relay.mjs', credentialLabel: 'Relay key', feedback: false, setup }, module: f.relayModule },
+  ] };
+  const loaded = await f.catalog.loadMailProviderCatalog({ ...f.deps, loadMailAdapters: async () => adapters });
+  expect(loaded.pluginIds).toEqual(['legacy', 'relay']);
+  expect(loaded.registry.get({ id: 'legacy' })?.provider).toMatchObject({
+    id: 'legacy', label: 'Legacy', credentialKeys: ['token', 'baseUrl'],
+    capabilities: { hosted: true, feedback: false, domainVerification: false },
+  });
+  expect(loaded.credentialLabelFor({ id: 'legacy' })).toBe('Legacy key');
+  expect(loaded.setupFor({ id: 'relay' })).toEqual({ fields: [] });
+  expect(loaded.setupFor({ id: 'legacy' }).fields.map(field => field.key)).toEqual(['token', 'baseUrl']);
+});
+
+test('domain-read lookup fails closed for absent account resolution or an insecure declared origin', async () => {
+  const f = fixture();
+  await expect(f.catalog.resolveMailDomainReadCredential({ deps: { ...f.deps, resolvePluginAccountToken: undefined }, id: 'relay' })).resolves.toBeNull();
+  f.relayModule.domainReadConnection.baseUrl = 'http://account.relay.example/api';
+  await expect(f.catalog.resolveMailDomainReadCredential({ deps: f.deps, id: 'relay' })).resolves.toBeNull();
+  expect(f.resolvePluginAccountToken.mock.calls).toEqual([]);
+});
+
+test.each(['removed', 'reassigned'] as const)('domain-read lookup refuses an adapter %s after catalog admission', async change => {
+  const f = fixture();
+  const original = await f.deps.loadMailAdapters();
+  const loadMailAdapters = vi.fn<MailCatalogDeps['loadMailAdapters']>()
+    .mockResolvedValueOnce(original)
+    .mockResolvedValueOnce({ refusals: [], list: () => change === 'removed' ? [] : original.list().map(adapter => ({ ...adapter, pluginId: 'another-owner' })) });
+  await expect(f.catalog.resolveMailDomainReadCredential({ deps: { ...f.deps, loadMailAdapters }, id: 'relay' })).resolves.toBeNull();
+  expect(loadMailAdapters.mock.calls).toEqual([[], []]);
+  expect(f.resolvePluginAccountToken.mock.calls).toEqual([]);
+});
+
+test.each([
+  { text: 'Plain sign-in link', html: '<p>HTML alternative</p>', suffix: '\nPlain sign-in link' },
+  { html: '<a href="https://site.test/login">Sign in</a>', suffix: '\n<a href="https://site.test/login">Sign in</a>' },
+  { suffix: '' },
+])('the built-in console uses the catalog clock and default preview logger for %j', async body => {
+  const f = fixture();
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1700000000000);
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    const loaded = await f.catalog.loadMailProviderCatalog({ ...f.deps, log: undefined });
+    const mailer = loaded.registry.get({ id: 'console' })!.provider.create({
+      credential: { token: '' }, kit: { httpClient: { send: async () => { throw new Error('console must not send HTTP'); } } },
+    });
+    const { suffix, ...content } = body;
+    await expect(mailer.send({ message: {
+      workspaceId: 'site-relay', to: { email: 'recipient@example.test' }, from: { email: 'sender@example.test' }, subject: 'Sign in', ...content,
+    }, workspaceId: 'site-relay', idempotencyKey: 'preview-1', sourceContext: { module: 'sign-in' } })).resolves.toEqual({
+      ok: true, providerMessageId: 'console-1', acceptedAt: '2023-11-14T22:13:20.000Z',
+    });
+    expect(info.mock.calls).toEqual([['[mail:console] to=recipient@example.test subject="Sign in"' + suffix]]);
+  } finally { now.mockRestore(); info.mockRestore(); }
 });

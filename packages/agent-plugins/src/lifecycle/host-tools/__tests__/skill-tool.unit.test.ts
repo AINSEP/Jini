@@ -7,7 +7,7 @@ import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-pl
 import { createAgentPluginLifecycle } from '../../index.js';
 import { createAgentPluginLayout } from '../../layout.js';
 import { ports as nativePorts } from '../../__tests__/test-support.js';
-import { buildAgentPluginToolRegistrations, loadInstalledAgentPluginToolSources, registerInstalledAgentPluginTools, summarizeSkillMarkdown } from '../skill-tool.js';
+import { buildAgentPluginToolRegistrations, createAgentPluginToolGate, loadInstalledAgentPluginToolSources, registerInstalledAgentPluginTools, summarizeSkillMarkdown, type AgentPluginToolSource, type AgentPluginSkillDetail } from '../skill-tool.js';
 import type { AgentPluginHostToolPorts, ApplyHostToolApprovalPolicy, HostGuidancePort } from '../ports.js';
 
 const workspaceId = 'skill-workspace';
@@ -192,5 +192,103 @@ test('a host-owned supporting file is routed to the overlay and preserves the ma
     expect(f.readInstalledSkillFile.mock.calls).toEqual([[{ packageRoot: f.installed.packageRoot, skillPath: f.primary }, {}]]);
     expect(deliver.mock.calls[0]?.[0].file).toBe(hostFile);
     expect(f.appendNotes.mock.calls).toEqual([[{ workspaceId, pluginId, guidance: notice + '\n\nHost rules for writing a brief.' }]]);
+  } finally { await f.close(); }
+});
+
+test('a malformed public tool source fails with an actionable missing-default error', async () => {
+  const [reg] = buildAgentPluginToolRegistrations({
+    sources: [{ id: toolId, pluginId, archiveDigest: 'digest', description: 'Read docs', defaultSkillName: 'missing',
+      skills: [{ name: 'draft', summary: 'Draft a brief', markdown: 'Start with an outline.' }] }],
+    ports: { permissions: { use: 'read', enable: 'write' } },
+    gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration,
+  });
+  await expect(reg!.handler(call({}))).rejects.toThrow(
+    "agent-plugin tool 'agent_plugin_studio_docs': default skill 'missing' missing from its own skill list",
+  );
+});
+
+test.each([
+  { text: '', note: 'File request refused: missing.', guidance: 'Start with an outline.' },
+  { text: 'Use three sections.', note: 'Supporting inventory incomplete.', guidance: 'Use three sections.' },
+  { text: '', guidance: '' },
+])('preserves readable content and uses instructions only for an empty refused read: %j', async scenario => {
+  const readFile = vi.fn<NonNullable<AgentPluginSkillDetail['readFile']>>(async () => ({
+    text: scenario.text, files: ['references/brief.md'], ...(scenario.note === undefined ? {} : { note: scenario.note }),
+  }));
+  const source: AgentPluginToolSource = { id: toolId, pluginId, archiveDigest: 'digest', description: 'Read docs', defaultSkillName: 'draft',
+    skills: [{ name: 'draft', summary: 'Draft a brief', markdown: 'Start with an outline.', readFile }] };
+  const [reg] = buildAgentPluginToolRegistrations({ sources: [source], ports: { permissions: { use: 'read', enable: 'write' } },
+    gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration });
+  await expect(reg!.handler(call({ file: 'references/brief.md' }))).resolves.toEqual({
+    pluginId, skillName: 'draft', guidance: scenario.guidance, files: ['references/brief.md'], availableSkills: [],
+    ...(scenario.note === undefined ? {} : { note: scenario.note }),
+  });
+  expect(readFile.mock.calls).toEqual([[{}, { file: 'references/brief.md' }]]);
+});
+
+test('host discovery metadata survives skill registration and a safe unknown name gets precise recovery', async () => {
+  const metadata = { search: { keywords: 'write a project brief' } };
+  const [reg] = buildAgentPluginToolRegistrations({
+    sources: [{ id: toolId, pluginId, archiveDigest: 'digest', description: 'Read docs', defaultSkillName: 'draft',
+      skills: [{ name: 'draft', summary: 'Draft a brief', markdown: 'Start with an outline.' }] }],
+    ports: { permissions: { use: 'read', enable: 'write' }, metadata: { [toolId]: metadata } },
+    gate: { isCallable: async () => true }, withExtensionApprovalPolicy: ({ registration }) => registration,
+  });
+  expect(reg!.descriptor.metadata).toEqual(metadata);
+  await expect(reg!.handler(call({ skill: 'missing' }))).resolves.toEqual({
+    pluginId, skillName: 'draft', guidance: 'Start with an outline.', files: [], availableSkills: [],
+    note: "Unrecognized skill 'missing' for the 'studio-docs' plugin — showing the default skill 'draft' instead. Valid values: draft.",
+  });
+});
+
+test('an indeterminate activation denies before checking installation and logs through the default sink', async () => {
+  const f = await fixture();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const { report: _report, ...ports } = f.ports;
+    const gate = createAgentPluginToolGate({ workspaceId, ports: { ...ports, activations: { ...ports.activations,
+      resolveAgentPluginActivation: async () => ({ verdict: 'undetermined', reason: 'unreadable' }),
+    } } });
+    await expect(gate.isCallable({ pluginId, archiveDigest: f.installed.archiveDigest })).resolves.toBe(false);
+    expect(f.isInstalledDigestPresent.mock.calls).toEqual([]);
+    expect(warn.mock.calls).toEqual([['[agent-plugins] Tool call denied: activation could not be established.']]);
+  } finally { warn.mockRestore(); await f.close(); }
+});
+
+test('tool source failures use safe default diagnostics and a valid singleton needs no host navigation text', async () => {
+  const f = await fixture();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const { report: _report, messages: _messages, ...ports } = f.ports;
+    f.setIndexed([{ ...f.installed, skills: [{ name: 'missing', skillPath: 'skills/missing/SKILL.md' }] }]);
+    await expect(loadInstalledAgentPluginToolSources({ workspaceId, ports })).resolves.toEqual([]);
+    expect(warn.mock.calls).toEqual([['[agent-plugins] Plugin tool source skipped.', 'Error(ENOENT)']]);
+    f.setIndexed([{ ...f.installed, skills: f.installed.skills.filter(skill => skill.name === pluginId) }]);
+    const sources = await loadInstalledAgentPluginToolSources({ workspaceId, ports });
+    expect(sources.map(source => source.pluginId)).toEqual([pluginId]);
+    expect(sources[0]!.description).toContain('covering 1 skill: Studio Docs (studio-docs)');
+    expect(sources[0]!.description).not.toContain('Workspace panel');
+    expect(sources[0]!.description).not.toContain('undefined');
+    expect(sources[0]!.description).toContain('Plugin discovery: studio/docs writers cap:document.');
+  } finally { warn.mockRestore(); await f.close(); }
+});
+
+test('the overlay receives ordinary plugin reads without a host file or an undeclared maturity notice', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.installed.packageRoot, 'plugin.json'), JSON.stringify({ name: pluginId, extensions: { jini: { id: 'studio/docs' } } }));
+    const registered = new Map<string, ToolRegistration>();
+    const deliver = vi.fn<HostGuidancePort['deliver']>(async () => ({ guidance: 'Host overview.', files: ['host/brief.md'] }));
+    await registerInstalledAgentPluginTools({ ports: f.ports, workspaceId, withExtensionApprovalPolicy: ({ registration }) => registration,
+      registry: { register: item => { registered.set(item.descriptor.id, item); } },
+    }, { hostGuidance: { isFileRequest: () => false, deliver } });
+    await expect(registered.get(toolId)!.handler(call({ file: 'references/brief.md' }))).resolves.toMatchObject({
+      pluginId, guidance: 'Host overview.\n\nOperator note: Use a short brief.', files: ['host/brief.md'],
+    });
+    expect(deliver.mock.calls).toEqual([[{ result: {
+      pluginId, skillName: pluginId, guidance: 'Use three sections.', files: ['references/brief.md'],
+      availableSkills: [{ name: 'citation-format', description: 'Use short citations' }],
+    } }, {}]]);
+    expect(f.readInstalledSkillFile.mock.calls).toEqual([[{ packageRoot: f.installed.packageRoot, skillPath: f.primary }, { file: 'references/brief.md' }]]);
   } finally { await f.close(); }
 });
