@@ -7054,7 +7054,7 @@
   "symbols": {
    "PageLifecycleEvents": "interface:13bdf1f414",
    "createPageLifecycle": "function:d9faa551c7",
-   "isPageUnloading": "function:b6309aa355"
+   "isPageUnloading": "variable:33d31088d6"
   }
  },
  "./shell/lib/plain-text-blocks": {
@@ -7104,7 +7104,6 @@
  "./shell/lib/settings-effective-reads": {
   "types": "./dist/shell/lib/settings-effective-reads.d.ts",
   "symbols": {
-   "SettingResolvedValue": "interface:5ada43e5b4",
    "dropInFlightSettingsReads": "function:61b7e61376",
    "shareSettingsEffectiveRead": "function:886c2edd4f"
   }

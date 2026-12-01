@@ -72,18 +72,17 @@ export function startBrowserStream<Frame>(
     stopTimer: undefined,
     lock: undefined,
     releaseLock: undefined,
-    channel: undefined,
+    shared: undefined,
   };
   // `stop` removes this listener, so a disposed stream never reaches it.
   const onMessage = (event: MessageEvent<unknown>) => {
     if (!state.away) receive({ frame: event.data as Frame });
   };
-  const shared = openSharedChannel({ key, scope, ports, onMessage });
-  state.channel = shared?.channel;
+  state.shared = openSharedChannel({ key, scope, ports, onMessage });
   const halt = () => haltBrowserStream(state);
   const open = () => openBrowserStreamConnection<Frame>(state, { connect, receive });
   // Reconciliation acquires only while the channel admitted with this lock provider is open.
-  const acquire = () => acquireBrowserStreamLock(state, { key, requestLock: shared!.requestLock }, { open, halt, closeChannel, reconcile });
+  const acquire = ({ requestLock }: NonNullable<BrowserStreamState["shared"]>) => acquireBrowserStreamLock(state, { key, requestLock }, { open, halt, closeChannel, reconcile });
   const closeChannel = () => closeBrowserStreamChannel(state, onMessage);
   const reconcile = () => reconcileBrowserStream(state, { halt, acquire, reconcileTab });
   const reconcileTab = () => reconcileTabStream(state, { ports, activity }, { halt, reconcile, open });
@@ -113,7 +112,7 @@ interface BrowserStreamState {
   stopTimer: (() => void) | undefined;
   lock: AbortController | undefined;
   releaseLock: (() => void) | undefined;
-  channel: StreamChannel | undefined;
+  shared: ReturnType<typeof openSharedChannel>;
 }
 
 /** Close before releasing the lock: two tabs must never overlap their connections. */
@@ -133,7 +132,7 @@ function openBrowserStreamConnection<Frame>(state: BrowserStreamState, { connect
     const close = connect({ emit: ({ frame }, _optional = {}) => {
       if (!connected || state.disposed || state.away) return;
       receive({ frame });
-      state.channel?.postMessage(frame);
+      state.shared?.channel.postMessage(frame);
     } });
     state.stopConnection = () => { connected = false; close(); };
   }
@@ -164,20 +163,20 @@ function acquireBrowserStreamLock(state: BrowserStreamState, { key, requestLock 
 
 
 function closeBrowserStreamChannel(state: BrowserStreamState, onMessage: (event: MessageEvent<unknown>) => void): void {
-    state.channel?.removeEventListener("message", onMessage);
-    state.channel?.close();
-    state.channel = undefined;
+    state.shared?.channel.removeEventListener("message", onMessage);
+    state.shared?.channel.close();
+    state.shared = undefined;
   }
 
 /** Reconcile one tab's visibility/activity with its connection and queued lock. */
-function reconcileBrowserStream(state: BrowserStreamState, { halt, acquire, reconcileTab }: { halt: () => void; acquire: () => void; reconcileTab: () => void }): void {
+function reconcileBrowserStream(state: BrowserStreamState, { halt, acquire, reconcileTab }: { halt: () => void; acquire: (shared: NonNullable<BrowserStreamState["shared"]>) => void; reconcileTab: () => void }): void {
     const stopTimer = state.stopTimer;
     stopTimer?.();
     state.stopTimer = undefined;
     if (state.disposed || state.away) { halt(); return; }
-    if (state.channel) {
+    if (state.shared) {
       if (state.hiddenSince !== undefined) { halt(); return; }
-      acquire();
+      acquire(state.shared);
       return;
     }
     reconcileTab();
