@@ -1,4 +1,4 @@
-/** @agent-note Types only. The runtime parts come from the host; this area usually from `@jini-ai/mcp/federation/hosted` (values) and `@jini-ai/integrations/api-connections/hosted-mcp` (sign-in). */
+/** @agent-note Shared configuration contracts and input parsing. The host supplies storage and sign-in. */
 import type { ISODateTime } from '../../primitives/time.js';
 import type { UUID } from '../../primitives/ids.js';
 import type { SealedSecret } from '../vault.js';
@@ -145,6 +145,24 @@ export interface SaveExternalMcpOAuthInput {
   authorizationEndpoint?: string;
   tokenEndpoint?: string;
   deviceAuthorizationEndpoint?: string;
+}
+
+const OAUTH_INPUT_FIELDS = [
+  "providerId", "grant", "clientId", "clientSecret", "scopes", "tokenEnvName",
+  "authorizationEndpoint", "tokenEndpoint", "deviceAuthorizationEndpoint",
+] as const satisfies readonly (keyof SaveExternalMcpOAuthInput)[];
+
+/** Read only known string fields from an input boundary, preserving explicit empty strings. */
+export function readExternalMcpOAuthFields(
+  { read }: { read: (field: keyof SaveExternalMcpOAuthInput) => unknown },
+  _optional = {},
+): SaveExternalMcpOAuthInput | undefined {
+  const oauth: SaveExternalMcpOAuthInput = {};
+  for (const field of OAUTH_INPUT_FIELDS) {
+    const value = read(field);
+    if (typeof value === "string") oauth[field] = value;
+  }
+  return Object.keys(oauth).length > 0 ? oauth : undefined;
 }
 
 /** @agent-note Raw operator input; the store validates and seals. `principalId` is host-supplied identity; `provisionedByPluginId` is set only by the plugin provisioning seam on the creating save. */

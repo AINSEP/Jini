@@ -7,7 +7,7 @@ import { toolMetadata as externalMcpToolMetadata } from "@jini-ai/core/tool-meta
 type ExternalMcpServerView = CanonicalExternalMcpServerView<unknown>;
 /** The secret marker comes from the same external MCP tool metadata the host's secret-form gate
  *  projects its protected ids from, so the gate and this form can never disagree. */
-const SECRET_FORM_CARD_DEFINITIONS = { external_mcp_save: externalMcpToolMetadata.external_mcp_save.mcpUi } as const;
+const SAVE_SECRET_FIELD = externalMcpToolMetadata.external_mcp_save.mcpUi.secretField;
 
 /**
  * @file The confirmation form `external_mcp_save` renders — see `tool-registrations.ts`'s handler
@@ -132,7 +132,7 @@ function buildStdioTransportFields(input: ExternalMcpSaveInput): SecretCardField
  */
 function buildStaticTokenFields({ input, isUpdate, isStdio }: { input: ExternalMcpSaveInput; isUpdate: boolean; isStdio: boolean }, _optional = {}): SecretCardField[] {
   return [
-    { kind: "string", name: "accessToken", label: "Access token", ...SECRET_FORM_CARD_DEFINITIONS.external_mcp_save.secretField, allowBlank: true, hint: isUpdate ? "Leave blank to keep the stored token." : "Enter the API key or bearer token for this server." },
+    { kind: "string", name: "accessToken", label: "Access token", ...SAVE_SECRET_FIELD, allowBlank: true, hint: isUpdate ? "Leave blank to keep the stored token." : "Enter the API key or bearer token for this server." },
     ...(isStdio ? [{ kind: "string" as const, name: "accessTokenEnvName", label: "Access token environment variable", ...fieldValue({ value: input.accessTokenEnvName }), hint: "The environment variable name the local command reads, e.g. API_TOKEN." }] : []),
   ];
 }
@@ -144,7 +144,7 @@ function buildEnvField({ isUpdate }: { isUpdate: boolean }, _optional = {}): Sec
     label: "Environment variables",
     multiline: true,
     rows: 3,
-    ...SECRET_FORM_CARD_DEFINITIONS.external_mcp_save.secretField, allowBlank: true,
+    ...SAVE_SECRET_FIELD, allowBlank: true,
     placeholder: "KEY=VALUE, one per line",
     ...(isUpdate ? { hint: "Leave blank to keep the stored values." } : {}),
   };
@@ -194,7 +194,7 @@ function buildOAuthCoreFields({ input, isUpdate, isStdio }: { input: ExternalMcp
       ...fieldValue({ value: input.oauthClientId }),
       ...(isStdio ? {} : { placeholder: "leave blank to register with this server automatically" }),
     },
-    { kind: "string", name: "oauthClientSecret", label: "Client secret", ...SECRET_FORM_CARD_DEFINITIONS.external_mcp_save.secretField, allowBlank: true, hint: isUpdate ? "Leave blank to keep the stored secret." : "Leave blank if this provider needs none (a public/PKCE client)." },
+    { kind: "string", name: "oauthClientSecret", label: "Client secret", ...SAVE_SECRET_FIELD, allowBlank: true, hint: isUpdate ? "Leave blank to keep the stored secret." : "Leave blank if this provider needs none (a public/PKCE client)." },
     { kind: "string", name: "oauthScopes", label: "Scopes", ...fieldValue({ value: input.oauthScopes }), placeholder: "space- or comma-separated" },
   ];
 }

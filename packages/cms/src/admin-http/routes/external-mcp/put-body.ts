@@ -1,4 +1,4 @@
-import type { SaveExternalMcpOAuthInput, SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
+import { readExternalMcpOAuthFields, type SaveExternalMcpOAuthInput, type SaveExternalMcpServerInput } from "@jini-ai/core/contracts/hosted-mcp";
 import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 
 /**
@@ -37,21 +37,9 @@ function optionalStringField({ value, key }: { value: unknown; key: string }, _o
  */
 function parseExternalMcpOAuthBody({ rawOAuth }: { rawOAuth: unknown }, _optional = {}): { oauth?: SaveExternalMcpOAuthInput } {
   if (rawOAuth === null || typeof rawOAuth !== "object" || Array.isArray(rawOAuth)) return {};
-  const oauth = rawOAuth as Record<string, unknown>;
-
-  const parsed: SaveExternalMcpOAuthInput = {
-    ...optionalStringField({ value: oauth.providerId, key: "providerId" }),
-    ...optionalStringField({ value: oauth.grant, key: "grant" }),
-    ...optionalStringField({ value: oauth.clientId, key: "clientId" }),
-    ...optionalStringField({ value: oauth.clientSecret, key: "clientSecret" }),
-    ...optionalStringField({ value: oauth.scopes, key: "scopes" }),
-    ...optionalStringField({ value: oauth.tokenEnvName, key: "tokenEnvName" }),
-    ...optionalStringField({ value: oauth.authorizationEndpoint, key: "authorizationEndpoint" }),
-    ...optionalStringField({ value: oauth.tokenEndpoint, key: "tokenEndpoint" }),
-    ...optionalStringField({ value: oauth.deviceAuthorizationEndpoint, key: "deviceAuthorizationEndpoint" }),
-  };
-
-  return Object.keys(parsed).length === 0 ? {} : { oauth: parsed };
+  const input = rawOAuth as Record<string, unknown>;
+  const oauth = readExternalMcpOAuthFields({ read: field => input[field] });
+  return oauth === undefined ? {} : { oauth };
 }
 
 /**

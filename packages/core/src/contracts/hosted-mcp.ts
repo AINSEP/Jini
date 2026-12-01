@@ -1,5 +1,6 @@
-/** @agent-note Types only. The runtime parts come from the host; this area usually from `@jini-ai/mcp/federation/hosted` (values) and `@jini-ai/integrations/api-connections/hosted-mcp` (sign-in). */
+/** @agent-note Hosted MCP contracts and pure input parsing. The host supplies storage and sign-in. */
 export type * from './hosted-mcp/vocabulary.js';
 export type * from './hosted-mcp/record.js';
 export type * from './hosted-mcp/config.js';
+export { readExternalMcpOAuthFields } from './hosted-mcp/config.js';
 export type * from './hosted-mcp/admissions.js';
