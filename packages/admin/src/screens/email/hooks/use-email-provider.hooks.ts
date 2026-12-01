@@ -115,16 +115,6 @@ interface ProviderActionContext {
   setNotice: Dispatch<SetStateAction<ProviderNotice>>;
 }
 
-/** The per-provider key forms. Typing drops the "Enter the key first." hint so it does not linger next to a filled field. */
-function useProviderDrafts({ setNotice }: { setNotice: Dispatch<SetStateAction<ProviderNotice>> }, _optional = {}) {
-  const [drafts, setDrafts] = useState<Record<string, MailProviderCredentialInput>>({});
-  const setDraftField = useCallback((providerId: string, key: keyof MailProviderCredentialInput, value: string) => {
-    setDrafts((all) => ({ ...all, [providerId]: { ...all[providerId], [key]: value } }));
-    setNotice((current) => (current?.providerId === providerId && current.text === "Enter the key first." ? null : current));
-  }, [setNotice]);
-  return { drafts, setDrafts, setDraftField };
-}
-
 /** Saves or rotates one provider's key WITHOUT switching to it. */
 function useSaveProviderKey({ ctx, drafts, setDrafts }: { ctx: ProviderActionContext; drafts: Record<string, MailProviderCredentialInput>; setDrafts: Dispatch<SetStateAction<Record<string, MailProviderCredentialInput>>> }, _optional = {}) {
   const { api, ApiError, reload, onChanged, setBusyId, setNotice } = ctx;
@@ -191,8 +181,12 @@ export function useEmailProvider(required: { api: Pick<EmailApi, "listProviders"
   const additions = useProviderChoicesHook({ pluginApi, refresh, ApiError });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<ProviderNotice>(null);
-  const ctx = useMemo<ProviderActionContext>(() => ({ api, ApiError, reload, onChanged, setBusyId, setNotice }), [api, ApiError, reload, onChanged]);
-  const { drafts, setDrafts, setDraftField } = useProviderDrafts({ setNotice });
+  const ctx: ProviderActionContext = { api, ApiError, reload, onChanged, setBusyId, setNotice };
+  const [drafts, setDrafts] = useState<Record<string, MailProviderCredentialInput>>({});
+  const setDraftField = useCallback((providerId: string, key: keyof MailProviderCredentialInput, value: string) => {
+    setDrafts((all) => ({ ...all, [providerId]: { ...all[providerId], [key]: value } }));
+    setNotice((current) => (current?.providerId === providerId && current.text === "Enter the key first." ? null : current));
+  }, [setNotice]);
   const saveKey = useSaveProviderKey({ ctx, drafts, setDrafts });
   const { pendingSwitch, askSwitch, confirmSwitch } = useProviderSwitch({ ctx });
 
