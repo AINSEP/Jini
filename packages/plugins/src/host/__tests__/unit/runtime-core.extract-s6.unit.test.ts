@@ -2,7 +2,7 @@
  * `./host/node` entry only, with its own wording, source policy, Tier-2 runner, SDK hook id,
  * telemetry projection, lookup/admission and importer. Proves each required input is the one the
  * runtime uses (none is defaulted inside Jini) and the moved error class keeps its identity. */
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -81,7 +81,59 @@ function secondHost(setup: (sdk: Record<string, unknown>) => void) {
   return { repo, importModule, createModuleImporter, tier2CallRunner, policy, capture, getPlugin, lookup, required };
 }
 
+async function unpublishedInstallHost({ onAdmission }: { onAdmission: PluginRuntimeLookup['withInstallIdentity'] }) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'acme-unpublished-'));
+  dirs.push(root);
+  const sourceDir = path.join(root, 'source');
+  await mkdir(sourceDir);
+  await writeFile(path.join(sourceDir, 'jini.plugin.json'), JSON.stringify({
+    id: 'declarative', name: 'Unpublished fixture', version: '1.0.0', sdkRange: '^0.1.0',
+    engine: 1, tier: 'tier-1', capabilities: [], hooks: [], fields: [], integrity: {},
+  }));
+  const host = secondHost(() => {});
+  const runtime = createPluginRuntimeCore(host.required, {
+    installDir: path.join(root, 'plugins'),
+    lookup: () => ({ ...host.lookup, withInstallIdentity: onAdmission }),
+  });
+  return { runtime, sourceDir };
+}
+
 describe('createPluginRuntimeCore (second host via @jini-ai/plugins/host/node)', () => {
+  it('publishes a package without publisher metadata under its unknown/local-id admission identity', async () => {
+    const candidates: unknown[] = [];
+    const { runtime, sourceDir } = await unpublishedInstallHost({ onAdmission: async ({ candidate, run }) => {
+      candidates.push(candidate);
+      return run();
+    } });
+    try {
+      const installer = runtime.pluginInstaller!;
+      const preview = await installer.preview({ sourceDir });
+      expect(await installer.install({ sourceDir, expectedDigest: preview.digest })).toEqual(preview);
+      expect(candidates).toEqual([{ id: 'unknown/declarative', localId: 'declarative', family: 'site-runtime' }]);
+      expect((await runtime.discoverPlugins()).find(record => record.id === 'declarative')).toMatchObject({
+        id: 'declarative', version: '1.0.0', source: 'site', status: 'valid', errors: [],
+      });
+      expect(JSON.parse(await readFile(path.join(sourceDir, '..', 'plugins', 'declarative', '1.0.0', 'jini.plugin.json'), 'utf8'))).toMatchObject({
+        id: 'declarative', version: '1.0.0', integrity: {},
+      });
+    } finally { await runtime.dispose({}, {}); }
+  });
+
+  it('preserves the caller consent digest when the runtime takes a fresh install preview', async () => {
+    const candidates: unknown[] = [];
+    const { runtime, sourceDir } = await unpublishedInstallHost({ onAdmission: async ({ candidate, run }) => {
+      candidates.push(candidate);
+      return run();
+    } });
+    try {
+      await expect(runtime.pluginInstaller!.install({ sourceDir, expectedDigest: 'sha256-stale-consent' })).rejects.toMatchObject({
+        name: 'PluginInstallError', code: 'PLUGIN_CHANGED_SINCE_PREVIEW', message: 'Package changed since preview. Review it again.',
+      });
+      expect(candidates).toEqual([{ id: 'unknown/declarative', localId: 'declarative', family: 'site-runtime' }]);
+      expect((await runtime.discoverPlugins()).filter(record => record.id === 'declarative')).toEqual([]);
+    } finally { await runtime.dispose({}, {}); }
+  });
+
   it('loads through the host importer, SDK hook id and lookup, and projects quarantine telemetry', async () => {
     let sdkSeen: Record<string, unknown> | undefined;
     const host = secondHost((sdk) => {
