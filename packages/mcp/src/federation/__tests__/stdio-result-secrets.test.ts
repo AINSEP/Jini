@@ -61,7 +61,6 @@ test("stdio result scrubbing uses own env values, leaving launch environment and
     structuredContent: { amount: 1, enabled: true, absent: null },
   } } });
   try {
-    assert.equal((session as typeof session & { serverProtocolVersion: string }).serverProtocolVersion, "2025-06-18");
     assert.deepEqual(await session.callTool({ name: "inspect", arguments: {} }), {
       content: [{ type: "text", text: `${MARKER}; fixture-launch-path; unchanged` }],
       structuredContent: { amount: 1, enabled: true, absent: null }, isError: false,

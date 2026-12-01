@@ -104,7 +104,7 @@ export interface FederationRuntime {
   configuredConnectionIds(): readonly string[] | undefined;
 }
 
-type Bound = { required: CreateFederationRuntimeRequired; options: CreateFederationRuntimeOptions; logger: FederationHostLogger };
+type Bound = { required: CreateFederationRuntimeRequired; options: CreateFederationRuntimeOptions };
 
 /** Roster connections that were admitted with an empty grant: the reload coordinator must not
  * re-handshake them until the owner's grants change.
@@ -116,15 +116,15 @@ export function selectAwaitingGrantConnectionIds({ connections, reports }: { con
     .map(entry => entry.connectionId);
 }
 
-function buildRuntimeReloadCoordinator({ required, logger }: Bound, { connections, mergedReports }: { connections: readonly ResolvedFederatedConnection[]; mergedReports: RuntimeReports }): FederationRuntimeReloader {
+function buildRuntimeReloadCoordinator({ required }: Bound, { connections, mergedReports }: { connections: readonly ResolvedFederatedConnection[]; mergedReports: RuntimeReports }): FederationRuntimeReloader {
   return required.createReloadCoordinator({
     // Presets can arrive after a failed desktop listener bind. The existing coordinator
     // retries only unadmitted identities and still freezes every successfully admitted tool.
     resolveConnections: async () => [
-      ...required.resolvePresetConnections({ logger }).map(connection => withPresetOrigin({ connection })),
+      ...required.resolvePresetConnections({ logger: required.logger }).map(connection => withPresetOrigin({ connection })),
       ...await required.resolveConnections(),
     ],
-    logger,
+    logger: required.logger,
     initiallyAdmitted: mergedReports.map((entry) => entry.connectionId),
     initiallyAwaitingGrants: selectAwaitingGrantConnectionIds({ connections, reports: mergedReports }),
   });
@@ -195,9 +195,8 @@ function createFederationAccounting(bound: Bound, getStartPromise: () => Promise
  * and reload coordinator.
  */
 export function createFederationRuntime(required: CreateFederationRuntimeRequired, options: CreateFederationRuntimeOptions = {}): FederationRuntime {
-  const { logger } = required;
   let startPromise: Promise<void> | undefined;
-  const accounting = createFederationAccounting({ required, options, logger }, () => startPromise);
+  const accounting = createFederationAccounting({ required, options }, () => startPromise);
 
   async function runStart(): Promise<void> {
     // Catch prerequisites as well as attachment: a failed roster read must complete boot's
@@ -207,11 +206,11 @@ export function createFederationRuntime(required: CreateFederationRuntimeRequire
       await (options.after ?? Promise.resolve());
       const connections = await required.resolveConnections();
       accounting.configure(connections.map((connection) => connection.config.connectionId));
-      const attached = await required.boot({ extraConnections: connections, logger });
+      const attached = await required.boot({ extraConnections: connections, logger: required.logger });
       accounting.seed(attached, connections);
     } catch (error) {
       // The error goes in the logger's error bag (the host sink describes it), never into the line text.
-      logger.warn({ message: "mcp-federation: boot pass failed, continuing without federated tools" }, { error });
+      required.logger.warn({ message: "mcp-federation: boot pass failed, continuing without federated tools" }, { error });
     } finally {
       accounting.complete();
     }

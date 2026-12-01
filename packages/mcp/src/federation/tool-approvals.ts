@@ -10,10 +10,7 @@ import type { FederatedConnectionOrigin, RemoteToolDescriptor } from "./ports.js
  * host store, for its operator to list and revoke. A fingerprint pins both scopes to exactly the
  * admitted tool; changes to server identity, hints, description or schema ask again.
  * Destructive calls always require a fresh one-call answer and never use either remembered scope.
- *
- * How long a person's answer on the card should count. `once` is the plain "Allow".
  */
-export type FederatedApprovalScope = "once" | "chat" | "always";
 
 /** Everything that identifies a tool for a remembered approval — change any of it and it asks again. */
 export interface FederatedToolIdentity {
@@ -89,21 +86,4 @@ export interface ExternalMcpToolApprovalRepoPort {
   delete(input: { serverId: string; toolName: string }, optional?: { scope?: string }): Promise<boolean>;
 }
 
-/** One saved "Allow for this chat". */
-export interface ConversationToolApprovalKey {
-  readonly conversationId: string;
-  readonly principalId: string;
-  readonly connectionId: string;
-  readonly toolName: string;
-  readonly fingerprint: string;
-}
-
-/** The "Allow for this chat" store, kept with the conversation (`chat.db`). */
-export interface ConversationToolApprovalStore {
-  /** True only for this conversation AND this person AND this exact fingerprint. */
-  has(key: ConversationToolApprovalKey): Promise<boolean>;
-  /** Native escalation consent can outlive the invoking chat, while remaining person/identity bound.
-   * Hosts namespace connectionId by workspace and behavior; deletion of all granting chats revokes it. */
-  hasIdentity?(key: Omit<ConversationToolApprovalKey, "conversationId">): Promise<boolean>;
-  grant(input: { key: ConversationToolApprovalKey; grantedAt: string }): Promise<void>;
-}
+export type { ConversationToolApprovalKey, ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";

@@ -16,8 +16,6 @@ import type { McpToolContext } from './tool-protocol.js';
 /** What one resource's `read` returns before this module wraps it into the MCP wire shape. */
 export interface McpResourceReadResult {
   readonly text: string;
-  /** Overrides the resource def's own `mimeType` for this particular read. Rarely needed — most resources have a fixed content type. */
-  readonly mimeType?: string;
 }
 
 /**
@@ -81,7 +79,7 @@ export async function handleResourceRead(
     const message = err instanceof Error ? err.message : String(err);
     throw new Error(sanitizeUntrustedText({ text: message }));
   }
-  const mimeType = result.mimeType ?? resource.mimeType;
+  const mimeType = resource.mimeType;
   return {
     contents: [
       {

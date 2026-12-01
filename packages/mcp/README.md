@@ -20,19 +20,16 @@ peers, needed only for the surfaces that use them. Nothing here needs a native c
 
 ## What you get
 
-**Hosting an MCP server** — `createMcpToolServer(requiredArgs, optionalArgs)` returns a handle whose `run({})` serves your
-`McpToolDef[]` (and optional `McpResourceDef[]`) over this process's stdin/stdout. Duplicate tool
-names or resource URIs throw at construction time. Supporting pieces: `buildToolIndex`,
-`handleToolCall`, `toolsToList`, `buildResourceIndex`, `handleResourceRead`, `resourcesToList`,
-`okResult`/`errorResult`, `requireString`, `createMcpIdleExitController`, and the
-`McpServerLike`/`McpTransportLike`/`createServer`/`createTransport` seams for tests.
+**Hosting an MCP server** — use `startMcpHttpToolServer` for a listener or
+`createMcpHttpToolServerRuntime` for recoverable listener startup and capability delivery.
+`assembleRunToolHost` supplies the authenticated run tools, delegated gateways, catalog tools,
+active-context and site-guide resources, result paging and optional message relay. Duplicate tool
+names and resource URIs still fail during server construction.
 
-**Kernel tool and resource definitions** — `RUN_TOOLS` plus its members `startRunTool`, `getRunTool`,
-`cancelRunTool`, `listAgentsTool`, `getActiveContextTool`; `KERNEL_RESOURCES` and
-`activeContextResource`; and `createExecuteDelegatedToolTool({ runId }, optionalArgs)` for the MCP-callback delegated
-tool-execution path. Daemon HTTP access for those definitions goes through `getDaemonJson` /
-`postDaemonJson`, which bound response bytes and translate an internal `DaemonResponseTooLargeError`
-into a redacted public error rather than buffering an unbounded body.
+The root also exports `buildToolIndex`, `handleToolCall`, `McpToolDef`, `getActiveContextTool`,
+`searchToolsTool`, `searchComponentsTool`, `describeComponentTool`, and `McpHttpToolServerHandle`.
+Stdio hosting uses the binary described below. Concrete server factories, daemon helpers and
+resource definitions remain internal implementations.
 
 **The `jini-mcp` binary** — `package.json` declares `"bin": { "jini-mcp": "./dist/bin/serve.js" }`.
 One process serves exactly one run for its lifetime: the spawning daemon injects the run id into the
@@ -41,7 +38,7 @@ trusting a model-supplied one. The daemon URL comes from an environment variable
 `resolveDaemonUrl`, with no baked-in default. It is deliberately not re-exported from the barrel, so
 `import '@jini-ai/mcp'` can never start behaving like a spawned server.
 
-**Server configuration** — `McpServerConfig` / `McpConfig` / `McpTransport` / `McpAuthMode` with
+**Internal server configuration** — `McpServerConfig` / `McpConfig` / `McpTransport` / `McpAuthMode` with
 `readMcpConfig`, `writeMcpConfig`, `sanitizeMcpServer`, `sanitizeMcpConfig`,
 `inferMcpAuthModeForUrl`, and `isManagedProjectCwd`. Per-agent config emitters:
 `buildClaudeMcpJson`, `buildAcpMcpServers`, `buildOpenCodeMcpConfigContent`.
@@ -50,16 +47,14 @@ trusting a model-supplied one. The daemon URL comes from an environment variable
 The earlier in-package OAuth implementation has been retired. MCP neither imports an OAuth
 engine nor retries a challenged request automatically.
 
-**Token store** — `readTokensFile`, `sanitizeTokensFile`, `getToken`, `setToken`, `clearToken`,
+**Internal token store** — `readTokensFile`, `sanitizeTokensFile`, `getToken`, `setToken`, `clearToken`,
 `readAllTokens`, `isTokenExpired`.
 
-**Installing into external agents** — `AGENT_SLUGS` / `isAgentSlug`, `planAgentInstall({ slug, spec, ctx })`
-returning a discriminated `InstallPlan` (`CliInstallPlan` | `JsonInstallPlan` | `ManualInstallPlan`),
-and `applyJsonInstall` / `removeJsonInstall` to execute the JSON-file variant. Plus
-`buildMcpInstallPayload` for the install-info payload a UI renders.
-For an explicit UI check, pass `CHROME_DEVTOOLS_MCP_PRESET` to `planAgentInstall` with `ctx.serverName: "chrome-devtools"`; it pins 1.10.1 and disables usage statistics and CrUX. See the [on-demand recipe](../diagnostics/docs/ui-performance-check.md).
+**Installing into external agents** — the root exports `installOwnedJsonAgent`,
+`planAgentInstall`, `McpLaunchSpec`, and `AgentSlug`. Other planners, presets and JSON editing
+helpers remain internal. See [the cut log](../../development/cut-log/w2-127.md) for retired entry points.
 
-**Client-side runtime helpers** — `extractRelativeRefs`, `isTextualMime`.
+**Internal client-side runtime helpers** — `extractRelativeRefs`, `isTextualMime`.
 
 `createFetchMcpHttpExchange({ fetch }, { maxResponseBytes?, strictUtf8? })` from
 `@jini-ai/mcp/federation` optionally caps actual streamed bytes and rejects malformed UTF-8 for
@@ -71,6 +66,8 @@ compatible version before opting in. With neither guard enabled, exchanges still
 separate session-level 4 MiB check retain their behavior.
 
 ## Argument convention (breaking)
+
+Config, token, daemon and idle examples here describe internal source contracts; they are no longer root exports.
 
 Public APIs take a required argument object and, when applicable, an optional settings object.
 For example: `writeMcpConfig({ dataDir, body }, { filesystem })`,
@@ -101,43 +98,17 @@ Supplied scopes and signals are forwarded unchanged; unscoped memory approval re
 ## Usage
 
 ```ts
-import {
-  createMcpToolServer,
-  RUN_TOOLS,
-  KERNEL_RESOURCES,
-  okResult,
-  requireString,
-  type McpToolDef,
-} from '@jini-ai/mcp';
+import { assembleRunToolHost, startMcpHttpToolServer } from '@jini-ai/mcp';
 
-const greetTool: McpToolDef = {
-  name: 'greet',
-  description: 'Say hello to someone.',
-  inputSchema: {
-    type: 'object',
-    properties: { name: { type: 'string' } },
-    required: ['name'],
-  },
-  handler: async ({ args }) => {
-    const who = requireString({ value: args.name, name: 'name' });
-    return okResult({ payload: `hello ${who}` });
-  },
-};
-
-const server = createMcpToolServer({
-  name: 'example-mcp',
-  version: '1.0.0',
-  tools: [...RUN_TOOLS, greetTool],
-  resolveBaseUrl: () => process.env.EXAMPLE_DAEMON_URL ?? 'http://127.0.0.1:4173',
-}, {
-  resources: KERNEL_RESOURCES,
-  instructions: 'Use start_run to launch work; poll get_run for status.',
-});
-
-await server.run({}); // serves over this process's stdio until idle-exit
+const assembled = await assembleRunToolHost({
+  runId: 'run-1',
+  resolveBaseUrl: () => 'http://127.0.0.1:4173',
+}, { credential: 'run-scoped-daemon-token' });
+const host = await startMcpHttpToolServer(assembled.required, assembled.options);
+// Give the client host.url and host.token; call host.close({}) during shutdown.
 ```
 
-Stdio hosting can opt in to `{ maxFrameBytes: 256 * 1024, serial: true, eof: 'drain' }`
+The internal stdio host can opt in to `{ maxFrameBytes: 256 * 1024, serial: true, eof: 'drain' }`
 in the existing options object. `maxFrameBytes` must be a positive safe integer and counts each
 inbound/outbound UTF-8 NDJSON frame including LF. Input overflow rejects `run()`; oversized
 responses become bounded JSON-RPC `-32603` errors retaining the request ID. If that error cannot
@@ -152,10 +123,10 @@ Read `McpToolDef` in `src/server/` before writing your own tool — the exact `h
 
 ## What's swappable
 
-`createMcpToolServer` is injection-first: `resolveBaseUrl`, `fetchImpl`, `stdin`, `stdout`,
+The internal `createMcpToolServer` is injection-first: `resolveBaseUrl`, `fetchImpl`, `stdin`, `stdout`,
 `createServer`, and `createTransport` are all parameters, which is what makes a full server testable
-without spawning a process or opening a socket. The tool and resource lists are yours — `RUN_TOOLS`
-and `KERNEL_RESOURCES` are convenience defaults, not a fixed set. `createExecuteDelegatedToolTool`
+without spawning a process or opening a socket. The assembled resource list contains the active-context
+resource directly. The internal `createExecuteDelegatedToolTool`
 takes its run scoping from the caller. Fixed and not replaceable: the MCP wire framing itself (that
 is `@modelcontextprotocol/sdk`'s job), the config sanitizers' validation rules, and the MCP handshake's step ordering.
 

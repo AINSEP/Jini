@@ -12,7 +12,6 @@ import {
   type JsonRpcResponse,
   McpProtocolError,
   parseCallToolResult,
-  parseInitializeResult,
 } from "../mcp-protocol.js";
 import type { McpSessionPort, McpStdioChannel, RemoteToolDescriptor, RemoteToolResult, McpClientInfo } from "../ports.js";
 import type { ResolvedStdioLaunch } from "./stdio-launch-resolver.js";
@@ -188,12 +187,6 @@ class McpStdioSession implements McpSessionPort {
   private nextId = 1;
   private closedReason: string | null = null;
 
-  /** The protocol version the SERVER said it would speak, for diagnostics. */
-  public serverProtocolVersion = "";
-  /** The server's self-reported identity, for diagnostics and audit. Untrusted, like everything
-   * else it sends — recorded, never acted on. */
-  public serverInfo: { name?: string | undefined; version?: string | undefined } = {};
-
   constructor(deps: { channel: McpStdioChannel; requestTimeoutMs: number; clientInfo: McpClientInfo; messages: FederationMessages; secretValues?: readonly string[] }) {
     this.channel = deps.channel;
     this.clientInfo = deps.clientInfo;
@@ -227,9 +220,7 @@ class McpStdioSession implements McpSessionPort {
   /** Sends the handshake. Separate from the constructor because it is the one part that can fail,
    * and a session object that exists must be one that completed it. */
   async initialize(): Promise<void> {
-    const identity = parseInitializeResult({ result: await this.request("initialize", buildInitializeParams({ clientInfo: this.clientInfo })) });
-    this.serverProtocolVersion = identity.protocolVersion;
-    this.serverInfo = identity.info;
+    await this.request("initialize", buildInitializeParams({ clientInfo: this.clientInfo }));
     // MCP requires this notification after a successful initialize, and requires that a
     // notification carry no `id` — a server is entitled to reject the session otherwise.
     this.channel.send({ message: JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) });

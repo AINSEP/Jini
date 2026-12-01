@@ -1,14 +1,14 @@
 # MCP API
 
 Public callable boundaries take a required object and an optional settings object. Native
-SDK, fetch, stream, and process signatures remain inside adapters. Existing export names
-remain stable except the separately authorized retirement of the duplicated OAuth engine.
+SDK, fetch, stream, and process signatures remain inside adapters. Unused root aliases and the release-smoke copy were retired under w2-127;
+see [the cut log](../../development/cut-log/w2-127.md) for the complete inventory.
 Effectful lifecycle operations receive an empty required object. Native SDK callbacks and
 zero-argument getters retain their ABI.
 
 | Entry | Runtime | Surface |
 | --- | --- | --- |
-| `@jini-ai/mcp` | Node | Tool/resource hosting, daemon proxy, configuration, token storage, agent installation |
+| `@jini-ai/mcp` | Node | HTTP hosting, run-host assembly, retained tool definitions, tool dispatch, agent installation |
 | `@jini-ai/mcp/bin` | Node | Spawnable binary; library invocation `serve({}, deps)` |
 | `@jini-ai/mcp/tools/ask-choice` | Universal | Human question orchestration and optional answer-ticket store |
 | `@jini-ai/mcp/federation` | Node | Protocol/HTTP, trust, admission, bootstrap/reload, fingerprints, approvals |
@@ -20,6 +20,9 @@ Federation's main entry needs Node for approval hashing. It does not import proc
 adapters. Testing modules import their protocol contracts as types and use no Node APIs.
 The package root does not re-export federation's `McpLaunchSpec`, avoiding a collision
 with its agent-install launch type. Import the federation type from the federation entry.
+
+The next snippet records internal source signatures alongside the retained install planner;
+it is not a list of package-root exports.
 
 ```ts
 getDaemonJson({ baseUrl, route }, { fetchImpl, headers, signal });
@@ -43,8 +46,8 @@ createExecuteDelegatedToolTool({ runId }, { generateToolUseId, delegatedToolTime
 ```
 
 `requireString({ value, name })` returns the validated string. `isAgentSlug(args)` narrows
-`args.value`. Root exports include the filesystem, token-clock/store, install-payload,
-server-required-arguments, delegated-tool-required-arguments, and idle-timer port types.
+`args.value`. Those helpers and their config, token, server and idle port types remain internal.
+The root types are `McpToolDef`, `McpHttpToolServerHandle`, `McpLaunchSpec`, and `AgentSlug`.
 
 ```ts
 const ask = createAskChoiceTool({

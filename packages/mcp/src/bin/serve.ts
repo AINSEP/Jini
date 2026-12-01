@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { withoutUndefined } from "@jini-ai/core/records";
 /**
  * @module @jini-ai/mcp/bin/serve
  *
@@ -139,7 +140,7 @@ function defaultWriteErr({ text }: { text: string }): void {
  * Assembles and runs the `jini-mcp` stdio MCP server: `RUN_ID_ENV_VAR` (required — this process
  * has no meaningful default run to serve) plus `DAEMON_URL_ENV_VAR` resolution, then hosts
  * `RUN_TOOLS` (run-agnostic) alongside a fresh `execute_delegated_tool` def scoped to the resolved
- * `runId`, and `KERNEL_RESOURCES`. Resolves once the client disconnects (stdin EOF) or the
+ * `runId`, and the active-context resource. Resolves once the client disconnects (stdin EOF) or the
  * idle-exit window elapses (`createMcpToolServer`'s own default). Enables describe publication and
  * resolves startup descriptors before connecting stdio. Never bare-throws: every error
  * path below writes a message to `writeErr` and calls `exit(1)` instead.
@@ -171,13 +172,13 @@ export async function serve(_requiredArgs: Record<string, never>, deps: ServeDep
     // env var existed. See DAEMON_TOKEN_ENV_VAR's doc for why an unset value is not a startup failure.
     const assembled = await assembleRunToolHost({ runId, resolveBaseUrl }, {
       ...delegatedGatewayOptions,
-      ...definedOnly({ credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
-        messageRelayNonce: messageRelay?.nonce }),
+      ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
+        messageRelayNonce: messageRelay?.nonce } }),
       startupToolIds: parseLaunchToolIds({ env, key: STARTUP_TOOL_IDS_ENV_VAR }),
       ...(diagnosticToolIds.length ? { diagnosticToolIds } : {}),
     });
     await createMcpToolServerFn(assembled.required, { ...assembled.options,
-      ...definedOnly({ stdin: deps.stdin, stdout: deps.stdout }),
+      ...withoutUndefined({ source: { stdin: deps.stdin, stdout: deps.stdout } }),
     }).run({});
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -214,24 +215,17 @@ function withProcessDefaults(deps: ServeDeps) {
 
 type DelegatedGatewayOptions = { generateToolUseId?: (required: Record<string, never>) => string; delegatedToolTimeoutMs?: number; delegatedResultMarkers?: boolean };
 
-// Drops `undefined` values so an absent dependency leaves no key at all — required under
-// `exactOptionalPropertyTypes`, and it keeps built option objects byte-identical to the
-// pre-injection shape when nothing is overridden.
-function definedOnly<T extends Record<string, unknown>>(entries: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
-  return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
-}
-
 // Shared by both gateways so their run scope, correlation-id source, and deadline cannot diverge
 // — the only difference between the two defs is the read-only constraint each declares.
 function buildDelegatedGatewayOptions({ env }: { env: NodeJS.ProcessEnv }, deps: ServeDeps): DelegatedGatewayOptions {
   const rawTimeout = env[DELEGATED_TOOL_TIMEOUT_ENV_VAR];
-  return definedOnly({
+  return withoutUndefined({ source: {
     generateToolUseId: deps.generateToolUseId,
     delegatedResultMarkers: env.JINI_DELEGATED_RESULT_MARKERS === '1' ? true : undefined,
     // Parsed, not validated: `createExecuteDelegatedToolTool` already rejects a non-finite or
     // non-positive value back to the default, so `NaN` from a malformed env var lands there too.
     delegatedToolTimeoutMs: rawTimeout === undefined ? undefined : Number(rawTimeout),
-  });
+  } });
 }
 
 // Only the spawning host supplies registration metadata. Never learn exceptions from an

@@ -85,17 +85,12 @@ function awaitLowering(args: { listeners: readonly McpRosterChangeListener[]; lo
 
 /** Best-effort refresh: `allSettled`, so one throwing or rejecting listener never stops the rest,
  *  capped at `waitMs` so a listener cannot hold a caller open indefinitely. */
-function awaitRefresh(listeners: readonly McpRosterChangeListener[], waitMs: number): Promise<void> {
+function awaitRefresh({ listeners, waitMs }: { listeners: readonly McpRosterChangeListener[]; waitMs: number }): Promise<void> {
   return new Promise<void>((resolve) => {
-    let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
-      timer = undefined;
-      resolve();
-    }, waitMs);
+    const timer = setTimeout(resolve, waitMs);
     void Promise.allSettled(listeners.map(listener => invokeSafely(listener))).then(() => {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-        resolve();
-      }
+      clearTimeout(timer);
+      resolve();
     });
   });
 }
@@ -121,7 +116,7 @@ export function createMcpRosterChangeBus(deps: McpRosterChangeBusDeps, _optional
         await awaitLowering({ listeners, lowered: options.lowered, waitMs, createLoweringError: deps.createLoweringError });
         return;
       }
-      await awaitRefresh(listeners, waitMs);
+      await awaitRefresh({ listeners, waitMs });
     },
     reset() {
       listenersByKey.clear();

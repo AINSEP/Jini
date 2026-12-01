@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMcpToolInputSchema } from '../adapters/protocol.js';
+import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { buildToolIndex, handleToolCall, toolsToList, type McpToolDef } from '../tool-protocol.js';
 
 /** A property that declares the two repair keywords a registry or local tool may carry. */

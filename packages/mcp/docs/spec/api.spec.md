@@ -11,7 +11,7 @@ spec_mode: reverse_spec
 
 | Import | Surface | Runtime |
 |---|---|---|
-| `@jini-ai/mcp` (`.`) | Config/token I/O, agent installation plans, daemon proxy tools/resources, server and idle lifecycle | Node |
+| `@jini-ai/mcp` (`.`) | HTTP hosting, run assembly, retained tool definitions, dispatch and agent installation | Node |
 | `@jini-ai/mcp/tools/ask-choice` | Choice-tool factory, pending-ticket adapter and host ports | Universal |
 | `@jini-ai/mcp/federation` | Trust/admission, protocol, HTTP client, bootstrap/reload, approvals | Node |
 | `@jini-ai/mcp/federation/approvals` | Confirmation and revocation ports/factories, also re-exported by federation | Node |
@@ -21,7 +21,7 @@ spec_mode: reverse_spec
 
 Source signatures are authoritative for this specification. `required` names an object; `optional = {}` is shown only where implemented. Single-object and zero-argument methods retain their current arity. The two exports named McpLaunchSpec differ: root is an agent-install stdio shape; federation is a stdio/HTTP union. Do not substitute one without narrowing.
 
-## Root: config and token storage
+## Internal config and token storage
 
 | Public signature | Return |
 |---|---|
@@ -48,7 +48,9 @@ Filesystem port: `readText({filePath}):Promise<string>` and `writeSecretText({fi
 
 OpenCode options: tokens?, resolvePath?, absolute allowedDirectories?, extraConfig?. Builders perform no file write or process launch. The host persists or injects their output.
 
-## Root: launch/install planning
+## Launch/install planning
+
+Only `installOwnedJsonAgent`, `planAgentInstall`, `McpLaunchSpec`, and `AgentSlug` are root exports. The other helpers and plan types below are internal source contracts.
 
 ```ts
 buildMcpInstallPayload(inputs: BuildMcpInstallPayloadInputs, options: BuildMcpInstallPayloadOptions = {}): McpInstallPayload;
@@ -62,7 +64,9 @@ Install payload inputs require cliPath/cliExists/execPath/nodeExists/port/platfo
 
 Root McpLaunchSpec is `{command:string,args:string[],env:Record<string,string>}`. PlanContext requires home/platform/serverName. `AGENT_SLUGS` and `AgentSlug` cover claude/codex/cursor/openclaw/antigravity/pi/vibe/hermes/cline/kimi/trae/opencode. Plans are `CliInstallPlan` (slug/bin/addArgv/removeArgv/getArgv), `JsonInstallPlan` (slug/configPath/keyPath/serverKey/entry), or `ManualInstallPlan` (slug/format/configPath/snippet/reason), discriminated by kind. Execution, backup, permission enforcement and external CLI compatibility belong to the host.
 
-## Root: server, daemon client and idle lifecycle
+## Internal server, daemon client and idle lifecycle
+
+The root retains `buildToolIndex`, `handleToolCall`, and `McpToolDef` from this section. Other signatures describe internal implementations. Public HTTP hosting is supplied by `startMcpHttpToolServer`, `createMcpHttpToolServerRuntime`, and `assembleRunToolHost`.
 
 ```ts
 createMcpToolServer(requiredArgs: McpToolServerRequiredArgs, options: McpToolServerOptions = {}): McpToolServerHandle;
@@ -85,13 +89,15 @@ isTextualMime({ mime }: { mime: string | undefined }): boolean;
 extractRelativeRefs({ text, fromPath, fromMime }: { text: string; fromPath: string; fromMime: string }): string[];
 ```
 
-SDK result/list types in this block come from the MCP SDK. McpToolDef has name/description/inputSchema/annotations? and `handler({args,ctx}):unknown|Promise<unknown>`. McpToolContext has baseUrl/fetchImpl/authHeaders?/signal?. McpResourceDef has uri/name/description?/mimeType? and `read({ctx})` returning McpResourceReadResult `{text,mimeType?}` synchronously or asynchronously.
+SDK result/list types in this block come from the MCP SDK. McpToolDef has name/description/inputSchema/annotations? and `handler({args,ctx}):unknown|Promise<unknown>`. McpToolContext has baseUrl/fetchImpl/authHeaders?/signal?. McpResourceDef has uri/name/description?/mimeType? and `read({ctx})` returning McpResourceReadResult `{text}` synchronously or asynchronously.
 
 Server required args: name/version/tools/resolveBaseUrl `()=>string|Promise<string>`. Options: resources?, instructions?, idleMs?, fetchImpl?, authHeaders?, stdin?, stdout?, createServer? `({info,options})=>McpServerLike`, createTransport? `({}, {stdin?,stdout?})=>McpTransportLike`. Default adapters use the SDK stdio server. Handle exposes `run():Promise<void>` until disconnection/idle closure. McpServerLike exposes object-argument setRequestHandler/connect; McpTransportLike exposes onmessage({message})?/onclose()? and close(). Timer port exposes schedule({callback,delayMs}) and cancel({handle}).
 
 DaemonRequestOptions supplies fetchImpl?, headers?, timeoutMs?, maxResponseBytes?, signal?. T is an unchecked assertion, not runtime response validation. Exported errors are `DaemonHttpError({message,status})` with status and `DaemonResponseTooLargeError({limitBytes})` with limitBytes; details in [errors.spec.md](errors.spec.md).
 
-## Root: shipped tool/resource definitions
+## Shipped tool/resource definitions
+
+The root retains `getActiveContextTool`, `searchToolsTool`, `searchComponentsTool`, and `describeComponentTool`. The other definitions below are registered by the run-host assembly and remain internal.
 
 All named definitions below are McpToolDef objects invoked as `handler({args,ctx})`. Host them through handleToolCall for schema checking. Direct handler invocation bypasses that check.
 
@@ -107,7 +113,7 @@ All named definitions below are McpToolDef objects invoked as `handler({args,ctx
 | `searchComponentsTool` / search_components | query, limit? (1–25); GET /api/components/search | Response hits |
 | `describeComponentTool` / describe_component | id; GET /api/components/:id | Parsed response |
 
-`RUN_TOOLS`, `TOOL_CATALOG_TOOLS`, `COMPONENT_CATALOG_TOOLS` group these definitions in declaration order. `activeContextResource` (jini://active) reads /api/active as JSON text; `KERNEL_RESOURCES` contains it.
+`RUN_TOOLS`, `TOOL_CATALOG_TOOLS`, `COMPONENT_CATALOG_TOOLS` group these definitions in declaration order. `activeContextResource` (jini://active) reads /api/active as JSON text and is registered directly in the run-host resource list.
 
 Both `createExecuteDelegatedToolTool({runId}, optional:CreateExecuteDelegatedToolToolOptions = {})` and `createExecuteReadonlyDelegatedToolTool(requiredArgs: CreateExecuteDelegatedToolToolRequiredArgs, options: CreateExecuteDelegatedToolToolOptions = {})` return McpToolDef. Required type is `CreateExecuteDelegatedToolToolRequiredArgs`; options supply generateToolUseId? and delegatedToolTimeoutMs?. Both accept toolId and optional object input, POST /api/delegated-tool-calls with fixed runId/generated toolUseId, and return response.result, unwrapping completed MCP content output. Readonly variant additionally sends requireReadOnly:true. `DEFAULT_DELEGATED_TOOL_TIMEOUT_MS` is 360000.
 
@@ -176,7 +182,7 @@ Identifier/text values are strings; tool/schema/result values have the exported 
 
 Constants: FEDERATED_TOOL_ID_PREFIX = mcp__, FEDERATED_TOOL_PERMISSION = admin.integrations.manage, FEDERATED_ENTITY_TYPE = federated-mcp-connection, WRITE_SHAPED_INPUT_WORDS (classification vocabulary).
 
-Exported trust/report types: ToolRefusalReason, AdmittedFederatedTool, FederatedCallConfirmation (none/confirm/confirm-destructive), FederatedAdmissionReport, RemoteToolSurfaceEntry, FederatedImageBlock, FederationAdmissionSnapshotEntry, FederationRefusalKind, FederationRefusalItem, FederatedToolRefusalLookup, FederatedToolIdentity, FederatedApprovalScope, ExternalMcpToolApprovalRecord, ExternalMcpToolApprovalRepoPort, ConversationToolApprovalKey, ConversationToolApprovalStore. Report includes admitted/refused/allowlistedButAbsent/writeAllowedButNotAllowlisted. Approval identity binds connection/name/hints/origin/description/schema. Repo methods return find(key, {scope}):Promise<ExternalMcpToolApprovalRecord|null>, upsert(record, {scope}):Promise<void>, listByScope({}, {scope}):Promise<ExternalMcpToolApprovalRecord[]>, delete(key, {scope}):Promise<boolean>. key is {serverId,toolName}, with optional second-object {scope}; conversation store has(key):Promise<boolean> and grant({key,grantedAt}):Promise<void>.
+Exported trust/report types: ToolRefusalReason, AdmittedFederatedTool, FederatedCallConfirmation (none/confirm/confirm-destructive), FederatedAdmissionReport, RemoteToolSurfaceEntry, FederatedImageBlock, FederationAdmissionSnapshotEntry, FederationRefusalKind, FederationRefusalItem, FederatedToolRefusalLookup, FederatedToolIdentity, ExternalMcpToolApprovalRecord, ExternalMcpToolApprovalRepoPort, ConversationToolApprovalKey, ConversationToolApprovalStore. Report includes admitted/refused/allowlistedButAbsent/writeAllowedButNotAllowlisted. Approval identity binds connection/name/hints/origin/description/schema. Repo methods return find(key, {scope}):Promise<ExternalMcpToolApprovalRecord|null>, upsert(record, {scope}):Promise<void>, listByScope({}, {scope}):Promise<ExternalMcpToolApprovalRecord[]>, delete(key, {scope}):Promise<boolean>. key is {serverId,toolName}, with optional second-object {scope}; conversation store has(key):Promise<boolean> and grant({key,grantedAt}):Promise<void>.
 
 ## Federation subpath: registration, bootstrap and reload
 
@@ -258,9 +264,14 @@ Constants: RUN_ID_ENV_VAR = JINI_RUN_ID, DAEMON_URL_ENV_VAR = JINI_DAEMON_URL, D
 ## Minimal wiring by entry
 
 ```ts
-import { createMcpToolServer, RUN_TOOLS } from '@jini-ai/mcp';
-await createMcpToolServer({ name:'example',version:'1.0.0',tools:RUN_TOOLS,
-  resolveBaseUrl:()=> 'http://127.0.0.1:4111' }, {authHeaders:{Authorization:'Bearer host-token'}}).run();
+import { assembleRunToolHost, startMcpHttpToolServer } from '@jini-ai/mcp';
+
+const assembled = await assembleRunToolHost({
+  runId: 'run-1',
+  resolveBaseUrl: () => 'http://127.0.0.1:4173',
+}, { credential: 'run-scoped-daemon-token' });
+const host = await startMcpHttpToolServer(assembled.required, assembled.options);
+// Give the client host.url and host.token; call host.close({}) during shutdown.
 ```
 
 ```ts

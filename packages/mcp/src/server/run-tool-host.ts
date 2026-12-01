@@ -1,3 +1,4 @@
+import { withoutUndefined } from "@jini-ai/core/records";
 /** The run MCP surface shared by stdio children and in-process HTTP listeners. No process defaults. */
 import { createCheckMessagesTool, messageRelayInstructions, type McpMessageRelay } from './message-relay.js';
 import type { ToolDescriptor } from '@jini-ai/core';
@@ -8,7 +9,7 @@ import { RUN_TOOLS } from './tools/run-tools.js';
 import { describeToolTool, TOOL_CATALOG_TOOLS } from './tools/tool-catalog-tools.js';
 import { COMPONENT_CATALOG_TOOLS } from './tools/component-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from './tools/delegated-tool.js';
-import { KERNEL_RESOURCES } from './resources/active-resource.js';
+import { activeContextResource } from './resources/active-resource.js';
 import { createSiteGuideResource } from './resources/site-guide-resource.js';
 
 const SERVER_NAME = 'jini-mcp';
@@ -60,17 +61,17 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
   let resolved: Promise<string> | undefined;
   // Startup discovery and subsequent execution must use the same resolved daemon.
   const resolveBaseUrl = () => resolved ??= Promise.resolve().then(input.resolveBaseUrl);
-  const delegatedGatewayOptions = definedOnly({ generateToolUseId: options.generateToolUseId,
-    delegatedToolTimeoutMs: options.delegatedToolTimeoutMs, delegatedResultMarkers: options.delegatedResultMarkers });
+  const delegatedGatewayOptions = withoutUndefined({ source: { generateToolUseId: options.generateToolUseId,
+    delegatedToolTimeoutMs: options.delegatedToolTimeoutMs, delegatedResultMarkers: options.delegatedResultMarkers } });
   const messageRelay = relayForRun({ runId, nonce: options.messageRelayNonce });
   const required: McpToolServerRequiredArgs = { name: SERVER_NAME, version: SERVER_VERSION, resolveBaseUrl,
     tools: [...buildTools({ runId, delegatedGatewayOptions }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
   // Absent credential => no authHeaders, preserving unauthenticated loopback hosts.
   const serverOptions: McpToolServerOptions = {
-    resources: [...KERNEL_RESOURCES, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
+    resources: [activeContextResource, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
-    ...definedOnly({ authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
-      fetchImpl: options.fetchImpl, diagnosticToolIds: options.diagnosticToolIds }),
+    ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
+      fetchImpl: options.fetchImpl, diagnosticToolIds: options.diagnosticToolIds } }),
     ...(messageRelay ? { messageRelay, instructions: `${INSTRUCTIONS} ${messageRelayInstructions(messageRelay)}` } : {}),
   };
   const initialTools = await resolveStartupTools({ toolIds: options.startupToolIds ?? [], resolveBaseUrl, serverOptions });
@@ -85,13 +86,6 @@ function relayForRun({ runId, nonce }: { runId: string; nonce: string | undefine
 }
 
 type DelegatedGatewayOptions = Pick<RunToolHostOptions, 'generateToolUseId' | 'delegatedToolTimeoutMs' | 'delegatedResultMarkers'>;
-
-// Drops `undefined` values so an absent dependency leaves no key at all — required under
-// `exactOptionalPropertyTypes`, and it keeps built option objects byte-identical to the
-// pre-injection shape when nothing is overridden.
-function definedOnly<T extends Record<string, unknown>>(entries: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
-  return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
-}
 
 function buildTools({ runId, delegatedGatewayOptions }: { runId: string; delegatedGatewayOptions: DelegatedGatewayOptions }): readonly McpToolDef[] {
   return [
@@ -123,7 +117,7 @@ async function resolveStartupTools({ toolIds, resolveBaseUrl, serverOptions }: {
   const ctx = {
     baseUrl: await resolveBaseUrl(),
     fetchImpl: serverOptions.fetchImpl ?? fetch,
-    ...definedOnly({ authHeaders: serverOptions.authHeaders, diagnosticToolIds: serverOptions.diagnosticToolIds }),
+    ...withoutUndefined({ source: { authHeaders: serverOptions.authHeaders, diagnosticToolIds: serverOptions.diagnosticToolIds } }),
     // Collection only: the exposure built later from `descriptors` decides what is published, and the
     // describe result this answers is discarded, so nothing here is promised to a caller.
     publishTool: async ({ descriptor }: { descriptor: ToolDescriptor }): Promise<ToolPublication> => { descriptors.push(descriptor); return { skipped: 'not-found' }; },

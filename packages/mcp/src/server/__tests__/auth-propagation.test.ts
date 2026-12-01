@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createExecuteDelegatedToolTool } from '../tools/delegated-tool.js';
 import { RUN_TOOLS } from '../tools/run-tools.js';
 import { TOOL_CATALOG_TOOLS } from '../tools/tool-catalog-tools.js';
-import { KERNEL_RESOURCES } from '../resources/active-resource.js';
+import { activeContextResource } from '../resources/active-resource.js';
 import { daemonCallOptions, type McpToolContext } from '../tool-protocol.js';
 
 /**
@@ -65,7 +65,7 @@ describe('daemon credential propagation', () => {
       'search_tools',
       'start_run',
     ]);
-    expect(KERNEL_RESOURCES).toHaveLength(1);
+    expect([activeContextResource].map(resource => resource.uri)).toEqual(['jini://active']);
   });
 
   it.each(ALL_TOOLS.map((tool) => [tool.name, tool] as const))(
@@ -85,7 +85,7 @@ describe('daemon credential propagation', () => {
     },
   );
 
-  it.each(KERNEL_RESOURCES.map((resource) => [resource.uri, resource] as const))(
+  it.each([activeContextResource].map((resource) => [resource.uri, resource] as const))(
     'resource %s sends the Authorization header',
     async (uri, resource) => {
       const { calls, fetchImpl } = makeSpyFetch();

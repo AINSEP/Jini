@@ -1,6 +1,8 @@
 import { defaultFederationMessages } from "../federation/messages.js";
 import { afterEach, expect, test, vi } from 'vitest';
-import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, createMcpIdleExitController, sanitizeMcpConfig, sanitizeMcpServer } from '../index.js';
+import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from '../server/tools/delegated-tool.js';
+import { createMcpIdleExitController } from '../client/client.js';
+import { sanitizeMcpConfig, sanitizeMcpServer } from '../core/config.js';
 import { registerFederatedMcpPreset, resetFederatedMcpPresetsForTests, listFederatedMcpPresets } from '../federation/index.js';
 import { IDENTITY_STDIO_LAUNCH_RESOLVER, McpLaunchUnavailableError, stdioLaunchResolverFromEnv } from '../federation/stdio/index.js';
 import { createInMemoryConversationToolApprovalStore, InMemoryExternalMcpToolApprovalRepo, InMemoryMcpSession, ScriptedMcpStdioChannel } from '../federation/testing/index.js';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHROME_DEVTOOLS_MCP_PRESET, planAgentInstall, applyJsonInstall,
-  buildClaudeMcpJson, buildAcpMcpServers } from '../../index.js';
+import { CHROME_DEVTOOLS_MCP_PRESET, planAgentInstall, applyJsonInstall } from '../index.js';
+import { buildClaudeMcpJson, buildAcpMcpServers } from '../../core/index.js';
 
 const args = ['-y', 'chrome-devtools-mcp@1.10.1', '--no-usage-statistics', '--no-performance-crux'];
 const ctx = { home: '/home/test', platform: 'linux' as const, serverName: 'chrome-devtools' };
