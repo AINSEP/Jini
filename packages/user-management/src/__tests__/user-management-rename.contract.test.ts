@@ -27,7 +27,6 @@ test('publishes user management from its canonical folder and preserves runtime 
     './react/testing': 'browser',
     './react/kit': 'browser',
     './react/members/members-i18n': 'browser',
-    './admin': 'universal',
     './mail/status/agent-tools': 'universal',
     './mail/status/delivery-agent-tools': 'universal',
     './mail/status/domain-deps': 'universal',

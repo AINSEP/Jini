@@ -4,10 +4,10 @@ Last Edited: 2026-10-03T04:10:53Z
 Hash: sha256:af46f75aa5b00825746f5f003f937deb8c3f45da0e716e7ef7a592a697592b3f
 spec_mode: reverse_spec
 
-Cleanup note (2026-10-03): standalone `useRoles` and its screens were removed. Any
-legacy roles-hook sections below describe the earlier extraction; the current controller
-and React lifecycle are documented in [PORT.md](../../src/admin/PORT.md). Users, members
-and auth state contracts remain unchanged.
+Cleanup note (2026-12-01): the unused composable identity admin implementation was
+retired in w2-164. Legacy roles-hook sections below describe the earlier extraction;
+current Roles screens and hooks live in `@jini-ai/admin`. Users, members and auth state
+contracts in the live `./react` entry remain unchanged.
 
 
 # User management state contract

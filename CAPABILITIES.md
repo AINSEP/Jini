@@ -522,7 +522,6 @@ user-management · [README](packages/user-management/README.md)
 | `@jini-ai/user-management/server` | Authentication, sessions, authorization, administration, hashing, seeding and tool registrations. | `login`, `validateSession`, `buildIdentityRegistrations`, `Argon2PasswordHasher` | node | Tovu: website |
 | `@jini-ai/user-management/react` | Login/Users/Members screens and hooks with host session/workspace/API ports. | `Login`, `Users`, `Members`, `useUsers` | browser | Tovu: admin |
 | `@jini-ai/user-management/react/testing` | Fake login/users/roles/members ports for fixtures. | `createFakeLoginPort`, `createFakeUsersPort`, `createFakeRolesPort` | browser | none yet |
-| `@jini-ai/user-management/admin` | Headless administration descriptors, port types and rules. | `rolesModule`, `rolesApiToken`, `canManageRoles` | universal | none yet |
 
 ## capability · `@jini-ai/vibecoding`
 
