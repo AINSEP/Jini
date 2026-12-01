@@ -1,9 +1,8 @@
-// MOVED-FROM: @jini-ai/cms consent/css-parser.ts, unchanged. Follow-up (P4): delete the cms copy once the consumer reads this package.
 /** A deliberately small CSS grammar: qualified rules, optionally inside width media queries.
  * Comments, strings and balanced functions are tokenized before structural punctuation is read.
  * The HTML resource scanner classifies remote URLs, not declarations/selectors; customization
  * needs this stricter grammar. Unknown CSS is rejected rather than repaired. */
-export interface ConsentCssToken { kind: 'text' | 'string' | 'symbol' | 'space'; value: string; offset: number }
+interface ConsentCssToken { kind: 'text' | 'string' | 'symbol' | 'space'; value: string; offset: number }
 export interface ConsentCssDeclaration { property: string; value: string; offset: number }
 export interface ConsentCssRule { selector: string; declarations: ConsentCssDeclaration[]; offset: number; media?: string }
 

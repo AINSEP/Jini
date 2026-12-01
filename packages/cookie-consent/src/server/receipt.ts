@@ -1,8 +1,6 @@
 /** @file Web-standard receipts (Request -> Response): Express, edge workers, serverless functions and Deno mount the
  * same function. The response never sets a cookie: the browser client owns the cookie, so a slow Accept
  * response can't overwrite a newer Reject. */
-// MOVED-FROM: @jini-ai/cms consent/policy.ts createConsentRecord/readConsentRecord and consent/express receipt
-// handling (origin check, policy race, no IP/user-agent in evidence). Follow-up (P4): delete the cms copies.
 import { ACTIONS, CONSENT_COOKIE, REGION_COOKIE, type Choices, type ConsentAction, type ConsentState, type RegionMode } from '../contract.js';
 import { choicesFor, clamp, DEFAULT_MAX_AGE_MS, effective, isFlags, parseStored, RECEIPT_ID, regionFrom } from '../contracts/policy.js';
 

@@ -1,8 +1,6 @@
 /** @file The one consent rule, shared by the browser client and the server so they can never disagree.
  * Pure functions: no DOM, no Node. */
-// MOVED-FROM: @jini-ai/cms consent/policy.ts (resolveConsentRegion, resolveConsentChoices, readConsentRecord,
-// createConsentRecord). Follow-up (P4): delete the cms copies once the consumer reads this package.
-import { ACTIONS, type Choices, type ConsentAction, type ConsentState, type Flags, type RegionMode, type ReceiptStatus, type StoredChoice } from '../contract.js';
+import { ACTIONS, CATEGORIES, OPTIONAL, type Choices, type ConsentAction, type ConsentState, type Flags, type RegionMode, type ReceiptStatus, type StoredChoice } from '../contract.js';
 
 export const DAY_MS = 86_400_000;
 export const DEFAULT_MAX_AGE_MS = 180 * DAY_MS;
@@ -11,6 +9,10 @@ const SKEW_MS = 60_000;
 /** Receipt ids keep the cms receipt-file rule, so ids can never navigate out of a receipt directory. */
 export const RECEIPT_ID = /^[\w-]{16,128}$/;
 export const DENIED: Choices = Object.freeze({ necessary: true, functional: false, analytics: false, marketing: false });
+
+/** Each diagnostics or editor response owns its category rows. */
+export const consentCategoryRows = (_required: Record<string, never>, _optional = {}) =>
+  CATEGORIES.map(id => ({ id, required: id === 'necessary', editable: false }));
 
 /** Only the literal hint 'us' loosens; anything else, including absence, is strict. @complexity O(1). */
 export function regionFrom({ configured, hint }: { configured: 'auto' | RegionMode; hint: string | null | undefined }, _optional = {}): RegionMode {
@@ -97,5 +99,5 @@ function isStored(s: Partial<StoredChoice> | null): s is StoredChoice {
 export function isFlags(c: unknown): c is Flags {
   const f = c as Partial<Flags> | null;
   if (!f || typeof f !== 'object') return false;
-  return ['functional', 'analytics', 'marketing'].every(key => Object.hasOwn(f, key) && typeof f[key as keyof Flags] === 'boolean');
+  return OPTIONAL.every(key => Object.hasOwn(f, key) && typeof f[key] === 'boolean');
 }

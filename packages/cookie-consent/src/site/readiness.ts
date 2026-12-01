@@ -1,5 +1,6 @@
 /** Admin-only declaration diagnostics. Sampled HTML is inspected, never converted or returned rewritten. */
-import { CATEGORIES, type DeclaredScript } from '../contract.js';
+import type { DeclaredScript } from '../contract.js';
+import { consentCategoryRows } from '../contracts/policy.js';
 import { validateScripts } from '../contracts/scripts.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
@@ -45,17 +46,13 @@ function unmanagedWarnings({ html, available }: { html: string; available: numbe
     const node = nodes.pop()!;
     if (!('tagName' in node)) continue;
     const warning = unmanaged(node);
-    if (appendUnmanagedWarning(warning, warnings, available)) return { warnings, truncated: true };
+    if (warning) {
+      if (warnings.length === available) return { warnings, truncated: true };
+      warnings.push(warning);
+    }
     if (node.tagName !== 'template') nodes.push(...node.childNodes);
   }
   return { warnings, truncated: false };
-}
-
-function appendUnmanagedWarning(warning: ConsentWarning | null, warnings: ConsentWarning[], available: number): boolean {
-  if (!warning) return false;
-  if (warnings.length === available) return true;
-  warnings.push(warning);
-  return false;
 }
 
 /** Validate declarations and label gaps separately. No allowance simulation or page rewriting.
@@ -71,7 +68,7 @@ export function consentDeclarationReadiness({ html, scripts, runtimeSlot, proble
     return { ...script, src };
   });
   const problems: ConsentProblem[] = [...evidenceProblems, ...checked.problems].map(problem => typeof problem === 'string' ? { code: 'INVALID_SCRIPT_DECLARATION', message: problem } : problem);
-  const categories = CATEGORIES.map(id => ({ id, required: id === 'necessary', editable: false }));
+  const categories = consentCategoryRows({});
   if (Buffer.byteLength(html, 'utf8') > 1_000_000) return { declarations, warnings: [] as ConsentWarning[], categories, truncated: true,
     problems: [...problems, { code: 'PAGE_UNAVAILABLE', message: 'The page exceeds the 1 MB audit limit.' }] };
   const inventory = unmanagedWarnings({ html, available: LIMIT - declarations.length - (runtimeSlot ? 0 : 1) });

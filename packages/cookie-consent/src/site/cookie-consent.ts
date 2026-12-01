@@ -3,7 +3,8 @@
  * Field names are unchanged: title, message, acceptLabel,
  * rejectLabel, preferencesLabel, privacyPolicyUrl, secondaryLink*, placement, appearance and
  * customCss map one to one. No Node, no engine state: preview, live pages and exports share it. */
-import { renderBanner, CONSENT_PLACEMENTS, type ConsentPlacement, type RenderBannerConfig, type RenderBannerOptions, type RenderedBanner } from '../render/banner.js';
+import { renderBanner, type RenderBannerConfig, type RenderBannerOptions, type RenderedBanner } from '../render/banner.js';
+import { CONSENT_PLACEMENTS } from '../contracts/placements.js';
 import type { RawContribution } from '../contract.js';
 import type { SiteConsentBannerMode } from './config.js';
 
@@ -27,29 +28,26 @@ export function siteBannerMode({ config }: { config: Pick<SiteConsentSource, 'en
  * version + revision), so a new publication asks visitors again. A global opt-out is read as `auto`:
  * EU, UK and unknown visitors always keep Reject. @complexity O(fields). */
 export function toSiteCookieConsent({ config, policy }: { config: SiteConsentSource; policy: string }, { plugins }: { plugins?: readonly RawContribution[] } = {}): SiteCookieConsent {
-  return {
-    banner: {
-      mode: siteBannerMode({ config }),
-      client: { contract: 1, policy, regionMode: config.regionMode === 'opt-in' ? 'opt-in' : 'auto', ...(plugins?.length ? { plugins } : {}) },
-      copy: {
-        title: config.title, message: config.message, acceptLabel: config.acceptLabel, rejectLabel: config.rejectLabel,
-        preferencesLabel: config.preferencesLabel, privacyPolicyUrl: config.privacyPolicyUrl,
-        ...(config.secondaryLinkLabel && config.secondaryLinkUrl ? { secondaryLinkLabel: config.secondaryLinkLabel, secondaryLinkUrl: config.secondaryLinkUrl } : {}),
-      },
+  const banner: RenderBannerConfig = {
+    mode: siteBannerMode({ config }),
+    client: { contract: 1, policy, regionMode: config.regionMode === 'opt-in' ? 'opt-in' : 'auto', ...(plugins?.length ? { plugins } : {}) },
+    copy: {
+      title: config.title, message: config.message, acceptLabel: config.acceptLabel, rejectLabel: config.rejectLabel,
+      preferencesLabel: config.preferencesLabel, privacyPolicyUrl: config.privacyPolicyUrl,
+      ...(config.secondaryLinkLabel && config.secondaryLinkUrl ? { secondaryLinkLabel: config.secondaryLinkLabel, secondaryLinkUrl: config.secondaryLinkUrl } : {}),
     },
-    options: siteBannerOptions({ config }),
   };
-}
-
-/** Placement, reopen and the owner's styling; an unknown placement falls back to the renderer's. @complexity O(1). */
-function siteBannerOptions({ config }: { config: SiteConsentSource }, _optional = {}): SiteCookieConsent['options'] {
-  const placement = CONSENT_PLACEMENTS.includes(config.placement as ConsentPlacement) ? config.placement as ConsentPlacement : undefined;
+  const requestedPlacement = config.placement;
+  const placement = CONSENT_PLACEMENTS.find(candidate => candidate === requestedPlacement);
   return {
-    // The host adds its own footer "Cookie settings" link, so the corner button stays off.
-    reopen: 'link',
-    ...(placement ? { placement } : {}),
-    ...(config.appearance ? { appearance: config.appearance } : {}),
-    ...(config.customCss ? { customCss: config.customCss } : {}),
+    banner,
+    options: {
+      // The host adds its own footer "Cookie settings" link, so the corner button stays off.
+      reopen: 'link',
+      ...(placement ? { placement } : {}),
+      ...(config.appearance ? { appearance: config.appearance } : {}),
+      ...(config.customCss ? { customCss: config.customCss } : {}),
+    },
   };
 }
 
