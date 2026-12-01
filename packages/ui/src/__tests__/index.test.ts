@@ -7,7 +7,7 @@ import * as viewerShell from '../features/viewer-shell/index.js';
 import * as versionManager from '../features/version-manager/index.js';
 import * as settingsDialog from '../features/settings/dialog/index.js';
 import * as settingsNotifications from '../features/notifications/index.js';
-import * as settingsLanguage from '../features/language/index.js';
+import * as settingsLanguage from '../features/language/react/components/LanguageTab.js';
 import { InstructionsTab } from '../features/instructions/react/components/InstructionsTab.js';
 import * as settingsPrivacy from '../features/privacy/index.js';
 import { IntegrationsTab } from '../features/integrations/react/components/IntegrationsTab.js';

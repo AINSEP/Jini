@@ -20,6 +20,7 @@
  * close or limit change tries again. There is no queue, no reservation and no polling.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { arraysEqual } from '../tab-strip/rules.js';
 import { liveViewOrder, releaseCandidates, releaseExcessViews, RELEASE_PROBE_TIMEOUT_MS, type ParkedView, type LiveGuest } from './live-views.js';
 import type { useSiteViewPreference as UseSiteViewPreference, LiveViewBounds, LiveViewPreferenceBridge } from './use-site-view-preference.js';
 
@@ -29,16 +30,12 @@ interface LiveViewsState {
   readonly parked: Readonly<Record<string, ParkedView>>;
 }
 
-function sameIds({ a, b }: { a: readonly string[]; b: readonly string[] }, _options = {}): boolean {
-  return a.length === b.length && a.every((id, index) => id === b[index]);
-}
-
 /** Records a focus change and drops closed tabs, parked routes included; the same state if neither. */
 function syncLiveViews({ state, focusedId, openIds }: { state: LiveViewsState; focusedId: string | null; openIds: readonly string[] }, _options = {}): LiveViewsState {
   const order = liveViewOrder({ order: state.order, focusedId, openIds });
   const open = new Set(openIds);
   const stale = Object.keys(state.parked).filter((id) => !open.has(id));
-  if (sameIds({ a: order, b: state.order }) && stale.length === 0) return state;
+  if (arraysEqual({ a: order, b: state.order }) && stale.length === 0) return state;
   const parked = Object.fromEntries(Object.entries(state.parked).filter(([id]) => open.has(id)));
   return { order, parked };
 }

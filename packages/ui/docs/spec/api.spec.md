@@ -210,29 +210,19 @@ import { InteractiveHtmlEditor } from '@jini-ai/ui/html-editor';
 
 ## `/mcp-ui/surfaces`
 
-The entry re-exports protocol vocabulary from `@jini-ai/agentic`, `MCP_UI_VIEW_SANDBOX`, protocol version, resource MIME/meta constants and the complete bridge/field/token/document surface vocabulary.
+The entry re-exports protocol vocabulary from `@jini-ai/protocol/mcp-ui`, protocol version, resource MIME/meta constants and the complete bridge/field/token/document surface vocabulary.
 
 ```ts
-createConfirmationStore(deps: ConfirmationStoreDeps = {}): ConfirmationStore
-// deps: now?, randomToken?, ttlMs?, digestToken?
-// mint({binding: Record<string,string|number>,summary}): {token,expiresAtMs}
-// redeem({token,binding}): RedeemResult; size(): number
-createEarlyMessageBuffer(_required: Record<string, never>, { maxBuffered = MAX_BUFFERED_MESSAGES }: { maxBuffered?: number | undefined } = {}): EarlyMessageBuffer
-// push(message): void; subscribe(handler): () => void; readonly backlogSize: number
 createUIResource(spec: { uri: UIResourceUri; htmlString: string; preferredFrameSize?: readonly [string, string]; actionPlan?: McpUiActionPlan; meta?: Readonly<Record<string, unknown>>; }): UIResource
 buildUIToolResult(spec: { modelText: string; ui: UIResource; meta?: Readonly<Record<string, unknown>>; }): UIToolResult
 parseUIResource({ value }: { value: unknown }, _optional: Record<string, never> = {}): UIResource | undefined
 readPreferredFrameSize({ resource }: { resource: UIResource }, _optional: Record<string, never> = {}): readonly [string,string] | undefined
 readActionPlan({ resource }: { resource: UIResource }, _optional: Record<string, never> = {}): McpUiActionPlan | undefined
-escapeHtml(value: string): string
 escapeJsValue(value: unknown): string
-escapeJsString(value: string): string
 parseUIResource(value: unknown): UIResource | undefined
 readPreferredFrameSize(resource: UIResource): readonly [string,string] | undefined
 readActionPlan(resource: UIResource): McpUiActionPlan | undefined
-escapeHtml({ value }: { value: string }, _optional: Record<string, never> = {}): string
 escapeJsValue({ value }: { value: unknown }, _optional: Record<string, never> = {}): string
-escapeJsString({ value }: { value: string }, _optional: Record<string, never> = {}): string
 renderConfirmationDocument(spec: ConfirmationSurfaceSpec): string
 buildConfirmationSurface(spec: ConfirmationSurfaceSpec & { uri: UIResourceUri; preferredFrameSize?: readonly [string, string]; }): UIResource
 renderFormDocument(spec: FormSurfaceSpec): string
@@ -259,19 +249,11 @@ buildIsolatedSandboxProxyHtml({ hostOrigin }: { hostOrigin: string }, _optional:
 buildSandboxProxyDataUrl({ hostOrigin }: { hostOrigin: string }, _optional: Record<string, never> = {}): string
 ```
 
-`SANDBOX_PROXY_HTML` is a static HTML page for a host-served proxy. Bridge-script builders and handshake constants are exported alongside the renderers. Spec interfaces carry caller-owned tool names/params/status copy/app metadata; confirmation requires title and confirm action, form requires title/fields/submitLabel/toolName, outcome requires title/state/message. Converted helpers take required and defaulted optional objects; spec builders retain their spec objects. No service port is needed to build strings. A consumer redeems tokens and executes tools separately.
-
-```ts
-import { createConfirmationStore, buildConfirmationSurface } from '@jini-ai/ui/mcp-ui/surfaces';
-const store = createConfirmationStore();
-const { token } = store.mint({ binding: { operation: 'remove', item: '42' }, summary: 'Remove item' });
-const ui = buildConfirmationSurface({ uri: 'ui://confirmation/42', title: 'Remove item?',
-  confirm: { label: 'Remove', toolName: 'remove_item', params: { token } } });
-```
+`SANDBOX_PROXY_HTML` is a static HTML page for a host-served proxy. Bridge-script builders and handshake constants are exported alongside the renderers. Spec interfaces carry caller-owned tool names/params/status copy/app metadata; confirmation requires title and confirm action, form requires title/fields/submitLabel/toolName, outcome requires title/state/message. Converted helpers take required and defaulted optional objects; spec builders retain their spec objects. No service port is needed to build strings. A consumer owns confirmation state and executes tools separately. Surface builders call the HTML escaper from `@jini-ai/core/text`.
 
 ## `/mcp-ui`
 
-`McpUiHost(props: McpUiHostProps): JSX.Element` requires `{html, sandboxProxyUrl: URL, title: string}`; legacy `useMcpUiHost(options: McpUiHostOptions): McpUiHostResult` requires `{html, sandboxProxyUrl: URL}`. Optional toolName/sessionKey, tool executor, open-link/size/event callbacks, host info/context and initialized timeout. Component-only options include className, initialHeight (220), autoResize (true) and maxHeight (720); reported height is clamped to at least 1 and the ceiling. Result `{state,size,requestTeardown,teardownAcknowledged,rendererProps,rendererRef}`; `rendererProps`/ref wire `@mcp-ui/client`'s AppRenderer. Tool handler `(call: {name,arguments}) => unknown | Promise<unknown>` is host-supplied. This subpath also exports the legacy early host-message-source subscribe/backlog interfaces and all surface builders; the current AppRenderer host does not consume that message source.
+`McpUiHost(props: McpUiHostProps): JSX.Element` requires `{html, sandboxProxyUrl: URL, title: string}`; legacy `useMcpUiHost(options: McpUiHostOptions): McpUiHostResult` requires `{html, sandboxProxyUrl: URL}`. Optional toolName/sessionKey, tool executor, open-link/size/event callbacks, host info/context and initialized timeout. Component-only options include className, initialHeight (220), autoResize (true) and maxHeight (720); reported height is clamped to at least 1 and the ceiling. Result `{state,size,requestTeardown,teardownAcknowledged,rendererProps,rendererRef}`; `rendererProps`/ref wire `@mcp-ui/client`'s AppRenderer. Tool handler `(call: {name,arguments}) => unknown | Promise<unknown>` is host-supplied. This subpath also exports all surface builders; AppRenderer owns message delivery.
 
 ```tsx
 import { McpUiHost } from '@jini-ai/ui/mcp-ui';
@@ -429,8 +411,7 @@ These names are also reachable through the current export map. Parameter declara
 | `InstructionsTab({ value, onChange, description, agentHandle, }: InstructionsTabProps)` | [InstructionsTab.tsx](../../src/features/instructions/react/components/InstructionsTab.tsx) |
 | `IntegrationsTab({ serverName, clients = MCP_CLIENTS, port, agentHandle, }: IntegrationsTabProps)` | [IntegrationsTab.tsx](../../src/features/integrations/react/components/IntegrationsTab.tsx) |
 | `JsonPanel({ value, emptyLabel }: JsonPanelProps)` | [JsonPanel.tsx](../../src/features/viewer-shell/react/components/JsonPanel.tsx) |
-| `LanguageTab({ locales, selectedLocale, onSelectLocale, ariaLabel, agentHandle }: LanguageTabProps)` | [LanguageTab.tsx](../../src/features/language/react/components/LanguageTab.tsx) |
-| `ListDetailPanel({ items, selectedId, onSelect, renderItem, renderDetail, getItemAriaLabel, header, emptyListContent, emptyDetailContent, loading = false, loadingSidebarContent, loadingDetailContent, className, sidebarClassName, listClassName, detailClassName, itemClassName, 'data-testid': testId = 'list-detail-panel', }: ListDetailPanelProps<TItem>)` | [ListDetailPanel.tsx](../../src/features/list-detail-panel/react/components/ListDetailPanel.tsx) |
+| `LanguageTab({ locales, selectedLocale, onSelectLocale, agentHandle, useTHook = useT }: LanguageTabProps)` | [LanguageTab.tsx](../../src/features/language/react/components/LanguageTab.tsx) |
 | `LocalCliAgentCard({ agent, config, selected, onSelect, onModelChange, onReasoningChange, onEnvChange, cliEnvFields, renderIcon, onTest, agentTest, onRescan, agentHandle, }: LocalCliAgentCardProps)` | [LocalCliAgentCard.tsx](../../src/features/execution/react/components/LocalCliAgentCard.tsx) |
 | `LocalCliAgentList({ agents, config, scan, onSelect, onModelChange, onReasoningChange, onEnvChange, cliEnvFields, onRescan, onTest, agentTest, renderAgentIcon, scopeLabel, agentHandle, }: LocalCliAgentListProps)` | [LocalCliAgentList.tsx](../../src/features/execution/react/components/LocalCliAgentList.tsx) |
 | `MarkdownSplitPane({ mode, onModeChange, sourceText, onSourceChange, previewHtml, previewSelector, loading = false, loadingLabel, sourceLabel, splitLabel, previewLabel, editorAriaLabel, previewAriaLabel, modeAriaLabel, toolbarLeftExtra, toolbarActions, editorTextareaProps, onPreviewClick, }: MarkdownSplitPaneProps)` | [MarkdownSplitPane.tsx](../../src/features/viewer-shell/react/components/MarkdownSplitPane.tsx) |
@@ -699,7 +680,6 @@ These names are also reachable through the current export map. Parameter declara
 | `filterVersionsBySearch({ versions, search, describe }: { versions: readonly TVersion[]; search: string; describe: (version: TVersion) => string }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/version-manager/rules.ts) |
 | `filterVisibleActionGroups(groups: HeaderMenuAction[][])` | [HeaderActionsMenu.tsx](../../src/react/components/HeaderActionsMenu.tsx) |
 | `findActiveView({ views, activeId }: { views: readonly V[]; activeId: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/renderers/preview-modal-shell/rules.ts) |
-| `findSelectedItem({ items, selectedId }: { items: readonly TItem[]; selectedId: string \| null }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/list-detail-panel/rules.ts) |
 | `findSketchMermaidInsertButton({ content, insertLabelPattern }: { content: HTMLElement; insertLabelPattern: RegExp }, _optional: Record<string, never> = {})` | [dom.ts](../../src/features/sketch-editor/dom.ts) |
 | `findStaleAuthorizations({ pendingBeforeReload, statuses, nowMs }: { pendingBeforeReload: ConnectorAuthorizationPendingState; statuses: ConnectorStatusMap; nowMs: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `findViewportPreset({ presets, id }: { presets: readonly ViewportPreset[]; id: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/version-manager/rules.ts) |
@@ -936,7 +916,6 @@ These names are also reachable through the current export map. Parameter declara
 | `resolveInitialCustomSelectActiveValue(flatOptions: CustomSelectFlatOption[], enabledOptions: CustomSelectFlatOption[], value: string,)` | [CustomSelect.tsx](../../src/react/components/CustomSelect.tsx) |
 | `resolveInitialViewId({ views, initialViewId }: { views: readonly V[]; initialViewId: string \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/renderers/preview-modal-shell/rules.ts) |
 | `resolveKindConfig({ kind, kindConfig }: { kind: string; kindConfig: AssetTreeKindConfigMap }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
-| `resolveListDetailSelection({ items, currentId }: { items: readonly TItem[]; currentId: string \| null }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/list-detail-panel/rules.ts) |
 | `resolveLogoSrc(opts: { stage: LogoStage; brandId?: string \| undefined; resolveBrandLogoUrl?: ((brandId: string) => string) \| undefined; logoSrc?: string \| null \| undefined; host?: string \| undefined; faviconSize: number; resolveFaviconUrl: (host: string, size: number) => string; })` | [BrandLogo.tsx](../../src/react/components/BrandLogo.tsx) |
 | `resolveNavigationHistoryDelta({ state, delta }: { state: BrowserNavigationState; delta: -1 \| 1 }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/browser-chrome/rules.ts) |
 | `resolveOnboardingMenuMetrics(rect: { top: number; bottom: number }, viewportHeight: number, requestedPlacement: OnboardingDropdownPlacement,)` | [OnboardingDropdown.tsx](../../src/react/components/OnboardingDropdown.tsx) |
@@ -1077,7 +1056,6 @@ These names are also reachable through the current export map. Parameter declara
 | `useLanguageMenuDisclosure()` | [LanguageMenu.tsx](../../src/react/components/LanguageMenu.tsx) |
 | `useLanguageMenuDismiss(params: { open: boolean; onDismiss: () => void; containerRef: MutableRefObject<HTMLElement \| null>; })` | [LanguageMenu.tsx](../../src/react/components/LanguageMenu.tsx) |
 | `useLatestRef(value: T)` | [Toast.tsx](../../src/react/components/Toast.tsx) |
-| `useListDetailSelection(items: readonly TItem[], initialSelectedId: string \| null = null,)` | [useListDetailSelection.ts](../../src/features/list-detail-panel/react/hooks/useListDetailSelection.ts) |
 | `useLogoStage(params: { first: LogoStage; logoSrc?: string \| null \| undefined; host?: string \| undefined; canUseBrandStage: boolean; })` | [BrandLogo.tsx](../../src/react/components/BrandLogo.tsx) |
 | `useMarkdownScrollSync(options: UseMarkdownScrollSyncOptions)` | [useMarkdownScrollSync.ts](../../src/features/viewer-shell/react/hooks/useMarkdownScrollSync.ts) |
 | `useMcpInstallInfo(port: Pick<McpIntegrationsPort, 'fetchInstallInfo'>)` | [useMcpInstallInfo.ts](../../src/features/integrations/react/hooks/useMcpInstallInfo.ts) |
@@ -1142,7 +1120,6 @@ These names are also reachable through the current export map. Parameter declara
 | `validateSourceDraft({ fieldSpecs, values }: { fieldSpecs: readonly SourceFieldSpec[]; values: SourceFieldValues }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
 | `versionSourceClassName({ source }: { source: VersionSource }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/version-manager/rules.ts) |
 | `versionSourceLabel({ source }: { source: VersionSource }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/version-manager/rules.ts) |
-| `viewMessageBacklogSize()` | [host-message-source.ts](../../src/react/mcp-ui/host-message-source.ts) |
 | `visibleExtractionsFor({ extractions, filter }: { extractions: MemoryExtractionRecord[]; filter: 'all' \| MemoryType }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/memory/rules.ts) |
 | `visibleSelectedCommentIds({ comments, selectedIds }: { comments: TComment[]; selectedIds: ReadonlySet<string> }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/viewer-shell/rules.ts) |
 | `withPendingAction({ pendingKeys, id, kind }: { pendingKeys: ReadonlySet<string>; id: string; kind: SourceActionKind }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
@@ -1202,7 +1179,6 @@ These names are also reachable through the current export map. Parameter declara
 | `BrowserHistoryController`, `UseBrowserHistoryOptions` | type; [useBrowserHistory.ts](../../src/features/browser-chrome/react/hooks/useBrowserHistory.ts) |
 | `BrowserNavigationController`, `UseBrowserNavigationStackOptions` | type; [useBrowserNavigationStack.ts](../../src/features/browser-chrome/react/hooks/useBrowserNavigationStack.ts) |
 | `BrowserViewportControlsProps` | type; [BrowserViewportControls.tsx](../../src/features/browser-chrome/react/components/BrowserViewportControls.tsx) |
-| `BufferedWindowMessage` | interface; [early-message-buffer.ts](../../src/features/mcp-ui/early-message-buffer.ts) |
 | `ByokProviderFormProps` | type (optional `onBaseUrlCommit({ baseUrl })` fires on Base URL blur or non-composing Enter with the input's current value); [ByokProviderForm.tsx](../../src/features/execution/react/components/ByokProviderForm.tsx) |
 | `COMMENT_SIDE_DRAG_MIME`, `COPY_FEEDBACK_RESET_MS`, `DEFAULT_VIEWPORT_PRESETS` | const; [constants.ts](../../src/features/viewer-shell/constants.ts) |
 | `CONFIRM_DWELL_MS` | const; [confirmation.ts](../../src/features/mcp-ui/surfaces/confirmation.ts) |
@@ -1234,7 +1210,6 @@ These names are also reachable through the current export map. Parameter declara
 | `ComponentKitPreviewProps`, `ComponentKitPreviewThemeTokens`, `ComponentKitPreviewTokens` | interface; [ComponentKitPreview.tsx](../../src/react/components/ComponentKitPreview.tsx) |
 | `ComponentKitPreviewThemeMode` | type; [ComponentKitPreview.tsx](../../src/react/components/ComponentKitPreview.tsx) |
 | `ConfirmationAlternative`, `ConfirmationChoice`, `ConfirmationToolAction` | interface; [confirmation.ts](../../src/features/mcp-ui/surfaces/confirmation.ts) |
-| `ConfirmationBinding`, `ConfirmationRejectionReason` | type; [confirmation-store.ts](../../src/features/mcp-ui/confirmation-store.ts) |
 | `ConnectorAction`, `ConnectorAuthorizationPendingState`, `ConnectorStatus`, `ConnectorStatusEntry`, `ConnectorStatusMap` | type; [types.ts](../../src/features/connectors/types.ts) |
 | `ConnectorActionResult`, `ConnectorAuthBinding`, `ConnectorAuthResult`, `ConnectorAuthResultEvent`, `ConnectorAuthorizationPending`, `ConnectorPanelAlert`, `ConnectorTool`, `ConnectorToolSafety`, `PendingConnectorAction`, `ProviderTab` | interface; [types.ts](../../src/features/connectors/types.ts) |
 | `ConnectorAlertListProps` | type; [ConnectorAlertList.tsx](../../src/features/connectors/components/ConnectorAlertList.tsx) |
@@ -1256,7 +1231,6 @@ These names are also reachable through the current export map. Parameter declara
 | `DECK_NAVIGATE_MESSAGE_TYPE`, `DECK_STATE_MESSAGE_TYPE`, `DEFAULT_ZOOM`, `DEFAULT_ZOOM_LEVELS` | const; [constants.ts](../../src/features/html-viewer/constants.ts) |
 | `DEFAULT_ANNOTATION_CANVAS_ICONS` | const; [icons.tsx](../../src/renderers/annotation-canvas/react/components/icons.tsx) |
 | `DEFAULT_BOARD_VIEW_MODE`, `DEFAULT_STATUS_TONE`, `UNMATCHED_STATUS_BUCKET` | const; [constants.ts](../../src/features/resource-dashboard/constants.ts) |
-| `DEFAULT_CONFIRMATION_TTL_MS` | const; [confirmation-store.ts](../../src/features/mcp-ui/confirmation-store.ts) |
 | `DEFAULT_CONTEXT_MENU_ACTION_ORDER`, `DEFAULT_CONTEXT_MENU_RECOGNIZED_ACTIONS`, `DEFAULT_EXCALIDRAW_LANG_CODES`, `DEFAULT_MERMAID_INSERT_LABEL_PATTERN`, `DEFAULT_SKETCH_DARK_TOOL_COLOR`, `DEFAULT_SKETCH_LIGHT_TOOL_COLOR`, `DEFAULT_SKETCH_TOOLTIP_TARGETS`, `EXPORTED_IMAGE_MIME_TYPE`, `SAVED_VISIBLE_MS`, `SKETCH_CONTEXT_MENU_MARGIN`, `SKETCH_TEXT_OVERRIDE_ATTRS` | const; [constants.ts](../../src/features/sketch-editor/constants.ts) |
 | `DEFAULT_EXPORT_LABELS`, `STATUS_CLEAR_MS` | const; [ExportDiagnosticsButton.tsx](../../src/react/components/ExportDiagnosticsButton.tsx) |
 | `DEFAULT_FAILURE_SOUND_ID`, `DEFAULT_SUCCESS_SOUND_ID`, `FAILURE_SOUNDS`, `SUCCESS_SOUNDS` | const; [notifications-catalog.ts](../../src/features/notifications/notifications-catalog.ts) |
@@ -1330,8 +1304,6 @@ These names are also reachable through the current export map. Parameter declara
 | `LanguageMenuDisclosure`, `LanguageMenuProps`, `UseLanguageMenuResult` | interface; [LanguageMenu.tsx](../../src/react/components/LanguageMenu.tsx) |
 | `LanguageTabProps` | type; [LanguageTab.tsx](../../src/features/language/react/components/LanguageTab.tsx) |
 | `LassoHitTestInput` | interface; [polygon-selection.ts](../../src/utils/polygon-selection.ts) |
-| `ListDetailItem`, `ListDetailItemRenderState` | type; [types.ts](../../src/features/list-detail-panel/types.ts) |
-| `ListDetailPanelProps` | type; [ListDetailPanel.tsx](../../src/features/list-detail-panel/react/components/ListDetailPanel.tsx) |
 | `LocalCliAgentCardProps` | type; [LocalCliAgentCard.tsx](../../src/features/execution/react/components/LocalCliAgentCard.tsx) |
 | `LocalCliAgentListProps` | type; [LocalCliAgentList.tsx](../../src/features/execution/react/components/LocalCliAgentList.tsx) |
 | `Locale` | type; [types.ts](../../src/features/i18n/types.ts) |
@@ -1384,7 +1356,6 @@ These names are also reachable through the current export map. Parameter declara
 | `PaletteHoverTarget`, `PaletteId` | type; [PaletteTweaks.tsx](../../src/react/components/PaletteTweaks.tsx) |
 | `PaletteSwatch`, `PaletteTweaksProps`, `UsePaletteHoverResult` | interface; [PaletteTweaks.tsx](../../src/react/components/PaletteTweaks.tsx) |
 | `ParsedSseFrame` | type; [sse.ts](../../src/utils/sse.ts) |
-| `PendingConfirmation` | interface; [confirmation-store.ts](../../src/features/mcp-ui/confirmation-store.ts) |
 | `PillButtonProps` | interface; [PillButton.tsx](../../src/react/components/PillButton.tsx) |
 | `PopoverItemProps` | interface; [PopoverItem.tsx](../../src/react/components/PopoverItem.tsx) |
 | `PopoverMenuProps` | interface; [PopoverMenu.tsx](../../src/react/components/PopoverMenu.tsx) |
@@ -1518,7 +1489,6 @@ These names are also reachable through the current export map. Parameter declara
 | `UseFolderPathDropCaptureOptions` | type; [useFolderPathDropCapture.ts](../../src/features/folder-path-drop/react/hooks/useFolderPathDropCapture.ts) |
 | `UseGlobalKeydownOptions` | interface; [useGlobalKeydown.ts](../../src/browser/useGlobalKeydown.ts) |
 | `UseInViewOptions` | interface; [useInView.ts](../../src/react/hooks/useInView.ts) |
-| `UseListDetailSelectionResult` | type; [useListDetailSelection.ts](../../src/features/list-detail-panel/react/hooks/useListDetailSelection.ts) |
 | `UseMarkdownScrollSyncOptions`, `UseMarkdownScrollSyncResult` | type; [useMarkdownScrollSync.ts](../../src/features/viewer-shell/react/hooks/useMarkdownScrollSync.ts) |
 | `UseMentionAutocompleteParams`, `UseMentionAutocompleteResult` | type; [useMentionAutocomplete.ts](../../src/features/mention-autocomplete/react/hooks/useMentionAutocomplete.ts) |
 | `UseModalWindowDragGuardOptions` | interface; [useModalWindowDragGuard.ts](../../src/browser/useModalWindowDragGuard.ts) |
@@ -1536,7 +1506,6 @@ These names are also reachable through the current export map. Parameter declara
 | `VersionRestoreControlProps` | type; [VersionRestoreControl.tsx](../../src/features/version-manager/react/components/VersionRestoreControl.tsx) |
 | `VersionSidebarProps` | type; [VersionSidebar.tsx](../../src/features/version-manager/react/components/VersionSidebar.tsx) |
 | `VideoViewerBodyProps` | type; [VideoViewerBody.tsx](../../src/features/viewer-shell/react/components/VideoViewerBody.tsx) |
-| `ViewMessageSource` | type; [host-message-source.ts](../../src/react/mcp-ui/host-message-source.ts) |
 | `ViewerClipboardPort`, `ViewerShellDependencies` | type; [ports.ts](../../src/features/viewer-shell/ports.ts) |
 | `ViewerEmptyStateProps`, `ViewerShellProps` | type; [ViewerShell.tsx](../../src/features/viewer-shell/react/components/ViewerShell.tsx) |
 | `ViewerFileActionsProps` | type; [ViewerFileActions.tsx](../../src/features/viewer-shell/react/components/ViewerFileActions.tsx) |
@@ -1566,7 +1535,6 @@ These names are also reachable through the current export map. Parameter declara
 | `shadcnRadioGroupManifest`, `shadcnRadioGroupPropsSchema` | const; [radio-group-field.manifest.ts](../../src/features/interactive-ui/providers/shadcn/radio-group-field.manifest.ts) |
 | `shadcnSelectManifest`, `shadcnSelectPropsSchema` | const; [select-field.manifest.ts](../../src/features/interactive-ui/providers/shadcn/select-field.manifest.ts) |
 | `shadcnTextInputManifest`, `shadcnTextInputPropsSchema` | const; [text-input-field.manifest.ts](../../src/features/interactive-ui/providers/shadcn/text-input-field.manifest.ts) |
-| `subscribeToViewMessages` | const; [host-message-source.ts](../../src/react/mcp-ui/host-message-source.ts) |
 
 ## Current manifest boundary
 

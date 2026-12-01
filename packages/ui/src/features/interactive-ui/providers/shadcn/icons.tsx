@@ -52,9 +52,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-import { forwardRef, type SVGAttributes, type SVGProps } from 'react';
-
-type IconNode = ReadonlyArray<readonly [tag: 'path' | 'circle', attrs: SVGAttributes<SVGElement> & { key: string }]>;
+import { forwardRef, type ReactElement, type SVGProps } from 'react';
 
 export type IconProps = Omit<SVGProps<SVGSVGElement>, 'ref' | 'children'>;
 
@@ -78,13 +76,13 @@ function hasA11yProp(props: object): boolean {
 /**
  * Builds one icon component.
  *
- * @param name - Lucide's kebab-case icon name, used for the `lucide-<name>` class.
- * @param displayName - React DevTools name, matching Lucide's.
- * @param node - The icon's child elements.
+ * @param required.name - Lucide's kebab-case icon name, used for the `lucide-<name>` class.
+ * @param required.displayName - React DevTools name, matching Lucide's.
+ * @param required.node - The icon's child elements.
  * @returns A ref-forwarding component rendering `<svg>` with `node` as its children.
- * @complexity O(n) per render in the number of child elements (1 for all four icons).
+ * Each icon has one fixed child, shared across renders.
  */
-function createIcon(name: string, displayName: string, node: IconNode) {
+function createIcon({ name, displayName, node }: { name: string; displayName: string; node: ReactElement }) {
   const Icon = forwardRef<SVGSVGElement, IconProps>(({ className, ...rest }, ref) => (
     <svg
       ref={ref}
@@ -93,16 +91,14 @@ function createIcon(name: string, displayName: string, node: IconNode) {
       {...(hasA11yProp(rest) ? {} : { 'aria-hidden': 'true' as const })}
       {...rest}
     >
-      {node.map(([Tag, { key, ...attrs }]) => (
-        <Tag key={key} {...attrs} />
-      ))}
+      {node}
     </svg>
   ));
   Icon.displayName = displayName;
   return Icon;
 }
 
-export const Check = createIcon('check', 'Check', [['path', { d: 'M20 6 9 17l-5-5', key: '1gmf2c' }]]);
-export const ChevronDown = createIcon('chevron-down', 'ChevronDown', [['path', { d: 'm6 9 6 6 6-6', key: 'qrunsl' }]]);
-export const ChevronUp = createIcon('chevron-up', 'ChevronUp', [['path', { d: 'm18 15-6-6-6 6', key: '153udz' }]]);
-export const Circle = createIcon('circle', 'Circle', [['circle', { cx: '12', cy: '12', r: '10', key: '1mglay' }]]);
+export const Check = createIcon({ name: 'check', displayName: 'Check', node: <path d="M20 6 9 17l-5-5" key="1gmf2c" /> });
+export const ChevronDown = createIcon({ name: 'chevron-down', displayName: 'ChevronDown', node: <path d="m6 9 6 6 6-6" key="qrunsl" /> });
+export const ChevronUp = createIcon({ name: 'chevron-up', displayName: 'ChevronUp', node: <path d="m18 15-6-6-6 6" key="153udz" /> });
+export const Circle = createIcon({ name: 'circle', displayName: 'Circle', node: <circle cx="12" cy="12" r="10" key="1mglay" /> });

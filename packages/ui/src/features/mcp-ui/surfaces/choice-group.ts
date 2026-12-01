@@ -29,7 +29,7 @@
  * element** when only one does. A checklist with a single option therefore reads as a non-iterable
  * value unless normalised — see `form.ts`'s `readChecked`, which is written against this fact.
  */
-import { escapeHtml } from '../escape.js';
+import { escapeHtml } from '@jini-ai/core/text';
 import type { SelectOption } from './select.js';
 import { fieldElementId, VISUALLY_HIDDEN_CLASS } from './document.js';
 
@@ -76,8 +76,8 @@ export function renderChoiceGroup(props: ChoiceGroupProps): string {
   const hint =
     props.hint === undefined
       ? ''
-      : `\n<span class="mcpui-hint" id="${escapeHtml({ value: stem })}-hint">${escapeHtml({ value: props.hint })}</span>`;
-  const describedBy = props.hint === undefined ? '' : ` aria-describedby="${escapeHtml({ value: stem })}-hint"`;
+      : `\n<span class="mcpui-hint" id="${escapeHtml({ text: stem })}-hint">${escapeHtml({ text: props.hint })}</span>`;
+  const describedBy = props.hint === undefined ? '' : ` aria-describedby="${escapeHtml({ text: stem })}-hint"`;
 
   const options = props.options
     .map((option, index) => {
@@ -86,13 +86,13 @@ export function renderChoiceGroup(props: ChoiceGroupProps): string {
       // association silently — the label would simply stop being a hit target.
       const id = `${stem}-${index}`;
       const attributes =
-        ` id="${escapeHtml({ value: id })}" name="${escapeHtml({ value: props.name })}" value="${escapeHtml({ value: option.value })}"` +
+        ` id="${escapeHtml({ text: id })}" name="${escapeHtml({ text: props.name })}" value="${escapeHtml({ text: option.value })}"` +
         (checked.has(option.value) ? ' checked' : '') +
         (props.disabled === true || option.disabled === true ? ' disabled' : '');
       return (
         `<div class="mcpui-choice">\n` +
         `<input class="mcpui-checkbox" type="${type}"${attributes}>\n` +
-        `<label class="mcpui-choice-label" for="${escapeHtml({ value: id })}">${escapeHtml({ value: option.label ?? option.value })}</label>\n` +
+        `<label class="mcpui-choice-label" for="${escapeHtml({ text: id })}">${escapeHtml({ text: option.label ?? option.value })}</label>\n` +
         `</div>`
       );
     })
@@ -100,7 +100,7 @@ export function renderChoiceGroup(props: ChoiceGroupProps): string {
 
   return (
     `<fieldset class="mcpui-field mcpui-choice-group"${describedBy}>\n` +
-    `<legend class="mcpui-label${props.labelHidden === true ? ` ${VISUALLY_HIDDEN_CLASS}` : ''}">${escapeHtml({ value: props.label })}${required}</legend>${hint}\n` +
+    `<legend class="mcpui-label${props.labelHidden === true ? ` ${VISUALLY_HIDDEN_CLASS}` : ''}">${escapeHtml({ text: props.label })}${required}</legend>${hint}\n` +
     `${options}\n` +
     `</fieldset>`
   );

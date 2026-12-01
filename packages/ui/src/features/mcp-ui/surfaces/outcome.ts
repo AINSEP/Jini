@@ -48,7 +48,8 @@ export type { SurfaceOutcomeSpec } from '@jini-ai/core/contracts/cards';
  * navigating. Ordinary completed outcomes retain their read-only contract.
  */
 import { createUIResource, type UIResource, type UIResourceUri } from '@jini-ai/protocol/mcp-ui';
-import { escapeHtml, escapeJsValue } from '../escape.js';
+import { escapeHtml } from '@jini-ai/core/text';
+import { escapeJsValue } from '../escape.js';
 import {
   DEFAULT_SURFACE_STATUS_TEXT,
   renderActions,
@@ -164,7 +165,7 @@ export function renderOutcomeDocument(spec: SurfaceOutcomeSpec): string {
   // has nothing further to wait on (unlike a confirmation, which starts idle and only reaches "done"
   // after a click), so the true outcome should be visible from the FIRST paint, not a moment after
   // the script runs.
-  const statusHtml = `<p class="mcpui-status" id="${SURFACE_STATUS_ELEMENT_ID}" role="status" aria-live="polite" data-state="${statusStateOf(spec.state)}">${escapeHtml({ value: spec.message })}</p>`;
+  const statusHtml = `<p class="mcpui-status" id="${SURFACE_STATUS_ELEMENT_ID}" role="status" aria-live="polite" data-state="${statusStateOf(spec.state)}">${escapeHtml({ text: spec.message })}</p>`;
 
   const bodyHtml = [
     renderSurfaceHeader(spec.description === undefined ? { title: spec.title } : { title: spec.title, description: spec.description }),

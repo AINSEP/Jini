@@ -46,16 +46,6 @@ Dirty guard derives state from current/original JSON on each render. It register
 
 Evidence: `src/features/panel-kit/hooks/` source and tests.
 
-## Confirmation store and early messages
-
-Confirmation factory owns a Map for its lifetime. Mint lazily sweeps expired entries, copies the binding and stores summary/expiry under digest(raw token). Redeem deletes a found entry before checking expiry/binding; failure consumes it. size lazily sweeps and returns pending unexpired count. Default TTL is 300000ms. No background sweep, size cap, durable storage or shutdown method exists. Loss of the store requires fresh confirmation. Default storage holds raw tokens; digest adapter may substitute a hash.
-
-Random-token collision is not checked; injected token/digest sources must avoid collisions. TTL is not range-validated. Expiry is `expiresAtMs <= now()`, so equality is expired. The returned successful PendingConfirmation is an object reference, not a frozen copy.
-
-Early buffer owns backlog and a subscriber Set. With no subscribers push appends and trims one oldest item past the default 200 cap; with subscribers push broadcasts without backlogging. First subscriber drains backlog, later subscribers see future messages only. Its disposer removes that handler. It has no persistence or TTL; callback exceptions propagate and can interrupt delivery.
-
-Evidence: `src/features/mcp-ui/{confirmation-store.ts,early-message-buffer.ts}` and tests.
-
 ## MCP host session
 
 The hook starts awaiting-ready with null size and null teardownAcknowledged. Session identity is sessionKey or HTML. Changing that identity or ready deadline restarts the watchdog; component wrapper keys AppRenderer by sessionKey or HTML.
