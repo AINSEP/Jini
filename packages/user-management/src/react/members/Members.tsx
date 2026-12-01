@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import { RowMenu, ConfirmDialog } from "../kit.js";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import type { AdminMember } from "../models.js";
@@ -91,23 +90,10 @@ interface MemberRowProps {
 /** One member's row plus its optional expanded detail row — extracted from `Members`'s
  *  `.map()` body verbatim, same convention `Users.tsx`'s `UserRow`/`Roles.tsx`'s `PolicyRow` use.
  *  `key` lives on the `<MemberRow>` element at the call site. */
-function MemberRow({
-  member,
-  rowState,
-  isExpanded,
-  detail,
-  detailError,
-  detailLoadingId,
-  onToggleDetail,
-  onResendSignInLink,
-  setConfirmingDisable,
-  agentBase,
-  t,
-  translate,
-  renderServerLabel,
-}: MemberRowProps) {
+function MemberRow({ member, rowState, isExpanded, detail, detailError, detailLoadingId,
+  onToggleDetail, onResendSignInLink, setConfirmingDisable, agentBase, t, translate, renderServerLabel }: MemberRowProps) {
   return (
-    <Fragment key={member.id}>
+    <>
       <tr>
         <td>
           <button
@@ -145,17 +131,12 @@ function MemberRow({
       {isExpanded ? (
         <tr>
           <td colSpan={5}>
-            <MemberDetailPanel
-              memberId={member.id}
-              detailLoadingId={detailLoadingId}
-              detailError={detailError}
-              detail={detail}
-              t={t}
-            />
+            <MemberDetailPanel memberId={member.id} detailLoadingId={detailLoadingId}
+              detailError={detailError} detail={detail} t={t} />
           </td>
         </tr>
       ) : null}
-    </Fragment>
+    </>
   );
 }
 
@@ -173,8 +154,15 @@ function renderMembersHeader({ t, description }: { t: Translate; description: st
   );
 }
 
-function renderMembersTable(controller: MembersController & { members: AdminMember[] }, memberMenuBases: ReturnType<typeof buildAgentListHandles>, renderServerLabel: MembersProps['renderServerLabel']) {
-  const { members, stateFor, expandedId, detailById, detailError, detailLoadingId, onToggleDetail, onResendSignInLink, setConfirmingDisable, t, translate } = controller;
+interface MembersRosterProps {
+  controller: MembersController;
+  members: AdminMember[];
+  memberMenuBases: ReturnType<typeof buildAgentListHandles>;
+  renderServerLabel: MembersProps['renderServerLabel'];
+}
+
+function renderMembersTable({ controller, members, memberMenuBases, renderServerLabel }: MembersRosterProps) {
+  const { stateFor, expandedId, detailById, detailError, detailLoadingId, onToggleDetail, onResendSignInLink, setConfirmingDisable, t, translate } = controller;
   return (
       <div className="table-scroll">
       <table className="list-table">
@@ -212,9 +200,8 @@ function renderMembersTable(controller: MembersController & { members: AdminMemb
   );
 }
 
-function renderMembersRoster(controller: MembersController & { members: AdminMember[] }, memberMenuBases: ReturnType<typeof buildAgentListHandles>, presentation: { emptyDescription: string; renderServerLabel: MembersProps['renderServerLabel'] }) {
-  const { members, t } = controller;
-  const { emptyDescription, renderServerLabel } = presentation;
+function renderMembersRoster({ controller, members, memberMenuBases, emptyDescription, renderServerLabel }: MembersRosterProps & { emptyDescription: string }) {
+  const { t } = controller;
   return (
     members.length === 0 ? (
         <div className="card">
@@ -223,7 +210,7 @@ function renderMembersRoster(controller: MembersController & { members: AdminMem
             <p className="page-description">{t(emptyDescription)}</p>
           </div>
         </div>
-      ) : renderMembersTable(controller, memberMenuBases, renderServerLabel)
+      ) : renderMembersTable({ controller, members, memberMenuBases, renderServerLabel })
   );
 }
 
@@ -254,22 +241,8 @@ export function Members(props: MembersProps) {
   const { port, translate: injectedTranslate, queryScope, refresh,
     description = "People who have registered an account — review status, resend a sign-in link, or disable access.",
     emptyDescription = "Registered members will show up here.", renderServerLabel } = props;
-  const {
-    members,
-    error,
-    stateFor,
-    onResendSignInLink,
-    expandedId,
-    detailById,
-    detailError,
-    detailLoadingId,
-    onToggleDetail,
-    confirmingDisable,
-    setConfirmingDisable,
-    confirmDisable,
-    t,
-    translate,
-  } = props.useMembersHook({ port, translate: injectedTranslate, ...(queryScope === undefined ? {} : { queryScope }) }, { refresh });
+  const controller = props.useMembersHook({ port, translate: injectedTranslate, ...(queryScope === undefined ? {} : { queryScope }) }, { refresh });
+  const { members, error, t } = controller;
 
   if (error) return <div className="notice error">{error}</div>;
   if (!members) return <div className="notice">{t("Loading members…")}</div>;
@@ -281,8 +254,8 @@ export function Members(props: MembersProps) {
   return (
     <div className="page">
       {renderMembersHeader({ t, description })}
-      {renderMembersRoster({ members, error, stateFor, onResendSignInLink, expandedId, detailById, detailError, detailLoadingId, onToggleDetail, confirmingDisable, setConfirmingDisable, confirmDisable, t, translate }, memberMenuBases, { emptyDescription, renderServerLabel })}
-      {renderMemberDisableDialog({ t, confirmingDisable, stateFor, confirmDisable, setConfirmingDisable })}
+      {renderMembersRoster({ controller, members, memberMenuBases, emptyDescription, renderServerLabel })}
+      {renderMemberDisableDialog(controller)}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-/** Shared pieces of the People and Roles error-copy mappers (`describePeopleError`, `describeRolesError`). */
+/** Shared error-copy rules for Admin and React identity screens. */
 
 /** The string `code` of a structured error, or undefined when there is none. */
 export function errorCode({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
@@ -7,6 +7,6 @@ export function errorCode({ error }: { error: unknown }, _optional: Record<strin
 }
 
 /** A real Error's non-empty message, else the given fallback copy. */
-export function errorMessageOr({ error, fallback }: { error: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
+export function errorMessageOr<F extends string | undefined>({ error, fallback }: { error: unknown; fallback: F }, _optional: Record<string, never> = {}): string | F {
   return error instanceof Error && error.message ? error.message : fallback;
 }

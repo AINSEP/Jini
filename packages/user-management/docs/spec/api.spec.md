@@ -228,7 +228,6 @@ React ports are workspace/actor-bound by the consumer. They do not receive serve
 | `UsersPort` | `listUsers(Empty): { users: AdminIdentityUser[] }`; `me(Empty): { user: { id: string }; canManageUserTrash: boolean }`; `listRoles(Empty): { roles: AdminRole[] }`; `listPolicies(Empty): { policies: AdminPolicy[] }`; `createUser({ username; password }, options?: { email?: string }): { user: AdminIdentityUser }`; `updateUser({ principalId }, options?: { email?: string }): { user: AdminIdentityUser }`; `disableUser({ principalId }): { user: AdminIdentityUser }`; `enableUser({ principalId }): { user: AdminIdentityUser }`; `resetUserPassword({ principalId; password }): void`; `assignRole({ principalId; roleId }): { assignment: unknown }`; `attachPolicy({ principalId; policyId }): { attachment: unknown }`; `deleteUser({ principalId }): void` |
 | `RolesPort` | `listRoles(Empty): { roles: AdminRole[] }`; `listPolicies(Empty): { policies: AdminPolicy[] }`; `createRole({ name }): { role: AdminRole }`; `updateRole({ roleId; name }): { role: AdminRole }`; `deleteRole({ roleId }): void`; `createPolicy({ name }, options?: { description?: string }): { policy: AdminPolicy }`; `updatePolicy({ policyId }, options?: { name?: string; description?: string }): { policy: AdminPolicy }`; `deletePolicy({ policyId }): void`; `writePolicyPermission({ policyId; permission }, options?: { resourceType?: string }): { policyPermission: unknown }`; `listPolicyPermissions({ policyId }): { policyPermissions: AdminPolicyPermission[] }`; `removePolicyPermission({ policyId; policyPermissionId }): void` |
 | `MembersPort` | `listMembers(Empty): { members: AdminMember[] }`; `getMember({ id }): { member: AdminMember }`; `disableMember({ id }): { member: AdminMember }`; `requestMemberMagicLink({ email }): { delivered: true }` |
-| `IdentityAdminPort` | Extends all four ports above |
 | `IdentityRefreshPort` | `subscribe({ onRefresh: () => void }): () => void` (unsubscribe) |
 
 Unannotated port input fields in this table are strings. These interface methods have no default initializer; the consumer implements them. `deleteUser` and all member operations are consumer ports without matching server service implementations in this package.
@@ -244,7 +243,7 @@ Unannotated port input fields in this table are strings. These interface methods
 
 ## React callables and returned controllers
 
-`Translate` comes from `@jini-ai/ui/panel-kit`. Screens return a React JSX element. Their exact props, section controllers, slots, and remaining exported presentation types are in [ui.spec.md](ui.spec.md).
+`Translate` comes from `@jini-ai/ui/panel-kit`. Screens return a React JSX element. Controller/prop names below describe implementation contracts; only the names in `src/react/index.ts` are barrel exports. Their exact props, section controllers, slots, and remaining exported presentation types are in [ui.spec.md](ui.spec.md).
 
 | Export | Current signature / result | Required consumer wiring |
 |---|---|---|
@@ -255,7 +254,7 @@ Unannotated port input fields in this table are strings. These interface methods
 | `useLogin` | `(required: LoginHookProps, optional: LoginOptions = {}): LoginController` | `{ port: LoginPort; translate: Translate; onLogin: (user: AdminUser) => void }`; optional `{ initialUsername?: string }` |
 | `useUsers` | `(required: UsersDependencies, optional: UsersOptions = {}): UsersController` | `{ port: UsersPort; translate: Translate; queryScope: string }`; optional `{ openOwnPasswordReset?: boolean; onOwnPasswordResetClosed?: () => void }` |
 | `useMembers` | `(required: MembersDependencies, optional: MembersOptions = {}): MembersController` | `{ port: MembersPort; translate: Translate }`; optional `{ refresh?: IdentityRefreshPort }` |
-| `useResetPasswordFields` | `(required: ResetPasswordFieldsInput): ResetPasswordFieldsController` | `{ resetPasswordFor: AdminIdentityUser \| null; newPassword: string }` |
+| Internal `useResetPasswordFields` (source module only) | `(required: ResetPasswordFieldsInput): ResetPasswordFieldsController` | `{ resetPasswordFor: AdminIdentityUser \| null; newPassword: string }` |
 | `describeIdentityError` | `({ error: unknown; fallback: string; translate: Translate }, optional: { messages?: Readonly<Record<string, string>> } = {}): string` | Translator and caller-selected fallback/mapping |
 
 `LoginController` returns `username/password` strings and setters, `error: string | null`, `busy: boolean`, and `submit(FormEvent): Promise<void>`. `UsersController` returns nullable user/role/policy lists, load/form/grant/status/password errors, a notice, editable drafts and setters, expanded/confirmation/reset targets, busy flags, `canManageUserTrash`, translator aliases `t/translate`, and handlers for create, grants, email, status, reset, and deletion. All async mutation handlers return `Promise<void>`; ID-targeted grant/email/role/policy handlers take named objects, while draft setters, row selectors, form events, and confirmation handlers use their declared React callback forms.
@@ -267,8 +266,8 @@ Unannotated port input fields in this table are strings. These interface methods
 ```tsx
 import { FetchQueryProvider } from '@jini-ai/ui/panel-kit';
 import { Login, Users, Members, useMembers } from '@jini-ai/user-management/react';
-import type { IdentityAdminPort } from '@jini-ai/user-management/react';
-function Administration({ port }: { port: IdentityAdminPort }) {
+import type { LoginPort, UsersPort, RolesPort, MembersPort } from '@jini-ai/user-management/react';
+function Administration({ port }: { port: LoginPort & UsersPort & RolesPort & MembersPort }) {
   const translate = (text: string) => text;
   return <FetchQueryProvider>
     <Login port={port} translate={translate} productName="Example" onLogin={() => {}} />

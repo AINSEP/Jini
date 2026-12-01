@@ -1,6 +1,6 @@
 import type { AdminOperator, CallerInfo, UserAction } from './models.js';
 import type { UsersSafetyPort } from './ports.js';
-import { errorCode, errorMessageOr } from './error-copy.js';
+import { errorCode, errorMessageOr } from '../error-copy.js';
 export function hasAdminGrant({ permissions, permission }: { permissions: readonly string[]; permission: string }, _optional: Record<string, never> = {}) {
   return permissions.includes('*') || permissions.includes(permission);
 }

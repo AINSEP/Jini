@@ -17,7 +17,7 @@ import { type Translate } from '@jini-ai/core/text';
 
 type ServerLabelRenderer = ((required: { value: string }) => ReactNode) | undefined;
 
-export interface UserNameCellProps {
+interface UserNameCellProps {
   user: AdminIdentityUser;
   isOwn: boolean | undefined;
   expanded: boolean;
@@ -56,7 +56,7 @@ export function UserNameCell({ user, isOwn, expanded, onToggle, agentBase, t }: 
   );
 }
 
-export interface UserStatusCellProps {
+interface UserStatusCellProps {
   status: AdminIdentityUser["status"];
   t: (key: string) => string;
   renderServerLabel: ServerLabelRenderer;
@@ -71,7 +71,7 @@ export function UserStatusCell({ status, t, renderServerLabel }: UserStatusCellP
   );
 }
 
-export interface UserGrantCellsProps {
+interface UserGrantCellsProps {
   user: AdminIdentityUser;
   roleById: ReadonlyMap<string, AdminRole>;
   policyById: ReadonlyMap<string, AdminPolicy>;

@@ -1,7 +1,7 @@
 import type { RoleRecord, PolicyRecord, DestructiveTarget } from './models.js';
 import { rolesMessagesEn as m } from './messages.en.js';
 import { hasAdminGrant } from './people.rules.js';
-import { errorCode, errorMessageOr } from './error-copy.js';
+import { errorCode, errorMessageOr } from '../error-copy.js';
 /** All writes share the actual server vocabulary. A missing grant is a denial. */
 export function canManageRoles({ permissions }: {
     permissions: readonly string[];
