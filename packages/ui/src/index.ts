@@ -2,17 +2,9 @@
  * @module @jini-ai/ui — product-neutral UI primitives and feature surfaces.
  *
  * Presentation and ownership:
- * - Progress-card copy is host-supplied because job kinds and branded messages
- *   belong to the product. Neutral status defaults and accessibility labels are
- *   translated; dynamic item labels are already host content and are not.
- * - Progress supports determinate and indeterminate work. Adapters return full
- *   lists; display caps belong to the component so source data stays complete.
- *   Structural adapter inputs avoid a dependency on any product's DTO package.
- * - ProgressCard and ListDetailPanel are presentational: hosts supply data,
- *   selection, renderers, loading slots and visual styling. Transport ports
- *   would have no behavior to abstract. Product analytics, filtering and actions
- *   stay with the host. File-operation adapters classify tool names; shell-command
- *   parsing is a separate concern, not part of the progress display.
+ * - ListDetailPanel is presentational: hosts supply data, selection, renderers,
+ *   loading slots and visual styling. Transport ports would have no behavior to
+ *   abstract. Product analytics, filtering and actions stay with the host.
  * - Browser history has a real, SSR-safe storage default. Bridge registration
  *   defaults to a no-op because only a host can define its external bridge.
  *   Navigation-stack configuration is local state, so it needs no port wirer.
@@ -45,7 +37,6 @@ export * from './features/i18n/index.js';
 export * from './features/admin-widgets/index.js';
 export * from './features/panel-kit/index.js';
 export * from './features/connectors/index.js';
-export * from './features/progress-card/index.js';
 export * from './features/browser-chrome/index.js';
 export * from './features/asset-grid/index.js';
 export * from './features/asset-tree-browser/index.js';
@@ -62,7 +53,6 @@ export * from './features/privacy/index.js';
 export * from './features/integrations/index.js';
 export * from './features/execution/index.js';
 export * from './features/skills/index.js';
-export * from './features/project-locations/index.js';
 export * from './features/about/index.js';
 export * from './features/media-providers/index.js';
 export * from './features/list-detail-panel/index.js';
@@ -71,7 +61,6 @@ export * from './features/mention-autocomplete/index.js';
 export * from './features/memory/index.js';
 export * from './features/source-config-list/index.js';
 export * from './features/external-mcp/index.js';
-export * from './features/resource-dashboard/index.js';
 export * from './features/iframe-pool/index.js';
 export * from './features/command-palette/index.js';
 export * from './features/tab-launcher-menu/index.js';

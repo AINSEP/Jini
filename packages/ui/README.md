@@ -129,7 +129,6 @@ principle that is not there.
 | `memory` | memory slice wire + view-model types, commit guard | ✓ |
 | `notifications` | completion sounds, browser notification flow | |
 | `privacy` | telemetry/data-sharing toggles | |
-| `project-locations` | project folder registration — **belongs to the fleet orchestrator; do not mount in a product's admin** | ✓ |
 | `skills` | skill catalog + detail | ✓ |
 | `source-config-list` | generic "add a source by URL/key, set trust, test/refresh" list | ✓ |
 
@@ -234,7 +233,7 @@ the archived provenance ledger for full per-section provenance:
   viewport-switcher-overlap pair (`ViewportSwitcher`/`ViewportToggleGroup`),
   the comment side-panel, and a markdown split-pane with scroll-sync. The
   first feature built under the new `react/{hooks,components}` layout
-  described above (not yet retrofitted onto `connectors`/`progress-card`).
+  described above (not yet retrofitted onto `connectors`).
 - `src/features/settings-dialog/` (shell) + `src/features/settings-dialog/
   tabs/{appearance,notifications,language,instructions,integrations,privacy}/`
   — extracted from `SettingsDialog.tsx` (2026-07-17), per
@@ -331,15 +330,12 @@ the archived provenance ledger for full per-section provenance:
   over whatever context a host's actions run against, replacing the origin's
   OD-specific `LauncherContext`. `features/tab-strip/` does not exist on
   this branch despite the extraction plan describing it as already shipped
-  — documented as a discrepancy, matching the same pattern already recorded
-  for `features/progress-card/`. See the archived provenance ledger.
+  — documented as a discrepancy. See the archived provenance ledger.
 - `src/features/revision-review/` — `RevisionDiffCard`/`RevisionHistoryList`,
   a generic "proposed change review" widget (2026-07-18), ported from
   `DesignSystemFlow.tsx`'s remaining pieces. Genericizes `DesignSystemRevision`
   to `RevisionReviewItem<TMeta>`; unifies the origin's two duplicate diff
-  functions into one `diffAddedLines`. Confirmed distinct from
-  `features/progress-card/` rather than folded in. See
-  the archived provenance ledger.
+  functions into one `diffAddedLines`. See the archived provenance ledger.
 - `src/react/components/{TokenChip,ValueChip,ComponentKitPreview}.tsx`
   (2026-07-18) — the rest of `DesignSystemFlow.tsx`'s remaining pieces: a
   color-swatch chip, a plain-value chip, and the theme-toggle-driven
@@ -531,3 +527,13 @@ React root; without it these components throw a message naming the missing provi
 
 Tests of ui and of packages whose screens render under it import `fakeUiKit`, an in-memory `UiKit`, from
 `@jini-ai/ui/react/testing` (test-only; never import it from production code).
+
+### UI retirements (w2-154)
+
+The unused resource dashboard, project locations tab, progress card and reference
+adapters have been retired. The unused panel-kit polling and optimistic stored-value
+hooks and bulk privacy actions have also been removed. Import query hooks and
+`FetchQueryProvider` from `@jini-ai/ui/fetch-query`; panel-kit and the package root
+no longer re-export that API. `SettingsSliceOptions` remains exported for Tovu's
+settings adapter. See [the cut log](../../development/cut-log/w2-154.md) for the
+removed names, caller checks, retained contracts and restoration commands.

@@ -3,7 +3,6 @@ import { fireEvent, render, screen } from './ui-kit-render-support.js';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider, useT, type useT as UseT } from '../features/i18n/index.js';
 import type { I18nContextValue } from '../features/i18n/index.js';
-import { ProgressCard } from '../features/progress-card/components/ProgressCard.js';
 import { SrcDocSandbox } from '../renderers/react/components/SrcDocSandbox.js';
 import { ErrorNotice } from '../features/panel-kit/ErrorNotice.js';
 import { SeeMore } from '../features/admin-widgets/components/SeeMore/SeeMore.js';
@@ -25,11 +24,6 @@ const useQuotingT: typeof UseT = () => (key) => `«${key}»`;
 const fakeHandle = () => 'fake-handle';
 
 describe('translator-only components', () => {
-  it('ProgressCard renders the injected translator', () => {
-    const { container } = render(<ProgressCard data={{ id: 'p', status: 'running', steps: [], progress: 'indeterminate' }} useTHook={useQuotingT} />);
-    expect(container.textContent).toContain('«');
-  });
-
   it('SrcDocSandbox titles its frame with the injected translator', () => {
     render(<SrcDocSandbox html="<p>x</p>" useTHook={useQuotingT} />);
     expect(screen.getByTitle('«Artifact preview»')).toBeInTheDocument();

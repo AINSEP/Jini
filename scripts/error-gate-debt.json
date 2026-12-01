@@ -2490,26 +2490,6 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/resource-dashboard/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/resource-dashboard/react/components/ResourceRowList.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/resource-dashboard/react/hooks/useResourceBoard.ts",
-    "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "packages/ui/src/features/resource-dashboard/react/hooks/useResourceRowList.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/ui/src/features/sketch-editor/rules.ts",
     "rule": "catch-reads-error",
     "value": 2

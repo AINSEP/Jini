@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import type { StandingDraftAutosaveOptions} from "./use-standing-draft-autosave.hooks.js";
-import type { StandingDraftAutosaveInput, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
+import type { StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
 import type { useStandingDraftState } from "./use-standing-draft-state.hooks.js";
 
 export function useStandingDraftStaleBasis(state: ReturnType<typeof useStandingDraftState>, deps: StandingDraftAutosaveOptions) {
@@ -59,32 +59,21 @@ export function useStandingDraftRecovery(state: ReturnType<typeof useStandingDra
     latestDraftRef.current = null;
     if (!enabled || !entryId) return undefined;
     let cancelled = false;
+    const recover = ({ result }: { result: { autosave: StandingDraftAutosaveSnapshot | null } | null }) => {
+      if (cancelled) return;
+      const localBackup = backup.read({ entryId }, { principalId: backupPrincipalId });
+      // Track the mirror even when the server copy wins, so an explicit discard can remove it.
+      if (localBackup !== null) backupEntryIdRef.current = entryId;
+      const server = result === null ? null : result.autosave;
+      // A 401 mirror can be newer than the last accepted server autosave. Keep the newest copy.
+      const newest = localBackup && (!server || localBackup.savedAt > server.savedAt) ? localBackup : server;
+      setRecoverableDraft(newest);
+    };
     port
       .getAutosave({ id: entryId }, {})
-      .then((result) => {
-        if (cancelled) return;
-        const localBackup = backup.read({ entryId }, { principalId: backupPrincipalId });
-        // Recorded whether or not it is the copy shown below: it exists, so a real Save or an
-        // explicit discard on this entry has to be able to drop it. Without this the mirror written
-        // before a reload would outlive every discard and re-offer itself on every later mount.
-        if (localBackup !== null) backupEntryIdRef.current = entryId;
-        // Historically server first — a parked draft is shared across tabs. For expiry recovery,
-        // compare capture times instead: a 401 mirror may contain edits newer than that parked copy. The local
-        // mirror is the fallback for exactly the case that produced it: the other tab's real save
-        // cleared the server-side draft, so this tab reloads into "nothing to recover" while its
-        // own refused text is the thing the operator actually wants back.
-        const server = result.autosave;
-        // A 401 mirror can be newer than the last accepted server autosave. Keep the newest copy.
-        const newest = localBackup && (!server || localBackup.savedAt > server.savedAt) ? localBackup : server;
-        setRecoverableDraft(newest);
-      })
-      .catch(() => {
-        // A failed server recovery read must not hide the local copy rescued from an expired session.
-        if (cancelled) return;
-        const localBackup = backup.read({ entryId }, { principalId: backupPrincipalId });
-        if (localBackup !== null) backupEntryIdRef.current = entryId;
-        setRecoverableDraft(localBackup);
-      });
+      .then((result) => recover({ result }))
+      // Keep the catch: a failed server read must still offer the principal-scoped local copy.
+      .catch(() => recover({ result: null }));
     return () => {
       cancelled = true;
     };
