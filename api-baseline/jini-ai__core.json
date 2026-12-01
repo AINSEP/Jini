@@ -1460,13 +1460,6 @@
    "AgentPluginToolEffect": "type:ea1a7bb42f"
   }
  },
- "./contracts/site/agent-plugins-connect": {
-  "types": "./dist/contracts/site/agent-plugins-connect.d.ts",
-  "symbols": {
-   "CredentialSaveAdapters": "interface:26dd368851",
-   "LoadPluginCredentialCards": "type:613f643045"
-  }
- },
  "./contracts/site/agent-plugins-lifecycle": {
   "types": "./dist/contracts/site/agent-plugins-lifecycle.d.ts",
   "symbols": {
@@ -1551,8 +1544,6 @@
    "AdminExecutionCredential": "interface:5743fb0259",
    "AdminExecutionCredentialPatch": "interface:16c1d5e728",
    "AdminExecutionDetectedAgent": "interface:6cea0994d2",
-   "AdminExecutionListModelsResponse": "interface:f1220164d6",
-   "AdminExecutionTestConnectionResponse": "interface:5cc88fb7f9",
    "PublicAssistantSettings": "interface:1beca93b89",
    "SiteAssistantCredential": "interface:5b00787aed",
    "SiteAssistantCredentialPatch": "interface:33ba95fcc3",
@@ -1640,8 +1631,7 @@
   "types": "./dist/contracts/site/client-directives.d.ts",
   "symbols": {
    "ClientDirective": "type:1ccc8ab714",
-   "ToolConfirmationDirective": "interface:f634c7b864",
-   "UiSurfaceDirective": "interface:b4efb3bb7a"
+   "ToolConfirmationDirective": "interface:f634c7b864"
   }
  },
  "./contracts/site/cms-admin-media": {
@@ -1650,7 +1640,6 @@
    "AdminMedia": "type:7afe4a503e",
    "MediaGridOrder": "type:cda69efbfb",
    "MediaGridPage": "interface:e2b16906e2",
-   "MediaGridRequest": "interface:fd66cbf2b0",
    "MediaGridTab": "type:11899490bb"
   }
  },
@@ -1752,13 +1741,9 @@
   "symbols": {
    "AdminMediaDto": "interface:ac2cd7a0f1",
    "AdminMediaEnvelope": "interface:fd5dd0c345",
-   "AdminMediaKind": "type:e5f5c298f7",
    "AdminMediaListEnvelope": "interface:f4673d2b6e",
    "AdminMediaProviderMarkers": "type:fb1530d948",
    "AdminMediaPurgeEnvelope": "interface:f341c9883e",
-   "AdminMediaStatus": "type:fc7dfac77d",
-   "AdminMediaUploadTooLargeRefusal": "interface:29d3611670",
-   "AdminMediaWhereUsedEnvelope": "interface:02792a4cd6",
    "EncodedImage": "interface:3a422c016a",
    "ImageCodecLimits": "interface:8163e55ba2",
    "ImageCodecPort": "interface:ce7e3b6343",
@@ -1812,7 +1797,6 @@
   "types": "./dist/contracts/site/cms-plugins.d.ts",
   "symbols": {
    "AdminPluginDto": "interface:3f2bf1486f",
-   "AdminPluginErrorDto": "interface:50a394b28e",
    "AdminPluginFileLimitsDto": "interface:ae7680748b",
    "AdminPluginFilesEnvelope": "interface:e8e8cddc6c",
    "AdminPluginListEnvelope": "interface:332a6e1f21",
@@ -1872,7 +1856,6 @@
   "symbols": {
    "AdminSettingClearedDto": "interface:9a179107fb",
    "AdminSettingDefinitionAppliedDto": "interface:e1dfa77bfa",
-   "AdminSettingScopeDto": "type:f80238d080",
    "AdminSettingValueDto": "interface:be2c0bb11d",
    "AdminSettingsListDto": "interface:8d9738a692",
    "AdminSettingsRegisterDefinitionsDto": "interface:3ecf9d11c4",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type {
-  AdminMediaDto, AdminMediaEnvelope, AdminMediaKind, AdminMediaListEnvelope, AdminMediaStatus, MediaProvenance,
+  AdminMediaDto, AdminMediaEnvelope, AdminMediaListEnvelope, MediaProvenance,
 } from "@jini-ai/core/contracts/site/cms-media";
 
 import { MediaValidationError, type MediaKind, type MediaStatus } from "../../../media/types.js";
@@ -43,7 +43,7 @@ describe("media wire DTOs", () => {
 
   it("keeps Core's restated unions identical to the media record types they mirror", () => {
     // Core cannot import CMS, so it restates these unions; a drift on either side fails `tsc` here.
-    const parity: [Same<AdminMediaStatus, MediaStatus>, Same<AdminMediaKind, MediaKind>, Same<AdminMediaDto["status"], MediaStatus>] = [true, true, true];
+    const parity: [Same<AdminMediaDto["status"], "active" | "trashed">, Same<AdminMediaDto["kind"], MediaKind>, Same<AdminMediaDto["status"], MediaStatus>] = [true, true, true];
     expect(parity).toEqual([true, true, true]);
   });
 });

@@ -1,40 +1,15 @@
+import type { VisitorToolView as WireVisitorToolView, VisitorToolsView as WireVisitorToolsView } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 import type { AdminHttp } from "./admin-http/request.js";
 import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
 
-/** Mirrors `VisitorToolsView` in `@jini-ai/core/contracts/site/site-assistant-visitor-tools-management`.
- * The admin page and the assistant chat's `visitor_tools_list` read the same service, so this shape
- * is the server's, field for field. `policyState: "invalid"` means the saved policy is unreadable and
- * every tool is effectively Off until the site-wide Off repair succeeds. */
-export type VisitorToolMode = "auto" | "ask" | "off";
-export interface VisitorToolLimits { perIpPerHour: number; perSitePerDay: number }
-export interface VisitorToolView {
-  id: string;
-  source: "builtin" | "plugin" | "created" | "unavailable";
-  sourceRevision: string;
-  title: string;
-  description: string;
-  displayTitle?: string;
-  displayDescription?: string;
-  effect: "read" | "write";
-  availability: { available: boolean; reason?: string };
-  publication?: { endpoint: string; credentialId: string; returnedFields: string[] };
-  mode: VisitorToolMode;
-  limits: VisitorToolLimits;
-}
-export interface VisitorToolsView {
-  revisionSeq: number;
-  policyState?: "invalid";
-  defaults: VisitorToolLimits;
-  callsPerTurn: number;
-  tools: VisitorToolView[];
-}
-/** `toolId: "site"` patches every available tool at once (the invalid-policy repair uses it). */
-export interface VisitorToolConfigureInput {
-  toolId: string;
-  expectedRevisionSeq: number;
-  mode?: VisitorToolMode;
-  limits?: Partial<VisitorToolLimits>;
-}
+export type VisitorToolMode = import("@jini-ai/core/contracts/site/api-ai-assistant-api-types").VisitorToolMode;
+export type VisitorToolLimits = import("@jini-ai/core/contracts/site/api-ai-assistant-api-types").VisitorToolLimits;
+/** This public client contract keeps returnedFields mutable, unlike the wire view. */
+export type VisitorToolView = Omit<WireVisitorToolView, "publication"> & {
+  publication?: Omit<NonNullable<WireVisitorToolView["publication"]>, "returnedFields"> & { returnedFields: string[] };
+};
+export type VisitorToolsView = Omit<WireVisitorToolsView, "tools"> & { tools: VisitorToolView[] };
+export type VisitorToolConfigureInput = import("@jini-ai/core/contracts/site/api-ai-assistant-api-types").VisitorToolConfigureInput;
 export interface VisitorToolsPort {
   list(required: Record<string, never>, optional?: Record<string, never>): Promise<VisitorToolsView>;
   configure(required: VisitorToolConfigureInput, optional?: Record<string, never>): Promise<VisitorToolsView>;

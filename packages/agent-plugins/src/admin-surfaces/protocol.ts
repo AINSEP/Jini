@@ -22,14 +22,7 @@ export const ADMIN_SURFACE_SANDBOX = 'allow-scripts';
  * a mount: the per-mount nonce and the frame's window identity do. */
 export const SANDBOXED_FRAME_ORIGIN = 'null';
 
-/** Short-lived data the host server issues for one surface render (e.g. a scoped access token plus
- * public config). Never cached (see `adminSurfaceBootstrapHeaders`), refused once `expiresAt` passes. */
-export interface AdminSurfaceBootstrap<D = unknown> {
-  readonly surfaceId: string;
-  readonly issuedAt: number;
-  readonly expiresAt: number;
-  readonly data: D;
-}
+export type AdminSurfaceBootstrap<D = unknown> = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceBootstrap<D>;
 
 /** Host page -> surface, once per mount, after the frame loads. Carries the mount nonce and, when
  * the host shares them, its design tokens (`./theme.ts`; later changes arrive as `theme` messages). */
@@ -75,15 +68,9 @@ export interface AdminSurfaceResizeMessage {
   readonly height: number;
 }
 
-export interface AdminSurfaceActionFailure {
-  readonly code: string;
-  readonly message: string;
-  readonly retryable: boolean;
-}
+export type AdminSurfaceActionFailure = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceActionFailure;
 
-export type AdminSurfaceActionOutcome =
-  | { readonly ok: true; readonly result: unknown }
-  | { readonly ok: false; readonly error: AdminSurfaceActionFailure };
+export type AdminSurfaceActionOutcome = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceActionOutcome;
 
 /** Host page -> surface, answering exactly one request. */
 export type AdminSurfaceActionResponse = {

@@ -123,24 +123,8 @@ export interface AdminExternalMcpServer {
   oauth: AdminExternalMcpOAuthView;
 }
 
-/**
- * The OAuth half of {@link AdminExternalMcpServerInput}. Every member is tri-state exactly as the
- * store's own `SaveExternalMcpOAuthInput` is: an absent key keeps whatever is stored, a string
- * replaces it. `clientSecret` is the one member that is ALSO write-only — no read model in this
- * subsystem ever returns it, so the form can only ever send a new one or say nothing.
- */
-export interface AdminExternalMcpOAuthInput {
-  providerId?: string;
-  grant?: string;
-  clientId?: string;
-  clientSecret?: string;
-  /** Raw operator input, comma- or space-separated. */
-  scopes?: string;
-  tokenEnvName?: string;
-  authorizationEndpoint?: string;
-  tokenEndpoint?: string;
-  deviceAuthorizationEndpoint?: string;
-}
+/** Write-only raw OAuth fields: omission keeps stored values, and empty strings clear them. */
+export type AdminExternalMcpOAuthInput = import("../hosted-mcp/config.js").SaveExternalMcpOAuthInput;
 
 /**
  * Write shape for one external MCP server. `args`/`allowedToolNames`/`env` are the operator's raw

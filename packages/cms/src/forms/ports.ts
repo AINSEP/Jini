@@ -2,31 +2,7 @@
 import type { UUID } from "@jini-ai/core/primitives";
 import type { FormDefinitionRecord, FormSubmissionPage, FormSubmissionRecord } from "./types.js";
 
-/** Definitions and submissions have distinct lifecycles and therefore separate ports.
- * Deletion belongs to the host's Trash/purge workflow, so neither persistence port exposes delete.
- * Reads must hide trashed rows at the repository boundary: public submitters, widget resolvers
- * and other direct consumers must get not-found even if they forget an additional domain filter. */
-export interface FormDefinitionRepoPort {
-  /** Reads and updates expose only live records; a trashed row still reserves its slug. */
-  findById(required: { workspaceId: UUID; id: UUID }): Promise<FormDefinitionRecord | null>;
-
-  findBySlug(required: { workspaceId: UUID; slug: string }): Promise<FormDefinitionRecord | null>;
-
-  list(required: { workspaceId: UUID }): Promise<FormDefinitionRecord[]>;
-
-  /** The database unique index is the tie-break for (workspaceId, slug); callers translate collisions.
-   * A trashed row retains its slug so restoring it is lossless, and can therefore still conflict. */
-  create(record: FormDefinitionRecord): Promise<void>;
-
-  /** Update only a live row. Without a basis, a trashed row remains untouched; with one, a
-   * mismatched or missing row throws RecordVersionConflictError. Only Trash restore may revive it.
-   * Keep create/update separate so genuine insert uniqueness races remain visible. */
-  update(record: FormDefinitionRecord, optional?: { expectedVersion?: number }): Promise<void>;
-
-  /** Deliberately trash-blind: both live and trashed rows reserve a slug. Duplication must not
-   * propose a trashed slug as available and then collide with the database unique index. */
-  isSlugTaken(required: { workspaceId: UUID; slug: string }): Promise<boolean>;
-}
+export type FormDefinitionRepoPort = import("@jini-ai/core/contracts/site/cms-forms").FormDefinitionRepoPort;
 
 export interface FormSubmissionRepoPort {
   // Hide trashed submissions too; removal is a host Trash effect, and only purge removes them permanently.

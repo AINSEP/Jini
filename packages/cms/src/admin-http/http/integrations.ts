@@ -58,47 +58,12 @@ export interface WebhookDeliveryRow {
   deadAt: string | null;
 }
 
-export interface AdminWebhookDeliverySummary {
-  id: string;
-  status: WebhookDeliveryRow["status"];
-  attempts: number;
-  lastResponseStatus: number | null;
-  lastError: string | null;
-  createdAt: string;
-  deliveredAt: string | null;
-}
+export type AdminWebhookDeliverySummary = import("@jini-ai/core/contracts/site/cms-integrations").AdminWebhookDeliverySummary;
 
-export interface AdminWebhookSubscriptionResponse {
-  id: string;
-  label: string;
-  targetUrl: string;
-  topics: string[];
-  status: WebhookSubscriptionRow["status"];
-  secretVersion: number;
-  previousSecretVersion: number | null;
-  createdAt: string;
-  updatedAt: string;
-  disabledAt: string | null;
-  version: number;
-  /** Most recent delivery attempt for this subscription, or `null` if none has fired yet. */
-  lastDelivery: AdminWebhookDeliverySummary | null;
-}
+/** Server responses always carry the revision; client placeholders may omit it. */
+export type AdminWebhookSubscriptionResponse = import("@jini-ai/core/contracts/site/cms-integrations").AdminWebhookSubscriptionResponse & { version: number };
 
-export interface AdminWebhookDeliveryResponse {
-  id: string;
-  subscriptionId: string;
-  eventId: string;
-  topic: string;
-  status: WebhookDeliveryRow["status"];
-  attempts: number;
-  nextAttemptAt: string;
-  lastResponseStatus: number | null;
-  lastError: string | null;
-  signedWithVersion: number | null;
-  createdAt: string;
-  deliveredAt: string | null;
-  deadAt: string | null;
-}
+export type AdminWebhookDeliveryResponse = import("@jini-ai/core/contracts/site/cms-integrations").AdminWebhookDeliveryResponse;
 
 /** The `{ subscription }` envelope create, pause and delete answer with. */
 export interface AdminWebhookSubscriptionEnvelope { subscription: AdminWebhookSubscriptionResponse }

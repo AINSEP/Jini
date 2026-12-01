@@ -30,9 +30,7 @@ export interface SettingsSlice<T> {
 
 /* ---------- execution credential and http adapter ---------- */
 export interface ExecutionCredentialView { isSet: boolean; masked: string | null; baseUrl: string | null }
-export interface ExecutionCredentialPatch {
-  apiKey?: string; protocol?: string; providerId?: string | null; baseUrl?: string; model?: string; maxTokens?: number;
-}
+export type ExecutionCredentialPatch = import("@jini-ai/core/contracts/site/api-ai-assistant-api-types").AdminExecutionCredentialPatch;
 export interface ExecutionCredentialPort<TStored extends ExecutionCredentialView> {
   loadAdminExecutionCredential(required: Record<string, never>, optional?: Record<string, never>): Promise<TStored>;
   saveAdminExecutionCredential(required: { patch: ExecutionCredentialPatch }, optional?: Record<string, never>): Promise<TStored>;

@@ -19,7 +19,6 @@
  */
 import type { ISODateTime, JsonObject, UUID } from "@jini-ai/core/primitives";
 
-
 /** JSON-LD is a plain JSON object graph (schema.org). */
 export type JsonLd = JsonObject;
 
@@ -105,11 +104,9 @@ export interface PageHeadHook {
 // 1. Stored per-entry meta — the validated `posts.seo_ext_json` bag
 // ---------------------------------------------------------------------------
 
-/** Twitter card kind (Twitter/X card meta). */
-export type TwitterCardKind = "summary" | "summary_large_image";
+export type TwitterCardKind = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoTwitterCardKind;
 
-/** OpenGraph object type (v1 subset). */
-export type OpenGraphType = "website" | "article" | "profile";
+export type OpenGraphType = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoOpenGraphType;
 
 /**
  * The author-authored override bag persisted at `posts.seo_ext_json`. Every
@@ -165,35 +162,9 @@ export type SeoExtFieldsPatch = { [K in keyof SeoExtFields]?: SeoExtFields[K] | 
 // 2. Resolved per-entry meta — what the render + admin preview + analyze consume
 // ---------------------------------------------------------------------------
 
-export interface OpenGraph {
-  title: string;
-  description?: string | undefined;
-  type: OpenGraphType;
-  url: string;
-  image?: string | undefined;
-  /** Original selected source for admin diagnostics, before any share-card resize. */
-  imageRef?: string | undefined;
-  /** Effective image provenance: explicit SEO override, entry content (featured image), or site default. */
-  imageSource?: 'override' | 'content' | 'default' | undefined;
-  /** Set only when the entry stores its own image override, so the admin can tell an override that
-   *  happens to equal the site default from an image merely inherited from it. */
-  imageOverridden?: true | undefined;
-  /** Known output metadata from the selected named transform, omitted for external URLs. */
-  imageWidth?: number | undefined;
-  imageHeight?: number | undefined;
-  imageType?: string | undefined;
-  siteName?: string | undefined;
-}
+export type OpenGraph = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoOpenGraphDto;
 
-export interface TwitterCard {
-  card: TwitterCardKind;
-  title: string;
-  description?: string | undefined;
-  image?: string | undefined;
-  /** Original selected source for admin diagnostics, before any share-card resize. */
-  imageRef?: string | undefined;
-  site?: string | undefined;
-}
+export type TwitterCard = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoTwitterCardDto;
 
 export interface RobotsDirective {
   noindex: boolean;
@@ -203,21 +174,7 @@ export interface RobotsDirective {
 /** JSON-LD is a plain JSON object graph (schema.org). */
 export type JsonLdObject = JsonObject;
 
-/**
- * The fully-resolved effective meta for one page: author overrides layered
- * over site defaults layered over derived-from-entry (behavior.spec.md §1.1).
- * This is the single source `getEntryMeta`/`analyzeEntry`/the head contributor
- * all read (one evaluator, no back door — INV-09).
- */
-export interface SeoMeta {
-  title: string;
-  description?: string | undefined;
-  canonical: string;
-  robots: RobotsDirective;
-  openGraph: OpenGraph;
-  twitter: TwitterCard;
-  jsonLd: JsonLdObject[];
-}
+export type SeoMeta = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoMetaDto;
 
 // ---------------------------------------------------------------------------
 // 3. Sitemap + robots (declarative, cache-backed outputs)
@@ -239,11 +196,7 @@ export interface SitemapCollectContext {
   baseUrl: string;
 }
 
-export interface RobotsRule {
-  userAgent: string;
-  allow?: string[] | undefined;
-  disallow?: string[] | undefined;
-}
+export type RobotsRule = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoRobotsRuleDto;
 
 /** Computed at `buildRobots()` read time — never persisted as one shape (state.spec.md §5 item 4). */
 export interface RobotsPolicy {
@@ -272,35 +225,14 @@ export type SeoSettingKey =
   | "sitemap_enabled"
   | "robots_rules";
 
-/** The resolved, workspace-scoped SEO settings. No `baseUrl` field exists (INV-07). */
-export interface SeoSettings {
-  /** e.g. `"%s — My Site"`; `%s` is the per-page title. */
-  titleTemplate: string;
-  defaultDescription?: string | undefined;
-  defaultOgImage?: string | undefined;
-  twitterSite?: string | undefined;
-  defaultRobots: RobotsDirective;
-  sitemapEnabled: boolean;
-  robotsRules: RobotsRule[];
-}
+export type SeoSettings = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoSettingsDto;
 
 // ---------------------------------------------------------------------------
 // 5. Analysis output
 // ---------------------------------------------------------------------------
 
-export type SeoIssueSeverity = "error" | "warning" | "info";
+export type SeoIssueSeverity = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoIssueSeverity;
 
-export interface SeoIssue {
-  code: string;
-  severity: SeoIssueSeverity;
-  message: string;
-  /** Which resolved field the issue is about (e.g. `title`, `description`). */
-  field?: keyof SeoMeta & string | undefined;
-}
+export type SeoIssue = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoIssueDto;
 
-export interface SeoAnalysis {
-  entryId: string;
-  score: number;
-  issues: SeoIssue[];
-  resolved: SeoMeta;
-}
+export type SeoAnalysis = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoAnalysisDto;

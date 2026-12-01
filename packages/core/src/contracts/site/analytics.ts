@@ -1,8 +1,6 @@
 /**
- * @file The analytics ingest shapes a host's beacon route and sink adapters share, as types only.
- *
- * An additive copy of the declarations in `@jini-ai/analytics` (`types.ts`); that package keeps its
- * identical declarations and exports until the paired cutover.
+ * @file Shared analytics ingest contracts for the beacon route, analytics engine and host sinks.
+ * Types only; normalization, privacy enforcement and persistence stay with their runtime owners.
  */
 import type { ISODateTime } from '../../primitives/time.js';
 import type { JsonObject } from '../../primitives/json.js';

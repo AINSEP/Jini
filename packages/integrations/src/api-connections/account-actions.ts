@@ -29,7 +29,7 @@ export type ApiConnectionDisconnectDeps = Pick<ApiConnectionServiceDeps, 'descri
  * (for example the host changed its OAuth client), so it was removed locally and the person has
  * to remove the access on the provider's account page.
  */
-export type ApiConnectionRemoteRevocation = 'confirmed' | 'pending' | 'not-needed';
+export type ApiConnectionRemoteRevocation = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceRevocationOutcome;
 
 /** `abandoned`: the credential was unreadable and deleted locally; reported to callers as `pending`. */
 type CredentialRevocation = ApiConnectionRemoteRevocation | 'abandoned';

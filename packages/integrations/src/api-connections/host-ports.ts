@@ -111,9 +111,8 @@ export interface ApiConnectionHostPorts {
   readonly createLimiter: CreateConnectionBudgetLimiter;
 }
 
-/** Connection attempt outcomes are projected through a local shape; the host supplies their owner. */
-export interface ApiConnectionSignInAttempt { readonly code: string; readonly nextAction: string }
-export interface ApiConnectionCallbackKey { readonly workspaceId: string; readonly pluginId: string; readonly connectionId: string; readonly attemptId: string }
+export type ApiConnectionSignInAttempt = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceSignInAttempt;
+export type ApiConnectionCallbackKey = import("@jini-ai/core/contracts/site/admin-surfaces-connections").AdminSurfaceCallbackFieldKey;
 export interface ApiConnectionCallbackInbox {
   deposit(required: ApiConnectionCallbackKey & { readonly fields: Readonly<Record<string, string>> }, optional?: Record<string, never>): void;
   take(required: ApiConnectionCallbackKey, optional?: Record<string, never>): Readonly<Record<string, string>> | null;

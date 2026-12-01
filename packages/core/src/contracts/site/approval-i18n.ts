@@ -79,7 +79,6 @@ const SCHEMA_TITLE_COPY: Readonly<Record<string, Readonly<Record<string, string>
   'Saved connection': SAVED_CONNECTION_COPY,
   'Hosting provider': HOSTING_PROVIDER_COPY,
 };
-const ACTION_KEYS: readonly string[] = ['Technical name', '{action}?', 'Publish static site', 'Publish'];
 /** Catalog copy uses exact-key lookup; unknown tool names and schema labels remain verbatim. */
 const ACTION_COPY = {
   en: ['Technical name', '{action}?', 'Publish static site', 'Publish'],
@@ -106,7 +105,6 @@ const ACTION_COPY = {
   bn: ['প্রযুক্তিগত নাম', '{action} নিশ্চিত করবেন?', 'স্থির সাইট প্রকাশ করুন', 'প্রকাশ করুন'],
 } as const satisfies Record<keyof typeof APPROVAL_COPY, readonly string[]>;
 
-const ROUTINE_KEYS: readonly string[] = ['Create routine', 'Pause routine', 'Resume routine', 'Delete routine', 'Schedule', 'Prompt', 'Agent', 'Model'];
 /** Routine confirmation cards (P3-T4.T): action titles, field labels and the desktop-availability note, in every approval locale. */
 const ROUTINE_COPY = {
   en: ['Create routine', 'Pause routine', 'Resume routine', 'Delete routine', 'Schedule', 'Prompt', 'Agent', 'Model'],
@@ -147,7 +145,7 @@ function familyText({ locale, key }: { locale: string; key: string }): string {
   const actionCopy = (Object.hasOwn(ACTION_COPY, locale) ? ACTION_COPY[locale as keyof typeof ACTION_COPY] : undefined) ?? ACTION_COPY.en;
   const routineCopy = (Object.hasOwn(ROUTINE_COPY, locale) ? ROUTINE_COPY[locale as keyof typeof ROUTINE_COPY] : undefined) ?? ROUTINE_COPY.en;
   // One table per key family; the first family that knows the key wins, an unknown key stays verbatim.
-  const families: readonly (readonly [readonly string[], readonly string[]])[] = [[copy, KEYS], [actionCopy, ACTION_KEYS], [routineCopy, ROUTINE_KEYS]];
+  const families: readonly (readonly [readonly string[], readonly string[]])[] = [[copy, KEYS], [actionCopy, ACTION_COPY.en], [routineCopy, ROUTINE_COPY.en]];
   for (const [values, keys] of families) {
     const index = keys.indexOf(key);
     if (index >= 0) return values[index] ?? key;
