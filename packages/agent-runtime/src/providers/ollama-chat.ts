@@ -110,6 +110,7 @@ import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { toolLoopVerdict, providerToolLoopExitReason, emitPendingToolUseEvents } from './tool-loop-verdict.js';
+import { openAiHeaders } from './openai-chat.js';
 
 export interface OllamaFunctionToolDef {
   readonly type: 'function';
@@ -229,14 +230,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function ollamaRequestUrl(baseUrl: string | undefined): string {
   const trimmed = trimCharsEnd({ text: baseUrl ?? DEFAULT_OLLAMA_BASE_URL, chars: '/' }).replace(/\/api\/?$/, '');
   return `${trimmed}/api/chat`;
-}
-
-function ollamaHeaders(options: OllamaTurnOptions): Record<string, string> {
-  return {
-    'content-type': 'application/json',
-    authorization: `Bearer ${options.apiKey}`,
-    ...(options.extraHeaders ?? {}),
-  };
 }
 
 function ollamaRequestBody(options: OllamaTurnOptions, messages: readonly OllamaMessageParam[]): Record<string, unknown> {
@@ -416,7 +409,7 @@ async function openOllamaResponseStream(
   try {
     response = await (options.fetchImpl ?? pinnedFetch)({ url: ollamaRequestUrl(options.baseUrl), init: {
         method: 'POST',
-        headers: ollamaHeaders(options),
+        headers: openAiHeaders({ apiKey: options.apiKey }, options),
         body: JSON.stringify(ollamaRequestBody(options, messages)),
         // Unlike the other three providers, this call never set `redirect: 'error'` even before
         // this pinning change — the reviewer's redirect-rebinding finding was only reported (and
@@ -464,14 +457,10 @@ export function parseNdjsonLine({ line }: { line: string }, _optional: Record<st
 
 /** Splits already-accumulated buffer content into complete newline-terminated lines (newline stripped) plus the remaining partial-line `remainder`. Pure — no I/O — so this buffering/splitting logic is exercised as plain value-in/value-out assertions instead of through the full streaming generator. */
 export function splitNdjsonLines({ buffer }: { buffer: string }, _optional: Record<string, never> = {}): { readonly lines: readonly string[]; readonly remainder: string } {
-  const lines: string[] = [];
-  let rest = buffer;
-  let newlineIndex: number;
-  while ((newlineIndex = rest.indexOf('\n')) >= 0) {
-    lines.push(rest.slice(0, newlineIndex));
-    rest = rest.slice(newlineIndex + 1);
-  }
-  return { lines, remainder: rest };
+  const lines = buffer.split('\n');
+  // A string split always has a final member, including an empty tail after a newline.
+  const remainder = lines.pop()!;
+  return { lines, remainder };
 }
 
 /** Trims and parses each complete line in `rawLines`, yielding only the ones that parsed to something other than `undefined` — a plain (non-async) generator so `decodeNdjsonStream` below can delegate to it with `yield*` instead of nesting a `for`/`if`/`if` inside its own `for await` loop. */

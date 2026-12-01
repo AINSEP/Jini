@@ -226,6 +226,20 @@ async function runSingleOpenAiRequest({ options, messages, emitEnd, hasEnded, re
 export async function runOpenAiToolTurn(requiredArgs: Pick<OpenAiTurnOptions, OpenAiRequiredOption>, optionalArgs: Omit<OpenAiTurnOptions, OpenAiRequiredOption> = {}): Promise<OpenAiTurnResult> {
   const options: OpenAiTurnOptions = { ...optionalArgs, ...requiredArgs };
   const retry = createStrictToolRetry({ protocol: 'openai', onSchemaFallback: options.onSchemaFallback });
+  return runOpenAiCompatibleToolLoop({ options, request: required => runSingleOpenAiRequest({ ...required, options, retry }) });
+}
+
+/** Internal OpenAI/Azure loop: the request closure owns URL validation and per-turn retries.
+ * Continuation order, turn limits and the one-shot end guard are identical for both adapters.
+ * Tool execution stays sequential; history grows with each bounded tool turn.
+ */
+export async function runOpenAiCompatibleToolLoop(
+  { options, request }: {
+    options: Pick<OpenAiTurnOptions, 'messages' | 'executeTool' | 'onEvent' | 'maxToolTurns'>;
+    request: (required: { messages: readonly OpenAiMessageParam[]; emitEnd: (reason: OpenAiTurnEndReason) => void; hasEnded: () => boolean }) => Promise<OpenAiCompatibleRequestOutcome>;
+  },
+  toolResultOptions: NonNullable<Parameters<typeof executeOpenAiToolCalls>[1]> = {},
+): Promise<OpenAiTurnResult> {
   const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
   const executeTool = options.executeTool;
 
@@ -237,7 +251,7 @@ export async function runOpenAiToolTurn(requiredArgs: Pick<OpenAiTurnOptions, Op
   let lastFinishReason: string | null = null;
 
   while (true) {
-    const outcome = await runSingleOpenAiRequest({ options, messages, emitEnd, hasEnded: endGuard.hasEnded, retry });
+    const outcome = await request({ messages, emitEnd, hasEnded: endGuard.hasEnded });
     lastFinishReason = outcome.finishReason;
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {
@@ -247,7 +261,7 @@ export async function runOpenAiToolTurn(requiredArgs: Pick<OpenAiTurnOptions, Op
     toolTurns += 1;
 
     const assistantToolCalls = buildOpenAiAssistantToolCalls({ toolCalls: outcome.toolCalls });
-    const { toolResultMessages, followUpParts } = await executeOpenAiToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
+    const { toolResultMessages, followUpParts } = await executeOpenAiToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent }, toolResultOptions);
 
     messages = [
       ...messages,

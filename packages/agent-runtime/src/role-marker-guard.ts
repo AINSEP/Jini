@@ -245,16 +245,17 @@ export function createRoleMarkerGuard({ messageId }: { messageId: string }, _opt
   // "newline emitted") both had failure modes — see PR #3303 reviews
   // r3324060995 and r3324xxxxxx, and the regression tests below.
   let firstChunk = true;
-  let _contaminated = false;
+  // Every confirmed match includes `##` and a role, so its trimmed marker is nonempty.
+  // A non-null marker is the contamination state as well as the warning payload.
   let markerText: string | null = null;
 
   return {
     get contaminated() {
-      return _contaminated;
+      return markerText !== null;
     },
 
     feedText({ text }: { text: string }): string {
-      if (_contaminated) return '';
+      if (markerText !== null) return '';
       if (text.length === 0) return '';
 
       // Combine `tail` (already-emitted suffix for cross-chunk matching),
@@ -273,7 +274,6 @@ export function createRoleMarkerGuard({ messageId }: { messageId: string }, _opt
         // `pending` (the deferred portion sits inside the marker
         // region by definition once the lookahead char arrives), and
         // mark contaminated. Subsequent feeds early-return.
-        _contaminated = true;
         markerText = match[0].trim();
         pending = '';
         return textBeforeMarker({ buffer, alreadyEmitted: tail.length, markerStart: match.index });
@@ -315,7 +315,7 @@ export function createRoleMarkerGuard({ messageId }: { messageId: string }, _opt
     },
 
     warningEvent() {
-      if (!_contaminated || !markerText) return null;
+      if (markerText === null) return null;
       return {
         type: 'fabricated_role_marker',
         marker: markerText,
