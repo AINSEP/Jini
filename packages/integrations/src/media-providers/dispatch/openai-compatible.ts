@@ -26,7 +26,8 @@ export function resolveSpeechFormat({ requested }: { requested: MediaSpeechForma
  * `providers.ts`'s `MEDIA_ASPECTS` are all natively supported. xAI's Imagine
  * API accepts a wider list (1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3, 2:1, 1:2,
  * 19.5:9, 9:19.5, 20:9, 9:20, auto), of which `MEDIA_ASPECTS` is a strict
- * subset. Both mappings pass through the same five values and default to 16:9.
+ * subset. These vendors and Nano Banana share the same five accepted values;
+ * Nano Banana requests a square fallback, while OpenRouter and xAI default to wide.
  * Written as independent `if` returns (rather than the origin's one
  * `||`-chained condition) to match the established aspect-mapping style
  * (see `providers/imagerouter.ts`'s `imageRouterSizeFor`) — same input ->
@@ -34,14 +35,14 @@ export function resolveSpeechFormat({ requested }: { requested: MediaSpeechForma
  */
 export function standardImageAspectFor(
   { aspect }: { aspect: string | undefined },
-  _options: Record<string, never> = {},
+  { fallback = '16:9' }: { fallback?: '16:9' | '1:1' } = {},
 ): string {
   if (aspect === '1:1') return '1:1';
   if (aspect === '16:9') return '16:9';
   if (aspect === '9:16') return '9:16';
   if (aspect === '4:3') return '4:3';
   if (aspect === '3:4') return '3:4';
-  return '16:9';
+  return fallback;
 }
 
 /** Truncates a string for inclusion in an error message, appending an ellipsis when truncated. */
@@ -231,10 +232,10 @@ export function buildOpenAISpeechUrl({ baseUrl, isAzure }: { baseUrl: string; is
 }
 
 /** Parses an OpenAI-compatible JSON response, throwing a clear, provider-tagged error on a non-OK status or non-JSON body. */
-export async function parseOpenAICompatibleJson({ resp, providerTag }: { resp: Response; providerTag: string }, _optional: Record<string, never> = {}): Promise<unknown> {
+export async function parseOpenAICompatibleJson({ resp, providerTag }: { resp: Response; providerTag: string }, { statusTag = providerTag }: { statusTag?: string } = {}): Promise<unknown> {
   const text = await resp.text();
   if (!resp.ok) {
-    throw new Error(`${providerTag} ${resp.status}: ${truncate({ s: text, n: 240 })}`);
+    throw new Error(`${statusTag} ${resp.status}: ${truncate({ s: text, n: 240 })}`);
   }
   try {
     return JSON.parse(text);

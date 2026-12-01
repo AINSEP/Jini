@@ -13,6 +13,7 @@
 import {
   createProviderRegistry, type ProviderDefinition, type ProviderRegistry, type RegisteredProvider,
 } from '@jini-ai/core/provider-registry';
+import { omitKeys } from '@jini-ai/core/records';
 import { AUDIO_MODELS_BY_KIND, IMAGE_MODELS, MEDIA_PROVIDERS, VIDEO_MODELS, canonicalMediaProviderId } from '../providers.js';
 import type { AudioKind, MediaSurface } from '../types.js';
 import type { MediaModel, MediaProvider } from '@jini-ai/core/contracts/site/media-providers-catalog';
@@ -107,13 +108,8 @@ function byOrder(left: { model: MediaProviderModel; index: number }, right: { mo
 }
 
 /** Strips the registry-only fields so callers see the same `MediaModel` shape as the static catalogue. */
-function asMediaModel(model: MediaProviderModel): MediaModel {
-  // Registry-only placement fields are not part of the public model shape.
-  const rest: { -readonly [K in keyof MediaProviderModel]?: MediaProviderModel[K] } = { ...model };
-  delete rest.surface;
-  delete rest.audioKind;
-  delete rest.order;
-  return rest as MediaModel;
+function asMediaModel({ model }: { model: MediaProviderModel }, _optional = {}): MediaModel {
+  return omitKeys({ source: model, keys: ['surface', 'audioKind', 'order'] });
 }
 
 /**
@@ -144,12 +140,12 @@ export function createMediaProviderRegistry(
     get: ({ providerId, routeKey }) => entryFor(providerId)?.adapters[routeKey],
     findModel: ({ id }) => {
       const found = allModels().find(model => model.id === id);
-      return found === undefined ? null : asMediaModel(found);
+      return found === undefined ? null : asMediaModel({ model: found });
     },
     findProvider: ({ id }) => entryFor(id)?.provider ?? null,
     modelsForSurface: ({ surface }, { audioKind } = {}) => {
       const kind = surface === 'audio' ? audioKind ?? 'music' : undefined;
-      return allModels().filter(model => model.surface === surface && (kind === undefined || (model.audioKind ?? 'music') === kind)).map(asMediaModel);
+      return allModels().filter(model => model.surface === surface && (kind === undefined || (model.audioKind ?? 'music') === kind)).map(model => asMediaModel({ model }));
     },
     listProviders: () => providers.list().map(entry => entry.provider.provider),
   };
