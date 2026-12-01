@@ -2,7 +2,9 @@ import type { ToolDescriptor } from '@jini-ai/core';
 import type { ToolExecutor } from './tool-executor-types.js';
 
 type Pad = Record<string, never>;
-/** Remote descriptors remain discovery data; only the owning executor can authorize their calls. */
+/** Remote descriptors remain discovery data; only the owning executor can authorize their calls.
+ * The host's optional reviewFederatedApproval port stamps metadata.approval on its captured run
+ * descriptors. A remote metadata declaration alone is never evidence of that host review. */
 export interface PreparedToolView {
   readonly descriptors: readonly ToolDescriptor[];
   readonly executor: ToolExecutor;

@@ -131,6 +131,25 @@ ongoing authorization remains the owning executor's responsibility. Discovering 
 grants permission to execute it. The bridge resolves both discovery routes from the live run
 bearer and releases the shared view when the run ends or the host closes.
 
+`tools.reviewFederatedApproval({ runId, principal, scope, tool }, optionalArgs)` optionally
+classifies each remote descriptor from `prepareRun`, before `catalogFor` sees it. The exported
+`ReviewFederatedToolApproval<Scope>` port returns the existing `ToolApprovalMetadata['class']`
+union (or a promise): `edit` for a generic external write, or a specific class such as `delete`,
+`publish`, `restore-over-existing`, `replace-secret`, or `escalation`. Classification tables and
+review decisions belong to the host; Jini does not infer them from remote hints or descriptions.
+
+With this port supplied, Jini replaces remote approval metadata with the reviewed class and
+`confirmation: 'policy'` in the immutable run descriptor. Search and describe preserve that same
+class, including ranked and fallback search results. Undefined leaves the tool unclassified and
+refuses its calls before forwarding, even if it claims to be read-only. An invalid class or a
+rejected review fails preparation closed and releases the prepared tools. A reviewed write also
+vetoes the remote descriptor's read-only marker. Local registrations retain their own policies.
+
+Omitting the port preserves existing hosts. Positive review is classification, not authorization
+or a human decision: the owning executor still applies permissions and its input-sensitive
+approval policy. Review is captured for this run; changed policy requires a new run or revocation
+by the owning executor. This uses the existing run view and catalog, with no second registry.
+
 The same host accepts optional `componentCatalog: ComponentCatalogQuery` (also exported from
 `@jini-ai/daemon/host`). Supply a query over the manifests the renderer actually mounts, with
 `propsSchema` already converted to JSON Schema. The bridge mounts the existing

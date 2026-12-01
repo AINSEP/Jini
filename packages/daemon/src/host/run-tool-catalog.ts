@@ -26,6 +26,7 @@ function appendDescriptorMatches(
       found.set(entry.id, { id: entry.id, description: entry.description, source: entry.source, score: 0,
         ...(entry.readOnly === undefined ? {} : { readOnly: entry.readOnly }),
         ...(entry.sideEffects === undefined ? {} : { sideEffects: entry.sideEffects }),
+        ...(entry.metadata?.approval ? { metadata: { approval: entry.metadata.approval } } : {}),
       });
     }
   }
@@ -58,7 +59,13 @@ export function createRunToolCatalog(
       const found = new Map<string, ToolCatalogSearchHit>();
       for (const hit of catalog.search({ query }, { limit })) {
         const entry = entries.get(hit.id) ?? guidance({ id: hit.id });
-        if (entry) found.set(hit.id, { ...hit, description: entry.description });
+        if (entry) {
+          // Ranked adapters cannot replace the approval class captured by this run's host.
+          const { metadata: _adapterMetadata, ...ranked } = hit;
+          found.set(hit.id, { ...ranked, description: entry.description,
+            ...(entry.metadata?.approval ? { metadata: { approval: entry.metadata.approval } } : {}),
+          });
+        }
       }
       appendDescriptorMatches({ query, entries: entries.values(), found });
       return [...found.values()].slice(0, limit);

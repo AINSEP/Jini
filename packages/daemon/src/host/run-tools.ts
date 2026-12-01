@@ -5,6 +5,7 @@ import type { ToolExecutor } from '../tool-executor-types.js';
 import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
 import { createRunToolCatalog, type RunToolCatalogFor } from './run-tool-catalog.js';
+import { assertFederatedApprovalReviewed, prepareFederatedApproval, type ReviewFederatedToolApproval } from './run-tool-approval.js';
 import type { Pad } from './ports.js';
 
 export type PrepareRunTools<Scope> = (
@@ -36,10 +37,11 @@ type Required<Scope> = {
   prepareRun?: PrepareRunTools<Scope>;
   catalog?: (required: { registry: Pick<ToolRegistry, 'list'> }) => ToolCatalogQuery;
   catalogFor?: RunToolCatalogFor<Scope>;
+  reviewFederatedApproval?: ReviewFederatedToolApproval<Scope>;
 };
 
 function scopedExecutor(
-  { entry, routed, registry }: { entry: Entry; routed: ToolExecutor; registry: RunToolView['registry'] }, _optional: Pad = {},
+  { entry, routed, registry, unclassified }: { entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string> }, _optional: Pad = {},
 ): ToolExecutor {
   return {
     resumeConfirmation: args => routed.resumeConfirmation(args),
@@ -53,6 +55,7 @@ function scopedExecutor(
       if (principalIsReadOnlyConstrained({ principal: args.principal }) && !isReadOnlyTool({ descriptor })) {
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
       }
+      assertFederatedApprovalReviewed({ toolId: args.toolId, unclassified });
       const signals = [entry.controller.signal, ...(options.signal ? [options.signal] : [])];
       return routed.execute(args, { ...options, signal: AbortSignal.any(signals) });
     },
@@ -85,14 +88,17 @@ async function makeView<Scope>(
   _optional: Pad = {},
 ): Promise<RunToolView> {
   const { localExecutor, catalogFor } = deps;
+  const { remote, unclassified } = await prepareFederatedApproval({
+    descriptors: prepared?.descriptors ?? [], review: deps.reviewFederatedApproval, run: args,
+  });
   // Reject all collisions instead of allowing a remote site to shadow desktop authority.
-  const descriptors = snapshotToolDescriptors({ descriptors: [...local, ...(prepared?.descriptors ?? [])] });
+  const descriptors = snapshotToolDescriptors({ descriptors: [...local, ...remote] });
   const localIds = new Set(local.map(tool => tool.id));
   const fullRegistry = descriptorRegistry({ descriptors });
   const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
   const registry = catalogFor ? descriptorRegistry({ descriptors: Object.freeze(descriptors.filter(tool => runCatalog!.describe({ id: tool.id }) !== null)) }) : fullRegistry;
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
-  return Object.freeze({ registry, executor: scopedExecutor({ entry, routed, registry }),
+  return Object.freeze({ registry, executor: scopedExecutor({ entry, routed, registry, unclassified }),
     ...(runCatalog ? { catalog: runCatalog } : {}),
   });
 }

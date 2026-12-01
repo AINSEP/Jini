@@ -13,6 +13,7 @@ import type { RunLifecycle, createRunLifecycle } from '../run-lifecycle.js';
 import type { createToolExecutor } from '../tool-executor.js';
 import type { PrepareRunTools } from './run-tools.js';
 import type { RunToolCatalogFor } from './run-tool-catalog.js';
+import type { ReviewFederatedToolApproval } from './run-tool-approval.js';
 import type { ConversationStorePort } from './conversation-store.js';
 
 export type Pad = Record<string, never>;
@@ -83,6 +84,10 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
     auditListDescription: string;
     /** Capture remote descriptors/executor for this run. A rejected preparation owns its partial cleanup. */
     prepareRun?: PrepareRunTools<Scope>;
+    /** Classify captured remote tools before catalogFor. When supplied, remote approval metadata
+     * is replaced by this host's result and unclassified calls are refused before forwarding.
+     * Local tools keep their own policy. Omission preserves the existing owning-executor policy. */
+    reviewFederatedApproval?: ReviewFederatedToolApproval<Scope>;
   };
   conversations: ConversationStorePort<Message>;
   credentials: Pick<CredentialCryptoPort, 'mintToken' | 'digest'>;
