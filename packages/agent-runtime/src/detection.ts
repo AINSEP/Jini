@@ -131,22 +131,6 @@ function unavailableAgent({ def, diagnostic }: { def: RuntimeAgentDef; diagnosti
   };
 }
 
-// Probe the agent's `--help` once and record which advertised flags the
-// installed CLI supports, so buildArgs can consult the cache. Extracted
-// from the main probe so it can run before model discovery. It shares the existing
-// capability cache with real launches (`ensureAgentCapabilities` only calls this
-// when the def declares help/capability metadata).
-async function probeCapabilitiesOrDenied(
-  { helpArgs, capabilityFlags, launchPath, env }: { helpArgs: readonly string[]; capabilityFlags: Readonly<Record<string, string>>; launchPath: string; env: NodeJS.ProcessEnv },
-): Promise<RuntimeCapabilityMap> {
-  try {
-    return await readCapabilities(helpArgs, capabilityFlags, launchPath, env);
-  } catch {
-    // Preserve failed-probe evidence so overlay delivery selects its prompt fallback.
-    return deniedCapabilities(capabilityFlags);
-  }
-}
-
 /** Failed probes disable declared flags, including gates whose unknown value allows native delivery. */
 function deniedCapabilities(flags: Readonly<Record<string, string>>): RuntimeCapabilityMap {
   return Object.fromEntries(Object.values(flags).map(key => [key, false]));
@@ -154,10 +138,8 @@ function deniedCapabilities(flags: Readonly<Record<string, string>>): RuntimeCap
 
 /** Runs the def's `--help` probe and maps each advertised flag to its capability key; throws on a failed probe. */
 async function readCapabilities(
-  helpArgs: readonly string[],
-  capabilityFlags: Readonly<Record<string, string>>,
-  launchPath: string,
-  env: NodeJS.ProcessEnv,
+  { helpArgs, capabilityFlags, launchPath, env }: { helpArgs: readonly string[]; capabilityFlags: Readonly<Record<string, string>>; launchPath: string; env: NodeJS.ProcessEnv },
+  _optional: Record<string, never> = {},
 ): Promise<RuntimeCapabilityMap> {
   const { stdout } = await execAgentFile({ command: launchPath, args: [...helpArgs] }, { options: { env, timeout: 5000, maxBuffer: 4 * 1024 * 1024 } });
   const caps: RuntimeCapabilityMap = {};
@@ -188,7 +170,7 @@ async function readCapabilities(
  */
 export function ensureAgentCapabilities(
   { def, launchPath, env }: { def: RuntimeAgentDef; launchPath: string; env: NodeJS.ProcessEnv },
-  { state = defaultRuntimeState, probe = ({ helpArgs, capabilityFlags, launchPath, env }) => readCapabilities(helpArgs, capabilityFlags, launchPath, env) }: {
+  { state = defaultRuntimeState, probe = readCapabilities }: {
     state?: AgentRuntimeState;
     probe?: (required: { helpArgs: readonly string[]; capabilityFlags: Readonly<Record<string, string>>; launchPath: string; env: NodeJS.ProcessEnv }, optional: Record<string, never>) => Promise<RuntimeCapabilityMap>;
   } = {},
@@ -316,7 +298,7 @@ async function refreshCapabilities(
     state.capabilities.delete(def.id);
     if (force) state.capabilityProbes.delete(capabilityKey);
   }
-  await ensureAgentCapabilities({ def, launchPath, env: probeEnv }, { state, probe: probeCapabilitiesOrDenied });
+  await ensureAgentCapabilities({ def, launchPath, env: probeEnv }, { state });
   return state.capabilities.get(def.id);
 }
 
@@ -461,28 +443,8 @@ export interface AgentDetectionModelOptions { context?: ModelDiscoveryContext; d
   probeAgent?: (input: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: AgentDetectionModelOptions) => Promise<DetectedAgent>;
 }
 
-type DetectAgentsSettings = {
-  configuredEnvByAgent: Record<string, Record<string, string>>;
-  modelContextByAgent: Record<string, ModelDiscoveryContext>;
-  base: DetectionOptions;
-};
-
 /** Options accepted by {@link detectAgents}. */
 type DetectAgentsOptions = { signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent'] };
-
-function detectionSettings(
-  { configuredEnvByAgent = {}, modelContextByAgent = {}, modelDiscoveryDeps, force = false, state = defaultRuntimeState, env = process.env, probeAgent }: DetectAgentsOptions,
-): DetectAgentsSettings {
-  return { configuredEnvByAgent, modelContextByAgent,
-    base: { deps: modelDiscoveryDeps ?? getRuntimeModelDiscoveryDeps({ state }), force, state, env, ...(probeAgent ? { probeAgent } : {}) } };
-}
-
-/** Probe one definition with the shared host settings. */
-async function detectOne({ def, settings: { configuredEnvByAgent, modelContextByAgent, base } }: { def: RuntimeAgentDef; settings: DetectAgentsSettings }): Promise<DetectedAgent> {
-  const configuredEnv = configuredEnvByAgent[def.id] ?? {};
-  const context = modelContextByAgent[def.id];
-  return safeProbe({ def, configuredEnv }, { ...(context ? { context } : {}), ...base });
-}
 
 /** Select existing registry entries; an empty or unknown-only list does no work. */
 function selectedDefs(agentIds?: readonly string[]): RuntimeAgentDef[] {
@@ -511,6 +473,14 @@ async function observeDetection<T>(pending: Promise<T>, signal?: AbortSignal): P
 export async function detectAgents({ agentIds }: { agentIds?: readonly string[] }, optional: DetectAgentsOptions = {}
 ) {
   optional.signal?.throwIfAborted();
-  const settings = detectionSettings(optional);
-  return observeDetection(Promise.all(selectedDefs(agentIds).map(def => detectOne({ def, settings }))), optional.signal);
+  const { configuredEnvByAgent = {}, modelContextByAgent = {}, modelDiscoveryDeps, force = false,
+    state = defaultRuntimeState, env = process.env, probeAgent } = optional;
+  const base = { deps: modelDiscoveryDeps ?? getRuntimeModelDiscoveryDeps({ state }), force, state, env,
+    ...(probeAgent ? { probeAgent } : {}) };
+  const pending = selectedDefs(agentIds).map(async def => {
+    const configuredEnv = configuredEnvByAgent[def.id] ?? {};
+    const context = modelContextByAgent[def.id];
+    return safeProbe({ def, configuredEnv }, { ...(context ? { context } : {}), ...base });
+  });
+  return observeDetection(Promise.all(pending), optional.signal);
 }

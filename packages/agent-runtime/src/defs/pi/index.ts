@@ -5,18 +5,6 @@ import type {
   RuntimeModelOption,
 } from '@jini-ai/core/contracts/agents';
 
-// extraAllowedDirs carries skill seed and design-system directories
-// that live outside the project cwd. pi doesn't have an --add-dir
-// sandbox flag (it uses OS cwd), so we use --append-system-prompt to
-// hint that these directories exist. The agent can then use its Read
-// tool to access files inside them. Without this, pi runs inside the
-// project cwd and has no way to discover or reach skill/design-system
-// assets that live elsewhere.
-function dirHintArgs({ extraAllowedDirs }: { extraAllowedDirs: readonly string[] | null | undefined }): string[] {
-  return absolutePaths({ paths: extraAllowedDirs || [] })
-    .flatMap((d) => ['--append-system-prompt', d]);
-}
-
 export const piAgentDef = {
   ...createAgentModelDiscovery('pi', { fallbackModels: (): readonly RuntimeModelOption[] => piAgentDef.fallbackModels }),
     mcpIsolation: 'no-client',
@@ -71,8 +59,9 @@ export const piAgentDef = {
       // caller's `systemPromptDelivery: 'append-flag'` overlay (declared below, dispatched
       // centrally by `@jini-ai/daemon`'s `resolveSystemPromptOverlayDelivery`) push a separate
       // occurrence carrying the overlay text — the two never collide or need to be merged by hand.
-      // Dir-hint rationale: see `dirHintArgs`.
-      return ['--mode', 'rpc', ...nonDefaultFlag({ flag: '--model', value: options.model }), ...nonDefaultFlag({ flag: '--thinking', value: options.reasoning }), ...dirHintArgs({ extraAllowedDirs })];
+      // Pi has no --add-dir flag; absolute directories outside cwd enter as prompt hints
+      // so its Read tool can discover skill and design-system assets.
+      return ['--mode', 'rpc', ...nonDefaultFlag({ flag: '--model', value: options.model }), ...nonDefaultFlag({ flag: '--thinking', value: options.reasoning }), ...absolutePaths({ paths: extraAllowedDirs }).flatMap(d => ['--append-system-prompt', d])];
     },
     // Prompt is sent via RPC `prompt` command on stdin, not as a CLI arg.
     promptViaStdin: true,
