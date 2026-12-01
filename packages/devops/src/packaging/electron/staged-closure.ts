@@ -109,15 +109,12 @@ export function auditStagedClosure(input: StagedClosureInput, _options: Record<s
       if (codeFile(target) && owned) queue.push(target);
     } catch (error) { failure(file, ref.specifier, location, error); }
   }
-  function scan(file: string): void {
-    const source = Buffer.from(input.fs.read({ path: file })).toString('utf8');
-    for (const ref of input.imports.references!({ file, source })) checkReference(file, ref);
-  }
   while (queue.length) {
     const file = queue.pop()!;
     if (seen.has(file)) continue;
     seen.add(file);
-    scan(file);
+    const source = Buffer.from(input.fs.read({ path: file })).toString('utf8');
+    for (const ref of input.imports.references!({ file, source })) checkReference(file, ref);
   }
   return { problems, optIns, checked: seen.size };
 }
