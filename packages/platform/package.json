@@ -26,7 +26,6 @@
       "./http/guarded": "node",
       "./http/multipart": "node",
       "./mail": "node",
-      "./mail/senders": "universal",
       "./system": "universal",
       "./mail/email-template": "node",
       "./mail/email-template-operations": "node",
@@ -167,11 +166,6 @@
       "types": "./dist/system.d.ts",
       "import": "./dist/system.js",
       "default": "./dist/system.js"
-    },
-    "./mail/senders": {
-      "types": "./dist/mail/senders.d.ts",
-      "import": "./dist/mail/senders.js",
-      "default": "./dist/mail/senders.js"
     },
     "./mail/email-template": {
       "types": "./dist/mail/email-template.d.ts",

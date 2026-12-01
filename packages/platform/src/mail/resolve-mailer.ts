@@ -21,7 +21,7 @@ import { credentialSecrets, safeMailProviderText } from "./provider-error.js";
 import { computeMailStatus, initialMailProviderSetting, type MailDomainState, type MailProviderCallContext, type MailProviderModule, type MailProviderSetting } from "./provider.js";
 import { laneForPurpose } from "./policy.js";
 import { createSenderDomainVerification } from "./sender-domain-verification.js";
-import type { MailerCapabilities, MailerSendResult } from "./types.js";
+import type { MailerCapabilities, MailerSendResult } from "@jini-ai/core/contracts/mail";
 
 /** Required host boundaries. HTTP is passed through unchanged; the engine never calls it. */
 export interface ResolveMailerDeps<TRecord extends MailCredentialFact = MailCredentialFact> {

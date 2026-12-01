@@ -1,9 +1,10 @@
 /** SMTP adapter over an injected transport and clock; no SMTP vendor is loaded by core. */
 
+import { isRecord } from "@jini-ai/core/records";
 import { nowIso, type Clock as ClockPort } from "@jini-ai/core/primitives";
 import type { SmtpTransport, SmtpMailPayload } from "@jini-ai/core/contracts/mail";
 import type { MailerPort } from "./ports.js";
-import type { EmailAddress, MailerCapabilities, MailerSendResult, MailerSendRequired, MailerBatchRequired, MailerOptional } from "./types.js";
+import type { EmailAddress, MailerCapabilities, MailerSendResult, MailerSendRequired, MailerBatchRequired, MailerOptional } from "@jini-ai/core/contracts/mail";
 
 function toNodemailerAddress(address: EmailAddress): { name?: string; address: string } {
   // Object addresses delegate header-safe display-name quoting/encoding to the SMTP library.
@@ -12,31 +13,25 @@ function toNodemailerAddress(address: EmailAddress): { name?: string; address: s
 
 const NON_RETRYABLE_SMTP_CODES: ReadonlySet<string> = new Set(["EAUTH", "EENVELOPE", "EMESSAGE"]);
 
-function classifySmtpError(err: unknown): MailerSendResult {
+function classifySmtpError({ err }: { err: unknown }): MailerSendResult {
   // Prefer the server's RFC 5321 reply: 4xx asks for retry, 5xx rejects the message as-is.
   // Pre-response auth/envelope/content rejection is terminal; connection failures are transient.
   // Unknown failures remain retryable to avoid silently dropping mail on an unfamiliar error shape.
   const message = err instanceof Error ? err.message : String(err);
-  const responseCode = hasNumericField(err, "responseCode") ? err.responseCode : undefined;
-  if (responseCode !== undefined) {
+  const holder = { value: err };
+  const record = isRecord(holder) ? holder.value : undefined;
+  if (record && "responseCode" in record && typeof record.responseCode === "number") {
+    const responseCode = record.responseCode;
     const retryable = responseCode >= 400 && responseCode < 500;
     return { ok: false, retryable, errorCode: `SMTP_${responseCode}`, message };
   }
 
-  const code = hasStringField(err, "code") ? err.code : undefined;
-  if (code !== undefined) {
+  if (record && "code" in record && typeof record.code === "string") {
+    const code = record.code;
 
     return { ok: false, retryable: !NON_RETRYABLE_SMTP_CODES.has(code), errorCode: code, message };
   }
   return { ok: false, retryable: true, errorCode: "SMTP_UNKNOWN_ERROR", message };
-}
-
-function hasNumericField<K extends string>(value: unknown, key: K): value is Record<K, number> {
-  return typeof value === "object" && value !== null && key in value && typeof (value as Record<K, unknown>)[key] === "number";
-}
-
-function hasStringField<K extends string>(value: unknown, key: K): value is Record<K, string> {
-  return typeof value === "object" && value !== null && key in value && typeof (value as Record<K, unknown>)[key] === "string";
 }
 
 export class SmtpMailerAdapter implements MailerPort {
@@ -86,7 +81,7 @@ export class SmtpMailerAdapter implements MailerPort {
       } });
       return { ok: true, providerMessageId: info.messageId, acceptedAt: nowIso({ clock: this.clock }) };
     } catch (err) {
-      return classifySmtpError(err);
+      return classifySmtpError({ err });
     }
   }
 
@@ -103,7 +98,7 @@ export class SmtpMailerAdapter implements MailerPort {
   }
 }
 
-export interface CreateNodemailerSmtpTransportConfig {
+interface CreateNodemailerSmtpTransportConfig {
   host: string;
   port: number;
   secure: boolean;
@@ -131,11 +126,11 @@ export function createNodemailerSmtpTransport(config: CreateNodemailerSmtpTransp
 }
 
 /** A host can pass nodemailer's module structurally; this package never loads or requires it. */
-export interface NodemailerPort {
+interface NodemailerPort {
   createTransport(required: { host: string; port: number; secure: boolean; auth: { user: string; pass: string }; connectionTimeout?: number }): NativeSmtpTransport;
 }
 
 /** Vendor-shaped adapter boundary; application mailers use SmtpTransport. */
-export interface NativeSmtpTransport {
+interface NativeSmtpTransport {
   sendMail(mail: SmtpMailPayload): Promise<{ messageId: string }>;
 }

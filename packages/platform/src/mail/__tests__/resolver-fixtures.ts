@@ -6,7 +6,7 @@ import type { MailCredentialFact, MailProviderCatalog, MailProviderConfiguration
 import type { MailerPort } from "../ports.js";
 import { createMailProviderRegistry, type MailProviderModule, type MailProviderSetting } from "../provider.js";
 import { createResolvedMailer, type ResolveMailerDeps, type ResolveMailerOptions } from "../resolve-mailer.js";
-import type { MailerSendResult } from "../types.js";
+import type { MailerSendResult } from "@jini-ai/core/contracts/mail";
 
 export const WS = "ws-mail";
 export const LABEL = "Mail API key";

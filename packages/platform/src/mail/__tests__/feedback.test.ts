@@ -3,7 +3,7 @@ import { describe, test } from "vitest";
 import { createMailFeedbackIngest, suppressionScopeFor, type MailFeedbackInboxPort } from "../feedback.js";
 import type { MailFeedbackParser } from "../provider.js";
 import type { MailSuppressionRepoPort } from "../ports.js";
-import type { MailerFeedbackEvent } from "../types.js";
+import type { MailerFeedbackEvent } from "@jini-ai/core/contracts/mail";
 
 const BASE: MailerFeedbackEvent = { workspaceId: "ws-1", providerMessageId: "pm-1", sourceContext: { module: "newsletter" }, kind: "bounced", hardBounce: true, occurredAt: "2026-10-21T00:00:00Z", eventId: "e1", recipient: " A@Example.com " };
 const BODY = new TextEncoder().encode("{}");

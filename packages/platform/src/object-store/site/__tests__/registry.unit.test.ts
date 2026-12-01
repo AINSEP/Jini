@@ -8,7 +8,7 @@ import { OBJECT_STORE_CONTRACT } from "@jini-ai/core/object-store";
 
 import {
   loadBundledObjectStoreRegistry, loadObjectStoreRegistry, OBJECT_STORES_FILENAME, readBundledObjectStoreEnvDeclarations,
-  type LoadedObjectStoreContributions, type ObjectStoreContributionPorts, type ObjectStoreContributionSpec, type SiteObjectStoreProvider,
+  type SiteObjectStoreProvider,
 } from "../registry.js";
 
 /**
@@ -20,10 +20,13 @@ import {
  */
 
 type Host = { readonly tag: string };
+type LoaderPorts = Parameters<typeof loadObjectStoreRegistry<Host, unknown>>[0];
+type ContributionSpec = Parameters<LoaderPorts["defineProviderContribution"]>[0];
+type LoadedContributions = Awaited<ReturnType<LoaderPorts["loadContributions"]>>;
 const fakeProvider = (): SiteObjectStoreProvider<Host> => ({ create: () => { throw new Error("not called"); } });
 
-const specs: ObjectStoreContributionSpec<Host>[] = [];
-const ports: ObjectStoreContributionPorts<Host, ObjectStoreContributionSpec<Host>> = {
+const specs: ContributionSpec[] = [];
+const ports: Pick<Parameters<typeof loadObjectStoreRegistry<Host, ContributionSpec>>[0], "defineProviderContribution" | "contributeProviders"> = {
   defineProviderContribution: (spec) => { specs.push(spec); return spec; },
   contributeProviders: ({ registry, loaded }) => {
     const before = registry.refusals().length;
@@ -47,7 +50,7 @@ test("loadObjectStoreRegistry: local is seeded and default; plugin items are con
   const uploadsDir = await tempDir();
   const pluginProvider = fakeProvider();
   const calls: unknown[] = [];
-  const loadContributions = async (input: { readonly workspaceId: string; readonly definition: ObjectStoreContributionSpec<Host> }, optional: { readonly orderByPluginId: boolean }): Promise<LoadedObjectStoreContributions<Host>> => {
+  const loadContributions = async (input: { readonly workspaceId: string; readonly definition: ContributionSpec }, optional: { readonly orderByPluginId: boolean }): Promise<LoadedContributions> => {
     calls.push({ workspaceId: input.workspaceId, filename: input.definition.filename, contract: input.definition.contract, optional });
     return {
       items: [

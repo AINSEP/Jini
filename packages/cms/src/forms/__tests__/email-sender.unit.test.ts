@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { prepareSenderEmail } from "@jini-ai/platform/mail/senders";
+import { prepareSenderEmail } from "@jini-ai/platform/mail";
 import {
   EmailSenderError,
   type EmailBindingInput,

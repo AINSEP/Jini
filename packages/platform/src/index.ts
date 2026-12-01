@@ -5,7 +5,7 @@
  * it only re-exports the public surface from the cohesive sibling modules:
  *
  * - `command`    — cross-platform command-invocation construction.
- * - `process`    — process lifecycle, stamps, snapshots, and stop escalation.
+ * - `process`    — process lifecycle, snapshots, and stop escalation.
  * - `proxy-env`  — system proxy discovery and proxy-aware env merging.
  * - `fs`         — filesystem containment, atomic copy, removal, log tails.
  * - `http`       — HTTP readiness polling.
@@ -15,8 +15,6 @@
  * - `asset-cache` — SSRF-safe same-origin cache/proxy for sandboxed content's
  *   external media references.
  * - `home-expansion` — `~`/`$HOME` shorthand expansion for env-supplied paths.
- * - `sandbox-env` — sandboxed agent-execution directory tree + env overlay.
- * - `resource-paths` — daemon CLI/resource-root/data-dir path resolution.
  * - `terminal` — in-memory interactive terminal (PTY) session manager.
  * - `download`    — managed-download engine (atomic resume, checksum, lock,
  *   manifest, retention pruning).
@@ -43,27 +41,16 @@ export {
   resolveSystemProxyEnv,
 } from "./proxy-env.js";
 
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/platform-process`; removed at the next major. */
-export type { ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
 export type {
   ProcessUsagePorts,
   ProcessUsageOptions,
-  ProcessStampContract,
-  ProcessStampField,
-  ProcessStampShape,
   SpawnProcessRequest,
-  StampedProcessMatchCriteria,
 } from "./process.js";
 export {
-  createProcessStampArgs,
   isProcessAlive,
   listProcessSnapshots,
   listProcessUsage,
-  matchesProcessStamp,
-  matchesStampedProcess,
   readFlagValue,
-  readProcessStamp,
-  readProcessStampFromCommand,
   spawnBackgroundProcess,
   spawnLoggedProcess,
   stopProcesses,
@@ -103,34 +90,6 @@ export {
 } from "./asset-cache.js";
 
 export { expandHomePrefix, resolveProjectRelativePath } from "./home-expansion.js";
-
-export type { SandboxEnvConfig, SandboxRuntimeConfig, SandboxRuntimeRoots } from "./sandbox-env.js";
-export {
-  applySandboxRuntimeEnv,
-  ensureSandboxRuntimeDirs,
-  isSandboxImportedProjectRootAllowed,
-  isSandboxModeEnabled,
-  resolveSandboxRuntimeConfig,
-  resolveSandboxRuntimeConfigFromEnv,
-  sandboxAgentProfilesConfigPath,
-  sandboxImportAllowedRoots,
-  sandboxImportedProjectRootUnavailableReason,
-} from "./sandbox-env.js";
-
-export type {
-  ResolveDaemonPluginPreviewsDirOptions,
-  ResolveDaemonResourceRootOptions,
-  ResolveDataDirOptions,
-  ResourcePathsConfig,
-} from "./resource-paths.js";
-export {
-  resolveDaemonCliPath,
-  resolveDaemonPluginPreviewsDir,
-  resolveDaemonResourceDir,
-  resolveDaemonResourceRoot,
-  resolveDataDir,
-  resolveProcessResourcesPath,
-} from "./resource-paths.js";
 
 export { createTerminalService, ensureSpawnHelperExecutable, resolveShell, spawnHelperCandidatePaths, terminalSessionState } from "./terminal.js";
 

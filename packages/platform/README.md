@@ -104,7 +104,7 @@ mode and resolved material checks; source selection, reads and writes belong to 
 
 `@jini-ai/platform/system` (universal) exports `createSystemClock()` (wall `Clock`) and `createRandomUuidGenerator()` (cryptographic `IdGenerator`); Jini packages take these ports as required arguments and hosts pass these adapters.
 
-Email event senders use the universal `@jini-ai/platform/mail/senders` entry (also exported by `/mail`).
+Email event sender contracts and preparation are exported by the Node `@jini-ai/platform/mail` entry.
 `EmailSender` exposes `listSources`, `describeSource`, `resolveEvent`, and `configureEmail`.
 Each operation authorizes its workspace and principal; the sender owns values, recipients and binding.
 Delivery providers are separate; `createEmailSenderRegistry` reuses core's keyed registry.

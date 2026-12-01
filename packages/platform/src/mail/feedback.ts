@@ -12,7 +12,7 @@
  */
 import type { MailFeedbackParser } from "./provider.js";
 import type { MailSuppressionRepoPort, MailSuppressionScope } from "./ports.js";
-import type { MailerFeedbackEvent } from "./types.js";
+import type { MailerFeedbackEvent } from "@jini-ai/core/contracts/mail";
 
 export interface MailFeedbackInboxPort {
   /**

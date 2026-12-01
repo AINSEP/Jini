@@ -1,15 +1,13 @@
 /**
  * @module process
  *
- * OS process lifecycle and stamp primitives: encode/decode `--flag=value`
- * process stamps and match them against a contract, spawn background and logged
- * child processes, probe liveness, enumerate process snapshots (POSIX `ps` /
- * Windows `Get-CimInstance`), walk a process tree, and stop a set of PIDs with
- * SIGTERM-then-SIGKILL escalation.
+ * OS process lifecycle primitives: spawn background and logged child processes,
+ * probe liveness, enumerate process snapshots (POSIX `ps` / Windows `Get-CimInstance`),
+ * and stop a set of PIDs with SIGTERM-then-SIGKILL escalation.
  *
- * Uses `command` for invocation construction and `shell`'s direct buffered
- * executor for bounded usage samples; keeps a private `errorCode` copy.
+ * Uses `command` for invocation construction and a bounded shared probe for usage samples.
  */
+import { errorCodeOf } from "@jini-ai/core/primitives";
 import { spawn, type ChildProcess, type StdioOptions } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { windowsPowerShell } from "./windows-system-tools.js";
@@ -20,23 +18,6 @@ import { createCommandInvocation } from "./command.js";
 import { execFileBuffered } from "./shell.js";
 import { topReadings } from "./process-top-footprint.js";
 import { listPosixProcessSnapshots, listWindowsProcessSnapshots, parsePsUsage, parseCimUsage, processUsageCommand, processProbeOutput, parsePrivateWorkingSets, assertPrivateMemorySample } from "./process-probes.js";
-
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/platform-process`; removed at the next major. */
-export type { ProcessPrivateMemory, ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
-
-export type ProcessStampShape = object;
-
-export type ProcessStampField<TStamp extends ProcessStampShape> = Extract<keyof TStamp, string>;
-
-export type ProcessStampContract<
-  TStamp extends ProcessStampShape,
-  TCriteria extends Partial<TStamp> = Partial<TStamp>,
-> = {
-  normalizeStamp(input: unknown): TStamp;
-  normalizeStampCriteria(input?: unknown): TCriteria;
-  stampFields: readonly ProcessStampField<TStamp>[];
-  stampFlags: { readonly [K in ProcessStampField<TStamp>]: string };
-};
 
 export type SpawnProcessRequest = CommandInvocationRequest & {
   cwd?: string;
@@ -52,42 +33,6 @@ export type ProcessUsagePorts = {
 export type ProcessUsageOptions = {
   timeoutMs?: number;
 };
-
-export type StampedProcessMatchCriteria<TStamp extends ProcessStampShape> = Partial<TStamp>;
-
-/** @internal Extract a Node `error.code` as a string, or `null` when the value carries no code. */
-function errorCode(error: unknown): string | null {
-  if (typeof error !== "object" || error == null || !("code" in error)) return null;
-  const code = (error as { code?: unknown }).code;
-  return code == null ? null : String(code);
-}
-
-/**
- * Serialize a process stamp into `--flag=value` CLI arguments per the contract.
- * Every stamp field must normalize to a string or an error is thrown.
- *
- * @param stamp - The stamp object to encode.
- * @param contract - The stamp contract providing field list, flags, and normalization.
- * @returns The `--flag=value` argument strings, one per stamp field.
- */
-export function createProcessStampArgs<TStamp extends ProcessStampShape>(
-  { stamp, contract }: { stamp: TStamp; contract: ProcessStampContract<TStamp> },
-  _optional: Record<string, never> = {},
-): string[] {
-  const normalized = contract.normalizeStamp(stamp);
-  return contract.stampFields.map((field) => {
-    const value = normalized[field];
-    if (typeof value !== "string") {
-      throw new Error(`process stamp field ${field} must normalize to a string`);
-    }
-    return `${contract.stampFlags[field]}=${value}`;
-  });
-}
-
-/** @internal Split a command line string into whitespace-separated argument tokens. */
-function commandArgs(command: string): string[] {
-  return command.trim().split(/\s+/).filter((part) => part.length > 0);
-}
 
 /**
  * Read the value of a CLI flag from an argument list, supporting both the
@@ -109,81 +54,6 @@ export function readFlagValue({ args, flagName }: { args: readonly string[]; fla
   return null;
 }
 
-/**
- * Decode a process stamp from a raw argument list per the contract, returning
- * `null` when normalization fails (e.g. a required field is missing).
- *
- * @param args - The process argument list to read stamp flags from.
- * @param contract - The stamp contract providing field list, flags, and normalization.
- * @returns The decoded stamp, or `null` when it cannot be normalized.
- */
-export function readProcessStamp<TStamp extends ProcessStampShape>(
-  { args, contract }: { args: readonly string[]; contract: ProcessStampContract<TStamp> },
-  _optional: Record<string, never> = {},
-): TStamp | null {
-  try {
-    const input = Object.fromEntries(
-      contract.stampFields.map((field) => [field, readFlagValue({ args, flagName: contract.stampFlags[field] })]),
-    );
-    return contract.normalizeStamp(input);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Decode a process stamp from a full command-line string by tokenizing it first.
- *
- * @param command - The full command line to read stamp flags from.
- * @param contract - The stamp contract providing field list, flags, and normalization.
- * @returns The decoded stamp, or `null` when it cannot be normalized.
- */
-export function readProcessStampFromCommand<TStamp extends ProcessStampShape>(
-  { command, contract }: { command: string; contract: ProcessStampContract<TStamp> },
-  _optional: Record<string, never> = {},
-): TStamp | null {
-  return readProcessStamp({ args: commandArgs(command), contract });
-}
-
-/**
- * Test whether a stamp matches criteria: every criterion field that is set must
- * equal the corresponding normalized stamp field; unset criteria fields match
- * anything.
- *
- * @param stamp - The stamp to test.
- * @param criteria - The partial criteria to match against (undefined matches all).
- * @param contract - The stamp contract providing field list and normalization.
- * @returns `true` when every specified criterion matches the stamp.
- */
-export function matchesProcessStamp<TStamp extends ProcessStampShape, TCriteria extends Partial<TStamp> = Partial<TStamp>>(
-  { stamp, criteria, contract }: { stamp: TStamp; criteria: TCriteria | undefined; contract: ProcessStampContract<TStamp, TCriteria> },
-  _optional: Record<string, never> = {},
-): boolean {
-  const normalizedStamp = contract.normalizeStamp(stamp);
-  const normalizedCriteria = contract.normalizeStampCriteria(criteria ?? {});
-  return contract.stampFields.every((field) => {
-    const expected = normalizedCriteria[field as keyof TCriteria];
-    return expected == null || normalizedStamp[field] === expected;
-  });
-}
-
-/**
- * Test whether a process snapshot's command line carries a stamp matching the
- * criteria. Combines stamp decoding from the command with `matchesProcessStamp`.
- *
- * @param processInfo - A snapshot exposing at least the `command` string.
- * @param criteria - The partial criteria to match against (undefined matches all).
- * @param contract - The stamp contract providing field list and normalization.
- * @returns `true` when the command carries a decodable stamp that matches.
- */
-export function matchesStampedProcess<TStamp extends ProcessStampShape, TCriteria extends Partial<TStamp> = Partial<TStamp>>(
-  { processInfo, criteria, contract }: { processInfo: Pick<ProcessSnapshot, "command">; criteria: TCriteria | undefined; contract: ProcessStampContract<TStamp, TCriteria> },
-  _optional: Record<string, never> = {},
-): boolean {
-  const stamp = readProcessStampFromCommand({ command: processInfo.command, contract });
-  return stamp != null && matchesProcessStamp({ stamp, criteria, contract });
-}
-
 /** @internal Build the stdio triple for a spawned process, routing stdout/stderr to a log fd when provided. */
 function createLoggedStdio(logFd?: number | null): StdioOptions {
   return logFd == null ? ["ignore", "ignore", "ignore"] : ["ignore", logFd, logFd];
@@ -197,6 +67,21 @@ async function waitForChildSpawn(child: ChildProcess): Promise<void> {
   });
 }
 
+/** Shared spawn setup; the public wrappers own their PID errors and unref behavior. */
+async function spawnPreparedProcess({ request, detached }: { request: SpawnProcessRequest; detached: boolean }): Promise<{ child: ChildProcess; command: string }> {
+  const invocation = createCommandInvocation(request);
+  const child = spawn(invocation.command, invocation.args, {
+    cwd: request.cwd,
+    detached: request.detached ?? detached,
+    env: request.env,
+    stdio: createLoggedStdio(request.logFd),
+    windowsHide: process.platform === "win32",
+    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+  });
+  await waitForChildSpawn(child);
+  return { child, command: invocation.command };
+}
+
 /**
  * Spawn a detached background process, wait for it to actually start, then
  * `unref` it so the parent can exit independently.
@@ -206,17 +91,8 @@ async function waitForChildSpawn(child: ChildProcess): Promise<void> {
  * @throws If the child fails to spawn or reports no pid.
  */
 export async function spawnBackgroundProcess(request: SpawnProcessRequest): Promise<{ pid: number }> {
-  const invocation = createCommandInvocation(request);
-  const child = spawn(invocation.command, invocation.args, {
-    cwd: request.cwd,
-    detached: request.detached ?? true,
-    env: request.env,
-    stdio: createLoggedStdio(request.logFd),
-    windowsHide: process.platform === "win32",
-    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
-  });
-  await waitForChildSpawn(child);
-  if (child.pid == null) throw new Error(`failed to spawn background process: ${invocation.command}`);
+  const { child, command } = await spawnPreparedProcess({ request, detached: true });
+  if (child.pid == null) throw new Error(`failed to spawn background process: ${command}`);
   child.unref();
   return { pid: child.pid };
 }
@@ -230,17 +106,8 @@ export async function spawnBackgroundProcess(request: SpawnProcessRequest): Prom
  * @throws If the child fails to spawn or reports no pid.
  */
 export async function spawnLoggedProcess(request: SpawnProcessRequest): Promise<ChildProcess> {
-  const invocation = createCommandInvocation(request);
-  const child = spawn(invocation.command, invocation.args, {
-    cwd: request.cwd,
-    detached: request.detached ?? false,
-    env: request.env,
-    stdio: createLoggedStdio(request.logFd),
-    windowsHide: process.platform === "win32",
-    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
-  });
-  await waitForChildSpawn(child);
-  if (child.pid == null) throw new Error(`failed to spawn process: ${invocation.command}`);
+  const { child, command } = await spawnPreparedProcess({ request, detached: false });
+  if (child.pid == null) throw new Error(`failed to spawn process: ${command}`);
   return child;
 }
 
@@ -257,7 +124,7 @@ export function isProcessAlive(pid: number | null | undefined): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return errorCode(error) !== "ESRCH";
+    return errorCodeOf({ error }) !== "ESRCH";
   }
 }
 
@@ -314,12 +181,8 @@ export async function listProcessUsage(
   const windows = (input.platform ?? process.platform) === "win32";
   const { command, args } = processUsageCommand({ windows });
   try {
-    const result = await (input.run ?? execFileBuffered)(command, args, {
-      encoding: "utf8", timeout: options.timeoutMs ?? 5000, maxBuffer: 8 * 1024 * 1024,
-      windowsHide: true,
-    });
-    if (!result.ok) return [];
-    const { stdout } = result;
+    const stdout = await processProbeOutput({ command, args, run: input.run ?? execFileBuffered }, options);
+    if (stdout === null) return [];
     return windows ? parseCimUsage({ stdout }) : parsePsUsage({ stdout });
   } catch {
     return [];
@@ -376,7 +239,7 @@ function signalProcesses(pids: number[], signal: NodeJS.Signals): void {
     try {
       process.kill(pid, signal);
     } catch (error) {
-      if (errorCode(error) !== "ESRCH") throw error;
+      if (errorCodeOf({ error }) !== "ESRCH") throw error;
     }
   }
 }

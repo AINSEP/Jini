@@ -1,6 +1,6 @@
 import { EmailSenderError, validateEmailSourceTemplate, type EmailSender, type EmailSourceDescription, type EmailSourceField,
   type EmailSourceRequest, type EmailTemplatePort, type ResolvedEmailEvent } from "@jini-ai/core/contracts/mail";
-import type { EmailAddress } from "./types.js";
+import type { EmailAddress } from "@jini-ai/core/contracts/mail";
 
 /** A preparation result is suitable for freezing in the sender's existing job, never a new queue. */
 export interface PreparedSenderEmail {

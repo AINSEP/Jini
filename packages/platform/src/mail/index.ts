@@ -1,4 +1,4 @@
-export type * from "./types.js";
+export type * from "@jini-ai/core/contracts/mail";
 export type * from "./ports.js";
 export type * from "./adapter-module.js";
 export { createMailAdapterContext } from "./adapter-module.js";
@@ -6,7 +6,7 @@ export type * from "./engine-contracts.js";
 export { wrapMailerWithPurposeGate, isPurposeGateOpen } from "./purpose-scoped-mailer.js";
 export type { WrapMailerWithPurposeGateOptions, PurposeGateRequired } from "./purpose-scoped-mailer.js";
 export { isMailDeliveryAvailable } from "./delivery-availability.js";
-export { createMailSenderIdentityResolver, NON_DELIVERING_MAIL_DRIVERS, SenderIdentityNotConfiguredError } from "./sender-identity.js";
+export { createMailSenderIdentityResolver, SenderIdentityNotConfiguredError } from "./sender-identity.js";
 export type { ConfiguredMailSender, CreateMailSenderIdentityResolverOptional, MailSenderIdentityPort } from "./sender-identity.js";
 export { createMailProviderRegistry, validateMailProvider, initialMailProviderSetting, computeMailStatus, MAIL_PROVIDER_SETTING_KEY } from "./provider.js";
 export type * from "./provider.js";
@@ -28,7 +28,8 @@ export { createResolvedMailer } from "./resolve-mailer.js";
 export type { ResolveMailerDeps, ResolveMailerOptions, ResolvedMailer, CreatedResolvedMailer } from "./resolve-mailer.js";
 export { createTtlCache, MAIL_STATUS_TTL_MS } from "./mail-status-cache.js";
 export type { TtlCache } from "./mail-status-cache.js";
-export * from "./senders.js";
+export * from "./email-sender-registry.js";
+export * from "./prepare-sender-email.js";
 export { defaultMailProviderSetup, parseMailProviderSetup, parseMailProviderSetupProperty } from "./provider-setup.js";
 
 export * from "./plugin-abi.js";

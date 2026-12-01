@@ -20,7 +20,7 @@ it('loads packed Forms and validates a submission without platform installed', (
         body: { email: 'reader@example.org' },
       });
       assert.deepEqual(result, { valid: true, data: { email: 'reader@example.org' } });
-      await assert.rejects(import('@jini-ai/platform/mail/senders'), { code: 'ERR_MODULE_NOT_FOUND' });
+      await assert.rejects(import('@jini-ai/platform/mail'), { code: 'ERR_MODULE_NOT_FOUND' });
       console.log('forms-without-platform');
     `);
     expect(result.status, result.stderr).toBe(0);

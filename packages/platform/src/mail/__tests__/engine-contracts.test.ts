@@ -5,7 +5,7 @@ import type { MailAdapterModule } from "../adapter-module.js";
 import { createConsoleMailProvider } from "../builtin-providers.js";
 import type { MailCredentialPort, MailProviderCatalog, MailProviderSettingPort, MailStatusReport, SenderDomainVerificationPort } from "../engine-contracts.js";
 import { computeMailStatus, createMailProviderRegistry, validateMailProvider } from "../provider.js";
-import type { MailerSendOptions, MailerSendRequired, MailTestApproval, MailTestModeSetting } from "../types.js";
+import type { MailerSendOptions, MailerSendRequired, MailTestApproval, MailTestModeSetting } from "@jini-ai/core/contracts/mail";
 
 const clock = { nowMs: () => 0 };
 const httpClient: HttpClientPort = { send: async () => { throw new Error("Unexpected HTTP request"); } };
