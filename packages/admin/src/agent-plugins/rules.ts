@@ -16,10 +16,10 @@ export function agentPluginSummary({ row }: { row: AgentPluginSummary }, _option
 export function agentPluginFilesSnapshot({ listing }: { listing: AgentPluginFiles }, _optional = {}): AgentPluginFiles {
   return Object.freeze({ pluginId: listing.pluginId, files: Object.freeze(listing.files.map(f => Object.freeze({ relativePath: f.relativePath, sizeBytes: f.sizeBytes, content: f.content, omitted: f.omitted }))), truncated: listing.truncated, limits: Object.freeze({ maxFiles: listing.limits.maxFiles, maxEntries: listing.limits.maxEntries, maxFileBytes: listing.limits.maxFileBytes, maxTotalBytes: listing.limits.maxTotalBytes }) });
 }
-export function selectAgentPluginFile({ files, path }: { files: readonly AgentPluginPackageFile[]; path: string }, _optional = {}) {
+export function selectAgentPluginFile<File extends { readonly relativePath: string }>({ files, path }: { files: readonly File[]; path: string }, optional: { locale?: string | string[] } = {}): File | null {
   const selected = files.find(f => f.relativePath === path);
   if (selected) return selected;
-  const first = firstPackageFilePath({ nodes: buildPackageFileTree({ paths: files.map(f => f.relativePath) }) });
+  const first = firstPackageFilePath({ nodes: buildPackageFileTree({ paths: files.map(f => f.relativePath) }, optional) });
   return files.find(f => f.relativePath === first) ?? files[0] ?? null;
 }
 const omissions = { binary: 'Binary file — not shown.', 'too-large': 'Too large to show here.', symlink: 'Symbolic link — not followed.', unreadable: 'This file could not be read.' };
@@ -41,10 +41,11 @@ const vocabulary: readonly (readonly [AgentPluginGlyphKind, readonly string[]])[
   ['content', ['docs', 'documentation', 'content', 'writing', 'copy', 'blog']],
 ];
 /** Whole words, strongest evidence first: id, keywords, skills. Never guess a category. */
-export function agentPluginGlyphKind({ plugin }: { plugin: AgentPluginSummary }, _optional = {}): AgentPluginGlyphKind {
+export function agentPluginGlyphKind({ plugin }: { plugin: { readonly pluginId: string; readonly keywords: readonly string[]; readonly skills: readonly { readonly name: string }[] } }, optional: { deployWords?: readonly string[] } = {}): AgentPluginGlyphKind {
   const tokens = (values: readonly string[]) => new Set(values.flatMap(s => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)));
   for (const tier of [[plugin.pluginId], plugin.keywords, plugin.skills.map(s => s.name)]) {
-    const words = tokens(tier); const match = vocabulary.find(([, values]) => values.some(v => words.has(v)));
+    const words = tokens(tier);
+    const match = vocabulary.find(([kind, values]) => (kind === 'deploy' ? optional.deployWords ?? values : values).some(v => words.has(v)));
     if (match) return match[0];
   }
   return 'package';

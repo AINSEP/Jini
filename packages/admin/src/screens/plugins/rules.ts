@@ -1,11 +1,10 @@
-import { humanizeAgentPluginId } from "../../agent-plugins/rules.js";
+import { agentPluginFileNotice, agentPluginGlyphKind as classifyAgentPluginGlyph, humanizeAgentPluginId, selectAgentPluginFile } from "../../agent-plugins/rules.js";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
 import type { AdminPluginProviderSettingField } from "./api/plugins-api.types.js";
 import type { AdminPluginDto, AdminPluginFilesEnvelope } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { PluginConflict } from "@jini-ai/core/contracts/site/plugins-host";
 import type { PluginPackageFile } from "@jini-ai/core/contracts/site/host-node";
 import type { AgentPluginGlyphKind } from "../../agent-plugins/rules.js";
-import { buildPackageFileTree, firstPackageFilePath } from "../../agent-plugins/package-file-tree.js";
 import type { PluginInstallPreview } from "./hooks/plugin-install-port.hooks.js";
 import { type Translate } from "@jini-ai/core/text";
 
@@ -427,74 +426,10 @@ function agentPluginDisplayName(plugin: { pluginId: string; displayName?: string
 type AgentPluginNameRules = { agentPluginDisplayName: typeof agentPluginDisplayName };
 
 function createAgentPluginGlyphRules() {
-  /**
-   * Vocabulary -> glyph family, in evaluation order. Ordered rather than a flat map because a package
-   * can legitimately match two families, and a stable first-match beats whichever key an object
-   * happened to iterate first.
-   *
-   * Matching is on whole words only. A substring match would classify any id containing "ui" —
-   * `build-ui`, but also `guide-something` — as a design package.
-   */
-  const AGENT_PLUGIN_GLYPH_VOCABULARY: ReadonlyArray<readonly [AgentPluginGlyphKind, readonly string[]]> = [
-    ["compliance", ["compliance", "privacy", "gdpr", "ccpa", "cpra", "consent", "security", "audit", "wcag", "accessibility"]],
-    ["deploy", ["deploy", "deployment", "hosting", "release", "ship", "production", "ci"]],
-    ["design", ["design", "ui", "ux", "uiux", "theme", "brand", "visual"]],
-    ["integration", ["mcp", "integration", "connector", "webhook", "api"]],
-    ["content", ["docs", "documentation", "content", "writing", "copy", "blog"]],
-  ];
-
-  /** Lowercase whole-word tokens of one string. */
-  function glyphTokens({ value }: { value: string }, _optional = {}): string[] {
-    return value.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length > 0);
+  /** The legacy screen keeps its deployment vocabulary; the module also recognizes "fly". */
+  function agentPluginGlyphKind(plugin: { pluginId: string; keywords: readonly string[]; skills: readonly { name: string }[] }): AgentPluginGlyphKind {
+    return classifyAgentPluginGlyph({ plugin }, { deployWords: ["deploy", "deployment", "hosting", "release", "ship", "production", "ci"] });
   }
-
-  /** First vocabulary family any of `tokens` matches, or `undefined`. */
-  function matchGlyphKind(tokens: ReadonlySet<string>): AgentPluginGlyphKind | undefined {
-    for (const [kind, vocabulary] of AGENT_PLUGIN_GLYPH_VOCABULARY) {
-      if (vocabulary.some((word) => tokens.has(word))) return kind;
-    }
-    return undefined;
-  }
-
-  /**
-   * Which glyph identifies one Agent Plugin in the installed list.
-   *
-   * Derived from the package's OWN vocabulary rather than from an allowlist of known plugin ids. An
-   * id allowlist is exactly what `AGENT_PLUGINS_LIST` just replaced (the hardcoded
-   * `the host-bundled agent-plugin` catalog), and reintroducing one here would mean a future installed
-   * plugin renders with no glyph until someone remembers to add it.
-   *
-   * The three sources are consulted in TIERS — id, then keywords, then skill names — not merged into
-   * one bag. Merging is what the first attempt did, and it put the same shield on `site-compliance`
-   * and `ui-ux-design`: the latter's `frontend-accessibility` skill matched the compliance family
-   * before anything in its own id was considered, so the two packages this list most needs to tell
-   * apart rendered identically. A package's own NAME is the strongest statement of what it is; a
-   * skill it happens to bundle is the weakest.
-   *
-   * Falls back to `"package"` — a deliberately generic glyph — when nothing matches. Guessing a
-   * themed icon for an unrecognized package would assert a category the host has no evidence for.
-   *
-   * @complexity O(k * w) over the package's own token count and the vocabulary size — both small,
-   * and computed once per row render.
-   */
-  function agentPluginGlyphKind(plugin: {
-    pluginId: string;
-    keywords: readonly string[];
-    skills: ReadonlyArray<{ name: string }>;
-  }): AgentPluginGlyphKind {
-    const tiers: ReadonlyArray<readonly string[]> = [
-      glyphTokens({ value: plugin.pluginId }),
-      plugin.keywords.flatMap((value) => glyphTokens({ value })),
-      plugin.skills.flatMap((skill) => glyphTokens({ value: skill.name })),
-    ];
-
-    for (const tier of tiers) {
-      const kind = matchGlyphKind(new Set(tier));
-      if (kind !== undefined) return kind;
-    }
-    return "package";
-  }
-
   return { agentPluginGlyphKind };
 }
 
@@ -548,23 +483,14 @@ function createAgentPluginDisableRules({ productName, translate: t, agentPluginD
     params: { name: string; variant: "disable" | "remove"; origin?: "bundled" | "operator-installed"; requiredBy?: readonly string[] },
     { translate = (key) => key }: { translate?: Translate } = {},
   ): AgentPluginDisableConfirmCopy {
-    const copy = disableConfirmCopy({ params, translate });
-    // Advisory, like the server's own warning: turning it off still goes ahead if confirmed.
-    if (!params.requiredBy?.length) return copy;
-    return { ...copy, dependents: `${translate("Other enabled plugins rely on it:")} ${params.requiredBy.map((warning) => agentPluginWarningText({ warning, translate })).join("; ")}` };
-  }
-
-  /** The title and body of {@link buildAgentPluginDisableConfirmCopy}. @complexity O(1). */
-  function disableConfirmCopy({ params, translate }: {
-    params: { name: string; variant: "disable" | "remove"; origin?: "bundled" | "operator-installed" };
-    translate: Translate;
-  }, _optional: Record<string, never> = {}): AgentPluginDisableConfirmCopy {
     const bundledFact = params.origin === "operator-installed" ? "You added this package. Turning it off keeps its files and memory." : `This package ships with ${productName} — it can't be deleted outright, only turned off.`;
-    // Both tabs retain switched-off packages, so either control describes the same reversible change.
-    return {
+    const copy: AgentPluginDisableConfirmCopy = {
       title: params.variant === "remove" ? `Turn off ${params.name}?` : `Disable ${params.name} for this site?`,
       body: `${translate("Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.")} ${translate(bundledFact)}`,
     };
+    // Advisory, like the server's own warning: turning it off still goes ahead if confirmed.
+    if (!params.requiredBy?.length) return copy;
+    return { ...copy, dependents: `${translate("Other enabled plugins rely on it:")} ${params.requiredBy.map((warning) => agentPluginWarningText({ warning, translate })).join("; ")}` };
   }
 
   /** Server lifecycle warning texts this screen knows, matched in order; anything else shows as sent. */
@@ -660,16 +586,6 @@ function createAgentPluginAvailabilityRules({ productName, translate: t, isProvi
 }
 
 function createPackageFilesRules() {
-  /** What the viewer's content pane says while no file is selected. */
-
-  /** English source strings (the i18n keys) for each `PLUGIN_FILES` omission reason. */
-  const PACKAGE_FILE_OMISSION_NOTICES: Record<NonNullable<PluginPackageFile["omitted"]>, string> = {
-    binary: "Binary file — not shown.",
-    "too-large": "Too large to show here.",
-    symlink: "Symbolic link — not followed.",
-    unreadable: "This file could not be read.",
-  };
-
   /**
    * Maps one `PLUGIN_FILES` entry onto a viewer row. An omitted file keeps its place in the list and
    * says why it has no content; a reason this client does not know yet (or a contract-breaking
@@ -677,9 +593,9 @@ function createPackageFilesRules() {
    * @complexity O(1).
    */
   function toPackageFileView({ file, translate }: { file: PluginPackageFile; translate: Translate }, _optional: Record<string, never> = {}): PackageFileView {
-    if (file.omitted === null && file.content !== null) return { relativePath: file.relativePath, content: file.content };
-    const notice = (file.omitted && PACKAGE_FILE_OMISSION_NOTICES[file.omitted]) || PACKAGE_FILE_OMISSION_NOTICES.unreadable;
-    return { relativePath: file.relativePath, content: null, unavailableReason: translate(notice) };
+    const notice = agentPluginFileNotice({ file });
+    return notice === null ? { relativePath: file.relativePath, content: file.content }
+      : { relativePath: file.relativePath, content: null, unavailableReason: translate(notice) };
   }
 
   /**
@@ -723,10 +639,7 @@ function createPackageFilesRules() {
    * @complexity O(files log files) on the fallback, O(files) otherwise.
    */
   function selectPackageFile({ files, selectedPath }: { files: readonly PackageFileView[]; selectedPath: string }, _optional = {}): PackageFileView | null {
-    const selected = files.find((file) => file.relativePath === selectedPath);
-    if (selected) return selected;
-    const topPath = firstPackageFilePath({ nodes: buildPackageFileTree({ paths: files.map((file) => file.relativePath) }, { locale: PACKAGE_FILE_TREE_LOCALE }) });
-    return files.find((file) => file.relativePath === topPath) ?? files[0] ?? null;
+    return selectAgentPluginFile({ files, path: selectedPath }, { locale: PACKAGE_FILE_TREE_LOCALE });
   }
 
   /**

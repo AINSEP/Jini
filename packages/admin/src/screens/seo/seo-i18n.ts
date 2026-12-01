@@ -1,5 +1,5 @@
 import { ADMIN_COMMON_I18N } from "../../core/i18n-common.js";
-import { createDictionaryTranslator } from '@jini-ai/core/text';
+import { createDictionaryTranslator, mergeLocaleOverlays } from '@jini-ai/core/text';
 import { SEO_LOCALES_A } from "./seo-i18n.locales-a.js";
 import { SEO_LOCALES_B } from "./seo-i18n.locales-b.js";
 import { SEO_LOCALES_C } from "./seo-i18n.locales-c.js";
@@ -18,9 +18,9 @@ import { SEO_LOCALES_D } from "./seo-i18n.locales-d.js";
  */
 
 
-/** All 21 locales, in the original order; locale keys are disjoint, so the spread order is the old literal order. */
-const SEO_DICT: Record<string, Record<string, string>> = { ...SEO_LOCALES_A, ...SEO_LOCALES_B, ...SEO_LOCALES_C, ...SEO_LOCALES_D };
+/** Keep common chrome in its owner, including in `t.dictionary`; locale-specific wording wins. */
+const SEO_DICT = mergeLocaleOverlays({ base: ADMIN_COMMON_I18N }, { overlays: [SEO_LOCALES_A, SEO_LOCALES_B, SEO_LOCALES_C, SEO_LOCALES_D] });
 
 /** Same two-step fallback every other `t()` in this app uses: translated value, else the English
  *  source string itself — never a raw dictionary-miss placeholder. */
-export const t = createDictionaryTranslator({ featureDictionary: SEO_DICT }, { commonDictionary: ADMIN_COMMON_I18N });
+export const t = createDictionaryTranslator({ featureDictionary: SEO_DICT });
