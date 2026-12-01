@@ -215,11 +215,16 @@ it('an already cancelled offer returns no draft without reading the plugin catal
   expect(f.controller.guidanceIds({})).toEqual([]);
 });
 
-it('successful commit includes pinned guidance and only the newly delivered sections', async () => {
+it('successful empty commit records pinned guidance without implicitly loading more sections', async () => {
   const f = fixture();
   const offered = await f.controller.offer({ scope, offerId: 'pinned', input: { query: 'synthetic', loaded: ['alpha'] }, isAttemptLive: f.isAttemptLive });
-  expect(offered.fullSections).toEqual([{ pluginId: 'beta', text: 'Guidance for beta' }]);
+  // A query with already loaded guidance offers the catalog, not another implicit full load.
+  expect(offered.fullSections).toEqual([]);
+  expect(offered.catalogPrefix).toContain('beta (beta)');
+  expect(f.resolve).not.toHaveBeenCalled();
   expect(f.controller.guidanceIds({})).toEqual([]);
-  expect(await f.controller.commit({ scope, offerId: 'pinned', deliveredIds: ['beta'] })).toEqual({ guidanceIds: ['alpha', 'beta'] });
-  expect(f.controller.guidanceIds({})).toEqual(['alpha', 'beta']);
+  await expect(f.controller.commit({ scope, offerId: 'pinned', deliveredIds: ['beta'] })).rejects.toThrow('This guidance choice includes plugins that were not offered for this turn.');
+  expect(f.controller.guidanceIds({})).toEqual([]);
+  expect(await f.controller.commit({ scope, offerId: 'pinned', deliveredIds: [] })).toEqual({ guidanceIds: ['alpha'] });
+  expect(f.controller.guidanceIds({})).toEqual(['alpha']);
 });

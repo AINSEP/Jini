@@ -260,8 +260,12 @@ it('restores an unconsumed live message after its fallback run is refused, even 
   const deliver = vi.fn(async (): Promise<MidRunMessageDelivery> => ({ delivery: 'delivered', id: 'unconsumed' }));
   const { result, transport, unmount } = await startStreamingRun(deliver);
   await act(() => result.current.send());
-  expect(result.current.queuedMessages).toEqual([expect.objectContaining({ id: 'unconsumed', text: 'also fix the footer' })]);
-  expect(result.current.queuedMessages[0]).not.toHaveProperty('folders');
+  // Accepted live input owns a transcript bubble; its private fallback has no cancelable row.
+  expect(result.current.queuedMessages).toEqual([]);
+  expect(result.current.queuedPrompt).toBe('also fix the footer');
+  const [receipt] = receipts(result.current.conversation.messages);
+  expect(receipt).toMatchObject({ id: 'unconsumed', text: 'also fix the footer', deliveryState: 'queued' });
+  expect(receipt).not.toHaveProperty('folders');
   const start = vi.fn<typeof transport.startRun>().mockRejectedValueOnce(new Error('Fallback refused'));
   transport.startRun = start;
   act(() => transport.finish());
@@ -271,6 +275,27 @@ it('restores an unconsumed live message after its fallback run is refused, even 
   expect(start.mock.calls[0]?.[0]).not.toHaveProperty('folders');
   expect(result.current.composer.folders).toEqual([]);
   expect(result.current.queuedMessages).toEqual([]);
+  unmount();
+});
+
+it('restores text, files and folders when a start is refused before the composer clear renders', async () => {
+  __resetComposerDraftCacheForTests();
+  const transport = createFakeChatTransport();
+  const start = vi.fn<typeof transport.startRun>().mockRejectedValueOnce(new Error('offline'));
+  transport.startRun = start;
+  const { result, unmount } = renderHook(() => useChatPane({ transport, agents,
+    selection: { agentId: 'claude' }, initialDraft: 'review the screenshot' }));
+  act(() => {
+    result.current.composer.addAttachment(image);
+    result.current.composer.addFolders({ folders: ['/projects/review'] });
+  });
+  await act(() => result.current.send());
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(start.mock.calls[0]?.[0]).toMatchObject({ attachments: [image], folders: ['/projects/review'] });
+  expect(result.current.composer.draft).toBe('review the screenshot');
+  expect(result.current.composer.attachments).toEqual([image]);
+  expect(result.current.composer.folders).toEqual(['/projects/review']);
+  expect(result.current.conversation.sendError?.message).toBe('offline');
   unmount();
 });
 

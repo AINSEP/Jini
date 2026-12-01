@@ -88,7 +88,7 @@ it("selects HTML mode for an authored form occurrence without changing the share
   const ir: WidgetRenderIR = { componentId: "contact-form", props: { slug: "contact" } };
   const html = `<div data-embed-config='{"type":"form","id":"contact","mode":"html"}'></div>`;
   const renderWidgetIr = vi.fn<Parameters<typeof renderHtmlPageBody>[0]["renderWidgetIr"]>(() => "<form>Custom form</form>");
-  expect(renderHtmlPageBody({ html, resolved: new Map([["form", new Map([["contact", ir]])]]), renderWidgetIr, postAuthorForHeader: () => "" })).toBe("<div><form>Custom form</form></div>");
+  expect(renderHtmlPageBody({ html, resolved: new Map([["form", new Map([["contact", ir]])]]), renderWidgetIr, postAuthorForHeader: () => "" })).toBe("<form>Custom form</form>");
   expect(renderWidgetIr.mock.calls).toEqual([[{ ir: { componentId: "contact-form", props: { slug: "contact", mode: "html" } } }]]);
   expect(ir.props).toEqual({ slug: "contact" });
 });

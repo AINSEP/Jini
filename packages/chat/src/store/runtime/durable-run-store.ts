@@ -80,17 +80,43 @@ function acceptedUserMessage(
     ...(message.attachments ? { attachments: message.attachments } : {}) };
 }
 
+/** Mask receipt text without changing the browser envelope or unrelated events. */
+function maskedReceipt(event: AgentEvent): AgentEvent {
+  if (!event || typeof event !== 'object') return event;
+  const receipt = acceptedInputEvent({ event });
+  if (!receipt) return event;
+  const safe = redactUserText({ text: receipt.data.text });
+  return safe.secretRedacted ? { ...receipt, data: { ...receipt.data, text: safe.text } } : event;
+}
+
+/** Keep the original event array when no receipt changed. */
+function maskedRequestEvents(events: AgentEvent[] | undefined): AgentEvent[] | undefined {
+  if (!Array.isArray(events)) return events;
+  const masked = events.map(maskedReceipt);
+  return masked.some((event, index) => event !== events[index]) ? masked : events;
+}
+
+type RecoveryUserMessage = { content?: unknown; events?: AgentEvent[] };
+
+/** Content and receipts share the same text policy; metadata remains byte-exact. */
+function maskedRequestMessage(message: RecoveryUserMessage | undefined): RecoveryUserMessage | undefined {
+  if (!message) return message;
+  const content = typeof message.content === 'string' ? redactUserText({ text: message.content }) : null;
+  const events = maskedRequestEvents(message.events);
+  if (!content?.secretRedacted && events === message.events) return message;
+  return { ...message, ...(content ? { content: content.text } : {}), ...(events ? { events } : {}) };
+}
+
 /** The request as it is stored for recovery and replay. The user row is masked when it is written; the request carries
  * the same text (the user message and the prompt built from it), so it is masked before it is serialized at all.
  * A request with nothing to mask is returned as it came. */
 function maskedRequest({ request }: { request: DurableRun["request"] }, _optional = {}): DurableRun["request"] {
-  const context = JSON.parse(request.contextRef) as { userMessage?: { content?: unknown }; prompt?: unknown };
-  const mask = (text: unknown) => typeof text === "string" ? redactUserText({ text }) : null;
-  const content = mask(context.userMessage?.content);
-  const prompt = mask(context.prompt);
-  if (!content?.secretRedacted && !prompt?.secretRedacted) return request;
+  const context = JSON.parse(request.contextRef) as { userMessage?: RecoveryUserMessage; prompt?: unknown };
+  const userMessage = maskedRequestMessage(context.userMessage);
+  const prompt = typeof context.prompt === 'string' ? redactUserText({ text: context.prompt }) : null;
+  if (userMessage === context.userMessage && !prompt?.secretRedacted) return request;
   return { ...request, contextRef: JSON.stringify({ ...context,
-    ...(content ? { userMessage: { ...context.userMessage, content: content.text } } : {}),
+    ...(userMessage ? { userMessage } : {}),
     ...(prompt ? { prompt: prompt.text } : {}) }) };
 }
 

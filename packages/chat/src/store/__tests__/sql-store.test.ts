@@ -220,6 +220,9 @@ it('updates only supplied conversation fields while preserving the other state',
     await store.updateConversation({ id: 'c', title: 'Renamed' });
     expect(await store.get({ id: 'c' })).toMatchObject({ title: 'Renamed', pinned: true, titleSource: 'manual' });
     await store.updateConversation({ id: 'c', title: 'Ignored', pinned: false }, { source: 'generated' });
-    expect(await store.get({ id: 'c' })).toMatchObject({ title: 'Renamed', pinned: false });
+    const unpinned = await store.get({ id: 'c' });
+    expect(unpinned).toMatchObject({ title: 'Renamed', titleSource: 'manual' });
+    expect(unpinned).not.toHaveProperty('pinned');
+    expect(await fixture.kernel.query(sql`select pinned_at from ai_chats where id = 'c'`)).toEqual([{ pinned_at: null }]);
   } finally { await fixture.close(); }
 });

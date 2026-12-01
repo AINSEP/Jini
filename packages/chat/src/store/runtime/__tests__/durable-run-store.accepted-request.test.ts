@@ -99,6 +99,7 @@ it('redacts queued-input credentials from the durable recovery request as well a
   ]);
   // Recovery storage carries the same user-authored text, so its copy must obey the same credential policy.
   expect(acceptedJson).not.toContain('Hx7short');
+  expect(JSON.stringify(run?.request)).not.toContain('Hx7short');
   expect(JSON.parse(JSON.parse(acceptedJson).contextRef).userMessage.events).toEqual([
     { kind: 'ext', name: 'user_message', data: { id: 'queued', text: 'password=[token removed]' } },
   ]);

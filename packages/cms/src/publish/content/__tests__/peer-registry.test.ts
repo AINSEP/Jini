@@ -234,7 +234,8 @@ it("returns a credential-store refusal without writing a peer when the vault fai
 it("read-only vault bindings refuse keyring access and implicit peer IDs", async () => {
   const { deps, calls } = setup();
   await createPublishContentPeer({ deps, input: INPUT });
-  await resolvePeerCredential({ deps, input: { workspaceId: INPUT.workspaceId, id: "peer-1" } });
+  const readDeps = { repo: deps.repo, sealer: deps.sealer };
+  await resolvePeerCredential({ deps: readDeps, input: { workspaceId: INPUT.workspaceId, id: "peer-1" } });
   const options = calls.options!;
   await expect(options.keyring.activeKey({})).rejects.toThrowError(new Error("peer read cannot access keyring"));
   await expect(options.keyring.derive({ workspaceId: "ws", purpose: "peer", info: "read" })).rejects.toThrowError(new Error("peer read cannot access keyring"));
