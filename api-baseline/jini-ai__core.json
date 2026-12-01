@@ -1891,7 +1891,8 @@
   "types": "./dist/contracts/site/cms-system-deploy.d.ts",
   "symbols": {
    "DeploymentEnvVarStatus": "interface:34c5536892",
-   "DeploymentOverviewSnapshot": "interface:38b2ac4e8a"
+   "DeploymentOverviewSnapshot": "interface:38b2ac4e8a",
+   "DockerfileSourceSnapshot": "interface:3f8a5611ae"
   }
  },
  "./contracts/site/cms-trash": {

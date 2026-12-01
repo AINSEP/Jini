@@ -1,5 +1,7 @@
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
-import type { AdminFormProviderSelection, AdminFormUpdatePatch } from "../core/ports/forms.js";
+import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
+import type { AdminFormUpdatePatch } from "../core/ports/forms.js";
+import type { FormEditorState } from "./controllers/form-editor.controller.js";
 import { formEditorBaseline, formEditorDraft } from "./form-editor-dirty.js";
 import type { AdminFormDefinition, AdminFormField, AdminFormNotify } from "./models.js";
 
@@ -10,16 +12,7 @@ import type { AdminFormDefinition, AdminFormField, AdminFormNotify } from "./mod
  */
 
 /** The editor values a Save writes, plus the applied form the draft was made from. */
-export interface FormEditorWriteState {
-  form: AdminFormDefinition | null;
-  provider: AdminFormProviderSelection;
-  mode: "builder" | "html";
-  html: string;
-  name: string;
-  slug: string;
-  fields: AdminFormField[];
-  notify: AdminFormNotify;
-}
+type FormEditorWriteState = Omit<FormEditorState, "copyFeedback">;
 
 /** `seed` replaces the applied form and draft together; `offer` keeps both and offers a reload. */
 export type FormRefreshDecision = "seed" | "offer" | "ignore";
@@ -88,5 +81,5 @@ export function formSaveInput({ state }: { state: FormEditorWriteState }, _optio
 
 /** Conflict is detected by the typed code, never by matching message text. */
 export function isVersionConflict({ error }: { error: unknown }, _optional = {}): boolean {
-  return error instanceof AdminApiError && error.code === "VERSION_CONFLICT";
+  return error instanceof AdminApiError && error.code === VERSION_CONFLICT_CODE;
 }

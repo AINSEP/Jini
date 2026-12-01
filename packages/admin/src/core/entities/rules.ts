@@ -441,14 +441,8 @@ function findTitleFieldProblems(
 /**
  * Assembles entity ports into a registry, validating every descriptor first.
  *
- * Same ergonomics as `createAdminClient`: one object literal, `TPorts` inferred, host-owned and
- * Jini-shipped entries indistinguishable. Registering an entity is one line.
- *
- * **No key is reserved.** `createAdminClient` reserves `'transport'` because it merges the
- * transport into the same object it returns; this returns nothing but the ports, so there is
- * nothing an entity named `transport` could shadow. The returned object has a `null` prototype, so
- * a lookup by an attacker- or URL-supplied name (`'constructor'`, `'__proto__'`) resolves to
- * `undefined` rather than walking to `Object.prototype` and yielding a truthy non-port.
+ * The returned object contains only ports and has a null prototype. A lookup for
+ * an unregistered name such as 'constructor' or '__proto__' returns undefined.
  *
  * Deliberately takes no erasure options: a registry holds ports with their row types intact, and
  * checking only becomes possible once those types are erased. `onViolation` therefore belongs to

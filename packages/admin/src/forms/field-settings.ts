@@ -156,49 +156,47 @@ const SEED_OPTIONS = [{ value: "Option 1", label: "Option 1" }, { value: "Option
 export function retypeField({ field, type, catalog }: { field: AdminFormField; type: AdminFormField["type"]; catalog: FormsCatalogPort }, _optional: Record<string, never> = {}): AdminFormField {
   const before = fieldSettingsFor({ type: field.type, catalog });
   const after = fieldSettingsFor({ type, catalog });
+  const selected = retainedFieldSettings({ field, before, after });
   return {
     id: field.id, label: field.label, type, required: after.helpText ? field.required : false,
-    ...setKeys({ field, keys: retainedKeys({ field, before, after }) }),
-    ...(after.options ? { options: (field.options?.length ? field.options : SEED_OPTIONS).map((option) => ({ ...option })) } : {}),
-    ...setKeys({ field, keys: after.upload ? ["accept", "maxFileSize"] : [] }),
-    // A default only survives when its shape is unchanged (text to text, one choice to one choice).
-    ...(keepsDefault({ before, after }) && field.default !== undefined ? { default: field.default } : {}),
+    ...Object.fromEntries(Object.entries(selected).filter(([, value]) => value !== undefined)),
   };
 }
 
-type RetainedKey = "helpText" | "className" | "attributes" | "placeholder" | "maxLength" | "minLength" | "pattern" | "min" | "max" | "step" | "accept" | "maxFileSize";
-const when = (applies: boolean, keys: RetainedKey[]): RetainedKey[] => (applies ? keys : []);
+function retainedFieldSettings({ field, before, after }: { field: AdminFormField; before: FieldSettings; after: FieldSettings }) {
+  const sameBounds = after.bounds === before.bounds;
+  return {
+    helpText: after.helpText ? shallowCopy(field.helpText) : undefined,
+    className: shallowCopy(field.className),
+    attributes: shallowCopy(field.attributes),
+    placeholder: after.placeholder ? shallowCopy(field.placeholder) : undefined,
+    // The wire uses a null maximum length to clear it.
+    maxLength: after.length ? shallowCopy(field.maxLength ?? undefined) : undefined,
+    minLength: after.length ? shallowCopy(field.minLength) : undefined,
+    pattern: after.pattern ? shallowCopy(field.pattern) : undefined,
+    ...retainedBounds({ field, after, sameBounds }),
+    step: after.step ? shallowCopy(field.step) : undefined,
+    options: after.options ? retypedOptions({ field }) : undefined,
+    ...(after.upload ? { accept: shallowCopy(field.accept), maxFileSize: shallowCopy(field.maxFileSize) } : {}),
+    default: keepsDefault({ before, after }) ? field.default : undefined,
+  };
+}
 
-/** The settings before the options that a retype keeps, in the field's key order. */
-function retainedKeys({ field, before, after }: { field: AdminFormField; before: FieldSettings; after: FieldSettings }): RetainedKey[] {
-  return [
-    ...when(after.helpText, ["helpText"]), "className", "attributes", ...when(after.placeholder, ["placeholder"]),
-    // A null max length (the wire's "cleared") is dropped rather than carried.
-    ...when(after.length && field.maxLength != null, ["maxLength"]), ...when(after.length, ["minLength"]),
-    ...when(after.pattern, ["pattern"]),
-    ...when(after.bounds !== null && after.bounds === before.bounds, ["min", "max"]),
-    ...when(after.step, ["step"]),
-  ];
+function retypedOptions({ field }: { field: AdminFormField }) {
+  return (field.options?.length ? field.options : SEED_OPTIONS).map((option) => ({ ...option }));
+}
+
+function retainedBounds({ field, after, sameBounds }: { field: AdminFormField; after: FieldSettings; sameBounds: boolean }) {
+  return after.bounds !== null && sameBounds ? { min: shallowCopy(field.min), max: shallowCopy(field.max) } : {};
 }
 
 const keepsDefault = ({ before, after }: { before: FieldSettings; after: FieldSettings }): boolean =>
   after.defaultKind !== null && after.defaultKind === before.defaultKind && after.bounds === before.bounds;
 
-/** Arrays and objects come back as fresh one-level copies; anything else as is. */
+/** Legacy records can carry arrays and objects in settings. Preserve snapshot isolation. */
 function shallowCopy(value: unknown): unknown {
   if (Array.isArray(value)) return [...value];
   return typeof value === "object" && value !== null ? { ...value } : value;
-}
-
-/** The listed keys the field has set, in order; attribute maps and accept lists are copied, not shared. */
-function setKeys({ field, keys }: { field: AdminFormField; keys: RetainedKey[] }): Partial<AdminFormField> {
-  const kept: Partial<AdminFormField> = {};
-  for (const key of keys) {
-    const value = field[key];
-    if (value === undefined) continue;
-    Object.assign(kept, { [key]: shallowCopy(value) });
-  }
-  return kept;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import type { AdminFormDefinition, AdminFormsPort } from '../../core/ports/forms.js';
+import type { AdminFormDefinition, AdminFormsPort } from '../../../core/ports/forms.js';
 export interface FormsConformanceResult { readonly passed: number; readonly failures: readonly string[]; }
 type Check = (name: string, accepted: boolean) => void;
 type SubmissionSeed = { formId: string; submissionId: string };

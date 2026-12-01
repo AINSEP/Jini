@@ -2,13 +2,24 @@ import type { AdminFormsPort } from "../../../core/ports/forms.js";
 import { submissionView } from "../../models.js";
 import { useFormsPorts } from "./FormsPorts.hooks.js";
 import { useFormsController } from "./FormsPorts.hooks.js";
-import { createFormSubmissionsController, initialFormSubmissionsState, type FormSubmissionsState } from "../../controllers/form-submissions.controller.js";
+import { createFormsDraftStore } from "../../controllers/draft-store.js";
 import { useCallback, useEffect, useRef } from "react";
 import type { AdminFormSubmission } from "../../models.js";
 import { describeApiError as describeCoreApiError } from '@jini-ai/core/admin-runtime';
 const describeApiError = (e: unknown, fallback: string) => describeCoreApiError({ e, fallback });
 import { useFetchQuery, useInvalidate, useSettlementGeneration } from "../../../react/kit.js";
 import { KEYS } from "../../rules.js";
+
+interface FormSubmissionsState {
+  morePages: AdminFormSubmission[];
+  moreCursor: string | null;
+  moreError: string | null;
+  selectedId: string | null;
+  loadingMore: boolean;
+}
+function initialFormSubmissionsState(_required: Record<string, never>, _optional = {}): FormSubmissionsState {
+  return { morePages: [], moreCursor: null, moreError: null, selectedId: null, loadingMore: false };
+}
 
 /**
  * @file `FormSubmissions`'s own state and paginated load, so the submissions list in
@@ -77,7 +88,7 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
     fetch: () => port.listFormSubmissions({ formId: props.formId }, {}).then(page => ({ data: page.items.map(submission => submissionView({ submission })), nextCursor: page.nextCursor })),
   });
 
-  const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormSubmissionsController({}), dependencies: [] });
+  const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsDraftStore({ initial: initialFormSubmissionsState({}) }), dependencies: [] });
   const state = stateSnapshot ?? initialFormSubmissionsState({});
   const { morePages, moreCursor, moreError, selectedId, loadingMore } = state;
   const setMorePages = (value: FormSubmissionsStateValue<"morePages">) => stateController?.update({ key: "morePages", value });

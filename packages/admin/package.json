@@ -76,7 +76,6 @@
       "./forms/react": "browser",
       "./forms/adapters/http": "universal",
       "./forms/adapters/memory": "universal",
-      "./forms/conformance": "universal",
       "./comments": "universal",
       "./comments/react": "browser",
       "./comments/adapters/http": "universal",
@@ -1479,11 +1478,6 @@
       "types": "./dist/forms/adapters/memory.d.ts",
       "import": "./dist/forms/adapters/memory.js",
       "default": "./dist/forms/adapters/memory.js"
-    },
-    "./forms/conformance": {
-      "types": "./dist/forms/conformance/forms-api.conformance.d.ts",
-      "import": "./dist/forms/conformance/forms-api.conformance.js",
-      "default": "./dist/forms/conformance/forms-api.conformance.js"
     },
     "./comments": {
       "types": "./dist/comments/index.d.ts",

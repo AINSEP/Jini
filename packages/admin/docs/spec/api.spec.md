@@ -42,12 +42,11 @@ All names in this section are exported from both the root and `/core`. No inject
 | `isPanelAccessible({ panel, permissions }, _options = {})` | `boolean` | `permissions: readonly string[] \| undefined` is a required key; `undefined` = not known yet, everything shows. `anyOfPermissions`: one held (or `*`); `permissions`: all held; both declared: both pass. Visibility only |
 | `withoutInaccessiblePanels({ groups, panels, permissions }, _options = {})` | `readonly AdminNavGroup[]` | Same `groups` reference while permissions are unknown; drops emptied groups; keeps a row whose id names no panel |
 | `createHttpTransport({ baseUrl: string, fetch: AdminFetch }, { headers?: Readonly<Record<string,string>>, credentials?: RequestCredentials } = {})` | `AdminTransport` | Supply object-argument fetch; base has no trailing slash |
-| `createAdminClient<G>({ transport: AdminTransport, groups: G })` | `AdminClient<G>` | Supply every factory; `transport` is a reserved group name |
 | `new AdminApiError({ message: string, status: number }, { code?: string, body?: Record<string,unknown> } = {})` | `AdminApiError` | Codes and payload vocabulary belong to the backend |
 | `describeApiError({ e: unknown, fallback: string })` | `string` | Supply contextual/localized fallback |
 
 `AdminFetch = ({ url: string }, init?: RequestInit) => Promise<Response>`.
-`AdminTransport.request<T>({ path: string }, init: RequestInit = {}): Promise<T>`; `path` starts with `/`. The transport forwards `body` as supplied; stringify JSON in the route factory. `AdminRouteGroupFactory<P> = ({ transport: AdminTransport }) => P`. `AdminClient<G>` has each factory's return type plus its shared `.transport`.
+`AdminTransport.request<T>({ path: string }, init: RequestInit = {}): Promise<T>`; `path` starts with `/`. The transport forwards `body` as supplied; stringify JSON in the route factory.
 
 `AdminPanel<T>` requires `{ id: string, render: T }`, with optional `nav`, `routes`, `requires`, `permissions`, `agentReachable`. `AdminNavEntry` has required `label` and optional `icon`, `group`, `order`, `soon`, `soonPreviewable`. `AdminRoutePattern` requires `pattern`, `view` and optionally `agentPageId`. `AdminRoute` always contains `{ panelId: string | null, view: string | null, params: Readonly<Record<string,string>>, query: URLSearchParams }`. Nav groups contain optional `label` and `items`; each item adds `id` and route-path `href` to the nav entry.
 
@@ -82,16 +81,14 @@ An `AdminEntityDescriptor` requires `name`, `labelSingular`, `labelPlural`, `tit
 ### Minimal universal wiring
 
 ```ts
-import { createHttpTransport, createAdminClient, resolvePanels, matchRoute } from '@jini-ai/admin';
+import { createHttpTransport, resolvePanels, matchRoute } from '@jini-ai/admin';
 const transport = createHttpTransport({
   baseUrl: '/operator-api', fetch: ({ url }, init) => fetch(url, init),
 }, { credentials: 'same-origin' });
-const client = createAdminClient({ transport, groups: {
-  records: ({ transport }) => ({
-    list: (_required: Record<string, never>) => transport.request({ path: '/records' }),
-  }),
-} });
-await client.records.list({});
+const records = {
+  list: (_required: Record<string, never>) => transport.request({ path: '/records' }),
+};
+await records.list({});
 const panels = resolvePanels({ panels: [{ id: 'records', render: 'record-view' }] });
 const route = matchRoute({ panels, routePath: '/records' });
 ```
@@ -229,7 +226,7 @@ const screen = <EntityIndex registry={registry} translate={translate} routes={ro
 
 ## Consumer-supplied domain ports
 
-These are type-only contracts exported by root and `/core`; none installs routes or provides storage. Factories passed to `createAdminClient` implement them. Backend URL/method mappings, validation, authorization, concurrency, tokens, persistence and domain errors are host owned. Optional arguments below are declared optional in interfaces; implementations choose their defaults. Where there is no optional object, the current declaration accepts only its required argument; a universal second default object is not implemented. `Record<string,never>` means the required empty object `{}`.
+These are type-only contracts exported by root and `/core`; none installs routes or provides storage. Host adapters implement these contracts. Backend URL/method mappings, validation, authorization, concurrency, tokens, persistence and domain errors are host owned. Optional arguments below are declared optional in interfaces; implementations choose their defaults. Where there is no optional object, the current declaration accepts only its required argument; a universal second default object is not implemented. `Record<string,never>` means the required empty object `{}`.
 
 The following signatures are extracted from the current declarations. Entity and menu methods remain positional; the other ports use one required object and, where declared, an optional object. `GatedOperation` carries `plan(input): Promise<GatedPlanResult<Details>>`, `confirm(input): Promise<GatedConfirmResult>`, `execute(input): Promise<Result>`; simple confirmation input is `{token: string}`, execution input `{confirmToken: string}`. Plans require string `token`, typed `details`, optional `reversible`, `warnings: readonly string[]`; confirmation requires `confirmToken`. Restore uses its declared extra fields.
 
@@ -564,7 +561,7 @@ These source links define the exact fields of the public data and callback types
 | [core/manifest/types.ts](../../src/core/manifest/types.ts) | `AdminNavEntry`, `AdminPanel`, `AdminRoutePattern` |
 | [core/manifest/rules.ts](../../src/core/manifest/rules.ts) | `AdminNavGroup`, `AdminNavItem`, `AdminRegistryContext` |
 | [core/routing/types.ts](../../src/core/routing/types.ts) | `AdminRoute` |
-| [core/transport/index.ts](../../src/core/transport/index.ts) | `AdminClient`, `AdminFetch`, `AdminRouteGroupFactory`, `AdminTransport`, `HttpTransportOptions` |
+| [core/transport/index.ts](../../src/core/transport/index.ts) | `AdminFetch`, `AdminTransport`, `HttpTransportOptions` |
 | [core/gated/types.ts](../../src/core/gated/types.ts) | `GatedConfirmResult`, `GatedOperation`, `GatedPlanResult` |
 | [core/data-table/types.ts](../../src/core/data-table/types.ts) | `DataTableSortDirection`, `DataTableSortState` |
 | [core/ports/auth.ts](../../src/core/ports/auth.ts) | `AdminAuthPort`, `AdminAuthUser` |

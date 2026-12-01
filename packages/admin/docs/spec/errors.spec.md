@@ -39,7 +39,6 @@ The default HTTP transport throws this class only after fetch resolves a respons
 
 | Class / message | Trigger | Caller action |
 |---|---|---|
-| `Error`: `createAdminClient: "transport" is a reserved route-group name` | Factory map contains reserved key | Rename the group before composition; earlier factories might already have run |
 | `Error`: `createAdminEntityRegistry: invalid descriptors` plus all problems | Any descriptor violates registry constraints in behavior.spec | Correct all listed descriptor problems; no registry is returned |
 | `Error`: `Entity panelId must be one URL segment` | Entity routes factory panelId fails `^[a-zA-Z0-9_-]+$` | Use one nonempty allowed panel segment |
 | `Error`: `Entity adminBase must be an absolute pathname` | Base lacks leading slash, begins `//`, or includes `?`/`#` | Supply an absolute pathname; trailing slashes are removed |

@@ -8,7 +8,7 @@ import type { useFieldSettingsView } from '../hooks/forms-view.hooks.js';
  */
 
 type FieldSettingsView = ReturnType<typeof useFieldSettingsView>;
-export interface FieldSettingsRowsProps {
+interface FieldSettingsRowsProps {
   view: FieldSettingsView;
   t: (key: string) => string;
 }

@@ -1,47 +1,14 @@
+import type { DeploymentEnvVarStatus, DeploymentOverviewSnapshot } from "@jini-ai/core/contracts/site/cms-system-deploy";
+export type { DockerfileSourceSnapshot as AdminDockerfileSource } from "@jini-ai/core/contracts/site/cms-system-deploy";
+
 import type { AdminPublishCredentialProviderId } from "../../security/api/security-api.types.js";
 
-/** One required-for-production env var's presence — never its value. Mirrors
- *  `DeploymentEnvVarStatus` in the host's route. */
-export interface AdminDeploymentEnvVarStatus {
-  name: string;
-  set: boolean;
-  /** The site-key variable only: where the site key came from. There `set` means "a usable
-   *  site key resolves" — a valid generated key file counts, malformed material does not. */
+export interface AdminDeploymentEnvVarStatus extends Omit<DeploymentEnvVarStatus, "source"> {
   source?: "env" | "file" | "none";
-  /** The site-key variable only, present iff key material was found but is malformed. */
-  invalid?: true;
 }
 
-/** Mirrors `DeploymentOverviewSnapshot` in the host's route
- *  — see that type's own doc comments for what each field does and does not prove. */
-export interface AdminDeploymentOverview {
-  mode: "production" | "local";
-  productionReadinessGate: { applicable: boolean; passed: boolean };
-  defaultOwnerPasswordUnsafe: boolean;
-  daemonKnownFailed: boolean;
-  dbPath: string;
-  uploadsDir: string;
+export interface AdminDeploymentOverview extends Omit<DeploymentOverviewSnapshot, "envVars"> {
   envVars: AdminDeploymentEnvVarStatus[];
-}
-
-/** Mirrors `DockerfileSourceSnapshot` in the host's route. */
-export interface AdminDockerfileSource {
-  exists: boolean;
-  contents: string | null;
-  /**
-   * A content-derived optimistic-concurrency token, read from the response's own `ETag` header —
-   * NOT a field the server's JSON body carries (see the server dockerfile route's header for
-   * why the etag travels only via the header). `getDockerfileSource`/`setDockerfileSource` below
-   * both merge it in from the raw `Response` before resolving.
-   *
-   * Pass this back as `ifMatch` to `setDockerfileSource` (sent as the `If-Match` request header) to
-   * prove a write is based on the CURRENT contents. A stale or missing value is refused — `412`
-   * (with the real current contents in the error body to reconcile against) or `400` respectively —
-   * rather than silently overwriting a concurrent edit (Terra audit finding C5, 2026-08-15: a human
-   * in this admin tab and the AI assistant's `deployment_set_dockerfile` tool can both write the
-   * same file).
-   */
-  etag: string;
 }
 
 /** A deploy target's id — whatever the server's deploy registry (the `deploy` agent plugin's

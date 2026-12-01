@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
-import { createAdminClient, createHttpTransport } from '../transport/http.js';
-import type { AdminTransport } from '../transport/types.js';
+import { createHttpTransport } from '../transport/http.js';
 
 type FetchImpl = (requiredArgs: { url: string }, optionalArgs?: RequestInit) => Promise<Response>;
 
@@ -102,43 +101,5 @@ describe('createHttpTransport', () => {
   it('omits code when the server sent a non-string one', async () => {
     const transport = createHttpTransport({ baseUrl: '', fetch: async () => jsonResponse({ error: 'bad', code: 42 }, 400) });
     await expect(transport.request({ path: '/x' })).rejects.toMatchObject({ code: undefined });
-  });
-});
-
-describe('createAdminClient', () => {
-  const transport: AdminTransport = { request: async () => ({}) as never };
-
-  it('composes Jini-shipped and host-owned route groups into one object', () => {
-    const client = createAdminClient({ transport: transport, groups: {
-      identity: ({ transport: t }) => ({ listUsers: () => t.request<string[]>({ path: '/users' }) }),
-      posts: ({ transport: t }) => ({ list: () => t.request<string[]>({ path: '/posts' }) }),
-    } });
-    expect(typeof client.identity.listUsers).toBe('function');
-    expect(typeof client.posts.list).toBe('function');
-  });
-
-  it('exposes the transport for routes nobody wrapped in a group', () => {
-    expect(createAdminClient({ transport: transport, groups: {} }).transport).toBe(transport);
-  });
-
-  it('rejects a group named "transport" rather than silently shadowing the escape hatch', () => {
-    expect(() => createAdminClient({ transport: transport, groups: { transport: () => ({}) } })).toThrow(
-      /reserved route-group name/,
-    );
-  });
-
-  it('hands every group the same transport instance', () => {
-    const seen: AdminTransport[] = [];
-    createAdminClient({ transport: transport, groups: {
-      a: ({ transport: t }) => {
-        seen.push(t);
-        return {};
-      },
-      b: ({ transport: t }) => {
-        seen.push(t);
-        return {};
-      },
-    } });
-    expect(seen).toEqual([transport, transport]);
   });
 });

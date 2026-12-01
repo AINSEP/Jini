@@ -26,7 +26,7 @@ const blankEmailSettings = {
 
 function setup(input: AdminFormField = field) {
   const onSave = vi.fn();
-  const hook = renderHook(() => useFieldAttributesDialog({ field: input, onSave, onCancel: vi.fn() }), { wrapper: FormsCatalogScope });
+  const hook = renderHook(() => useFieldAttributesDialog({ field: input, onSave }), { wrapper: FormsCatalogScope });
   function submit() {
     const event = new Event("submit", { cancelable: true });
     act(() => hook.result.current.submit(event as unknown as FormEvent));
@@ -145,11 +145,11 @@ describe("useFieldAttributesDialog catalog", () => {
   const choice: AdminFormField = { id: "pick", label: "Pick", type: "select", required: false, options: [{ value: "a", label: "A" }], default: "a" };
 
   it("seeds its settings draft from the ports it is handed, not the module scope", () => {
-    const known = renderHook(() => useFieldAttributesDialog({ field: choice, onSave: vi.fn(), onCancel: vi.fn() }, { usePorts: () => fakeFormsPorts() }));
+    const known = renderHook(() => useFieldAttributesDialog({ field: choice, onSave: vi.fn() }, { usePorts: () => fakeFormsPorts() }));
     expect(known.result.current.settings.defaultChoices).toEqual(["a"]);
     // A catalog that does not list `select`: its stored default is no choice list's business.
     const narrow = fakeFormsCatalog({ fieldKinds: { text: fakeFormsCatalog().fieldKinds["text"]! } });
-    const unknown = renderHook(() => useFieldAttributesDialog({ field: choice, onSave: vi.fn(), onCancel: vi.fn() }, { usePorts: () => fakeFormsPorts({ catalog: narrow }) }));
+    const unknown = renderHook(() => useFieldAttributesDialog({ field: choice, onSave: vi.fn() }, { usePorts: () => fakeFormsPorts({ catalog: narrow }) }));
     expect(unknown.result.current.settings.defaultChoices).toEqual([]);
   });
 });

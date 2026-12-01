@@ -1,8 +1,15 @@
 import { useFormsController } from "./FormsPorts.hooks.js";
-import { createFormFieldsEditorController, initialFormFieldsEditorState, type FormFieldsEditorState } from "../../controllers/form-fields-editor.controller.js";
+import { createFormsDraftStore } from "../../controllers/draft-store.js";
 import { useRef } from "react";
 import type { AdminFormField } from "../../models.js";
 import { addFormField, removeFormField, replaceFormField, updateFormField } from "../../rules.js";
+
+interface FormFieldsEditorState {
+  editingAttrsIndex: number | null;
+}
+function initialFormFieldsEditorState(_required: Record<string, never>, _optional = {}): FormFieldsEditorState {
+  return { editingAttrsIndex: null };
+}
 
 /**
  * @file `FormFieldsEditor`'s own state (which row's attributes modal is open, plus the per-row
@@ -40,7 +47,7 @@ export function useFormFieldsEditor(props: {
   fields: AdminFormField[];
   onChange: (fields: AdminFormField[]) => void;
 }, _optional: Record<string, never> = {}): FormFieldsEditorController {
-  const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormFieldsEditorController({}), dependencies: [] });
+  const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsDraftStore({ initial: initialFormFieldsEditorState({}) }), dependencies: [] });
   const state = stateSnapshot ?? initialFormFieldsEditorState({});
   const editingAttrsIndex = state.editingAttrsIndex;
   const setEditingAttrsIndex = (value: FormFieldsEditorStateValue<"editingAttrsIndex">) => stateController?.update({ key: "editingAttrsIndex", value });

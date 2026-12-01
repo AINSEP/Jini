@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
-import * as barrel from "../index.js";
+import { translateForms } from "../index.js";
+import { describeTrashError, newestUpdatedForms, nextTabIndex, replaceFormField, visibleFormEditorError } from "../rules.js";
 import { createHttpFormsApi, type FormsTransportPort } from "../adapters/http.js";
 import { formView } from "../models.js";
 import type { AdminFormDefinition as CoreDefinition } from "../../core/ports/forms.js";
@@ -40,43 +41,43 @@ describe("forms models", () => {
   });
 });
 
-describe("forms rules through the public barrel", () => {
+describe("forms rules", () => {
   it("interpolates every provided variable into default copy", () => {
-    expect(barrel.translateForms("Hello {name}, {count} new", { name: "Ada", count: 2 })).toBe("Hello Ada, 2 new");
+    expect(translateForms("Hello {name}, {count} new", { name: "Ada", count: 2 })).toBe("Hello Ada, 2 new");
   });
 
   it("sorts unparseable update times last on either side of the comparison", () => {
-    const sorted = barrel.newestUpdatedForms({ forms: [form("bad-a", "never"), form("good", "2026-02-01T00:00:00.000Z"), form("bad-b", "")] });
+    const sorted = newestUpdatedForms({ forms: [form("bad-a", "never"), form("good", "2026-02-01T00:00:00.000Z"), form("bad-b", "")] });
     expect(sorted.map(f => f.id)).toEqual(["good", "bad-a", "bad-b"]);
   });
 
   it("reports a create or status failure with its own fallback copy, in precedence order", () => {
     const base = { updateError: null, createError: null, statusError: null, listError: null, hasForm: true, saveFallback: "save failed", statusUpdateFallback: "status update failed", loadFormFallback: "load failed" };
     // An AdminApiError without a server message falls back to the action's own copy.
-    expect(barrel.visibleFormEditorError({ ...base, createError: new AdminApiError({ message: "", status: 500 }), statusError: new Error("ignored") })).toBe("save failed");
-    expect(barrel.visibleFormEditorError({ ...base, statusError: new AdminApiError({ message: "", status: 500 }) })).toBe("status update failed");
-    expect(barrel.visibleFormEditorError({ ...base, statusError: new AdminApiError({ message: "locked", status: 500 }) })).toBe("locked");
+    expect(visibleFormEditorError({ ...base, createError: new AdminApiError({ message: "", status: 500 }), statusError: new Error("ignored") })).toBe("save failed");
+    expect(visibleFormEditorError({ ...base, statusError: new AdminApiError({ message: "", status: 500 }) })).toBe("status update failed");
+    expect(visibleFormEditorError({ ...base, statusError: new AdminApiError({ message: "locked", status: 500 }) })).toBe("locked");
   });
 
   it("treats a host error carrying a numeric 404 status as already gone, but not a non-numeric one", () => {
     const hostGone = Object.assign(new Error("gone"), { status: 404 });
-    expect(barrel.describeTrashError({ error: hostGone, fallback: "trash failed", versionChangedMessage: "changed" })).toEqual({ alreadyGone: true, message: null });
+    expect(describeTrashError({ error: hostGone, fallback: "trash failed", versionChangedMessage: "changed" })).toEqual({ alreadyGone: true, message: null });
     const textStatus = Object.assign(new Error("server said no"), { status: "404" });
     // A non-numeric status is not an AdminApiError, so only the fallback copy is shown.
-    expect(barrel.describeTrashError({ error: textStatus, fallback: "trash failed", versionChangedMessage: "changed" })).toEqual({ alreadyGone: false, message: "trash failed" });
+    expect(describeTrashError({ error: textStatus, fallback: "trash failed", versionChangedMessage: "changed" })).toEqual({ alreadyGone: false, message: "trash failed" });
   });
 
   it("cycles the Fields/Submissions tabs with arrows and jumps with Home/End", () => {
-    expect(barrel.nextTabIndex({ key: "ArrowRight", currentIndex: 1 })).toBe(0);
-    expect(barrel.nextTabIndex({ key: "ArrowLeft", currentIndex: 0 })).toBe(1);
-    expect(barrel.nextTabIndex({ key: "Home", currentIndex: 1 })).toBe(0);
-    expect(barrel.nextTabIndex({ key: "End", currentIndex: 0 })).toBe(1);
-    expect(barrel.nextTabIndex({ key: "Tab", currentIndex: 0 })).toBeNull();
+    expect(nextTabIndex({ key: "ArrowRight", currentIndex: 1 })).toBe(0);
+    expect(nextTabIndex({ key: "ArrowLeft", currentIndex: 0 })).toBe(1);
+    expect(nextTabIndex({ key: "Home", currentIndex: 1 })).toBe(0);
+    expect(nextTabIndex({ key: "End", currentIndex: 0 })).toBe(1);
+    expect(nextTabIndex({ key: "Tab", currentIndex: 0 })).toBeNull();
   });
 
   it("replaces only the field at the given index", () => {
     const fields = [field("a"), field("b"), field("c")];
-    const next = barrel.replaceFormField({ fields, index: 1, field: field("z") });
+    const next = replaceFormField({ fields, index: 1, field: field("z") });
     expect(next.map(f => f.id)).toEqual(["a", "z", "c"]);
     expect(next[0]).toBe(fields[0]);
     expect(fields.map(f => f.id)).toEqual(["a", "b", "c"]);

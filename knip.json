@@ -68,7 +68,6 @@
         "src/forms/react/index.ts",
         "src/forms/adapters/http.ts",
         "src/forms/adapters/memory.ts",
-        "src/forms/conformance/forms-api.conformance.ts",
         "src/comments/index.ts",
         "src/comments/react/index.ts",
         "src/comments/adapters/http.ts",

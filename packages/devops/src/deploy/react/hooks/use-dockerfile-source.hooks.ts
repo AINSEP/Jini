@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { FetchQueryAdapter, MutationResult } from "@jini-ai/core/fetch";
-import type { DockerfileSourceSnapshot } from "../../site/dockerfile.js";
+import type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/cms-system-deploy";
 import { type Translate } from '@jini-ai/core/text';
 
 /**

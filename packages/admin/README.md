@@ -79,18 +79,18 @@ Route groups are host-owned factories taking `({ transport })`. The package ship
 contracts and an HTTP transport; it does not ship identity or media route factories.
 
 ```ts
-import { createAdminClient, createHttpTransport } from '@jini-ai/admin/core';
+import { createHttpTransport, type AdminTransport } from '@jini-ai/admin/core';
 
 const transport = createHttpTransport({
   baseUrl: '/api/admin/v1',
   fetch: ({ url }, init) => fetch(url, init),
 });
-const createStatusRoutes = ({ transport }) => ({
+const createStatusRoutes = ({ transport }: { transport: AdminTransport }) => ({
   read: ({}) => transport.request({ path: '/status' }),
 });
-const client = createAdminClient({ transport, groups: { status: createStatusRoutes } });
-await client.status.read({});
-await client.transport.request({ path: '/one-off' });
+const status = createStatusRoutes({ transport });
+await status.read({});
+await transport.request({ path: '/one-off' });
 ```
 
 `AdminTransport` also supports non-HTTP adapters. Hosts bind authentication,
@@ -107,7 +107,7 @@ stylesheet styles that class, so no bare host class names leak into the package.
 classification, JSON body parse and app-envelope rule in `core/transport/http.ts`:
 
 - `createHttpTransport` (`@jini-ai/admin/core`) is the route-group `AdminTransport`. Use it when a
-  host assembles route groups with `createAdminClient`: neutral copy, `AdminApiError`, no retry.
+  host builds its route groups directly: neutral copy, `AdminApiError`, no retry.
 - `createAdminHttp` (`@jini-ai/admin/shell/lib/admin-http/request`) is the host session client.
   Use it for the host's own screens when requests must ride out a server restart (one retry),
   report session invalidation (`401` + `UNAUTHENTICATED` only), and publish a final failure notice.

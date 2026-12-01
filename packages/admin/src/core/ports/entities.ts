@@ -331,9 +331,6 @@ export interface AdminErasedEntityPort {
 
 /**
  * The assembled registry: entity name -> port, with each port's own type preserved.
- *
- * Same inference shape as `AdminClient` — a host's entities and any Jini-shipped ones would be
- * indistinguishable here, and registering one is a line in an object literal.
  */
 export type AdminEntityRegistry<
   TPorts extends Record<string, AdminEntityPort<AdminEntityDescriptor>>,

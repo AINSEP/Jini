@@ -1,10 +1,10 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { AdminApiError, describeApiError, hasPermission } from '@jini-ai/core/admin-runtime';
 import {
-  adminHref, buildNav, createAdminClient, createHttpTransport,
+  adminHref, buildNav, createHttpTransport,
   currentRoutePath, matchRoute, resolvePanels,
 } from '../index.js';
-import type { AdminPanel, AdminCommentsPort, AdminIdentityPort, AdminTransport } from '../index.js';
+import type { AdminPanel, AdminCommentsPort, AdminIdentityPort } from '../index.js';
 
 describe('admin object argument contracts', () => {
   it('keeps registry, route and permission behavior through the public barrel', () => {
@@ -32,17 +32,6 @@ describe('admin object argument contracts', () => {
       method: 'POST', credentials: 'omit',
     }));
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('Content-Type')).toBe('application/json');
-  });
-
-  it('assembles route factories with the same injected transport', async () => {
-    const request = vi.fn(async () => ['r1']);
-    const transport = { request } as unknown as AdminTransport;
-    const client = createAdminClient({ transport, groups: {
-      records: ({ transport: port }) => ({ list: () => port.request<string[]>({ path: '/records' }) }),
-    } });
-    expect(client.transport).toBe(transport);
-    await expect(client.records.list()).resolves.toEqual(['r1']);
-    expect(request).toHaveBeenCalledWith({ path: '/records' });
   });
 
   it('preserves error construction and fallback translation', () => {

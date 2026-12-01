@@ -18,9 +18,9 @@ function AttributeNameSuggestions() {
 }
 
 /** One HTML attribute (name, value, remove) of the field dialog's styling section. */
-export function FieldAttributeRow({ row, index, t }: { row: ViewRow; index: number; t: (key: string) => string }) {
+function FieldAttributeRow({ row, index, t }: { row: ViewRow; index: number; t: (key: string) => string }) {
   return (
-      <fieldset key={row._rowId} className="collections-field-row">
+      <fieldset className="collections-field-row">
         <legend>{t("Attribute")} {index + 1}</legend>
         <div className="field">
           <label className="field-label" htmlFor={`field-attrs-name-${row._rowId}`}>

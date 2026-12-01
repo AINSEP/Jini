@@ -1,6 +1,6 @@
 import type { AdminFormProviderSelection } from "../core/ports/forms.js";
 import type { AdminFormDefinition, AdminFormField } from "./models.js";
-import { blankField } from "./rules.js";
+import { formEditorFields } from "./controllers/form-editor.controller.js";
 
 /**
  * @file What "unsaved" means on the form editor, so Back can warn before it discards edits.
@@ -11,7 +11,7 @@ import { blankField } from "./rules.js";
  */
 
 /** The parts of the editor a Save writes. `notify` has no UI here, so it is never a pending edit. */
-export interface FormEditorDraft {
+interface FormEditorDraft {
   provider?: AdminFormProviderSelection;
   name: string;
   slug: string;
@@ -41,8 +41,7 @@ export function formEditorDraft(input: { name: string; slug: string; fields: Adm
  * @overallScore 97 — Recommended: the loading baseline remains null until the repository value arrives.
  */
 export function formEditorBaseline(input: { form: AdminFormDefinition | null; isNew: boolean }): FormEditorDraft | null {
-  if (input.isNew) return formEditorDraft({ name: "", slug: "", fields: [blankField()], mode: "builder", html: "" });
+  if (input.isNew) return formEditorDraft(formEditorFields({ form: null }));
   if (!input.form) return null;
-  const mode = input.form.mode ?? "builder";
-  return formEditorDraft({ name: input.form.name, slug: input.form.slug, fields: input.form.fields, mode, html: input.form.html ?? "", ...(input.form.provider ? { provider: input.form.provider } : {}) });
+  return formEditorDraft({ ...formEditorFields({ form: input.form }), ...(input.form.provider ? { provider: input.form.provider } : {}) });
 }

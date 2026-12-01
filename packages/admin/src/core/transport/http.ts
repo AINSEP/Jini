@@ -10,7 +10,7 @@
 
 import { describeErrorForLog } from '@jini-ai/core';
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
-import type { AdminClient, AdminRouteGroupFactory, AdminTransport } from './types.js';
+import type { AdminTransport } from './types.js';
 
 /**
  * The subset of `fetch` this transport actually uses.
@@ -234,26 +234,4 @@ export function createHttpTransport(
       return body as T;
     },
   };
-}
-
-/**
- * Assembles route groups into one client.
- *
- * Shared and host-owned groups are indistinguishable here on purpose — both are just
- * `({ transport }) => port`. See `types.ts`'s header for the worked example.
- */
-export function createAdminClient<TGroups extends Record<string, AdminRouteGroupFactory<unknown>>>(
-  { transport, groups }: { readonly transport: AdminTransport; readonly groups: TGroups },
-): AdminClient<TGroups> {
-  const built: Record<string, unknown> = { transport };
-  for (const [name, factory] of Object.entries(groups)) {
-    // `transport` is a reserved key: shadowing it would silently replace the escape hatch every
-    // host relies on for un-wrapped routes. Loud failure beats a client whose `.transport` is a
-    // route group.
-    if (name === 'transport') {
-      throw new Error('createAdminClient: "transport" is a reserved route-group name');
-    }
-    built[name] = factory({ transport });
-  }
-  return built as AdminClient<TGroups>;
 }

@@ -3,11 +3,19 @@ import { formView } from "../../models.js";
 import type { FormsTrashPort, FormsEventsPort } from "../../ports.js";
 import { useFormsPorts, useFormsOptions } from "./FormsPorts.hooks.js";
 import { useFormsController } from "./FormsPorts.hooks.js";
-import { createFormsListController, initialFormsListState, type FormsListState } from "../../controllers/forms-list.controller.js";
+import { createFormsDraftStore } from "../../controllers/draft-store.js";
 import { useCallback, useEffect, useMemo } from "react";
 import type { AdminFormDefinition } from "../../models.js";
 import { useFetchMutation, useFetchQuery, useInvalidate } from "../../../react/kit.js";
 import { KEYS, describeTrashError, formDatesLines, formsListError, newestUpdatedForms, type FormDateLine } from "../../rules.js";
+
+interface FormsListState {
+  rowSavingId: string | null;
+  pendingDelete: AdminFormDefinition | null;
+}
+function initialFormsListState(_required: Record<string, never>, _optional = {}): FormsListState {
+  return { rowSavingId: null, pendingDelete: null };
+}
 
 /**
  * @file Everything the Forms LIST does, so `FormsList.tsx` is only markup.
@@ -86,7 +94,7 @@ export function useFormsList(
   // here would resubscribe the scoped formsEvents subscription on every render for no benefit.
   const invalidateList = useCallback(() => invalidate({ key: KEYS.list }), [invalidate]);
   useEffect(() => events?.subscribe({ onRefresh: invalidateList }), [events, invalidateList]);
-  const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsListController({}), dependencies: [] });
+  const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsDraftStore({ initial: initialFormsListState({}) }), dependencies: [] });
   const state = stateSnapshot ?? initialFormsListState({});
   const { rowSavingId, pendingDelete } = state;
   const setRowSavingId = (value: FormsListStateValue<"rowSavingId">) => stateController?.update({ key: "rowSavingId", value });

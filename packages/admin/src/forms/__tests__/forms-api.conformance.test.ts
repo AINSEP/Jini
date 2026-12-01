@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { AdminFormsPort } from '../../core/ports/forms.js';
 import { createMemoryFormsApi } from '../adapters/memory.js';
-import { runFormsApiConformance } from '../conformance/forms-api.conformance.js';
+import { runFormsApiConformance } from './support/forms-api.conformance.js';
 const seed = () => createMemoryFormsApi({}, { submissions: [{ id: 's1', formDefinitionId: 'f1', data: { email: 'visitor@example.com', accepted: false }, sourceIp: '127.0.0.1', submittedAt: '2026-10-07T00:00:00Z' }] });
 const submission = { formId: 'f1', submissionId: 's1' };
 /** A memory adapter with selected operations replaced, to model one non-conforming host at a time. */
