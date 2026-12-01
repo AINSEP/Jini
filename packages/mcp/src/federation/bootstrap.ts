@@ -146,7 +146,7 @@ interface OriginTaggedConnection {
   readonly isPreset: boolean;
 }
 
-/** Resolves the defaulted inputs `attachFederatedMcpTools` needs — `logger`, `connect`, and the
+/** Resolves the defaulted inputs `attachFederatedMcpTools` needs — `logger` and the
  *  merged connection list (presets or an injected override, plus any extra roster connections),
  *  each tagged with its origin. Split out purely to keep that function under the shop complexity
  *  ceiling.
@@ -167,17 +167,15 @@ export function withPresetOrigin({ connection }: { connection: ResolvedFederated
 
 function resolveFederationAttachInputs(params: AttachFederatedMcpToolsParams): {
   logger: Logger;
-  connect: (request: { connection: ResolvedFederatedConnection }) => Promise<McpSessionPort>;
   connections: readonly OriginTaggedConnection[];
 } {
   const logger = params.logger ?? consoleLogger;
-  const connect = params.connect;
   const presetConnections = params.connections ?? resolveFederatedMcpPresets({ env: params.env ?? process.env, logger, registry: params.presetRegistry ?? defaultFederatedMcpPresetRegistry });
   const connections = [
     ...presetConnections.map((connection): OriginTaggedConnection => ({ connection: withPresetOrigin({ connection }), isPreset: true })),
     ...(params.extraConnections ?? []).map((connection): OriginTaggedConnection => ({ connection, isPreset: false })),
   ];
-  return { logger, connect, connections };
+  return { logger, connections };
 }
 
 type AttachFederatedMcpToolsRequiredArgs = Pick<AttachFederatedMcpToolsParams, "registry" | "deps" | "connect">;
@@ -185,7 +183,7 @@ type AttachFederatedMcpToolsOptions = Omit<AttachFederatedMcpToolsParams, "regis
 
 export async function attachFederatedMcpTools(requiredArgs: AttachFederatedMcpToolsRequiredArgs, optionalArgs: AttachFederatedMcpToolsOptions = {}): Promise<AttachFederatedToolsResult> {
   const params = { ...requiredArgs, ...optionalArgs };
-  const { logger, connect, connections } = resolveFederationAttachInputs(params);
+  const { logger, connections } = resolveFederationAttachInputs(params);
 
   if (connections.length === 0) return { registeredToolIds: [], sessions: [], reports: [], connectFailures: [] };
 
@@ -195,7 +193,7 @@ export async function attachFederatedMcpTools(requiredArgs: AttachFederatedMcpTo
   const connectFailures: { connectionId: string; reason: string }[] = [];
 
   for (const { connection, isPreset } of connections) {
-    const attached = await attachOneFederatedConnection({ connection, registry: params.registry, deps: params.deps, connect, logger, ...(params.buildRegistrations ? { buildRegistrations: params.buildRegistrations } : {}) });
+    const attached = await attachOneFederatedConnection({ connection, registry: params.registry, deps: params.deps, connect: params.connect, logger, ...(params.buildRegistrations ? { buildRegistrations: params.buildRegistrations } : {}) });
     registeredToolIds.push(...attached.registeredToolIds);
     if (attached.session) sessions.push(attached.session);
     if (attached.report) reports.push({ connectionId: connection.config.connectionId, report: attached.report, isPreset });

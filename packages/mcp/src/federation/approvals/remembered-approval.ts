@@ -75,19 +75,17 @@ interface RememberInput {
   approvals: FederatedApprovalDeps; choice: "chat" | "always"; options: FederatedCallConfirmerOptions;
 }
 
-/** Writes the chosen grant; `false` when that scope has no key or store, so nothing was saved. */
-async function persistGrant({ context, keys, approvals, choice, options }: RememberInput, grantedAt: string): Promise<boolean> {
+/** Writes the chosen grant when its scope has a key and store. */
+async function persistGrant({ input, grantedAt }: { input: RememberInput; grantedAt: string }, _optional = {}): Promise<void> {
+  const { context, keys, approvals, choice, options } = input;
   if (choice === "chat" && keys.chatKey && approvals.chat) {
     await approvals.chat.grant({ key: keys.chatKey, grantedAt });
-    return true;
   }
   if (choice === "always" && keys.alwaysKey && approvals.always) {
     await approvals.always.upsert({
       ...keys.alwaysKey, fingerprint: keys.fingerprint, grantedByPrincipalId: context.principal.id, grantedAt,
     }, scopeOption({ scope: options.scope }));
-    return true;
   }
-  return false;
 }
 
 /** Saves one explicitly chosen grant. Store failures are reported via `onPersistenceError`
@@ -96,9 +94,8 @@ export async function rememberApproval(input: RememberInput): Promise<void> {
   const { request, choice, options } = input;
   // Defense in depth: a forged remember choice must not persist a destructive call's approval.
   if (request.destructive || request.writeShapedInputs.length > 0) return;
-  let grantedAt: string;
   try {
-    grantedAt = nowIso({ clock: input.approvals.clock });
-    if (!await persistGrant(input, grantedAt)) return;
-  } catch (error) { report(options, { toolId: request.toolId, choice, stage: "store", error }); return; }
+    const grantedAt = nowIso({ clock: input.approvals.clock });
+    await persistGrant({ input, grantedAt });
+  } catch (error) { report(options, { toolId: request.toolId, choice, stage: "store", error }); }
 }
