@@ -1,4 +1,5 @@
-import { dispatchFrame, extractErrorMessage, getRecord, initializingStatus, isRecord, optionalNumber, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromParsedValue } from '../../json-event-stream-shared.js';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { dispatchFrame, extractErrorMessage, getRecord, initializingStatus, optionalNumber, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromParsedValue } from '../../json-event-stream-shared.js';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
 
 export type LegacyGoogleStreamState = {
@@ -95,7 +96,7 @@ const GOOGLE_USAGE_FIELDS: UsageFields = [
 ];
 
 function handleGoogleResult(obj: JsonObject, onEvent: StreamEventHandler): boolean {
-  if (obj.status === 'error' || isRecord({ value: obj.error })) {
+  if (obj.status === 'error' || isNonArrayRecord({ value: obj.error })) {
     onEvent({
       type: 'error',
       message: extractErrorMessage({ value: obj.error, fallback: 'Google stream error' }),

@@ -2,7 +2,7 @@
  * @module pack
  *
  * A `Pack` is this kernel's one composition unit: a named bundle of services, plus the optional
- * transports (`http`/`cli`), **tool registrations** (`tools`), and teardown (`dispose`) that belong
+ * HTTP transport (`http`), **tool registrations** (`tools`), and teardown (`dispose`) that belong
  * to those services.
  *
  * `tools` and `dispose` were added 2026-07-29 to close the **Route-vs-Tool Gap**. Before them a
@@ -46,13 +46,12 @@ export interface Pack<
    * This interface and `createDaemon` do not enforce that orchestration; repeated registration
    * invokes the contribution again and duplicate tool IDs are rejected by the registry.
    *
-   * Atomic with `http`/`cli` by construction: a pack that is not composed contributes neither its
+   * Atomic with `http` by construction: a pack that is not composed contributes neither its
    * tools nor its routes. See this module's own doc for the failure mode that makes this
    * load-bearing rather than a convenience.
    */
   readonly tools?: (required: { services: Services }) => readonly ToolRegistration[];
   readonly http?: (required: { app: unknown; services: Services }) => void;
-  readonly cli?: (required: { reg: unknown; services: Services }) => void;
   /**
    * Releases whatever this pack's `services` acquired (a pty manager, a database handle, an OAuth
    * callback listener). Composition roots call these in reverse composition order, best-effort:
@@ -64,7 +63,6 @@ export interface Pack<
 export interface PackContributions<Services> {
   tools?: (required: { services: Services }) => readonly ToolRegistration[];
   http?: (required: { app: unknown; services: Services }) => void;
-  cli?: (required: { reg: unknown; services: Services }) => void;
   dispose?: (required: { services: Services }) => Promise<void> | void;
 }
 

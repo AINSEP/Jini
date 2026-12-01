@@ -25,6 +25,7 @@
  * - Adapts `deps.manager.attach`'s push/end sink to core's SSE stream, the
  *   same way `runs.ts` adapts `RunLifecycle.stream`.
  */
+import { isNonArrayRecord, withoutUndefined } from '@jini-ai/core/records';
 import { randomUUID } from 'node:crypto';
 import type { Principal } from '@jini-ai/core';
 import type {
@@ -55,7 +56,7 @@ import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
 import { SSE_CHARSET_HEADERS } from './sse-wire.js';
 import { denyAllWorkspaceRoots, type WorkspaceRootResolver } from './workspace-root.js';
-import { isRecord, readOptionalNonEmptyString, readOptionalNumber, resolveResourceRoot, withoutUndefined } from './resource-request.js';
+import { readOptionalNonEmptyString, readOptionalNumber, resolveResourceRoot } from './resource-request.js';
 
 /** Diagnostic detail for an internal-error response the public API deliberately does not disclose (SEC-005, matching `runs.ts`/`db-ops.ts`): a spawn failure (e.g. a missing/uncompiled native addon) can embed executable paths or host detail. */
 export interface TerminalsInternalErrorContext {
@@ -114,7 +115,7 @@ export interface TerminalCreateRequest {
 
 function parseTerminalCreate(input: RouteInputContext): Result<TerminalCreateRequest> {
   const candidate = { value: input.body };
-  if (!isRecord(candidate)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  if (!isNonArrayRecord(candidate)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const body = candidate.value;
   const resourceRef = body.resourceRef;
   if (typeof resourceRef !== 'string' || resourceRef.length === 0) {
@@ -129,7 +130,7 @@ function parseTerminalCreate(input: RouteInputContext): Result<TerminalCreateReq
   if (!rows.ok) return rows;
   const shell = readOptionalNonEmptyString({ body, field: 'shell' });
   if (!shell.ok) return shell;
-  return ok({ value: { resourceRef, ...withoutUndefined({ detail: detail.value, cols: cols.value, rows: rows.value, shell: shell.value }) } });
+  return ok({ value: { resourceRef, ...withoutUndefined({ source: { detail: detail.value, cols: cols.value, rows: rows.value, shell: shell.value } }) } });
 }
 
 /**
@@ -142,7 +143,7 @@ export const terminalCreateRoute = defineJsonRoute<TerminalCreateRequest, Termin
   method: 'post', path: '/api/terminals', parse: parseTerminalCreate, handle: async ({ input, deps }) => {
     const root = await resolveResourceRoot({ resourceRef: input.resourceRef, detail: input.detail }, { resolver: deps.resolveRoot ?? denyAllWorkspaceRoots });
     if (!root.ok) return root;
-    const toolInput = { resourceRef: input.resourceRef, cwd: root.value, ...withoutUndefined({ cols: input.cols, rows: input.rows, shell: input.shell }) };
+    const toolInput = { resourceRef: input.resourceRef, cwd: root.value, ...withoutUndefined({ source: { cols: input.cols, rows: input.rows, shell: input.shell } }) };
     const result = await deps.toolExecutor.execute({ principal: deps.principal, run: freshRun(), toolId: TERMINAL_CREATE_TOOL_ID, input: toolInput });
     return toolResultToApiResult(deps, result);
   }
@@ -194,7 +195,7 @@ export function actionResultToApiResult({ result, notFoundMessage }: { readonly 
 function parseStdinInput(input: RouteInputContext): Result<{ id: string; data: string }> {
   const parsedId = parseTerminalId(input);
   if (!parsedId.ok) return parsedId;
-  if (!isRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  if (!isNonArrayRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const data = (input.body as Record<string, unknown>).data;
   if (typeof data !== 'string') {
     return err({ error: validationError({ message: 'data (string) is required' }, { issues: [{ path: 'data', message: 'required string' }] }) });
@@ -213,7 +214,7 @@ export const terminalStdinRoute = defineJsonRoute<{ id: string; data: string }, 
 function parseResizeInput(input: RouteInputContext): Result<{ id: string; cols: number; rows: number }> {
   const parsedId = parseTerminalId(input);
   if (!parsedId.ok) return parsedId;
-  if (!isRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  if (!isNonArrayRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const cols = Number((input.body as Record<string, unknown>).cols);
   const rows = Number((input.body as Record<string, unknown>).rows);
   if (!Number.isFinite(cols) || !Number.isFinite(rows)) {

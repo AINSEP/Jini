@@ -81,37 +81,3 @@ const AGENT_FAILURE_TOKEN_SHAPES: readonly RegExp[] = [
   /eyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?/, // JWT
 ];
 export const AGENT_FAILURE_SECRET_SHAPE_RE = new RegExp(`\\b(?:${AGENT_FAILURE_TOKEN_SHAPES.map((shape) => shape.source).join('|')})`, 'g');
-
-/**
- * Exact path SEGMENT names refused at any depth, matched case-insensitively against each segment
- * of the caller-supplied path (never a substring — a directory named `not-secrets-actually` is not
- * a match). `secrets` is the owner's explicit example: whatever a site or app tree names its
- * credentials folder (`sites/**\/secrets/`, `app/**\/secrets/`, or anywhere else), it never
- * becomes reachable through this domain. A denied segment is refused by the guarded reader
- * AND skipped entirely by the `fs_list_files` walk — its contents are never even enumerated,
- * not merely refused once named. Besides `secrets`, the set names the
- * well-known credential-store directories a home-directory `custom` root can expose: `.aws`
- * (`credentials`), `.docker` (`config.json` with registry auth), `.kube` (`config`), and
- * `gcloud`/`gh` for `.config/gcloud/application_default_credentials.json` and
- * `.config/gh/hosts.yml`. Denied by SEGMENT rather than by leaf filename on purpose: `config`,
- * `config.json`, and `hosts.yml` are generic names that appear harmlessly elsewhere, so denying the
- * directory is the narrower of the two mistakes.
- *
- * A host's install-wide site-key directory (2026-09-24) needs the same protection; the host appends it.
- * Production stores it beside individual site folders on a durable volume; local/dev stores
- * it below the home directory, reachable through an operator-set `custom` root. Its key backs
- * site-key administration, webhook/newsletter signing secrets, and permission checks, so the
- * agent must never read it from disk. Denying the whole directory segment, rather than only
- * a generated key filename, also prevents `fs_list_files` from enumerating its contents — the
- * same "never even advertise it" property `secrets` gets above.
- */
-// Generic credential-store segments only. A host adds its own product-specific key directory
-// (e.g. its install-wide site-key folder) when it builds its deny-list; core stays product-neutral.
-export const CREDENTIAL_FILE_DENY_SEGMENTS: readonly string[] = ["secrets", ".aws", ".docker", ".kube", "gcloud", "gh"];
-
-// A local tunnel has a loopback socket and may rewrite Host; refuse marker presence, even empty.
-export const LOCAL_OWNER_PROXY_MARKER_PREFIXES: readonly string[] = ["x-forwarded-", "x-envoy-", "x-ms-"];
-export const LOCAL_OWNER_PROXY_MARKER_HEADERS: readonly string[] = [
-  "forwarded", "x-real-ip", "via", "cf-connecting-ip", "true-client-ip", "x-original-host",
-  "x-client-ip", "x-cluster-client-ip", "fastly-client-ip", "tailscale-user-login", "x-original-forwarded-for",
-];

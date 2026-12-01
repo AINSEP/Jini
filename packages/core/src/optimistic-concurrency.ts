@@ -117,13 +117,7 @@ export type AssertVersionedWritePort = (required: {
  * @complexity O(1) plus one read on a miss.
  */
 export async function assertVersionedWrite(
-  required: {
-    changedRows: number | bigint;
-    recordKind: string;
-    recordId: string;
-    expectedVersion: number;
-    readCurrentVersion: () => Promise<number | null>;
-  },
+  required: Parameters<AssertVersionedWritePort>[0],
   _optional: Record<string, never> = {},
 ): Promise<void> {
   if (Number(required.changedRows) > 0) return;
@@ -169,18 +163,6 @@ export interface VersionConflictBody {
   };
 }
 
-/** A rejected save whose basis version had already been superseded. */
-export interface SaveConflict {
-  /** The version the editor believed it was editing. `null` only if the server omitted it. */
-  expectedVersion: number | null;
-  /** The version actually stored now — what the other operator's save produced. `null` only if the
-   *  server omitted it. */
-  currentVersion: number | null;
-  /** The `statusOverride` (called `nextStatus` by the page editor) the rejected save was attempting, carried so an explicit retry re-runs the
-   *  SAME intent. Without it a rejected Publish would silently retry as an ordinary draft save. */
-  attemptedStatus: "draft" | "published" | undefined;
-}
-
 /**
  * The 409 body. `details` carries the versions as fields so the admin "Copy details" text and any
  * client can show "yours N, theirs M" without parsing prose. Same `{ error, code, details }` shape
@@ -203,58 +185,6 @@ export function versionConflictBody(
       currentVersion: error.currentVersion,
     },
   };
-}
-
-/** The machine-readable code for a save that named no version (HTTP status 428). */
-export const VERSION_REQUIRED_CODE = 'VERSION_REQUIRED';
-
-/** The one plain-words answer for a save that named no version, shared by the error and its 428 body. */
-export const VERSION_REQUIRED_MESSAGE =
-  "This save did not say which version you were editing, so nothing was saved (it could have overwritten someone else's change). Reload, make your change again, and save.";
-
-/**
- * A save for an editable record arrived without saying which version the person was editing, so it
- * could have overwritten someone else's change. Nothing was written. Re-reading and saving again can
- * succeed.
- */
-export class RecordVersionRequiredError extends Error {
-  readonly code = VERSION_REQUIRED_CODE;
-  /** The input field that should have carried the version. */
-  readonly field: string;
-
-  constructor(required: { field: string }, optional: ErrorOptions = {}) {
-    super(VERSION_REQUIRED_MESSAGE, optional);
-    this.name = 'RecordVersionRequiredError';
-    this.field = required.field;
-  }
-}
-
-/**
- * Like {@link parseExpectedVersion} but the basis is mandatory for an editor save (a person's form),
- * and a missing one is its own error so a route can answer 428 instead of a generic 400.
- *
- * @throws {ToolInputError} when present but malformed.
- * @throws {RecordVersionRequiredError} when missing.
- * @complexity O(1).
- */
-export function requireEditorVersion(required: { value: unknown }, optional: { field?: string } = {}): number {
-  const field = optional.field ?? 'expectedVersion';
-  const parsed = parseExpectedVersion({ value: required.value }, { field });
-  if (parsed === undefined) throw new RecordVersionRequiredError({ field });
-  return parsed;
-}
-
-/**
- * The 428 body for a save that named no version. HTTP status 428.
- *
- * @complexity O(1).
- */
-export function versionRequiredBody(
-  required: { error: RecordVersionRequiredError },
-  _optional: Record<string, never> = {},
-): { error: string; code: typeof VERSION_REQUIRED_CODE; details: { field: string } } {
-  const { error } = required;
-  return { error: VERSION_REQUIRED_MESSAGE, code: VERSION_REQUIRED_CODE, details: { field: error.field } };
 }
 
 /**

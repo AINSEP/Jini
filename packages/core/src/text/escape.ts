@@ -1,6 +1,6 @@
 /**
- * @file The one HTML/XML text escaper. A leaf module with NO imports, on purpose: the old copies
- * lived inside `render.ts`, `form-render.ts` and `static-render.ts` and were duplicated rather than
+ * @file Pure text escapers for HTML, XML and literal regular-expression fragments.
+ * A leaf module with NO imports, on purpose: the old copies lived inside `render.ts`, `form-render.ts` and `static-render.ts` and were duplicated rather than
  * shared because importing them would have closed a runtime import cycle. A module that imports
  * nothing can be imported from anywhere.
  *
@@ -24,4 +24,9 @@ export function escapeHtml({ text }: { text: string }, _optional = {}): string {
  *  @complexity O(text length). */
 export function escapeXml({ text }: { text: string }, _optional = {}): string {
   return text.replace(SPECIAL, (char) => XML_ENTITIES[char as SpecialChar]);
+}
+
+/** Escapes regular-expression metacharacters so text is matched literally. @complexity O(text length). */
+export function escapeRegExp({ text }: { text: string }): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

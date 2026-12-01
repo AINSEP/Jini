@@ -9,6 +9,7 @@
  * rather than having it ride along with every `@jini-ai/artifacts` import, is what lets the main
  * entry point stay genuinely runtime-universal.
  */
+import { escapeRegExp } from '@jini-ai/core/text';
 import { constants, type Dirent } from 'node:fs';
 import { open, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -80,10 +81,6 @@ export interface EvaluateArtifactStubGuardInput {
   readonly config: ArtifactStubGuardConfig;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 async function readSidecarIdentifier(scanDir: string, entryName: string, filesystem: ArtifactStubFilesystemPort): Promise<string | null> {
   try {
     const raw = await filesystem.readFile({ path: path.join(scanDir, `${entryName}.artifact.json`), maxBytes: MAX_SIDECAR_BYTES });
@@ -117,7 +114,7 @@ function siblingPatterns(
   const slug = slugifyArtifactIdentifier({ value: identifier });
   if (slug.length > 0) tokens.add(slug);
   else tokens.add(EMPTY_SLUG_FALLBACK_NAME);
-  const alternation = Array.from(tokens, escapeRegExp).join('|');
+  const alternation = Array.from(tokens, (text) => escapeRegExp({ text })).join('|');
   const pattern = new RegExp(`^(?:${alternation})(?:-\\d+)?(?:${extAlternation})$`, 'i');
   return { pattern, extensionPattern, suffixPattern };
 }
@@ -164,7 +161,7 @@ export async function findPriorArtifactSiblings(
   { filesystem = nativeFilesystem }: { filesystem?: ArtifactStubFilesystemPort } = {},
 ): Promise<PriorArtifactSibling[]> {
   if (identifier.length === 0) return [];
-  const extAlternation = config.siblingExtensions.map(escapeRegExp).join('|');
+  const extAlternation = config.siblingExtensions.map((text) => escapeRegExp({ text })).join('|');
   if (!extAlternation) return [];
   const { pattern, extensionPattern, suffixPattern } = siblingPatterns({ identifier, extAlternation });
 

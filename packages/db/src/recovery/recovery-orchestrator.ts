@@ -1,4 +1,3 @@
-import type { Clock } from "@jini-ai/core/primitives";
 /**
  * @file The Recovery restore ceremony.
  *
@@ -32,10 +31,11 @@ import type { Clock } from "@jini-ai/core/primitives";
  * (authorize -> token state -> actor-class -> plan-hash -> redeem), only this domain's binding
  * constraints layered around it.
  */
+import type { Clock, Result as CoreResult } from "@jini-ai/core/primitives";
 
 export type PrincipalKind = "user" | "agent" | "api_key";
 
-export type Result<TValue, TError> = { ok: true; value: TValue } | { ok: false; error: TError };
+export type Result<TValue, TError> = CoreResult<TValue, TError>;
 
 export interface RecoveryErrorPayload {
   code: string;

@@ -4,8 +4,3 @@ export function errorCodeOf({ error }: { error: unknown }, _optional: Record<str
   const { code } = error;
   return code === null || code === undefined ? null : String(code);
 }
-
-/** A human-readable message from an unknown thrown value. */
-export function errorMessageOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string {
-  return error instanceof Error ? error.message : String(error);
-}

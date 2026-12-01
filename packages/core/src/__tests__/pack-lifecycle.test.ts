@@ -36,9 +36,8 @@ describe('registerPackTools', () => {
     const daemon = composeUnsafe({ packs, bindings: bindings({}) });
     const registry = createToolRegistry({});
 
-    const registered = registerPackTools({ registry, packs, daemon: daemon as never });
+    registerPackTools({ registry, packs, daemon: daemon as never });
 
-    expect(registered.map((r) => r.descriptor.id)).toEqual(['a.one', 'a.two', 'b.one']);
     expect(registry.list({}).map((d) => d.id)).toEqual(['a.one', 'a.two', 'b.one']);
   });
 
@@ -69,9 +68,10 @@ describe('registerPackTools', () => {
       services: () => ({}) }, { http: () => undefined });
     const packs = [httpOnly] as const;
 
-    const registered = registerPackTools({ registry: createToolRegistry({}), packs, daemon: composeUnsafe({ packs, bindings: bindings({}) }) as never });
+    const registry = createToolRegistry({});
+    registerPackTools({ registry, packs, daemon: composeUnsafe({ packs, bindings: bindings({}) }) as never });
 
-    expect(registered).toEqual([]);
+    expect(registry.list({})).toEqual([]);
   });
 
   it('propagates the registry duplicate error naming only the tool ID', () => {

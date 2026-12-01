@@ -1,4 +1,3 @@
-import { trimTrailingChars } from '../../utils/trim-chars.js';
 /**
  * @module features/mcp-ui/confirmation-store
  *
@@ -30,6 +29,7 @@ import { trimTrailingChars } from '../../utils/trim-chars.js';
  * ConfirmationStoreDeps.digestToken} is the one-line seam a Node consumer uses to restore hashing:
  * `digestToken: (token) => createHash('sha256').update(token, 'utf8').digest('hex')`.
  */
+import { trimCharsEnd } from '@jini-ai/core/primitives';
 
 /** Default lifetime: long enough for a human to read a dialog, short enough that an abandoned one cannot be redeemed later out of scrollback. */
 export const DEFAULT_CONFIRMATION_TTL_MS = 5 * 60 * 1000;
@@ -148,7 +148,7 @@ function defaultRandomToken(): string {
   const bytes = source.getRandomValues(new Uint8Array(TOKEN_BYTES));
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return trimTrailingChars({ value: btoa(binary).replace(/\+/g, '-').replace(/\//g, '_'), chars: '=' });
+  return trimCharsEnd({ text: btoa(binary).replace(/\+/g, '-').replace(/\//g, '_'), chars: '=' });
 }
 
 /**

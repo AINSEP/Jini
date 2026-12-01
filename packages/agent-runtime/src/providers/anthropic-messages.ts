@@ -1,4 +1,3 @@
-import { redactSecrets } from '@jini-ai/core/redaction';
 /**
  * @module providers/anthropic-messages
  *
@@ -74,6 +73,7 @@ import { redactSecrets } from '@jini-ai/core/redaction';
  *    `__tests__/anthropic-messages.test.ts`'s "never emits end twice" case
  *    for the integration-level regression proof.
  */
+import { redactSecrets } from '@jini-ai/core/redaction';
 import { createRoleMarkerGuard, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { extractProviderErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
@@ -85,7 +85,7 @@ import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { toolLoopVerdict } from './tool-loop-verdict.js';
-import { omitKeys } from '../core/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 export interface AnthropicTextBlockParam {
   readonly type: 'text';

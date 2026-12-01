@@ -95,9 +95,9 @@ const VERSION_CONFLICT_SENTENCE: ErrorSentence = {
  * Core's own set: the generic version codes every domain shares. Built here, without the prefix
  * rule, because no exported function can define an unprefixed code. `CONCURRENT_EDIT` is a legacy
  * generic code with the same sentence as `VERSION_CONFLICT`: two domains answer with it today, so
- * no feature set may define it. The two version literals equal `VERSION_CONFLICT_CODE` and
- * `VERSION_REQUIRED_CODE` in `optimistic-concurrency.ts` (a test holds them together; this file
- * imports nothing).
+ * no feature set may define it. `VERSION_CONFLICT` matches `VERSION_CONFLICT_CODE` in
+ * `optimistic-concurrency.ts`; `VERSION_REQUIRED` retains the generic HTTP 428 mapping.
+ * This file imports nothing.
  */
 export const CORE_ERROR_SENTENCES: ErrorSentenceSet = buildSet({
   domain: 'CORE', prefixed: false,

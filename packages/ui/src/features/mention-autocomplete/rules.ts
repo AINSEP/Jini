@@ -3,12 +3,9 @@
  * `label`s passed through here are plain English strings meant to be
  * translated via the caller's `useT()`, per this package's i18n convention.
  */
+import { escapeRegExp } from '@jini-ai/core/text';
 import { ALL_CATEGORY_FILTER, DEFAULT_MAX_RESULTS_PER_CATEGORY, DEFAULT_TRIGGER_CHAR } from './constants.js';
 import type { MentionCategory, MentionCategoryFilter, MentionInsertResult, MentionItem, MentionTriggerMatch } from './types.js';
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 /**
  * Detect an in-progress `@token` ending at `cursor` within `value` (e.g. a
@@ -22,7 +19,7 @@ export function readMentionTrigger(
   { triggerChar = DEFAULT_TRIGGER_CHAR }: { triggerChar?: string | undefined } = {},
 ): MentionTriggerMatch | null {
   const beforeCursor = value.slice(0, cursor);
-  const escaped = escapeRegExp(triggerChar);
+  const escaped = escapeRegExp({ text: triggerChar });
   const pattern = new RegExp(`(^|\\s)${escaped}([^\\s${escaped}]*)$`);
   const match = pattern.exec(beforeCursor);
   if (!match) return null;

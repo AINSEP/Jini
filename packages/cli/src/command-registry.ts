@@ -5,9 +5,7 @@
  * `archived provenance ledger`): look at the first non-flag `argv` token, dispatch to a
  * registered handler, or report that nothing matched so the caller can fall
  * back to root help. OD's actual map (33 product command names) was not
- * ported — only the registrar pattern, which is what `@jini-ai/core`'s
- * `Pack['cli']` hook (`cli?: (reg: unknown, services: Services) => void`)
- * needs a concrete `reg` type for.
+ * ported — only the registrar pattern used by direct command wiring.
  */
 
 export type CommandHandler = (requiredArgs: { args: readonly string[] }) => void | Promise<void>;

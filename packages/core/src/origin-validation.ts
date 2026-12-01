@@ -83,11 +83,6 @@ export function httpOriginOf({ value }: { value: string }, _optional: Record<str
   return parseHttpUrl(value)?.origin;
 }
 
-/** Normalizes one entry to a protocol://host origin; invalid or non-HTTP(S) entries are rejected. */
-function parseAllowedOrigin(entry: string): string | undefined {
-  return httpOriginOf({ value: entry });
-}
-
 /**
  * Parses {@link OriginValidationEnvConfig.allowedOriginsEnvVar} into normalized origins.
  *
@@ -105,7 +100,7 @@ export function configuredAllowedOrigins({ config, env }: OriginValidationArgs,
 ): string[] {
   const origins: string[] = [];
   for (const entry of splitAllowedOriginsEnv(config, env)) {
-    const origin = parseAllowedOrigin(entry);
+    const origin = httpOriginOf({ value: entry });
     if (origin === undefined) {
       logger?.warn({
         message: `[@jini-ai/core] ignoring malformed ${config.allowedOriginsEnvVar} entry (must be an http:// or https:// origin): ${entry}`,
@@ -124,7 +119,7 @@ export function configuredAllowedOrigins({ config, env }: OriginValidationArgs,
  * a smaller-than-intended allow-list, or throwing on whichever request first reaches the guard.
  */
 export function assertValidAllowedOrigins({ config, env }: OriginValidationArgs): void {
-  const invalid = splitAllowedOriginsEnv(config, env).filter((entry) => parseAllowedOrigin(entry) === undefined);
+  const invalid = splitAllowedOriginsEnv(config, env).filter((entry) => httpOriginOf({ value: entry }) === undefined);
   if (invalid.length === 0) return;
   throw new Error(
     `${config.allowedOriginsEnvVar} has ${invalid.length} invalid entr${invalid.length === 1 ? 'y' : 'ies'} ` +

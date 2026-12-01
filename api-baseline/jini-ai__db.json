@@ -313,7 +313,7 @@
    "RestorePointDeepLinkLookup": "class:4185c5c953",
    "RestorePointNotFoundError": "class:2f0443e06f",
    "RestorePointUnavailableError": "class:c86dfb27d4",
-   "Result": "type:39182f4350",
+   "Result": "type:441b51a8ca",
    "SharedOperationLockPort": "interface:b72b415e09",
    "SiteServeStatus": "type:e73f0e750c",
    "SiteStatusPort": "interface:9c8b03eaab",

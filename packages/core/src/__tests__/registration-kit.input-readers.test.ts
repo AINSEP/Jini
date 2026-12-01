@@ -80,7 +80,6 @@ describe('readToolLimit', () => {
     expect(readToolLimit({ input: { limit: 1 }, max: 50, fallback: 10 })).toBe(1);
     expect(readToolLimit({ input: { limit: 50 }, max: 50, fallback: 10 })).toBe(50);
     expect(readToolLimit({ input: { limit: 51 }, max: 50, fallback: 10 })).toBe(50);
-    expect(readToolLimit({ input: { top: 3 }, max: 50, fallback: 10 }, { key: 'top' })).toBe(3);
     for (const limit of [0, -1, 1.5, '5', null, Number.NaN]) expect(() => readToolLimit({ input: { limit }, max: 50, fallback: 10 })).toThrow("'limit' must be an integer between 1 and 50");
   });
 });

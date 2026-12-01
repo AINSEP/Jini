@@ -9,12 +9,10 @@ describe('pack orchestration belongs to the composition root', () => {
   it('does not invoke tools or mount transports when constructing a daemon', () => {
     const tools = vi.fn(() => []);
     const http = vi.fn();
-    const cli = vi.fn();
-    const pack = definePack({ name: 'feature', deps: [], services: () => ({ ready: true }) }, { tools, http, cli });
+    const pack = definePack({ name: 'feature', deps: [], services: () => ({ ready: true }) }, { tools, http });
     expect(createDaemon({ packs: [pack], bindings: bindings({}) }).services.feature).toEqual({ ready: true });
     expect(tools).not.toHaveBeenCalled();
     expect(http).not.toHaveBeenCalled();
-    expect(cli).not.toHaveBeenCalled();
   });
 
   it('invokes the contribution on each explicit registration call and propagates duplicate IDs', () => {

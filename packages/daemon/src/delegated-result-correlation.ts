@@ -1,6 +1,6 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { CredentialCryptoPort } from './run-credentials.js';
-import { omitKeys } from './core/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 interface ResultIdentity {
   readonly runId: string;

@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { createErrorDescriber, reclassifyToolError, callerSafeErrorMessage, ToolInputError } from '../../index.js';
-import { VERSION_CONFLICT_CODE, VERSION_REQUIRED_CODE } from '../../optimistic-concurrency.js';
+import { VERSION_CONFLICT_CODE } from '../../optimistic-concurrency.js';
 import { defineErrorScope, type ErrorBinding } from '../bindings.js';
 import { createErrorCatalog } from '../catalog.js';
 import { CORE_ERROR_SENTENCES, defineErrorSentences, interpolateSentence, type ErrorSentence } from '../sentences.js';
@@ -210,10 +210,10 @@ describe('the existing consumers keep their exact strings', () => {
 
 describe('definitions', () => {
   test("core's set defines the two version codes and the legacy code with the same sentence", () => {
-    expect(Object.keys(CORE_ERROR_SENTENCES.codes).sort()).toEqual(['CONCURRENT_EDIT', VERSION_CONFLICT_CODE, VERSION_REQUIRED_CODE].sort());
+    expect(Object.keys(CORE_ERROR_SENTENCES.codes).sort()).toEqual(['CONCURRENT_EDIT', VERSION_CONFLICT_CODE, 'VERSION_REQUIRED'].sort());
     expect(CORE_ERROR_SENTENCES.codes.CONCURRENT_EDIT).toEqual(CORE_ERROR_SENTENCES.codes.VERSION_CONFLICT);
     expect(catalog.statusFor({ error: { code: VERSION_CONFLICT_CODE } })).toBe(409);
-    expect(catalog.statusFor({ error: { code: VERSION_REQUIRED_CODE } })).toBe(428);
+    expect(catalog.statusFor({ error: { code: 'VERSION_REQUIRED' } })).toBe(428);
   });
 
   test('a feature set cannot define an unprefixed or shared generic code, or a code of another shape', () => {

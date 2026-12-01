@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '../../../records.js';
 import { describe, expect, it } from 'vitest';
 import {
   extendParsed,
@@ -8,7 +9,6 @@ import {
   toolsOption,
   isArray,
   isNumber,
-  isRecord,
   isString,
   nonEmptyString,
   pickDefined,
@@ -17,9 +17,9 @@ import {
 } from '../proxy-provider-kit.js';
 
 describe('model-proxy-fields — primitive tests', () => {
-  it('isRecord accepts plain objects only', () => {
-    expect([{}, { a: 1 }].map((value) => isRecord({ value }))).toEqual([true, true]);
-    expect([null, [], 'x', 1, undefined].map((value) => isRecord({ value }))).toEqual([false, false, false, false, false]);
+  it('isNonArrayRecord accepts plain objects only', () => {
+    expect([{}, { a: 1 }].map((value) => isNonArrayRecord({ value }))).toEqual([true, true]);
+    expect([null, [], 'x', 1, undefined].map((value) => isNonArrayRecord({ value }))).toEqual([false, false, false, false, false]);
   });
 
   it('nonEmptyString returns the original (untrimmed) string, or null for blank/non-strings', () => {

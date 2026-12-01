@@ -194,7 +194,7 @@ nowIso({ clock }: { clock: Clock }): ISODateTime;
 pathContains({ root, target }: { root: string; target: string }, { caseSensitive = true, separator = '/' }: { caseSensitive?: boolean; separator?: '/' | '\\' } = {}): boolean;
 ```
 
-Zero-argument getters/factories above are deliberate current signatures. `JsonPrimitive`, recursive `JsonValue`, `JsonObject`, and `JsonArray` describe JSON data, not arbitrary unknown-valued records. No runtime UUID or timestamp validation is added by these aliases.
+Zero-argument getters/factories above are deliberate current signatures. `JsonPrimitive`, recursive `JsonValue`, and `JsonObject` describe JSON data, not arbitrary unknown-valued records. No runtime UUID or timestamp validation is added by these aliases.
 
 `HttpClientPort.send({ request: HttpRequest }, { redirect?: RequestRedirect }?): Promise<HttpResponse>` is the canonical egress contract. `HttpRequest` requires method (`GET | HEAD | POST | PUT | PATCH | DELETE`), URL, readonly string headers, and at least one socket budget (`idleTimeoutMs` or legacy `timeoutMs`); optional body, totalDeadlineMs, signal and maxResponseBytes remain request fields. `HttpResponse` requires status, headers and bodyText; optional setCookies, bodyBytes, bodyTruncated, bodyBytesTruncated and finalUrl preserve binary completeness and guarded-hop provenance. `RequestRedirect` is `follow | error | manual`. The kernel defines contracts; it supplies no HTTP transport.
 
