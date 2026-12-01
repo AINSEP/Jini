@@ -78,17 +78,6 @@ export function collectMediaConfigKeys({ config }: { config: unknown }, _optiona
   return keys;
 }
 
-/** Walks a TipTap tree collecting every `image`/`media` node's `assetId` and legacy `src` key, plus
- *  any media URL in a mark's attrs. @complexity O(n) in the tree's size. */
-function addDocKeys({ root, out }: { root: unknown; out: Set<string> }, _optional = {}): void {
-  walkDoc({
-    root, visit: ({ node }) => {
-      addNodeKeys({ node, out });
-      addMarkKeys({ marks: node.marks, out });
-    }
-  });
-}
-
 /** Saved widget media belongs to the same authored reference owner as inline content. Hosts
  * supply the already-batched saved configs; content overlays are applied before scanning. A host
  * without that read port reports an incomplete scan instead of treating gated media as public. */
@@ -161,7 +150,10 @@ function addSeoKeys({ raw, out }: { raw: unknown; out: Set<string> }, _optional 
  */
 export function collectReferencedMediaKeys({ state }: { state: Readonly<Record<string, unknown>> }, _optional = {}): ReadonlySet<string> {
   const keys = new Set<string>();
-  addDocKeys({ root: state.bodyJson, out: keys });
+  walkDoc({ root: state.bodyJson, visit: ({ node }) => {
+    addNodeKeys({ node, out: keys });
+    addMarkKeys({ marks: node.marks, out: keys });
+  } });
   if (typeof state.bodyHtml === "string") addHtmlKeys({ html: state.bodyHtml, out: keys });
   addSeoKeys({ raw: state.seoExtJson, out: keys });
   return keys;
@@ -182,14 +174,6 @@ function addNodeKeys({ node, out }: { node: Record<string, unknown>; out: Set<st
   if (typeof attrs.value.src === "string") addUrlKeys({ text: attrs.value.src, out });
 }
 
-function visitDocNode(
-  { node, visit, stack }: { node: Record<string, unknown>; visit: (required: { node: Record<string, unknown> }, optional?: Record<string, never>) => void; stack: unknown[] },
-  _optional: Record<string, never> = {},
-): void {
-  visit({ node });
-  if (Array.isArray(node.content)) stack.push(node.content);
-}
-
 function walkDoc({ root, visit }: { root: unknown; visit: (required: { node: Record<string, unknown> }, optional?: Record<string, never>) => void }, _optional: Record<string, never> = {}): void {
   const stack: unknown[] = [root];
   while (stack.length) {
@@ -199,7 +183,9 @@ function walkDoc({ root, visit }: { root: unknown; visit: (required: { node: Rec
       continue;
     }
     const candidate = { value: node };
-    if (isNonArrayRecord(candidate)) visitDocNode({ node: candidate.value, visit, stack });
+    if (!isNonArrayRecord(candidate)) continue;
+    visit({ node: candidate.value });
+    if (Array.isArray(candidate.value.content)) stack.push(candidate.value.content);
   }
 }
 
