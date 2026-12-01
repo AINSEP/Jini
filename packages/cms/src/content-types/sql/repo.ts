@@ -10,6 +10,7 @@ import {
   type ContentTypeTables,
   type ContentTypeTableViews,
   contentTypeRowMapper,
+  toRevisionRow,
 } from "./repo.rows.js";
 
 /**
@@ -51,7 +52,7 @@ export class SqlContentTypeRepo implements ContentTypeRepoPort, ContentTypeListP
 
   async appendRevision(revision: ContentTypeRevisionInput): Promise<void> {
     await this.kernel.run((db) =>
-      db.withTables<ContentTypeRevisionTableViews>().insertInto(this.tables.revisions).values(this.rows.toRevisionRow(revision)).execute()
+      db.withTables<ContentTypeRevisionTableViews>().insertInto(this.tables.revisions).values(toRevisionRow(revision)).execute()
     );
   }
 

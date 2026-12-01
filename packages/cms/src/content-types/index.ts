@@ -18,9 +18,7 @@ export type {
 /** Declaration kinds include storage-only values; queryability uses the narrower indexable set. */
 export {
   CONTENT_TYPE_FIELD_KINDS,
-  CONTENT_TYPE_SCALAR_KINDS,
   INDEXABLE_FIELD_KINDS,
-  STORAGE_ONLY_FIELD_KINDS,
   isContentTypeFieldKind,
   isIndexableFieldKind,
 } from "./types.js";
@@ -59,7 +57,6 @@ export {
 export { contentTypeWriteErrorStatus } from "./write-error-status.js";
 
 /** Identifier grammar and live index-transition contracts used by schema writes. */
-export type { FieldIndexState, FieldIndexTransition } from "./index-provisioning.js";
 export {
   IDENTIFIER_GRAMMAR_PATTERN,
   validateIdentifierGrammar,
@@ -81,10 +78,7 @@ export { registerContentType, updateContentTypeFields } from "./write-service.js
 
 export type {
   LifecycleTransitionInput,
-  DeprecateContentTypeRequired,
-  ReactivateContentTypeRequired,
   TeardownIndexProvisionerPort,
-  TombstoneContentTypeRequired,
 } from "./lifecycle.js";
 export {
   deprecateContentType,
@@ -94,11 +88,9 @@ export {
 
 export type {
   ContentTypeLifecycleOp,
-  ContentTypeLifecycleHandler,
   LifecycleDispatchDeps,
 } from "./lifecycle-dispatch.js";
 export {
-  CONTENT_TYPE_LIFECYCLE_OP_NAMES,
   CONTENT_TYPE_LIFECYCLE_OPS,
   parseContentTypeLifecycleOp,
 } from "./lifecycle-dispatch.js";

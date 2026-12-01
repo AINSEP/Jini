@@ -95,7 +95,7 @@ async function transitionReversible(required: ReactivateContentTypeRequired & {
   return { ok: true, value: { contentType: updated } };
 }
 
-export interface DeprecateContentTypeRequired {
+interface DeprecateContentTypeRequired {
   deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn; outbox: OutboxPort };
   input: LifecycleTransitionInput;
 }
@@ -121,7 +121,7 @@ export async function deprecateContentType(
   return result;
 }
 
-export interface ReactivateContentTypeRequired {
+interface ReactivateContentTypeRequired {
   deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn };
   input: LifecycleTransitionInput;
 }
@@ -145,7 +145,7 @@ export interface TeardownIndexProvisionerPort {
   tearDownAllIndexesForContentType(input: { workspaceId: string; contentTypeKey: string }): Promise<void>;
 }
 
-export interface TombstoneContentTypeRequired {
+interface TombstoneContentTypeRequired {
   deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn; outbox: OutboxPort; indexProvisioner: TeardownIndexProvisionerPort };
   input: LifecycleTransitionInput;
 }

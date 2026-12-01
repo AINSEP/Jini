@@ -38,10 +38,7 @@
  * `"Landing 2"` -> `["Landing 2", "Landing"]`. Requires at least one non-space character immediately
  * before the space, so a bare `"2"` (nothing to strip) does not match.
  */
-import {
-  deriveDuplicateName as findDuplicateName,
-  type NamingPolicy,
-} from "@jini-ai/core/naming";
+import { deriveDuplicateName as findDuplicateName } from "@jini-ai/core/naming";
 
 /**
  * Bound on the suffix search, so a pathological workspace (or a buggy `isTaken`) can never spin
@@ -57,17 +54,6 @@ export interface CopyNamingPolicy {
   readonly withSuffix: (required: { base: string; suffix: number }) => string;
   /** Wording of the error thrown when every attempt is taken and no `onExhausted` raises its own. */
   readonly exhaustionMessage: (required: { base: string; maxAttempts: number }) => string;
-}
-
-/** Bind the host's naming callbacks to Jini's naming policy. O(1), no I/O. */
-function namingPolicy(options: CopyNamingPolicy & {
-  isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
-}): NamingPolicy {
-  return {
-    isTaken: ({ candidate }) => options.isTaken({ candidate }),
-    withSuffix: options.withSuffix,
-    exhaustionMessage: options.exhaustionMessage,
-  };
 }
 
 /**
@@ -91,7 +77,12 @@ function namingPolicy(options: CopyNamingPolicy & {
 export function deriveDuplicateName(required: { sourceName: string }, options: CopyNamingPolicy & {
   isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
 }): Promise<string> {
-  return findDuplicateName({ ...required, ...namingPolicy(options) }, { maxAttempts: MAX_SUFFIX_ATTEMPTS });
+  return findDuplicateName({
+    ...required,
+    isTaken: ({ candidate }) => options.isTaken({ candidate }),
+    withSuffix: options.withSuffix,
+    exhaustionMessage: options.exhaustionMessage,
+  }, { maxAttempts: MAX_SUFFIX_ATTEMPTS });
 }
 /** Naming search lives in Jini/packages/core/src/naming.ts. Numeric suffixes avoid recursive,
  * untranslatable "Copy of Copy of" titles. The post/page, form and media ports lack findByTitle,

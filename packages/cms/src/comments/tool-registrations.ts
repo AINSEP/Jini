@@ -28,7 +28,7 @@ import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-
 import { commentsAgentToolCatalog } from "./agent-tools.js";
 import { CommentNotFoundError, CommentsSettingsValidationError, CommentVersionConflictError } from "./errors.js";
 import type { CommentRepoPort } from "./ports.js";
-import { COMMENT_STATUSES, type CommentsSettings, type CommentStatus, type ModerationAction, type ModerationQueuePage } from "./types.js";
+import { COMMENT_STATUSES, type CommentsSettings, type CommentStatus, type ModerationAction } from "./types.js";
 import type { CommentWriteService } from "./write-service.js";
 
 
@@ -89,11 +89,6 @@ function toCommentModerationView(record: {
     createdAt: record.createdAt,
     version: record.version,
   };
-}
-
-/** Projects a `ModerationQueuePage` into the model-facing shape — `workspaceId`/internal fields (threadRootId, depth, authorIpHash, spamProvider, updatedAt) dropped, same discipline as content-types' `toContentTypeView`. */
-function toModerationQueueToolView(page: ModerationQueuePage): { items: ReturnType<typeof toCommentModerationView>[]; nextCursor: string | null } {
-  return { items: page.items.map(toCommentModerationView), nextCursor: page.nextCursor };
 }
 
 /**
@@ -328,7 +323,7 @@ const commentsListModerationQueueHandler = ({ deps }: CommentsHandlerArgs): Tool
   // A non-string cursor is refused, not read as "no cursor" and page 1.
   const cursor = optionalString({ input, key: "cursor" }) ?? null;
   const page = await deps.commentRepo.listModerationQueue({ workspaceId: deps.workspaceId, status, limit, cursor });
-  return toModerationQueueToolView(page);
+  return { items: page.items.map(toCommentModerationView), nextCursor: page.nextCursor };
 };
 
 const commentsGetSettingsHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => async (ctx) => {

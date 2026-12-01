@@ -72,7 +72,6 @@ export function toRevisionRow(revision: ContentTypeRevisionInput, _optional: Rec
 export interface ContentTypeRowMapper {
   toRecord(row: Selectable<ContentTypeTableRow>): ContentTypeRecord;
   toRow(record: ContentTypeRecord): Insertable<ContentTypeTableRow>;
-  toRevisionRow: typeof toRevisionRow;
 }
 
 /**
@@ -125,5 +124,5 @@ export function contentTypeRowMapper({ declaredOwners }: { declaredOwners: Reado
     };
   }
 
-  return { toRecord, toRow, toRevisionRow };
+  return { toRecord, toRow };
 }
