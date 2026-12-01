@@ -103,3 +103,34 @@ test('only pending records become TimedOut; mismatched and unread answers retain
   expect(mailDnsRecordStatus({ record: { state: 'mismatch', byNameserver: [] }, timedOut: true })).toBe('Mismatch');
   expect(mailDnsRecordStatus({ record: { state: 'unknown', byNameserver: [] }, timedOut: true })).toBe('Unknown');
 });
+
+test.each([
+  ['read', readMailDnsStatus], ['verify', verifyMailDnsStatus],
+] as const)('%s propagates tracking-store failures without mislabelling them as caller errors', async (_operation, check) => {
+  const f = dnsFixture();
+  const error = new Error('tracking storage unavailable');
+  f.bindings.get.mockRejectedValueOnce(error);
+  const mailRequirements = vi.fn(async () => mailRequirement);
+  await expect(check({}, { ...f.deps, mailRequirements })).rejects.toBe(error);
+  expect(mailRequirements).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'ws' });
+  expect(f.bindings.put).not.toHaveBeenCalled();
+});
+
+test('a DNS write failure propagates without claiming that the mail check was persisted', async () => {
+  const f = dnsFixture({ records: { [`${hostname}|MX`]: ['17 mx.mail.test.'] } });
+  const error = new Error('write transaction failed');
+  f.bindings.put.mockRejectedValueOnce(error);
+  await expect(verifyMailDnsStatus({}, { ...f.deps, mailRequirements: async () => mailRequirement })).rejects.toBe(error);
+  expect(f.bindings.put).toHaveBeenCalledTimes(1);
+  expect(await f.bindings.get({ hostname })).toBeNull();
+});
+
+test('verified provider status does not invent DNS verification when no requirements were published', async () => {
+  const f = dnsFixture();
+  expect(await readMailDnsStatus({}, { ...f.deps, senderDomainVerification: async () => verdict, mailRequirements: async () => null }))
+    .toEqual({ state: 'verification_unavailable', senderDomain: hostname, providerId: 'mailer', providerVerification: verdict,
+      untrusted: true, message: 'DNS verification is unavailable for this provider: it publishes no domain records to check.',
+    });
+  expect(f.bindings.put).not.toHaveBeenCalled();
+  expect(f.resolver.queries).toEqual([]);
+});
