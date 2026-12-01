@@ -118,13 +118,6 @@ function beginSwitch<S extends ConversationSummaryLike>(core: ControllerCore<S>,
   return core.switchSeq;
 }
 
-function withConversation<S extends ConversationSummaryLike>(
-  { core, conversation }: { core: ControllerCore<S>; conversation: S },
-  _options: Record<string, never> = {},
-): readonly S[] {
-  return [conversation, ...core.state.conversations];
-}
-
 /**
  * Falls back to the list last published — which is what `remove` needs when its own `refresh()`
  * lands stale: the optimistic filter it just published is already in that list.
@@ -188,7 +181,7 @@ async function create<S extends ConversationSummaryLike>(core: ControllerCore<S>
   try { conversation = await bridge.createConversation(); }
   finally { if (core.switchSeq === seq) core.navigating = false; }
   if (core.deleted.has(conversation.id)) return;
-  const conversations = withConversation({ core, conversation });
+  const conversations = [conversation, ...core.state.conversations];
   if (core.switchSeq !== seq) {
     publish({ core, patch: { conversations } });
     return;
@@ -339,7 +332,7 @@ function adoptConversation<S extends ConversationSummaryLike>(
       // this conversation, and dropping them would be exactly the data loss lazy adoption exists
       // to prevent.
       const adopt = core.adoptionGen === generation && !core.navigating ? { activeId: conversation.id } : {};
-      publish({ core, patch: { conversations: withConversation({ core, conversation }), ...adopt } });
+      publish({ core, patch: { conversations: [conversation, ...core.state.conversations], ...adopt } });
       return conversation.id;
     })
     .catch((err) => {

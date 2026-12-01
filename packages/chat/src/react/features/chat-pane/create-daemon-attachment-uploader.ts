@@ -291,14 +291,7 @@ export function createDaemonAttachmentUploader({ baseUrl, fetch: send }: { baseU
       timeoutMs,
     );
     const uploaded: Array<ChatAttachment | undefined> = Array.from({ length: files.length }, () => undefined);
-    const settled = (): ChatAttachment[] =>
-      uploaded.filter((attachment): attachment is ChatAttachment => attachment !== undefined);
-
-    // The failure is captured rather than rethrown from inside the `try`, so that the timer/listener
-    // teardown in `finally` has exactly two reachable paths (the turn succeeded, or it did not)
-    // instead of a third that a rethrowing `catch` would create and nothing could ever exercise.
-    let failure: unknown;
-    let succeeded = false;
+    let failure: { error: unknown } | undefined;
     try {
       const firstError = await uploadInOrder({
         files,
@@ -308,18 +301,18 @@ export function createDaemonAttachmentUploader({ baseUrl, fetch: send }: { baseU
         uploadOne: (file) => uploadOneAttachment({ file, batchId, signal: controller.signal, send, endpoint }),
       });
       throwIfUploadFailed({ firstError, signal: controller.signal });
-      succeeded = true;
     } catch (error) {
-      failure = error;
+      failure = { error };
     } finally {
       globalThis.clearTimeout(timeout);
       unlinkParentAbort();
     }
-    if (succeeded) return settled();
+    const attachments = uploaded.filter((attachment): attachment is ChatAttachment => attachment !== undefined);
+    if (failure === undefined) return attachments;
     // Roll the reservation back only after the daemon-side files are gone, so a retry of this turn
     // starts from a clean slate on both sides.
-    await deletePartialAttachments({ batchId, attachments: settled(), send, endpoint });
+    await deletePartialAttachments({ batchId, attachments, send, endpoint });
     batchUsage.set(batchId, current);
-    throw failure;
+    throw failure.error;
   };
 }

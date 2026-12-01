@@ -541,14 +541,9 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   }, { apiModeConfigured: options.apiModeConfigured });
   const canSend = sendBlocker === null && composer.canSubmit;
   // Read after `await` in `answerWaitingQuestion`, where the render-time `composer.draft` is stale.
-  const latestComposerRef = useRef(composer);
-  latestComposerRef.current = composer;
-  const latestDraftRef = useRef(composer.draft);
-  latestDraftRef.current = composer.draft;
-  const latestFoldersRef = useRef(composer.folders ?? []);
-  latestFoldersRef.current = composer.folders ?? [];
-  const latestAttachmentsRef = useRef(composer.attachments);
-  latestAttachmentsRef.current = composer.attachments;
+  const latestComposer = { composer, draft: composer.draft, folders: composer.folders ?? [], attachments: composer.attachments };
+  const latestComposerRef = useRef(latestComposer);
+  latestComposerRef.current = latestComposer;
 
   // Removing an attachment is how the user makes room after a "total too large" failure, so the
   // failure notice goes with it instead of staying on screen (it still also clears on the next upload).
@@ -651,9 +646,9 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
 
   /** Both accepted send paths consume the sent files and rotate the same upload batch. */
   const consumeDeliveredAttachments = useCallback(({ attachments }: { attachments: ChatAttachment[] }, _options = {}) => {
-    for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
+    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
     if (deliveredEveryStagedAttachment({
-      sent: attachments, staged: latestAttachmentsRef.current, activeUploadCount: activeUploadsRef.current.size,
+      sent: attachments, staged: latestComposerRef.current.attachments, activeUploadCount: activeUploadsRef.current.size,
     })) attachmentBatchIdRef.current = createChatLocalId({});
   }, []);
 
@@ -662,11 +657,11 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     { inputs, text, attachments }: { inputs: AcceptedChatInput[] | undefined; text: string; attachments: ChatAttachment[] }, _options = {},
   ) => {
     if (inputs === undefined) return;
-    latestComposerRef.current.addFolders({ folders: inputs.flatMap(input => input.folders ?? []) });
-    latestComposerRef.current.setDraft([text, latestDraftRef.current].filter(Boolean).join('\n\n'));
-    const staged = new Set(latestAttachmentsRef.current.map(attachment => attachment.path));
+    latestComposerRef.current.composer.addFolders({ folders: inputs.flatMap(input => input.folders ?? []) });
+    latestComposerRef.current.composer.setDraft([text, latestComposerRef.current.draft].filter(Boolean).join('\n\n'));
+    const staged = new Set(latestComposerRef.current.attachments.map(attachment => attachment.path));
     for (const attachment of attachments) {
-      if (!staged.has(attachment.path)) latestComposerRef.current.addAttachment(attachment);
+      if (!staged.has(attachment.path)) latestComposerRef.current.composer.addAttachment(attachment);
     }
   }, []);
 
@@ -676,10 +671,10 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     { redaction, draft, attachments, folders = [] }: { redaction: UserTextRedaction; draft: string; attachments: ChatAttachment[]; folders?: string[] }, _options = {},
   ) => {
     refusedSendRef.current = { redaction, draft, attachments, folders };
-    latestComposerRef.current.addFolders({ folders });
-    if (latestDraftRef.current.trim() !== '' || latestAttachmentsRef.current.length > 0) return;
-    latestComposerRef.current.setDraft(draft);
-    for (const attachment of attachments) latestComposerRef.current.addAttachment(attachment);
+    latestComposerRef.current.composer.addFolders({ folders });
+    if (latestComposerRef.current.draft.trim() !== '' || latestComposerRef.current.attachments.length > 0) return;
+    latestComposerRef.current.composer.setDraft(draft);
+    for (const attachment of attachments) latestComposerRef.current.composer.addAttachment(attachment);
   }, []);
 
   const finishPromptSend = useCallback((
@@ -695,13 +690,13 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     }
     refusedSendRef.current = null;
     // A composer send emptied the composer when it started; what is there now was typed since.
-    if (composerDraft === undefined && inputs === undefined && latestDraftRef.current === submittedDraft) {
-      latestComposerRef.current.setDraft('');
+    if (composerDraft === undefined && inputs === undefined && latestComposerRef.current.draft === submittedDraft) {
+      latestComposerRef.current.composer.setDraft('');
     }
     // Composer/queued sends already took these references. A later pick, even of the same path,
     // belongs to the next draft and must survive this send's asynchronous acceptance.
     if (composerDraft === undefined && inputs === undefined) {
-      for (const path of folders) latestComposerRef.current.removeFolder({ path });
+      for (const path of folders) latestComposerRef.current.composer.removeFolder({ path });
     }
     consumeDeliveredAttachments({ attachments });
   }, [consumeDeliveredAttachments, restoreQueuedDraft, restoreRefusedDraft]);
@@ -718,7 +713,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     if (startingPromptRef.current) return;
     startingPromptRef.current = true;
     const generation = typedAnswerGenerationRef.current;
-    const submittedDraft = latestDraftRef.current;
+    const submittedDraft = latestComposerRef.current.draft;
     try {
       const context = options.runContext?.({ prompt: trimmed, selection, workingDirectory: workingDirectoryState.workingDirectory });
       options.onActivityChange?.('queued');
@@ -750,12 +745,12 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   // run. The composer empties on send; the text waits here until the start is accepted or refused.
   const sendComposerPrompt = useCallback(async (prompt: string) => {
     if (sendBlocker !== null || startingPromptRef.current) return;
-    const draft = latestDraftRef.current;
-    const attachments = latestAttachmentsRef.current;
-    const folders = latestFoldersRef.current;
-    for (const path of folders) latestComposerRef.current.removeFolder({ path });
-    latestComposerRef.current.setDraft('');
-    for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
+    const draft = latestComposerRef.current.draft;
+    const attachments = latestComposerRef.current.attachments;
+    const folders = latestComposerRef.current.folders;
+    for (const path of folders) latestComposerRef.current.composer.removeFolder({ path });
+    latestComposerRef.current.composer.setDraft('');
+    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
     const redaction = guard.redact({ text: prompt.trim() }, {});
     try {
       await sendGuardedPrompt({ redaction, attachments, folders, composerDraft: draft });
@@ -782,8 +777,8 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     recordAcceptedInput({ inputs: accepted });
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
     // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
-    for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
-    for (const path of composer.folders ?? []) latestComposerRef.current.removeFolder({ path });
+    for (const attachment of attachments) latestComposerRef.current.composer.removeAttachment(attachment.path);
+    for (const path of composer.folders ?? []) latestComposerRef.current.composer.removeFolder({ path });
   }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput]);
 
   const answerWaitingQuestion = useCallback(async (
@@ -791,7 +786,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   ) => {
     const safeText = guard.redactText(text);
     const generation = typedAnswerGenerationRef.current;
-    const submittedDraft = latestDraftRef.current;
+    const submittedDraft = latestComposerRef.current.draft;
     deliveringTypedAnswerRef.current = true;
     const outcome = await deliverTypedAnswerSafely({ deliver, text: safeText });
     deliveringTypedAnswerRef.current = false;
@@ -810,13 +805,13 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     answeredQuestionIdRef.current = questionId;
     // The textarea stays editable during delivery: clear only the text that went out, never a
     // correction or next message typed while the host answered.
-    if (latestDraftRef.current === submittedDraft) latestComposerRef.current.setDraft('');
+    if (latestComposerRef.current.draft === submittedDraft) latestComposerRef.current.composer.setDraft('');
   }, [enqueueTurn, guard.redact, guard.redactText, recordAcceptedInput]);
 
   const clearDeliveredDraft = useCallback((
     { inputs, submittedDraft }: { inputs: AcceptedChatInput[] | undefined; submittedDraft: string }, _options = {},
   ) => {
-    if (inputs === undefined && latestDraftRef.current === submittedDraft) latestComposerRef.current.setDraft('');
+    if (inputs === undefined && latestComposerRef.current.draft === submittedDraft) latestComposerRef.current.composer.setDraft('');
   }, []);
 
   /** HTTP acceptance retains fallback ownership; only an actual consumption receipt removes it. */
@@ -872,7 +867,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     },
     _options = {},
   ) => {
-    const submittedDraft = latestDraftRef.current;
+    const submittedDraft = latestComposerRef.current.draft;
     const priorEvents = conversation.messages.at(-1)?.events ?? [];
     const afterInputId = projectAcceptedInputEvents({ events: priorEvents }).flatMap(event => {
       const input = acceptedInputEvent({ event });
@@ -967,7 +962,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
 
   const retrySend = useCallback(async () => {
     const refused = refusedSendRef.current;
-    if (refused === null || latestDraftRef.current === refused.draft) {
+    if (refused === null || latestComposerRef.current.draft === refused.draft) {
       await send();
       return;
     }
