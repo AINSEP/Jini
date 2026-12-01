@@ -208,6 +208,35 @@ it("does not claim a grant when the connection disappears during the grant callb
   expect(rows.has("main")).toBe(false);
 });
 
+it.each([
+  { change: 'enabled', patch: { enabled: true }, granted: ['main'] },
+  { change: 'allowed tools only', patch: { allowedToolNames: '["read"]' }, granted: ['main'] },
+  { change: 'write tools only', patch: { writeAllowedToolNames: '["patch"]' }, granted: ['main'] },
+  { change: 'no access fields', patch: { label: 'Renamed' }, granted: [] },
+])('reports a durable grant for $change according to the saved access fields', async ({ patch, granted }) => {
+  const initial = row();
+  const { deps, rows } = fixture(initial);
+  const onConnected = vi.fn(async (serverId: string) => { rows.set(serverId, { ...initial, ...patch }); });
+
+  expect(await grantDeclaredToolsToSignedInRows({ deps: { ...deps, onConnected }, pluginId: 'sync', servers: { main: declared } })).toEqual(granted);
+  expect(onConnected).toHaveBeenCalledExactlyOnceWith('main');
+  expect(await deps.repo.findByServerId({ workspaceId: 'studio', serverId: 'main' })).toEqual({ ...initial, ...patch });
+});
+
+it('an approved enable applies the reviewed tools before sign-in and attributes them to the approving owner', async () => {
+  const { deps, preview, effects } = fixture(row({ oauthStatus: 'pending', sealedOAuth: null }));
+  const { key } = await preview();
+
+  expect(await grantDeclaredToolsToSignedInRows({ deps, pluginId: 'sync', servers: { main: declared } },
+    { approvedEnable: { principalId: 'approver', accessKey: key } })).toEqual(['main']);
+
+  expect(await deps.repo.findByServerId({ workspaceId: 'studio', serverId: 'main' })).toMatchObject({
+    enabled: true, allowedToolNames: '["read","patch"]', writeAllowedToolNames: '["patch"]',
+    writeGrantsUpdatedByPrincipalId: 'approver', oauthStatus: 'pending', sealedOAuth: null,
+  });
+  expect(effects).toEqual(['activation', 'access', 'reload']);
+});
+
 it("skips missing, foreign, explicitly declined, and excluded connection rows", async () => {
   const { deps, rows } = fixture(row({ writeGrantsUpdatedByPrincipalId: "studio:declined" }));
   rows.set("foreign", row({ serverId: "foreign", provisionedByPluginId: "other" }));
