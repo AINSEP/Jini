@@ -2,8 +2,8 @@ import { expect, it, vi } from 'vitest';
 import { parseFrame, readSseFrames, translateRunFrame, readTerminalOutcome, isDaemonRunId, asString } from '../entry.js';
 import { notices } from './fixture.js';
 
-// This universal entry must work without loading the optional runtime compatibility hop.
-vi.mock('@jini-ai/agent-runtime/providers/sse-decode', () => {
+// This universal entry must work without loading the Node runtime package.
+vi.mock('@jini-ai/agent-runtime', () => {
   throw new Error('run-events must import SSE framing directly from core primitives');
 });
 

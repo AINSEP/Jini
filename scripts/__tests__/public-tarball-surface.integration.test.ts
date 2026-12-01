@@ -65,7 +65,7 @@ describe('published tarball export contracts', () => {
 
   it('preserves already-public provider helpers while their compatibility policy is unresolved', () => {
     const symbols = entrySurface({ name: 'agent-runtime', entry: '.' }).symbols;
-    for (const name of ['parseOpenAiSseData', 'processOpenAiStreamFrame', 'runOpenAiToolTurn', 'testProviderConnection']) {
+    for (const name of ['parseSseJsonRecord', 'processOpenAiStreamFrame', 'runOpenAiToolTurn', 'testProviderConnection']) {
       expect(Object.keys(symbols)).toContain(name);
     }
   }, 30_000);

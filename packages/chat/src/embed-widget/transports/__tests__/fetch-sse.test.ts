@@ -5,7 +5,7 @@ import type { ChatMessage } from "@jini-ai/chat/core";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 
-import { decodeSseStream } from '@jini-ai/agent-runtime/providers/sse-decode';
+import { decodeSseStream } from '@jini-ai/core/primitives';
 import { createFetchSseTransport, buildJsonChatRequest, mapJsonChatSseFrame } from '../fetch-sse.js';
 // The browser-safe decoder has a dedicated public leaf. Rebuild agent-runtime before this suite.
 let fetchPort: typeof fetch;

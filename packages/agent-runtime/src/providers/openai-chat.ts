@@ -71,11 +71,11 @@ import { buildOpenAIChatTokenParam } from './token-params.js';
 import { createTurnEndGuard } from './turn-end-guard.js';
 import type { ProviderSchemaFallback, ProviderProtocol } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict } from './tool-loop-verdict.js';
+import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { omitKeys } from '../core/omit-keys.js';
-import { type OpenAiTurnOptions, type OpenAiMessageParam, type StrictToolRetryState, type OpenAiTurnEndReason, type OpenAiCompatibleRequestOutcome, type OpenAiTurnResult, type OpenAiTurnEvent, type OpenAiToolCallParam } from './openai-chat-types.js';
+import { type OpenAiTurnOptions, type OpenAiMessageParam, type StrictToolRetryState, type OpenAiTurnEndReason, type OpenAiCompatibleRequestInit, type OpenAiCompatibleRequestOutcome, type OpenAiTurnResult, type OpenAiTurnEvent } from './openai-chat-types.js';
 import { runOpenAiCompatibleRequest } from './openai-chat-request.js';
-import { executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';
+import { buildOpenAiAssistantToolCalls, executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com';
 const DEFAULT_MAX_TOOL_TURNS = 8;
 /** Matches OD's own default (`apps/daemon/src/routes/chat.ts`'s openai/azure handlers both fall back to this when the caller doesn't supply one) — a real, explicit bound is always sent, never an unbounded request. */
@@ -86,15 +86,11 @@ export function openAiRequestUrl({ baseUrl }: { baseUrl: string | undefined }, _
   return /\/v\d+(\/|$)/.test(base) ? `${base}/chat/completions` : `${base}/v1/chat/completions`;
 }
 
-/** The `OpenAiTurnOptions` keys every caller must pass. */
-type OpenAiRequiredOption = "apiKey" | "model" | "messages" | "onEvent";
-
-export function openAiHeaders(requiredArgs: Pick<OpenAiTurnOptions, OpenAiRequiredOption>, optionalArgs: Omit<OpenAiTurnOptions, OpenAiRequiredOption> = {}): Record<string, string> {
-  const options: OpenAiTurnOptions = { ...optionalArgs, ...requiredArgs };
+export function openAiHeaders({ apiKey }: { apiKey: string }, { extraHeaders }: { extraHeaders?: Record<string, string> } = {}): Record<string, string> {
   return {
     'content-type': 'application/json',
-    authorization: `Bearer ${options.apiKey}`,
-    ...(options.extraHeaders ?? {}),
+    authorization: `Bearer ${apiKey}`,
+    ...(extraHeaders ?? {}),
   };
 }
 
@@ -171,14 +167,23 @@ export function refreshOpenAiTools<T extends OpenAiTurnOptions>(
   return { ...options, ...(tools !== undefined ? { tools } : {}) };
 }
 
+/** Capture the first request's strict names, then refresh only after an accepted downgrade. */
+export function createOpenAiToolBodyRetry({ options, requestOptions, retry }: { options: OpenAiTurnOptions; requestOptions: OpenAiTurnOptions; retry: StrictToolRetryState }, _options = {}): NonNullable<OpenAiCompatibleRequestInit['retryToolBody']> {
+  return ({ status, rawErrorText, body }) => {
+    const toolNames = (requestOptions.tools ?? []).filter(tool => tool.function.strict).map(tool => tool.function.name);
+    if (!retry.downgrade({ status, rawErrorText, toolNames })) return null;
+    return { ...body, tools: refreshOpenAiTools({ options, retry }).tools };
+  };
+}
+
 /** Validates `options.baseUrl`, then delegates to {@link runOpenAiCompatibleRequest} with OpenAI's own URL/header/body builders. Thin wrapper kept so `runOpenAiToolTurn`'s per-iteration call site stays unchanged by the extraction. */
-async function runSingleOpenAiRequest(
-  options: OpenAiTurnOptions,
-  messages: readonly OpenAiMessageParam[],
-  emitEnd: (reason: OpenAiTurnEndReason) => void,
-  hasEnded: () => boolean,
-  retry: StrictToolRetryState,
-): Promise<OpenAiCompatibleRequestOutcome> {
+async function runSingleOpenAiRequest({ options, messages, emitEnd, hasEnded, retry }: {
+  options: OpenAiTurnOptions;
+  messages: readonly OpenAiMessageParam[];
+  emitEnd: (reason: OpenAiTurnEndReason) => void;
+  hasEnded: () => boolean;
+  retry: StrictToolRetryState;
+}, _options = {}): Promise<OpenAiCompatibleRequestOutcome> {
   // DNS-resolving, not merely textual: the synchronous check only inspects the literal hostname,
   // so `https://internal.example.com -> 10.0.0.5` passed it and this runner connected to private
   // infrastructure on behalf of whoever supplied `baseUrl`. Matches what the Azure, Google and
@@ -191,36 +196,22 @@ async function runSingleOpenAiRequest(
   }
 
   const requestOptions = refreshOpenAiTools({ options, retry });
-  return (({ url, headers, body, redactSecretsList, guardMessageId, providerLabel, onEvent, emitEnd, hasEnded, ...optionalArgs }: Parameters<typeof runOpenAiCompatibleRequest>[0] & NonNullable<Parameters<typeof runOpenAiCompatibleRequest>[1]>) => runOpenAiCompatibleRequest({ url, headers, body, redactSecretsList, guardMessageId, providerLabel, onEvent, emitEnd, hasEnded }, optionalArgs))({
+  return runOpenAiCompatibleRequest({
     url: openAiRequestUrl({ baseUrl: options.baseUrl }),
-    headers: (({ apiKey, model, messages, onEvent, ...optionalArgs }: Parameters<typeof openAiHeaders>[0] & NonNullable<Parameters<typeof openAiHeaders>[1]>) => openAiHeaders({ apiKey, model, messages, onEvent }, optionalArgs))(options),
+    headers: openAiHeaders({ apiKey: options.apiKey }, { extraHeaders: options.extraHeaders }),
     body: openAiRequestBody({ options: requestOptions, messages: messages }),
-    retryToolBody: ({ status, rawErrorText, body }) => {
-      const toolNames = (requestOptions.tools ?? []).filter(tool => tool.function.strict).map(tool => tool.function.name);
-      if (!retry.downgrade({ status, rawErrorText, toolNames })) return null;
-      return { ...body, tools: refreshOpenAiTools({ options, retry }).tools };
-    },
-    ...(baseUrlCheck.pinnedAddress ? { pinnedAddress: baseUrlCheck.pinnedAddress } : {}),
-    ...(options.signal ? { signal: options.signal } : {}),
-    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
     redactSecretsList: [options.apiKey],
     guardMessageId: 'openai-turn',
     providerLabel: 'OpenAI',
     onEvent: options.onEvent,
     emitEnd,
     hasEnded,
+  }, {
+    retryToolBody: createOpenAiToolBodyRetry({ options, requestOptions, retry }),
+    ...(baseUrlCheck.pinnedAddress ? { pinnedAddress: baseUrlCheck.pinnedAddress } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
-}
-
-/**
- * Decides why the tool loop should stop after one request, or returns `null` when it should
- * instead proceed to execute the pending tool calls — mirrors
- * `anthropic-messages.ts#anthropicLoopExitReason`'s pure decision/effect split.
- */
-export function openAiLoopExitReason({ outcome, toolTurns, maxToolTurns }: { outcome: OpenAiCompatibleRequestOutcome; toolTurns: number; maxToolTurns: number }, _optional: Record<string, never> = {}): OpenAiTurnEndReason | null {
-  if (outcome.finishReason !== 'tool_calls' || outcome.toolCalls.length === 0) return 'stop';
-  if (toolTurns >= maxToolTurns) return 'max_tool_turns';
-  return null;
 }
 
 /**
@@ -243,20 +234,16 @@ export async function runOpenAiToolTurn(requiredArgs: Pick<OpenAiTurnOptions, Op
   let lastFinishReason: string | null = null;
 
   while (true) {
-    const outcome = await runSingleOpenAiRequest(options, messages, emitEnd, endGuard.hasEnded, retry);
+    const outcome = await runSingleOpenAiRequest({ options, messages, emitEnd, hasEnded: endGuard.hasEnded, retry });
     lastFinishReason = outcome.finishReason;
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => openAiLoopExitReason({ outcome: outcome, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {
       if (verdict.emit) emitEnd(verdict.emit);
       break;
     }
     toolTurns += 1;
 
-    const assistantToolCalls: OpenAiToolCallParam[] = outcome.toolCalls.map((call) => ({
-      id: call.id,
-      type: 'function',
-      function: { name: call.name, arguments: JSON.stringify(call.input) },
-    }));
+    const assistantToolCalls = buildOpenAiAssistantToolCalls({ toolCalls: outcome.toolCalls });
     const { toolResultMessages, followUpParts } = await executeOpenAiToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
 
     messages = [

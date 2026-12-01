@@ -1,3 +1,4 @@
+import type { ProviderToolCall } from './tool-turn-types.js';
 /**
  * @file The stop decision every provider's tool loop makes once a request settles, shared so the
  * five loops (Anthropic, Azure, Google, Ollama, OpenAI) cannot drift apart.
@@ -5,7 +6,7 @@
 
 /** What a tool loop does after one request: stop (emitting `emit` as the end reason when set), or
  *  run the requested tools when `stop` is false. */
-export interface ToolLoopVerdict<R extends string> {
+interface ToolLoopVerdict<R extends string> {
   readonly stop: boolean;
   readonly emit: R | 'stop' | null;
 }
@@ -25,4 +26,15 @@ export function toolLoopVerdict<R extends string>(
   // Preserve the pre-extraction missing-executor precedence without hiding Google's empty-turn errors.
   const emit = !hasExecutor && (reason === null || reason === 'max_tool_turns') ? 'stop' : reason;
   return { stop: emit !== null, emit };
+}
+
+/** Providers supply their own tool-request signal; only nonempty requests spend tool turns. */
+export function providerToolLoopExitReason({ requestsTools, toolCallCount, toolTurns, maxToolTurns }: { requestsTools: boolean; toolCallCount: number; toolTurns: number; maxToolTurns: number }, _options = {}): 'stop' | 'max_tool_turns' | null {
+  if (!requestsTools || toolCallCount === 0) return 'stop';
+  return toolTurns >= maxToolTurns ? 'max_tool_turns' : null;
+}
+
+/** Synchronous ordered notices; each caller owns its provider-specific end gate. */
+export function emitPendingToolUseEvents({ toolCalls, onEvent }: { toolCalls: readonly ProviderToolCall[]; onEvent: (event: { type: 'tool_use'; id: string; name: string; input: unknown }) => void }, _options = {}): void {
+  for (const call of toolCalls) onEvent({ type: 'tool_use', id: call.id, name: call.name, input: call.input });
 }

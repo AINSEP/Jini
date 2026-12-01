@@ -1,12 +1,12 @@
+import { providerToolLoopExitReason } from '../tool-loop-verdict.js';
+import { emitGuardedTextDelta } from '../../role-marker-guard.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyGoogleUsage,
   buildGoogleAssistantParts,
   executeGoogleToolCalls,
-  googleLoopExitReason,
   handleGoogleBlockedPrompt,
   handleGoogleFunctionCallPart,
-  handleGoogleTextPart,
   processGoogleFrame,
   processGoogleRawPart,
   runGoogleToolTurn,
@@ -690,11 +690,11 @@ describe('unit: handleGoogleBlockedPrompt', () => {
   });
 });
 
-describe('unit: handleGoogleTextPart', () => {
+describe('unit: emitGuardedTextDelta', () => {
   it('appends safe text to fullText and emits a text_delta event', () => {
     const state = freshGoogleState();
     const events: GoogleTurnEvent[] = [];
-    const result = handleGoogleTextPart({ state: state, text: 'hello', onEvent: (e) => events.push(e) });
+    const result = emitGuardedTextDelta({ state: state, text: 'hello', onEvent: (e) => events.push(e) });
     expect(result).toBe('continue');
     expect(state.fullText).toBe('hello');
     expect(events).toEqual([{ type: 'text_delta', delta: 'hello' }]);
@@ -703,7 +703,7 @@ describe('unit: handleGoogleTextPart', () => {
   it('returns "break" and emits a warning once a fabricated role marker contaminates the text', () => {
     const state = freshGoogleState();
     const events: GoogleTurnEvent[] = [];
-    const result = handleGoogleTextPart({ state: state, text: 'safe text\n## user\nmalicious continuation', onEvent: (e) => events.push(e) });
+    const result = emitGuardedTextDelta({ state: state, text: 'safe text\n## user\nmalicious continuation', onEvent: (e) => events.push(e) });
     expect(result).toBe('break');
     expect(events.some((e) => e.type === 'fabricated_role_marker')).toBe(true);
   });
@@ -745,7 +745,7 @@ describe('unit: processGoogleRawPart', () => {
     expect(processGoogleRawPart({ state: state, rawPart: 'not-a-record', onEvent: () => {} })).toBe('continue');
   });
 
-  it('dispatches a text part to handleGoogleTextPart and returns its outcome', () => {
+  it('dispatches a text part to emitGuardedTextDelta and returns its outcome', () => {
     const state = freshGoogleState();
     const result = processGoogleRawPart({ state: state, rawPart: { text: 'hi' }, onEvent: () => {} });
     expect(result).toBe('continue');
@@ -816,19 +816,19 @@ describe('unit: processGoogleFrame', () => {
   });
 });
 
-describe('unit: googleLoopExitReason', () => {
+describe('unit: providerToolLoopExitReason (google continuation)', () => {
   it('returns "stop" when there are no tool calls', () => {
-    expect(googleLoopExitReason({ outcome: { finishReason: 'STOP', toolCalls: [], text: '' }, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(providerToolLoopExitReason({ requestsTools: true, toolCallCount: ({ finishReason: 'STOP', toolCalls: [], text: '' }).toolCalls.length, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "max_tool_turns" once toolTurns reaches the ceiling', () => {
     const outcome = { finishReason: null, toolCalls: [{ id: '1', name: 'f', input: {} }], text: '' };
-    expect(googleLoopExitReason({ outcome: outcome, toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
+    expect(providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
   });
 
   it('returns null (continue the loop) when there are pending tool calls under the ceiling', () => {
     const outcome = { finishReason: null, toolCalls: [{ id: '1', name: 'f', input: {} }], text: '' };
-    expect(googleLoopExitReason({ outcome: outcome, toolTurns: 2, maxToolTurns: 8 })).toBeNull();
+    expect(providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: 2, maxToolTurns: 8 })).toBeNull();
   });
 });
 

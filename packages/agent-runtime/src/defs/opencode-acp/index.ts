@@ -3,7 +3,7 @@ import { parseLineSeparatedModels } from '../shared.js';
 import { opencodeAgentDef } from '../opencode/index.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
-/** Pilot of OpenCode's native ACP mode; listed in BASE_AGENT_DEFS only after the cloud parity check passes. */
+/** Pilot of OpenCode's native ACP mode; listed in AGENT_DEFS only after the cloud parity check passes. */
 export const opencodeAcpAgentDef = {
   ...createAgentModelDiscovery('opencode', { fallbackModels: () => opencodeAgentDef.fallbackModels, args: ['models'], parse: parseLineSeparatedModels }),
   id: 'opencode-acp',

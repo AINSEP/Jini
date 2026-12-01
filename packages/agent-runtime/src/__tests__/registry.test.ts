@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentCapabilities } from '../capabilities.js';
-import { AGENT_DEFS, BASE_AGENT_DEFS, agentSupportsSubagents, getAgentDef, runtimeSupportsExternalTools, runtimeSupportsSubagents } from '../registry.js';
+import { AGENT_DEFS, agentSupportsSubagents, getAgentDef, runtimeSupportsExternalTools, runtimeSupportsSubagents } from '../registry.js';
 
 // `agentCapabilities` is process-global, so a probe result set by one test would
 // otherwise decide what argv a later one builds.
@@ -10,18 +10,17 @@ afterEach(() => {
 
 describe('registry', () => {
   it('exposes a non-empty catalog of built-in agent defs', () => {
-    expect(BASE_AGENT_DEFS.length).toBeGreaterThan(20);
-    expect(AGENT_DEFS).toEqual(BASE_AGENT_DEFS);
+    expect(AGENT_DEFS.length).toBeGreaterThan(20);
     expect(AGENT_DEFS.map(def => def.id)).not.toContain('copilot');
   });
 
   it('has no duplicate ids in the built-in catalog', () => {
-    const ids = BASE_AGENT_DEFS.map((def) => def.id);
+    const ids = AGENT_DEFS.map((def) => def.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('every def has the minimum required RuntimeAgentDef shape', () => {
-    for (const def of BASE_AGENT_DEFS) {
+    for (const def of AGENT_DEFS) {
       expect(typeof def.id).toBe('string');
       expect(def.id.length).toBeGreaterThan(0);
       expect(typeof def.name).toBe('string');
@@ -98,11 +97,11 @@ describe('registry', () => {
     // rather than a hardcoded id list — if a def gains or loses `externalMcpInjection` this test
     // moves with it instead of silently drifting stale.
     it('splits the built-in defs into the known tool-capable and tool-less sets', () => {
-      const toolLess = BASE_AGENT_DEFS
+      const toolLess = AGENT_DEFS
         .filter((def) => !runtimeSupportsExternalTools({ def: def }))
         .map((def) => def.id)
         .sort();
-      const toolCapable = BASE_AGENT_DEFS
+      const toolCapable = AGENT_DEFS
         .filter((def) => runtimeSupportsExternalTools({ def: def }))
         .map((def) => def.id)
         .sort();
@@ -110,7 +109,7 @@ describe('registry', () => {
       expect(toolLess).toEqual(
         ['aider', 'amp', 'crush', 'cursor-agent', 'deepseek', 'droid', 'grok-build', 'pi', 'qoder', 'qwen'].sort(),
       );
-      expect(toolCapable.length).toBe(BASE_AGENT_DEFS.length - toolLess.length);
+      expect(toolCapable.length).toBe(AGENT_DEFS.length - toolLess.length);
       expect(toolCapable).toContain('claude');
       // antigravity moved from tool-less to tool-capable once its stdio MCP server can be
       // statically pre-registered and reached via inherited env (`'env-passthrough'`) — see
@@ -127,7 +126,7 @@ describe('registry', () => {
 
     // Derived from the real defs: only Claude Code's native Task/Agent tool is declared today.
     it('declares native subagents on claude only among the built-in defs', () => {
-      expect(BASE_AGENT_DEFS.filter((def) => runtimeSupportsSubagents({ def })).map((def) => def.id)).toEqual(['claude']);
+      expect(AGENT_DEFS.filter((def) => runtimeSupportsSubagents({ def })).map((def) => def.id)).toEqual(['claude']);
     });
 
     it('resolves by agent id through the registry, unknown ids unsupported', () => {

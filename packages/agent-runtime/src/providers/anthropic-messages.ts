@@ -78,13 +78,14 @@ import { createRoleMarkerGuard, emitGuardedTextDelta } from '../role-marker-guar
 import { extractProviderErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
-import { decodeSseStream, parseSseJsonRecord, type DecodedSseEvent } from './sse-decode.js';
+import { parseSseJsonRecord } from './sse-decode.js';
+import { decodeSseStream, type DecodedSseEvent } from '@jini-ai/core/primitives';
 import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
 import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict } from './tool-loop-verdict.js';
+import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { omitKeys } from '../core/omit-keys.js';
 
 export interface AnthropicTextBlockParam {
@@ -643,17 +644,7 @@ async function runSingleAnthropicRequest(
  * request/stream error) triggers it — the fix for OD's confirmed duplicate-
  * `end`-event bug (see module doc).
  */
-/**
- * Decides why the tool loop should stop after one request, or returns `null` when it should
- * instead proceed to execute the pending tool calls. Pure — no events, no I/O — so the three
- * "stop" conditions (no/empty tool_use, no executor, turn ceiling reached) are exercised as plain
- * value-in/value-out assertions rather than through the full request/event-emission machinery.
- */
-export function anthropicLoopExitReason({ outcome, toolTurns, maxToolTurns }: { outcome: SingleRequestOutcome; toolTurns: number; maxToolTurns: number }, _optional: Record<string, never> = {}): AnthropicTurnEndReason | null {
-  if (outcome.stopReason !== 'tool_use' || outcome.toolCalls.length === 0) return 'stop';
-  if (toolTurns >= maxToolTurns) return 'max_tool_turns';
-  return null;
-}
+
 
 export function buildAnthropicAssistantContent({ text, toolCalls }: { text: string; toolCalls: readonly AnthropicToolCall[] }, _optional: Record<string, never> = {}): AnthropicContentBlockParam[] {
   return [
@@ -696,7 +687,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   while (true) {
     const outcome = await runSingleAnthropicRequest(options, messages, emitEnd, retry);
     lastStopReason = outcome.stopReason;
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => anthropicLoopExitReason({ outcome: outcome, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {
       if (verdict.emit) emitEnd(verdict.emit);
       break;

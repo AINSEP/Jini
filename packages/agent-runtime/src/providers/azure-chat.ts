@@ -1,3 +1,4 @@
+import { buildOpenAiAssistantToolCalls, buildOpenAiAssistantToolCallMessage, executeOpenAiToolCalls, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';
 /**
  * @module providers/azure-chat
  *
@@ -75,13 +76,13 @@
 import { defaultDnsLookup, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { runOpenAiCompatibleRequest } from './openai-chat-request.js';
-import { refreshOpenAiTools, createStrictToolRetry } from './openai-chat.js';
+import { refreshOpenAiTools, createStrictToolRetry, createOpenAiToolBodyRetry } from './openai-chat.js';
 import { type StrictToolRetryState, type OpenAiCompatibleRequestOutcome } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { buildLegacyMaxTokensParam, buildMaxCompletionTokensParam, isUnsupportedMaxTokensError } from './token-params.js';
 import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict } from './tool-loop-verdict.js';
+import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 
 export interface AzureFunctionToolDef {
   readonly type: 'function';
@@ -224,13 +225,13 @@ function azureRequestBody(
 }
 
 /** Validates `options.baseUrl`, then delegates to `openai-chat.ts#runOpenAiCompatibleRequest` with Azure's own URL/header/body builders. */
-async function runSingleAzureRequest(
-  options: AzureTurnOptions,
-  messages: readonly AzureMessageParam[],
-  emitEnd: (reason: AzureTurnEndReason) => void,
-  hasEnded: () => boolean,
-  retry: StrictToolRetryState,
-): Promise<OpenAiCompatibleRequestOutcome> {
+async function runSingleAzureRequest({ options, messages, emitEnd, hasEnded, retry }: {
+  options: AzureTurnOptions;
+  messages: readonly AzureMessageParam[];
+  emitEnd: (reason: AzureTurnEndReason) => void;
+  hasEnded: () => boolean;
+  retry: StrictToolRetryState;
+}, _options = {}): Promise<OpenAiCompatibleRequestOutcome> {
   const baseUrlCheck = await validateBaseUrlResolved({ baseUrl: options.baseUrl, lookup: options.dnsLookup ?? defaultDnsLookup });
   if (baseUrlCheck.error) {
     options.onEvent({ type: 'error', message: baseUrlCheck.error });
@@ -241,15 +242,18 @@ async function runSingleAzureRequest(
   const maxTokens = effectiveAzureMaxTokens(options);
   const requestOptions = refreshOpenAiTools({ options, retry });
 
-  return (({ url, headers, body, redactSecretsList, guardMessageId, providerLabel, onEvent, emitEnd, hasEnded, ...optionalArgs }: Parameters<typeof runOpenAiCompatibleRequest>[0] & NonNullable<Parameters<typeof runOpenAiCompatibleRequest>[1]>) => runOpenAiCompatibleRequest({ url, headers, body, redactSecretsList, guardMessageId, providerLabel, onEvent, emitEnd, hasEnded }, optionalArgs))({
+  return runOpenAiCompatibleRequest({
     url: azureRequestUrl(options.baseUrl, options.model, options.apiVersion),
     headers: azureHeaders(options),
     body: azureRequestBody(requestOptions, messages, buildLegacyMaxTokensParam({ maxTokens: maxTokens })),
-    retryToolBody: ({ status, rawErrorText, body }) => {
-      const toolNames = (requestOptions.tools ?? []).filter(tool => tool.function.strict).map(tool => tool.function.name);
-      if (!retry.downgrade({ status, rawErrorText, toolNames })) return null;
-      return { ...body, tools: refreshOpenAiTools({ options, retry }).tools };
-    },
+    redactSecretsList: [options.apiKey],
+    guardMessageId: 'azure-turn',
+    providerLabel: 'Azure OpenAI',
+    onEvent: options.onEvent,
+    emitEnd,
+    hasEnded,
+  }, {
+    retryToolBody: createOpenAiToolBodyRetry({ options, requestOptions, retry }),
     retryableBody: (status, rawErrorText) =>
       status === 400 && isUnsupportedMaxTokensError({ detail: rawErrorText })
         ? azureRequestBody(refreshOpenAiTools({ options, retry }), messages, buildMaxCompletionTokensParam({ maxTokens: maxTokens }))
@@ -257,118 +261,12 @@ async function runSingleAzureRequest(
     ...(baseUrlCheck.pinnedAddress ? { pinnedAddress: baseUrlCheck.pinnedAddress } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
-    redactSecretsList: [options.apiKey],
-    guardMessageId: 'azure-turn',
-    providerLabel: 'Azure OpenAI',
-    onEvent: options.onEvent,
-    emitEnd,
-    hasEnded,
   });
 }
 
-const AZURE_ALLOWED_IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
-
-/** Same 20 MB conservative single-image guard as `openai-chat.ts#MAX_IMAGE_DATA_URI_BASE64_CHARS` — see that constant's doc for the full rationale (Azure inherits OpenAI's image support, so it inherits this module's own defensive posture around it too). */
-const MAX_IMAGE_DATA_URI_BASE64_CHARS = Math.ceil((20 * 1024 * 1024 * 4) / 3);
-
-/** Same conservative per-tool-result image-count guard as `openai-chat.ts#MAX_IMAGES_PER_OPENAI_TOOL_RESULT`. */
-const MAX_IMAGES_PER_AZURE_TOOL_RESULT = 1500;
-
-const AZURE_DATA_URI_PATTERN = /^data:([^;,]+)(?:;charset=[^;,]+)?;base64,(.+)$/su;
-
-/** Azure counterpart of `openai-chat.ts#invalidOpenAiContentPartReason` — same validation, same URL-sourced-image skip rationale (Azure's own servers fetch a plain `https://` `image_url`, not this adapter). @complexity O(1). */
-function invalidAzureContentPartReason(part: AzureContentPart): string | null {
-  if (part.type === 'text') return null;
-  const dataUriMatch = AZURE_DATA_URI_PATTERN.exec(part.image_url.url);
-  if (!dataUriMatch) return null;
-  const [, mediaType, base64Data] = dataUriMatch;
-  if (!mediaType || !AZURE_ALLOWED_IMAGE_MEDIA_TYPES.has(mediaType.toLowerCase())) {
-    return `unsupported image media type ${JSON.stringify(mediaType)} (Azure OpenAI's chat completions API supports image/jpeg, image/png, image/webp, and non-animated image/gif — same as plain OpenAI)`;
-  }
-  if (base64Data && base64Data.length > MAX_IMAGE_DATA_URI_BASE64_CHARS) {
-    return `image exceeds this adapter's 20 MB base64 size guard (${base64Data.length} base64 chars)`;
-  }
-  return null;
-}
-
-interface SanitizedAzureToolResult {
-  readonly content: string | readonly AzureContentPart[];
-  readonly isError: boolean;
-}
-
-/** Azure counterpart of `openai-chat.ts#sanitizeOpenAiToolResult` — same runtime guard, same rationale (an `AzureToolResult` is host-owned; the TS union only constrains a well-behaved host at compile time). @complexity O(n) in content parts. */
-function sanitizeAzureToolResult(result: AzureToolResult): SanitizedAzureToolResult {
-  if (typeof result.content === 'string') return { content: result.content, isError: false };
-  if (result.content.length > MAX_IMAGES_PER_AZURE_TOOL_RESULT) {
-    return { content: `tool result rejected: exceeds the ${MAX_IMAGES_PER_AZURE_TOOL_RESULT}-image-per-request guard (${result.content.length} parts)`, isError: true };
-  }
-  for (const part of result.content) {
-    const reason = invalidAzureContentPartReason(part);
-    if (reason) return { content: `tool result rejected: ${reason}`, isError: true };
-  }
-  return { content: result.content, isError: false };
-}
-
-interface SplitAzureToolResultContent {
-  readonly toolMessageContent: string | readonly AzureTextPart[];
-  readonly imageParts: readonly AzureImageUrlPart[];
-}
-
-/** Azure counterpart of `openai-chat.ts#splitOpenAiToolResultContent` — same text/image split, same placeholder-when-image-only rule, same reason (a `role: 'tool'` message on Azure is the identical wire shape as plain OpenAI's, so it has the identical text-only constraint). @complexity O(n) in content parts. */
-function splitAzureToolResultContent(content: string | readonly AzureContentPart[]): SplitAzureToolResultContent {
-  if (typeof content === 'string') return { toolMessageContent: content, imageParts: [] };
-  const textParts = content.filter((part): part is AzureTextPart => part.type === 'text');
-  const imageParts = content.filter((part): part is AzureImageUrlPart => part.type === 'image_url');
-  const toolMessageContent: readonly AzureTextPart[] =
-    textParts.length > 0 ? textParts : [{ type: 'text', text: '(tool result included only non-text content; see the following message)' }];
-  return { toolMessageContent, imageParts };
-}
-
-/**
- * Decides why the tool loop should stop after one request, or returns `null` when it should
- * instead proceed to execute the pending tool calls — mirrors
- * `anthropic-messages.ts#anthropicLoopExitReason`'s pure decision/effect split.
- */
-export function azureLoopExitReason({ outcome, toolTurns, maxToolTurns }: { outcome: OpenAiCompatibleRequestOutcome; toolTurns: number; maxToolTurns: number }, _optional: Record<string, never> = {}): AzureTurnEndReason | null {
-  if (outcome.finishReason !== 'tool_calls' || outcome.toolCalls.length === 0) return 'stop';
-  if (toolTurns >= maxToolTurns) return 'max_tool_turns';
-  return null;
-}
-
-/** Builds the assistant continuation's `tool_calls` field — same shape as `openai-chat.ts#buildOpenAiAssistantToolCallMessage`'s `tool_calls`, since Azure's wire body is byte-identical to plain OpenAI's (see module doc). */
-export function buildAzureAssistantToolCalls({ toolCalls }: { toolCalls: readonly AzureToolCall[] }, _optional: Record<string, never> = {}): AzureToolCallParam[] {
-  return toolCalls.map((call) => ({ id: call.id, type: 'function' as const, function: { name: call.name, arguments: JSON.stringify(call.input) } }));
-}
-
-export interface AzureToolExecutionOutcome {
-  readonly toolResultMessages: AzureMessageParam[];
-  readonly followUpParts: AzureContentPart[];
-}
-
-/** Azure counterpart of `openai-chat.ts#executeOpenAiToolCalls` — same split (text-only `tool` message plus one labeled-image follow-up per batch) and same per-batch assembly discipline; see that function's doc and module doc's "synthetic follow-up message" note for why. */
-export async function executeAzureToolCalls({ executeTool, calls, onEvent }: { executeTool: AzureToolExecutor; calls: readonly AzureToolCall[]; onEvent: (event: AzureTurnEvent) => void }, _optional: Record<string, never> = {}
-): Promise<AzureToolExecutionOutcome> {
-  const toolResultMessages: AzureMessageParam[] = [];
-  const followUpParts: AzureContentPart[] = [];
-  for (const call of calls) {
-    const result = await executeTool(call);
-    const sanitized = sanitizeAzureToolResult(result);
-    onEvent({ type: 'tool_result', toolUseId: call.id, content: sanitized.content, isError: sanitized.isError });
-    const split = splitAzureToolResultContent(sanitized.content);
-    toolResultMessages.push({ role: 'tool', content: split.toolMessageContent, tool_call_id: call.id });
-    if (split.imageParts.length > 0) {
-      // Attribution label — see `openai-chat.ts`'s identical note for why this matters.
-      followUpParts.push({ type: 'text', text: `Image output from tool \`${call.name}\` (tool_call_id: ${call.id}):` });
-      followUpParts.push(...split.imageParts);
-    }
-  }
-  return { toolResultMessages, followUpParts };
-}
-
-/** Azure counterpart of `openai-chat.ts#buildOpenAiToolExchangeMessages` — appends the batch's `tool` messages plus, when present, the single labeled-image follow-up message. */
-export function buildAzureToolExchangeMessages({ toolResultMessages, followUpParts }: { toolResultMessages: readonly AzureMessageParam[]; followUpParts: readonly AzureContentPart[] }, _optional: Record<string, never> = {}
-): AzureMessageParam[] {
-  return [...toolResultMessages, ...(followUpParts.length > 0 ? [{ role: 'user' as const, content: followUpParts }] : [])];
+// Azure's diagnostic is emitted to listeners and sent back to the model; keep its exact wording.
+function unsupportedAzureImageMessage({ mediaType }: { mediaType: string | undefined }, _options = {}): string {
+  return `unsupported image media type ${JSON.stringify(mediaType)} (Azure OpenAI's chat completions API supports image/jpeg, image/png, image/webp, and non-animated image/gif — same as plain OpenAI)`;
 }
 
 /**
@@ -391,23 +289,23 @@ export async function runAzureToolTurn(requiredArgs: Pick<AzureTurnOptions, "api
   let lastFinishReason: string | null = null;
 
   while (true) {
-    const outcome = await runSingleAzureRequest(options, messages, emitEnd, endGuard.hasEnded, retry);
+    const outcome = await runSingleAzureRequest({ options, messages, emitEnd, hasEnded: endGuard.hasEnded, retry });
     lastFinishReason = outcome.finishReason;
 
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => azureLoopExitReason({ outcome: outcome, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {
       if (verdict.emit) emitEnd(verdict.emit);
       break;
     }
     toolTurns += 1;
 
-    const assistantToolCalls = buildAzureAssistantToolCalls({ toolCalls: outcome.toolCalls });
-    const { toolResultMessages, followUpParts } = await executeAzureToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
+    const assistantToolCalls = buildOpenAiAssistantToolCalls({ toolCalls: outcome.toolCalls });
+    const { toolResultMessages, followUpParts } = await executeOpenAiToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent }, { unsupportedImageMessage: unsupportedAzureImageMessage });
 
     messages = [
       ...messages,
-      { role: 'assistant', content: outcome.text || null, tool_calls: assistantToolCalls },
-      ...buildAzureToolExchangeMessages({ toolResultMessages: toolResultMessages, followUpParts: followUpParts }),
+      buildOpenAiAssistantToolCallMessage({ text: outcome.text, toolCalls: assistantToolCalls }),
+      ...buildOpenAiToolExchangeMessages({ toolResultMessages: toolResultMessages, followUpParts: followUpParts }),
     ];
   }
 

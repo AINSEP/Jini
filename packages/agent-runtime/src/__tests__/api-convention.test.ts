@@ -45,7 +45,7 @@ describe('public required and optional argument objects', () => {
   it('keeps OAuth state single-use with constructor options in the second object', () => {
     const pending = new PendingAuthCache({}, { ttlMs: 60_000 });
     try {
-      const value = { serverId: 'provider', authServerIssuer: 'https://issuer.example', tokenEndpoint: 'https://issuer.example/token',
+      const value = { serverId: 'provider', tokenEndpoint: 'https://issuer.example/token',
         clientId: 'client', redirectUri: 'http://127.0.0.1/callback', codeVerifier: 'verifier', createdAt: Date.now() };
       pending.put({ state: 'one-use', value });
       expect(pending.consume({ state: 'one-use' })).toEqual(value);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { opencodeAcpAgentDef } from '../opencode-acp/index.js';
-import { BASE_AGENT_DEFS } from '../../registry.js';
+import { AGENT_DEFS } from '../../registry.js';
 import { spawnEnvForAgent } from '../../env.js';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
@@ -13,7 +13,7 @@ describe('OpenCode ACP pilot', () => {
     expect(opencodeAcpAgentDef.resumesSessionViaAcpLoad).toBe(true);
   });
   it('keeps the pilot out of the built-in registry', () => {
-    expect(BASE_AGENT_DEFS.some(def => def.id === 'opencode-acp')).toBe(false);
+    expect(AGENT_DEFS.some(def => def.id === 'opencode-acp')).toBe(false);
   });
   it('disables project config during pilot launches', () => {
     expect(spawnEnvForAgent({ agentId: 'opencode-acp', baseEnv: {} }).OPENCODE_DISABLE_PROJECT_CONFIG).toBe('true');

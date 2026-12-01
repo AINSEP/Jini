@@ -1,3 +1,4 @@
+import { providerToolLoopExitReason } from '../tool-loop-verdict.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   runAnthropicToolTurn,
@@ -17,7 +18,6 @@ import {
   handleMessageDelta,
   handleAnthropicErrorFrame,
   anthropicFrameKind,
-  anthropicLoopExitReason,
   buildAnthropicAssistantContent,
   executeAnthropicToolCalls,
   type AnthropicMessageParam,
@@ -1023,25 +1023,25 @@ describe('unit: anthropicFrameKind', () => {
   });
 });
 
-describe('unit: anthropicLoopExitReason', () => {
+describe('unit: providerToolLoopExitReason (anthropic continuation)', () => {
   const outcome = (over: Partial<SingleRequestOutcome>): SingleRequestOutcome => ({ stopReason: null, toolCalls: [], text: '', ...over });
 
   it('returns "stop" when the model did not request tool use', () => {
-    expect(anthropicLoopExitReason({ outcome: outcome({ stopReason: 'end_turn' }), toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ stopReason: 'end_turn' })).stopReason === 'tool_use', toolCallCount: (outcome({ stopReason: 'end_turn' })).toolCalls.length, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "stop" when stopReason is tool_use but toolCalls is empty', () => {
-    expect(anthropicLoopExitReason({ outcome: outcome({ stopReason: 'tool_use', toolCalls: [] }), toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ stopReason: 'tool_use', toolCalls: [] })).stopReason === 'tool_use', toolCallCount: (outcome({ stopReason: 'tool_use', toolCalls: [] })).toolCalls.length, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "max_tool_turns" once the ceiling is reached', () => {
     const call: AnthropicToolCall = { id: 't1', name: 'f', input: {} };
-    expect(anthropicLoopExitReason({ outcome: outcome({ stopReason: 'tool_use', toolCalls: [call] }), toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ stopReason: 'tool_use', toolCalls: [call] })).stopReason === 'tool_use', toolCallCount: (outcome({ stopReason: 'tool_use', toolCalls: [call] })).toolCalls.length, toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
   });
 
   it('returns null (proceed to execute tools) when under the ceiling with pending tool calls', () => {
     const call: AnthropicToolCall = { id: 't1', name: 'f', input: {} };
-    expect(anthropicLoopExitReason({ outcome: outcome({ stopReason: 'tool_use', toolCalls: [call] }), toolTurns: 3, maxToolTurns: 8 })).toBeNull();
+    expect(providerToolLoopExitReason({ requestsTools: (outcome({ stopReason: 'tool_use', toolCalls: [call] })).stopReason === 'tool_use', toolCallCount: (outcome({ stopReason: 'tool_use', toolCalls: [call] })).toolCalls.length, toolTurns: 3, maxToolTurns: 8 })).toBeNull();
   });
 });
 

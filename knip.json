@@ -128,7 +128,6 @@
         "src/index.ts",
         "src/providers/tool-turn.ts",
         "src/model-catalog-cache.ts",
-        "src/providers/sse-decode.ts",
         "src/model-discovery-shared.ts",
         "src/model-discovery.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",

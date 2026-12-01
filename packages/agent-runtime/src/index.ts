@@ -45,7 +45,7 @@ export * from './defs/index.js';
 // `model-registry.ts`: the provider/model/agent-picker vocabulary
 // (`AgentDefinition`, `CredentialStatus`, `ModelProvider`,
 // `ModelCatalogOption`, `AgentModelChoice`) + pure helpers a chat/model
-// picker UI needs — distinct from `registry.ts`'s `BASE_AGENT_DEFS` CLI
+// picker UI needs — distinct from `registry.ts`'s `AGENT_DEFS` CLI
 // adapter catalog above (same word, different concept; kept as a separate
 // module and file to avoid colliding on the `registry` name). Reuses this
 // package's own `AgentDiagnostic`/`AgentDiagnosticSeverity`/`AgentFixIntent`
