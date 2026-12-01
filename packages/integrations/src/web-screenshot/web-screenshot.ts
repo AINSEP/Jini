@@ -337,8 +337,6 @@ export function createWebScreenshotService(
   if (!Number.isInteger(maxQueueWaitMs) || maxQueueWaitMs < 0 || maxQueueWaitMs > MAX_QUEUE_WAIT_MS) throw refusal({ message: 'maxQueueWaitMs must be an integer from 0 to 60000.' });
   let tail: Promise<void> = Promise.resolve();
 
-  const run = createScreenshotRunner(ports);
-
   return {
     async screenshot({ input, openOwnSite, saveCaptureFiles }, { signal } = {}) {
       const previous = tail;
@@ -347,7 +345,7 @@ export function createWebScreenshotService(
       try {
         await waitForScreenshotTurn({ previous, ports, input }, { signal, maxQueueWaitMs });
         signal?.throwIfAborted();
-        return await run({ input, openOwnSite, saveCaptureFiles, signal });
+        return await captureScreenshot({ ports, input, openOwnSite, saveCaptureFiles, signal });
       } finally {
         // MOVE: an expired/cancelled waiter cannot release the browser ahead of its predecessor.
         void previous.then(release);
@@ -374,48 +372,41 @@ function toSitePath({ finalUrl, origin }: { finalUrl: string; origin: string }, 
   }
 }
 
-function createScreenshotRunner(ports: WebScreenshotPorts) {
-  return async function run(
-    {
-      input,
-      openOwnSite,
-      saveCaptureFiles,
-      signal,
-    }: {
-      input: WebScreenshotInput;
-      openOwnSite: OpenOwnSite | undefined;
-      saveCaptureFiles: SaveCaptureFiles | undefined;
-      signal: AbortSignal | undefined;
-    },
-    _optional = {}
-  ) {
-    const preset = VIEWPORT_PRESETS[input.viewport];
-    const started = ports.nowMs();
-    const site = input.target.kind === "site" ? await openSite({ openOwnSite, themeId: input.themeId }) : null;
-    // Everything after the open sits inside the `finally`: a malformed origin from the injected
-    // port must still close the loopback server it opened.
+async function captureScreenshot(
+  { ports, input, openOwnSite, saveCaptureFiles, signal }: {
+    ports: WebScreenshotPorts; input: WebScreenshotInput;
+    openOwnSite: OpenOwnSite | undefined;
+    saveCaptureFiles: SaveCaptureFiles | undefined;
+    signal: AbortSignal | undefined;
+  },
+  _optional = {}
+) {
+  const preset = VIEWPORT_PRESETS[input.viewport];
+  const started = ports.nowMs();
+  const site = input.target.kind === "site" ? await openSite({ openOwnSite, themeId: input.themeId }) : null;
+  // Everything after the open sits inside the `finally`: a malformed origin from the injected
+  // port must still close the loopback server it opened.
+  try {
+    const url = site === null ? (input.target as { url: string }).url : ownSiteUrl({ origin: site.origin, path: (input.target as { path: string }).path });
+    const where = site === null ? new URL(url).origin : "this site";
+    const observe = (
+      { outcome }: { outcome: WebScreenshotEvent["outcome"] },
+      { blockedRequests }: { blockedRequests?: number } = {}
+    ) => ports.observe?.({
+      target: input.target.kind, origin: site === null ? new URL(url).origin : "own-site", viewport: input.viewport, outcome,
+      durationMs: ports.nowMs() - started, ...(blockedRequests === undefined ? {} : { blockedRequests }),
+    });
+    let shot: PageCapture;
     try {
-      const url = site === null ? (input.target as { url: string }).url : ownSiteUrl({ origin: site.origin, path: (input.target as { path: string }).path });
-      const where = site === null ? new URL(url).origin : "this site";
-      const observe = (
-        { outcome }: { outcome: WebScreenshotEvent["outcome"] },
-        { blockedRequests }: { blockedRequests?: number } = {}
-      ) => ports.observe?.({
-        target: input.target.kind, origin: site === null ? new URL(url).origin : "own-site", viewport: input.viewport, outcome,
-        durationMs: ports.nowMs() - started, ...(blockedRequests === undefined ? {} : { blockedRequests }),
-      });
-      let shot: PageCapture;
-      try {
-        shot = await ports.capture.capture(captureRequestFor({ input, url, preset, site }), signal ? { signal } : {});
-      } catch (error) {
-        if (!(error instanceof PageCaptureError)) throw error;
-        observe({ outcome: error.kind });
-        throw refusal({ message: failureMessage({ error, where }) });
-      }
-      observe({ outcome: "captured" }, { blockedRequests: shot.blockedRequests });
-      return await buildCaptureResult({ ports, input, site, url, shot, preset }, { saveCaptureFiles });
-    } finally {
-      await site?.close();
+      shot = await ports.capture.capture(captureRequestFor({ input, url, preset, site }), signal ? { signal } : {});
+    } catch (error) {
+      if (!(error instanceof PageCaptureError)) throw error;
+      observe({ outcome: error.kind });
+      throw refusal({ message: failureMessage({ error, where }) });
     }
-  };
+    observe({ outcome: "captured" }, { blockedRequests: shot.blockedRequests });
+    return await buildCaptureResult({ ports, input, site, url, shot, preset }, { saveCaptureFiles });
+  } finally {
+    await site?.close();
+  }
 }

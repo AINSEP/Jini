@@ -602,24 +602,10 @@
    "visibleIntegrationsError": "function:6ac22e6d60"
   }
  },
- "./saved-requests": {
-  "types": "./dist/saved-requests/index.d.ts",
-  "symbols": {
-   "SavedRequestCredentialResolverPort": "interface:cdc502c070",
-   "SavedRequestDefinition": "interface:abc0567753",
-   "SavedRequestDeps": "interface:64839a7d99",
-   "SavedRequestError": "class:5b3c02638e",
-   "SavedRequestErrorCode": "type:7732bedc12",
-   "SavedRequestOutputField": "interface:7af571d4b5",
-   "SavedRequestResult": "interface:96e021d7d1",
-   "executeSavedRequest": "function:7a3ccdb64e",
-   "parseSavedRequestDefinition": "function:261e0c152f"
-  }
- },
  "./secrets": {
   "types": "./dist/secrets/index.d.ts",
   "symbols": {
-   "KeyringPort": "type:858529ecb5",
+   "KeyringPort": "interface:6ae59f288f",
    "RootKeyHandle": "interface:15ff237d9b",
    "SealedSecret": "interface:65de776c39",
    "SecretSealerPort": "interface:c780d79e6b"
@@ -741,7 +727,6 @@
    "AGENT_PAUSE_RECHECK_MS": "variable:fe420cdebb",
    "CreateSubscriptionInput": "interface:7919705b61",
    "CreateSubscriptionRequired": "interface:9ba6bf0053",
-   "DEFAULT_SIGNATURE_TOLERANCE_SECONDS": "variable:ae6b1c33c2",
    "DEFAULT_WEBHOOK_REQUEST_TOTAL_DEADLINE_MS": "variable:cfe3de3734",
    "DeleteSubscriptionInput": "interface:8cefaa3915",
    "DeleteSubscriptionRequired": "interface:7afc96cf90",
@@ -750,14 +735,12 @@
    "EnqueueDeliveryOptional": "interface:81c6b7e679",
    "EnqueueDeliveryRequired": "interface:2741c26089",
    "IntegrationId": "type:8d5b52072e",
-   "IntegrationSecretRecord": "interface:654def9697",
-   "IntegrationSecretRepoPort": "interface:45feb5aa19",
    "MAX_DELIVERY_ATTEMPTS": "variable:7d1400f188",
    "PauseSubscriptionInput": "interface:72fa1d37cf",
    "PauseSubscriptionOptional": "interface:dc336d9187",
    "PauseSubscriptionRequired": "interface:0a6824fcde",
    "ProcessDueDeliveriesDeps": "interface:4021153423",
-   "ProcessDueDeliveriesOptional": "interface:da8ad6b611",
+   "ProcessDueDeliveriesOptional": "interface:4fc224b0ef",
    "ProcessDueDeliveriesRequired": "interface:16f408864c",
    "ProcessDueDeliveriesResult": "interface:ce73c6d7b9",
    "SecretVersion": "type:f17537158e",
@@ -785,7 +768,6 @@
    "WebhookDeliveryWorkerStoppedError": "class:d4175f63d1",
    "WebhookEventEnvelope": "interface:127b6e6ff5",
    "WebhookHeaderVocabulary": "interface:6632aede65",
-   "WebhookSignature": "interface:a88ce6f754",
    "WebhookSigner": "interface:d4f0744078",
    "WebhookSourceEvent": "interface:f385de6711",
    "WebhookSubscriptionDeps": "interface:8dc4dd75ec",
@@ -853,13 +835,10 @@
  "./webhooks/site/signing": {
   "types": "./dist/webhooks/site/signing.d.ts",
   "symbols": {
-   "DEFAULT_SIGNATURE_TOLERANCE_SECONDS": "variable:ae6b1c33c2",
    "SIGNATURE_VOCABULARY": "variable:d61d2b4f51",
-   "SignPayloadInput": "interface:94c142d44c",
    "VerifySignatureInput": "type:752c77d2a9",
    "WebhookSigner": "interface:d4f0744078",
    "createFixedSecretSigner": "function:3c5e50cdc2",
-   "signPayload": "function:25eb285620",
    "verifySignature": "function:7d799347ec"
   }
  },
@@ -906,8 +885,7 @@
  "./webhooks/tools": {
   "types": "./dist/webhooks/tools/index.d.ts",
   "symbols": {
-   "AgentToolDefinition": "type:e8bd587e9c",
-   "AgentToolSideEffect": "type:1baebbfbe6",
+   "AgentToolDefinition": "type:8bb3ffcc71",
    "WebhooksDeletePrepared": "interface:99e0571bd2",
    "WebhooksDeleteSteps": "interface:85d87b9202",
    "WebhooksNotConfirmedResult": "type:b9a4a40de3",
@@ -915,7 +893,6 @@
    "WebhooksToolSurfaces": "interface:6cc3e4f1cc",
    "buildWebhooksToolRegistrations": "function:8a0a44a3ea",
    "getWebhooksAgentToolCatalog": "function:27a1ef3956",
-   "toWebhookDeliveryView": "function:5919d91c9f",
    "webhooksDerivedRisk": "variable:b058cd467f"
   }
  }

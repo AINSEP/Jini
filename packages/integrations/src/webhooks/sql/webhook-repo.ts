@@ -1,3 +1,4 @@
+import { topicMatches } from "../topic-matches.js";
 import type { AssertVersionedWritePort } from "@jini-ai/core/optimistic-concurrency";
 import type { Insertable, Kysely, Selectable } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
@@ -63,14 +64,6 @@ export interface WebhookSqlRequired { kernel: StorageKernel<Kysely<unknown>, unk
  */
 export interface WebhookSubscriptionSqlRequired extends WebhookSqlRequired { assertVersionedWrite: AssertVersionedWritePort }
 
-function topicsToJson(topics: readonly WebhookTopic[]): string {
-  return JSON.stringify(topics);
-}
-
-function topicsFromJson({ json }: { json: string }, _optional: Record<string, never> = {}): WebhookTopic[] {
-  return JSON.parse(json) as WebhookTopic[];
-}
-
 /** A stored creator kind, or undefined for a legacy/unknown value so the record stays unattributed (person). */
 function creatorKindFromColumn(value: string | null): CreatorKind | undefined {
   return (CREATOR_KINDS as readonly string[]).includes(value ?? "") ? (value as CreatorKind) : undefined;
@@ -84,7 +77,7 @@ function toSubscriptionRecord(row: Selectable<WebhookSubscriptionsTable>): Webho
     ownerPrincipalId: row.owner_principal_id,
     label: row.label,
     targetUrl: row.target_url,
-    topics: topicsFromJson({ json: row.topics_json }),
+    topics: JSON.parse(row.topics_json) as WebhookTopic[],
     secretVersion: row.secret_version,
     previousSecretVersion: row.previous_secret_version,
     status: row.status as WebhookSubscriptionStatus,
@@ -106,7 +99,7 @@ function toSubscriptionRow(record: WebhookSubscriptionRecord): Insertable<Webhoo
     owner_principal_id: record.ownerPrincipalId,
     label: record.label,
     target_url: record.targetUrl,
-    topics_json: topicsToJson(record.topics),
+    topics_json: JSON.stringify(record.topics),
     secret_version: record.secretVersion,
     previous_secret_version: record.previousSecretVersion,
     status: record.status,
@@ -120,22 +113,6 @@ function toSubscriptionRow(record: WebhookSubscriptionRecord): Insertable<Webhoo
   };
 }
 
-/**
- * Does a subscription's topic set match a delivered event's topic? Mirrors
- * `repo.memory.ts`'s `topicMatches` exactly — kept as a private duplicate rather than a shared
- * import so each adapter stays independently readable (same rationale the settings adapters use).
- */
-function topicMatches(subscribedTopics: readonly WebhookTopic[], topic: WebhookTopic): boolean {
-  return subscribedTopics.some((pattern) => {
-    if (pattern === "*") return true;
-    if (pattern === topic) return true;
-    if (pattern.endsWith(".*")) {
-      const entityPrefix = pattern.slice(0, -1);
-      return topic.startsWith(entityPrefix);
-    }
-    return false;
-  });
-}
 
 export class SqlWebhookSubscriptionRepo implements WebhookSubscriptionRepoPort {
   protected readonly kernel: StorageKernel<Kysely<unknown>, unknown>;
@@ -213,7 +190,7 @@ export class SqlWebhookSubscriptionRepo implements WebhookSubscriptionRepoPort {
         .where("status", "=", "active")
         .execute()
     );
-    return rows.map(toSubscriptionRecord).filter((row) => topicMatches(row.topics, required.topic));
+    return rows.map(toSubscriptionRecord).filter((row) => topicMatches({ subscribedTopics: row.topics, topic: required.topic }));
   }
 }
 

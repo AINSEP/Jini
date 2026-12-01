@@ -15,8 +15,6 @@ function collectTsFiles({ dir, fs }: { dir: string; fs: Parameters<typeof findSe
       out.push(...collectTsFiles({ dir: full, fs }));
     } else if (/\.tsx?$/.test(entry.name) && !isTestFile({ file: full })) {
       out.push(full);
-    } else {
-      // Non-source entries are outside the seal invariant.
     }
   }
   return out;
