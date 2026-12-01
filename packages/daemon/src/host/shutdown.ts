@@ -58,7 +58,7 @@ export async function releaseHost<Scope>(
   try {
     deadline = shutdown.deadline({});
     const { signal } = deadline;
-    await beforeDeadline({ signal, work: drainRuns({ state, starting, signal }) });
+    await beforeDeadline({ signal, work: Promise.all([state.toolViews?.close({}), drainRuns({ state, starting, signal })]).then(() => {}) });
   } catch (error) {
     failures.push(error);
   }

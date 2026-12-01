@@ -10,6 +10,7 @@ import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
 import type { BridgeAuthDecision, CredentialCryptoPort } from '../run-credentials.js';
 import type { RunLifecycle, createRunLifecycle } from '../run-lifecycle.js';
 import type { createToolExecutor } from '../tool-executor.js';
+import type { PrepareRunTools } from './run-tools.js';
 import type { ConversationStorePort } from './conversation-store.js';
 
 export type Pad = Record<string, never>;
@@ -71,6 +72,8 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
     catalog(required: { registry: Pick<ToolRegistry, 'list'> }, optional?: Pad): ToolCatalogQuery;
     executorOptions: ToolOptions;
     auditListDescription: string;
+    /** Capture remote descriptors/executor for this run. A rejected preparation owns its partial cleanup. */
+    prepareRun?: PrepareRunTools<Scope>;
   };
   conversations: ConversationStorePort<Message>;
   credentials: Pick<CredentialCryptoPort, 'mintToken' | 'digest'>;

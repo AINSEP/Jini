@@ -6,20 +6,23 @@ import { toolCatalogRoutes, type ToolCatalogQuery } from '../http/tool-catalog.j
 import { authorizeRunBearer, type RunScopedCredentials } from '../run-credentials.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import type { DaemonRunServices } from '../run-services.js';
+import { ClientFacingError } from '@jini-ai/core/contracts/server';
+import type { RunToolViews } from './run-tools.js';
 import { assistantHostError, type AssistantBridgeAppPort, type Pad } from './ports.js';
 
 type PreparedApp = Awaited<ReturnType<AssistantBridgeAppPort['prepare']>>;
 export type ListenerLease = Awaited<ReturnType<PreparedApp['listen']>>;
 
 export async function listenForBridge(
-  { app, reporter, principal, lifecycle, services, credentials, catalog, correlation }: {
+  { app, reporter, principal, lifecycle, services, credentials, catalogFor, toolViews, correlation }: {
     app: AssistantBridgeAppPort;
     reporter: ErrorReporter;
     principal: Principal;
     lifecycle: RunLifecycle;
     services: DaemonRunServices;
     credentials: RunScopedCredentials;
-    catalog: ToolCatalogQuery;
+    catalogFor: (required: { runId: string }) => ToolCatalogQuery;
+    toolViews: Pick<RunToolViews<unknown>, 'get'>;
     correlation: DelegatedResultCorrelation | undefined;
   },
   _optional: Pad = {},
@@ -31,11 +34,19 @@ export async function listenForBridge(
   const host = prepared.routeHost;
   const { registry, toolExecutor } = services;
   prepared.mount({ routes: [
-    ...toolCatalogRoutes({ deps: { catalog, unscoped: true }, host }),
+    ...toolCatalogRoutes({ deps: { catalogFor: ({ request }) => {
+      const decision = authorizeRunBearer({ authorization: request.headers.get('authorization') ?? undefined, runScopedCallers: credentials });
+      if (!decision.allowed) throw new ClientFacingError({ apiError: { code: 'UNAUTHORIZED', message: decision.error } });
+      return catalogFor({ runId: decision.caller.runId });
+    } }, host }),
     ...delegatedToolRoutes({ deps: {
       lifecycle, toolExecutor, toolRegistry: registry, resolvePrincipal: () => principal,
       ...(correlation === undefined ? {} : { delegatedResultCorrelation: correlation }),
-    }, host }, { runScopedCallers: credentials }),
+    }, host }, { runScopedCallers: credentials, toolsForRun: ({ runId }) => {
+      const view = toolViews.get({ runId });
+      if (!view) throw new ClientFacingError({ apiError: { code: 'NOT_FOUND', message: 'run tool view is unavailable' } });
+      return view;
+    } }),
   ] });
   return prepared.listen({ host: '127.0.0.1', port: 0 });
 }
