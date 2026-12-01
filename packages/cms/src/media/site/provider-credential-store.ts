@@ -183,20 +183,6 @@ export function rethrowAsValidation<T>({ run, credentialInputMessage }: { run: (
   }
 }
 
-/** Built-in ids, or a plugin vendor id the injected registry holds. @complexity O(m). */
-function isKnownProviderId({ providerId, catalog, builtInProviderIds }: { providerId: string; catalog: MediaProviderIdCatalog | undefined; builtInProviderIds: ReadonlySet<string> }, _optional: Record<string, never> = {}): boolean {
-  return builtInProviderIds.has(providerId) || catalog?.findProvider({ id: providerId })?.id === providerId;
-}
-
-function assertKnownProviderId({ providerId, policy, catalog, builtInProviderIds, credentialInputMessage }: { providerId: string; policy: MediaProviderCredentialPolicy; catalog: MediaProviderIdCatalog | undefined; builtInProviderIds: ReadonlySet<string>; credentialInputMessage: MediaProviderCredentialWriteDeps["credentialInputMessage"] }, _optional = {}): void {
-  rethrowAsValidation({ credentialInputMessage, run: () => policy.assertCredentialFreeField({ value: providerId, field: 'providerId' }) });
-  if (!isKnownProviderId({ providerId, catalog, builtInProviderIds })) {
-    throw new MediaProviderCredentialValidationError(
-      `unknown media provider "${providerId}" — expected an engine-canonical id from @jini-ai/integrations/media-providers`
-    );
-  }
-}
-
 /** `apiKey` is only type-checked here: token normalization owns its own policy and limit. */
 function assertEntryField({ providerId, field, value, policy, credentialInputMessage }: { providerId: string; field: "apiKey" | "baseUrl" | "model"; value: unknown; policy: MediaProviderCredentialPolicy; credentialInputMessage: MediaProviderCredentialWriteDeps["credentialInputMessage"] }, _options = {}): void {
   if (value === undefined) return;
@@ -214,7 +200,13 @@ function assertEntryField({ providerId, field, value, policy, credentialInputMes
 
 /** Rejects anything the row cannot faithfully hold, before a single write happens. */
 export function assertValidEntry({ providerId, entry, catalog, policy, builtInProviderIds, credentialInputMessage }: { providerId: string; entry: MediaProviderCredentialInput; catalog: MediaProviderIdCatalog | undefined; policy: MediaProviderCredentialPolicy; builtInProviderIds: ReadonlySet<string>; credentialInputMessage: MediaProviderCredentialWriteDeps["credentialInputMessage"] }, _optional: Record<string, never> = {}): void {
-  assertKnownProviderId({ providerId, policy, catalog, builtInProviderIds, credentialInputMessage });
+  rethrowAsValidation({ credentialInputMessage, run: () => policy.assertCredentialFreeField({ value: providerId, field: 'providerId' }) });
+  const known = builtInProviderIds.has(providerId) || catalog?.findProvider({ id: providerId })?.id === providerId;
+  if (!known) {
+    throw new MediaProviderCredentialValidationError(
+      `unknown media provider "${providerId}" — expected an engine-canonical id from @jini-ai/integrations/media-providers`
+    );
+  }
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     throw new MediaProviderCredentialValidationError(`provider "${providerId}" must be an object`);
   }
