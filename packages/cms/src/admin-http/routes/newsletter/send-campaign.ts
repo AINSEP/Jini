@@ -1,8 +1,8 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { toDataResponse, type NewsletterCampaign } from "../../http/newsletter.js";
+import type { NewsletterCampaign } from "../../http/newsletter.js";
 import type { NewsletterCampaignResult } from "./campaigns.js";
-import { admitNewsletterRequest, newsletterIdParam, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
+import { admitNewsletterRequest, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** One request's send pipeline: the host's `authorizeSend` -> `freezeAudience` -> `claimBatch`, all
  *  bound to the SAME pipeline deps (one Launch Gate evaluation, one hook registry, one mailer). */
@@ -14,7 +14,7 @@ export interface NewsletterSendPipeline {
 
 /** The deps this route reads: the base newsletter deps, the per-request pipeline factory and the
  *  host's sink for a delivery failure that happens after the 202 was already answered. */
-export interface NewsletterSendCampaignRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterSendCampaignRouteDeps extends NewsletterRouteBaseDeps {
   /** Builds the pipeline after boot readiness, once per request (the host may bind a test or real Launch Gate). */
   openSendPipeline: (required?: Record<string, never>) => NewsletterSendPipeline;
   reportDeliveryFailure: (required: { message: string }, optional?: Record<string, never>) => void;
@@ -60,13 +60,13 @@ async function continueDelivery(
 export const newsletterSendCampaignRoute = defineJsonRoute<{ id: string }, { data: NewsletterCampaign }, NewsletterSendCampaignRouteDeps, NewsletterRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/campaigns/:id/send",
-  parse: (raw) => ok({ value: { id: newsletterIdParam(raw.params) } }),
+  parse: (raw) => ok({ value: { id: String(raw.params.id) } }),
   handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.campaign.send", entityType: "newsletter_campaign" });
     const pipeline = deps.openSendPipeline();
     const { campaign } = await pipeline.authorizeSend({ workspaceId: deps.workspaceId, campaignId: input.id });
     // Not awaited: the 202 answers the committed authorization; delivery never fails it (see continueDelivery).
     void continueDelivery({ pipeline, campaign, deps });
-    return ok({ value: toDataResponse({ data: campaign }) });
+    return ok({ value: { data: campaign } });
   } }),
 }, { successStatus: 202 });

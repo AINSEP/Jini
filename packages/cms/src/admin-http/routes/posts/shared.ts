@@ -112,6 +112,18 @@ export function messageRung({ matches, status }: { matches: ContentErrorTest; st
   return { matches, status, body: ({ err }) => (code === undefined ? { error: messageOf(err) } : { error: messageOf(err), code }) };
 }
 
+/** Shared delete refusals: not-found before conflict, including a lost compare-and-set. */
+export function contentDeleteRungs(
+  { errors }: { errors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest } },
+  _optional: Record<string, never> = {},
+): ContentErrorRung[] {
+  return [
+    FORBIDDEN_RUNG, DUPLICATE_RUNG,
+    messageRung({ matches: errors.isNotFound, status: 404 }, { code: "ENTRY_NOT_FOUND" }),
+    messageRung({ matches: errors.isConflict, status: 409 }, { code: "ENTRY_CONFLICT" }),
+  ];
+}
+
 /**
  * Refuses with the first matching rung (a plugin hook's refusal first, when the route saves through
  * one); anything unmapped is rethrown unchanged, so the host's error port answers its redacted 500.

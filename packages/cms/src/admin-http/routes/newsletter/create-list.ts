@@ -1,12 +1,12 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { toDataResponse, type NewsletterList } from "../../http/newsletter.js";
+import type { NewsletterList } from "../../http/newsletter.js";
 import type { NewsletterSaveListFn } from "./lists.js";
 import { admitNewsletterRequest, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the base newsletter deps and the host's bound `saveList`. */
-export interface NewsletterCreateListRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterCreateListRouteDeps extends NewsletterRouteBaseDeps {
   saveList: NewsletterSaveListFn;
 }
 
@@ -31,6 +31,6 @@ export const newsletterCreateListRoute = defineJsonRoute<{ name: string; slug: s
   handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.list.manage", entityType: "newsletter_list" });
     const { list } = await deps.saveList({ workspaceId: deps.workspaceId, name: input.name, slug: input.slug });
-    return ok({ value: toDataResponse({ data: list }) });
+    return ok({ value: { data: list } });
   } }),
 }, { successStatus: 201 });

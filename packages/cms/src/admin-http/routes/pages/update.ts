@@ -6,7 +6,7 @@ import {
 } from "../posts/shared.js";
 
 /** The deps this route reads. Callbacks taking the host's prior record are methods (the host's record type is wider). */
-export interface PageUpdateRouteDeps extends ContentWriteBaseDeps, PageLookupDeps {
+interface PageUpdateRouteDeps extends ContentWriteBaseDeps, PageLookupDeps {
   /** The pre-edit field set stored as the update's inverse (the host owns the record's fields). */
   updateInverse(required: { prior: ContentEntry }): ContentInverse;
   /** The host's update service over the request body (coercion, `expectedVersion`, featured-image checks). */
@@ -33,7 +33,7 @@ async function executePageUpdate(
   _optional: Record<string, never> = {},
 ) {
   const { pageId } = input;
-  let prior: ContentEntry | null = null;
+  let prior!: ContentEntry;
   return runContentCommand({ deps, command: {
     actorId, idempotencyKey: input.idempotencyKey, summary: `Update page ${pageId}`, entityId: pageId, operation: "update",
     captureInverse: async () => {
@@ -41,9 +41,8 @@ async function executePageUpdate(
       return deps.updateInverse({ prior });
     },
     execute: () => deps.updateEntry({ workspaceId: deps.workspaceId, id: pageId, actorId, body: input.body }),
-    rollback: async () => {
-      if (prior) await deps.restoreEntry({ prior, actorId });
-    },
+    // The gateway completes captureInverse before executing or rolling back the mutation.
+    rollback: () => deps.restoreEntry({ prior, actorId }),
   } });
 }
 

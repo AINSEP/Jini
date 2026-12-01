@@ -1,11 +1,11 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { toDataResponse, type NewsletterList } from "../../http/newsletter.js";
+import type { NewsletterList } from "../../http/newsletter.js";
 import type { NewsletterArchiveListFn } from "./lists.js";
-import { admitNewsletterRequest, newsletterIdParam, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
+import { admitNewsletterRequest, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the base newsletter deps and the host's bound `archiveList`. */
-export interface NewsletterArchiveListRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterArchiveListRouteDeps extends NewsletterRouteBaseDeps {
   archiveList: NewsletterArchiveListFn;
 }
 
@@ -13,10 +13,10 @@ export interface NewsletterArchiveListRouteDeps extends NewsletterRouteBaseDeps 
 export const newsletterArchiveListRoute = defineJsonRoute<{ id: string }, { data: NewsletterList }, NewsletterArchiveListRouteDeps, NewsletterRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/lists/:id/archive",
-  parse: (raw) => ok({ value: { id: newsletterIdParam(raw.params) } }),
+  parse: (raw) => ok({ value: { id: String(raw.params.id) } }),
   handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.list.manage", entityType: "newsletter_list" });
     const { list } = await deps.archiveList({ workspaceId: deps.workspaceId, id: input.id });
-    return ok({ value: toDataResponse({ data: list }) });
+    return ok({ value: { data: list } });
   } }),
 });

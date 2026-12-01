@@ -8,11 +8,12 @@ import type { NewsletterSubscription } from "../../http/newsletter.js";
  * only supplies the request's input — the same input object the hand-written route passed.
  */
 
-/** Where a subscription came from; `import` is only ever set by the import route itself. */
-export type NewsletterSubscriptionSource = "admin" | "import" | "api";
+/** Admin sources only; public signup remains outside this route contract. */
+export const NEWSLETTER_SUBSCRIPTION_SOURCES = ["admin", "import", "api"] as const;
+export type NewsletterSubscriptionSource = (typeof NEWSLETTER_SUBSCRIPTION_SOURCES)[number];
 
 /** A subscription write's result: the subscription as it now stands. */
-export interface NewsletterSubscriptionResult { subscription: NewsletterSubscription }
+interface NewsletterSubscriptionResult { subscription: NewsletterSubscription }
 
 /** The host's `saveSubscription`: it resolves the subscriber against Members and mints the confirmation. */
 export type NewsletterSaveSubscriptionFn = (

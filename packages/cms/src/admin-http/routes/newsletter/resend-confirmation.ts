@@ -6,10 +6,10 @@ import {
   type NewsletterSubscriberContactReader,
   type NewsletterSubscriptionReader,
 } from "./subscriptions.js";
-import { admitNewsletterRequest, newsletterIdParam, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
+import { admitNewsletterRequest, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the base newsletter deps, the subscription lookup, the subscriber directory and the host's bound `issueConfirmationToken`. */
-export interface NewsletterResendConfirmationRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterResendConfirmationRouteDeps extends NewsletterRouteBaseDeps {
   newsletterSubscriptionRepo: NewsletterSubscriptionReader;
   newsletterSubscriberDirectory: NewsletterSubscriberContactReader;
   issueConfirmationToken: NewsletterIssueConfirmationTokenFn;
@@ -29,7 +29,7 @@ export interface NewsletterResendConfirmationRouteDeps extends NewsletterRouteBa
 export const newsletterResendConfirmationRoute = defineJsonRoute<{ id: string }, { delivered: true }, NewsletterResendConfirmationRouteDeps, NewsletterRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/subscriptions/:id/resend-confirmation",
-  parse: (raw) => ok({ value: { id: newsletterIdParam(raw.params) } }),
+  parse: (raw) => ok({ value: { id: String(raw.params.id) } }),
   handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });
     const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: input.id });

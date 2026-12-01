@@ -116,8 +116,7 @@
    "NewsletterErrorMapper": "type:f35629b833",
    "NewsletterErrorResponse": "interface:18ec13bd17",
    "NewsletterList": "interface:4f95d2f746",
-   "NewsletterSubscription": "interface:288e33cb32",
-   "toDataResponse": "function:abeca70a78"
+   "NewsletterSubscription": "interface:288e33cb32"
   }
  },
  "./admin-http/http/plugin-hook-error": {
@@ -1214,14 +1213,12 @@
  "./admin-http/routes/menus/get-by-id": {
   "types": "./dist/admin-http/routes/menus/get-by-id.d.ts",
   "symbols": {
-   "MenuGetRouteDeps": "interface:224c88ad7a",
    "menuGetRoute": "variable:516b1d24ce"
   }
  },
  "./admin-http/routes/menus/list": {
   "types": "./dist/admin-http/routes/menus/list.d.ts",
   "symbols": {
-   "MenuListRouteDeps": "interface:3606e0aecb",
    "menuListRoute": "variable:d9dd4b9cf9"
   }
  },
@@ -1230,12 +1227,10 @@
   "symbols": {
    "MENU_NOT_LIVE_MAPPING": "variable:6709d297ea",
    "MenuErrorMapping": "type:510abcd564",
-   "MenuErrorRefusal": "interface:07288ca652",
    "MenuRoutePrincipal": "interface:8cc6a0f4a9",
    "authorizeMenuHtml": "function:217ecebfd1",
    "authorizeMenus": "function:f31ff58e06",
    "mapMenuError": "function:cd3be1e8f2",
-   "menuActorId": "function:44662c4008",
    "menuIdParam": "function:9a7a808f8c",
    "rejectMenuError": "function:05200eab32"
   }
@@ -1243,132 +1238,108 @@
  "./admin-http/routes/menus/update-tree": {
   "types": "./dist/admin-http/routes/menus/update-tree.d.ts",
   "symbols": {
-   "MenuUpdateTreeInput": "interface:120740c76e",
-   "MenuUpdateTreeRouteDeps": "interface:ad5a6bcfbb",
    "menuUpdateTreeRoute": "variable:9610552709"
   }
  },
  "./admin-http/routes/newsletter/archive-list": {
   "types": "./dist/admin-http/routes/newsletter/archive-list.d.ts",
   "symbols": {
-   "NewsletterArchiveListRouteDeps": "interface:eedb7d5a16",
    "newsletterArchiveListRoute": "variable:dffdc95653"
   }
  },
  "./admin-http/routes/newsletter/cancel-campaign": {
   "types": "./dist/admin-http/routes/newsletter/cancel-campaign.d.ts",
   "symbols": {
-   "NewsletterCancelCampaignFn": "type:41175007be",
-   "NewsletterCancelCampaignRouteDeps": "interface:99fccb02af",
    "newsletterCancelCampaignRoute": "variable:db5798e577"
   }
  },
  "./admin-http/routes/newsletter/create-campaign": {
   "types": "./dist/admin-http/routes/newsletter/create-campaign.d.ts",
   "symbols": {
-   "NewsletterCreateCampaignRouteDeps": "interface:c63f796730",
    "newsletterCreateCampaignRoute": "variable:1d2cebde80"
   }
  },
  "./admin-http/routes/newsletter/create-list": {
   "types": "./dist/admin-http/routes/newsletter/create-list.d.ts",
   "symbols": {
-   "NewsletterCreateListRouteDeps": "interface:dc155cb07b",
    "newsletterCreateListRoute": "variable:a796ab8ed3"
   }
  },
  "./admin-http/routes/newsletter/create-subscription": {
   "types": "./dist/admin-http/routes/newsletter/create-subscription.d.ts",
   "symbols": {
-   "NewsletterCreateSubscriptionRouteDeps": "interface:3936817855",
    "newsletterCreateSubscriptionRoute": "variable:40f5f38704"
   }
  },
  "./admin-http/routes/newsletter/get-campaign": {
   "types": "./dist/admin-http/routes/newsletter/get-campaign.d.ts",
   "symbols": {
-   "NewsletterGetCampaignRouteDeps": "interface:cc808ff28a",
    "newsletterGetCampaignRoute": "variable:1f67fec4cc"
   }
  },
  "./admin-http/routes/newsletter/import-subscriptions": {
   "types": "./dist/admin-http/routes/newsletter/import-subscriptions.d.ts",
   "symbols": {
-   "NewsletterImportSubscriptionsRouteDeps": "interface:ce8ca5dcd0",
    "newsletterImportSubscriptionsRoute": "variable:5361096e23"
   }
  },
  "./admin-http/routes/newsletter/list-campaigns": {
   "types": "./dist/admin-http/routes/newsletter/list-campaigns.d.ts",
   "symbols": {
-   "NewsletterListCampaignsInput": "interface:50c0d6a956",
-   "NewsletterListCampaignsRouteDeps": "interface:ecbcb37cae",
    "newsletterListCampaignsRoute": "variable:4da1cc01a1"
   }
  },
  "./admin-http/routes/newsletter/list-lists": {
   "types": "./dist/admin-http/routes/newsletter/list-lists.d.ts",
   "symbols": {
-   "NewsletterListListsRouteDeps": "interface:8a44a34cd4",
    "newsletterListListsRoute": "variable:bc1bbae10d"
   }
  },
  "./admin-http/routes/newsletter/list-send-log": {
   "types": "./dist/admin-http/routes/newsletter/list-send-log.d.ts",
   "symbols": {
-   "NewsletterListSendLogRouteDeps": "interface:f788e95599",
-   "NewsletterSendLogRow": "interface:5f2a0fc6af",
    "newsletterListSendLogRoute": "variable:844bea7691"
   }
  },
  "./admin-http/routes/newsletter/list-subscriptions": {
   "types": "./dist/admin-http/routes/newsletter/list-subscriptions.d.ts",
   "symbols": {
-   "NewsletterListSubscriptionsInput": "interface:d34a47d375",
-   "NewsletterListSubscriptionsRouteDeps": "interface:2c545da148",
    "newsletterListSubscriptionsRoute": "variable:3f819246a9"
   }
  },
  "./admin-http/routes/newsletter/pause-campaign": {
   "types": "./dist/admin-http/routes/newsletter/pause-campaign.d.ts",
   "symbols": {
-   "NewsletterPauseCampaignRouteDeps": "interface:fcc6402372",
    "newsletterPauseCampaignRoute": "variable:2749287805"
   }
  },
  "./admin-http/routes/newsletter/remove-subscription": {
   "types": "./dist/admin-http/routes/newsletter/remove-subscription.d.ts",
   "symbols": {
-   "NewsletterRemoveSubscriptionRouteDeps": "interface:bf445c9be2",
    "newsletterRemoveSubscriptionRoute": "variable:539aaa2cfb"
   }
  },
  "./admin-http/routes/newsletter/resend-confirmation": {
   "types": "./dist/admin-http/routes/newsletter/resend-confirmation.d.ts",
   "symbols": {
-   "NewsletterResendConfirmationRouteDeps": "interface:975b6cf174",
    "newsletterResendConfirmationRoute": "variable:eb5704f9b4"
   }
  },
  "./admin-http/routes/newsletter/resume-campaign": {
   "types": "./dist/admin-http/routes/newsletter/resume-campaign.d.ts",
   "symbols": {
-   "NewsletterResumeCampaignRouteDeps": "interface:b220f793d7",
    "newsletterResumeCampaignRoute": "variable:04ddcde045"
   }
  },
  "./admin-http/routes/newsletter/schedule-campaign": {
   "types": "./dist/admin-http/routes/newsletter/schedule-campaign.d.ts",
   "symbols": {
-   "NewsletterScheduleCampaignFn": "type:c33480ef1b",
-   "NewsletterScheduleCampaignRouteDeps": "interface:af3a81e900",
    "newsletterScheduleCampaignRoute": "variable:a9663d29e1"
   }
  },
  "./admin-http/routes/newsletter/send-campaign": {
   "types": "./dist/admin-http/routes/newsletter/send-campaign.d.ts",
   "symbols": {
-   "NewsletterSendCampaignRouteDeps": "interface:53cab65014",
    "NewsletterSendPipeline": "interface:dba9657678",
    "newsletterSendCampaignRoute": "variable:965e0635aa"
   }
@@ -1376,31 +1347,24 @@
  "./admin-http/routes/newsletter/send-test-campaign": {
   "types": "./dist/admin-http/routes/newsletter/send-test-campaign.d.ts",
   "symbols": {
-   "NewsletterSendTestCampaignFn": "type:738f0de8e6",
-   "NewsletterSendTestCampaignRouteDeps": "interface:7378d75878",
-   "NewsletterTestSendResult": "interface:401c41baa9",
-   "NewsletterTestSendResultDto": "interface:afc543adcc",
    "newsletterSendTestCampaignRoute": "variable:eab39761fe"
   }
  },
  "./admin-http/routes/newsletter/update-campaign": {
   "types": "./dist/admin-http/routes/newsletter/update-campaign.d.ts",
   "symbols": {
-   "NewsletterUpdateCampaignRouteDeps": "interface:efcf4ee766",
    "newsletterUpdateCampaignRoute": "variable:2d8762832f"
   }
  },
  "./admin-http/routes/pages/create": {
   "types": "./dist/admin-http/routes/pages/create.d.ts",
   "symbols": {
-   "PageCreateRouteDeps": "type:df5f7c5995",
    "pageCreateRoute": "variable:c00d36dd31"
   }
  },
  "./admin-http/routes/pages/delete": {
   "types": "./dist/admin-http/routes/pages/delete.d.ts",
   "symbols": {
-   "PageDeleteRouteDeps": "interface:3dfcdf632e",
    "pageDeleteRoute": "variable:7c2378025d"
   }
  },
@@ -1410,7 +1374,6 @@
    "PageEmbedCatalogRow": "interface:08e651b946",
    "PageEmbedSummary": "interface:75ad2e5847",
    "PageGetRouteDeps": "interface:71a767355c",
-   "PagePluginCatalogPort": "interface:7e41694ee0",
    "pageGetRoute": "variable:0e64344a16"
   }
  },
@@ -1424,17 +1387,13 @@
  "./admin-http/routes/pages/update": {
   "types": "./dist/admin-http/routes/pages/update.d.ts",
   "symbols": {
-   "PageUpdateRouteDeps": "interface:9ef762b0b1",
    "pageUpdateRoute": "variable:24d51f6143"
   }
  },
  "./admin-http/routes/pages/update-html": {
   "types": "./dist/admin-http/routes/pages/update-html.d.ts",
   "symbols": {
-   "PageHtmlErrorPredicate": "type:d41d423ee6",
    "PageHtmlStore": "interface:39192b3347",
-   "PageHtmlValidatorPort": "interface:1e55f2b330",
-   "PageUpdateHtmlInput": "interface:f1b5123682",
    "PageUpdateHtmlRouteDeps": "interface:f92d143024",
    "pageUpdateHtmlRoute": "variable:9292221c2f"
   }
@@ -1442,12 +1401,7 @@
  "./admin-http/routes/plugins/chart-providers": {
   "types": "./dist/admin-http/routes/plugins/chart-providers.d.ts",
   "symbols": {
-   "ChartAssetParams": "interface:66578df22e",
-   "ChartProviderAsset": "interface:14c08bfa58",
-   "ChartProviderAssetDeps": "interface:4db0b11d62",
    "ChartProviderEntry": "interface:cc66391f74",
-   "ChartProviderMetadataDeps": "interface:177d73c189",
-   "ChartProviderReply": "interface:3f599a0f23",
    "chartProviderAsset": "function:92bbb57c4a",
    "chartProviderMetadata": "function:6eddc86e16"
   }
@@ -1462,11 +1416,8 @@
  "./admin-http/routes/plugins/install": {
   "types": "./dist/admin-http/routes/plugins/install.d.ts",
   "symbols": {
-   "InstallRefusal": "interface:f2eaf6e763",
    "folderPluginInstallPreviewRoute": "variable:0088a1d681",
    "folderPluginInstallRoute": "variable:244bf1f0a6",
-   "pluginInstallErrorStatus": "function:35ddaedcc8",
-   "zipParserRefusal": "function:d17905ade3",
    "zipPluginInstallPreviewRoute": "variable:b28bac4f57",
    "zipPluginInstallRoute": "variable:93522f9a89"
   }
@@ -1482,7 +1433,6 @@
   "types": "./dist/admin-http/routes/plugins/preview.d.ts",
   "symbols": {
    "PluginHookFailure": "type:fc1eba157a",
-   "PluginPreviewEntry": "interface:7d0379f906",
    "PluginPreviewRouteDeps": "interface:0fab974e83",
    "pluginPreviewRunRoute": "variable:87debaccc9",
    "pluginPreviewStatusRoute": "variable:968d4a07a7"
@@ -1491,7 +1441,6 @@
  "./admin-http/routes/plugins/project-key-use": {
   "types": "./dist/admin-http/routes/plugins/project-key-use.d.ts",
   "symbols": {
-   "ProjectKeyUsePort": "interface:fc8dcbcc51",
    "ProjectKeyUseRouteDeps": "interface:3b1e5267ef",
    "projectKeyUseRoute": "variable:b154680aa1"
   }
