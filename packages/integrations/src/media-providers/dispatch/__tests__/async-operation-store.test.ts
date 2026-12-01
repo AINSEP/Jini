@@ -1,4 +1,4 @@
-import { partitionArgs } from '../../../args.js';
+import { partitionArgs } from '../../__tests__/partition-args.js';
 import { describe, expect, it } from 'vitest';
 
 import {

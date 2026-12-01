@@ -43,38 +43,6 @@ function withCardApp<Spec extends { readonly app?: SurfaceCardApp }>({ spec, app
 }
 
 /**
- * Decides which of `custom_credential_make_request`'s rejections are the CALLER's to fix — the same
- * schema-decorated validation classification used for caller-correctable input failures: an
- * unclassified rejection reaches `@jini-ai/daemon`'s `ToolExecutor` as `errorKind: 'internal'`, which
- * `@jini-ai/http-kit`'s `delegatedToolExecuteRoute` SEC-005-redacts into a bare `INTERNAL_ERROR` —
- * stripping the one piece of information (WHICH rule refused the call) a caller could actually act on.
- *
- * Two classes:
- * - `CredentialedRequestValidationError` — a bad `method`/`url`/`headers`/`body` shape, OR a `url`
- *   whose origin is not one of the credential's own saved hosts (`resolveAllowedRequestUrl`'s
- *   allowlist refusal — the "off-allowlist host" case).
- * - `EgressRefusedError` — the shared `HttpClientPort` refused the target before ever
- *   connecting: a non-public resolved address on the first hop or any re-verified redirect hop, a
- *   disallowed scheme, or credentials embedded in the URL.
- *
- * makeCredentialedRequest must preserve EgressRefusedError rather than wrapping it as a
- * transport failure. Otherwise this instanceof classification loses the actionable egress reason
- * and a URL refusal becomes indistinguishable from a DNS/timeout crash.
- *
- * An `EgressRefusedError` reaches the model in its `callerSafeMessage` form only — without the
- * address the hostname resolved to — via {@link makeModelFacingCredentialedRequest}, which every
- * call site uses through the same classification boundary.
- *
- * Deliberately NOT `CredentialedRequestTransportError` (a DNS failure, timeout, or connection error
- * is not a decision this process made, and a different URL does not reliably fix it) and NOT
- * `CustomCredentialNotFoundError` (a different call shape — a wrong label — unrelated to this tool's
- * egress/allowlist boundary and out of scope for this fix).
- *
- * The port's `classifyError` names those two classes `validation` and `egress-refused`.
- *
- * @complexity O(1) — one `classifyError` call.
- */
-/**
  * `makeCredentialedRequest` as the model may see it fail: validation and egress rejections schema-decorated
  * using only their classified `callerSafeMessage`. The original rejection is classified once,
  * before any decoration can read its private `.message`.
@@ -125,14 +93,13 @@ function isWriteFilesShapeRejection(error: unknown): boolean {
  *  use below for the identical reason: nothing here could ever be widened to carry the token, and a
  *  caller can always branch on `executed` alone regardless of which branch produced the result.
  *  `reason: "error"` is this tool's own addition — unlike a form submission, the write itself can fail
- *  at the provider API level AFTER confirmation (a diverged branch, a provider error), which needs a
+ *  at the provider API level (a diverged branch, a provider error), which needs a
  *  human-readable `message` the other reasons never carry. That `message` is always caller-safe: a
  *  network failure's detail goes to the server log only, via {@link reportRepositoryWriteFailure}.
  */
 type WriteFilesResult =
   | { executed: true; commitSha: string; commitUrl: string; filesWritten: number }
-  | { executed: false; cancelled: true }
-  | { executed: false; cancelled: false; reason: "expired" | "abandoned" }
+  | { executed: false; cancelled: false; reason: "abandoned" }
   | { executed: false; cancelled: false; reason: "error"; message: string };
 
 /**
@@ -173,23 +140,14 @@ function writeTarget(resolved: { baseUrl: string; connection: CustomProviderConn
  *  enforced. */
 const SET_USERNAME_ALLOWED_FIELDS: ReadonlySet<string> = new Set(["label", "username"]);
 
-/**
- * Refuses a `custom_credential_set_username` call carrying any field other than `label`/`username` —
- * in particular, a `token`/`connection`/`secret`-shaped field a model might try to smuggle a
- * credential rotation through. This is the property that makes it defensible to leave this tool
- * un-confirmed (see this file's header): there is no field on this call shape capable of carrying a
- * secret, so there is nothing a confirmation dialog would even be protecting against.
- *
- * @throws {CustomCredentialValidationError} `input` carries a key other than `label`/`username`.
- * @complexity O(n) in the number of supplied input keys.
- */
-function rejectUnexpectedSetUsernameFields({ input, messages }: { input: Record<string, unknown>; messages: CredentialToolOperations['messages'] }, _optional = {}): void {
-  const unexpected = Object.keys(input).filter((key) => !SET_USERNAME_ALLOWED_FIELDS.has(key));
-  if (unexpected.length > 0) {
-    throw new CustomCredentialValidationError(
-      messages.unexpectedUsername({ keys: unexpected })
-    );
-  }
+/** Enforce catalog allowlists before permission checks; message callbacks retain their host receiver.
+ * @complexity O(n) in supplied input keys; no I/O or submitted-value interpolation. */
+function rejectUnexpectedFields({ input, allowedFields, message }: {
+  input: Record<string, unknown>; allowedFields: ReadonlySet<string>;
+  message(required: { keys: readonly string[] }): string;
+}, _optional = {}): void {
+  const unexpected = Object.keys(input).filter(key => !allowedFields.has(key));
+  if (unexpected.length > 0) throw new CustomCredentialValidationError(message({ keys: unexpected }));
 }
 
 /**
@@ -221,26 +179,6 @@ function requireUsernameOrClearSentinel({ input, messages }: { input: Record<str
  *  `additionalProperties: false` is descriptive only (same caveat `SET_USERNAME_ALLOWED_FIELDS`'s own
  *  doc gives) — this is the layer that is actually enforced. */
 const SET_TOKEN_ALLOWED_FIELDS: ReadonlySet<string> = new Set(["label"]);
-
-/**
- * Refuses a `custom_credential_set_token` call carrying any field other than `label` — the ONLY
- * gate standing between "the model can never supply a token to this tool" and a future edit that adds
- * a second property to its schema without also widening this check. There is no legitimate reason for
- * this call to ever carry anything else: the token itself can only ever arrive later, through the
- * rendered form's own submission, which this function never sees (it validates the ORIGINAL call that
- * opens the exchange, before any form exists).
- *
- * @throws {CustomCredentialValidationError} `input` carries a key other than `label`.
- * @complexity O(n) in the number of supplied input keys.
- */
-function rejectUnexpectedSetTokenFields({ input, messages }: { input: Record<string, unknown>; messages: CredentialToolOperations['messages'] }, _optional = {}): void {
-  const unexpected = Object.keys(input).filter((key) => !SET_TOKEN_ALLOWED_FIELDS.has(key));
-  if (unexpected.length > 0) {
-    throw new CustomCredentialValidationError(
-      messages.unexpectedToken({ keys: unexpected })
-    );
-  }
-}
 
 /** `custom_credential_set_token`'s ENTIRE agent-facing result shape — deliberately boolean-plus-reason
  *  and nothing richer, so there is no field this type could ever be widened to carry the submitted
@@ -279,26 +217,8 @@ interface SetTokenAnswerContext {
   readonly pluginCard?: PluginCredentialCard | undefined;
 }
 
-/**
- * `custom_credential_set_token`'s `askThenReport` answer handling — extracted to a top-level function
- * so its own complexity is measured independently of the handler that opens the exchange and builds
- * the form.
- *
- * `askThenReport`, not `askOnce`: a submitted form's `tools/call` resolves the instant
- * the answer route DELIVERS it to this parked call, before the replacement operation below
- * has even run. Each
- * non-success branch that sends an `outcome` does so because the confirmation-turned-form's own script
- * would otherwise leave a bare "Done." on screen for work that has not actually happened yet; the
- * cancel/no-answer branches send none, because the form's own script already reports "Dismissed."/an
- * expiry locally the moment this call resolves, and that IS the truth for those two cases (nothing
- * asynchronous happens afterward that could still fail).
- *
- * The token itself lives in a single local parameter for the width of this function and is never
- * assigned to any field this function returns, logged, or otherwise retained — the property
- * the host's catalog description promises the model.
- *
- * @complexity O(1) locally, an optional bounded GET, and one `updateCustomCredential` call (validate, seal, write).
- */
+/** Save only: the shared card engine owns lifecycle and delivery after persistence.
+ * Submitted tokens never enter results, logs or retained projections. */
 // Lifecycle classification and outcome delivery now belong to Jini; this function is only the save port.
 async function saveSetToken(
   { token, signal, routeDeps, operations, probe, existing, pluginCard, principalId }: SetTokenAnswerContext & { token: string; signal: AbortSignal; principalId: string }, _optional = {},
@@ -372,14 +292,7 @@ type CreateCredentialResult =
   | { created: true; credential: Omit<CustomCredentialSummary, "tokenHint"> }
   | { created: false; reason: "cancelled" | "expired" | "abandoned" | "invalid" | "duplicate-label" | "error"; message?: string };
 
-/** Create has no existing row to resolve before the form opens: its target row does not exist
- * until the human submits. The save port receives only its own explicit domain dependencies. */
-/** `custom_credential_create`'s five submitted form fields, in their raw `typeof`-guarded form — no
- *  defaulting yet (see {@link deriveCreateCredentialSubmission} for that stage). Split from it so each
- *  function's own complexity is measured independently: this one is pure shape-narrowing, that one is
- *  pure decision-making, and neither has to read the other's reasoning to verify its own.
- *
- *  @complexity O(1) — five fixed field reads. */
+/** Raw form metadata and token bytes; defaulting and store validation follow separately. */
 interface RawCreateCredentialFields {
   readonly worksFor: unknown;
   readonly label: string;
@@ -425,34 +338,13 @@ interface CreateCredentialSubmission {
   readonly displayLabel: string;
 }
 
-/**
- * Applies `custom_credential_create`'s three field defaults on top of {@link readRawCreateCredentialFields}'s
- * raw extraction. Every REAL field validation (non-empty label/baseUrl, a closed category, the
- * `(workspaceId, label)` uniqueness constraint) is still left entirely to `../sets/store.ts`'s own
- * `createCustomCredential` — this function only decides what a blank/missing field DEFAULTS to before
- * that validation ever runs:
- *
- * - `category`: defaults to `"general"` (the closed set's catch-all, same as the admin Access Tokens
- *   page's own "Add custom provider" form) rather than passing a blank string through to `../sets/store.ts`'s
- *   `validateCategory`, which would reject it outright and block the save on a required field the human
- *   had no obvious answer for. Also enforced by the host's own form
- *   default: that default lives in the rendered `<select>`'s pre-selected option, this one covers a
- *   submission that somehow arrives without it. `"general"` is itself a member of the closed set
- *   `validateCategory` enforces, so a caller-supplied INVALID category (anything outside the fixed set)
- *   is still rejected exactly as before — this default never widens what counts as valid.
- * - `username`: a blank string is treated as "omitted", matching `readCreateCredentialPrefill`'s own
- *   identical convention for the same optional field.
- * - `displayLabel`: a blank `label` still needs a human-readable name for the outcome surface (see its
- *   own field doc above); `token` is passed through unchanged — the engine checks blankness before
- *   calling the domain save port.
- *
- * @complexity O(1) — three fixed defaulting decisions.
- */
 function safeCredentialLabel({ label, operations }: { label: string; operations: CredentialToolOperations }, _optional = {}): string {
   try { operations.policy.assertFreeField({ value: label, field: 'label' }); return label.trim() === '' ? operations.messages.unlabeled : label; }
   catch { return operations.messages.unlabeled; }
 }
 
+/** Blank category uses the host default; blank username is omitted.
+ * The store validates real fields; the display label is safe presentation metadata only. */
 function deriveCreateCredentialSubmission({ raw, operations }: { raw: RawCreateCredentialFields; operations: CredentialToolOperations }, _optional = {}): CreateCredentialSubmission {
   return {
     worksFor: raw.worksFor,
@@ -603,18 +495,12 @@ type SaveHandlerContext = {
   cards: CustomCredentialSecretCards; operations: CredentialToolOperations; probe: CredentialedRequestPort["probe"];
 };
 
-// An MCP-UI surface for the SECRET itself — see this file's secret-handling header
-// for the full mechanism and why it holds up "a token must never pass through the model's
-// context" rather than merely "an agent must never write one". Shape validation
-// (`rejectUnexpectedSetTokenFields`) and the label->id resolution both run BEFORE any exchange is
-// opened, same ordering `custom_credential_make_request`'s DELETE gate below uses: a malformed or
-// unresolvable call must never raise a dialog for a human to see. WRITE-gated, same permission
-// `custom_credential_set_username`/`custom_credential_make_request` use.
+// Validate shape, permission and label before opening the secret-only card.
 function rotateCredentialHandler(c: SaveHandlerContext): ToolHandler {
   const { routeDeps, surfaces, host, cards, operations, probe } = c;
   return async (ctx, options = {}): Promise<SetTokenResult> => {
     const input = requireInputRecord({ input: ctx.input });
-    rejectUnexpectedSetTokenFields({ input, messages: operations.messages });
+    rejectUnexpectedFields({ input, allowedFields: SET_TOKEN_ALLOWED_FIELDS, message: required => operations.messages.unexpectedToken(required) });
     const label = requireString({ input, key: "label" });
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: host.vocabulary.permissions.write }, { entityType: host.vocabulary.entityType });
 
@@ -628,14 +514,7 @@ function rotateCredentialHandler(c: SaveHandlerContext): ToolHandler {
       throw new CustomCredentialNotFoundError(operations.messages.notFoundLabel({ label }));
     }
 
-    // Fail closed rather than degrade — and, unlike every OTHER gated tool in this codebase, there is
-    // deliberately no fallback second-call shape for this one even in principle: that shape is a
-    // fresh MODEL-ISSUED tool call carrying the human's answer as its own input, which is exactly the
-    // path this tool exists to make impossible for a secret. See this file's header.
-    // A `ToolInputError` with the wording unchanged: a bare `Error` is redacted to a 500 that
-    // no allowlist rule can rescue. No code prefix — the per-tool suites pin this exact string.
-    // The run ended during the pre-dialog reads: the engine opens no dialog for an aborted run.
-    // `askThenReport`, not `askOnce` — the engine waits for save and replaces the same card URI.
+    // The engine refuses missing delivery/aborted runs and reports the save on the same URI.
     const locale = await operations.locale.resolve({ principalId: ctx.principal.id });
     const pluginCard = await operations.pluginCards.find({ workspaceId: routeDeps.workspaceId, saveKind: 'api', target: label });
     let errorSummary = "";
@@ -674,12 +553,7 @@ function rotateCredentialHandler(c: SaveHandlerContext): ToolHandler {
   };
 }
 
-// Creates a brand-new credential row — see this file's creation-ordering header for the
-// full mechanism and the incident it closes. Unlike every other write handler in this domain, there
-// is no existing row to resolve or fail closed on before opening the form: a CREATE's row does not
-// exist yet, so the only pre-form checks are the permission gate and the `emitSurface` fail-closed
-// guard below. All three prefill fields are optional and non-secret by schema
-// in the host's API creation schema — a call with none of them is a normal, valid call.
+// Create opens a new-row card after permission checks; optional prefill contains metadata only.
 function createCredentialHandler(c: SaveHandlerContext): ToolHandler {
   const { routeDeps, surfaces, host, cards, operations, probe } = c;
   return async (ctx, { emitSurface } = {}): Promise<CreateCredentialResult> => {
@@ -764,19 +638,11 @@ async function verifyCredential(tc: CredentialToolArgs, ctx: ToolHandlerCtx) {
   return operations.recovery.withSetup({ label, verification: true, invoke: () => credentialedRequest.verify({ workspaceId: routeDeps.workspaceId, label }) }, {});
 }
 
-// The self-healing FIX half of the 401/403 diagnostic `custom_credential_verify`/
-// `custom_credential_make_request` now carry (`../credentialed-request.ts`'s `AuthFailureDiagnostic`)
-// — see this file's username-update header for the full incident and design.
-// Shape/security validation (`rejectUnexpectedSetUsernameFields`, `requireUsernameOrClearSentinel`)
-// runs BEFORE the permission check, same ordering `custom_credential_make_request` below uses — a
-// malformed call is refused on its own terms regardless of who is asking. WRITE-gated (this durably
-// changes a host-side column), and — by the owner's own standing "no confirm ceremonies" instruction
-// — deliberately NOT wrapped in the DELETE-style confirmation dialog: this field is not a secret,
-// and there is structurally no way for this call to carry one.
+// Validate the secret-free username shape before checking write permission.
 async function setCredentialUsername(tc: CredentialToolArgs, ctx: ToolHandlerCtx): Promise<CustomCredentialSummary> {
   const { routeDeps, host, operations } = tc;
   const input = requireInputRecord({ input: ctx.input });
-  rejectUnexpectedSetUsernameFields({ input, messages: operations.messages });
+  rejectUnexpectedFields({ input, allowedFields: SET_USERNAME_ALLOWED_FIELDS, message: required => operations.messages.unexpectedUsername(required) });
   const label = requireString({ input, key: "label" });
   const username = requireUsernameOrClearSentinel({ input, messages: operations.messages });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: host.vocabulary.permissions.write }, { entityType: host.vocabulary.entityType });
@@ -874,9 +740,7 @@ async function writeCredentialFiles(tc: CredentialToolArgs, ctx: ToolHandlerCtx)
   const target = await withSchemaOnRejection({ ...shapeRejection, fn: async () => sourceControlWrite.validateTarget({ provider, target: { owner: input.owner, repo: input.repo } }) });
   const validated: ValidatedWriteFilesInput = { ...request, ...target };
 
-  // A DECRYPTING resolve: the plan phase's read-only host calls need the token regardless of
-  // whether the human goes on to confirm. The row was just seen above; one deleted in between
-  // is the same not-found refusal.
+  // Planning needs the token; a row deleted since the metadata read fails as not found.
   const resolved = await operations.sets.resolve({ label });
   if (!resolved) {
     throw new CustomCredentialNotFoundError(operations.messages.notFoundLabel({ label }));

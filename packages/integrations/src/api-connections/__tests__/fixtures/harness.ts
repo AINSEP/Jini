@@ -4,6 +4,7 @@
  * Exists so every test builds a real service over the same fakes. The fetch port refuses every
  * host but the local fake provider, so no test can reach a real third party.
  */
+import type { VaultOAuthTokenStore } from '../../token-store/vault-token-store.js';
 import { realCallbackFieldRules, realOAuthCapabilities, realVaultConflict } from './real-capabilities.js';
 import { randomBytes } from 'node:crypto';
 import { createOAuthUrlGuard, type OAuthClient, type OAuthFetch, type OAuthTokenSet } from '@jini-ai/oauth';
@@ -12,7 +13,7 @@ import { InMemoryKeyring } from '@jini-ai/platform/secrets/testing';
 import { InMemoryVaultRepo, SecretsVaultService, createVaultMetaParsers } from '@jini-ai/platform/secrets/credential-sets';
 import { createApiConnectionGenerationReader, createApiConnectionService, createVaultOAuthTokenStore, parseApiConnectionDescriptor,
   parseOAuthTokenVaultMeta, type ApiConnectionHooks, type ApiConnectionRecordStore, type ApiConnectionService,
-  type ApiConnectionTokenStore, type VaultOAuthTokenStore } from '../../index.js';
+  type ApiConnectionTokenStore } from '../../index.js';
 import type { ApiConnectionAttempt, ApiConnectionIntent, ApiConnectionRecord } from '../../types.js';
 import type { AcmeProvider } from './acme-provider.js';
 

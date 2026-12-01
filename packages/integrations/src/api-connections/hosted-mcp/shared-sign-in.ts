@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { ApiConnectionError, assertSharedOAuthCompatibility, createSharedOAuthConsumer, deriveApiConnectionKey, type ApiConnectionClientKind, type ApiConnectionDescriptor,
+import { ApiConnectionError, assertSharedOAuthCompatibility, createSharedOAuthConsumer, deriveApiConnectionKey, type ApiConnectionSharedIssuingContext,
   type ApiConnectionRecord, type ApiConnectionRecordStore, type ApiConnectionTokenStore, type SharedOAuthConnection } from '../index.js';
 import type { OAuthClient, OAuthProviderDescriptor, OAuthTokenSet } from '@jini-ai/core/contracts/oauth';
 import type { VaultRecord } from '@jini-ai/core/contracts/vault';
@@ -12,13 +12,7 @@ import type { ExternalMcpOAuthDeps, ExternalMcpOAuthService } from '@jini-ai/cor
  * In particular, shared MCP sign-in persists `mcp: { provider: OAuthProviderDescriptor, scopes: readonly string[], url: string | null, grant: string | null }`.
  * `saveContext` must seal those fields and `readContext` must return them unchanged after restart; projecting only the five declared fields breaks device polls and callbacks.
  */
-export interface SharedSignInIssuingContext {
-  readonly credentialId: string;
-  readonly identity: SharedOAuthConnection['identity'];
-  readonly client: OAuthClient;
-  readonly clientKind: ApiConnectionClientKind;
-  readonly descriptor: ApiConnectionDescriptor;
-}
+export type SharedSignInIssuingContext = ApiConnectionSharedIssuingContext;
 /** @agent-note Fulfilled by the host's shared-owner storage over the owner vault: `records` and `tokensFor` use the SAME vault/record store, `saveContext` refuses a changed issuing identity, `readConnection` checks the record against its context. */
 export interface SharedSignInOwner {
   readonly records: Pick<ApiConnectionRecordStore, 'read' | 'compareAndSet'>;

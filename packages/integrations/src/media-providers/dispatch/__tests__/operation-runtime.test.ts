@@ -1,6 +1,6 @@
 import { testHttpClient } from './outbound-fixtures.js';
 import { nodeMediaGuardedFetch } from '../node.js';
-import { partitionArgs } from '../../../args.js';
+import { partitionArgs } from '../../__tests__/partition-args.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createInMemoryAsyncOperationStore } from '../async-operation-store.js';

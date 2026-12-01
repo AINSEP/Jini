@@ -5,7 +5,7 @@ import { CustomCredentialValidationError } from "../credentialed-http/sets/store
 /**
  * @file Shape/path/size validation for `custom_credential_write_files` — every check here runs
  * BEFORE the credential is resolved or any network call is made, mirroring this domain's own
- * established ordering (`tool-registrations.ts`'s `rejectUnexpectedSetTokenFields`/
+ * established ordering (`tool-registrations.ts`'s `rejectUnexpectedFields`/
  * `requireUsernameOrClearSentinel` both run before `requireToolPermission`/any I/O) and
  * `Jini packages/agent-plugins/src/lifecycle/package-paths.ts`'s "cheap majority of attempts caught before any
  * filesystem call" split.
