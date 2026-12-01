@@ -493,9 +493,6 @@
  "./admin-http/routes/content-types/update-fields": {
   "types": "./dist/admin-http/routes/content-types/update-fields.d.ts",
   "symbols": {
-   "ContentTypeUpdateFieldsInput": "interface:8487d2df81",
-   "ContentTypeUpdateFieldsOutput": "type:ae8f7d9eca",
-   "ContentTypeUpdateFieldsRouteDeps": "interface:ff11073fba",
    "contentTypeUpdateFieldsRoute": "variable:7942693288"
   }
  },
@@ -504,11 +501,7 @@
   "symbols": {
    "DatabaseMigrateForwardConfirmRouteDeps": "interface:ead35a10ce",
    "DatabaseMigrateForwardExecuteRouteDeps": "interface:8deb0548ba",
-   "DatabaseMigrateForwardInput": "type:09dda40bd3",
    "DatabaseMigrateForwardPlanRouteDeps": "interface:4ab77ff776",
-   "DatabaseMigrateForwardPrincipal": "interface:89bce67312",
-   "MigrateForwardErrorClass": "type:b44bdb4a4a",
-   "MigrateForwardErrorClasses": "interface:7650056595",
    "databaseMigrateForwardConfirmRoute": "variable:d045ecaf5e",
    "databaseMigrateForwardExecuteRoute": "variable:3c58b565f3",
    "databaseMigrateForwardPlanRoute": "variable:052288fd30"
@@ -517,14 +510,7 @@
  "./admin-http/routes/database/restore-points": {
   "types": "./dist/admin-http/routes/database/restore-points.d.ts",
   "symbols": {
-   "DatabaseRestorePointsCreateRouteDeps": "interface:0f4ff745e9",
    "DatabaseRestorePointsListRouteDeps": "interface:42bf828ef5",
-   "RestorePointCostClass": "type:79867ce196",
-   "RestorePointCreateInput": "interface:3dfd6bccdc",
-   "RestorePointCreatedSummary": "interface:539ed2e6f3",
-   "RestorePointErrorClass": "type:0afbe1b2d4",
-   "RestorePointListRow": "interface:da7651fec7",
-   "RestorePointSaveRow": "interface:d8fd1480c8",
    "adminDatabaseRestorePointsCreateRoute": "variable:cf48198529",
    "adminDatabaseRestorePointsListRoute": "variable:62895c8add"
   }
@@ -532,61 +518,48 @@
  "./admin-http/routes/database/schema-state": {
   "types": "./dist/admin-http/routes/database/schema-state.d.ts",
   "symbols": {
-   "DatabaseSchemaStateRouteDeps": "interface:eaefcd849c",
-   "DatabaseSchemaStateSummary": "interface:353d8012f7",
    "adminDatabaseSchemaStateRoute": "variable:44ed88aa70"
   }
  },
  "./admin-http/routes/database/timeline": {
   "types": "./dist/admin-http/routes/database/timeline.d.ts",
   "symbols": {
-   "DatabaseTimelineFilter": "interface:442f829ce2",
-   "DatabaseTimelineLedger": "interface:aabf2ceb4f",
-   "DatabaseTimelinePage": "interface:15c6e79b9f",
-   "DatabaseTimelineRouteDeps": "interface:f260fbf960",
-   "DatabaseTimelineRow": "interface:7b2ffbe33b",
    "adminDatabaseTimelineRoute": "variable:5119d6e733"
   }
  },
  "./admin-http/routes/email-templates/create": {
   "types": "./dist/admin-http/routes/email-templates/create.d.ts",
   "symbols": {
-   "EmailTemplateCreateRouteDeps": "interface:63205d9c51",
    "emailTemplateCreateRoute": "variable:f3453e5d85"
   }
  },
  "./admin-http/routes/email-templates/edit-html": {
   "types": "./dist/admin-http/routes/email-templates/edit-html.d.ts",
   "symbols": {
-   "EmailTemplateEditHtmlRouteDeps": "interface:174462f26d",
    "emailTemplateEditHtmlRoute": "variable:045bf890af"
   }
  },
  "./admin-http/routes/email-templates/get": {
   "types": "./dist/admin-http/routes/email-templates/get.d.ts",
   "symbols": {
-   "EmailTemplateGetRouteDeps": "interface:450a5f7fba",
    "emailTemplateGetRoute": "variable:e3a5b1764a"
   }
  },
  "./admin-http/routes/email-templates/list": {
   "types": "./dist/admin-http/routes/email-templates/list.d.ts",
   "symbols": {
-   "EmailTemplateListRouteDeps": "interface:8283015b1c",
    "emailTemplateListRoute": "variable:995dc359bc"
   }
  },
  "./admin-http/routes/email-templates/preview": {
   "types": "./dist/admin-http/routes/email-templates/preview.d.ts",
   "symbols": {
-   "EmailTemplatePreviewRouteDeps": "interface:4be2d10795",
    "emailTemplatePreviewRoute": "variable:e32798201c"
   }
  },
  "./admin-http/routes/email-templates/rename": {
   "types": "./dist/admin-http/routes/email-templates/rename.d.ts",
   "symbols": {
-   "EmailTemplateRenameRouteDeps": "interface:b0237b68c8",
    "emailTemplateRenameRoute": "variable:784c1db0b8"
   }
  },
@@ -600,72 +573,48 @@
  "./admin-http/routes/entries/create": {
   "types": "./dist/admin-http/routes/entries/create.d.ts",
   "symbols": {
-   "EntryCreateOutput": "type:1077f7b4b5",
-   "EntryCreateRouteDeps": "interface:f7cb244741",
    "entryCreateRoute": "variable:04c38c4c94"
   }
  },
  "./admin-http/routes/entries/lifecycle": {
   "types": "./dist/admin-http/routes/entries/lifecycle.d.ts",
   "symbols": {
-   "EntryLifecycleInput": "interface:815e922398",
-   "EntryLifecycleOutput": "type:73c1e47ba7",
-   "EntryLifecycleRouteDeps": "interface:e611ea22e3",
    "entryLifecycleRoute": "variable:afc26d9eff"
   }
  },
  "./admin-http/routes/entries/list": {
   "types": "./dist/admin-http/routes/entries/list.d.ts",
   "symbols": {
-   "EntryListQuery": "interface:27268524e7",
-   "EntryListRouteDeps": "interface:03e7db3624",
    "entryListRoute": "variable:ab87757149"
   }
  },
  "./admin-http/routes/entries/update": {
   "types": "./dist/admin-http/routes/entries/update.d.ts",
   "symbols": {
-   "EntryUpdateInput": "interface:78f9b6ea8e",
-   "EntryUpdateOutput": "type:7e46f2cb07",
-   "EntryUpdateRouteDeps": "interface:ba8bf0d0ed",
    "entryUpdateRoute": "variable:a254382918"
   }
  },
  "./admin-http/routes/external-mcp/admissions": {
   "types": "./dist/admin-http/routes/external-mcp/admissions.d.ts",
   "symbols": {
-   "ExternalMcpAdmissionsResult": "type:4c7849fb30",
-   "ExternalMcpAdmissionsRouteDeps": "interface:729fea7472",
    "externalMcpAdmissionsRoute": "variable:d534659bbc"
   }
  },
  "./admin-http/routes/external-mcp/delete": {
   "types": "./dist/admin-http/routes/external-mcp/delete.d.ts",
   "symbols": {
-   "ExternalMcpDeleteRouteDeps": "interface:572998f348",
-   "ExternalMcpDeleteServerFn": "type:d009965b57",
    "externalMcpDeleteRoute": "variable:1f76b95d03"
   }
  },
  "./admin-http/routes/external-mcp/list": {
   "types": "./dist/admin-http/routes/external-mcp/list.d.ts",
   "symbols": {
-   "ExternalMcpListRouteDeps": "interface:c75f6ac2c8",
-   "ExternalMcpListServersFn": "type:547200d0ac",
    "externalMcpListRoute": "variable:8b97d0192e"
   }
  },
  "./admin-http/routes/external-mcp/oauth": {
   "types": "./dist/admin-http/routes/external-mcp/oauth.d.ts",
   "symbols": {
-   "createExternalMcpBrowserSignInRoute": "function:330ff7a06f",
-   "externalMcpBrowserSignInRoute": "variable:c76092eecb",
-   "externalMcpOAuthConnectRoute": "variable:7120d97c75",
-   "externalMcpOAuthPollRoute": "variable:30a5c0fa19",
-   "externalMcpProviderRefusal": "function:ec4f585a58",
-   "externalMcpSharedListRoute": "variable:8ac277540c",
-   "externalMcpSharedLocalRoute": "variable:23b8e62933",
-   "externalMcpSharedSelectRoute": "variable:75cff69357"
   }
  },
  "./admin-http/routes/external-mcp/oauth-disconnect": {
@@ -680,25 +629,17 @@
  "./admin-http/routes/external-mcp/probe": {
   "types": "./dist/admin-http/routes/external-mcp/probe.d.ts",
   "symbols": {
-   "externalMcpProbeRoute": "variable:8263b4a31c"
   }
  },
  "./admin-http/routes/external-mcp/put": {
   "types": "./dist/admin-http/routes/external-mcp/put.d.ts",
   "symbols": {
-   "ExternalMcpPutRouteDeps": "interface:33dfed4713",
-   "ExternalMcpRosterChangedFn": "type:971ea6b6db",
-   "ExternalMcpSaveServerFn": "type:53fe8799dd",
    "externalMcpPutRoute": "variable:f27eae30ab"
   }
  },
  "./admin-http/routes/external-mcp/tool-approvals": {
   "types": "./dist/admin-http/routes/external-mcp/tool-approvals.d.ts",
   "symbols": {
-   "ExternalMcpToolApprovalRevokeRouteDeps": "interface:f5813a7f61",
-   "ExternalMcpToolApprovalRevoker": "type:efc6756d82",
-   "ExternalMcpToolApprovalsListRouteDeps": "interface:a3c9a4ae21",
-   "ExternalMcpToolApprovalsLister": "type:6a0875e5b8",
    "externalMcpToolApprovalRevokeRoute": "variable:f1f6c3bf41",
    "externalMcpToolApprovalsListRoute": "variable:e14be8baba"
   }
@@ -706,42 +647,30 @@
  "./admin-http/routes/forms/authoring": {
   "types": "./dist/admin-http/routes/forms/authoring.d.ts",
   "symbols": {
-   "FormsAuthoringDefinitionFn": "type:222fa4d599",
-   "FormsAuthoringInput": "interface:8c8868c986",
-   "FormsAuthoringRouteDeps": "interface:5c8956dad0",
    "formsAuthoringRoute": "variable:7094190d1e"
   }
  },
  "./admin-http/routes/forms/create": {
   "types": "./dist/admin-http/routes/forms/create.d.ts",
   "symbols": {
-   "FormsCreateDefinitionFn": "type:4851a439d6",
-   "FormsCreateFields": "type:b5cd401219",
-   "FormsCreateInput": "interface:3dd04bbcc3",
-   "FormsCreateRouteDeps": "interface:d393877913",
    "formsCreateRoute": "variable:3405b5170c"
   }
  },
  "./admin-http/routes/forms/delete-submission": {
   "types": "./dist/admin-http/routes/forms/delete-submission.d.ts",
   "symbols": {
-   "FormsDeleteSubmissionRouteDeps": "interface:00c6725d49",
    "formsDeleteSubmissionRoute": "variable:0f5f4a64f6"
   }
  },
  "./admin-http/routes/forms/get-by-id": {
   "types": "./dist/admin-http/routes/forms/get-by-id.d.ts",
   "symbols": {
-   "FormsGetInput": "interface:165f159c80",
-   "FormsGetRouteDeps": "type:bf05a1efd1",
    "formsGetRoute": "variable:89f6293199"
   }
  },
  "./admin-http/routes/forms/get-submission": {
   "types": "./dist/admin-http/routes/forms/get-submission.d.ts",
   "symbols": {
-   "FormsDeliveryStatusSummaryPort": "interface:683c047c8a",
-   "FormsGetSubmissionRouteDeps": "interface:e33a161de3",
    "FormsSubmissionInput": "interface:a36c6f03e5",
    "formsGetSubmissionRoute": "variable:a2492e4e5b"
   }
@@ -749,22 +678,18 @@
  "./admin-http/routes/forms/list": {
   "types": "./dist/admin-http/routes/forms/list.d.ts",
   "symbols": {
-   "FormsListRouteDeps": "interface:ccc9966d4a",
    "formsListRoute": "variable:a7572fede9"
   }
  },
  "./admin-http/routes/forms/list-submissions": {
   "types": "./dist/admin-http/routes/forms/list-submissions.d.ts",
   "symbols": {
-   "FormsListSubmissionsInput": "interface:2d2011a66e",
-   "FormsListSubmissionsRouteDeps": "interface:7c9885a3b3",
    "formsListSubmissionsRoute": "variable:02b02d4a94"
   }
  },
  "./admin-http/routes/forms/providers": {
   "types": "./dist/admin-http/routes/forms/providers.d.ts",
   "symbols": {
-   "FormsProvidersRouteDeps": "interface:06f0552d3d",
    "formsProvidersRoute": "variable:dda5a29300"
   }
  },

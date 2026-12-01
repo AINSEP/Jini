@@ -14,6 +14,7 @@ import {
 } from "../../../forms/index.js";
 import { toAdminFormDefinitionResponse, type AdminFormDefinitionDto } from "../../http/forms.js";
 import { authorizeForms, formsActorId, FORMS_MANAGE, routeParam, type FormsRoutePrincipal } from "./shared.js";
+import { buildFormPatch } from "./patch.js";
 import { rejectFormsWriteError } from "./write-error.js";
 
 const VALID_STATUSES: readonly FormDefinitionStatus[] = ["active", "disabled"];
@@ -46,16 +47,6 @@ export interface FormsUpdateRouteDeps {
 
 /** The `:formId` param plus the untyped PUT body. */
 export interface FormsUpdateInput { formId: string; body: Record<string, unknown> }
-
-/** Picks the recognized field-patch keys out of the PUT body; an empty result means "no field patch". */
-function buildFormPatch({ body }: { body: Record<string, unknown> }, _optional = {}): FormsUpdatePatch {
-  const patch: FormsUpdatePatch = {};
-  if (typeof body.name === "string") patch.name = body.name;
-  if (Array.isArray(body.fields)) patch.fields = body.fields as FieldDescriptor[];
-  if (body.notify !== undefined) patch.notify = body.notify as NotifyConfig;
-  if (body.provider !== undefined) patch.provider = body.provider as FormAuthoring["provider"];
-  return patch;
-}
 
 /**
  * Applies the PATCH body's field patch and/or status change (each optional, either or both may

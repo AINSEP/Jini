@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { externalMcpDeleteRoute, type ExternalMcpDeleteRouteDeps } from "../delete.js";
+import { externalMcpDeleteRoute } from "../delete.js";
 import { PERMISSION_CALL, PRINCIPAL, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
+
+type ExternalMcpDeleteRouteDeps = Parameters<typeof externalMcpDeleteRoute.handle>[0]["deps"];
 
 function deps(removed: boolean | Error = true): ExternalMcpDeleteRouteDeps & { asked: unknown[] } {
   const asked: unknown[] = [];

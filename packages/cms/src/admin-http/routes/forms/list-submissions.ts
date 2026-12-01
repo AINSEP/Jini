@@ -1,5 +1,6 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { formsFieldValidationAnswer } from "./write-error.js";
 
 import type { FormSubmissionRepoPort } from "../../../forms/index.js";
 import { toAdminFormSubmissionListResponse } from "../../http/forms.js";
@@ -11,18 +12,13 @@ const MIN_LIMIT = 1;
 const MAX_LIMIT = 100;
 
 /** The deps this route reads. */
-export interface FormsListSubmissionsRouteDeps extends ResolveFormDefinitionDeps {
+interface FormsListSubmissionsRouteDeps extends ResolveFormDefinitionDeps {
   formSubmissionRepo: Pick<FormSubmissionRepoPort, "listByDefinition">;
 }
 
 /** The `:formId` param plus the raw `?limit=`/`?cursor=` values, validated only after the
  *  authorization and definition lookup (the hand-written route's precedence). */
-export interface FormsListSubmissionsInput { formId: string; limit: unknown; cursor: unknown }
-
-/** Parsed+validated `?limit=`/`?cursor=` pair, or the reason validation failed. */
-type ParsedSubmissionsQuery =
-  | { readonly ok: true; readonly limit: number; readonly cursor: string | undefined }
-  | { readonly ok: false; readonly error: string; readonly field: string; readonly reason: string };
+interface FormsListSubmissionsInput { formId: string; limit: unknown; cursor: unknown }
 
 /**
  * Parses and validates `?limit=`/`?cursor=` in one place — `limit` must be an integer in
@@ -31,20 +27,18 @@ type ParsedSubmissionsQuery =
  *
  * @complexity O(1).
  */
-function parseSubmissionsQuery(query: { limit: unknown; cursor: unknown }): ParsedSubmissionsQuery {
+function parseSubmissionsQuery(query: { limit: unknown; cursor: unknown }): { limit: number; cursor: string | undefined } {
   const rawLimit = query.limit !== undefined ? Number(query.limit) : DEFAULT_LIMIT;
   if (!Number.isInteger(rawLimit) || rawLimit < MIN_LIMIT || rawLimit > MAX_LIMIT) {
-    return {
-      ok: false,
+    throw new RouteRefusalError(formsFieldValidationAnswer({
       error: `limit must be an integer between ${MIN_LIMIT} and ${MAX_LIMIT}`,
-      field: "limit",
-      reason: `must be ${MIN_LIMIT}-${MAX_LIMIT}`,
-    };
+      fieldErrors: [{ field: "limit", reason: `must be ${MIN_LIMIT}-${MAX_LIMIT}` }],
+    }));
   }
   if (query.cursor !== undefined && typeof query.cursor !== "string") {
-    return { ok: false, error: "cursor must be a string", field: "cursor", reason: "must be a string" };
+    throw new RouteRefusalError(formsFieldValidationAnswer({ error: "cursor must be a string", fieldErrors: [{ field: "cursor", reason: "must be a string" }] }));
   }
-  return { ok: true, limit: rawLimit, cursor: query.cursor as string | undefined };
+  return { limit: rawLimit, cursor: query.cursor as string | undefined };
 }
 
 /** GET submissions for a form definition, newest-first (`FORMS_LIST_SUBMISSIONS`, REQ-13). */
@@ -63,14 +57,6 @@ export const formsListSubmissionsRoute = defineJsonRoute<FormsListSubmissionsInp
     if (!definition) rejectFormDefinitionNotFound({ formId });
 
     const parsedQuery = parseSubmissionsQuery(input);
-    if (!parsedQuery.ok) {
-      throw new RouteRefusalError({ status: 400, body: {
-        error: parsedQuery.error,
-        code: "FORMS_FIELD_VALIDATION_ERROR",
-        details: { fieldErrors: [{ field: parsedQuery.field, reason: parsedQuery.reason }] },
-      } });
-    }
-
     const page = await deps.formSubmissionRepo.listByDefinition({
       workspaceId: deps.workspaceId,
       formDefinitionId: definition.id,

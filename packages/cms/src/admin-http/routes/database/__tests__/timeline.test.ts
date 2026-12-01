@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
-import { adminDatabaseTimelineRoute, type DatabaseTimelineRouteDeps } from '../timeline.js';
+import { adminDatabaseTimelineRoute } from '../timeline.js';
+
+type DatabaseTimelineRouteDeps = Parameters<typeof adminDatabaseTimelineRoute.handle>[0]["deps"];
 
 const page = { items: [{ id: 'l-1', kind: 'migration', createdAt: '2026-01-01T00:00:00.000Z', restorePointId: null, outcome: 'ok' }], nextCursor: null };
 

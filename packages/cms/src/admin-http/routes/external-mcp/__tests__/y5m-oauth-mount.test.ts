@@ -26,7 +26,10 @@ it('mounts browser, saved routes, connect and poll with the original limiter mat
     mounted.push({ path: input.spec.path, limited: true, run: async origin => {
       await input.before({ rate, noStore: () => { order.push('no-store'); }, requireSession: () => { order.push('session'); return true; } }, async () => {
         const deps = input.requestDeps({ callbackUrl: () => { order.push('callback'); return origin; } });
-        await input.spec.handle({ raw: { params: { serverId: 'server' }, body: {}, query: {} }, deps, context: { id: 'owner' }, authorize: async () => { order.push('authorize'); } });
+        const response = await input.spec.handle({ raw: { params: { serverId: 'server' }, body: {}, query: {} }, deps, context: { id: 'owner' }, authorize: async () => { order.push('authorize'); } });
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe("https://provider.test");
+        expect(response.headers.get("set-cookie")).toBe("cookie");
       });
     } });
   };

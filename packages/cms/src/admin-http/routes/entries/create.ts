@@ -1,13 +1,10 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { createEntry, entriesDeps, entryWriteErrorStatus, type EntriesToolDeps } from "../../../entries/index.js";
-import { authorizeCollections, collectionsBody, collectionsPrincipal, rejectValidation, rejectWriteFailure, type CollectionsOutwardErrorDeps, type CollectionsRouteBody, type CollectionsRoutePrincipal, type OkValue, type OutboxDrainDeps } from "../content-types/collections-route.js";
-
-/** The deps this route reads. */
-export interface EntryCreateRouteDeps extends EntriesToolDeps, OutboxDrainDeps, CollectionsOutwardErrorDeps {}
+import { createEntry, entriesDeps, entryWriteErrorStatus } from "../../../entries/index.js";
+import { authorizeCollections, collectionsBody, collectionsPrincipal, rejectValidation, rejectWriteFailure, type CollectionsRouteBody, type CollectionsRoutePrincipal, type OkValue, type EntryWriteRouteDeps } from "../content-types/collections-route.js";
 
 /** What a successful create answers (201). */
-export type EntryCreateOutput = OkValue<Awaited<ReturnType<typeof createEntry>>>;
+type EntryCreateOutput = OkValue<Awaited<ReturnType<typeof createEntry>>>;
 
 /** This route's required `type`/`slug`/`title` (strings) plus the optional `fieldsJson`/`bodyJson`
  *  fields, read off an untyped body in one place. `null` means the required strings failed
@@ -27,7 +24,7 @@ function parseCreateEntryBody({ rawBody: body }: { rawBody: Record<string, unkno
  * @file design-spec.md §1.5/§1.9 — `POST /api/admin/v1/entries` (creates a Collection entry,
  * REQ-13/14/19). Gated by `admin.collections.manage`.
  */
-export const entryCreateRoute = defineJsonRoute<CollectionsRouteBody, EntryCreateOutput, EntryCreateRouteDeps, CollectionsRoutePrincipal>({
+export const entryCreateRoute = defineJsonRoute<CollectionsRouteBody, EntryCreateOutput, EntryWriteRouteDeps, CollectionsRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/entries",
   parse: (raw) => ok({ value: { body: collectionsBody({ raw }) } }),

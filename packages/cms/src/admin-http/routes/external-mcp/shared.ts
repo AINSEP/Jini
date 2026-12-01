@@ -25,9 +25,6 @@ import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
  * table here; the host's `onError` port writes the thrown refusal body verbatim.
  */
 
-/** The one permission every external-MCP admin route asks for. */
-export const EXTERNAL_MCP_PERMISSION = "admin.integrations.manage";
-
 /** The principal fields these routes read: only the id (the PUT's write-grant attribution). */
 export interface ExternalMcpRoutePrincipal { id: string }
 
@@ -54,7 +51,7 @@ export interface ExternalMcpFieldError { message: string; field: string }
  */
 export async function authorizeExternalMcp({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<void> {
   if (!authorize) throw new Error("external-mcp admin route has no authorizer");
-  await authorize({ permission: EXTERNAL_MCP_PERMISSION, entityType: "integration" });
+  await authorize({ permission: "admin.integrations.manage", entityType: "integration" });
 }
 
 /** The authenticated principal's id. @complexity O(1). */

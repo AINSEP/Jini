@@ -12,13 +12,13 @@ import {
 } from "./shared.js";
 
 /** Host collaborator: validates, seals and stores one row (the host's store owns the secret sealer). */
-export type ExternalMcpSaveServerFn = (input: SaveExternalMcpServerInput & { principalId: string }) => Promise<ExternalMcpServerSummaryDto>;
+type ExternalMcpSaveServerFn = (input: SaveExternalMcpServerInput & { principalId: string }) => Promise<ExternalMcpServerSummaryDto>;
 
 /** Host collaborator: the federation hot-reload trigger; `lowered` names connections whose access drops now. */
-export type ExternalMcpRosterChangedFn = (optional?: { lowered: { serverIds: string[] } }) => Promise<unknown>;
+type ExternalMcpRosterChangedFn = (optional?: { lowered: { serverIds: string[] } }) => Promise<unknown>;
 
 /** The deps this route reads: the host's save + roster trigger, the ownership tagger and its error classifiers. */
-export interface ExternalMcpPutRouteDeps {
+interface ExternalMcpPutRouteDeps {
   workspaceId: string;
   saveServer: ExternalMcpSaveServerFn;
   notifyRosterChanged: ExternalMcpRosterChangedFn;

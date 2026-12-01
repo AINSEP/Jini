@@ -24,25 +24,25 @@ import { authorizeExternalMcp, externalMcpParam, type ExternalMcpRoutePrincipal 
  * Lists this workspace's saved grants. Its rows may carry more than the DTO (e.g. the fingerprint);
  * the route sends only the DTO's fields.
  */
-export type ExternalMcpToolApprovalsLister = (
+type ExternalMcpToolApprovalsLister = (
   required: { readonly workspaceId: string },
   optional?: Record<string, never>,
 ) => Promise<readonly ExternalMcpToolApprovalDto[]>;
 
 /** Removes one saved grant; `false` when none was saved for that tool. */
-export type ExternalMcpToolApprovalRevoker = (
+type ExternalMcpToolApprovalRevoker = (
   required: { readonly workspaceId: string; readonly serverId: string; readonly toolName: string },
   optional?: Record<string, never>,
 ) => Promise<boolean>;
 
 /** The list route's deps: its workspace and the host's list port. */
-export interface ExternalMcpToolApprovalsListRouteDeps {
+interface ExternalMcpToolApprovalsListRouteDeps {
   workspaceId: string;
   listApprovals: ExternalMcpToolApprovalsLister;
 }
 
 /** The revoke route's deps: its workspace and the host's revoke port. */
-export interface ExternalMcpToolApprovalRevokeRouteDeps {
+interface ExternalMcpToolApprovalRevokeRouteDeps {
   workspaceId: string;
   revokeApproval: ExternalMcpToolApprovalRevoker;
 }

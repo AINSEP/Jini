@@ -4,13 +4,13 @@ import { listEntries, type EntryListPort } from "../../../entries/index.js";
 import { authorizeCollections, type CollectionsRoutePrincipal } from "../content-types/collections-route.js";
 
 /** The deps this route reads. */
-export interface EntryListRouteDeps {
+interface EntryListRouteDeps {
   workspaceId: string;
   entryRepo: EntryListPort;
 }
 
 /** The optional `?type=` filter (only a string is kept). */
-export interface EntryListQuery { type: string | undefined }
+interface EntryListQuery { type: string | undefined }
 
 /**
  * @file design-spec.md §1.4/§1.9 — `GET /api/admin/v1/entries?type=` (a Collection's entry list,

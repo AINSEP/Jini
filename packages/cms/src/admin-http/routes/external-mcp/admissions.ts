@@ -5,13 +5,12 @@ import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { authorizeExternalMcp, type ExternalMcpRoutePrincipal } from "./shared.js";
 
 /** The server-owned federation's admissions report, or the reader's own unavailable body. */
-export type ExternalMcpAdmissionsResult =
+type ExternalMcpAdmissionsResult =
   | { ok: false; body: unknown }
   | { ok: true; connections: unknown; configFailures?: unknown };
 
 /** The deps this route reads: the host's admissions reader (it owns the fallback when none is wired). */
-export interface ExternalMcpAdmissionsRouteDeps {
-  workspaceId: string;
+interface ExternalMcpAdmissionsRouteDeps {
   readAdmissions: () => Promise<ExternalMcpAdmissionsResult>;
 }
 

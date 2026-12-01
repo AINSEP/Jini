@@ -4,7 +4,6 @@ import { expect, it } from "vitest";
 
 it.each([
   ["cms", "./core/days-remaining"],
-  ["cms", "./admin-http/routes/external-mcp/provider-refusal"],
   ["cms", "./publish/content/peer-transport-error"],
   ["cms", "./publish/trust/handshake-error"],
   ["core", "./contracts/standing-draft"],

@@ -4,10 +4,10 @@ import type { ExternalMcpListEnvelope } from "@jini-ai/core/contracts/site/cms-e
 import { authorizeExternalMcp, type ExternalMcpDescribeOwnershipFn, type ExternalMcpRoutePrincipal } from "./shared.js";
 
 /** Host collaborator: the workspace's server read model (never env VALUES; safe hints only). */
-export type ExternalMcpListServersFn = (required: { workspaceId: string }) => Promise<ReadonlyArray<{ serverId: string }>>;
+type ExternalMcpListServersFn = (required: { workspaceId: string }) => Promise<ReadonlyArray<{ serverId: string }>>;
 
 /** The deps this route reads: the workspace, the host's read model and its ownership tagger. */
-export interface ExternalMcpListRouteDeps {
+interface ExternalMcpListRouteDeps {
   workspaceId: string;
   listServers: ExternalMcpListServersFn;
   describeOwnership: ExternalMcpDescribeOwnershipFn;

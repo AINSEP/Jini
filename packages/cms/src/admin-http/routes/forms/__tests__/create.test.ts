@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { DuplicateCommandError } from "../../../../core/index.js";
 import { FormFieldValidationError, FormSlugConflictError } from "../../../../forms/index.js";
-import { formsCreateRoute, type FormsCreateRouteDeps } from "../create.js";
+import { formsCreateRoute } from "../create.js";
 import { fakeDefinition, PRINCIPAL, raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./helpers.js";
+
+type FormsCreateRouteDeps = Parameters<typeof formsCreateRoute.handle>[0]["deps"];
 
 type Writes = { inputs: unknown[] };
 

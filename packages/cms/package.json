@@ -872,7 +872,6 @@
       "./react/publish-content/hooks/publish-content-confirm.rules": "universal",
       "./react/publish-content/hooks/use-publish-content-confirm.hooks": "browser",
       "./core/days-remaining": "universal",
-      "./admin-http/routes/external-mcp/provider-refusal": "universal",
       "./publish/content/peer-transport-error": "universal",
       "./publish/trust/handshake-error": "universal"
     },
@@ -1442,11 +1441,6 @@
       "types": "./dist/core/days-remaining.d.ts",
       "import": "./dist/core/days-remaining.js",
       "default": "./dist/core/days-remaining.js"
-    },
-    "./admin-http/routes/external-mcp/provider-refusal": {
-      "types": "./dist/admin-http/routes/external-mcp/provider-refusal.d.ts",
-      "import": "./dist/admin-http/routes/external-mcp/provider-refusal.js",
-      "default": "./dist/admin-http/routes/external-mcp/provider-refusal.js"
     },
     "./publish/content/peer-transport-error": {
       "types": "./dist/publish/content/peer-transport-error.d.ts",
