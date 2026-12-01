@@ -79,7 +79,7 @@ export function planVideoContactSheets(
   return groups.map(group => ({ ...group, tileEdgePx }));
 }
 
-const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+export const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
 function assertDurationAndCount({ duration, frames }: { duration: number; frames: number | undefined }): void {
   if (!Number.isFinite(duration) || duration <= 0) throw new Error('Video duration must be positive and finite.');

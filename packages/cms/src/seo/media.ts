@@ -1,8 +1,10 @@
 import type { UUID } from "@jini-ai/core/primitives";
 import type { MediaRecord } from "../media/types.js";
 import type { TransformDefinitionRecord, TransformParams } from "../media/transform-types.js";
-import { mimeForTransformFormat, type TransformFormat } from "../core/transform-format.js";
+import { mimeForTransformFormat } from "../core/transform-format.js";
 import type { SeoMediaPort, SeoFeaturedImagePort } from "./ports.js";
+import { EXT_BY_TRANSFORM_FORMAT } from "../media/site/public-path.js";
+import { getLatestTransformDefinition } from "../media/transform-registry.js";
 
 /**
  * @file `resolveSeoImageRef` (ADR-PIPE-008 Decision §6, C-013, EC-07;
@@ -36,14 +38,6 @@ function isAbsoluteUrl(value: string): boolean {
   return ABSOLUTE_URL_PATTERN.test(value) || value.startsWith("//");
 }
 
-/** Cosmetic only (never participates in the rendition lookup itself). */
-const EXT_BY_TRANSFORM_FORMAT: Record<TransformFormat, string> = {
-  jpeg: "jpg",
-  png: "png",
-  webp: "webp",
-  gif: "gif",
-};
-
 export type ResolveSeoImageRefDeps = SeoMediaPort;
 
 export interface ResolveSeoImageRefInput {
@@ -68,17 +62,6 @@ async function resolveVisibleAsset(deps: ResolveSeoImageRefDeps, workspaceId: UU
   const asset = await deps.featuredImage.findMediaByIdOrSlug({ workspaceId, idOrSlug });
   if (!asset || asset.status === "trashed") return null;
   return asset;
-}
-
-/** The highest-`version` registered definition for `transformName`, or `null` when none is registered. */
-async function resolveLatestTransformVersion(
-  deps: ResolveSeoImageRefDeps,
-  workspaceId: UUID,
-  transformName: string
-): Promise<TransformDefinitionRecord | null> {
-  const versions = await deps.transformDefinitionRepo.listByName({ workspaceId, name: transformName });
-  if (versions.length === 0) return null;
-  return versions.reduce((a, b) => (b.version > a.version ? b : a));
 }
 
 /** The `/m/{key}/{transformName}.v{version}/image.{ext}` URL contract, keyed by the
@@ -157,12 +140,12 @@ async function selectTransform(required: {
   deps: ResolveSeoImageRefDeps; workspaceId: UUID; preferred: string; own: string;
 }): Promise<{ transformName: string; latest: TransformDefinitionRecord } | null> {
   const { deps, workspaceId, preferred, own } = required;
-  const latest = await resolveLatestTransformVersion(deps, workspaceId, preferred);
+  const latest = await getLatestTransformDefinition({ deps: { transformRepo: deps.transformDefinitionRepo }, input: { workspaceId, name: preferred } });
   if (latest) return { transformName: preferred, latest };
   // Share-transform registration may still be in flight at boot. Keep the persisted reference
   // servable through its own transform rather than dropping the image from both social cards.
   if (preferred === own) return null;
-  const ownLatest = await resolveLatestTransformVersion(deps, workspaceId, own);
+  const ownLatest = await getLatestTransformDefinition({ deps: { transformRepo: deps.transformDefinitionRepo }, input: { workspaceId, name: own } });
   return ownLatest ? { transformName: own, latest: ownLatest } : null;
 }
 

@@ -215,11 +215,7 @@ async function writeMediaRowConditionally(
   } catch (error) {
     if (!(error instanceof MediaConflictError)) throw error;
     const holder = await deps.mediaRepo.findBySlug({ workspaceId: row.workspaceId, slug: row.slug });
-    return {
-      status: "blocked",
-      code: "slug-taken",
-      reason: `slug '${row.slug}' is already held by a different media ('${holder?.id ?? "unknown"}')`,
-    };
+    return slugTaken({ slug: row.slug, holderId: holder?.id ?? "unknown" });
   }
   if (applied) return null;
 
@@ -233,6 +229,12 @@ async function writeMediaRowConditionally(
 }
 
 type ImportRefusal = Exclude<ImportMediaEntityResult, { status: "imported" }>;
+
+/** The preflight lookup and unique-index race report the same slug refusal. */
+function slugTaken({ slug, holderId }: { slug: string; holderId: string }, _optional = {}): ImportRefusal {
+  return { status: "blocked", code: "slug-taken",
+    reason: `slug '${slug}' is already held by a different media ('${holderId}')` };
+}
 
 /**
  * The missing-blob decision, then safety property 1. Returns the bytes, now proven to match the
@@ -284,11 +286,7 @@ function basisRefusal(
 
   // Safety property 2 (slug collision) — before any write.
   if (slugHolder && slugHolder.id !== record.id) {
-    return {
-      status: "blocked",
-      code: "slug-taken",
-      reason: `slug '${record.slug}' is already held by a different media ('${slugHolder.id}')`,
-    };
+    return slugTaken({ slug: record.slug, holderId: slugHolder.id });
   }
   return null;
 }
@@ -467,10 +465,12 @@ function importedMediaReplacementError(
   throw error;
 }
 
+type RestoreImportedMediaDeps = Pick<ImportMediaEntityDeps, "mediaRepo" | "assetBlobRepo" | "idGen">;
+
 /** A replacement rollback restores bytes through the same CAS/rendition transaction, never save().
  * @throws A competing edit refuses compensation rather than overwriting it.
  * @complexity O(1), two indexed reads and one atomic replacement on this failure-only path. */
-export async function restoreImportedMedia({ deps, prior }: { deps: ImportMediaEntityDeps; prior: MediaRecord }, _options = {}): Promise<void> {
+export async function restoreImportedMedia({ deps, prior }: { deps: RestoreImportedMediaDeps; prior: MediaRecord }, _options = {}): Promise<void> {
   const current = await deps.mediaRepo.findById({ workspaceId: prior.workspaceId, id: prior.id });
   if (!current || current.version !== prior.version + 1) {
     throw new Error(`Could not restore media '${prior.id}' after publishing failed. Restore the publish restore point; the live file changed.`);
@@ -484,7 +484,7 @@ export async function restoreImportedMedia({ deps, prior }: { deps: ImportMediaE
 /** Prepare the prior blob and ask the same atomic source switch to compensate it.
  * @throws Missing bytes/capability leave the live row alone and name the restore action.
  * @complexity O(1), one indexed blob read and one source/rendition transaction. */
-async function restoreReplacedSource({ deps, prior, current }: { deps: ImportMediaEntityDeps; prior: MediaRecord; current: MediaRecord }, _options = {}): Promise<{ applied: boolean }> {
+async function restoreReplacedSource({ deps, prior, current }: { deps: RestoreImportedMediaDeps; prior: MediaRecord; current: MediaRecord }, _options = {}): Promise<{ applied: boolean }> {
   const blob = await deps.assetBlobRepo.findByHash({ workspaceId: prior.workspaceId, sha256: prior.source.sha256 });
   if (!blob || !deps.mediaRepo.replaceFileIfVersion) {
     throw new Error(`Could not restore media '${prior.id}' after publishing failed. Restore the publish restore point; the live file changed or its original blob is unavailable.`);

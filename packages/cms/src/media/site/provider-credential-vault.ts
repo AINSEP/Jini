@@ -50,7 +50,7 @@ export function resolveMediaCredentialIds({ providerId, policy }: { providerId: 
 }
 
 /** Clearing a canonical id also clears its legacy rows, so a later read cannot fall back to an old key. */
-function clearedIds({ providerId, policy }: { providerId: string; policy: MediaCredentialVaultPolicy }, _optional = {}): readonly string[] {
+export function clearedIds({ providerId, policy }: { providerId: string; policy: MediaCredentialVaultPolicy }, _optional = {}): readonly string[] {
   const { writeId, readIds } = resolveMediaCredentialIds({ providerId, policy });
   return providerId === writeId ? readIds : [providerId];
 }

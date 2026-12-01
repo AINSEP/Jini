@@ -64,7 +64,7 @@ export type DeriveDuplicateName = (required: { sourceName: string }, options: {
 }) => Promise<string>;
 
 /** Required args for {@link contributeMediaDuplicateHandlers}. */
-export interface ContributeMediaDuplicateHandlersArgs extends DuplicateCaps {
+interface ContributeMediaDuplicateHandlersArgs extends DuplicateCaps {
   deriveDuplicateName: DeriveDuplicateName;
 }
 

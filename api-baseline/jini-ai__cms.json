@@ -4680,16 +4680,10 @@
  "./media/site-transform/image-ops": {
   "types": "./dist/media/site-transform/image-ops.d.ts",
   "symbols": {
-   "IMAGE_CONTENT_TYPES": "variable:b1ef349782",
-   "IMAGE_FORMATS": "variable:825f8a53e3",
    "IMAGE_LIMITS": "variable:5b0d2b461b",
-   "ImageFormat": "type:8eeadf83e8",
-   "ImageLimits": "type:af7ba0ee96",
-   "ImageOutput": "interface:d163f463dd",
    "ImageTransformError": "class:d020f25c32",
    "OUTPUT_SCHEMA": "variable:5bd8b8647e",
    "RenderedImage": "interface:8f3705e88c",
-   "encodeIco": "function:aa666558ae",
    "inspectImage": "function:626a544315",
    "normalizeOutputs": "function:8b9c28aae0",
    "renderOutputs": "function:8ac8f72d40"
@@ -4770,7 +4764,6 @@
  "./media/site/duplicate-asset": {
   "types": "./dist/media/site/duplicate-asset.d.ts",
   "symbols": {
-   "ContributeMediaDuplicateHandlersArgs": "interface:87f532b7d5",
    "DeriveDuplicateName": "type:41fd8f8284",
    "contributeMediaDuplicateHandlers": "function:a2bf372e4a",
    "duplicateMediaAsset": "function:712cdaeaf9"
@@ -4954,8 +4947,7 @@
    "VideoAttachmentReader": "type:28c2da3f5e",
    "buildMediaViewVideoRegistrations": "function:b3603f7212",
    "contributeMediaViewVideoTools": "function:6ee35c4eca",
-   "createMediaViewVideoCatalog": "function:45e09b51c4",
-   "mediaViewVideoDerivedRisk": "variable:eb569bcfde"
+   "createMediaViewVideoCatalog": "function:45e09b51c4"
   }
  },
  "./media/site/where-used": {
