@@ -164,12 +164,5 @@ export interface AdminStaticPublishPreview {
   willInjectNojekyll: boolean;
 }
 
-/** File state shared by the filesystem, route port and browser client.
- * `etag` is derived from the current contents and travels via ETag/If-Match headers.
- * A conflict can refresh the snapshot without replacing the operator's edit buffer. */
-export interface DockerfileSourceSnapshot {
-  exists: boolean;
-  /** Missing files have null contents. */
-  contents: string | null;
-  etag: string;
-}
+/** The shared file state, including its ETag/If-Match validator. */
+export type { DockerfileSourceSnapshot } from "./cms-system-deploy.js";
