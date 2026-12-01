@@ -5,8 +5,6 @@ import { SeoDefaultsIcon, SeoSitemapIcon, SeoEntriesIcon } from '../components/S
 import { buildSeoSettingsPatch, resolveSeoTabId, sortIssuesBySeverity, scoreTone } from '../../rules.js';
 import type { SeoTranslator, SeoSettingsPatch, SeoSettings, SeoEntryAnalysis } from '../../models.js';
 import { useSeoOptions } from './SeoPorts.hooks.js';
-export { buildSeoSettingsPatch, resolveSeoTabId } from '../../rules.js';
-export type { SeoTabId } from '../../rules.js';
 export function resolveSeoTabs(_required: Record<string, never> = {}, { t = key => key }: { t?: SeoTranslator | undefined } = {}): TabBarTab[] {
   return [
     { id: 'defaults', label: t('Site defaults'), icon: createElement(SeoDefaultsIcon), handle: 'seo-tab-defaults', handleLabel: 'Switch to the Site defaults tab — title template, meta description, social image and card handle, and the default robots directives' },

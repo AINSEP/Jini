@@ -4,7 +4,7 @@ import type { AdminSeoPort, SeoEventsPort } from '../../ports.js';
 import type { MediaPickerPort } from '../../../contracts/media-picker.js';
 import type { SeoReactOptions } from '../options.js';
 import type { UseAdminController } from '@jini-ai/core/contracts/admin-module';
-export interface SeoPorts { readonly seoApi: AdminSeoPort; readonly seoEvents?: SeoEventsPort; readonly mediaPicker?: MediaPickerPort }
+interface SeoPorts { readonly seoApi: AdminSeoPort; readonly seoEvents?: SeoEventsPort; readonly mediaPicker?: MediaPickerPort }
 export const SeoPortsContext = createContext<SeoPorts | null>(null);
 export const SeoOptionsContext = createContext<SeoReactOptions | null>(null);
 export function useSeoPorts(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): SeoPorts {

@@ -18,10 +18,8 @@ export const SEO_LOCALES_D: Record<string, Record<string, string>> = {
     "Site-wide defaults for meta titles, descriptions, social previews, and robots directives.": "Valori predefiniti per tutto il sito: meta titoli, descrizioni, anteprime social e direttive robots.",
     "Saved.": "Salvato.",
     "failed to load the sitemap": "impossibile caricare la sitemap",
-    "Could not load the sitemap (HTTP {status}).": "Impossibile caricare la sitemap (HTTP {status}).",
     "Using site default: {name}": "Predefinita del sito: {name}",
     "Using image from page content: {name}": "Immagine dal contenuto della pagina: {name}",
-    "Selected image": "Immagine selezionata",
 
   "Choose image": "Scegli immagine", Close: "Chiudi", "Filter by URL…": "Filtra per URL…", "Last modified": "Ultima modifica", "Loading sitemap…": "Caricamento della sitemap…", "No URLs match this filter.": "Nessun URL corrisponde a questo filtro.", "Raw XML": "XML non elaborato", Remove: "Rimuovi", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "La sitemap è disattivata. Attiva \"Sitemap abilitata\" sopra per pubblicarne una.", "Sitemap · {count} URLs": "Sitemap · {count} URL", Table: "Tabella", "The sitemap has no URLs yet.": "La sitemap non contiene ancora URL.", Title: "Titolo", URL: "URL", "View sitemap": "Visualizza sitemap", [SITEMAP_LINK]: SITEMAP_LINK, "—": "—",
   "Filter sitemap URLs": "Filtra gli URL della mappa del sito",
@@ -88,10 +86,8 @@ export const SEO_LOCALES_D: Record<string, Record<string, string>> = {
     "Site-wide defaults for meta titles, descriptions, social previews, and robots directives.": "मेटा शीर्षकों, विवरणों, सोशल प्रीव्यू और robots निर्देशों के लिए साइट-व्यापी डिफ़ॉल्ट।",
     "Saved.": "सहेजा गया।",
     "failed to load the sitemap": "साइटमैप लोड नहीं हो सका",
-    "Could not load the sitemap (HTTP {status}).": "साइटमैप लोड नहीं हो सका (HTTP {status})।",
     "Using site default: {name}": "साइट डिफ़ॉल्ट का उपयोग हो रहा है: {name}",
     "Using image from page content: {name}": "पेज की सामग्री की छवि का उपयोग हो रहा है: {name}",
-    "Selected image": "चुनी गई छवि",
 
   "Choose image": "छवि चुनें", Close: "बंद करें", "Filter by URL…": "URL से फ़िल्टर करें…", "Last modified": "अंतिम संशोधन", "Loading sitemap…": "साइटमैप लोड हो रहा है…", "No URLs match this filter.": "कोई URL इस फ़िल्टर से मेल नहीं खाता।", "Raw XML": "कच्चा XML", Remove: "हटाएँ", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "साइटमैप बंद है। प्रकाशित करने के लिए ऊपर \"साइटमैप सक्षम\" चालू करें।", "Sitemap · {count} URLs": "साइटमैप · {count} URL", Table: "तालिका", "The sitemap has no URLs yet.": "साइटमैप में अभी कोई URL नहीं है।", Title: "शीर्षक", URL: "URL", "View sitemap": "साइटमैप देखें", [SITEMAP_LINK]: SITEMAP_LINK, "—": "—",
   "Filter sitemap URLs": "साइटमैप URL फ़िल्टर करें",
@@ -158,10 +154,8 @@ export const SEO_LOCALES_D: Record<string, Record<string, string>> = {
     "Site-wide defaults for meta titles, descriptions, social previews, and robots directives.": "میٹا عنوانات، تفصیلات، سوشل پیش منظر اور robots ہدایات کے لیے سائٹ بھر کے ڈیفالٹس۔",
     "Saved.": "محفوظ ہو گیا۔",
     "failed to load the sitemap": "سائٹ میپ لوڈ نہیں ہو سکا",
-    "Could not load the sitemap (HTTP {status}).": "سائٹ میپ لوڈ نہیں ہو سکا (HTTP {status})۔",
     "Using site default: {name}": "سائٹ کا ڈیفالٹ استعمال ہو رہا ہے: {name}",
     "Using image from page content: {name}": "صفحے کے مواد کی تصویر استعمال ہو رہی ہے: {name}",
-    "Selected image": "منتخب تصویر",
 
   "Choose image": "تصویر منتخب کریں", Close: "بند کریں", "Filter by URL…": "URL کے مطابق فلٹر کریں…", "Last modified": "آخری ترمیم", "Loading sitemap…": "سائٹ میپ لوڈ ہو رہا ہے…", "No URLs match this filter.": "کوئی URL اس فلٹر سے مطابقت نہیں رکھتا۔", "Raw XML": "خام XML", Remove: "ہٹائیں", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "سائٹ میپ بند ہے۔ شائع کرنے کے لیے اوپر \"سائٹ میپ فعال\" کو آن کریں۔", "Sitemap · {count} URLs": "سائٹ میپ · {count} URL", Table: "جدول", "The sitemap has no URLs yet.": "سائٹ میپ میں ابھی کوئی URL نہیں ہے۔", Title: "عنوان", URL: "URL", "View sitemap": "سائٹ میپ دیکھیں", [SITEMAP_LINK]: SITEMAP_LINK, "—": "—",
   "Filter sitemap URLs": "سائٹ میپ کے URL فلٹر کریں",
@@ -228,10 +222,8 @@ export const SEO_LOCALES_D: Record<string, Record<string, string>> = {
     "Site-wide defaults for meta titles, descriptions, social previews, and robots directives.": "মেটা শিরোনাম, বিবরণ, সোশ্যাল প্রিভিউ এবং robots নির্দেশাবলীর জন্য সাইট-ব্যাপী ডিফল্ট।",
     "Saved.": "সংরক্ষিত হয়েছে।",
     "failed to load the sitemap": "সাইটম্যাপ লোড করা যায়নি",
-    "Could not load the sitemap (HTTP {status}).": "সাইটম্যাপ লোড করা যায়নি (HTTP {status})।",
     "Using site default: {name}": "সাইট ডিফল্ট ব্যবহার করা হচ্ছে: {name}",
     "Using image from page content: {name}": "পৃষ্ঠার বিষয়বস্তুর ছবি ব্যবহার করা হচ্ছে: {name}",
-    "Selected image": "নির্বাচিত ছবি",
 
   "Choose image": "ছবি নির্বাচন করুন", Close: "বন্ধ করুন", "Filter by URL…": "URL দিয়ে ফিল্টার করুন…", "Last modified": "সর্বশেষ পরিবর্তন", "Loading sitemap…": "সাইটম্যাপ লোড হচ্ছে…", "No URLs match this filter.": "কোনো URL এই ফিল্টারের সঙ্গে মেলে না।", "Raw XML": "কাঁচা XML", Remove: "সরান", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "সাইটম্যাপ বন্ধ আছে। প্রকাশ করতে উপরে \"সাইটম্যাপ সক্ষম\" চালু করুন।", "Sitemap · {count} URLs": "সাইটম্যাপ · {count} URL", Table: "সারণি", "The sitemap has no URLs yet.": "সাইটম্যাপে এখনও কোনো URL নেই।", Title: "শিরোনাম", URL: "URL", "View sitemap": "সাইটম্যাপ দেখুন", [SITEMAP_LINK]: SITEMAP_LINK, "—": "—",
   "Filter sitemap URLs": "সাইটম্যাপের URL ফিল্টার করুন",

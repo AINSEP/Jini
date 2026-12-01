@@ -5699,7 +5699,6 @@
    "rootKeyRefusalText": "function:7f1e4aa67d",
    "rootKeySourceNote": "function:b12c10cef0",
    "rootKeyToken": "variable:086162378c",
-   "rowMatchesQuery": "function:ded02b5090",
    "securityApiToken": "variable:457a36222b",
    "securityMessagesEn": "variable:52c5e341c4",
    "securityModule": "variable:93fa4fa663",
@@ -5939,73 +5938,11 @@
  "./seo": {
   "types": "./dist/seo/index.d.ts",
   "symbols": {
-   "AdminMedia": "type:c170c84815",
-   "AdminPost": "type:1d50026bd8",
-   "AdminSeoEntryChoice": "interface:0a08885354",
-   "AdminSeoOverridesPatch": "type:a05e140a36",
    "AdminSeoPort": "interface:1c2a5e8b32",
-   "AdminSeoSettingsPatch": "type:78499ba3ec",
-   "EntryPickerController": "interface:a61a7f8bad",
-   "MediaRefFieldController": "interface:3385e07a27",
-   "SEO_TAB_IDS": "variable:2b9af6ede5",
-   "SeoController": "interface:302c556f2e",
-   "SeoEntryAnalysis": "type:1e00734153",
-   "SeoEntryMeta": "type:40a67bce56",
-   "SeoEntryOverridesPatch": "type:df03c728ed",
-   "SeoEntryPanelController": "interface:de0e4c8d65",
-   "SeoEntryPanelOptions": "interface:1f4b5f9479",
-   "SeoEntryPickerOption": "interface:997a5f7df3",
-   "SeoEntrySectionController": "interface:9e4b782c6f",
-   "SeoEntryState": "type:9a8351f0e5",
    "SeoErrorFormatter": "type:d1db825f5f",
    "SeoEventsPort": "interface:47adf6a263",
-   "SeoIssue": "type:5230a13bac",
-   "SeoMediaSelection": "interface:ebb81c411b",
-   "SeoSettings": "type:a61eb0a184",
-   "SeoSettingsPatch": "type:eb0c981ce0",
-   "SeoState": "type:c481fe08ab",
-   "SeoTabId": "type:456a3e96e9",
    "SeoTranslator": "type:15e8758c9b",
-   "SeoXFieldKey": "type:f0a67cde4e",
-   "SitemapModalController": "interface:a906272624",
-   "SitemapModalInputs": "interface:2495607063",
-   "SitemapModalStatus": "type:b382149c10",
-   "SitemapModalView": "type:fa0070857a",
-   "SitemapState": "interface:541bc388cd",
-   "SitemapUrlEntry": "interface:0ae29c0b37",
-   "actionLabel": "function:7b448bcccd",
-   "buildMediaRef": "function:ffd1e4ecac",
-   "buildSeoSettingsPatch": "function:c57897404e",
-   "createEntryPickerController": "function:5bb0e9c49a",
-   "createMediaRefController": "function:93686fca91",
-   "createSeoController": "function:e7e4cc18b8",
-   "createSeoEntryController": "function:8a8c1f3882",
-   "createSeoEntrySectionController": "function:c2b71239ee",
-   "createSitemapController": "function:02643a7c87",
-   "describeMediaRef": "function:f3d0426388",
-   "describeSeoError": "function:5aac5a0c56",
-   "entryPickerOptions": "function:b33280b51e",
-   "filterSitemapEntries": "function:46388f89e8",
-   "inheritedXFor": "function:a347ba2ece",
-   "initialEntryPickerState": "variable:868b2424fa",
-   "initialSeoEntryState": "variable:e2ddbbbba1",
-   "initialSeoState": "variable:fd0014a73e",
-   "isStoredMediaRef": "function:522e937cd5",
-   "ogImageInherited": "function:177af16b4f",
-   "orEmpty": "function:a04b37c6f7",
-   "overrideOrClear": "function:f49dffc06b",
-   "parseSitemapXml": "function:ac6b3808d0",
-   "resolveMediaRefPreviewUrl": "function:8f1555e0ad",
-   "resolveSeoTabId": "function:23ba609069",
-   "scoreTone": "function:e09a1323fe",
-   "seoApiToken": "variable:237dc2d925",
-   "seoEventsToken": "variable:f9a4bbbb33",
-   "seoMessagesEn": "variable:7db438703d",
-   "seoModule": "variable:e9463dde55",
-   "shareImageWarning": "function:2b67a8fa7a",
-   "sortIssuesBySeverity": "function:6f4d566958",
-   "xIsCustomized": "function:c71360ee46",
-   "xResolvedValue": "function:c0b3c71088"
+   "buildSeoSettingsPatch": "function:c57897404e"
   }
  },
  "./seo/adapters/http": {
@@ -6025,23 +5962,14 @@
    "createMemorySeoApi": "function:c81a2e4359"
   }
  },
- "./seo/conformance": {
-  "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
-  "symbols": {
-   "runSeoApiConformance": "function:cef7b54d39"
-  }
- },
  "./seo/react": {
   "types": "./dist/seo/react/index.d.ts",
   "symbols": {
-   "SeoControllerContext": "variable:8d1098ebd9",
    "SeoMediaPickerSlotProps": "interface:2519631be1",
-   "SeoProps": "interface:0fc89d0e1d",
    "SeoReactOptions": "interface:d46f7cc774",
    "resolveSeoTabs": "function:e07d61970c",
    "seo": "function:767abe7ae9",
-   "sitemapStateLabel": "function:6d88175dd2",
-   "useSeoPorts": "function:79deaf1080"
+   "sitemapStateLabel": "function:6d88175dd2"
   }
  },
  "./shell/components/AdminByokKeyPanel.hooks": {

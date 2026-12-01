@@ -1,9 +1,8 @@
-import { agentHandle } from "@jini-ai/core/agent-handles";
 import { WidgetSelect as Select } from "../../../react/kit.js";
 import { useSeoCopy } from "../hooks/SeoPorts.hooks.js";
 import { useWiredEntryPicker } from "../hooks/use-entry-picker.hooks.js";
 
-export interface EntryPickerProps {
+interface EntryPickerProps {
   locale: string;
   entryId: string;
   onChange: (entryId: string) => void;
@@ -21,10 +20,10 @@ export interface EntryPickerProps {
  * (`entryPickerOptions` in `rules.ts`). */
 export function EntryPicker({ locale, entryId, onChange, useEntryPickerHook = useWiredEntryPicker, useSeoCopyHook = useSeoCopy }: EntryPickerProps) {
   const t = useSeoCopyHook();
-  const { entries, options, error } = useEntryPickerHook();
+  const { options, error } = useEntryPickerHook();
 
   if (error) return <div className="jini-notice jini-notice-error">{error}</div>;
-  if (!entries) return <div className="jini-notice">{t({ locale: locale, key: "Loading entries…" })}</div>;
+  if (!options) return <div className="jini-notice">{t({ locale: locale, key: "Loading entries…" })}</div>;
 
   /* The "Entry" caption is no longer painted (owner, 2026-09-06: "you can actually just get rid of
      'Entry'") — the placeholder already says "Choose an entry…", so the visible word was saying it
@@ -35,7 +34,7 @@ export function EntryPicker({ locale, entryId, onChange, useEntryPickerHook = us
       <Select
         value={entryId}
         onChange={onChange}
-        options={options ?? []}
+        options={options}
         placeholder={t({ locale: locale, key: "Choose an entry…" })}
         aria-label={t({ locale: locale, key: "Entry" })}
         agentHandle="seo-entry-picker"

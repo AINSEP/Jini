@@ -14,12 +14,8 @@ export type AdminPost = AdminSeoEntryChoice & {
 };
 /** The existing picker returns its media row unchanged; slug is an optional projection. */
 export interface SeoMediaSelection extends MediaAsset {
-  readonly slug?: string; readonly workspaceId?: string; readonly caption?: string; readonly credit?: string;
-  readonly sha256?: string; readonly status?: string; readonly createdAt?: string; readonly updatedAt?: string;
-  readonly version?: number; readonly width?: number | null; readonly height?: number | null;
-  readonly cssClass?: string | null; readonly htmlAttributes?: string | null;
+  readonly slug?: string;
 }
-export type AdminMedia = SeoMediaSelection;
 export type SeoTranslator = (key: string, vars?: Record<string, string | number>) => string;
 /** Host API error classes remain host-owned; format their empty-message semantics at the seam. */
 export type SeoErrorFormatter = (required: { error: unknown; fallback: string }, optional?: Record<string, never>) => string;
@@ -61,16 +57,11 @@ export interface SeoController {
 
 
 export interface EntryPickerController {
-  entries: readonly AdminPost[] | null;
   /** Searchable-picker rows (grouped Pages/Posts); null while entries load. */
-  options?: import('./rules.js').SeoEntryPickerOption[] | null;
+  options: import('./rules.js').SeoEntryPickerOption[] | null;
   error: string | null;
 }
 
-
-export interface SeoEntryPanelOptions {
-  entryId: string;
-}
 
 export interface SeoEntryPanelController {
   resolved: SeoEntryMeta | null;
@@ -117,8 +108,6 @@ export type SitemapModalStatus = "disabled" | "loading" | "error" | "ready";
 export interface SitemapModalInputs {
   /** `settings.sitemapEnabled` — when `false`, `/sitemap.xml` is never requested at all. */
   enabled: boolean;
-  /** Retained for the existing hook ABI; SitemapModal forwards close directly to Jini. */
-  onClose: () => void;
 }
 
 /** What {@link useSitemapModal} (and {@link useWiredSitemapModal}) hands back to
@@ -137,9 +126,6 @@ export interface SitemapModalController {
   setFilter: (value: string) => void;
   view: SitemapModalView;
   setView: (view: SitemapModalView) => void;
-  /** Re-runs the fetch. Retained for the hook ABI; after a successful regenerate the mutation's
-   *  cache invalidation already refreshes the count/table/raw view, so the modal no longer calls it. */
-  refetch: () => void;
 }
 
 
@@ -175,7 +161,6 @@ export type SeoEntryState = Pick<SeoEntryPanelController, 'resolved' | 'analysis
 export interface SitemapState { status: SitemapModalStatus; error: string | null; xmlText: string; filter: string; view: SitemapModalView }
 export const initialSeoState: SeoState = { settings: null, error: null, saving: false, notice: null, defaultOgImage: '', sitemapModalOpen: false };
 export const initialSeoEntryState: SeoEntryState = { resolved: null, analysis: null, loadError: null, saving: false, saveError: null, notice: null, touched: {} };
-export const initialEntryPickerState: EntryPickerController = { entries: null, error: null };
 /** Error messages remain visible; the host transport owns decoding its API errors. */
 export function describeSeoError({ error, fallback }: { error: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
   return error instanceof Error ? error.message : fallback;
