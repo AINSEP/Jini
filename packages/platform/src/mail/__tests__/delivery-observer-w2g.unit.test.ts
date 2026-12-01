@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { createMailPolicyWrapper } from '../delivery-wrapper.js';
-import type { MailerPort } from '../ports.js';
+import type { MailerPort } from "@jini-ai/core/contracts/mail";
 import type { MailProviderModule } from '../provider.js';
 
 afterEach(() => vi.restoreAllMocks());

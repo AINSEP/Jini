@@ -13,7 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { canonicalNodeDirectory, isInsideDirectory, mayEraseDirectory, readDirectoryIdentity } from "../index.js";
+import { canonicalNodeDirectory, mayEraseDirectory, readDirectoryIdentity } from "../index.js";
 
 const marker = { markerFile: ".directory-identity.json", identityField: "directoryToken" };
 const roots: string[] = [];
@@ -50,6 +50,12 @@ function createdRow(directory: string, identity: string): { directory: string; c
   return { ...row(directory, "created"), identity };
 }
 
+/** Supply an admitted identity to isolate containment through the public deletion guard. */
+function refusesEraseInside({ target, container }: { target: string; container: string }): boolean {
+  return !mayEraseDirectory({ row: createdRow(target, "reviewed"), createdOrigin: "created", protectedRoot: container, ...marker },
+    { readText: () => JSON.stringify({ directoryToken: "reviewed" }) });
+}
+
 test("resolveRealPath follows a symlink to its target", () => {
   const base = tempDir();
   const real = path.join(base, "real");
@@ -80,16 +86,16 @@ test("resolveRealPath returns the normalized path when even the filesystem root 
   assert.equal(canonicalNodeDirectory({ path: path.join(base, "a", "..", "missing") + path.sep }, { realpath: fs.realpathSync.native, fallbackOnAnyError: true }), path.join(base, "missing"));
 });
 
-test("isInsideDirectory is true for the container itself and for anything under it", () => {
+test("refusesEraseInside is true for the container itself and for anything under it", () => {
   const repoRoot = tempDir();
   const nested = path.join(repoRoot, "sites", "example-project");
   fs.mkdirSync(nested, { recursive: true });
-  assert.equal(isInsideDirectory({ target: repoRoot, container: repoRoot }), true);
-  assert.equal(isInsideDirectory({ target: nested, container: repoRoot }), true);
-  assert.equal(isInsideDirectory({ target: `${nested}${path.sep}`, container: repoRoot }), true);
+  assert.equal(refusesEraseInside({ target: repoRoot, container: repoRoot }), true);
+  assert.equal(refusesEraseInside({ target: nested, container: repoRoot }), true);
+  assert.equal(refusesEraseInside({ target: `${nested}${path.sep}`, container: repoRoot }), true);
 });
 
-test("isInsideDirectory is false for a sibling whose name merely starts with the container's", () => {
+test("refusesEraseInside is false for a sibling whose name merely starts with the container's", () => {
   // The exact false positive a `startsWith` prefix test produces, which would refuse a legitimate
   // delete of a folder that has nothing to do with the checkout.
   const base = tempDir();
@@ -97,35 +103,35 @@ test("isInsideDirectory is false for a sibling whose name merely starts with the
   const sibling = path.join(base, "Workspace-backup");
   fs.mkdirSync(repoRoot);
   fs.mkdirSync(sibling);
-  assert.equal(isInsideDirectory({ target: sibling, container: repoRoot }), false);
+  assert.equal(refusesEraseInside({ target: sibling, container: repoRoot }), false);
 });
 
-test("isInsideDirectory is not defeated by a `..` segment that climbs back into the container", () => {
+test("refusesEraseInside is not defeated by a `..` segment that climbs back into the container", () => {
   const repoRoot = tempDir();
   const nested = path.join(repoRoot, "sites", "example-project");
   fs.mkdirSync(nested, { recursive: true });
   const roundabout = path.join(repoRoot, "sites", "elsewhere", "..", "example-project");
-  assert.equal(isInsideDirectory({ target: roundabout, container: repoRoot }), true);
+  assert.equal(refusesEraseInside({ target: roundabout, container: repoRoot }), true);
 });
 
-test("isInsideDirectory is not defeated by a symlink pointing into the container", () => {
+test("refusesEraseInside is not defeated by a symlink pointing into the container", () => {
   const base = tempDir();
   const repoRoot = path.join(base, "repo");
   const inside = path.join(repoRoot, "sites", "example-project");
   fs.mkdirSync(inside, { recursive: true });
   const decoy = path.join(base, "innocent-looking-site");
   fs.symlinkSync(inside, decoy);
-  assert.equal(isInsideDirectory({ target: decoy, container: repoRoot }), true);
+  assert.equal(refusesEraseInside({ target: decoy, container: repoRoot }), true);
 });
 
-test("isInsideDirectory is not defeated by a symlinked container", () => {
+test("refusesEraseInside is not defeated by a symlinked container", () => {
   const base = tempDir();
   const realRepo = path.join(base, "repo");
   const inside = path.join(realRepo, "sites", "example-project");
   fs.mkdirSync(inside, { recursive: true });
   const repoLink = path.join(base, "repo-link");
   fs.symlinkSync(realRepo, repoLink);
-  assert.equal(isInsideDirectory({ target: inside, container: repoLink }), true);
+  assert.equal(refusesEraseInside({ target: inside, container: repoLink }), true);
 });
 
 test("mayEraseDirectory allows only a created row that lives outside the repo root", () => {
@@ -248,7 +254,7 @@ test("mayEraseDirectory refuses a row with no origin at all", () => {
   assert.equal(mayEraseDirectory({ row: undefined, protectedRoot: repoRoot, createdOrigin: "created", ...marker }), false);
 });
 
-test("isInsideDirectory still catches a directory that no longer exists under a symlinked repo root", () => {
+test("refusesEraseInside still catches a directory that no longer exists under a symlinked repo root", () => {
   // The dangerous asymmetry this guards: one side of the comparison follows the symlink and the
   // other does not, so a moved-or-deleted site dir reads as OUTSIDE the repo it plainly sits in.
   const base = tempDir();
@@ -259,7 +265,7 @@ test("isInsideDirectory still catches a directory that no longer exists under a 
 
   const goneButInside = path.join(repoLink, "sites", "example-project");
   assert.equal(fs.existsSync(goneButInside), false);
-  assert.equal(isInsideDirectory({ target: goneButInside, container: realRepo }), true);
+  assert.equal(refusesEraseInside({ target: goneButInside, container: realRepo }), true);
 });
 
 function layout(t: { onTestFinished: (fn: () => void) => void }) {

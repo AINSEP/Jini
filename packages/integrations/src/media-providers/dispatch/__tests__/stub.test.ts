@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderStub, svgPlaceholder } from '../stub.js';
+import { renderStub } from '../stub.js';
 import type { RenderContext } from '../types.js';
 
 function baseCtx(overrides: Partial<RenderContext> = {}): RenderContext {
@@ -17,10 +17,8 @@ function baseCtx(overrides: Partial<RenderContext> = {}): RenderContext {
     loop: false,
     promptInfluence: undefined,
     imageRef: null,
-    imageRefs: [],
     requestInit: {},
     speechFormat: 'mp3',
-    onProgress: undefined,
     ...overrides,
   };
 }
@@ -70,33 +68,5 @@ describe('renderStub', () => {
         const result = await renderStub({ ctx: baseCtx({ surface: 'audio', audioKind: 'music', voice: '', duration: undefined }), providerId: 'p', integrated: true });
         expect(result.providerNote).toContain('voice=-');
         expect(result.providerNote).toContain('duration=?s');
-    });
-});
-
-describe('svgPlaceholder', () => {
-    it('renders a valid SVG containing the model and prompt, HTML-escaped', () => {
-        const svg = svgPlaceholder(baseCtx({ model: '<model>', prompt: 'a & b' }));
-        expect(svg).toContain('<svg');
-        expect(svg).toContain('&lt;model&gt;');
-        expect(svg).toContain('a &amp; b');
-        expect(svg).not.toContain('<model>');
-    });
-    it('renders an empty label segment for a blank prompt rather than the literal string "false"/"undefined"', () => {
-        const svg = svgPlaceholder(baseCtx({ prompt: '' }));
-        expect(svg).toContain('>unreleased-model — <');
-    });
-    it('sizes a square box for a 1:1 aspect, a wide box for 16:9, and a tall box for 9:16', () => {
-        const square = svgPlaceholder(baseCtx({ aspect: '1:1' }));
-        expect(square).toContain('width="800" height="800"');
-        const wide = svgPlaceholder(baseCtx({ aspect: '16:9' }));
-        expect(wide).toContain('width="800" height="450"');
-        const tall = svgPlaceholder(baseCtx({ aspect: '9:16' }));
-        expect(tall).toContain('width="450" height="800"');
-    });
-    it('defaults to a square box for a missing or unparseable aspect', () => {
-        const missing = svgPlaceholder(baseCtx({ aspect: undefined }));
-        expect(missing).toContain('width="800" height="800"');
-        const garbage = svgPlaceholder(baseCtx({ aspect: 'not-an-aspect' }));
-        expect(garbage).toContain('width="800" height="800"');
     });
 });

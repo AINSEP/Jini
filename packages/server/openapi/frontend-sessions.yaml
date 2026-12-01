@@ -9,9 +9,8 @@ info:
     receives capability-invocation calls, and how it answers them.
 
     STREAMING NOTE: `GET /api/frontend-sessions/stream` is Server-Sent Events
-    (`text/event-stream`), but built on the *raw* `createSseResponse` primitive
-    (`raw-sse.ts`), not this package's shared `sse.ts` `createSseChannel` that
-    `memory.ts`/`terminals.ts`/`model-proxy.ts` all use. That means its wire
+    (`text/event-stream`), built on core's `createSseStream` with a custom frame
+    formatter. Unlike the default used by memory/terminals/model-proxy, its wire
     format is bare `data: <json>\n\n` frames — no `event:` field, no `id:`
     field — and consequently **no `Last-Event-ID`/`afterCursor` reconnect
     replay** on this stream (contrast `terminals.ts`'s stream route, which does

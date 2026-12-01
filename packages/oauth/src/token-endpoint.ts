@@ -1,3 +1,4 @@
+import { TOKEN_ERROR_CODES } from './protocol-error-codes.js';
 import type { TokenRequestDeps } from '@jini-ai/core/contracts/oauth';
 export type { TokenRequestDeps } from '@jini-ai/core/contracts/oauth';
 import { nowIso, type Clock } from '@jini-ai/core/primitives';
@@ -5,23 +6,14 @@ import {
     ClientSecretBasic, ClientSecretPost, Configuration, None, ResponseBodyError,
     allowInsecureRequests, customFetch, genericGrantRequest, refreshTokenGrant,
 } from 'openid-client';
-import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 import { MAX_OAUTH_RESPONSE_BYTES } from './bounded-json.js';
-import { assertSafeProviderEndpoint } from './endpoint-safety.js';
 import { adaptOAuthResponse, mapProviderErrorCode, OAuthError } from './errors.js';
 import { createOAuthCustomFetch } from './guarded-transport.js';
-import type { OAuthClient, OAuthTokenSet, OAuthResource } from './ports.js';
+import type { OAuthClient, OAuthTokenSet, OAuthResource } from '@jini-ai/core/contracts/oauth';
 import { applyResourceIndicators } from './resource.js';
 
 export const DEFAULT_TOKEN_REQUEST_TIMEOUT_MS = 15000;
-// Only protocol vocabulary may become model-facing text. A syntactically valid identifier
-// can still be a provider secret, so character/length checks alone are not a trust boundary.
-const TOKEN_ERROR_CODES: ReadonlySet<string> = new Set([
-    'invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client',
-    'unsupported_grant_type', 'invalid_scope', 'invalid_target', 'access_denied',
-    'server_error', 'temporarily_unavailable', 'authorization_pending', 'slow_down',
-    'expired_token', 'invalid_dpop_proof', 'use_dpop_nonce',
-]);
 export interface TokenRequestInput {
     readonly tokenEndpoint: string;
     readonly client: OAuthClient;
@@ -35,7 +27,7 @@ export interface TokenRequestInput {
  */
 export function createOAuthClientConfiguration({ client, endpoint, endpointName }: {
     readonly client: OAuthClient; readonly endpoint: URL;
-    readonly endpointName: 'token_endpoint' | 'device_authorization_endpoint' | 'authorization_endpoint' | 'revocation_endpoint';
+    readonly endpointName: 'token_endpoint' | 'device_authorization_endpoint' | 'authorization_endpoint';
 }, _optionalArgs: OAuthEmptyArgs = {}): Configuration {
     const auth = clientAuthentication(client);
     const config = new Configuration({ issuer: 'urn:jini:oauth:transport-only', [endpointName]: endpoint.href },
@@ -51,7 +43,7 @@ export function createOAuthClientConfiguration({ client, endpoint, endpointName 
 export async function requestOAuthToken(requiredArgs: OAuthRequiredArgs<TokenRequestDeps & TokenRequestInput>,
     optionalArgs: OAuthOptionalArgs<TokenRequestDeps & TokenRequestInput> = {}): Promise<OAuthTokenSet> {
     const { tokenEndpoint, client, clock } = requiredArgs;
-    const endpoint = assertSafeProviderEndpoint({ raw: tokenEndpoint, label: 'token endpoint', guard: requiredArgs.guard });
+    const endpoint = requiredArgs.guard.assertSafeUrl({ raw: tokenEndpoint, label: 'token endpoint' });
     const params = new URLSearchParams(requiredArgs.params);
     applyResourceIndicators({ params, resource: optionalArgs.resource });
     const guardedFetch = createOAuthCustomFetch({

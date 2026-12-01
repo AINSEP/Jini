@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHexEnvelopeAudioParser, createRawBytesParser } from '../response-parsers.js';
-import type { VendorRequest } from '../vendor-adapter.js';
+import type { VendorRequest } from '../types.js';
 import type { RenderContext } from '../types.js';
 
 function baseCtx(): RenderContext {
@@ -18,10 +18,8 @@ function baseCtx(): RenderContext {
     loop: false,
     promptInfluence: undefined,
     imageRef: null,
-    imageRefs: [],
     requestInit: {},
     speechFormat: 'mp3',
-    onProgress: undefined,
   };
 }
 
@@ -74,14 +72,14 @@ describe('createRawBytesParser', () => {
         const resp = new Response(Buffer.alloc(0), { status: 200 });
         await expect(parser({ resp: resp, ctx: baseCtx(), request: req(undefined) })).rejects.toThrow(/vendor x returned zero bytes/);
     });
-    it('resolves a function errorTag/zeroBytesMessage/suggestedExt from request.meta', async () => {
+    it('resolves function errorTag/suggestedExt from request.meta and retains the empty-body diagnostic', async () => {
         interface Meta {
             readonly tag: string;
             readonly ext: string;
         }
         const parser = createRawBytesParser<Meta>({
             errorTag: ({ meta }) => `${meta.tag} dynamic`,
-            zeroBytesMessage: ({ meta }) => `${meta.tag} says zero bytes`,
+            zeroBytesMessage: 'acme says zero bytes',
             note: ({ bytes, meta }) => `${meta.tag}/${bytes.length}`,
             suggestedExt: ({ bytes: _bytes, meta }) => meta.ext,
         });

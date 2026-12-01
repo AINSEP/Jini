@@ -1,5 +1,3 @@
-import type { MailSuppressionDeps } from "@jini-ai/core/contracts/site/platform-mail";
-export type { MailSuppressionDeps };
 /**
  * @file The suppression operations behind a host's list/remove tools and admin routes.
  *
@@ -12,9 +10,10 @@ export type { MailSuppressionDeps };
  * and the plan says so before the person confirms.
  */
 import { ToolInputError } from "@jini-ai/core";
-import type { MailSuppressionScope } from "../ports.js";
+import type { MailSuppressionScope } from "@jini-ai/core/contracts/mail";
+import type { MailSuppressionDeps } from "@jini-ai/core/contracts/site/platform-mail";
 import type { MailActivityPosition, MailSuppressionAdminRepo, MailSuppressionEntry, MailSuppressionReason, MailSuppressionRemoval } from "@jini-ai/core/contracts/site/platform-mail";
-import { MailActivityForbiddenError, nextMailCursor, readMailCursor, readMailPageLimit } from "./activity.js";
+import { MailActivityForbiddenError, oneOf, nextMailCursor, readMailCursor, readMailPageLimit } from "./activity.js";
 
 export class MailSuppressionsUnavailableError extends Error {
   constructor() {
@@ -40,12 +39,6 @@ export interface MailSuppressionPage {
   empty: "none_recorded" | "no_matches" | null;
 }
 
-function pick<T extends string>(required: { value: unknown; allowed: readonly T[]; field: string; optional: boolean }, _options: Record<string, never> = {}): T | undefined {
-  if (required.optional && (required.value === undefined || required.value === "")) return undefined;
-  if (typeof required.value === "string" && (required.allowed as readonly string[]).includes(required.value)) return required.value as T;
-  throw new ToolInputError({ message: `${required.field} must be one of ${required.allowed.join(", ")}.` });
-}
-
 function readSearch({ value }: { value: unknown }, _options: Record<string, never> = {}): string | undefined {
   if (value === undefined || value === "") return undefined;
   if (typeof value === "string" && value.trim().length <= 254) return value.trim() || undefined;
@@ -54,8 +47,8 @@ function readSearch({ value }: { value: unknown }, _options: Record<string, neve
 
 /** Parses list input from a tool's arguments or a route's query string. @throws {ToolInputError} */
 export function readMailSuppressionQuery({ input }: { input: Record<string, unknown> }, _options: Record<string, never> = {}): MailSuppressionQuery {
-  const scope = pick({ value: input.scope, allowed: SCOPES, field: "scope", optional: true });
-  const reason = pick({ value: input.reason, allowed: REASONS, field: "reason", optional: true });
+  const scope = oneOf({ value: input.scope, allowed: SCOPES, field: "scope" });
+  const reason = oneOf({ value: input.reason, allowed: REASONS, field: "reason" });
   const search = readSearch({ value: input.search });
   const before = readMailCursor({ value: input.cursor });
   return { limit: readMailPageLimit({ value: input.limit }), ...(before ? { before } : {}), filter: { ...(search ? { search } : {}), ...(scope ? { scope } : {}), ...(reason ? { reason } : {}) } };
@@ -101,7 +94,7 @@ export interface MailSuppressionRemovalInput {
 export function readMailSuppressionRemoval({ input }: { input: Record<string, unknown> }, _options: Record<string, never> = {}): MailSuppressionRemovalInput {
   const address = typeof input.address === "string" ? input.address.trim().toLowerCase() : "";
   if (!address.includes("@") || address.length > 254) throw new ToolInputError({ message: "address must be the suppressed email address. Nothing was changed." });
-  const scope = pick({ value: input.scope, allowed: SCOPES, field: "scope", optional: false }) as MailSuppressionScope;
+  const scope = oneOf({ value: input.scope, allowed: SCOPES, field: "scope" }, { mode: "required" }) as MailSuppressionScope;
   const reason = typeof input.reason === "string" ? input.reason.trim() : "";
   if (reason.length < MIN_REASON || reason.length > MAX_REASON) {
     throw new ToolInputError({ message: `reason is required: say why this address may be mailed again (${MIN_REASON}-${MAX_REASON} characters). It is recorded. Nothing was changed.` });
@@ -149,3 +142,5 @@ export async function runMailSuppressionRemoval(required: { principalId: string;
   const removal = await repo.remove({ workspaceId: deps.workspaceId, address, scope, removalReason: reason, removedBy: required.principalId, revision: required.plan.revision });
   return removal ? { removed: true, removal } : { removed: false };
 }
+
+export type { MailSuppressionDeps } from "@jini-ai/core/contracts/site/platform-mail";

@@ -4,7 +4,7 @@ import { test } from "vitest";
 
 import { wrapPositionalMailerWithPurposeGate as wrapMailerWithPurposeGate } from "../positional-purpose-gate.js";
 import type { PositionalMailer as MailerPort } from "../plugin-abi.js";
-import type { OutboundEmail, MailerSendOptions, MailerSendResult } from "../ports.js";
+import type { OutboundEmail, MailerSendOptions, MailerSendResult } from "@jini-ai/core/contracts/mail";
 
 /**
  * @file SPEC-022 C-005 / CIC U-001 — the purpose-scoped mailer seam gate

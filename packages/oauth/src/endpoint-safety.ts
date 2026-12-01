@@ -1,7 +1,7 @@
-import type { OAuthRequiredArgs, OAuthOptionalArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 import { trimCharsEnd } from '@jini-ai/core/primitives';
 import { OAuthError } from './errors.js';
-import type { OAuthUrlGuard } from './ports.js';
+import type { OAuthUrlGuard } from '@jini-ai/core/contracts/oauth';
 /** Application policy must check outbound destinations; a paired fetch port must enforce DNS at connection time. */
 export interface OAuthUrlGuardOptions {
     readonly assertAllowed: (requiredArgs: {
@@ -61,10 +61,6 @@ export function createOAuthUrlGuard(requiredArgs: OAuthRequiredArgs<OAuthUrlGuar
             return parsed;
         },
     };
-}
-/** Internal endpoint gate; exported flows always require an application guard. */
-export function assertSafeProviderEndpoint({ raw, label, guard }: { raw: string; label: string; guard: OAuthUrlGuard }, _optional: Record<string, never> = {}): URL {
-    return guard.assertSafeUrl({ raw, label });
 }
 /** Validate provider-supplied device links before showing them to an operator. */
 export function assertSafeUserFacingUrl({ raw, guard }: {

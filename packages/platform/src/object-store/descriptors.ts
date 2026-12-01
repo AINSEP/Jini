@@ -4,6 +4,7 @@
  * through its lifecycle, validating it with `objectStoreProviderFault` from `@jini-ai/core/object-store`.
  */
 import path from "node:path";
+import { isNonArrayRecord, parseSchemaV1Document } from "@jini-ai/core/records";
 
 const MAX_LABEL_LENGTH = 100;
 
@@ -32,13 +33,9 @@ export type ObjectStoresParseResult = { readonly ok: true; readonly descriptors:
  * @complexity O(n) entries.
  */
 export function parseObjectStoresFile(required: { readonly raw: string }, _optional: Record<string, never> = {}): ObjectStoresParseResult {
-  let value: unknown;
-  try {
-    value = JSON.parse(required.raw);
-  } catch {
-    return { ok: false, reason: "not valid JSON" };
-  }
-  if (!isPlainObject(value) || value.schemaVersion !== 1) return { ok: false, reason: "schemaVersion must be 1" };
+  const parsed = parseSchemaV1Document(required);
+  if (!parsed.ok) return parsed;
+  const value = parsed.document;
   if (!Array.isArray(value.providers)) return { ok: false, reason: "providers must be an array" };
   const descriptors: ObjectStoreDescriptor[] = [];
   for (const [index, entry] of value.providers.entries()) {
@@ -52,11 +49,12 @@ export function parseObjectStoresFile(required: { readonly raw: string }, _optio
 
 /** One manifest entry, or why it is malformed. @complexity O(1). */
 function parseDescriptor({ entry, at }: { entry: unknown; at: string }, _optional = {}): ObjectStoreDescriptor | string {
-  if (!isPlainObject(entry)) return `${at} must be an object`;
-  const { id, label, module } = entry;
+  const holder = { value: entry };
+  if (!isNonArrayRecord(holder)) return `${at} must be an object`;
+  const { id, label, module } = holder.value;
   if (typeof id !== "string") return `${at}.id must be a string`;
   if (typeof module !== "string" || !module.endsWith(".mjs") || path.posix.isAbsolute(module)) return `${at}.module must be a relative path ending in .mjs`;
-  const extra = descriptorMetadata({ label, env: entry.env, at });
+  const extra = descriptorMetadata({ label, env: holder.value.env, at });
   if (typeof extra === "string") return extra;
   return { id, module, ...extra };
 }
@@ -68,12 +66,8 @@ function descriptorMetadata({ label, env, at }: { label: unknown; env: unknown; 
   return { ...(label === undefined ? {} : { label: label as string }), ...(env === undefined ? {} : { env: env as NonNullable<ObjectStoreDescriptor["env"]> }) };
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function envMap(value: unknown): value is Readonly<Record<string, string>> {
-  return isPlainObject(value) && Object.values(value).every(envName);
+function envMap(required: { value: unknown }): boolean {
+  return isNonArrayRecord(required) && Object.values(required.value).every(envName);
 }
 function envName(value: unknown): value is string {
   return typeof value === "string" && /^[A-Z][A-Z0-9_]*$/.test(value);
@@ -81,10 +75,11 @@ function envName(value: unknown): value is string {
 function envSelector(value: unknown): value is string {
   return typeof value === "string" && /^[a-z][a-z0-9-]*$/.test(value) && value !== "local";
 }
-function validEnvDeclaration({ value }: { value: unknown }, _optional = {}): boolean {
-  if (!isPlainObject(value)) return false;
-  if (!envSelector(value.selector)) return false;
-  if (!envMap(value.settings) || !envMap(value.credentialFields) || !envName(value.secret)) return false;
-  return Array.isArray(value.required) && value.required.length > 0 && value.required.every(envName);
+function validEnvDeclaration(required: { value: unknown }, _optional = {}): boolean {
+  if (!isNonArrayRecord(required)) return false;
+  const declaration = required.value;
+  if (!envSelector(declaration.selector)) return false;
+  if (!envMap({ value: declaration.settings }) || !envMap({ value: declaration.credentialFields }) || !envName(declaration.secret)) return false;
+  return Array.isArray(declaration.required) && declaration.required.length > 0 && declaration.required.every(envName);
 }
 

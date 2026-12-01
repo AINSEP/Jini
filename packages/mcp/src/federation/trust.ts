@@ -1,4 +1,6 @@
 import type { AdminToolRefusalReason, AdminRemoteToolSurfaceEntry } from "@jini-ai/core/contracts/hosted-mcp";
+import { REMOTE_TOOL_NAME_PATTERN } from "./remote-tool-name.js";
+import { asRecord } from "./mcp-protocol.js";
 import type { FederationMessages } from "./messages.js";
 import { randomUUID } from "node:crypto";
 
@@ -150,11 +152,6 @@ const MAX_DESCRIPTION_CHARS = 600;
 
 /** `[a-z0-9-]`, so a connection id cannot smuggle a `_` and blur the namespace separator. */
 const CONNECTION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
-
-/** Conservative, and intentionally narrower than MCP's own permissiveness about tool names: a
- * remote name that is not a plain identifier is refused rather than escaped, because every escaping
- * scheme is a place to get it wrong later. */
-const REMOTE_TOOL_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 
 /** Why a remote tool was not admitted. Every refusal is reportable, never silent — the same
  * discipline as `buildDomainRegistrations`'s "silence is never the outcome". */
@@ -599,7 +596,8 @@ function classifyRemoteTool({ tool, config, allowed, writeAllowed, seen, admitte
 
   const writeAuthorized = writeAllowed.has(remoteName);
 
-  const inputSchema = asJsonSchemaObject(tool.inputSchema);
+  // R4 requires a non-array object; the remote owns schema internals and argument validation.
+  const inputSchema = asRecord({ value: tool.inputSchema });
   if (!inputSchema) return { ok: false, remoteName, reason: "missing-or-invalid-input-schema" };
 
   if (admittedCount >= config.maxTools) return { ok: false, remoteName, reason: "connection-tool-cap-reached" };
@@ -634,10 +632,12 @@ function classifyRemoteTool({ tool, config, allowed, writeAllowed, seen, admitte
  * @complexity O(t) in the advertised tool count.
  * See docs/decisions/DR-001-federation-admission.md.
  */
-function classifyRemoteToolSurface(
-  tools: readonly RemoteToolDescriptor[],
-  config: FederatedMcpConnectionConfig,
-): readonly { readonly tool: RemoteToolDescriptor; readonly classification: RemoteToolClassification }[] {
+function classifyRemoteToolSurface({ tools, config }: {
+  tools: readonly RemoteToolDescriptor[]; config: FederatedMcpConnectionConfig;
+}): {
+  results: readonly { readonly tool: RemoteToolDescriptor; readonly classification: RemoteToolClassification }[];
+  allowed: ReadonlySet<string>; writeAllowed: ReadonlySet<string>;
+} {
   assertValidConnectionId({ connectionId: config.connectionId });
 
   const allowed = new Set(config.allowedToolNames);
@@ -652,7 +652,7 @@ function classifyRemoteToolSurface(
     results.push({ tool, classification });
   }
 
-  return results;
+  return { results, allowed, writeAllowed };
 }
 
 /**
@@ -680,7 +680,8 @@ export function admitRemoteTools(params: {
 
   const admitted: AdmittedFederatedTool[] = [];
   const refused: { remoteName: string; reason: ToolRefusalReason }[] = [];
-  for (const { classification } of classifyRemoteToolSurface(tools, config)) {
+  const { results, allowed } = classifyRemoteToolSurface({ tools, config });
+  for (const { classification } of results) {
     if (classification.ok) admitted.push(classification.tool);
     else refused.push({ remoteName: classification.remoteName, reason: classification.reason });
   }
@@ -688,7 +689,6 @@ export function admitRemoteTools(params: {
   const advertised = new Set(tools.map((tool) => tool?.name).filter((name): name is string => typeof name === "string"));
   const allowlistedButAbsent = config.allowedToolNames.filter((name) => !advertised.has(name));
 
-  const allowed = new Set(config.allowedToolNames);
   const writeAllowedButNotAllowlisted = config.writeAllowedToolNames.filter((name) => !allowed.has(name));
 
   return { admitted, refused, allowlistedButAbsent, writeAllowedButNotAllowlisted };
@@ -725,16 +725,16 @@ export function describeRemoteToolSurface(params: {
   config: FederatedMcpConnectionConfig;
 }): readonly RemoteToolSurfaceEntry[] {
   const { tools, config } = params;
-  const allowed = new Set(config.allowedToolNames);
-  const writeAllowed = new Set(config.writeAllowedToolNames);
+  const { results, allowed, writeAllowed } = classifyRemoteToolSurface({ tools, config });
 
-  return classifyRemoteToolSurface(tools, config).map(({ tool, classification }) => {
+  return results.map(({ tool, classification }) => {
     const remoteName = remoteToolName(tool);
     const annotations = tool?.annotations;
 
     return {
       remoteName,
-      description: describeFederatedTool({ label: config.label, remoteName }, { remoteDescription: tool?.description }),
+      description: classification.ok ? classification.tool.description
+        : describeFederatedTool({ label: config.label, remoteName }, { remoteDescription: tool?.description }),
       declaredAnnotations: annotations,
       ...describeRemoteToolHints(annotations),
       allowlisted: allowed.has(remoteName),
@@ -743,24 +743,6 @@ export function describeRemoteToolSurface(params: {
       refusalReason: classification.ok ? null : classification.reason,
     };
   });
-}
-
-/**
- * R4's check. A JSON Schema host app will publish must at minimum be a non-array object — `true`,
- * `null`, a string, or an array are all things a remote can send and none of them give a model a
- * usable contract.
- *
- * Note what this deliberately does NOT do: it does not validate the schema's internals, and the
- * federated handler does not validate arguments against it either. Argument validation is the
- * remote's own job — it is the party that defined the schema and the only one that knows what its
- * tool actually accepts — and a second, partial validator here would reject valid calls while
- * providing no security benefit, since the remote must validate regardless of what host app forwards.
- *
- * @complexity O(1).
- */
-function asJsonSchemaObject(value: unknown): Readonly<Record<string, unknown>> | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  return value as Record<string, unknown>;
 }
 
 /**

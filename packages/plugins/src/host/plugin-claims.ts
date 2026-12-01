@@ -40,14 +40,11 @@ import { pluginToolIdFor } from './contributions.js';
 import type { ManifestHostPorts } from "./ports.js";
 
 import type { PluginActivationRecord } from "./activation.js";
-import { normalizeRoute, resolveClaimConflicts, type ClaimConflict, type ClaimMode, type ClaimOwner, type ExtensionClaim } from "./claim-conflicts.js";
+import { normalizeRoute, resolveClaimConflicts, type ClaimConflict, type ClaimOwner, type ExtensionClaim } from "./claim-conflicts.js";
 import type { PluginDiscoveryRecord } from "./discovery-types.js";
 import { CORE_OWNER_ID } from "./plugin-format.js";
 import type { PluginContributions, PluginManifest } from "@jini-ai/core/contracts/site/host-node";
 import type { PluginConflict } from "@jini-ai/core/contracts/site/plugins-host";
-
-/** The owner id core's claims are filed under, and how messages name it. */
-export { CORE_OWNER_ID };
 
 /** How each host hook point arbitrates several plugins (see this file's header). */
 // Hook semantics are supplied by PluginSdkBinding; product hook names remain host-owned.
@@ -77,10 +74,10 @@ export type { PluginConflict } from "@jini-ai/core/contracts/site/plugins-host";
 /** Every claim one manifest makes (see this file's header for the four sources). */
 export function pluginClaimsFromManifest(
   required: { readonly manifest: PluginManifest } & Pick<ManifestHostPorts, "pluginSdkBinding" | "declarativeContentTypes">,
-  optional: { readonly hookSemantics?: Readonly<Record<string, ClaimMode>> } = {},
+  _optional: Record<string, never> = {},
 ): ExtensionClaim[] {
   const { manifest } = required;
-  const hookSemantics = optional.hookSemantics ?? required.pluginSdkBinding.hookSemantics;
+  const { hookSemantics } = required.pluginSdkBinding;
   const contributes = manifest.contributes ?? {};
   const declared = CONTRIBUTION_KINDS.flatMap(([list, kind]) =>
     (contributes[list] ?? []).flatMap((key): ExtensionClaim[] => {
@@ -113,7 +110,6 @@ export interface ResolvePluginConflictsRequired extends Pick<ManifestHostPorts, 
 export interface ResolvePluginConflictsOptional {
   /** The plugin being turned on right now — ordered after every other enabled plugin. */
   readonly candidateId?: string;
-  readonly hookSemantics?: Readonly<Record<string, ClaimMode>>;
 }
 
 interface EnabledPlugin {
@@ -165,7 +161,7 @@ export function resolvePluginConflicts(
   const { workspaceId, discovery, activations, coreClaims } = required;
   const claimsOf = (record: EnabledPlugin["record"]): ClaimOwner => ({
     id: record.id,
-    claims: pluginClaimsFromManifest({ ...required, manifest: record.manifest }, optional.hookSemantics ? { hookSemantics: optional.hookSemantics } : {}),
+    claims: pluginClaimsFromManifest({ ...required, manifest: record.manifest }),
   });
   const here = new Map(activations.filter((row) => row.workspaceId === workspaceId).map((row) => [row.pluginId, row]));
   const valid = discovery.filter(hasManifest);

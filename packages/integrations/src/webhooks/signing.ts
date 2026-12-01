@@ -2,9 +2,6 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { WebhookSubscriptionRecord } from "./types.js";
 
-export const DEFAULT_SIGNATURE_TOLERANCE_SECONDS = 300;
-// Suggested five-minute replay window only: verification still requires an explicit caller choice.
-
 /** Required wire field names, supplied by the host to preserve its existing protocol. */
 export interface SignatureVocabulary { timestampField: string; signatureField: string; }
 export interface SignPayloadInput {

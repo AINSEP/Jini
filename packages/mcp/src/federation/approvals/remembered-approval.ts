@@ -9,20 +9,16 @@ import { scopeOption } from "./scope-option.js";
 
 /** The lookup keys one call's remembered approvals are stored under. A key is absent when the
  *  host cannot persist that scope: no store, no conversation, or (always) not a roster origin. */
-export interface ApprovalContext {
+interface ApprovalContext {
   readonly fingerprint: string;
   readonly chatKey: ConversationToolApprovalKey | undefined;
   readonly alwaysKey: { serverId: string; toolName: string } | undefined;
 }
 
-function approvalConversationId(approvals: FederatedApprovalDeps | undefined, context: FederatedConfirmationContext) {
-  return approvals?.conversationIdForRun?.({ runId: context.run.id });
-}
-
 /** @complexity O(1) beyond the fingerprint hash. */
 export function approvalContext({ context, request, approvals, fingerprintDomain }: { context: FederatedConfirmationContext; request: FederatedCallConfirmationRequest; approvals: FederatedApprovalDeps | undefined; fingerprintDomain: string }, _optional: Record<string, never> = {}): ApprovalContext {
   const fingerprint = federatedToolApprovalFingerprint({ identity: request, fingerprintDomain });
-  const conversationId = approvalConversationId(approvals, context);
+  const conversationId = approvals?.conversationIdForRun?.({ runId: context.run.id });
   return {
     fingerprint,
     chatKey: approvals?.chat && conversationId ? { conversationId, principalId: context.principal.id, connectionId: request.connectionId, toolName: request.remoteName, fingerprint } : undefined,
@@ -94,10 +90,10 @@ async function persistGrant({ context, keys, approvals, choice, options }: Remem
   return false;
 }
 
-/** Saves one explicitly chosen grant, then notifies. Save and notification failures are reported
- *  via `onPersistenceError` and never fail the already approved call. */
+/** Saves one explicitly chosen grant. Store failures are reported via `onPersistenceError`
+ *  and never fail the already approved call. */
 export async function rememberApproval(input: RememberInput): Promise<void> {
-  const { context, request, keys, choice, options } = input;
+  const { request, choice, options } = input;
   // Defense in depth: a forged remember choice must not persist a destructive call's approval.
   if (request.destructive || request.writeShapedInputs.length > 0) return;
   let grantedAt: string;
@@ -105,8 +101,4 @@ export async function rememberApproval(input: RememberInput): Promise<void> {
     grantedAt = nowIso({ clock: input.approvals.clock });
     if (!await persistGrant(input, grantedAt)) return;
   } catch (error) { report(options, { toolId: request.toolId, choice, stage: "store", error }); return; }
-  try {
-    await options.webhooks?.approvalRemembered({ principalId: context.principal.id,
-      connectionId: request.connectionId, toolName: request.remoteName, fingerprint: keys.fingerprint, scope: choice, grantedAt }, scopeOption({ scope: options.scope }));
-  } catch (error) { report(options, { toolId: request.toolId, choice, stage: "webhook", error }); }
 }

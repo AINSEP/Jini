@@ -29,6 +29,7 @@ import { resolveExternalMcpAuthMode } from "./auth.js";
 import { type ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 import type { FederatedCallTarget } from "../ports.js";
 import { refusalForAdmittedToolUnderCurrentGrants } from "../trust.js";
+import { revocationReasonForToolRefusal } from "../approvals/revocation-reason.js";
 
 /** What a revocation message may name: the connection, its operator label, the remote tool and why. */
 /** @agent-note Built by the host's connection gate from the admitted call and the current row; `label` is operator-entered display text. */
@@ -43,11 +44,6 @@ export interface ExternalMcpRevocationMessageInput {
 /** @agent-note Host input: every reason must have a sentence; each must tell the model not to retry (except `unverifiable`) and must never carry a provider message, token or URL. */
 export type ExternalMcpRevocationMessages = Readonly<Record<ExternalMcpRevocationReason, (input: ExternalMcpRevocationMessageInput) => string>>;
 
-/** @complexity O(1). */
-function revocationMessage({ messages, ...input }: ExternalMcpRevocationMessageInput & { messages: ExternalMcpRevocationMessages }): string {
-  return messages[input.reason](input);
-}
-
 /**
  * The terminal, non-retryable failure a federated tool returns once its connection has been revoked
  * since admission — deleted, disabled, narrowed, edited, or OAuth-disconnected. Sibling of
@@ -61,8 +57,8 @@ export class ExternalMcpConnectionRevokedError extends ToolInputError {
   readonly reason: ExternalMcpRevocationReason;
 
   /** @agent-note `messages` (model-facing text) and `code` (the host's stable error code) are bound once by the host; a host subclass keeps the old one-argument constructor. `code`, `name` and `retryable` are stable error identity. */
-  constructor({ code, ...input }: ExternalMcpRevocationMessageInput & { messages: ExternalMcpRevocationMessages; code: string }) {
-    super({ message: revocationMessage(input) });
+  constructor({ code, messages, ...input }: ExternalMcpRevocationMessageInput & { messages: ExternalMcpRevocationMessages; code: string }) {
+    super({ message: messages[input.reason](input) });
     this.code = code;
     this.name = "ExternalMcpConnectionRevokedError";
     this.serverId = input.serverId;
@@ -82,13 +78,9 @@ function isOAuthDisconnected(record: ExternalMcpServerRecord): boolean {
  *  documents. Maps the one grant-refusal reason that means "a write tool without a write grant" onto
  *  the write-specific D3 message; every other reason (today, only `not-in-operator-allowlist`) maps
  *  to the generic one. @complexity O(a + w) in the two list lengths. */
-function grantRefusalFor(record: ExternalMcpServerRecord, call: FederatedCallTarget): ExternalMcpRevocationReason | null {
+function grantRefusalFor({ record, call }: { record: ExternalMcpServerRecord; call: FederatedCallTarget }): ExternalMcpRevocationReason | null {
   const grants = readExternalMcpToolGrants(record);
-  const refusal = refusalForAdmittedToolUnderCurrentGrants({ tool: {
-    remoteName: call.remoteName, declaredAnnotations: call.declaredAnnotations, requiresWriteGrant: call.requiresWriteGrant,
-  }, grants });
-  if (refusal === null) return null;
-  return refusal === "remote-declares-not-read-only" ? "write-not-allowed" : "tool-not-allowed";
+  return revocationReasonForToolRefusal({ refusal: refusalForAdmittedToolUnderCurrentGrants({ tool: call, grants }) });
 }
 
 /**
@@ -111,5 +103,5 @@ export function rosterRefusalFor({ record, call }: { record: ExternalMcpServerRe
   if (externalMcpAdmissionRevision(record) !== call.origin.admissionRevision) return "changed";
   if (!record.enabled) return "turned-off";
   if (isOAuthDisconnected(record)) return "disconnected";
-  return grantRefusalFor(record, call);
+  return grantRefusalFor({ record, call });
 }

@@ -1,5 +1,3 @@
-import type { PluginPackageFileOmission, PluginPackageFile, PluginPackageFiles } from "@jini-ai/core/contracts/site/host-node";
-export type { PluginPackageFileOmission, PluginPackageFile, PluginPackageFiles };
 /**
  * @file `readPluginPackageFiles()` — the read-only, bounded file listing behind the admin Plugins
  * screen's package-files viewer (`PLUGIN_FILES`, `routes/plugins/files.ts`, 2026-09-13).
@@ -29,7 +27,11 @@ export type { PluginPackageFileOmission, PluginPackageFile, PluginPackageFiles }
 import { constants, type Dirent } from "node:fs";
 import { lstat, open, readdir, realpath, type FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { readAtMost, readNoFollowFlags } from "./open-flags.js";
+import { pathExists, readAtMost, readNoFollowFlags } from "./open-flags.js";
+import type { PluginPackageFile, PluginPackageFileOmission, PluginPackageFiles } from "@jini-ai/core/contracts/site/host-node";
+import type { AdminPluginFileLimitsDto as PluginPackageFileLimits } from "@jini-ai/core/contracts/site/cms-plugins";
+export type { PluginPackageFile, PluginPackageFileOmission, PluginPackageFiles } from "@jini-ai/core/contracts/site/host-node";
+export type { AdminPluginFileLimitsDto as PluginPackageFileLimits } from "@jini-ai/core/contracts/site/cms-plugins";
 import { isPluginRelativePath } from "../browser-providers.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import { pluginManifestFilenames, type PluginManifestReadOptions } from "../plugin-format.js";
@@ -37,8 +39,6 @@ import { sitePluginRoot } from "./discovery.js";
 
 /** Every packaged file is opened read-only and without following a final-component symlink. */
 const READ_NO_FOLLOW = readNoFollowFlags({ constants });
-
-export type PluginPackageFileLimits = import("@jini-ai/core/contracts/site/cms-plugins").AdminPluginFileLimitsDto;
 
 /** Sized for a plugin package (a manifest, an entry file, a handful of skills or assets), not a
  *  vendored dependency tree. Sent to the client with every listing so its notices never hardcode them. */
@@ -202,13 +202,11 @@ async function readDirectoryLevel(rootReal: string, relativeDir: string, state: 
   const sorted = entries.sort(byName);
   // Stop at the first entry the limits refuse, or once visiting an entry truncated the walk.
   let index = 0;
-  let open = true;
-  while (open && index < sorted.length && admitEntry(state)) {
+  while (!state.truncated && index < sorted.length && admitEntry(state)) {
     const entry = sorted[index]!;
     const relativePath = relativeDir === "" ? entry.name : `${relativeDir}/${entry.name}`;
     if (await visitEntry(rootReal, relativePath, entry, state)) subdirectories.push(relativePath);
     index += 1;
-    open = !state.truncated;
   }
   return subdirectories;
 }
@@ -271,7 +269,7 @@ export interface SitePluginPackage {
 /** The manifest discovery reads (current name first, then the legacy alias), or `undefined`. */
 async function presentManifestName(rootReal: string, optional: PluginManifestReadOptions = {}): Promise<string | undefined> {
   for (const name of pluginManifestFilenames({}, optional)) { // legacy alias
-    if (await lstat(path.join(rootReal, name)).then(() => true, (error: unknown) => errnoCode(error) === "ENOENT" ? false : Promise.reject(error))) return name;
+    if (await pathExists({ target: path.join(rootReal, name) })) return name;
   }
   return undefined;
 }

@@ -3,7 +3,7 @@ export type { PendingAuthorization, PendingAuthorizationStore } from '@jini-ai/c
 import { nowIso } from '@jini-ai/core/primitives';
 import { generateOAuthState } from './pkce.js';
 import type { Clock } from '@jini-ai/core/primitives';
-import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 /** Async pending-authorization contract and shared constant-time owner binding helpers. Store adapters must consume state before checking ownership.
  *
  * State authenticates a public callback without a cross-site cookie: 24 cryptographically
@@ -23,7 +23,7 @@ import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from './arg
  */
 import { timingSafeEqual } from "node:crypto";
 import { OAuthError } from "./errors.js";
-import type { OAuthRandomBytes } from "./ports.js";
+import type { OAuthRandomBytes } from '@jini-ai/core/contracts/oauth';
 export const STATE_BYTES = 24;
 export const DEFAULT_TTL_MS = 10 * 60 * 1000;
 export const DEFAULT_MAX_ENTRIES = 256;

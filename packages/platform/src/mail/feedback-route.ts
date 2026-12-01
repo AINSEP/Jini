@@ -8,15 +8,15 @@
  */
 import {
   createMailFeedbackIngest,
+  MAIL_FEEDBACK_MAX_BODY_BYTES,
   type MailFeedbackInboxPort,
   type MailFeedbackIngestOptions,
   type MailFeedbackResponse,
 } from "./feedback.js";
 import type { MailFeedbackParser } from "./provider.js";
-import type { MailSuppressionRepoPort } from "./ports.js";
+import type { MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 
-/** Default body cap; the server's raw parser uses the same number so both refuse alike. */
-export const MAIL_FEEDBACK_MAX_BODY_BYTES = 256 * 1024;
+export { MAIL_FEEDBACK_MAX_BODY_BYTES } from "./feedback.js";
 
 export interface MailFeedbackRouteDeps {
   /** The provider's feedback parser; undefined = unknown provider or no feedback support (404). May load plugins. */
@@ -57,11 +57,8 @@ export function flattenHeaders({ headers }: { headers: MailFeedbackRequest["head
  */
 export function createMailFeedbackRoute(required: MailFeedbackRouteDeps, optional: MailFeedbackIngestOptions = {}): MailFeedbackRoute {
   const maxBodyBytes = optional.maxBodyBytes ?? MAIL_FEEDBACK_MAX_BODY_BYTES;
-  // The Jini ingest asks for its parser synchronously; the lookup here may be async (plugin load),
-  // so each request resolves first and the ingest reads the result in the same tick.
-  const parsers = new Map<string, MailFeedbackParser>();
   const ingest = createMailFeedbackIngest(
-    { parserFor: ({ providerId }) => parsers.get(providerId), secretsFor: required.secretsFor, inbox: required.repos.inbox, suppression: required.repos.suppression },
+    { secretsFor: required.secretsFor, inbox: required.repos.inbox, suppression: required.repos.suppression },
     { ...optional, maxBodyBytes },
   );
   return {
@@ -69,9 +66,7 @@ export function createMailFeedbackRoute(required: MailFeedbackRouteDeps, optiona
     async handle({ providerId, rawBody, headers }) {
       const workspaceId = await required.resolveWorkspaceId({});
       const parser = await required.parserFor({ providerId });
-      if (parser) parsers.set(providerId, parser);
-      else parsers.delete(providerId);
-      return ingest.handle({ providerId, workspaceId, rawBody, headers: flattenHeaders({ headers }) });
+      return ingest.handle({ providerId, workspaceId, parser, rawBody, headers: flattenHeaders({ headers }) });
     },
   };
 }

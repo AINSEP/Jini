@@ -4,12 +4,11 @@ import {
     getValidatedIdTokenClaims, processAuthorizationCodeResponse, validateApplicationLevelSignature,
     type AuthorizationServer, type Client,
 } from 'oauth4webapi';
-import type { OAuthOptionalArgs, OAuthRequiredArgs } from './args.js';
+import type { OAuthOptionalArgs, OAuthRequiredArgs } from '@jini-ai/core/contracts/oauth';
 import { MAX_OAUTH_RESPONSE_BYTES } from './bounded-json.js';
-import { assertSafeProviderEndpoint } from './endpoint-safety.js';
 import { OAuthError } from './errors.js';
 import { createOAuthCustomFetch } from './guarded-transport.js';
-import type { OAuthHttpPorts, OAuthTokenSet, OidcIdTokenClaims, OidcSigningAlgorithm, OidcTrustConfiguration } from './ports.js';
+import type { OAuthHttpPorts, OAuthTokenSet, OidcIdTokenClaims, OidcSigningAlgorithm, OidcTrustConfiguration } from '@jini-ai/core/contracts/oauth';
 import { DEFAULT_TOKEN_REQUEST_TIMEOUT_MS } from './token-endpoint.js';
 
 export interface ValidateOidcIdTokenInput extends OidcTrustConfiguration {
@@ -27,8 +26,8 @@ export interface ValidateOidcIdTokenInput extends OidcTrustConfiguration {
 export async function validateOidcIdToken(requiredArgs: OAuthRequiredArgs<OAuthHttpPorts & ValidateOidcIdTokenInput>,
     optionalArgs: OAuthOptionalArgs<OAuthHttpPorts & ValidateOidcIdTokenInput> = {}): Promise<OidcIdTokenClaims> {
     const { guard, fetchFn, clock, issuer, jwksUri, clientId, tokens, expectedNonce } = requiredArgs;
-    const issuerUrl = assertSafeProviderEndpoint({ raw: issuer, label: 'trusted OIDC issuer', guard });
-    const jwksUrl = assertSafeProviderEndpoint({ raw: jwksUri, label: 'JWKS endpoint', guard });
+    const issuerUrl = guard.assertSafeUrl({ raw: issuer, label: 'trusted OIDC issuer' });
+    const jwksUrl = guard.assertSafeUrl({ raw: jwksUri, label: 'JWKS endpoint' });
     const nowMs = clock.nowMs();
     const tolerance = optionalArgs.clockToleranceSeconds ?? 0;
     assertOidcConfiguration({ clientId, nowMs, tolerance, expectedNonce, issuerUrl, jwksUrl }, optionalArgs);

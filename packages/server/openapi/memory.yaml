@@ -37,7 +37,7 @@ info:
     in registration order, and this fragment lists them in that same order.
 
     STREAMING NOTE: `GET /api/memory/events` is Server-Sent Events, built on
-    this package's shared `sse.ts` `createSseChannel` primitive (same one
+    core's shared `createSseStream` primitive (same one
     `terminals.ts`/`model-proxy.ts` use). That primitive's `data:` SSE field is
     the JSON-stringified *entire* wrapped frame — `{opaqueCursor, kind, data}`
     — not just the payload; `opaqueCursor`/`kind` are also duplicated verbatim
@@ -257,7 +257,7 @@ components:
       type: object
       description: |
         The JSON body of the `data:` SSE field for this stream, as written by
-        the shared `createSseChannel` primitive: the whole wrapped frame, not
+        core's shared `createSseStream` primitive: the whole wrapped frame, not
         just the payload. `opaqueCursor` and `kind` are also duplicated
         verbatim into the frame's own `id:`/`event:` SSE fields.
       required: [opaqueCursor, kind]

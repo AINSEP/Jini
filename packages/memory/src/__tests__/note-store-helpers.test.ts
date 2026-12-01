@@ -1,118 +1,92 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { assertSafeSubdir } from '../note-subdir.js';
+import { createNoteStore, type NoteChangeEvent, type NoteStore } from '../note-store.js';
 
-import {
-  containsPathSeparatorOrNul,
-  hasInvalidSubdirLength,
-  isMultiSegmentOrAbsoluteWin32Path,
-  isReservedRelativeSegment,
-} from '../note-subdir.js';
-import { buildUpsertChangeEvent, isValidUpsertInput, resolveUpsertEntryId } from '../note-upsert.js';
-import type { NoteEntrySummary } from '../note-store.js';
+const config = { validTypes: ['user'], defaultType: 'user' };
 
-describe('hasInvalidSubdirLength', () => {
-  it('is true for a non-string, an empty string, or a string over 128 characters', () => {
-    expect(hasInvalidSubdirLength({ subdir: 42 })).toBe(true);
-    expect(hasInvalidSubdirLength({ subdir: '' })).toBe(true);
-    expect(hasInvalidSubdirLength({ subdir: 'x'.repeat(129) })).toBe(true);
+describe('note subdir validation', () => {
+  it.each([42, '', 'x'.repeat(129)])('rejects invalid length/type: %j', subdir => {
+    expect(() => assertSafeSubdir({ subdir: subdir as string }))
+      .toThrow('invalid note store subdir: must be a non-empty string of at most 128 characters');
   });
 
-  it('is false for a non-empty string of at most 128 characters, including the boundary', () => {
-    expect(hasInvalidSubdirLength({ subdir: 'notes' })).toBe(false);
-    expect(hasInvalidSubdirLength({ subdir: 'x'.repeat(128) })).toBe(false);
-  });
-});
-
-describe('isReservedRelativeSegment', () => {
-  it('is true only for "." and ".."', () => {
-    expect(isReservedRelativeSegment({ subdir: '.' })).toBe(true);
-    expect(isReservedRelativeSegment({ subdir: '..' })).toBe(true);
+  it.each(['notes', 'x'.repeat(128), '...', 'my-notes'])('accepts a safe segment: %j', subdir => {
+    expect(() => assertSafeSubdir({ subdir })).not.toThrow();
   });
 
-  it('is false for any other segment, including one that merely contains dots', () => {
-    expect(isReservedRelativeSegment({ subdir: 'notes' })).toBe(false);
-    expect(isReservedRelativeSegment({ subdir: '...' })).toBe(false);
-  });
-});
-
-describe('containsPathSeparatorOrNul', () => {
-  it('is true for a forward slash, a backslash, or an embedded NUL', () => {
-    expect(containsPathSeparatorOrNul({ subdir: 'a/b' })).toBe(true);
-    expect(containsPathSeparatorOrNul({ subdir: 'a\\b' })).toBe(true);
-    expect(containsPathSeparatorOrNul({ subdir: 'a\0b' })).toBe(true);
+  it.each(['.', '..'])('rejects reserved segment: %j', subdir => {
+    expect(() => assertSafeSubdir({ subdir }))
+      .toThrow(`invalid note store subdir "${subdir}": must be a single path segment, not "." or ".."`);
   });
 
-  it('is false for a plain segment', () => {
-    expect(containsPathSeparatorOrNul({ subdir: 'notes' })).toBe(false);
+  it.each(['a/b', 'a\\b', 'a\0b', '/etc'])('rejects separators before Windows path checks: %j', subdir => {
+    expect(() => assertSafeSubdir({ subdir }))
+      .toThrow(`invalid note store subdir "${subdir}": must not contain path separators`);
+  });
+
+  it('rejects a Windows drive-relative segment with no separator', () => {
+    expect(() => assertSafeSubdir({ subdir: 'C:foo' }))
+      .toThrow('invalid note store subdir "C:foo": must be a single path segment');
   });
 });
 
-describe('isMultiSegmentOrAbsoluteWin32Path', () => {
-  it('is true for a POSIX-absolute path', () => {
-    expect(isMultiSegmentOrAbsoluteWin32Path({ subdir: '/etc' })).toBe(true);
+describe('upsert decisions at the store boundary', () => {
+  let dataDir: string;
+  let store: NoteStore;
+  let events: NoteChangeEvent[];
+
+  beforeEach(() => {
+    dataDir = mkdtempSync(join(tmpdir(), 'jini-upsert-'));
+    store = createNoteStore(config, { now: () => 123 });
+    events = [];
+    store.events.on('change', event => events.push(event));
+  });
+  afterEach(() => rmSync(dataDir, { recursive: true, force: true }));
+
+  it('accepts a recognized type and non-empty name', async () => {
+    expect(await store.upsertEntry({ dataDir, input: { name: 'Role', type: 'user' } }))
+      .toMatchObject({ id: 'user_role', name: 'Role', type: 'user' });
   });
 
-  it('is true for a Windows drive-relative segment with no separator', () => {
-    expect(isMultiSegmentOrAbsoluteWin32Path({ subdir: 'C:foo' })).toBe(true);
+  it.each([{ name: '', type: 'user' }, { name: 'Role', type: 'bogus' }])('rejects invalid input before writing: %j', async input => {
+    await expect(store.upsertEntry({ dataDir, input })).rejects.toThrow('note entry requires `name` and a valid `type`');
+    expect(await store.listEntries({ dataDir })).toEqual([]);
+    expect(events).toEqual([]);
   });
 
-  it('is false for a plain single-segment name', () => {
-    expect(isMultiSegmentOrAbsoluteWin32Path({ subdir: 'my-notes' })).toBe(false);
-  });
-});
-
-describe('isValidUpsertInput', () => {
-  const isType = ({ type }: { type: unknown }): boolean => type === 'user';
-
-  it('is true when name is non-empty and type is recognized', () => {
-    expect(isValidUpsertInput({ ...{ name: 'Role', type: 'user' }, ...{ isType } })).toBe(true);
+  it('uses a valid caller-supplied id', async () => {
+    const entry = await store.upsertEntry({ dataDir, input: { id: 'user_custom', type: 'user', name: 'Custom' } });
+    expect(entry.id).toBe('user_custom');
   });
 
-  it('is false when name is empty', () => {
-    expect(isValidUpsertInput({ ...{ name: '', type: 'user' }, ...{ isType } })).toBe(false);
+  it.each([{}, { id: '' }, { id: 'Not Valid!' }])('derives an id for an absent or malformed caller id: %j', async id => {
+    const entry = await store.upsertEntry({ dataDir, input: { ...id, type: 'user', name: 'Role' } });
+    expect(entry.id).toBe('user_role');
   });
 
-  it('is false when type is not recognized', () => {
-    expect(isValidUpsertInput({ ...{ name: 'Role', type: 'bogus' }, ...{ isType } })).toBe(false);
-  });
-});
-
-describe('resolveUpsertEntryId', () => {
-  const isId = ({ id }: { id: string }): boolean => /^[a-z0-9_]+$/.test(id);
-  const deriveId = ({ type, name }: { type: string; name: string }): string => `${type}_${name.toLowerCase()}`;
-
-  it('uses the caller-supplied id when it is present and well-formed', () => {
-    expect(resolveUpsertEntryId({ ...{ id: 'user_custom', type: 'user', name: 'Custom' }, ...{ isId, deriveId } })).toBe('user_custom');
+  it('emits the same payload with source omitted', async () => {
+    await store.upsertEntry({ dataDir, input: { id: 'user_a', name: 'A', description: 'desc', type: 'user' } });
+    expect(events).toEqual([{ kind: 'upsert', id: 'user_a', name: 'A', description: 'desc', type: 'user', at: 123 }]);
+    expect('source' in events[0]!).toBe(false);
   });
 
-  it('derives an id when no caller id was supplied', () => {
-    expect(resolveUpsertEntryId({ ...{ type: 'user', name: 'Role' }, ...{ isId, deriveId } })).toBe('user_role');
+  it('omits an explicitly undefined source at runtime', async () => {
+    await store.upsertEntry({ dataDir, input: { name: 'A', type: 'user' } }, { source: undefined } as unknown as { source?: string });
+    expect(events).toHaveLength(1);
+    expect('source' in events[0]!).toBe(false);
   });
 
-  it('derives an id when the caller-supplied id is malformed', () => {
-    expect(resolveUpsertEntryId({ ...{ id: 'Not Valid!', type: 'user', name: 'Fallback' }, ...{ isId, deriveId } })).toBe('user_fallback');
-  });
-
-  it('derives an id when the caller-supplied id is an empty (falsy) string', () => {
-    expect(resolveUpsertEntryId({ ...{ id: '', type: 'user', name: 'Role' }, ...{ isId, deriveId } })).toBe('user_role');
-  });
-});
-
-describe('buildUpsertChangeEvent', () => {
-  const entry: NoteEntrySummary = { id: 'user_a', name: 'A', description: 'desc', type: 'user', updatedAt: 0 };
-
-  it('omits the source field entirely when none was supplied', () => {
-    const event = buildUpsertChangeEvent({ entry });
-    expect(event).toEqual({ kind: 'upsert', id: 'user_a', name: 'A', description: 'desc', type: 'user' });
-    expect('source' in event).toBe(false);
-  });
-
-  it('omits the source field when explicitly supplied as undefined', () => {
-    const event = buildUpsertChangeEvent({ entry }, { source: undefined });
-    expect('source' in event).toBe(false);
-  });
-
-  it('includes the source field when one was supplied', () => {
-    const event = buildUpsertChangeEvent({ entry }, { source: 'heuristic' });
-    expect(event).toMatchObject({ source: 'heuristic' });
+  it('announces the supplied source only after both files are committed', async () => {
+    const snapshots: Promise<unknown>[] = [];
+    store.events.on('change', () => snapshots.push(Promise.all([
+      store.readEntry({ dataDir, id: 'user_a' }), store.readIndex({ dataDir }),
+    ])));
+    await store.upsertEntry({ dataDir, input: { name: 'A', type: 'user' } }, { source: 'heuristic' });
+    expect(events).toEqual([{ kind: 'upsert', id: 'user_a', name: 'A', description: '', type: 'user', source: 'heuristic', at: 123 }]);
+    expect(snapshots).toHaveLength(1);
+    expect(await snapshots[0]).toEqual([expect.objectContaining({ id: 'user_a' }), expect.stringContaining('- [A](user_a.md)')]);
   });
 });

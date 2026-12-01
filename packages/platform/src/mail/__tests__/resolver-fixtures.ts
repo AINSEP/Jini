@@ -1,12 +1,12 @@
 /** Host-port fakes for the ported resolver suites; no vault, plugin loader or network is needed. */
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { MailAdapterCredential } from "../adapter-module.js";
+import type { MailAdapterCredential } from "@jini-ai/core/contracts/mail";
 import { createConsoleMailProvider } from "../builtin-providers.js";
-import type { MailCredentialFact, MailProviderCatalog, MailProviderConfigurationReport } from "../engine-contracts.js";
-import type { MailerPort } from "../ports.js";
+import type { MailCredentialFact, MailProviderCatalog, MailProviderConfigurationReport } from "@jini-ai/core/contracts/mail";
+import type { MailerPort } from "@jini-ai/core/contracts/mail";
 import { createMailProviderRegistry, type MailProviderModule, type MailProviderSetting } from "../provider.js";
 import { createResolvedMailer, type ResolveMailerDeps, type ResolveMailerOptions } from "../resolve-mailer.js";
-import type { MailerSendResult } from "../types.js";
+import type { MailerSendResult } from "@jini-ai/core/contracts/mail";
 
 export const WS = "ws-mail";
 export const LABEL = "Mail API key";

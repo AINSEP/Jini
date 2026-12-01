@@ -102,7 +102,7 @@ export function sniffImageExt(
   return IMAGE_SIGNATURES.find((signature) => matchesSignature(bytes, signature))?.ext ?? '.png';
 }
 
-export const AZURE_DEFAULT_API_VERSION = '2024-02-01';
+const AZURE_DEFAULT_API_VERSION = '2024-02-01';
 
 /**
  * Heuristic: does this base URL point at an Azure OpenAI deployment rather
@@ -141,7 +141,7 @@ export function normalizeOpenAICompatiblePath(
 }
 
 /** Points `baseUrl`'s path at the given endpoint/mode, keeping any query string; an unparseable base URL is normalized as a bare path. */
-function buildOpenAICompatibleUrl(baseUrl: string, endpoint: 'images' | 'videos', mode: 'generations' | 'edits'): string {
+function buildOpenAICompatibleUrl({ baseUrl, endpoint, mode }: { baseUrl: string; endpoint: 'images' | 'videos'; mode: 'generations' | 'edits' }): URL | string {
   let parsed: URL;
   try {
     parsed = new URL(baseUrl);
@@ -149,7 +149,7 @@ function buildOpenAICompatibleUrl(baseUrl: string, endpoint: 'images' | 'videos'
     return normalizeOpenAICompatiblePath({ pathname: baseUrl, endpoint, mode });
   }
   parsed.pathname = normalizeOpenAICompatiblePath({ pathname: parsed.pathname, endpoint, mode });
-  return parsed.toString();
+  return parsed;
 }
 
 /** Appends the default Azure `api-version` when the endpoint is Azure and the caller didn't supply one. */
@@ -161,19 +161,18 @@ function applyDefaultAzureApiVersion(parsed: URL, isAzure: boolean): void {
 
 /** Builds the full `/{endpoint}/generations` URL, preserving any user-supplied query string. */
 export function buildOpenAICompatibleGenerationUrl({ baseUrl, endpoint }: { baseUrl: string; endpoint: 'images' | 'videos' }, _optional: Record<string, never> = {}): string {
-  return buildOpenAICompatibleUrl(baseUrl, endpoint, 'generations');
+  return buildOpenAICompatibleUrl({ baseUrl, endpoint, mode: 'generations' }).toString();
 }
 
 /** Builds the `/images/generations` URL, appending the default Azure `api-version` when the caller didn't supply one. */
 export function buildOpenAIImageUrl({ baseUrl, isAzure }: { baseUrl: string; isAzure: boolean }, _optional: Record<string, never> = {}): string {
-  const url = buildOpenAICompatibleGenerationUrl({ baseUrl, endpoint: 'images' });
+  const url = buildOpenAICompatibleUrl({ baseUrl, endpoint: 'images', mode: 'generations' });
   let parsed: URL;
   try {
-    parsed = new URL(url);
+    // Normalization may make an initially invalid URL parseable, so bare paths retain the second parse.
+    parsed = typeof url === 'string' ? new URL(url) : url;
   } catch {
-    // Bad URL — fall back to naive concat so the upstream error is
-    // surfaced through the normal HTTP path rather than a parse crash.
-    return url;
+    return url.toString();
   }
   applyDefaultAzureApiVersion(parsed, isAzure);
   return parsed.toString();
@@ -181,7 +180,7 @@ export function buildOpenAIImageUrl({ baseUrl, isAzure }: { baseUrl: string; isA
 
 /** Builds the `/images/edits` URL (used when a reference image is present). */
 export function buildOpenAIImageEditUrl({ baseUrl }: { baseUrl: string }, _optional: Record<string, never> = {}): string {
-  return buildOpenAICompatibleUrl(baseUrl, 'images', 'edits');
+  return buildOpenAICompatibleUrl({ baseUrl, endpoint: 'images', mode: 'edits' }).toString();
 }
 
 /** Builds the `/videos/generations` URL. */

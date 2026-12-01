@@ -110,8 +110,3 @@ function validRunningIdentity({ record }: { record: Omit<DirectoryRunningRecord,
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
-
-// A portless maintenance owner excludes writers but can never be an attach target.
-export function isServeRecord({ record }: { record: DirectoryRunningRecord }, _optional = {}): boolean {
-  return record.purpose === undefined || record.purpose === "serve";
-}

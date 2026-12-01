@@ -1,4 +1,4 @@
-import { deflateSync } from "node:zlib";
+import { crc32, deflateSync } from "node:zlib";
 
 /**
  * @file A dependency-free, minimal PNG encoder — just enough to produce a real, decodable image for
@@ -40,35 +40,6 @@ const DEFAULT_COLOR: RgbColor = { r: 79, g: 70, b: 229 };
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/**
- * The standard PNG/zlib CRC-32 table (ITU-T V.42 polynomial 0xEDB88320), built once at module load
- * — every chunk's trailing CRC is computed against it.
- *
- * @complexity O(1) — 256 iterations, once per process.
- */
-function buildCrcTable(): Uint32Array {
-  const table = new Uint32Array(256);
-  for (let n = 0; n < 256; n++) {
-    let c = n;
-    for (let k = 0; k < 8; k++) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[n] = c >>> 0;
-  }
-  return table;
-}
-
-const CRC_TABLE = buildCrcTable();
-
-/** PNG's chunk CRC: computed over the chunk's `type` + `data` bytes, per the spec — never over `length`. */
-function crc32({ bytes }: { bytes: Buffer }, _optional = {}): number {
-  let crc = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) {
-    crc = (CRC_TABLE[(crc ^ bytes[i]!) & 0xff]! ^ (crc >>> 8)) >>> 0;
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
 /** One length-prefixed, CRC-suffixed PNG chunk: `length(4) + type(4) + data(n) + crc(4)`. */
 function chunk({ type, data }: { type: string; data: Buffer }, _optional = {}): Buffer {
   const typeBytes = Buffer.from(type, "ascii");
@@ -76,7 +47,7 @@ function chunk({ type, data }: { type: string; data: Buffer }, _optional = {}): 
   length.writeUInt32BE(data.length, 0);
   const crcInput = Buffer.concat([typeBytes, data]);
   const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32({ bytes: crcInput }), 0);
+  crc.writeUInt32BE(crc32(crcInput), 0);
   return Buffer.concat([length, typeBytes, data, crc]);
 }
 

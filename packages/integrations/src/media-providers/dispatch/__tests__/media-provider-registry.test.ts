@@ -5,7 +5,7 @@ import { AUDIO_MODELS_BY_KIND, IMAGE_MODELS, MEDIA_PROVIDERS, VIDEO_MODELS, find
 import type { AudioKind, MediaSurface } from '../../types.js';
 import { createMediaDispatchEngine } from '../engine.js';
 import {
-  builtinMediaProviderContributions, catalogMediaProviderContribution, createMediaProviderRegistry, MEDIA_PROVIDER_CONTRACT, mediaProviderDefinition, mediaProviderRegistryId,
+  builtinMediaProviderContributions, createMediaProviderRegistry, MEDIA_PROVIDER_CONTRACT, mediaProviderDefinition, mediaProviderRegistryId,
   type MediaProviderContribution,
 } from '../media-provider-registry.js';
 import type { VendorAdapter } from '../types.js';
@@ -53,9 +53,6 @@ describe('builtin contribution = today\'s catalogue', () => {
     expect(registry.findProvider({ id: PLUGIN_SERVED })).toEqual(pluginRow);
   });
 
-  it('refuses a catalogue contribution for a provider the catalogue does not hold', () => {
-    expect(() => catalogMediaProviderContribution({ providerId: 'not-in-catalogue', adapters: {} })).toThrow(/not in the catalogue/);
-  });
 
   it('modelsForSurface matches the static catalogue exactly (same order, same shape)', () => {
     for (const { surface, audioKind } of SURFACES) {
@@ -207,13 +204,14 @@ describe('engine over the live registry', () => {
     expect(result.bytes.toString()).toBe('PNGBYTES');
   });
 
-  it('passes the host egress option through to the plugin adapter context', async () => {
+  it('passes the host guarded client through to the plugin adapter context', async () => {
     const seen: unknown[] = [];
-    const adapter: VendorAdapter<never> = { ...fakeAdapter(), buildRequest: ({ ctx }) => { seen.push(ctx.allowPrivateNetwork); return fakeAdapter().buildRequest({ ctx, credentials: {} }); } };
+    const adapter: VendorAdapter<never> = { ...fakeAdapter(), buildRequest: ({ ctx }) => { seen.push(ctx.httpClient); return fakeAdapter().buildRequest({ ctx, credentials: {} }); } };
     const registry = createMediaProviderRegistry({}, { contributions: [acme({ adapters: { image: adapter } })] });
-    const engine = createMediaDispatchEngine({ registry, httpClient: testHttpClient(async () => new Response('x')), guardedFetch: nodeMediaGuardedFetch }, { catalog: registry, allowPrivateNetwork: true });
+    const httpClient = testHttpClient(async () => new Response('x'));
+    const engine = createMediaDispatchEngine({ registry, httpClient, guardedFetch: nodeMediaGuardedFetch }, { catalog: registry });
     await engine.generate({ surface: 'image', model: 'acme-1' }, { prompt: 'p' });
-    expect(seen).toEqual([true]);
+    expect(seen).toEqual([httpClient]);
   });
 
   it('stub fallback reads the provider from the live catalogue', async () => {

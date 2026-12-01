@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import type { MailFeedbackParser, MailSuppressionRepoPort, MailerFeedbackEvent } from "../ports.js";
+import type { MailFeedbackParser, MailSuppressionRepoPort, MailerFeedbackEvent } from "@jini-ai/core/contracts/mail";
 import { createMailFeedbackRoute, flattenHeaders, MAIL_FEEDBACK_MAX_BODY_BYTES } from "../feedback-route.js";
 import { createPluginMailFeedbackSources, createVaultMailWebhookSecrets, mailWebhookSecretLabels, type MailAdapterSource } from "../feedback-sources.js";
 import { createSiteMailFeedbackRoute } from "../sql/site-feedback-route.js";

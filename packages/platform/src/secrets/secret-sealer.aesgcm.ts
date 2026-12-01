@@ -34,7 +34,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 import type { KeyringPort, RootKeyHandle, SecretSealerPort } from "@jini-ai/core/contracts/vault";
-import type { SealedSecret } from "./types.js";
+import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 
 const ALG = "aes-256-gcm";
 const IV_LENGTH_BYTES = 12;

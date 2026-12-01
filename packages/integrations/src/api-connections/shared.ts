@@ -162,5 +162,3 @@ export function createSharedOAuthConsumer(
     },
   };
 }
-
-export type SharedOAuthConsumer = ReturnType<typeof createSharedOAuthConsumer>;

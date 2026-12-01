@@ -13,9 +13,9 @@ import {
   buildProviderSettingsForm,
   readProviderSettingsValues,
   type ProviderSettingsCardIdentity,
-  type ProviderSettingsCardPorts,
 } from '../provider-settings-card.js';
 
+type ProviderSettingsCardPorts = Parameters<typeof buildProviderSettingsCredentialHandler>[0]["ports"];
 type Prep = Parameters<typeof buildProviderSettingsForm>[0]['prep'];
 const app = { name: 'form-app' } as unknown as SurfaceCardApp;
 const outcomeApp = { name: 'outcome-app' } as unknown as SurfaceCardApp;

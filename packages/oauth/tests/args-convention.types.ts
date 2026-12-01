@@ -5,8 +5,8 @@ import {
   discoverProtectedResourceMetadata, registerOAuthClientDynamically, requestOAuthToken,
   refreshAccessToken, buildOperatorOAuthProvider, createOAuthUrlGuard, createTokenRefresher,
 } from '../src/index.js';
-import { createPendingAuthorizationStore } from '../src/testing/index.js';
-import type { ClientRegistrationCache, OAuthFetch, OAuthRandomBytes, OAuthSleep, OAuthTokenStore, OAuthProviderRegistry, RegistrationCacheFilePort } from '../src/index.js';
+import { createPendingAuthorizationStore } from '../src/pending-authorizations.js';
+import type { ClientRegistrationCache, OAuthFetch, OAuthRandomBytes, OAuthSleep, OAuthTokenStore, OAuthProviderRegistry } from '../src/index.js';
 
 type Assert<T extends true> = T;
 type Absent<T, K extends PropertyKey> = Extract<keyof T, K> extends never ? true : false;
@@ -32,7 +32,7 @@ export type ConventionAssertions = [
 /** These legacy scalar contracts must be compile errors, independent of runtime coverage. */
 export function rejectedShapes(
   store: OAuthTokenStore, cache: ClientRegistrationCache, registry: OAuthProviderRegistry,
-  fileIO: RegistrationCacheFilePort, fetchFn: OAuthFetch, random: OAuthRandomBytes, sleep: OAuthSleep,
+  fetchFn: OAuthFetch, random: OAuthRandomBytes, sleep: OAuthSleep,
 ): void {
   // @ts-expect-error keys are named required arguments
   void store.load('key');
@@ -40,8 +40,6 @@ export function rejectedShapes(
   void cache.get('key');
   // @ts-expect-error provider identity is named
   void registry.get('provider');
-  // @ts-expect-error paths are named
-  void fileIO.read('/clients.json');
   // @ts-expect-error URLs are named
   void fetchFn('https://auth.example.com/token');
   // @ts-expect-error entropy length is named

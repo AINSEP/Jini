@@ -4,7 +4,7 @@ import type { PositionalMailer as MailerPort, MailerSendResult } from "@jini-ai/
 import { SenderIdentityNotConfiguredError } from "../sender-identity.js";
 import {
   createMailTestSendLimiter, planMailTestSend, readTestRecipient, runMailTestSend,
-  TEST_SEND_BURST, TEST_SEND_DUPLICATE_MS, TEST_SEND_REFILL_MS, type MailTestSendDeps, type MailTestSendPlan,
+  type MailTestSendDeps, type MailTestSendPlan,
 } from "../test-send.js";
 
 /**
@@ -12,6 +12,11 @@ import {
  * mail-test-send route: recipient rules, the truthful outcome mapping, the limiter, and the tool's
  * chosen recipient and test-mode card details. All ports are in-memory fakes.
  */
+
+// Assert the published limiter policy independently of its private implementation constants.
+const TEST_SEND_BURST = 5;
+const TEST_SEND_DUPLICATE_MS = 15_000;
+const TEST_SEND_REFILL_MS = 12 * 60_000;
 
 const OWNER = { principalId: "owner", workspaceId: "ws", username: "owner", email: "owner@example.com", passwordHash: "x", version: 1 };
 const T0 = Date.parse("2026-10-22T10:00:00.000Z");
@@ -37,7 +42,7 @@ function depsWith(overrides: { [K in keyof MailTestSendDeps]?: MailTestSendDeps[
   };
 }
 
-const plan = (overrides: Partial<MailTestSendPlan> = {}): MailTestSendPlan => ({ to: "owner@example.com", chosen: false, driver: "smtp", ...overrides, approval: { providerId: null, driver: overrides.driver ?? "smtp", from: { email: "site@example.com", name: "Site" }, mode: overrides.capture ? "capture" : overrides.redirectTo ? "redirect" : "off", effectiveRecipient: overrides.redirectTo ?? overrides.to ?? "owner@example.com" } });
+const plan = (overrides: Partial<MailTestSendPlan> = {}): MailTestSendPlan => ({ to: "owner@example.com", driver: "smtp", ...overrides, approval: { providerId: null, driver: overrides.driver ?? "smtp", from: { email: "site@example.com", name: "Site" }, mode: overrides.capture ? "capture" : overrides.redirectTo ? "redirect" : "off", effectiveRecipient: overrides.redirectTo ?? overrides.to ?? "owner@example.com" } });
 
 test("readTestRecipient: absent stays absent, one plain address is trimmed, anything else is refused", () => {
   assert.equal(readTestRecipient({ value: undefined }), undefined);
@@ -52,7 +57,7 @@ test("planMailTestSend: the operator's own address by default, a username addres
   const byUsername = depsWith({ userRepo: { findByPrincipalId: async () => ({ ...OWNER, email: undefined, username: "ops@example.com" }) } });
   assert.equal((await planMailTestSend({ ...{ principalId: "owner" }, deps: byUsername })).to, "ops@example.com");
   const none = depsWith({ userRepo: { findByPrincipalId: async () => null } });
-  assert.deepEqual(await planMailTestSend({ ...{ principalId: "owner", to: "x@example.com" }, deps: none }), plan({ to: "x@example.com", chosen: true }));
+  assert.deepEqual(await planMailTestSend({ ...{ principalId: "owner", to: "x@example.com" }, deps: none }), plan({ to: "x@example.com" }));
   await assert.rejects(planMailTestSend({ ...{ principalId: "owner" }, deps: none }), /Enter a recipient/);
   await assert.rejects(planMailTestSend({ ...{ principalId: "owner" }, deps: depsWith({ userRepo: undefined }) }), /no email address/);
 });
@@ -65,7 +70,8 @@ test("planMailTestSend: test mode is read so the plan names a redirect or a capt
 
 test("runMailTestSend: accepted carries the provider's message id and the send keeps its lane and idempotency key", async () => {
   const mailer = mailerWith(ok());
-  const result = await runMailTestSend({ ...{ principalId: "owner", plan: plan(), ref: "req-1" }, deps: depsWith({ mailer }) }, { now: () => T0 });
+  const oldPreparedPlan = { ...plan(), chosen: false };
+  const result = await runMailTestSend({ ...{ principalId: "owner", plan: oldPreparedPlan, ref: "req-1" }, deps: depsWith({ mailer }) }, { now: () => T0 });
   assert.deepEqual(result, { to: "owner@example.com", from: "site@example.com", driver: "smtp", at: "2026-10-22T10:00:00.000Z", outcome: "accepted", providerMessageId: "pm-1" });
   assert.deepEqual((mailer.sent[0] as { options: unknown }).options, { mailTestApproval: plan().approval, idempotencyKey: "mail:test:owner:req-1", workspaceId: "ws", sourceContext: { module: "mail", ref: "req-1" }, purpose: "transactional", lane: "interactive" });
 });

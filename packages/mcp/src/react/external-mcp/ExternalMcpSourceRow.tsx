@@ -12,7 +12,7 @@ type SourceConfigList = ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWi
  *  presence-spread is not a conditional expression NESTED inside {@link ExternalMcpSourceRow}'s own
  *  JSX — `sonarjs/no-nested-conditional`'s complaint about the shape, not about anything the values
  *  do. */
-export function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
+function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
   hooks: ExternalMcpSettingsPanelProps["hooks"]; kit: ExternalMcpSettingsPanelProps["kit"]; deps: ExternalMcpSettingsPanelProps["deps"];
   source: SourceConfigItem;
   cardHandle: string;

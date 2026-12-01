@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createPendingAuthorizationStore, DEFAULT_MAX_ENTRIES, DEFAULT_TTL_MS,
   type PendingAuthorizationScheduler } from '../../src/pending-authorizations.js';
-import type { OAuthRandomBytes } from '../../src/ports.js';
+import type { OAuthRandomBytes } from '@jini-ai/core/contracts/oauth';
 import { createTestClock } from '../helpers.js';
 
 const authorization = { ownerKey: 'owner', providerId: 'provider', codeVerifier: 'verifier',

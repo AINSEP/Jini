@@ -50,7 +50,7 @@ export function aihubmixAppCodeHeader(): Record<string, string> {
   return { 'APP-Code': AIHUBMIX_APP_CODE };
 }
 
-export type AIHubMixProtocol = 'openai' | 'anthropic' | 'gemini';
+type AIHubMixProtocol = 'openai' | 'anthropic' | 'gemini';
 
 /**
  * Model-name -> upstream-protocol routing (AIHubMix integration guide
@@ -81,55 +81,6 @@ export function aihubmixOriginFromBase({ baseUrl }: { baseUrl: string }, _option
 /** Gemini-native `generateContent` endpoint for an AIHubMix image model. */
 export function aihubmixGeminiImageUrl({ baseUrl, wireModel }: { baseUrl: string; wireModel: string }, _optional: Record<string, never> = {}): string {
   return `${aihubmixOriginFromBase({ baseUrl })}/gemini/v1beta/models/${encodeURIComponent(wireModel)}:generateContent`;
-}
-
-export interface AIHubMixGeminiImageRequest {
-  readonly baseUrl: string;
-  readonly apiKey: string;
-  readonly wireModel: string;
-  readonly prompt: string;
-  /** Gemini aspectRatio string, e.g. "1:1" / "16:9". */
-  readonly aspect: string;
-}
-
-/**
- * Generates an image through AIHubMix's Gemini-native `generateContent`
- * wire and returns the decoded image bytes. Gemini/Imagen-family image
- * models reject the OpenAI `/images/generations` shape ("Unknown name
- * prompt/n/size"), so `providers/aihubmix.ts` routes those models here
- * instead. `doFetch` lets the caller apply its own request-init wrapper
- * (proxy dispatcher, abort signal); throws on a non-OK status or a
- * response without inline image data.
- */
-export async function aihubmixGeminiImageBytes({ req, doFetch }: { req: AIHubMixGeminiImageRequest; doFetch: (url: string, init: RequestInit) => Promise<Response> }, _optional: Record<string, never> = {}): Promise<Buffer> {
-  const url = aihubmixGeminiImageUrl({ baseUrl: req.baseUrl, wireModel: req.wireModel });
-  const resp = await doFetch(url, {
-    method: 'POST',
-    redirect: 'error',
-    headers: {
-      'content-type': 'application/json',
-      'x-goog-api-key': req.apiKey,
-      ...aihubmixAppCodeHeader(),
-    },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: req.prompt }] }],
-      generationConfig: {
-        responseModalities: ['TEXT', 'IMAGE'],
-        imageConfig: { aspectRatio: req.aspect },
-      },
-    }),
-  });
-  if (!resp.ok) {
-    const text = await resp.text().catch(() => '');
-    throw new Error(`aihubmix image (gemini) ${resp.status}: ${text.slice(0, 240)}`);
-  }
-  const data = (await resp.json()) as { candidates?: ReadonlyArray<{ content?: { parts?: ReadonlyArray<{ inlineData?: { data?: unknown }; inline_data?: { data?: unknown } }> } }> };
-  const parts = data.candidates?.[0]?.content?.parts ?? [];
-  const b64 = parts.map((p) => p.inlineData?.data ?? p.inline_data?.data).find((d): d is string => typeof d === 'string' && d.length > 0);
-  if (!b64) {
-    throw new Error(`aihubmix gemini image response had no inline image data: ${JSON.stringify(data).slice(0, 200)}`);
-  }
-  return Buffer.from(b64, 'base64');
 }
 
 // Catalogue ids vs wire names. The media registry requires globally-unique

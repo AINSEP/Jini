@@ -8,7 +8,7 @@ import { mailActivityUse } from "./activity.repo.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { MailCaptureClearPlan } from "@jini-ai/core/contracts/mail";
 import { sql } from "kysely";
-import type { MailCapturePort, MailDeliveryLane, OutboundEmail } from "../ports.js";
+import type { MailCapturePort, MailDeliveryLane, OutboundEmail } from "@jini-ai/core/contracts/mail";
 import type { MailRepoDeps, MailRepoOptions } from "./ledger.repo.js";
 
 export interface CapturedMail {
@@ -42,7 +42,7 @@ export interface MailCaptureRepo extends MailCapturePort {
 }
 
 /** A reviewed set of captured test emails; `revision` changes whenever the set does (not only its count or newest time). */
-export interface CapturedMailReview { plan: MailCaptureClearPlan; captureIds: readonly string[]; attemptIds: readonly string[]; revision: string }
+interface CapturedMailReview { plan: MailCaptureClearPlan; captureIds: readonly string[]; attemptIds: readonly string[]; revision: string }
 
 export const DEFAULT_CAPTURE_LIST = 50;
 export const MAX_CAPTURE_LIST = 200;

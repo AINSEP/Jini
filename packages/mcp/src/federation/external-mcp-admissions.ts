@@ -2,7 +2,7 @@ import { readFederationAdmissions, type FederationAdmissionsPorts } from "./admi
 import type { ExternalMcpOperations } from "../external/operations-tools.js";
 
 /** Live in-process accounting. The federation transport owns remote errors and their tracing. */
-export type ServerAdmissionsReader = Omit<FederationAdmissionsPorts, "report">;
+type ServerAdmissionsReader = Omit<FederationAdmissionsPorts, "report">;
 
 /** One failure contract for missing composition, a connecting server or a failed read.
  * Keep the legacy code until the admin client's unavailable-state contract migrates too:
@@ -13,7 +13,7 @@ function unavailable(): Awaited<ReturnType<ExternalMcpOperations["admissions"]>>
 
 /** The host's report of a failed read. Its log line and redacting formatter are the host's: the cause's class and code
  * only, never its message, so an opaque transport failure cannot expose credentials to the log. */
-export type ReportReadFailure = (required: { error: unknown }) => void;
+type ReportReadFailure = (required: { error: unknown }) => void;
 
 /** Binds the host's failure reporter once and returns the admissions reader every caller uses.
  * @param required.reportReadFailure - The host's redacting report for a failed read.
@@ -34,8 +34,6 @@ export function createServerAdmissionsReader({ reportReadFailure }: { reportRead
   ): ReturnType<ExternalMcpOperations["admissions"]> {
     const result = await readFederationAdmissions({ ports: { awaitFederation, readAdmissions, report: reportReadFailure }, timeoutMs: 5_000 });
     if (!result.ok) return unavailable();
-    return result.configFailures === undefined
-      ? { ok: true, connections: result.connections }
-      : { ok: true, connections: result.connections, configFailures: result.configFailures };
+    return result;
   };
 }

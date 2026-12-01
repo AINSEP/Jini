@@ -1,10 +1,4 @@
-/**
- * Shared characterization pins for every `MediaTaskStore` adapter. Both the
- * in-memory reference and the sqlite adapter must behave identically, so the
- * same pins run against each (`describeMediaTaskStorePins(...)` is called from
- * `task-store.test.ts` and `sqlite-task-store.test.ts`). Not a test file on its
- * own: it has no `.test.` infix, so vitest only runs it through those callers.
- */
+/** Lifecycle and snapshot assertions retained for the durable task store. */
 import { describe, expect, it } from 'vitest';
 import type { MediaTaskStore } from '../task-store.js';
 
@@ -113,39 +107,5 @@ export function describeMediaTaskStorePins({ label, getStore }: MediaTaskStorePi
       expect(next).toMatchObject({ id: 'a', ownerRef: 'o', startedAt: 5, createdAt: created.createdAt });
     });
 
-    it('reconcileOnBoot() keeps a terminal task whose endedAt equals the cutoff exactly (strict <)', async () => {
-      await getStore().create({ id: 'a', ownerRef: 'o' });
-      await getStore().update('a', { status: 'done', endedAt: 5000 });
-      expect(await getStore().reconcileOnBoot({ terminalTtlMs: 5000, now: 10000 })).toEqual({ interrupted: 0, deleted: 0 });
-    });
-
-    it('reconcileOnBoot() deletes a terminal task one ms past the cutoff', async () => {
-      await getStore().create({ id: 'a', ownerRef: 'o' });
-      await getStore().update('a', { status: 'failed', endedAt: 4999 });
-      expect(await getStore().reconcileOnBoot({ terminalTtlMs: 5000, now: 10000 })).toEqual({ interrupted: 0, deleted: 1 });
-    });
-
-    it('reconcileOnBoot() does not delete a task it just interrupted, even with an old endedAt', async () => {
-      await getStore().create({ id: 'a', ownerRef: 'o', status: 'running' });
-      await getStore().update('a', { endedAt: 1 });
-      expect(await getStore().reconcileOnBoot({ terminalTtlMs: 0, now: 10000 })).toEqual({ interrupted: 1, deleted: 0 });
-      expect(await getStore().get('a')).toMatchObject({ status: 'interrupted', endedAt: 1, updatedAt: 10000 });
-    });
-
-    it('reconcileOnBoot() overwrites an in-flight task error with the restart error', async () => {
-      await getStore().create({ id: 'a', ownerRef: 'o', error: { message: 'old' } });
-      await getStore().reconcileOnBoot({ terminalTtlMs: 0, now: 10 });
-      expect((await getStore().get('a'))?.error).toEqual({ message: 'media task interrupted by daemon restart', code: 'DAEMON_RESTART' });
-    });
-
-    it('reconcileOnBoot() accepts terminalTtlMs 0', async () => {
-      await getStore().create({ id: 'a', ownerRef: 'o', status: 'done' });
-      expect((await getStore().reconcileOnBoot({ terminalTtlMs: 0, now: Date.now() + 1 })).deleted).toBe(1);
-    });
-
-    it('reconcileOnBoot() names the bad terminalTtlMs value', async () => {
-      await expect(getStore().reconcileOnBoot({ terminalTtlMs: -1 })).rejects.toThrow('Invalid terminalTtlMs: -1 must be a non-negative finite number');
-      await expect(getStore().reconcileOnBoot({ terminalTtlMs: Number.NaN })).rejects.toThrow('Invalid terminalTtlMs: NaN must be a non-negative finite number');
-    });
   });
 }

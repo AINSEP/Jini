@@ -21,7 +21,6 @@ Scope: all six `package.json` exports. Signatures below describe current source.
 | `buildManifest` | `({ context: DiagnosticsContext, files: CollectedFile[], clock }) => DiagnosticsManifest` |
 | `buildMachineInfo` | `({ system }, optional: { username?: string } = {}) => MachineInfo` |
 | `diagnosticsFileName` | `({ prefix: string, clock }, optional: { now?: Date } = {}) => string` |
-| `buildDiagnosticsZip` | `({ context, sources, filesystem, clock, system, archiveFactory }, optional: DiagnosticsExportOptions = {}) => Promise<{ zip: Buffer; manifest: DiagnosticsManifest; machineInfo: MachineInfo }>` |
 | `buildRunEventLogSources` | `({ runsDir: string | null | undefined, filesystem }, optional: { maxRuns?: number; tailBytes?: number } = {}) => Promise<LogSource[]>` |
 | `buildAgentCliLogSources` | `({ homeDir: string, filesystem }, optional: AgentCliLogOptions = {}) => Promise<LogSource[]>` |
 | `createNodeDiagnosticsPorts` | `({}) => DiagnosticsPorts` |
@@ -30,9 +29,9 @@ Scope: all six `package.json` exports. Signatures below describe current source.
 
 `DiagnosticsContext` requires `app: { name; version?; channel?; packaged? }` and `source: string`; optional fields: `namespace`, `endpoint`, `daemonReachable`, `extra: Record<string, unknown>`, `warnings: string[]`. `DiagnosticsManifest` carries `exportedAt`, context metadata, ordered file metadata `{ name, absolutePath, bytes, error? }`, and warnings. `MachineInfo` carries hostname, platform, release, arch, type, totalMemoryBytes, nodeVersion, pid, ppid, cwd and optional username.
 
-`CrashReportLookup = { matchSubstrings: string[] }`; `CrashReportOptions` permits `withinDays`, `maxReports`, `searchDirs`, `homeDir`. `DiagnosticsExportInput` combines context/sources with all `DiagnosticsPorts`; `DiagnosticsExportOptions` permits `redaction`, `crashReports`, `crashReportOptions`. `AgentCliLogOptions` permits `dataDir`, `amrOpenCodeHome`, `claudeConfigDir`, `codexHome`, `xdgDataHome`, `maxFilesPerAgent`, `tailBytes`.
+`CrashReportLookup = { matchSubstrings: string[] }`; `CrashReportOptions` permits `withinDays`, `maxReports`, `searchDirs`, `homeDir`. `AgentCliLogOptions` permits `dataDir`, `amrOpenCodeHome`, `claudeConfigDir`, `codexHome`, `xdgDataHome`, `maxFilesPerAgent`, `tailBytes`.
 
-Exported aliases: `DiagnosticsAppInfo` names context.app; `LogSourceKind` is json|text; `DiagnosticsExportResult` names zip/manifest/machineInfo. `ObservabilityConfigDisabled` names enabled:false; `NormalizeSitePathResult` names the normalization result union; `ObservePageOptions` permits consentAcceptSelector; `SkippedPageReason` names the skipped evidence reason union in [errors.spec.md](errors.spec.md).
+Exported aliases: `DiagnosticsAppInfo` names context.app; `LogSourceKind` is json|text; `ObservabilityConfigDisabled` names enabled:false; `NormalizeSitePathResult` names the normalization result union; `ObservePageOptions` permits consentAcceptSelector; `SkippedPageReason` names the skipped evidence reason union in [errors.spec.md](errors.spec.md).
 
 Consumer ports (also exported):
 
@@ -48,13 +47,15 @@ Consumer ports (also exported):
 Constants: `DIAGNOSTICS_EXPORT_PATH = '/api/diagnostics/export'`, `DIAGNOSTICS_CONTENT_TYPE = 'application/zip'`, `DIAGNOSTICS_FILENAME_PREFIX = 'jini-diagnostics'`. They do not register an HTTP endpoint.
 
 ```ts
-import { buildDiagnosticsZip, createNodeDiagnosticsPorts } from '@jini-ai/diagnostics';
-const bundle = await buildDiagnosticsZip({
-  ...createNodeDiagnosticsPorts({}),
-  context: { app: { name: 'SupportHost' }, source: 'operator' },
-  sources: [{ name: 'logs/runtime.log', absolutePath: '/srv/logs/runtime.log', kind: 'text' }],
-});
-// bundle.zip is ready for the host's download transport.
+import { buildManifest, collectLogSources, createNodeDiagnosticsPorts, redactJsonValue } from '@jini-ai/diagnostics';
+const ports = createNodeDiagnosticsPorts({});
+const files = await collectLogSources({ filesystem: ports.filesystem, sources: [
+  { name: 'logs/runtime.log', absolutePath: '/srv/logs/runtime.log', kind: 'text' },
+] });
+const manifest = redactJsonValue({ value: buildManifest({
+  context: { app: { name: 'example' }, source: 'operator' }, files, clock: ports.clock,
+}) });
+// The host selects its transport and archive layout.
 ```
 
 ## `./redaction/secrets-only`

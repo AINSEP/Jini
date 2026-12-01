@@ -25,11 +25,10 @@
  * `aihubmix.ts`'s own Gemini-native branch, which throws differently-
  * tagged errors), so it correctly stays a bespoke `parseResponse`.
  */
-import { sniffImageExt, truncate, withRequestInit } from '../openai-compatible.js';
+import { sniffImageExt, parseOpenAICompatibleJson, withRequestInit } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
-import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
-import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
+import { requireApiKey } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 
 const NANOBANANA_DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com';
 const NANOBANANA_DEFAULT_MODEL = 'gemini-3.1-flash-image-preview';
@@ -95,7 +94,7 @@ interface NanoBananaImageMeta {
   readonly aspectRatio: string;
 }
 
-const nanoBananaImageAdapter: VendorAdapter<NanoBananaImageMeta> = {
+export const nanoBananaImageAdapter: VendorAdapter<NanoBananaImageMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<NanoBananaImageMeta> {
@@ -126,16 +125,7 @@ const nanoBananaImageAdapter: VendorAdapter<NanoBananaImageMeta> = {
   },
 
   async parseResponse({ resp, ctx: _ctx, request }: { resp: Response; ctx: RenderContext; request: VendorRequest<NanoBananaImageMeta> }): Promise<RenderResult> {
-    const text = await resp.text();
-    if (!resp.ok) {
-      throw new Error(`nano-banana image ${resp.status}: ${truncate({ s: text, n: 240 })}`);
-    }
-    let data: unknown;
-    try {
-      data = JSON.parse(text);
-    } catch {
-      throw new Error(`nano-banana image non-JSON response: ${truncate({ s: text, n: 200 })}`);
-    }
+    const data = await parseOpenAICompatibleJson({ resp, providerTag: 'nano-banana image' });
     const bytes = inlineImageBytesFromGenerateContent(data);
     return {
       bytes,
@@ -144,15 +134,3 @@ const nanoBananaImageAdapter: VendorAdapter<NanoBananaImageMeta> = {
     };
   },
 };
-
-export async function renderNanoBananaImage({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
-  return dispatchVendorRequest({ adapter: nanoBananaImageAdapter, ctx, credentials });
-}
-
-/** Explicit composition: importing a renderer never changes another module's registry. */
-export function registerVendorAdapters(
-  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
-  _optional: Record<string, never> = {},
-): void {
-  registry.register({ providerId: 'nanobanana', routeKey: 'image', adapter: nanoBananaImageAdapter });
-}

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   AIHUBMIX_APP_CODE,
   aihubmixAppCodeHeader,
-  aihubmixGeminiImageBytes,
   aihubmixGeminiImageUrl,
   aihubmixHeaders,
   aihubmixOriginFromBase,
@@ -85,68 +84,5 @@ describe('aihubmixWireModel', () => {
 
   it('passes an id with no aihubmix- prefix through unchanged', () => {
     expect(aihubmixWireModel({ catalogId: 'some-arbitrary-id' })).toBe('some-arbitrary-id');
-  });
-});
-
-describe('aihubmixGeminiImageBytes', () => {
-  const baseReq = { baseUrl: 'https://aihubmix.com/v1', apiKey: 'sk-test', wireModel: 'gemini-3-pro-image-preview', prompt: 'a red bicycle', aspect: '1:1' };
-
-  it('posts to the Gemini-native endpoint with the x-goog-api-key + APP-Code headers and decodes inlineData', async () => {
-    const doFetch = async (url: string, init: RequestInit) => {
-      expect(url).toBe('https://aihubmix.com/gemini/v1beta/models/gemini-3-pro-image-preview:generateContent');
-      expect(init.redirect).toBe('error');
-      const headers = init.headers as Record<string, string>;
-      expect(headers['x-goog-api-key']).toBe('sk-test');
-      expect(headers['APP-Code']).toBe(AIHUBMIX_APP_CODE);
-      const body = JSON.parse(init.body as string);
-      expect(body.contents).toEqual([{ role: 'user', parts: [{ text: 'a red bicycle' }] }]);
-      expect(body.generationConfig).toEqual({ responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } });
-      return new Response(
-        JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: Buffer.from('img-bytes').toString('base64') } }] } }] }),
-        { status: 200 },
-      );
-    };
-    const bytes = await aihubmixGeminiImageBytes({ req: baseReq, doFetch });
-    expect(bytes.toString('utf8')).toBe('img-bytes');
-  });
-
-  it('decodes the snake_case inline_data field when that is what the response uses', async () => {
-    const doFetch = async () =>
-      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inline_data: { data: Buffer.from('x').toString('base64') } }] } }] }), { status: 200 });
-    const bytes = await aihubmixGeminiImageBytes({ req: baseReq, doFetch });
-    expect(bytes.toString('utf8')).toBe('x');
-  });
-
-  it('finds inline data in a later part when an earlier part has none', async () => {
-    const doFetch = async () =>
-      new Response(
-        JSON.stringify({
-          candidates: [{ content: { parts: [{ text: 'no image here' }, { inlineData: { data: Buffer.from('later').toString('base64') } }] } }],
-        }),
-        { status: 200 },
-      );
-    const bytes = await aihubmixGeminiImageBytes({ req: baseReq, doFetch });
-    expect(bytes.toString('utf8')).toBe('later');
-  });
-
-  it('throws a truncated, tagged error on a non-OK response', async () => {
-    const doFetch = async () => new Response('bad request', { status: 400 });
-    await expect(aihubmixGeminiImageBytes({ req: baseReq, doFetch })).rejects.toThrow(/^aihubmix image \(gemini\) 400: bad request$/);
-  });
-
-  it('falls back to an empty error body when reading the non-OK response text itself fails', async () => {
-    const doFetch = async () =>
-      ({ ok: false, status: 500, text: () => Promise.reject(new Error('stream closed')) }) as unknown as Response;
-    await expect(aihubmixGeminiImageBytes({ req: baseReq, doFetch })).rejects.toThrow(/^aihubmix image \(gemini\) 500: $/);
-  });
-
-  it('throws when the response has no inline image data anywhere', async () => {
-    const doFetch = async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'no image' }] } }] }), { status: 200 });
-    await expect(aihubmixGeminiImageBytes({ req: baseReq, doFetch })).rejects.toThrow(/had no inline image data/);
-  });
-
-  it('throws when candidates is entirely absent', async () => {
-    const doFetch = async () => new Response(JSON.stringify({}), { status: 200 });
-    await expect(aihubmixGeminiImageBytes({ req: baseReq, doFetch })).rejects.toThrow(/had no inline image data/);
   });
 });

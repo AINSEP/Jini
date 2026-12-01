@@ -128,5 +128,3 @@ export function createConnectionBudgets(required: { readonly clock: Clock; reado
     },
   };
 }
-
-export type ConnectionBudgets = ReturnType<typeof createConnectionBudgets>;

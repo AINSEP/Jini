@@ -5,9 +5,8 @@
  * the same shapes without the client depending on CMS or the plugin engine. Serialization stays
  * with the plugin engine's `toAdminPluginResponse`; only the declarations sit in Core.
  *
- * Core cannot import the plugin engine, so its `AdminPluginEnvelope` is restated structurally
- * here; a host that binds `toAdminPluginResponse` to these specs compiles only while the engine's
- * envelope is assignable to {@link AdminPluginDto}. Keep the two sides identical.
+ * The plugin engine aliases `AdminPluginEnvelope` to {@link AdminPluginDto}; serialization
+ * stays in its mapper, while routes and clients share this declaration.
  */
 
 import type { PluginPackageFile, PluginValidationError } from './host-node.js';

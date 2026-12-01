@@ -10,10 +10,7 @@ import type { FederatedConnectionOrigin, RemoteToolDescriptor } from "./ports.js
  * host store, for its operator to list and revoke. A fingerprint pins both scopes to exactly the
  * admitted tool; changes to server identity, hints, description or schema ask again.
  * Destructive calls always require a fresh one-call answer and never use either remembered scope.
- *
- * How long a person's answer on the card should count. `once` is the plain "Allow".
  */
-export type FederatedApprovalScope = "once" | "chat" | "always";
 
 /** Everything that identifies a tool for a remembered approval — change any of it and it asks again. */
 export interface FederatedToolIdentity {
@@ -89,6 +86,4 @@ export interface ExternalMcpToolApprovalRepoPort {
   delete(input: { serverId: string; toolName: string }, optional?: { scope?: string }): Promise<boolean>;
 }
 
-export type ConversationToolApprovalKey = import("@jini-ai/core/contracts/site/assistant-mcp-services").ConversationToolApprovalKey;
-
-export type ConversationToolApprovalStore = import("@jini-ai/core/contracts/site/assistant-mcp-services").ConversationToolApprovalStore;
+export type { ConversationToolApprovalKey, ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";

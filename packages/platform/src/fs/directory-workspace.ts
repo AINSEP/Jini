@@ -83,15 +83,13 @@ function createWorkspaceCatalogReader({ fileAt, config, home, registryName, cano
       const absolute = canonicalPath({ path: entry.path });
       // HOME may itself be under tmp (desktop E2E), and a selected sites home may live there.
       // Neither is pollution, including temporarily unavailable descendants and symlink aliases.
-      const protectedPath = [homeDir, home()].some((root) => {
+      const contains = ({ root }: { root: string }) => {
         const relative = path.relative(canonicalPath({ path: root }), absolute);
         return relative === "" || (!relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative));
-      });
+      };
+      const protectedPath = [homeDir, home()].some((root) => contains({ root }));
       if (protectedPath) return false;
-      const temporary = (registryRecovery.temporaryRoots ?? ["/private/tmp", "/tmp", os.tmpdir()]).some((root) => {
-        const relative = path.relative(canonicalPath({ path: root }), absolute);
-        return relative === "" || (!relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative));
-      });
+      const temporary = (registryRecovery.temporaryRoots ?? ["/private/tmp", "/tmp", os.tmpdir()]).some((root) => contains({ root }));
       if (!temporary && !fixturePattern!.test(entry.id)) return false;
       // A live temp-path folder is a real site. Only ENOENT proves this candidate is stale.
       try { ports.filesystem.statSync(entry.path); return false; }
@@ -121,12 +119,17 @@ function createLegacyWorkspaceCatalogReader({ directoryOptions, config, userConf
   return oldCatalogs;
 }
 
+/** Lazily read old catalogs only before their marker is committed, under the caller's lock. */
+function importWorkspaceCatalog({ current, oldCatalogs }: { current: DirectoryRegistry; oldCatalogs: ReturnType<typeof createLegacyWorkspaceCatalogReader> }): void {
+  if (current.hasMigration({ migration: APP_DATA_CATALOG_MIGRATION })) return;
+  const previous = oldCatalogs();
+  current.merge({ entries: previous.flatMap((catalog) => catalog.list({})), migrations: previous.flatMap((catalog) => catalog.migrations({})), migration: APP_DATA_CATALOG_MIGRATION });
+}
+
 function createWorkspaceRegistry({ settings, config, canonicalPath }: WorkspaceContext, { atHome, oldCatalogs }: { atHome: ReturnType<typeof createWorkspaceCatalogReader>; oldCatalogs: ReturnType<typeof createLegacyWorkspaceCatalogReader> }) {
   const importOldCatalog = () => {
     const current = atHome();
-    if (!config || current.hasMigration({ migration: APP_DATA_CATALOG_MIGRATION })) return;
-    const previous = oldCatalogs();
-    current.merge({ entries: previous.flatMap((catalog) => catalog.list({})), migrations: previous.flatMap((catalog) => catalog.migrations({})), migration: APP_DATA_CATALOG_MIGRATION });
+    if (config) importWorkspaceCatalog({ current, oldCatalogs });
   };
   const mutate = <T>(operation: () => T): T => settings.withLock({ critical: () => { importOldCatalog(); return operation(); } });
   // Serialize pointer changes with catalog mutations. A caller that obtained a registry before
@@ -216,10 +219,7 @@ function createWorkspaceRelocation({ config, canonicalPath, home, fileAt, ports,
             read: () => state === undefined ? { state: "missing" } : { state: "ok", value: state },
             write: ({ value: next }) => { state = next; }, withLock: ({ critical }) => critical(),
           } });
-          if (!staged.hasMigration({ migration: APP_DATA_CATALOG_MIGRATION })) {
-            const previous = oldCatalogs();
-            staged.merge({ entries: previous.flatMap((catalog) => catalog.list({})), migrations: previous.flatMap((catalog) => catalog.migrations({})), migration: APP_DATA_CATALOG_MIGRATION });
-          }
+          importWorkspaceCatalog({ current: staged, oldCatalogs });
           const existing = staged.list({}).find((row) => row.path === from || row.id === entry.id);
           if (existing && existing.path !== from && existing.path !== to) throw new Error("Site identity is registered at an unrelated path.");
           if (!existing) staged.merge({ entries: [{ ...entry, path: from }] });

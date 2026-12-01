@@ -19,7 +19,7 @@ import { createTier2ImportSeam } from "../support/import-seam.js";
  * - the proxy attaches an RPC filter only when the probe saw one -> the attach tests.
  * - each filter call is one beforeSave request; a failed reply or a transport rejection throws
  *   -> the RPC tests.
- * - a site plugin's worker imports the snapshot path, not the live install path -> resolveWorkerEntry test.
+ * - the worker uses the host-registered entry and package root -> registered-root test.
  */
 
 const manifest: PluginManifest = {
@@ -71,27 +71,11 @@ test("the probe request carries the manifest's id, capabilities and hooks plus t
   ]);
 });
 
-test("resolveWorkerEntry decides what the worker imports (a site plugin's snapshot)", async () => {
+test("a built-in worker uses its host-registered entry and package root", async () => {
   const { runCall, requests } = fakeRunner([PROBE_OK]);
-  const seen: string[] = [];
-  await createTier2ImportSeam({ manifest, runCall }, { resolveWorkerEntry: async (p) => { seen.push(p); return "file:///snap/server/index.mjs"; } })("/live/server/index.mjs");
-  assert.deepEqual(seen, ["/live/server/index.mjs"]);
-  assert.equal(requests[0]!.plugin.entryPath, "file:///snap/server/index.mjs");
-});
-
-test("the worker's package root is the registered root, mapped onto a snapshot by the entry's own relative path", async () => {
-  const { runCall, requests } = fakeRunner([PROBE_OK, PROBE_OK]);
-  await createTier2ImportSeam({ manifest, runCall }, { resolveWorkerEntry: async () => "file:///snap/load-1/server/index.mjs" })("/live/pkg/server/index.mjs", "/live/pkg");
-  assert.equal(requests[0]!.plugin.packageRoot, "/snap/load-1");
-  // A built-in: the entry sits directly in its declared sourceDir, which is the package root as registered.
   await createTier2ImportSeam({ manifest, runCall })("/app/built-ins/analyzer/index.mjs", "/app/built-ins/analyzer");
-  assert.equal(requests[1]!.plugin.packageRoot, "/app/built-ins/analyzer");
-});
-
-test("a worker entry that does not mirror the registered layout carries no package root (the worker then fails closed)", async () => {
-  const { runCall, requests } = fakeRunner([PROBE_OK]);
-  await createTier2ImportSeam({ manifest, runCall }, { resolveWorkerEntry: async () => "/snap/elsewhere.mjs" })("/live/pkg/server/index.mjs", "/live/pkg");
-  assert.equal("packageRoot" in requests[0]!.plugin, false);
+  assert.equal(requests[0]!.plugin.entryPath, "/app/built-ins/analyzer/index.mjs");
+  assert.equal(requests[0]!.plugin.packageRoot, "/app/built-ins/analyzer");
 });
 
 test("a probe transport failure rejects the import (loadPlugin -> CODE_ENTRY_MISSING)", async () => {

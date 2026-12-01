@@ -9,7 +9,7 @@ import { assertOAuthRejects, sendJson, startDiscoveryFixture, startLoopbackServe
  *
  * What this file is defending, in order of how much it would hurt to get wrong:
  *
- * 1. **Every URL that arrives in a remote document goes through `assertSafeProviderEndpoint`.**
+ * 1. **Every URL that arrives in a remote document goes through the injected guard.**
  *    Discovery inverts the trust story of the rest of `src/platform/oauth/`: an operator typed the other
  *    endpoints, but these ones are chosen by whatever answered the well-known path. A discovered
  *    `token_endpoint` pointing at `http://169.254.169.254/...` is a credential-exfiltration primitive,
@@ -459,8 +459,8 @@ test("RFC 8414 inserts the well-known segment BEFORE an issuer's path component"
  * Default issuer binding is tested separately against HTTPS in retirement-security.test.ts.
  */
 function discoverAuthorizationServer(required: Parameters<typeof discoverBoundAuthorizationServer>[0], optional: Parameters<typeof discoverBoundAuthorizationServer>[1] = {}) {
-  return discoverBoundAuthorizationServer(required, { ...optional, metadataPolicy: "none" });
+  return discoverBoundAuthorizationServer(required, { ...optional, metadataPolicy: { assertMetadata() {} } });
 }
 function fetchAuthorizationServerMetadata(required: Parameters<typeof fetchBoundAuthorizationServerMetadata>[0], optional: Parameters<typeof fetchBoundAuthorizationServerMetadata>[1] = {}) {
-  return fetchBoundAuthorizationServerMetadata(required, { ...optional, metadataPolicy: "none" });
+  return fetchBoundAuthorizationServerMetadata(required, { ...optional, metadataPolicy: { assertMetadata() {} } });
 }

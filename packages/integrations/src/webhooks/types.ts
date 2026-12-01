@@ -1,7 +1,6 @@
 /** Workspace-scoped subscription/delivery records and serializable wire envelopes. */
 import type { CreatorKind, UUID, ISODateTime, JsonObject } from "@jini-ai/core/primitives";
 
-import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 /** Topic names share the domain-event catalog ({entity}.{action}); an entity's trailing .*
  * subscribes to all its actions, while all-topic * requires the host's owner authorization. */
 export type WebhookTopic = string;
@@ -92,25 +91,6 @@ export interface WebhookEventEnvelope {
   workspaceId: UUID;
   occurredAt: ISODateTime;
   data: JsonObject;
-}
-
-export interface WebhookSignature {
-  timestamp: number;
-  signatures: readonly string[];
-}
-
-/** Outbound credentials must be recoverable for sending, unlike derived webhook signing keys.
- * Persist them sealed under a root key and open only through the sealer, never as portable plaintext. */
-export interface IntegrationSecretRecord {
-  id: IntegrationId;
-  workspaceId: UUID;
-  ownerPrincipalId: UUID;
-  // The logical credential name is public metadata; only sealed contains its recoverable value.
-  name: string;
-  sealed: SealedSecret;
-  createdByPrincipalId: UUID;
-  createdAt: ISODateTime;
-  updatedAt: ISODateTime;
 }
 
 /** Async filters operate only on serializable envelope data before signing. They can redact,

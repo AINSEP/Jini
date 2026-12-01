@@ -5,7 +5,7 @@ import { createDnsPinnedOAuthTransport } from '../src/dns-pinned-transport.js';
 import { createOAuthUrlGuard } from '../src/endpoint-safety.js';
 import { OAuthError } from '../src/errors.js';
 import { createOAuthCustomFetch } from '../src/guarded-transport.js';
-import type { OAuthFetch } from '../src/ports.js';
+import type { OAuthFetch } from '@jini-ai/core/contracts/oauth';
 import { createOAuthDispatcherStub } from './dispatcher-stub.js';
 
 const endpoint = 'https://auth.example.com/token';

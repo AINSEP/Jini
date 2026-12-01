@@ -2,7 +2,7 @@ import { fixturePorts, fixtureSleep } from "./fixtures.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { OAuthError } from "../src/errors.js";
-import type { OAuthTokenSet } from "../src/ports.js";
+import type { OAuthTokenSet } from '@jini-ai/core/contracts/oauth';
 import { createTokenRefresher, isTokenDueForRefresh, refreshAccessToken, type TokenRefreshPort } from "../src/index.js";
 import { assertOAuthRejects, createFetchDouble, createTestClock, TEST_CLIENT } from "./helpers.js";
 /**

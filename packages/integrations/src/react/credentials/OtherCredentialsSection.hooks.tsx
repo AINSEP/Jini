@@ -32,7 +32,7 @@ export interface OtherCredentialRowState {
  * parameter rather than restructuring the dialog into a controlled `open`-prop shape.
  */
 
-export interface OtherCredentialRemoveDialogActions {
+interface OtherCredentialRemoveDialogActions {
   close: () => void;
   confirm: () => void;
 }

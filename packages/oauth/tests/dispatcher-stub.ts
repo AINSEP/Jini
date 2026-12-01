@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { OAuthEmptyArgs } from '../src/args.js';
+import type { OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 import type { OAuthDispatcherPort } from '../src/dns-pinned-transport.js';
 
 const unexpectedCall = (): never => { throw new Error('Unexpected native dispatcher call'); };

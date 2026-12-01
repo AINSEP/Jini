@@ -20,7 +20,7 @@
  */
 import { sql, type RawBuilder } from "kysely";
 import type { MailActivityFilter, MailActivityPosition, MailActivityRecord, MailActivityRepo, MailFeedbackRecord } from "@jini-ai/core/contracts/site/platform-mail";
-import type { MailActivityOutcome, MailActivityUse } from "../activity/vocabulary.js";
+import type { MailActivityOutcome, MailActivityUse } from "@jini-ai/core/contracts/site/platform-mail";
 import type { MailRepoDeps } from "./ledger.repo.js";
 import { MAIL_ACTIVITY_RETENTION_MS } from "./retention.js";
 

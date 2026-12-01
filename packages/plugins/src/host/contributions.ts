@@ -179,9 +179,9 @@ export async function renderPluginWidgetFragments(required: {
   registry: PluginContributionRegistry; names: readonly string[]; workspaceId: string;
   isEnabled: (required: { pluginId: string }, optional?: Record<string, never>) => Promise<boolean>;
   validateHtml: (required: { html: string }, optional?: Record<string, never>) => string;
-}, optional: { timeoutMs?: number; maxNames?: number; onError?: (required: { pluginId: string; widgetName: string; error: unknown }, optional?: Record<string, never>) => void } = {}): Promise<Readonly<Record<string, string>>> {
+}, optional: { timeoutMs?: number; onError?: (required: { pluginId: string; widgetName: string; error: unknown }, optional?: Record<string, never>) => void } = {}): Promise<Readonly<Record<string, string>>> {
   const names = [...new Set(required.names)];
-  if (names.length > (optional.maxNames ?? 32)) throw new Error('too many plugin widget placements');
+  if (names.length > 32) throw new Error('too many plugin widget placements');
   const timeoutMs = optional.timeoutMs ?? 2000;
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) throw new RangeError('invalid widget timeout');
   const fragments: Record<string, string> = Object.create(null) as Record<string, string>;

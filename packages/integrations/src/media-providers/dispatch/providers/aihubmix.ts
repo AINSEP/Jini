@@ -1,65 +1,12 @@
-/**
- * Provider: AIHubMix — an OpenAI-wire-compatible aggregator gateway.
- * `renderAIHubMixImage` (`POST /images/generations`, OpenAI shape) with an
- * internal redirect to a Gemini-native path for gemini/imagen-family
- * catalog ids, and `renderAIHubMixTTS` (`POST /audio/speech`, OpenAI
- * shape). Ported near-verbatim from Open Design's
- * `apps/daemon/src/media/index.ts` `renderAIHubMixImage`/
- * `renderAIHubMixGeminiImage`/`renderAIHubMixTTS` — see `archived provenance ledger`.
- *
- * The non-Gemini image path and the TTS path route through
- * `openai-compatible.ts`'s shared helpers since AIHubMix's default wire
- * shape is genuinely OpenAI-compatible (the whole point of the
- * aggregator). The Gemini-family image path does not — see
- * `aihubmix-shared.ts`'s `aihubmixGeminiImageBytes` doc comment.
- *
- * `renderAIHubMixImage`'s `entry.url` fallback is downloaded through
- * `ssrf-guard.ts`'s `assertAndFetchExternalAsset`, matching the real
- * origin exactly and `senseaudio.ts`'s identical reasoning: the URL is
- * attacker-controllable inside an otherwise-successful response.
- *
- * Dropped from the origin's no-credential error messages (both exported
- * functions): the `OD_`-prefixed override env var
- * (`OD_AIHUBMIX_API_KEY`) — `providers.ts`'s
- * `PROVIDER_CREDENTIAL_ENV_VARS.aihubmix` already de-branded this to plain
- * `AIHUBMIX_API_KEY`.
- *
- * 2026-07-21: migrated onto the generic vendor-adapter dispatch engine
- * (`vendor-adapter.ts`/`vendor-registry.ts`) — two adapters registered on
- * the same `aihubmix` provider id (`image`/`audio:speech`). External
- * behavior is unchanged (verified against `aihubmix.test.ts`, which
- * asserts URL/body/header/error-message/providerNote shape and passes
- * unmodified) — only the internal implementation moved.
- *
- * The image adapter's Gemini-vs-OpenAI branch is a genuine design decision
- * this port had to make, not a mechanical translation: the origin decides
- * which wire shape to use *before* any network call (a pure function of
- * `wireModel` via `classifyAIHubMixModel`), so `buildRequest` makes that
- * same decision up front and returns the ONE real request for whichever
- * endpoint is correct — never the OpenAI endpoint for a Gemini model (that
- * combination fails on AIHubMix's side, see `aihubmix-shared.ts`'s
- * `aihubmixGeminiImageBytes` doc comment) — tagging the choice in `meta` so
- * `parseResponse` decodes the one response that comes back. This is
- * deliberately NOT `aihubmix-shared.ts`'s `aihubmixGeminiImageBytes`
- * reused as a black box: that helper bundles its own `fetch` inside it,
- * which would mean either a second, wasted real network call (fetching the
- * OpenAI endpoint just to discard the response, then a real Gemini fetch)
- * or reimplementing its URL/header building a second time just to satisfy
- * an unused `doFetch` parameter — neither is a legitimate use of the
- * generic harness's "one fetch" contract. Instead this file's `parseResponse`
- * replicates `aihubmixGeminiImageBytes`'s response-decoding logic directly
- * against the harness's already-fetched `Response` (same error messages,
- * same candidate/part walk, verified line-for-line against that function) —
- * `aihubmixGeminiImageBytes` itself stays exported and independently
- * covered by `aihubmix-shared.test.ts`, just no longer called from here.
+/** AIHubMix image and speech adapters. Gemini models use one native request;
+ * the response decoder deliberately reads only the first candidate and prefers camelCase inline data.
  */
-import { buildOpenAIImageUrl, buildOpenAISpeechUrl, openaiSizeFor, OPENAI_TTS_VOICES, resolveSpeechFormat, truncate, withRequestInit } from '../openai-compatible.js';
+import { buildOpenAIImageUrl, buildOpenAISpeechUrl, openaiSizeFor, OPENAI_TTS_VOICES, resolveSpeechFormat, truncate, jsonPostInit, withRequestInit } from '../openai-compatible.js';
 import { createRawBytesParser } from '../response-parsers.js';
 import { assertAndFetchExternalAsset } from '../ssrf-guard.js';
 import type { MediaSpeechFormat, ProviderCredentials, RenderContext, RenderResult } from '../types.js';
-import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
-import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
+import { requireApiKey } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 import { aihubmixAppCodeHeader, aihubmixGeminiImageUrl, aihubmixHeaders, AIHUBMIX_DEFAULT_BASE_URL, aihubmixWireModel, classifyAIHubMixModel } from './aihubmix-shared.js';
 
 const DEFAULT_IMAGE_PROMPT = 'A high-quality reference image.';
@@ -67,7 +14,7 @@ const NO_CREDENTIAL_MESSAGE = 'no AIHubMix credential — configure an API key o
 
 type AIHubMixImageMeta = { readonly kind: 'gemini'; readonly wireModel: string; readonly aspect: string } | { readonly kind: 'openai'; readonly wireModel: string };
 
-const aihubmixImageAdapter: VendorAdapter<AIHubMixImageMeta> = {
+export const aihubmixImageAdapter: VendorAdapter<AIHubMixImageMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<AIHubMixImageMeta> {
@@ -114,11 +61,7 @@ const aihubmixImageAdapter: VendorAdapter<AIHubMixImageMeta> = {
 
     return {
       url: buildOpenAIImageUrl({ baseUrl, isAzure: false }),
-      init: withRequestInit(ctx, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...aihubmixHeaders({ apiKey }) },
-        body: JSON.stringify(body),
-      }),
+      init: jsonPostInit({ ctx, body }, { headers: aihubmixHeaders({ apiKey }) }),
       meta: { kind: 'openai', wireModel },
     };
   },
@@ -184,17 +127,13 @@ async function openAIEntryBytes({ entry, ctx }: { entry: { b64_json?: string; ur
   return Buffer.from(await imgResp.arrayBuffer());
 }
 
-export async function renderAIHubMixImage({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
-  return dispatchVendorRequest({ adapter: aihubmixImageAdapter, ctx, credentials });
-}
-
 interface AIHubMixTTSMeta {
   readonly wireModel: string;
   readonly voice: string;
   readonly format: MediaSpeechFormat;
 }
 
-const aihubmixTTSAdapter: VendorAdapter<AIHubMixTTSMeta> = {
+export const aihubmixTTSAdapter: VendorAdapter<AIHubMixTTSMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<AIHubMixTTSMeta> {
@@ -208,11 +147,7 @@ const aihubmixTTSAdapter: VendorAdapter<AIHubMixTTSMeta> = {
 
     return {
       url: buildOpenAISpeechUrl({ baseUrl, isAzure: false }),
-      init: withRequestInit(ctx, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...aihubmixHeaders({ apiKey }) },
-        body: JSON.stringify({ model: wireModel, input: text, voice, response_format: format }),
-      }),
+      init: jsonPostInit({ ctx, body: { model: wireModel, input: text, voice, response_format: format } }, { headers: aihubmixHeaders({ apiKey }) }),
       meta: { wireModel, voice, format },
     };
   },
@@ -224,16 +159,3 @@ const aihubmixTTSAdapter: VendorAdapter<AIHubMixTTSMeta> = {
     suggestedExt: ({ bytes: _bytes, meta }) => (meta.format === 'opus' ? '.ogg' : `.${meta.format}`),
   }),
 };
-
-export async function renderAIHubMixTTS({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
-  return dispatchVendorRequest({ adapter: aihubmixTTSAdapter, ctx, credentials });
-}
-
-/** Explicit composition: importing a renderer never changes another module's registry. */
-export function registerVendorAdapters(
-  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
-  _optional: Record<string, never> = {},
-): void {
-  registry.register({ providerId: 'aihubmix', routeKey: 'image', adapter: aihubmixImageAdapter });
-  registry.register({ providerId: 'aihubmix', routeKey: 'audio:speech', adapter: aihubmixTTSAdapter });
-}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { beginAuthorizationCode, completeAuthorizationCode, discoverAuthorizationServer, discoverProtectedResourceMetadata } from '../src/index.js';
-import { createPendingAuthorizationStore } from '../src/testing/index.js';
+import { createPendingAuthorizationStore } from '../src/pending-authorizations.js';
 import { fixturePorts } from './fixtures.js';
 import { assertOAuthRejects, createFetchDouble, TEST_CLIENT, TEST_PROVIDER } from './helpers.js';
 

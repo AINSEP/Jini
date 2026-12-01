@@ -402,12 +402,6 @@
    "resolveSitePath": "function:9ba3f230d2"
   }
  },
- "./web-evidence/testing": {
-  "types": "./dist/web-evidence/testing/fake-clock.d.ts",
-  "symbols": {
-   "FakeCaptureClock": "class:147d19cde2"
-  }
- },
  "./web-evidence/web-screenshot/agent-tools": {
   "types": "./dist/web-evidence/web-screenshot/agent-tools.d.ts",
   "symbols": {

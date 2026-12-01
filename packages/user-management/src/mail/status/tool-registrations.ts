@@ -50,8 +50,6 @@ interface MailTestSendDeps {
 /** Where the message is meant to go, frozen before any approval card or send. */
 interface MailTestSendPlan {
   to: string;
-  /** True when the caller chose the recipient; false for the operator's own address. */
-  chosen: boolean;
   approval: MailTestApproval;
   driver: string;
   /** Set when test mode will rewrite the recipient. */

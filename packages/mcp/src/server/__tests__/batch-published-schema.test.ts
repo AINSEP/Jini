@@ -1,8 +1,8 @@
 import { Validator, type Schema } from '@cfworker/json-schema';
 import { batchDescriptorFor } from '@jini-ai/core';
 import { describe, expect, it } from 'vitest';
-import { toolsToList, type McpToolDef } from '../../index.js';
-import { parseMcpToolInputSchema } from '../adapters/protocol.js';
+import { toolsToList, type McpToolDef } from '../tool-protocol.js';
+import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 
 function versionedTool({ toolId, targetField }: { toolId: string; targetField: string }): McpToolDef {
   const descriptor = batchDescriptorFor({ descriptor: {

@@ -1,5 +1,6 @@
 import type { MediaProviderOption } from "@jini-ai/core";
-import { canonicalMediaProviderId, type MediaProviderRegistry } from "@jini-ai/integrations/media-providers";
+import { canonicalMediaProviderId, isConfigurableMediaProvider } from "./providers.js";
+import type { MediaProviderRegistry } from "./dispatch/media-provider-registry.js";
 
 
 /**
@@ -13,16 +14,10 @@ import { canonicalMediaProviderId, type MediaProviderRegistry } from "@jini-ai/i
  */
 
 /** The registry slice the projection reads. */
-export type MediaProviderCatalogSource = Pick<MediaProviderRegistry, "providers">;
+type MediaProviderCatalogSource = Pick<MediaProviderRegistry, "providers">;
 
-export interface MediaProviderCatalogOptions {
+interface MediaProviderCatalogOptions {
   aliases: Readonly<Record<string, string>>;
-}
-
-/** Vendors with no credential surface: `settingsVisible: false` entries and the local `stub`
- *  renderer — the same two exclusions the old static catalog made. @complexity O(1). */
-function isConfigurable(provider: { id: string; settingsVisible?: boolean }): boolean {
-  return provider.settingsVisible !== false && provider.id !== "stub";
 }
 
 /** A base URL only when it carries no credentials: no user info, query or fragment, since a plugin
@@ -60,7 +55,7 @@ export function projectMediaProviderCatalog(
   const seen = new Set<string>();
   return registry.providers.list().flatMap(({ provider: contribution }) => {
     const id = canonicalMediaProviderId({ id: contribution.provider.id }, { aliases });
-    if (!isConfigurable(contribution.provider) || seen.has(id)) return [];
+    if (!isConfigurableMediaProvider({ provider: contribution.provider }) || seen.has(id)) return [];
     seen.add(id);
     return [toOption({ id, provider: contribution.provider, models: contribution.models })];
   });

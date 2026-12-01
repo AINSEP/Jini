@@ -562,7 +562,6 @@
     "packages/oauth": {
       "entry": [
         "src/index.ts",
-        "src/testing/index.ts",
         "src/discovery-policy.ts",
         "src/dns-pinned-transport.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
@@ -579,7 +578,6 @@
       "entry": [
         "src/index.ts",
         "src/fetch-with-timeout.ts",
-        "src/asset-cache.ts",
         "src/secrets/index.ts",
         "src/secrets/credential-sets/index.ts",
         "src/secrets/credential-sets/contracts.ts",

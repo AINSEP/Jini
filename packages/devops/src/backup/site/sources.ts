@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import type { BigIntStats, Dirent } from "node:fs";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, stat, unlink } from "node:fs/promises";
 import path from "node:path";
+import type { ReviewedFile, ReviewedFileHandle, ReviewedFileSystem } from "@jini-ai/platform/fs";
+export type { ReviewedFile, ReviewedFileHandle, ReviewedFileSystem } from "@jini-ai/platform/fs";
 import type { OwnedTempRootScope } from "./owned-temp-root.js";
 
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";

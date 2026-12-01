@@ -11,7 +11,7 @@ signature declared by their owner. Removed and relocated exports are listed in C
 | `./rate-limit` | `createRateLimiter({ profile, clock, store })`, `createMemoryCounterStore({})`, `resolveClientIp({ source, policy })`; await `check({ key })` and `size({})`; the clock implements core `nowMs()`. |
 | `./middleware` | `rejectOversizedJsonBody({ maxBytes, errorResponseFactory })`, mounted after the host's bounded JSON parser. |
 | `./verified-origin` | `new OriginRegistry({ repo })`, `new InMemoryOriginSettingRepo({ seeds })`, `normalizeOriginCandidate({ rawUrl })`, `createVerifiedOrigin(evidence)`, `VerifiedOriginRequestContext`, explicit configured-origin/boot policy; errors take `{ message }`. |
-| `./observability` | `applyRequestTracking({ app, observability })`, `createRequestTrackingMiddleware({ observability })`. Hook ports are structurally compatible with diagnostics/observability. |
+| `./observability` | `logCompletedRequest({ requestId, method, routePattern, statusCode, durationMs }, { logger?, logRequests?, slowRequestMs? })`. The host owns request tracking and logging opt-ins. |
 
 All entries have Node runtime metadata. Settings routes belong to `@jini-ai/cms/http/settings`; HTTP kit has no CMS
 dependency. Neither adapter depends on a concrete storage, identity, logging or tracing provider.
@@ -47,7 +47,7 @@ and `requireStrictBearerToken({ tokenEnvVar, env }, { exemptPaths? })` use expli
 environments. `registerApiOriginGuardMiddleware({ app, deps })` requires those
 origin variable names and environment within `deps`.
 
-`sendApiError({ res, status, error })` is the sole error writer. The compat error
-constructors remain, but the second writer and `sendCompatApiError` export are removed.
+`sendApiError({ res, status, error })` writes the standard API envelope. Build errors and
+envelopes with `createApiError` and `createApiErrorResponse` from `@jini-ai/protocol`.
 `timingSafeTokenMatch({ presented, expected })` supplies core's comparison port
 using Node's timing-safe equality.

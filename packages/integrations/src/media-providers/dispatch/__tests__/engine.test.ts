@@ -1,10 +1,9 @@
 import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '../node.js';
-import { partitionArgs } from '../../../args.js';
+import { partitionArgs } from '../../__tests__/partition-args.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createMediaDispatchEngine, lookupRoute } from '../engine.js';
+import { createMediaDispatchEngine } from '../engine.js';
 import { createVendorAdapterRegistry, createBuiltinVendorAdapterRegistry } from '../vendor-registry.js';
-import type { VendorAdapter } from '../vendor-adapter.js';
-import type { Renderer } from '../engine.js';
+import type { VendorAdapter } from '../types.js';
 import type { MediaGenerationRequest } from '../types.js';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import { FETCH_TIMEOUT_MS } from '@jini-ai/core/net';
@@ -20,27 +19,6 @@ const grokImageAdapter: VendorAdapter = {
   parseResponse: async () => ({ bytes: Buffer.from('injected'), providerNote: 'injected-grok' }),
 };
 
-describe('lookupRoute', () => {
-  // The production ROUTES table in engine.ts is empty — every vendor it
-  // used to hold has migrated onto mediaVendorRegistry (see engine.ts's
-  // module doc) — so these tests exercise lookupRoute directly against a
-  // locally-constructed ROUTES-shaped table instead, proving every branch
-  // of its `routes[providerId]?.[routeKey]` lookup without needing a real,
-  // currently-nonexistent ROUTES-only vendor.
-  const renderer: Renderer = async () => ({ bytes: Buffer.alloc(0), providerNote: 'x' });
-
-  it('finds a renderer registered for a known providerId + routeKey', () => {
-    expect(lookupRoute({ routes: { acme: { image: renderer } }, providerId: 'acme', routeKey: 'image' })).toBe(renderer);
-  });
-
-  it('returns undefined for an unknown providerId', () => {
-    expect(lookupRoute({ routes: {}, providerId: 'acme', routeKey: 'image' })).toBeUndefined();
-  });
-
-  it('returns undefined for a known providerId but unregistered routeKey', () => {
-    expect(lookupRoute({ routes: { acme: { image: renderer } }, providerId: 'acme', routeKey: 'audio:speech' })).toBeUndefined();
-  });
-});
 
 describe('createMediaDispatchEngine — validation', () => {
     it('rejects an unsupported surface', async () => {
@@ -421,13 +399,13 @@ describe('createMediaDispatchEngine — characterization', () => {
         const result = await engine.generate(...partitionArgs({ value: { surface: 'image', model: 'gpt-image-2' } satisfies MediaGenerationRequest, requiredKeys: ['surface', 'model'] }));
         expect(result.bytes.toString('utf8')).toBe('img');
     });
-    it('surfaces host-supplied outboundMessages in transport refusals', async () => {
+    it('preserves the default dispatcher refusal before I/O', async () => {
         const fetchMock = vi.fn(async () => b64Image());
         vi.stubGlobal('fetch', fetchMock);
         // Opaque marker object: the outbound layer refuses any dispatcher, so no real undici Dispatcher is needed.
         const dispatcher = {} as NonNullable<RequestInit['dispatcher']>;
-        const engine = createMediaDispatchEngine({ registry: createBuiltinVendorAdapterRegistry(), httpClient: createNodeMediaHttpClient({}), guardedFetch: nodeMediaGuardedFetch }, { outboundMessages: { dispatcherRefused: 'host says: no dispatcher' }, credentials: { openai: { apiKey: 'k' } } });
-        await expect(engine.generate(...partitionArgs({ value: { surface: 'image', model: 'gpt-image-2', requestInit: { dispatcher } } satisfies MediaGenerationRequest, requiredKeys: ['surface', 'model'] }))).rejects.toThrow('host says: no dispatcher');
+        const engine = createMediaDispatchEngine({ registry: createBuiltinVendorAdapterRegistry(), httpClient: createNodeMediaHttpClient({}), guardedFetch: nodeMediaGuardedFetch }, { credentials: { openai: { apiKey: 'k' } } });
+        await expect(engine.generate(...partitionArgs({ value: { surface: 'image', model: 'gpt-image-2', requestInit: { dispatcher } } satisfies MediaGenerationRequest, requiredKeys: ['surface', 'model'] }))).rejects.toThrow('Configure media connection pooling on the guarded HTTP client');
         expect(fetchMock).not.toHaveBeenCalled();
     });
 });
@@ -466,18 +444,6 @@ describe('host-owned media registries', () => {
       .toThrow('already registered');
   });
 
-  it('threads the deprecated engine-level allowPrivateNetwork option into the renderer context only when set', async () => {
-    const seen: (boolean | undefined)[] = [];
-    const registry = createVendorAdapterRegistry();
-    registry.register({ providerId: 'openai', routeKey: 'image', adapter: {
-      buildRequest: ({ ctx }) => { seen.push(ctx.allowPrivateNetwork); return { url: 'https://vendor.example/generate', init: {}, meta: undefined }; },
-      parseResponse: async () => ({ bytes: Buffer.from('ok'), providerNote: 'ok' }),
-    } });
-    await createMediaDispatchEngine({ registry, httpClient, guardedFetch: nodeMediaGuardedFetch }, { allowPrivateNetwork: false }).generate({ surface: 'image', model: 'dall-e-3' });
-    await createMediaDispatchEngine({ registry, httpClient, guardedFetch: nodeMediaGuardedFetch }, { allowPrivateNetwork: true }).generate({ surface: 'image', model: 'dall-e-3' });
-    await createMediaDispatchEngine({ registry, httpClient, guardedFetch: nodeMediaGuardedFetch }).generate({ surface: 'image', model: 'dall-e-3' });
-    expect(seen).toEqual([false, true, undefined]);
-  });
 
   it('keeps an empty host registry empty even for a builtin route', async () => {
     const engine = createMediaDispatchEngine({ registry: createVendorAdapterRegistry(), httpClient, guardedFetch: nodeMediaGuardedFetch });

@@ -180,7 +180,7 @@ function assertSafeRequestedVersion(requestedVersion: string | undefined): void 
 }
 
 /** A manifest is a small JSON document; a larger file is refused before any of it is read. */
-export const MAX_SITE_MANIFEST_BYTES = 256 * 1024;
+const MAX_SITE_MANIFEST_BYTES = 256 * 1024;
 /** Read-only and never through a final-component symlink. Non-blocking, so a FIFO planted where a
  * manifest goes opens at once (and is then refused) instead of waiting forever for a writer. */
 const MANIFEST_OPEN_FLAGS = readNoFollowFlags({ constants }) | (constants.O_NONBLOCK ?? 0);

@@ -97,11 +97,11 @@ describe("createPinnedCapabilityRuntime: the token has one way out", () => {
 
   test("no member except the bearer supplier and the handoff token yields a token", () => {
     const runtime = createPinnedCapabilityRuntime({ env: { ACME_URL: cap.url, ACME_TOKEN: cap.token, ACME_HANDOFF: "b".repeat(64) }, names, isCapability });
-    expect(Object.keys(runtime).sort()).toEqual(["accept", "bearerToken", "endpointUrl", "handoffToken", "owned", "scrubbed"]);
+    expect(Object.keys(runtime).sort()).toEqual(["accept", "bearerToken", "endpointUrl", "handoffToken", "owned"]);
     expect(runtime.endpointUrl({})).toBe(cap.url);
-    const exposed = JSON.stringify([runtime.endpointUrl({}), runtime.owned, runtime.scrubbed, runtime.accept(cap)]);
+    const exposed = JSON.stringify([runtime.endpointUrl({}), runtime.owned, runtime.accept(cap)]);
     expect(exposed).not.toMatch(/[a-f0-9]{64}/);
-    expectTypeOf<keyof PinnedCapabilityRuntime>().toEqualTypeOf<"accept" | "bearerToken" | "endpointUrl" | "handoffToken" | "owned" | "scrubbed">();
+    expectTypeOf<keyof PinnedCapabilityRuntime>().toEqualTypeOf<"accept" | "bearerToken" | "endpointUrl" | "handoffToken" | "owned">();
     expectTypeOf<ReturnType<PinnedCapabilityRuntime["endpointUrl"]>>().toEqualTypeOf<string | null>();
   });
 
@@ -146,13 +146,14 @@ describe("createPinnedCapabilityRuntime: the token has one way out", () => {
     expect(runtime.bearerToken({ url: `${cap.url}/` })).toBeUndefined();
   });
 
-  test("malformed capability and handoff values are still deleted from the environment object, and reported", () => {
+  test("malformed capability and handoff values are still deleted from the environment object", () => {
     const env: Record<string, string | undefined> = { ACME_URL: "https://elsewhere.example/mcp", ACME_TOKEN: "not-a-token", ACME_HANDOFF: "short", KEEP: "1" };
     const runtime = createPinnedCapabilityRuntime({ env, names, isCapability });
     expect(env).toEqual({ KEEP: "1" });
-    expect(runtime.scrubbed).toEqual(["ACME_URL", "ACME_TOKEN", "ACME_HANDOFF"]);
     expect([runtime.owned, runtime.endpointUrl({}), runtime.handoffToken]).toEqual([false, null, undefined]);
-    expect(createPinnedCapabilityRuntime({ env: { KEEP: "1" }, names, isCapability }).scrubbed).toEqual([]);
+    const untouched = { KEEP: "1" };
+    createPinnedCapabilityRuntime({ env: untouched, names, isCapability });
+    expect(untouched).toEqual({ KEEP: "1" });
   });
 });
 

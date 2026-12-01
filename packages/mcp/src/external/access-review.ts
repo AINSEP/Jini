@@ -19,7 +19,7 @@ export function isExternalMcpAccessInput(input: Record<string, unknown>): boolea
 }
 
 /** Reuse management authorization both before disclosing the source and immediately before apply. */
-async function authorizeMcpAccess({ routeDeps, principalId, id }: { routeDeps: ExternalMcpToolDeps; principalId: string; id: string }): Promise<void> {
+export async function authorizeMcpAccess({ routeDeps, principalId, id }: { routeDeps: ExternalMcpToolDeps; principalId: string; id: string }): Promise<void> {
   await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
     workspaceId: routeDeps.workspaceId, principalId, permission: EXTERNAL_MCP_MANAGE_PERMISSION },
   { entityType: EXTERNAL_MCP_ENTITY_TYPE, entityId: id });

@@ -2,9 +2,9 @@
  * @module http
  *
  * HTTP readiness polling. Waits for a URL to return an OK response, used to
- * gate on a spawned service becoming reachable. Keeps a private `errorMessage`
- * copy so it owns no cross-module runtime surface.
+ * gate on a spawned service becoming reachable.
  */
+import { errorMessageOf } from "@jini-ai/core/primitives";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fetchWithTimeout } from "./fetch-with-timeout.js";
 
@@ -26,11 +26,6 @@ async function requestHttpOk({ url, timeoutMs }: { url: string; timeoutMs: numbe
   return true;
 }
 
-/** @internal Extract a human-readable message from an unknown thrown value. */
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * Poll a URL until it returns an OK (2xx) response or the timeout elapses,
  * retrying on both non-OK statuses and fetch errors.
@@ -42,7 +37,7 @@ function errorMessage(error: unknown): string {
  */
 export async function waitForHttpOk({ url }: { url: string }, { timeoutMs = 20000, probe }: HttpWaitOptions = {}): Promise<true> {
   const startedAt = Date.now();
-  let lastError: Error | null = null;
+  let lastError: string | null = null;
   while (Date.now() - startedAt < timeoutMs) {
     try {
       // Each attempt gets its own bounded timeout — capped at what's left of the OVERALL
@@ -54,12 +49,12 @@ export async function waitForHttpOk({ url }: { url: string }, { timeoutMs = 2000
       // own deadline exactly like Finding 2 of the 2026-08-16 audit describes.
       const remaining = timeoutMs - (Date.now() - startedAt);
       if (await requestHttpOk({ url, timeoutMs: Math.max(1, remaining) }, { probe })) return true;
-      lastError = new Error(`Readiness probe refused ${url}`);
+      lastError = `Readiness probe refused ${url}`;
     } catch (error) {
-      lastError = new Error(errorMessage(error));
+      lastError = errorMessageOf({ error });
     }
     await sleep(150);
   }
-  const detail = lastError ? ` (${lastError.message})` : "";
+  const detail = lastError !== null ? ` (${lastError})` : "";
   throw new Error(`timed out waiting for ${url}${detail}`);
 }

@@ -21,21 +21,16 @@ export type MediaGuardedFetch = (
 
 /** The host supplies a policy-enforcing client, never a raw fetch implementation. */
 export interface MediaOutboundOptions {
-  /** Override caller-facing transport diagnostics without changing policy. */
-  readonly outboundMessages?: Partial<typeof defaultMediaOutboundMessages>;
   /** Required for network I/O. Pure context/request builders may omit it. */
   readonly httpClient?: HttpClientPort;
   /** Required for network I/O alongside `httpClient`. Pure context/request builders may omit it. */
   readonly guardedFetch?: MediaGuardedFetch;
-  /** @deprecated Configure allowPrivateNetwork on the explicit Node client adapter instead. */
-  readonly allowPrivateNetwork?: boolean;
 }
 
 export const defaultMediaOutboundMessages = {
   unsupportedMethod: 'Unsupported media HTTP method',
   unsupportedBody: 'Media HTTP body must be a string or URLSearchParams',
   dispatcherRefused: 'Configure media connection pooling on the guarded HTTP client',
-  dnsResolutionFailed: 'DNS resolution failed',
   urlCredentialsBlocked: 'URL credentials blocked',
 };
 
@@ -47,11 +42,10 @@ export const defaultMediaOutboundMessages = {
  */
 export async function fetchMediaOutbound(
   { url, timeoutMs, httpClient, guardedFetch }: { url: string; timeoutMs: number; httpClient: HttpClientPort; guardedFetch: MediaGuardedFetch },
-  { init = {}, outboundMessages }: Omit<MediaOutboundOptions, 'httpClient' | 'guardedFetch'> & { init?: RequestInit } = {},
+  { init = {} }: { init?: RequestInit } = {},
 ): Promise<Response> {
-  const messages = { ...defaultMediaOutboundMessages, ...outboundMessages };
   // Every wire refusal happens before any I/O starts.
-  const { method, body } = validateMediaWireRequest({ init, messages });
+  const { method, body } = validateMediaWireRequest({ init });
   const client = requireMediaHttpClient({ httpClient });
   return requireMediaGuardedFetch({ guardedFetch })({ client, url, timeoutMs }, {
     method,
@@ -64,17 +58,17 @@ export async function fetchMediaOutbound(
 }
 
 /** Refuse, in this order: a raw dispatcher, a method outside the guarded client's set, a non-text body.
- * @throws TypeError carrying the matching (possibly host-overridden) message.
+ * @throws TypeError carrying the matching diagnostic.
  */
 function validateMediaWireRequest(
-  { init, messages }: { init: RequestInit; messages: typeof defaultMediaOutboundMessages },
+  { init }: { init: RequestInit },
 ): { method: HttpRequest['method']; body: string | URLSearchParams | null | undefined } {
-  if (init.dispatcher !== undefined) throw new TypeError(messages.dispatcherRefused);
+  if (init.dispatcher !== undefined) throw new TypeError(defaultMediaOutboundMessages.dispatcherRefused);
   const method = (init.method ?? 'GET').toUpperCase();
-  if (!isMediaMethod(method)) throw new TypeError(messages.unsupportedMethod);
+  if (!isMediaMethod(method)) throw new TypeError(defaultMediaOutboundMessages.unsupportedMethod);
   const body = init.body;
   if (body != null && typeof body !== 'string' && !(body instanceof URLSearchParams)) {
-    throw new TypeError(messages.unsupportedBody);
+    throw new TypeError(defaultMediaOutboundMessages.unsupportedBody);
   }
   return { method, body };
 }

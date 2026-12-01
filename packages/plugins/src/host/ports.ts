@@ -56,22 +56,9 @@ export type ArchiveReaderPort = (required: { archive: Uint8Array }, optional?: R
 /** Host computes the established sha256-hex digest; the ordered loader compares it to the manifest. */
 export type VerifyDigestPort = (required: { absoluteFilePath: string }, optional?: Record<string, never>) => Promise<string>;
 
-/** STRUCTURAL mirrors of Phase 13, packages/agent-plugins/src/lifecycle/{trusted-plugin-files,
- * contribution-loader}.ts. Both packages are L4; the host supplies the existing implementations.
- * These are declarations only: no parallel trust, activation or contribution-loader owner. */
+/** Package identity and executable import port supplied by the host. */
 export interface TrustedPluginPackage { readonly pluginId: string; readonly packageRoot: string }
-export interface TrustedPluginPackagesQuery {
-  readonly workspaceId: string; readonly filename: string; readonly contribution: string; readonly requireActive: boolean;
-  readonly orderByPluginId?: boolean | undefined;
-  readonly onInactive?: ((required: { readonly plugin: TrustedPluginPackage }) => Promise<void>) | undefined;
-}
-export type TrustedPluginVerdict = { readonly trusted: TrustedPluginPackage } | { readonly refusal: string };
 export type PluginModuleImportPort = (input: { readonly plugin: TrustedPluginPackage; readonly modulePath: string }) => Promise<{ readonly exported: unknown } | string>;
-export interface PluginContributionPorts {
-  readonly findPackages: (input: TrustedPluginPackagesQuery) => Promise<readonly TrustedPluginVerdict[]>;
-  readonly readFile: (input: { readonly plugin: TrustedPluginPackage; readonly filename: string }) => Promise<string>;
-  readonly importModule: PluginModuleImportPort;
-}
 export type { RemoveEntity } from "@jini-ai/core/contracts/site/plugins-host";
 
 /** Review-owned pins supplied by a compiled-in composition source. Never construct these from an

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { findMediaModel, findProvider, modelsForSurface, AUDIO_MODELS_BY_KIND } from '../media-providers/providers.js';
-import { createCapabilityRegistry } from '../media-providers/capability-registry.js';
 import { createVendorAdapterRegistry } from '../media-providers/dispatch/vendor-registry.js';
 
 describe('public required/optional argument objects', () => {
@@ -11,9 +10,6 @@ describe('public required/optional argument objects', () => {
   });
 
   it('keeps registry isolation with object methods', () => {
-    const registry = createCapabilityRegistry({}, { seed: [] });
-    expect(registry.get({ id: 'missing' })).toBeUndefined();
-    expect(registry.all()).toEqual([]);
     const first = createVendorAdapterRegistry();
     const second = createVendorAdapterRegistry();
     expect(first.has({ providerId: 'example', routeKey: 'image' })).toBe(false);

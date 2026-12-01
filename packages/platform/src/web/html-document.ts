@@ -1,3 +1,4 @@
+import { isElement } from "./html-resource.js";
 import { parse, serialize, type DefaultTreeAdapterMap } from "parse5";
 import { firstDistinct } from "./first-distinct.js";
 
@@ -42,10 +43,6 @@ const META_NAMES: ReadonlySet<string> = new Set(["generator", "theme-color", "au
 
 export function attr({ element, name }: { element: Element; name: string }, _optional: Record<string, never> = {}): string | undefined {
   return element.attrs.find(a => a.name === name)?.value;
-}
-
-function isElement(node: Node): node is Element {
-  return "tagName" in node;
 }
 
 /** Iterative pre-order walk: deeply nested hostile HTML cannot overflow the stack. O(nodes). */

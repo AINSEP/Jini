@@ -1,3 +1,4 @@
+import { REMOTE_TOOL_NAME_PATTERN } from "../remote-tool-name.js";
 /** Shared external-MCP access vocabulary and pure row projections. Persistence remains in the
  * external-MCP service and is supplied to plugin consumers through their MCP port. */
 import { createHash } from "node:crypto";
@@ -21,10 +22,6 @@ interface ExternalMcpAdmissionSource {
 type ExternalMcpAccessRecord = ExternalMcpAdmissionSource & Omit<ExternalMcpAccessSnapshot, "admissionRevision">;
 
 const MAX_ALLOWED_TOOLS = 64;
-/** Matches `trust.ts`'s own `REMOTE_TOOL_NAME_PATTERN`. Restated rather than imported because that
- *  constant is private to the trust tier; the host's store conformance tests asserts the two
- *  agree by round-tripping a name through `admitRemoteTools`. */
-const REMOTE_TOOL_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 /** Decode stored list columns; strict grant readers refuse malformed state. O(n) JSON bytes. */
 /** @agent-note Pure decode of a saved JSON list column. Strict mode throws `ToolInputError` (model-facing, neutral wording); non-strict fails closed to `[]`. */
 export function parseExternalMcpJsonArray({ raw }: { raw: string | null }, { strict = false }: { strict?: boolean | undefined } = {}): string[] {

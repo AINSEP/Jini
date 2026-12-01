@@ -13,6 +13,7 @@
  * `enabled`/quarantine fields into the wire envelope. Routes, authorization and transport stay
  * with the host.
  */
+import type { AdminPluginDto } from '@jini-ai/core/contracts/site/cms-plugins';
 import type { PluginActivationRecord } from "./activation.js";
 import type { PluginDiscoveryRecord } from "./discovery-types.js";
 import type { PluginConflict } from "./plugin-claims.js";
@@ -23,42 +24,7 @@ import type { PluginConflict } from "./plugin-claims.js";
  * @agent-note Key order is the serialized wire order; a host must send this object as returned
  * (no re-keying) so saved/compared bytes stay identical.
  */
-export interface AdminPluginEnvelope {
-  readonly id: string;
-  readonly name: string;
-  readonly version: string;
-  readonly source: "built-in" | "site";
-  /** (1.1.2, REQ-10/REQ-18) Projected verbatim from `PluginDiscoveryRecord.tier`, itself projected
-   * verbatim from the plugin's already-required `PluginManifest.tier` — the
-   * same additive-field mechanism described by the revision note ("mirroring how `enabled` is
-   * already projected"). Required at this wire-contract layer (api.spec.md §5 lists it as a plain,
-   * always-present field, consumed by REQ-18's per-row badge, AC-26).
-   *
-   * @agent-note A record without a tier is reported as `"tier-3"`. */
-  readonly tier: "tier-1" | "tier-2" | "tier-3";
-  readonly status: "valid" | "invalid" | "incompatible";
-  /** @agent-note Projected from the activation record; an absent record means disabled. */
-  readonly enabled: boolean;
-  /** @agent-note Non-null only when the activation record carries all three quarantine fields. */
-  readonly quarantine: null | {
-    readonly at: string;
-    readonly reason: string;
-    readonly consecutiveFailures: number;
-  };
-  readonly errors: readonly { code: string; file: string | null; message: string }[];
-  /** (2026-10-04) Names this plugin claims that core or an earlier-enabled plugin already holds —
-   * for an enabled plugin, why it was refused; for one that is off, what turning it on would hit.
-   * Always present (empty when clear), so the admin row and the list tool need no absent case.
-   *
-   * @agent-note The host supplies this plugin's own conflict entry (for example from
-   * `listPluginConflicts()`); omitted means none. */
-  readonly conflicts: readonly PluginConflict[];
-  /** (2026-10-26) Present (true) only when the plugin's manifest declares provider settings — the
-   * host's admin row then offers its settings card. Absent otherwise.
-   *
-   * @agent-note Absent rather than `false`; hosts must not add the key themselves. */
-  readonly providerSettings?: true;
-}
+export type AdminPluginEnvelope = AdminPluginDto;
 
 /**
  * Required inputs of {@link toAdminPluginResponse}.

@@ -131,12 +131,9 @@ describe('fetchMediaOutbound wire request validation', () => {
     expect(sent[0]?.request).not.toHaveProperty('body');
   });
 
-  it('applies caller message overrides and keeps the defaults for the rest', async () => {
+  it('keeps the default body diagnostic', async () => {
     const { client } = recordingClient();
-    const outboundMessages = { unsupportedMethod: 'custom method' };
-    await expect(fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url: URL_A, timeoutMs: 500, httpClient: client }, { outboundMessages, init: { method: 'TRACE' } }))
-      .rejects.toThrow(new TypeError('custom method'));
-    await expect(fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url: URL_A, timeoutMs: 500, httpClient: client }, { outboundMessages, init: { method: 'POST', body: new Blob(['x']) } })).rejects.toThrow(new TypeError(defaultMediaOutboundMessages.unsupportedBody));
+    await expect(fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url: URL_A, timeoutMs: 500, httpClient: client }, { init: { method: 'POST', body: new Blob(['x']) } })).rejects.toThrow(new TypeError(defaultMediaOutboundMessages.unsupportedBody));
   });
 });
 
@@ -195,18 +192,18 @@ describe('fetchMediaOutbound with the explicit Node policy client', () => {
 
   it('allows a private answer only with allowPrivateNetwork: true', async () => {
     stubFetchOk();
-    const response = await fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url: URL_A, timeoutMs: 500, httpClient: createNodeMediaHttpClient({}, { dns: privateDns, allowPrivateNetwork: true }) }, { allowPrivateNetwork: true });
+    const response = await fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url: URL_A, timeoutMs: 500, httpClient: createNodeMediaHttpClient({}, { dns: privateDns, allowPrivateNetwork: true }) });
     expect(response.status).toBe(200);
   });
 
   it('treats a non-true allowPrivateNetwork as denied', async () => {
     stubFetchOk();
-    await expect(fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url: URL_A, timeoutMs: 500, httpClient: createNodeMediaHttpClient({}, { dns: privateDns, allowPrivateNetwork: false }) }, { allowPrivateNetwork: false })).rejects.toThrow(/rejected/);
+    await expect(fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url: URL_A, timeoutMs: 500, httpClient: createNodeMediaHttpClient({}, { dns: privateDns, allowPrivateNetwork: false }) })).rejects.toThrow(/rejected/);
   });
 
-  it('keeps the injected client policy authoritative over legacy allowPrivateNetwork', async () => {
+  it('keeps the injected client policy authoritative', async () => {
     const { client, sent } = recordingClient();
-    await fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url: 'http://127.0.0.1/a', timeoutMs: 500, httpClient: client }, { allowPrivateNetwork: false });
+    await fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url: 'http://127.0.0.1/a', timeoutMs: 500, httpClient: client });
     expect(sent).toHaveLength(1);
     expect(testPinnedRequests).toHaveLength(0);
   });

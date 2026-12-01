@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EnvOrFileKeyring, FixedRootKeyKeyring, inspectRootKeyMaterial, revealRootKeyMaterial, type EnvOrFileKeyringRequired } from "../keyring.env.js";
+import { EnvOrFileKeyring, FixedRootKeyKeyring, type EnvOrFileKeyringRequired } from "../keyring.env.js";
+
+import { inspectSiteKeyMaterial, revealSiteKeyMaterial } from "../root-key/material.js";
+import { createSiteKeySources } from "../root-key/sources.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -62,11 +65,16 @@ describe("keyring security defaults", () => {
 it("inspection and reveal share the injected env source without generating a key file", () => {
   const required = fixture();
   const hex = "cc".repeat(32);
-  const options = { envVarName: required.envVarName, keyFilePath: required.keyFilePath,
-    env: { read: ({ name }: { name: string }) => name === required.envVarName ? hex : undefined } };
-  const status = inspectRootKeyMaterial(options);
+  const sources = createSiteKeySources({ envName: required.envVarName, metadataFilename: "meta.json",
+    fields: { siteId: "id", siteKeyId: "keyId", fingerprint: "fingerprint" },
+    localSegments: [], sharedSegments: [], volumeSegments: [], legacyVolumeSegments: [],
+    assertHomeIsolation: () => {}, fs: { existsSync, readFileSync } });
+  const options = { sources: [{ kind: "env" }, { kind: "file", path: required.keyFilePath }],
+    env: () => ({ [required.envVarName]: hex }), siteKeyFilePathFrom: () => required.keyFilePath,
+    readSiteKeySourceMaterial: sources.readSiteKeySourceMaterial };
+  const status = inspectSiteKeyMaterial(options);
   expect(status).toMatchObject({ active: true, source: "env" });
   expect(status).not.toHaveProperty("hex");
-  expect(revealRootKeyMaterial(options)).toEqual({ ...status, hex });
+  expect(revealSiteKeyMaterial(options)).toEqual({ ...status, hex });
   expect(existsSync(required.keyFilePath)).toBe(false);
 });

@@ -1,3 +1,4 @@
+import { errorMessageOf } from "@jini-ai/core/primitives";
 import nodeFs from "node:fs";
 import type { Stats } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -346,7 +347,7 @@ function statOrFsPathError(target: string, relativePath: string, context: Guarde
         return statSync(target, { throwIfNoEntry: false });
     }
     catch (err) {
-        throw new FsFilePathError({ message: `path '${relativePath}' could not be read: ${errorText(err)}` });
+        throw new FsFilePathError({ message: `path '${relativePath}' could not be read: ${errorMessageOf({ error: err })}` });
     }
 }
 
@@ -455,7 +456,7 @@ async function readBoundedStream(target: string, { relativePath, maxBytes }: { r
         // Own refusals pass through; any other stream failure becomes this reader's refusal class.
         return await collectBoundedChunks(stream, { relativePath, maxBytes: opened.maxBytes }).catch((error: unknown) => Promise.reject(error instanceof FsFilePathError
             ? error
-            : new FsFilePathError({ message: `path '${relativePath}' could not be read: ${errorText(error)}` })));
+            : new FsFilePathError({ message: `path '${relativePath}' could not be read: ${errorMessageOf({ error })}` })));
     }
     finally {
         stream.destroy();
@@ -601,9 +602,6 @@ function assertDescriptorStat({ stat, relativePath, maxBytes }: {
     // Include setuid/setgid/sticky: "exact" 0o600 must refuse a 0o4600 file.
     if (exactMode !== undefined && (stat.mode & 0o7777) !== exactMode)
         throw new FsFilePathError({ message: `file '${relativePath}' does not have exact mode ${exactMode.toString(8)}` });
-}
-function errorText(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
 }
 async function collectBoundedChunks(stream: AsyncIterable<unknown>, { relativePath, maxBytes }: { relativePath: string; maxBytes: number }): Promise<Uint8Array> {
     const chunks: Buffer[] = [];

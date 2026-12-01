@@ -2,7 +2,8 @@
 // broader suites leave implicit. Preserve the canonical-byte SSRF contract while splitting HTTP hops.
 import { expect, test } from "vitest";
 import { FetchTimeoutError } from "../../../fetch-with-timeout.js";
-import { classifyAddress, createHttpClient } from "../client.js";
+import { createHttpClient } from "../client.js";
+import { classifyAddress } from "../index.js";
 import { EgressRefusedError } from "../errors.js";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import type {

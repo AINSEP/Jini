@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { beginAuthorizationCode, completeAuthorizationCode } from "../src/index.js";
 import { MAX_AUTHORIZATION_STATE_LENGTH } from "../src/sealed-state.js";
-import { createPendingAuthorizationStore } from "../src/testing/index.js";
+import { createPendingAuthorizationStore } from "../src/pending-authorizations.js";
 import { fixturePorts, fixtureEntropy } from "./fixtures.js";
 import { assertOAuthRejects, createFetchDouble, createTestClock, TEST_CLIENT, TEST_PROVIDER } from "./helpers.js";
 

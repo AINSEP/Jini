@@ -170,48 +170,6 @@
       "fingerprint": "e82ec02788704bf000fedd833b4525e7705586fc8930b0630d58aac1d94c3b9b"
     },
     {
-      "rule": "HW2-vendor-adapter",
-      "file": "packages/platform/src/asset-cache.ts",
-      "line": 29,
-      "reason": "Driver/vendor dependency belongs in an adapter, kernel or provider.",
-      "fingerprint": "9043402da0ddf12f45b1a71e6925019336c448f3e11e5601d1bfdde8f338a463"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/platform/src/download.ts",
-      "line": 228,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "496779ecb5a1223eeb542784d6f189e71e17cf167879a3b78f6639d8c93c87ba"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/platform/src/download.ts",
-      "line": 230,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "3bc10be06d08501eef60546e2fda57771271b9d08f2bad8efbacc7c3600b9122"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/platform/src/resource-paths.ts",
-      "line": 116,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/platform/src/resource-paths.ts",
-      "line": 197,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "92b7b421992ef490f3b75898ec0e511f1a5c02422819d89719b20362b023ee4f"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/platform/src/resource-paths.ts",
-      "line": 197,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "42b2ada5446160d1b82ef9aa9bbfc3fa10ddffc2b4a62b2ce4cb1ccad056026c"
-    },
-    {
       "rule": "HW1-env-default",
       "file": "packages/platform/src/shell.ts",
       "line": 71,
@@ -665,13 +623,6 @@
       "line": 68,
       "reason": "Reviewed module singleton keyed by globally unique conversationId (see the module @tradeoffs); folder drafts share the text drafts' tier.",
       "fingerprint": "1935bfc4622e27eff505b8516510e08dabaec23d8b7f5cc72f6d6a29a6dc3aef"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/platform/src/download-target.ts",
-      "line": 6,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "713b59583c84b68deb1e56dabc40b03dd0cc54546bd206e89a9528c80c60d88a"
     },
     {
       "rule": "HW3-module-state",

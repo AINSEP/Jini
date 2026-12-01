@@ -227,7 +227,7 @@ components:
       type: object
       description: |
         The JSON body of the `data:` SSE field for this stream, as written by
-        the shared `createSseChannel` primitive: the whole wrapped frame, not
+        core's shared `createSseStream` primitive: the whole wrapped frame, not
         just the payload. `opaqueCursor` and `kind` are also duplicated
         verbatim into the frame's own `id:`/`event:` SSE fields.
       required: [opaqueCursor, kind, data]

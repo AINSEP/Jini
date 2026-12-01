@@ -17,10 +17,8 @@ import type { AddressInfo } from 'node:net';
 import { OAuthError } from './errors.js';
 import { assertLoopbackConfiguration, readLoopbackCallback, routeLoopbackRequest, type LoopbackAuthorizationResult } from './loopback-callback.js';
 import { MAX_AUTHORIZATION_STATE_LENGTH } from './sealed-state.js';
-import type { OAuthEmptyArgs } from './args.js';
+import type { OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 
-export type { LoopbackAuthorizationResult } from './loopback-callback.js';
-export { MAX_CALLBACK_FIELDS, MAX_CALLBACK_FIELD_LENGTH } from './loopback-callback.js';
 
 const LOOPBACK_HOST = '127.0.0.1';
 /** Fixed: the redirect URI is `http://127.0.0.1:<port>/callback`, so no caller-supplied path is ever routed. */
@@ -139,7 +137,7 @@ export async function startLoopbackAuthorizationReceiver(_requiredArgs: OAuthEmp
     const port = await listen(server);
     const expectedHost = `${LOOPBACK_HOST}:${port}`;
 
-    const finish = (outcome: { value: LoopbackAuthorizationResult } | { error: OAuthError }): void => {
+    const finish = (outcome: CallbackOutcome): void => {
         if (attempt.done)
             return;
         attempt.done = true;
@@ -175,7 +173,7 @@ interface LoopbackAttempt {
 }
 
 function createLoopbackAttempt(): LoopbackAttempt {
-    let settle!: (outcome: { value: LoopbackAuthorizationResult } | { error: OAuthError }) => void;
+    let settle!: (outcome: CallbackOutcome) => void;
     const result = new Promise<LoopbackAuthorizationResult>((resolve, reject) => {
         settle = outcome => ('value' in outcome ? resolve(outcome.value) : reject(outcome.error));
     });
@@ -201,10 +199,12 @@ function loopbackRequestHandler(state: LoopbackAttempt, context: {
         const outcome = readOutcome({ query: route.query, expectedState: state.expectedState!, callbackFields });
         // Not this attempt's callback (a local process or a page probing ports): answer it and keep
         // the slot armed, so it cannot end the sign-in; the bound and the timeout still close it.
-        state.wrongStateRequests += isWrongState(outcome) ? 1 : 0;
-        if (isWrongState(outcome) && state.wrongStateRequests < MAX_WRONG_STATE_REQUESTS) {
-            void reply(res, 400, FAILED_PAGE);
-            return;
+        if (isWrongState(outcome)) {
+            state.wrongStateRequests += 1;
+            if (state.wrongStateRequests < MAX_WRONG_STATE_REQUESTS) {
+                void reply(res, 400, FAILED_PAGE);
+                return;
+            }
         }
         // Consumed synchronously with the state check: a request already pipelined behind this
         // one finds the slot taken and is never read as a callback.

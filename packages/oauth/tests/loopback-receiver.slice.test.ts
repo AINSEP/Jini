@@ -10,7 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, expect, test } from 'vitest';
 import { beginAuthorizationCode, completeAuthorizationCode, createOAuthUrlGuard, type OAuthProviderDescriptor } from '../src/index.js';
 import { startLoopbackAuthorizationReceiver } from '../src/loopback-receiver.js';
-import { createPendingAuthorizationStore } from '../src/testing/index.js';
+import { createPendingAuthorizationStore } from '../src/pending-authorizations.js';
 import { createTestClock } from './helpers.js';
 
 const servers: Server[] = [];

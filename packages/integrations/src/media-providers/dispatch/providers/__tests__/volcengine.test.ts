@@ -1,6 +1,8 @@
+import { dispatchVendorRequest } from '../../vendor-adapter.js';
+import { createBuiltinVendorAdapterRegistry } from '../../vendor-registry.js';
 import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '../../node.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderVolcengineImage } from '../volcengine.js';
+
 import type { RenderContext } from '../../types.js';
 
 afterEach(() => {
@@ -23,17 +25,15 @@ function baseCtx(overrides: Partial<RenderContext> = {}): RenderContext {
     loop: false,
     promptInfluence: undefined,
     imageRef: null,
-    imageRefs: [],
     requestInit: {},
     speechFormat: 'mp3',
-    onProgress: undefined,
     ...overrides,
   };
 }
 
 describe('renderVolcengineImage', () => {
     it('throws a clear error when no API key is configured', async () => {
-        await expect(renderVolcengineImage({ ctx: baseCtx(), credentials: {} })).rejects.toThrow(/no Volcengine Ark credential/);
+        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'volcengine', routeKey: 'image' })!, ctx: baseCtx(), credentials: {} })).rejects.toThrow(/no Volcengine Ark credential/);
     });
     it('posts to the default base URL with a b64_json response_format request and decodes the response', async () => {
         const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
@@ -51,7 +51,7 @@ describe('renderVolcengineImage', () => {
             return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('img-bytes').toString('base64') }] }), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        const result = await renderVolcengineImage({ ctx: baseCtx(), credentials: { apiKey: 'ark-test' } });
+        const result = await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'volcengine', routeKey: 'image' })!, ctx: baseCtx(), credentials: { apiKey: 'ark-test' } });
         expect(result.bytes.toString('utf8')).toBe('img-bytes');
         expect(result.providerNote).toBe('volcengine/doubao-seedream-3-0-t2i-250415 · 16:9 · 9 bytes');
         // Unlike grok.ts, this is hardcoded to .png (never sniffed) — matching
@@ -65,7 +65,7 @@ describe('renderVolcengineImage', () => {
             return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('x').toString('base64') }] }), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await renderVolcengineImage({ ctx: baseCtx(), credentials: { apiKey: 'ark-test', baseUrl: 'https://custom.ark.example.com/' } });
+        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'volcengine', routeKey: 'image' })!, ctx: baseCtx(), credentials: { apiKey: 'ark-test', baseUrl: 'https://custom.ark.example.com/' } });
     });
     it('fetches the bytes through the SSRF guard when the response returns a public url instead of b64_json', async () => {
         const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
@@ -79,7 +79,7 @@ describe('renderVolcengineImage', () => {
             throw new Error(`unexpected fetch: ${url}`);
         });
         vi.stubGlobal('fetch', fetchMock);
-        const result = await renderVolcengineImage({ ctx: baseCtx(), credentials: { apiKey: 'ark-test' } });
+        const result = await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'volcengine', routeKey: 'image' })!, ctx: baseCtx(), credentials: { apiKey: 'ark-test' } });
         expect(result.bytes.toString('utf8')).toBe('remote-bytes');
     });
     it('refuses a metadata download url before issuing the asset request', async () => {
@@ -88,12 +88,12 @@ describe('renderVolcengineImage', () => {
             return new Response(JSON.stringify({ data: [{ url: 'http://169.254.169.254/latest/meta-data/' }] }), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await expect(renderVolcengineImage({ ctx: baseCtx(), credentials: { apiKey: 'ark-test' } })).rejects.toThrow("egress to '169.254.169.254' (169.254.169.254) rejected: resolved address is link-local");
+        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'volcengine', routeKey: 'image' })!, ctx: baseCtx(), credentials: { apiKey: 'ark-test' } })).rejects.toThrow("egress to '169.254.169.254' (169.254.169.254) rejected: resolved address is link-local");
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
     it('surfaces a tagged error on a non-OK response', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('bad request', { status: 400 })));
-        await expect(renderVolcengineImage({ ctx: baseCtx(), credentials: { apiKey: 'ark-test' } })).rejects.toThrow(/volcengine image 400/);
+        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'volcengine', routeKey: 'image' })!, ctx: baseCtx(), credentials: { apiKey: 'ark-test' } })).rejects.toThrow(/volcengine image 400/);
     });
 });
 

@@ -25,9 +25,8 @@ import {
   jsonPostInit,
 } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
-import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
-import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
+import { requireApiKey } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 
 // Maps (not object literals) so an inherited key such as `constructor` can never resolve as an aspect.
 const PORTRAIT_AND_4_3_SIZES: ReadonlyArray<readonly [string, string]> = [['9:16', '576x1024'], ['4:3', '1024x768'], ['3:4', '768x1024']];
@@ -48,7 +47,7 @@ interface ImageRouterMeta {
   readonly size: string;
 }
 
-const imageRouterImageAdapter: VendorAdapter<ImageRouterMeta> = {
+export const imageRouterImageAdapter: VendorAdapter<ImageRouterMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<ImageRouterMeta> {
@@ -83,17 +82,13 @@ const imageRouterImageAdapter: VendorAdapter<ImageRouterMeta> = {
   },
 };
 
-export async function renderImageRouterImage({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
-  return dispatchVendorRequest({ adapter: imageRouterImageAdapter, ctx, credentials });
-}
-
 interface ImageRouterVideoMeta {
   readonly wireModel: string;
   readonly size: string;
   readonly seconds: number | 'auto';
 }
 
-const imageRouterVideoAdapter: VendorAdapter<ImageRouterVideoMeta> = {
+export const imageRouterVideoAdapter: VendorAdapter<ImageRouterVideoMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<ImageRouterVideoMeta> {
@@ -128,16 +123,3 @@ const imageRouterVideoAdapter: VendorAdapter<ImageRouterVideoMeta> = {
     };
   },
 };
-
-export async function renderImageRouterVideo({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
-  return dispatchVendorRequest({ adapter: imageRouterVideoAdapter, ctx, credentials });
-}
-
-/** Explicit composition: importing a renderer never changes another module's registry. */
-export function registerVendorAdapters(
-  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
-  _optional: Record<string, never> = {},
-): void {
-  registry.register({ providerId: 'imagerouter', routeKey: 'image', adapter: imageRouterImageAdapter });
-  registry.register({ providerId: 'imagerouter', routeKey: 'video', adapter: imageRouterVideoAdapter });
-}

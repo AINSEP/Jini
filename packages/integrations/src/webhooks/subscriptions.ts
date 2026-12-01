@@ -235,14 +235,11 @@ async function validateTargetUrl(params: {
 
 function normalizeTopics(topics: readonly WebhookTopic[]): WebhookTopic[] {
   const seen = new Set<string>();
-  const normalized: WebhookTopic[] = [];
 
   for (const topic of topics) {
     const trimmed = topic.trim();
-    if (!trimmed || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    normalized.push(trimmed);
+    if (trimmed) seen.add(trimmed);
   }
 
-  return normalized;
+  return [...seen];
 }

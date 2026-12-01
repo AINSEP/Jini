@@ -2,7 +2,7 @@
  * Local mode and explicit interactive sends proceed without that gate.
  */
 
-import type { MailerPort, MailerSendOptions, MailerSendResult, DeliveryReadinessPolicy } from "./ports.js";
+import type { MailerPort, MailerSendOptions, MailerSendResult, DeliveryReadinessPolicy } from "@jini-ai/core/contracts/mail";
 type RuntimeMode = "production" | "local";
 
 export interface WrapMailerWithPurposeGateOptions {
@@ -11,14 +11,6 @@ export interface WrapMailerWithPurposeGateOptions {
   mode: RuntimeMode;
   
   readiness: DeliveryReadinessPolicy;
-}
-
-type MailerLane = "interactive" | "notification";
-
-// Allowlist the one interactive value: undefined, unknown values and type-bypassing casts
-// belong to the restrictive notification lane, so a new lane cannot accidentally bypass readiness.
-function resolveLane(options: Pick<MailerSendOptions, "lane">): MailerLane {
-  return options.lane === "interactive" ? "interactive" : "notification";
 }
 
 function refusalError(capabilityName: string): Error {
@@ -49,7 +41,7 @@ export function isPurposeGateOpen(required: PurposeGateRequired): boolean {
   const { mode, readiness, options } = required;
   validateMode({ mode });
   if (mode === "local") return true;
-  if (resolveLane(options) !== "notification") return true;
+  if (options.lane === "interactive") return true;
   return readiness.isReady({ capabilityName: options.sourceContext?.module ?? "unknown" });
 }
 
@@ -74,16 +66,14 @@ export function wrapMailerWithPurposeGate(options: WrapMailerWithPurposeGateOpti
   return {
     capabilities: (required) => inner.capabilities(required),
     async send({ message, ...required }, optional = {}): Promise<MailerSendResult> {
-      const sendOptions = { ...required, ...optional };
-      checkGate(sendOptions);
+      checkGate({ ...required, ...optional });
       return inner.send({ message, ...required }, optional);
     },
     async sendBatch(
       { messages, ...required },
       optional = {}
     ): Promise<readonly MailerSendResult[]> {
-      const sendOptions = { ...required, ...optional };
-      checkGate(sendOptions);
+      checkGate({ ...required, ...optional });
       return inner.sendBatch({ messages, ...required }, optional);
     },
   };

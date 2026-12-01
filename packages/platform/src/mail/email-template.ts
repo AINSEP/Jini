@@ -1,6 +1,6 @@
-import { escapeHtml } from '@jini-ai/core/text';
+import { escapeHtml } from "@jini-ai/core/text";
 import { parse, serialize, type DefaultTreeAdapterMap } from "parse5";
-import { htmlToText, stripActiveHtml } from "../web/html-document.js";
+import { attr, htmlToText, stripActiveHtml } from "../web/html-document.js";
 
 /**
  * @file Email templates as plain HTML documents: `{{field}}` fill-ins, the template's own
@@ -114,10 +114,6 @@ function isElement(node: ChildNode | ParentNode): node is Element {
   return "tagName" in node;
 }
 
-function attribute({ element, name }: { element: Element; name: string }, _options: Record<string, never> = {}): string | undefined {
-  return element.attrs.find((attr) => attr.name === name)?.value;
-}
-
 /** Every element under `root`, in document order (so "the first `<title>`" means the first one written). */
 function* elementsIn(root: ParentNode, _options: Record<string, never> = {}): Generator<Element> {
   const pending: ParentNode[] = [root];
@@ -140,7 +136,7 @@ function textOf(element: Element, _options: Record<string, never> = {}): string 
 }
 
 function isFieldsMeta(element: Element, _options: Record<string, never> = {}): boolean {
-  return element.tagName === "meta" && attribute({ element: element, name: "name" })?.toLowerCase() === EMAIL_FIELDS_META_NAME;
+  return element.tagName === "meta" && attr({ element: element, name: "name" })?.toLowerCase() === EMAIL_FIELDS_META_NAME;
 }
 
 /**
@@ -156,7 +152,7 @@ export function readTemplateDeclarations({ html }: { html: string }, _optional: 
     if (element.tagName === "title" && element.namespaceURI === HTML_NAMESPACE && subject === undefined) subject = textOf(element).trim();
     if (isFieldsMeta(element) && !fieldsDeclared) {
       fieldsDeclared = true;
-      fields = parseFieldDeclarations({ content: attribute({ element: element, name: "content" }) ?? "" });
+      fields = parseFieldDeclarations({ content: attr({ element: element, name: "content" }) ?? "" });
     }
   }
   return { subject: subject ?? "", fields };
@@ -181,7 +177,7 @@ function isActiveUrl({ value }: { value: string }, _options: Record<string, neve
 function stripMailElement({ child }: { child: ChildNode }, _optional: Record<string, never> = {}): boolean {
   if (!isElement(child)) return false;
   if (SEND_STRIPPED_TAGS.has(child.tagName) || isFieldsMeta(child)) return true;
-  return child.tagName === "meta" && attribute({ element: child, name: "http-equiv" }) !== undefined;
+  return child.tagName === "meta" && attr({ element: child, name: "http-equiv" }) !== undefined;
 }
 
 /** Second, email-specific pass after `stripActiveHtml`: embeds, obfuscated script URLs, the fields meta. */
@@ -211,7 +207,7 @@ export function sanitizeEmailHtml({ html }: { html: string }, _optional: Record<
 /** A visible ` (url)` after a link whose text is not already its URL, so the text part keeps links. */
 function annotateLinks(root: ParentNode, _options: Record<string, never> = {}): void {
   for (const element of elementsIn(root)) {
-    const href = element.tagName === "a" ? attribute({ element: element, name: "href" })?.trim() : undefined;
+    const href = element.tagName === "a" ? attr({ element: element, name: "href" })?.trim() : undefined;
     if (!href || !/^(?:https?:|mailto:)/i.test(href) || textOf(element).trim() === href) continue;
     element.childNodes.push({ nodeName: "#text", value: ` (${href.replace(/^mailto:/i, "")})`, parentNode: element } as ChildNode);
   }

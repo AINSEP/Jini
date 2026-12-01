@@ -3,7 +3,6 @@ export type { VaultPutInput, VaultRotateOptions };
 import type { KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";
 import { credentialTokenHint } from "../credential-token.js";
 import { buildVaultAad } from "./vault.aad.js";
-import { isCopyableKind } from "./vault.meta.js";
 import { VaultResealRefusedError } from "./vault.reseal-refused.js";
 import {
   VAULT_KINDS,
@@ -14,7 +13,6 @@ import {
   type VaultKind,
   type VaultMeta,
   type VaultMetaParsers,
-  type VaultCopyResult,
   type VaultDefaultQuery,
   type VaultOptions,
   type VaultQuery,
@@ -34,19 +32,6 @@ export interface VaultServiceDeps {
   now: (input: VaultOptions) => string;
   newId: (input: VaultOptions) => string;
 }
-export interface VaultCopyInput {
-  /** This service owns the source repository, authorization and keyring-backed sealer. */
-  source: SecretsVaultService;
-  sourceContext: VaultContext;
-  targetContext: VaultContext;
-  ids: readonly string[];
-  overwrite: boolean;
-  /** Optional selection-time guard; otherwise the revisions read by this operation are used. */
-  sourceRevisions?: Readonly<Record<string, number>>;
-}
-
-type CopyResultBody = Pick<VaultCopyResult, "status" | "last4" | "reasonCode">;
-type CopyRowInput = VaultCopyInput & { id: string };
 type Envelope = Pick<VaultRecord, "sealed" | "last4" | "tokenLength">;
 /** Kinds whose payloads are addresses, environment maps or OAuth sessions, never single tokens. */
 const HINTLESS_KINDS: readonly VaultKind[] = ["database-destination", "mcp-env", "mcp-auth"];
@@ -77,26 +62,6 @@ function assertContext(context: VaultContext | VaultQuery): void {
 function declaresCredential({ meta }: { meta: unknown }): boolean {
   if (meta === null || typeof meta !== "object") return false;
   return Object.hasOwn(meta, "credentialType") && Object.hasOwn(meta, "worksFor");
-}
-/** Copy changes the site/key, never the credential's owning feature or endpoint. Principal
- * identities are local to each installation and cannot be carried to the target.
- */
-function isCopyTarget({ sourceContext, targetContext, sameRepo }: { sourceContext: VaultContext; targetContext: VaultContext; sameRepo: boolean }): boolean {
-  const sameFeature = sourceContext.kind === targetContext.kind && sourceContext.ownerKey === targetContext.ownerKey &&
-    sourceContext.binding === targetContext.binding;
-  const noPrincipal = sourceContext.principalId === null && targetContext.principalId === null;
-  const sameSite = sameRepo && sourceContext.workspaceId === targetContext.workspaceId;
-  return sameFeature && noPrincipal && !sameSite;
-}
-function sourceNeedsUpgrade({ raw }: { raw: VaultRecord }): boolean {
-  return Object.hasOwn(raw.meta, "legacyAad") || (raw.kind === "vendor" && !declaresCredential({ meta: raw.meta }));
-}
-function isStaleSelection({ selected, id, revision }: { selected: VaultCopyInput["sourceRevisions"]; id: string; revision: number }): boolean {
-  if (!selected) return false;
-  return Object.hasOwn(selected, id) && selected[id] !== revision;
-}
-function isCompatibleOverwrite({ existing, record }: { existing: VaultRecord; record: VaultRecord }): boolean {
-  return existing.provider === record.provider && (record.kind !== "vendor" || existing.meta.credentialType === record.meta.credentialType);
 }
 function summary(record: VaultRecord): VaultSummary {
   // Enumerate the read model: an adapter's extra runtime properties cannot become API fields.
@@ -133,8 +98,9 @@ export class SecretsVaultService {
     const record = await this.deps.repo.find({ workspaceId: input.workspaceId, id: input.id });
     if (!record) return null;
     if (buildVaultAad(input) !== buildVaultAad(record)) throw new VaultError({ code: "context" });
+    if (parseMeta) return this.parse(record);
     assertContext(record);
-    return parseMeta ? this.parse(record) : record;
+    return record;
   }
   private async seal(input: { context: VaultIdentity; payload: VaultMeta | null }): Promise<VaultRecord["sealed"]> {
     if (input.payload === null) return null;
@@ -264,77 +230,6 @@ export class SecretsVaultService {
     return { summary: summary(parsed), payload: await this.open(parsed) };
   }
 
-  /** Copy selected rows into this service without exposing plaintext or envelopes. Each ID is
-   * attempted once; failures are isolated and raw adapter/policy/crypto errors never escape.
-   * Source reads are plain SELECTs; this operation never upgrades or writes the source.
-   * @throws VaultError for invalid scopes. Per-row failures use fixed reason codes.
-   * @complexity O(n + payload bytes), n unique IDs; sequential bounded row reads and CAS writes.
-   */
-  async copyToSite(input: VaultCopyInput, _options: VaultOptions = {}): Promise<VaultCopyResult[]> {
-    assertContext(input.sourceContext);
-    assertContext(input.targetContext);
-    const results: VaultCopyResult[] = [];
-    for (const id of new Set(input.ids)) results.push(await this.copyRow({ ...input, id }));
-    return results;
-  }
-
-  /** One transfer reuses both services' parsing/open/seal and the repository's default/CAS owner.
-   * @complexity Constant row queries plus O(payload size); no group read or source transaction.
-   */
-  private async copyRow(input: CopyRowInput): Promise<VaultCopyResult> {
-    const { sourceContext, id } = input;
-    const result = { kind: sourceContext.kind, id };
-    if (!isCopyableKind[sourceContext.kind]) return { ...result, status: "skipped",
-      reasonCode: sourceContext.kind === "mcp-env" ? "requires-mcp-configuration" : "kind-not-copyable" };
-    try {
-      return { ...result, ...(await this.transferRow(input)) };
-    } catch (error) {
-      return { ...result, status: "failed", reasonCode: error instanceof VaultError ? error.code : "copy-failed" };
-    }
-  }
-  /** Guarded read of the source row, then a CAS write of the resealed target row. */
-  private async transferRow(input: CopyRowInput): Promise<CopyResultBody> {
-    const { source, sourceContext, targetContext, id } = input;
-    if (!isCopyTarget({ sourceContext, targetContext, sameRepo: source.deps.repo === this.deps.repo })) throw new VaultError({ code: "context" });
-    const sourceIdentity = { ...sourceContext, id };
-    const targetIdentity = { ...targetContext, id };
-    await source.authorize({ action: "get", context: sourceIdentity });
-    await this.authorize({ action: "put", context: targetIdentity });
-    const raw = await source.deps.repo.find(sourceIdentity);
-    if (!raw) return { status: "failed", reasonCode: "source-missing" };
-    if (buildVaultAad(sourceIdentity) !== buildVaultAad(raw)) throw new VaultError({ code: "context" });
-    // Check before parsing: normal parsers deliberately reject legacy-AAD metadata.
-    if (sourceNeedsUpgrade({ raw })) return { status: "failed", reasonCode: "source-needs-upgrade" };
-    if (isStaleSelection({ selected: input.sourceRevisions, id, revision: raw.revision })) throw new VaultError({ code: "conflict" });
-    const record = source.parse(raw);
-    const existing = await this.find(targetIdentity);
-    if (existing && !input.overwrite) return { status: "skipped", reasonCode: "target-exists" };
-    const last4 = summary(await this.writeCopy({ source, record, targetIdentity, existing })).last4;
-    return { status: "copied", ...(last4 ? { last4 } : {}) };
-  }
-  /** Overwrite keeps the target's default, revision chain and creation time. A new copy leaves
-   * placement unspecified, so the repo's first-row rule applies (never the source's default flag).
-   * An overwrite opens its fresh seal again before writing (see `assertOpensTo`), so a seal that cannot
-   * be read back leaves the existing target row as it was; a first copy does not. */
-  private async writeCopy({ source, record, targetIdentity, existing }:
-    { source: SecretsVaultService; record: VaultRecord; targetIdentity: VaultIdentity; existing: VaultRecord | null }): Promise<VaultRecord> {
-    if (existing && !isCompatibleOverwrite({ existing, record })) throw new VaultError({ code: "context" });
-    const now = this.deps.now({});
-    const placement = existing
-      ? { isDefault: existing.isDefault, revision: existing.revision + 1, createdAt: existing.createdAt }
-      : { isDefault: undefined, revision: 1, createdAt: now };
-    const candidate = this.parse({ ...record, ...targetIdentity, ...placement, updatedAt: now });
-    const payload = await source.open(record);
-    candidate.sealed = await this.seal({ context: targetIdentity, payload });
-    // Overwrite replaces a secret that opens today, so a seal that cannot be read back must not reach
-    // the repo. A first copy has nothing to lose and, like put and prepare, adds no open.
-    if (existing) await this.assertOpensTo({ record: existing, sealed: candidate.sealed, payload });
-    // Reuse the source's hint policy without guessing a token field from a structured payload.
-    const hintless = record.kind === "database-destination";
-    candidate.last4 = hintless ? null : summary(record).last4;
-    candidate.tokenLength = hintless ? null : record.tokenLength;
-    return this.deps.repo.put({ record: candidate, expectedRevision: existing ? existing.revision : null });
-  }
 
   /** Human-managed scoped inventory. No envelope or plaintext is opened or returned. */
   async list(input: VaultQuery, _options: VaultOptions = {}): Promise<VaultSummary[]> {

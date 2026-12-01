@@ -19,12 +19,10 @@
  */
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 
 import type { PtyProcess, PtySpawnOptions, PtySpawn, TerminalEventData, TerminalEventRecord, TerminalSseSink, TerminalSessionState, CreateTerminalOptions, CreateTerminalServiceOptions, TerminalService } from "@jini-ai/core/contracts/runtime";
-const require = createRequire(import.meta.url);
 
 
 
@@ -66,16 +64,15 @@ function newInternalSession(
  * resolved at all (not installed, or a workspace that doesn't use it).
  *
  * @param options.platform - Defaults to `process.platform`; injectable for tests.
- * @param options.resolve - Defaults to a `require.resolve`-shaped resolver for
- *   `'node-pty'`; injectable so this stays testable without the native module.
+ * @param options.resolve - Resolver supplied by the host that owns node-pty.
  */
 export function spawnHelperCandidatePaths(options: {
   platform?: NodeJS.Platform;
-  resolve?: (specifier: string) => string;
-} = {}): string[] {
+  resolve: (specifier: string) => string;
+}): string[] {
   const platform = options.platform ?? process.platform;
   if (platform === 'win32') return [];
-  const resolve = options.resolve ?? resolveNodePtyEntryPoint;
+  const resolve = options.resolve;
   let pkgRoot: string;
   try {
     // node-pty's "main" is `lib/index.js`, so the package root is two levels
@@ -90,14 +87,6 @@ export function spawnHelperCandidatePaths(options: {
   ];
 }
 
-function resolveNodePtyEntryPoint(specifier: string): string {
-  // A runtime `require.resolve` call (not a static `import`) avoids a
-  // module specifier TypeScript would try to resolve at compile time —
-  // node-pty is an optional peer a consumer brings, not a dependency of
-  // this package.
-  return require.resolve(specifier);
-}
-
 /**
  * Restores the executable bit on node-pty's `spawn-helper`. pnpm unpacks
  * node-pty's prebuilt binaries with mode 0644 — and node-pty's own
@@ -107,9 +96,9 @@ function resolveNodePtyEntryPoint(specifier: string): string {
  * Best-effort and idempotent: a missing file or a read-only filesystem is
  * swallowed, and the subsequent spawn surfaces the real error instead.
  *
- * @param candidatePaths - Defaults to {@link spawnHelperCandidatePaths}'s result.
+ * @param candidatePaths - Candidate paths resolved by the host that owns node-pty.
  */
-export function ensureSpawnHelperExecutable(_required: Record<string, never>, { candidatePaths = spawnHelperCandidatePaths() }: { candidatePaths?: string[] | undefined } = {}): void {
+export function ensureSpawnHelperExecutable(_required: Record<string, never>, { candidatePaths }: { candidatePaths: string[] }): void {
   for (const file of candidatePaths) {
     try {
       const stat = fs.statSync(file);
@@ -147,7 +136,6 @@ function clampDimension(value: unknown, fallback: number): number {
   return Math.min(Math.max(Math.trunc(n), 1), 1000);
 }
 
-const TERMINAL_STATUSES = new Set(['exited']);
 const DEFAULT_COLS = 80;
 const DEFAULT_ROWS = 24;
 
@@ -157,7 +145,7 @@ const DEFAULT_ROWS = 24;
 
 
 /** The grouping-key-free session fields, copied field by field so a richer internal record never leaks extra keys. */
-export function terminalSessionState({ session }: { session: TerminalSessionState }, _optional: Record<string, never> = {}): TerminalSessionState {
+function terminalSessionState({ session }: { session: TerminalSessionState }, _optional: Record<string, never> = {}): TerminalSessionState {
   return { id: session.id, cwd: session.cwd, shell: session.shell, cols: session.cols, rows: session.rows, status: session.status, createdAt: session.createdAt, updatedAt: session.updatedAt, exitCode: session.exitCode, signal: session.signal };
 }
 
@@ -289,12 +277,12 @@ function createTerminalEventBuffer(maxBufferBytes: number, maxEvents: number) {
 function createTerminalFinisher({ sessions, flushData, emit }: { sessions: Map<string, InternalSession>; flushData: (session: InternalSession) => void; emit: ReturnType<typeof createTerminalEventBuffer>['emit'] }, { ttlMs, exitTailBytes }: { ttlMs: number; exitTailBytes: number }) {
   const scheduleCleanup = (session: InternalSession) => {
     setTimeout(() => {
-      if (TERMINAL_STATUSES.has(session.status)) sessions.delete(session.id);
+      if (session.status === 'exited') sessions.delete(session.id);
     }, ttlMs).unref?.();
   };
 
   const finish = (session: InternalSession, code: number | null, signal: string | null) => {
-    if (TERMINAL_STATUSES.has(session.status)) return;
+    if (session.status === 'exited') return;
     flushData(session);
     session.status = 'exited';
     session.exitCode = code;
@@ -382,7 +370,7 @@ function createTerminalSessionReaders(sessions: Map<string, InternalSession>) {
         sent++;
       }
     }
-    if (TERMINAL_STATUSES.has(session.status)) {
+    if (session.status === 'exited') {
       // Guarantee a reattaching client sees the terminal `exit` even if its
       // cursor is already past the final event id.
       if (sent === 0 && session.events.length > 0) {
@@ -406,7 +394,7 @@ function createTerminalSessionReaders(sessions: Map<string, InternalSession>) {
 function createTerminalSessionControls(sessions: Map<string, InternalSession>, finish: ReturnType<typeof createTerminalFinisher>) {
   const write = (id: string, input: string): boolean => {
     const session = sessions.get(id);
-    if (!session || TERMINAL_STATUSES.has(session.status)) return false;
+    if (!session || session.status === 'exited') return false;
     try {
       session.pty.write(input);
       return true;
@@ -417,7 +405,7 @@ function createTerminalSessionControls(sessions: Map<string, InternalSession>, f
 
   const resize = (id: string, cols: number, rows: number): boolean => {
     const session = sessions.get(id);
-    if (!session || TERMINAL_STATUSES.has(session.status)) return false;
+    if (!session || session.status === 'exited') return false;
     const nextCols = clampDimension(cols, session.cols);
     const nextRows = clampDimension(rows, session.rows);
     try {
@@ -433,7 +421,7 @@ function createTerminalSessionControls(sessions: Map<string, InternalSession>, f
 
   const kill = (id: string, signal = 'SIGTERM'): boolean => {
     const session = sessions.get(id);
-    if (!session || TERMINAL_STATUSES.has(session.status)) return false;
+    if (!session || session.status === 'exited') return false;
     try {
       session.pty.kill(signal);
       return true;
@@ -449,7 +437,7 @@ function createTerminalSessionControls(sessions: Map<string, InternalSession>, f
 
 function createTerminalShutdown(sessions: Map<string, InternalSession>, finish: ReturnType<typeof createTerminalFinisher>, shutdownGraceMs: number) {
   const shutdownActive = async ({ graceMs = shutdownGraceMs }: { graceMs?: number } = {}): Promise<void> => {
-    const active = Array.from(sessions.values()).filter((session) => !TERMINAL_STATUSES.has(session.status));
+    const active = Array.from(sessions.values()).filter((session) => session.status !== 'exited');
     for (const session of active) {
       try {
         session.pty.kill('SIGTERM');

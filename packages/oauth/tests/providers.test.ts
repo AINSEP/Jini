@@ -2,7 +2,7 @@ import { fixtureGuard, fixtureRegistry } from "./fixtures.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { assertValidOAuthProvider, buildOperatorOAuthProvider } from "../src/index.js";
-import type { OAuthProviderDescriptor } from "../src/ports.js";
+import type { OAuthProviderDescriptor } from '@jini-ai/core/contracts/oauth';
 function descriptor(overrides: Partial<OAuthProviderDescriptor> = {}): OAuthProviderDescriptor {
     return {
         providerId: "b05-provider", label: "Fixture provider", supportedGrants: ["authorization_code", "device_code"],

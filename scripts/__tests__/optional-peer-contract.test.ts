@@ -115,7 +115,7 @@ it('feature load messages match the owning manifest classifications', async () =
     'cms/src/media/image-transformer.sharp.ts',
     'cms/src/media/document-ingress.ts', 'cms/src/media/sanitize-svg.ts',
     'server/src/adapters/node-pty.ts',
-    'integrations/src/media-providers/sqlite-driver.adapter.ts', 'platform/src/asset-cache.adapter.ts',
+    'integrations/src/media-providers/sqlite-driver.adapter.ts',
     'ui/src/renderers/shiki.ts', 'user-management/src/server/hasher.ts',
   ];
   for (const file of sites) {

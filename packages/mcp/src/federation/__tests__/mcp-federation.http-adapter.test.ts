@@ -469,7 +469,7 @@ test("a raw transport failure that throws a non-Error value still produces a rea
     respond: ({ request }) => {
       // eslint-disable-next-line @typescript-eslint/no-throw-literal -- deliberate: a hostile or
       // broken transport is not obligated to reject with a real Error, and this is exactly the
-      // non-Error shape `buildPostFailureError`'s `String(error)` fallback exists to handle.
+      // non-Error shape `buildPostFailureMessage`'s `String(error)` fallback exists to handle.
       if (request.message?.method === "tools/list") throw "raw-transport-failure";
       return politeServer()(request);
     },

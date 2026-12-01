@@ -1,31 +1,6 @@
 import { type Translate, interpolate } from "@jini-ai/core/text";
 
-type AdmissionDriftEntry = {
-  connectionId: string;
-  remoteName: string | null;
-  kind: string;
-  messageKey: string;
-  messageVars: Readonly<Record<string, string>>;
-};
-type AdmissionDriftConnection = {
-  connectionId: string;
-  notLoaded: readonly string[];
-  liveToolCount: number;
-  savedToolCount: number;
-  entries: readonly AdmissionDriftEntry[];
-};
-type ExternalMcpAdmissionsController<Connection extends AdmissionDriftConnection = AdmissionDriftConnection> = {
-  loading: boolean;
-  waitingForAssistant: boolean;
-  unavailable: string | null;
-  connections: readonly Connection[];
-  restartHelps: boolean;
-  canRestart: boolean;
-  restarting: boolean;
-  restartError: string | null;
-  restartAccepted: boolean;
-  restart: () => void;
-};
+import type { AdmissionDriftEntry, AdmissionDriftConnection, ExternalMcpAdmissionsController } from "./hooks/use-external-mcp-admissions.hooks.js";
 
 /**
  * @file "What the assistant is actually running" — the operator half of the refusal channel.

@@ -135,9 +135,9 @@ function migrationValid({ rule, fields }: { rule: unknown; fields: MigrationFiel
 }
 
 /** Reject malformed migration hooks before a host can read them. */
-function migrationsValid({ provider }: { provider: import('@jini-ai/core/contracts/plugin-sdk').PluginProviderDeclaration }, _optional = {}): boolean {
+function migrationsValid({ provider, settingsErrors }: { provider: import('@jini-ai/core/contracts/plugin-sdk').PluginProviderDeclaration; settingsErrors: readonly string[] }, _optional = {}): boolean {
   if (provider.settingsMigrations === undefined) return true;
-  return Array.isArray(provider.settings) && providerSettingsErrors({ settings: provider.settings }).length === 0
+  return Array.isArray(provider.settings) && settingsErrors.length === 0
     && Array.isArray(provider.settingsMigrations)
     && provider.settingsMigrations.every(rule => migrationValid({ rule, fields: provider.settings! }));
 }
@@ -153,8 +153,9 @@ export function validatePluginProviderDeclarations(
   for (const value of required.value) {
     const declaration = { value };
     if (!isPluginProviderDeclaration(declaration)) { errors.push(error('provider requires { contract, id, contractVersion: 1 } with core provider ids')); continue; }
-    errors.push(...providerSettingsErrors({ settings: declaration.value.settings }).map(error));
-    if (!migrationsValid({ provider: declaration.value })) errors.push(error('provider settingsMigrations are malformed or assign secret fields'));
+    const settingsErrors = providerSettingsErrors({ settings: declaration.value.settings });
+    errors.push(...settingsErrors.map(error));
+    if (!migrationsValid({ provider: declaration.value, settingsErrors })) errors.push(error('provider settingsMigrations are malformed or assign secret fields'));
     const key = `${declaration.value.contract}:${declaration.value.id}`;
     if (seen.has(key)) errors.push(error(`duplicate provider declaration '${key}'`));
     seen.add(key);

@@ -138,10 +138,8 @@ export interface OAuthDiscoveryDeps extends OAuthHttpPorts {}
 export interface DiscoverAuthorizationServerInput {
     readonly resourceUrl: string;
     readonly wwwAuthenticate?: string;
-    /** Origin-wide fallback is opt-in so a tenant cannot silently select another issuer. */
-    readonly allowOriginFallback?: boolean;
     readonly timeoutMs?: number;
-    readonly metadataPolicy?: OAuthDiscoveryPolicy | 'none';
+    readonly metadataPolicy?: OAuthDiscoveryPolicy;
 }
 /** @agent-note Moved from `@jini-ai/oauth` unchanged (it re-exports this name); part of the `OAuthFlowOperations` signature closure, fulfilled by `@jini-ai/oauth` or a conforming host implementation. */
 export interface TokenRefresherDeps {

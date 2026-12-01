@@ -1,7 +1,7 @@
 import type { Clock } from '@jini-ai/core/primitives';
-import type { OAuthAppOptions, OAuthClient, OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
+import type { OAuthAppOptions, OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
 import type { ApiConnectionDeclaration, ApiConnectionHooksModule } from './declarations.js';
-import type { ApiConnectionClientKind } from './deps.js';
+import type { SharedOAuthIssuingContext } from './shared-owner.js';
 import type { ApiConnectionOAuthCapabilities } from './oauth-capabilities.js';
 import type { ApiConnectionError } from './errors.js';
 import type { ApiConnectionRecordStore, ApiConnectionTokenStore } from './ports.js';
@@ -64,13 +64,7 @@ export interface ApiConnectionByoCredentials {
 }
 
 /** Sealed owner context is projected by the host's existing shared storage, never copied or reissued. */
-export interface ApiConnectionSharedIssuingContext {
-  readonly credentialId: string;
-  readonly identity: SharedOAuthConnection['identity'];
-  readonly client: OAuthClient;
-  readonly clientKind: ApiConnectionClientKind;
-  readonly descriptor: ApiConnectionDescriptor;
-}
+export type ApiConnectionSharedIssuingContext = SharedOAuthIssuingContext;
 export interface ApiConnectionSharedStorage {
   readonly records: ApiConnectionRecordStore;
   readContext(required: { credentialId: string }): Promise<ApiConnectionSharedIssuingContext | null>;

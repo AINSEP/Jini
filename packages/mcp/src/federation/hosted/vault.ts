@@ -127,7 +127,6 @@ export async function deleteExternalMcpVaultEnvelope(
 /** One stored row. `sealedEnv` is null when the server needs no credentials, which is normal. */
 /** Compatibility DTO version for normalized vault envelopes; historical formats live in recovery. */
 export const EXTERNAL_MCP_VAULT_VERSION = 1;
-export type ExternalMcpIdentity = { workspaceId: string; serverId: string };
 
 export type SealDeps = Pick<ExternalMcpStoreDeps, "sealer" | "keyring"> & HostedMcpStorePorts;
 export type OpenDeps = { sealer: Pick<SecretSealerPort, "open"> } & HostedMcpStorePorts;
@@ -231,7 +230,7 @@ export async function openExternalMcpOAuthPayload(
 
 /** @agent-note `deps` is the per-call sealer/keyring plus the host-bound ports; exactly one seal, the envelope is staged for the host repository's transaction. */
 export async function sealExternalMcpOAuthPayload(
-  { deps, identity, payload }: { deps: SealDeps; identity: ExternalMcpIdentity; payload: ExternalMcpSealedOAuthPayload },
+  { deps, identity, payload }: { deps: SealDeps; identity: Identity; payload: ExternalMcpSealedOAuthPayload },
   _optional: Record<string, never> = {},
 ): Promise<SealedExternalMcpOAuth> {
   const hasSecret =

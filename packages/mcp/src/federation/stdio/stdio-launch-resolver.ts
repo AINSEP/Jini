@@ -118,14 +118,7 @@ function buildSearchDirs(binDir: string, parentEnv: NodeJS.ProcessEnv, platform:
     const home = parentEnv.HOME;
     if (home) wellKnown.push(`${home}/.local/bin`, `${home}/.cargo/bin`);
   }
-  const seen = new Set<string>();
-  const deduped: string[] = [];
-  for (const dir of [binDir, ...parentDirs, ...wellKnown]) {
-    if (seen.has(dir)) continue;
-    seen.add(dir);
-    deduped.push(dir);
-  }
-  return deduped;
+  return [...new Set([binDir, ...parentDirs, ...wellKnown])];
 }
 
 /** The 8 `npm_config_*` variables from plan §3: a cache and prefix confined to the toolchain

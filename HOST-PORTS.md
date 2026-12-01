@@ -695,3 +695,339 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `CredentialResolverPort` | port | interface | `packages/devops/src/source-control/contracts.ts:52` |
 | `FileSourcePort` | port | interface | `packages/devops/src/source-control/contracts.ts:53` |
 | `CommitLayoutPort` | port | interface | `packages/devops/src/source-control/contracts.ts:54` |
+| `createSourceControlProviderKit` | kit | function | `packages/devops/src/source-control/kit.ts:8` |
+| `RouteManifestPort` | port | interface | `packages/devops/src/static-export/contracts.ts:12` |
+| `AppFactoryPort` | port | interface | `packages/devops/src/static-export/contracts.ts:14` |
+| `ArtifactWriterPort` | port | interface | `packages/devops/src/static-export/contracts.ts:15` |
+| `AssetSourcePort` | port | interface | `packages/devops/src/static-export/contracts.ts:20` |
+| `ThemeLayoutPort` | port | interface | `packages/devops/src/static-export/contracts.ts:21` |
+| `ExportFetchPort` | port | type | `packages/devops/src/static-export/contracts.ts:45` |
+
+## @jini-ai/diagnostics
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `ObservabilityPort` | port | interface | `packages/diagnostics/src/observability/ports.ts:70` |
+| `TraceSpanPort` | port | interface | `packages/diagnostics/src/observability/ports.ts:95` |
+| `SpanScopePort` | port | interface | `packages/diagnostics/src/observability/ports.ts:110` |
+| `SiteEvidenceBrowserPort` | port | interface | `packages/diagnostics/src/web-evidence/browser-port.ts:162` |
+| `CollectPageEvidenceDeps` | deps | interface | `packages/diagnostics/src/web-evidence/collect-page-evidence.ts:134` |
+| `VerifiedOriginPort` | port | interface | `packages/diagnostics/src/web-evidence/same-origin.ts:37` |
+
+## @jini-ai/http-kit
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `defineJsonRoute` | registry | function | `packages/http-kit/src/adapter.ts:76` |
+| `mountJsonRoute` | registry | function | `packages/http-kit/src/adapter.ts:90` |
+| `ApiBearerAuthMiddlewareDeps` | deps | interface | `packages/http-kit/src/api-security-middleware.ts:90` |
+| `registerApiBearerAuthMiddleware` | registry | function | `packages/http-kit/src/api-security-middleware.ts:139` |
+| `StrictBearerTokenDeps` | deps | interface | `packages/http-kit/src/api-security-middleware.ts:184` |
+| `ApiOriginGuardMiddlewareDeps` | deps | interface | `packages/http-kit/src/api-security-middleware.ts:270` |
+| `registerApiOriginGuardMiddleware` | registry | function | `packages/http-kit/src/api-security-middleware.ts:304` |
+| `mountPackHttp` | registry | function | `packages/http-kit/src/pack-http.ts:30` |
+
+## @jini-ai/infra
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `OutboxPort` | port | interface | `packages/infra/src/events/outbox/ports.ts:17` |
+
+## @jini-ai/integrations
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `ApiConnectionDisconnectDeps` | deps | type | `packages/integrations/src/api-connections/account-actions.ts:20` |
+| `ApiConnectionConnectDeps` | deps | interface | `packages/integrations/src/api-connections/connect.ts:25` |
+| `ApiConnectionServiceDeps` | deps | interface | `packages/integrations/src/api-connections/deps.ts:14` |
+| `ApiConnectionRuntimeHostDeps` | deps | interface | `packages/integrations/src/api-connections/host-ports.ts:136` |
+| `SharedOAuthConsumerDeps` | deps | interface | `packages/integrations/src/api-connections/shared.ts:42` |
+| `OAuthTokenVaultPort` | port | interface | `packages/integrations/src/api-connections/token-store/vault-token-store.ts:30` |
+| `VaultOAuthTokenStoreDeps` | deps | interface | `packages/integrations/src/api-connections/token-store/vault-token-store.ts:40` |
+| `CredentialedRequestAuditPort` | port | interface | `packages/integrations/src/credentialed-http/credentialed-request.ts:223` |
+| `CredentialedRequestDeps` | deps | interface | `packages/integrations/src/credentialed-http/credentialed-request.ts:257` |
+| `CredentialResolverPort` | port | interface | `packages/devops/src/source-control/contracts.ts:52` |
+| `CredentialSchemeRegistryPort` | port | interface | `packages/integrations/src/credentialed-http/ports.ts:13` |
+| `CredentialedRequestErrorPolicyPort` | port | interface | `packages/integrations/src/credentialed-http/ports.ts:18` |
+| `CredentialSetOpenDeps` | deps | interface | `packages/integrations/src/credentialed-http/sets/host.ts:62` |
+| `CredentialSetInventoryDeps` | deps | interface | `packages/integrations/src/credentialed-http/sets/store.ts:83` |
+| `CredentialSetReadDeps` | deps | interface | `packages/integrations/src/credentialed-http/sets/store.ts:87` |
+| `CredentialSetWriteDeps` | deps | interface | `packages/integrations/src/credentialed-http/sets/store.ts:156` |
+| `CredentialSetResolveDeps` | deps | interface | `packages/integrations/src/credentialed-http/sets/store.ts:497` |
+| `CredentialCopyProjectKeysPort` | port | interface | `packages/integrations/src/credentialed-http/tools/credential-tool-host.ts:76` |
+| `CredentialApprovalPort` | port | interface | `packages/integrations/src/credentialed-http/tools/credential-tool-operations.ts:32` |
+| `CredentialPluginCardsPort` | port | interface | `packages/integrations/src/credentialed-http/tools/credential-tool-operations.ts:42` |
+| `CredentialCardFormsPort` | port | interface | `packages/integrations/src/credentialed-http/tools/credential-tool-operations.ts:65` |
+| `CredentialRecoveryPort` | port | interface | `packages/integrations/src/credentialed-http/tools/credential-tool-operations.ts:92` |
+| `CredentialPublishPort` | port | interface | `packages/integrations/src/credentialed-http/tools/credential-tool-operations.ts:100` |
+| `CredentialLocalePort` | port | interface | `packages/integrations/src/credentialed-http/tools/credential-tool-operations.ts:110` |
+| `CredentialToolSetsPort` | port | interface | `packages/integrations/src/credentialed-http/tools/credential-tool-operations.ts:183` |
+| `CredentialToolActorDeps` | deps | interface | `packages/integrations/src/credentialed-http/tools/credential-tool-operations.ts:197` |
+| `registerBuiltinVendorAdapters` | registry | function | `packages/integrations/src/media-providers/dispatch/builtin-vendors.ts:16` |
+| `EnqueueDeliveryDeps` | deps | interface | `packages/integrations/src/webhooks/delivery.ts:57` |
+| `ProcessDueDeliveriesDeps` | deps | interface | `packages/integrations/src/webhooks/delivery.ts:164` |
+| `WebhookSubscriptionRepoPort` | port | interface | `packages/integrations/src/webhooks/ports.ts:36` |
+| `WebhookDeliveryRepoPort` | port | interface | `packages/integrations/src/webhooks/ports.ts:46` |
+| `DeliveryEnvelopeStorePort` | port | interface | `packages/integrations/src/webhooks/ports.ts:99` |
+| `WebhookSubscriptionDeps` | deps | interface | `packages/integrations/src/webhooks/subscriptions.ts:11` |
+
+## @jini-ai/mcp
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `ServeDeps` | deps | interface | `packages/mcp/src/bin/serve.ts:80` |
+| `McpIdleTimerPort` | port | interface | `packages/mcp/src/client/client.ts:17` |
+| `FederatedHumanConfirmPort` | port | interface | `packages/mcp/src/federation/approvals/ports.ts:33` |
+| `FederatedApprovalDeps` | deps | interface | `packages/mcp/src/federation/approvals/ports.ts:38` |
+| `registerFrozenFederationConnection` | registry | function | `packages/mcp/src/federation/frozen-grants.ts:47` |
+| `ExternalMcpConnectionGateDeps` | deps | interface | `packages/mcp/src/federation/hosted/connection-gate.ts:10` |
+| `HostedMcpVaultServiceDeps` | deps | interface | `packages/mcp/src/federation/hosted/store-ports.ts:16` |
+| `HostedMcpStoreDeps` | deps | type | `packages/mcp/src/federation/hosted/store.ts:71` |
+| `McpSessionPort` | port | interface | `packages/mcp/src/federation/ports.ts:61` |
+| `registerFederatedMcpPreset` | registry | function | `packages/mcp/src/federation/presets.ts:85` |
+| `FederationDeps` | deps | interface | `packages/mcp/src/federation/registrations.ts:78` |
+| `FederationReloadCoordinatorDeps` | deps | interface | `packages/mcp/src/federation/reload.ts:81` |
+| `ExternalMcpToolApprovalRepoPort` | port | interface | `packages/mcp/src/federation/tool-approvals.ts:83` |
+
+## @jini-ai/memory
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `NoteStoreFilesystemPort` | port | type | `packages/memory/src/note-store.ts:56` |
+
+## @jini-ai/oauth
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `OAuthDnsPort` | port | interface | `packages/oauth/src/dns-pinned-transport.ts:10` |
+| `OAuthAddressPolicyPort` | port | interface | `packages/oauth/src/dns-pinned-transport.ts:13` |
+| `OAuthDispatcherPort` | port | interface | `packages/oauth/src/dns-pinned-transport.ts:16` |
+| `OAuthDispatcherFactoryPort` | port | interface | `packages/oauth/src/dns-pinned-transport.ts:21` |
+| `DnsPinnedOAuthTransportDeps` | deps | interface | `packages/oauth/src/dns-pinned-transport.ts:24` |
+| `PendingAuthorizationStoreDeps` | deps | interface | `packages/oauth/src/pending-authorizations.ts:30` |
+| `registerOAuthClientDynamically` | registry | function | `packages/oauth/src/registration.ts:38` |
+
+## @jini-ai/platform
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `effectivePort` | port | function | `packages/platform/src/core/effective-port.ts:3` |
+| `AtomicFilesystemPort` | port | interface | `packages/platform/src/fs/atomic-write.ts:10` |
+| `MailPolicyWrapperDeps` | deps | interface | `packages/platform/src/mail/delivery-wrapper.ts:12` |
+| `MailDomainReadCredentialPort` | port | type | `packages/platform/src/mail/domain-read.ts:6` |
+| `MailFeedbackInboxPort` | port | interface | `packages/platform/src/mail/feedback.ts:17` |
+| `MailFeedbackIngestDeps` | deps | interface | `packages/platform/src/mail/feedback.ts:28` |
+| `MailDeliveryPolicyDeps` | deps | interface | `packages/platform/src/mail/policy.ts:33` |
+| `ResolveMailerDeps` | deps | interface | `packages/platform/src/mail/resolve-mailer.ts:27` |
+| `SenderDomainVerificationDeps` | deps | interface | `packages/platform/src/mail/sender-domain-verification.ts:17` |
+| `MailSenderIdentityPort` | port | interface | `packages/platform/src/mail/sender-identity.ts:39` |
+| `NodemailerPort` | port | interface | `packages/platform/src/mail/smtp.ts:152` |
+| `VaultServiceDeps` | deps | interface | `packages/platform/src/secrets/credential-sets/vault.service.ts:8` |
+| `RootKeyEnvironmentPort` | port | interface | `packages/platform/src/secrets/keyring.env.ts:15` |
+
+## @jini-ai/plugins
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `GlueDispatcherPort` | port | type | `packages/plugins/src/glue/dispatch.ts:3` |
+| `GlueHostPort` | port | interface | `packages/plugins/src/glue/ports.ts:13` |
+| `PluginActivationRepoPort` | port | interface | `packages/plugins/src/host/activation.ts:48` |
+| `SetPluginEnabledDeps` | deps | interface | `packages/plugins/src/host/activation.ts:128` |
+| `CapabilityScopedSdkCoreDeps` | deps | interface | `packages/plugins/src/host/capability-sdk.ts:53` |
+| `PluginCapabilityPostReadPort` | port | interface | `packages/plugins/src/host/capability-tools.ts:181` |
+| `PluginCapabilityPreviewPort` | port | type | `packages/plugins/src/host/capability-tools.ts:190` |
+| `PluginCapabilityApprovalPort` | port | type | `packages/plugins/src/host/capability-tools.ts:195` |
+| `PluginCapabilityToolDeps` | deps | interface | `packages/plugins/src/host/capability-tools.ts:244` |
+| `PluginCapabilitySourceDeps` | deps | interface | `packages/plugins/src/host/capability-tools.ts:267` |
+| `PluginCapabilityRegistryPort` | port | interface | `packages/plugins/src/host/capability-tools.ts:322` |
+| `PluginArchiveReaderPort` | port | interface | `packages/plugins/src/host/node/archive-policy.ts:46` |
+| `PluginInstallDeps` | deps | interface | `packages/plugins/src/host/node/install.ts:38` |
+| `PluginInstallerPort` | port | interface | `packages/plugins/src/host/node/install.ts:58` |
+| `PluginSourcePort` | port | interface | `packages/plugins/src/host/node/source-drafts.ts:28` |
+| `PluginSourceDeps` | deps | interface | `packages/plugins/src/host/node/source-drafts.ts:44` |
+| `DeclarativeContentTypesPort` | port | interface | `packages/plugins/src/host/ports.ts:52` |
+| `ArchiveReaderPort` | port | type | `packages/plugins/src/host/ports.ts:76` |
+| `VerifyDigestPort` | port | type | `packages/plugins/src/host/ports.ts:78` |
+| `PluginModuleImportPort` | port | type | `packages/plugins/src/host/ports.ts:90` |
+| `PluginSourcePolicyPort` | port | interface | `packages/plugins/src/host/source-policy.ts:4` |
+| `PluginApprovalPort` | port | interface | `packages/plugins/src/host/tools/contract.ts:45` |
+| `PluginLifecycleToolsPort` | port | interface | `packages/plugins/src/host/tools/contract.ts:80` |
+| `PluginProviderFaceToolsPort` | port | interface | `packages/plugins/src/host/tools/contract.ts:153` |
+| `UninstallPluginDeps` | deps | interface | `packages/plugins/src/host/uninstall.ts:29` |
+
+## @jini-ai/provider-plugins
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `LangfuseClientPort` | port | interface | `packages/provider-plugins/src/ai-trace-langfuse/langfuse.ts:27` |
+
+## @jini-ai/registry
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `RegistryDatabasePort` | port | type | `packages/registry/src/ports.ts:4` |
+
+## @jini-ai/sandbox
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `SandboxProviderPort` | port | interface | `packages/sandbox/src/core/ports.ts:235` |
+
+## @jini-ai/search
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `defineSearchProviderContribution` | registry | function | `packages/search/src/contribution.ts:106` |
+| `SearchTargetPort` | port | interface | `packages/search/src/ports.ts:64` |
+| `SearchIndexStatePort` | port | interface | `packages/search/src/ports.ts:110` |
+| `SearchAccessPort` | port | interface | `packages/search/src/ports.ts:139` |
+| `createPredicateAccessPort` | port | function | `packages/search/src/testkit/fakes.ts:125` |
+| `createStaticAccessPort` | port | function | `packages/search/src/testkit/fakes.ts:137` |
+| `SearchToolDeps` | deps | interface | `packages/search/src/tools.ts:39` |
+
+## @jini-ai/server
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `resolveBoundPort` | port | function | `packages/server/src/create-local-node-daemon.ts:75` |
+| `defineJiniFeature` | registry | function | `packages/server/src/feature.ts:167` |
+| `ShutdownProcessPort` | port | interface | `packages/server/src/host-bootstrap.ts:113` |
+
+## @jini-ai/sidecar
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `listenOnPort` | port | function | `packages/sidecar/src/net.ts:26` |
+| `allocateDynamicPort` | port | function | `packages/sidecar/src/port.ts:84` |
+| `allocatePort` | port | function | `packages/sidecar/src/port.ts:103` |
+
+## @jini-ai/ui
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `DismissSubscriptionPort` | port | interface | `packages/ui/src/browser/useDismissOnOutsideOrEscape.ts:41` |
+| `MatchMediaPort` | port | type | `packages/ui/src/core/theme/types.ts:28` |
+| `HtmlPreviewPort` | port | type | `packages/ui/src/features/admin-widgets/components/useDebouncedHtmlPreview.hooks.ts:3` |
+| `createFakeAssetGridDataPort` | port | function | `packages/ui/src/features/asset-grid/dependencies.ts:33` |
+| `createBrowserSseLiveUpdatesPort` | port | function | `packages/ui/src/features/asset-grid/dependencies.ts:59` |
+| `AssetGridDataPort` | port | interface | `packages/ui/src/features/asset-grid/ports.ts:15` |
+| `AssetGridLiveUpdatesPort` | port | interface | `packages/ui/src/features/asset-grid/ports.ts:36` |
+| `createBrowserAssetTreeClipboardPort` | port | function | `packages/ui/src/features/asset-tree-browser/dependencies.ts:26` |
+| `createBrowserAssetTreeDomBridgePort` | port | function | `packages/ui/src/features/asset-tree-browser/dependencies.ts:31` |
+| `AssetTreeClipboardPort` | port | interface | `packages/ui/src/features/asset-tree-browser/ports.ts:16` |
+| `AssetTreeDomBridgePort` | port | interface | `packages/ui/src/features/asset-tree-browser/ports.ts:27` |
+| `BrowserHistoryStoragePort` | port | interface | `packages/ui/src/features/browser-chrome/ports.ts:9` |
+| `BrowserBridgeRegistrationPort` | port | interface | `packages/ui/src/features/browser-chrome/ports.ts:21` |
+| `mountChart` | registry | function | `packages/ui/src/features/charts/browser.ts:33` |
+| `CommandPaletteRecentsPort` | port | interface | `packages/ui/src/features/command-palette/ports.ts:6` |
+| `createFakeConnectorsPort` | port | function | `packages/ui/src/features/connectors/dependencies.ts:47` |
+| `ConnectorsPort` | port | interface | `packages/ui/src/features/connectors/ports.ts:20` |
+| `ConnectorAuthPendingStoragePort` | port | interface | `packages/ui/src/features/connectors/ports.ts:39` |
+| `ConnectorAuthBridgePort` | port | interface | `packages/ui/src/features/connectors/ports.ts:50` |
+| `createFakeExecutionPort` | port | function | `packages/ui/src/features/execution/dependencies.ts:59` |
+| `ExecutionCredentialPort` | port | interface | `packages/ui/src/features/execution/react/hooks/use-execution-credential.hooks.ts:14` |
+| `FolderPathDropPort` | port | interface | `packages/ui/src/features/folder-path-drop/ports.ts:8` |
+| `registerProtectedElementType` | registry | function | `packages/ui/src/features/html-editor/protected-elements.ts:132` |
+| `createBrowserFullscreenPort` | port | function | `packages/ui/src/features/html-viewer/dependencies.ts:5` |
+| `createBrowserNewTabPreviewPort` | port | function | `packages/ui/src/features/html-viewer/dependencies.ts:31` |
+| `FullscreenPort` | port | interface | `packages/ui/src/features/html-viewer/ports.ts:9` |
+| `NewTabPreviewPort` | port | interface | `packages/ui/src/features/html-viewer/ports.ts:18` |
+| `LocalePersistencePort` | port | interface | `packages/ui/src/features/i18n/locale.ts:91` |
+| `createFakeMcpIntegrationsPort` | port | function | `packages/ui/src/features/integrations/dependencies.ts:28` |
+| `McpIntegrationsPort` | port | interface | `packages/ui/src/features/integrations/ports.ts:10` |
+| `ConfirmationStoreDeps` | deps | interface | `packages/ui/src/features/mcp-ui/confirmation-store.ts:90` |
+| `SecretCardDeps` | deps | interface | `packages/ui/src/features/mcp-ui/secret-card.ts:59` |
+| `defineSecretCardTool` | registry | function | `packages/ui/src/features/mcp-ui/secret-card.ts:232` |
+| `createFakeMediaProvidersPort` | port | function | `packages/ui/src/features/media-providers/dependencies.ts:29` |
+| `MediaProvidersPort` | port | interface | `packages/ui/src/features/media-providers/ports.ts:15` |
+| `createFakeMemoryConnectorsPort` | port | function | `packages/ui/src/features/memory/dependencies.ts:235` |
+| `memoryConnectorsPort` | port | const | `packages/ui/src/features/memory/dependencies.ts:314` |
+| `MemoryConfigPort` | port | interface | `packages/ui/src/features/memory/ports.ts:17` |
+| `MemoryEntriesPort` | port | interface | `packages/ui/src/features/memory/ports.ts:26` |
+| `MemoryExtractionsPort` | port | interface | `packages/ui/src/features/memory/ports.ts:37` |
+| `MemoryConnectorsPort` | port | interface | `packages/ui/src/features/memory/ports.ts:53` |
+| `DirtyGuardHostPort` | port | type | `packages/ui/src/features/panel-kit/hooks/use-dirty-guard.hooks.ts:11` |
+| `StandingDraftAutosavePort` | port | interface | `packages/ui/src/features/panel-kit/hooks/use-standing-draft-autosave.hooks.ts:71` |
+| `createFakeProjectLocationsPort` | port | function | `packages/ui/src/features/project-locations/dependencies.ts:38` |
+| `ProjectLocationsPort` | port | interface | `packages/ui/src/features/project-locations/ports.ts:11` |
+| `createFakeResourceBoardPort` | port | function | `packages/ui/src/features/resource-dashboard/dependencies.ts:39` |
+| `createFakeResourceRowListPort` | port | function | `packages/ui/src/features/resource-dashboard/dependencies.ts:129` |
+| `ResourceBoardPort` | port | interface | `packages/ui/src/features/resource-dashboard/ports.ts:24` |
+| `ResourceViewModeStoragePort` | port | interface | `packages/ui/src/features/resource-dashboard/ports.ts:32` |
+| `ResourceRowListPort` | port | interface | `packages/ui/src/features/resource-dashboard/ports.ts:57` |
+| `SketchEditorEnginePort` | port | interface | `packages/ui/src/features/sketch-editor/ports.ts:57` |
+| `createFakeSkillsPort` | port | function | `packages/ui/src/features/skills/dependencies.ts:45` |
+| `SkillsPort` | port | interface | `packages/ui/src/features/skills/ports.ts:25` |
+| `createFakeSourceConfigPort` | port | function | `packages/ui/src/features/source-config-list/dependencies.ts:126` |
+| `SourceConfigPort` | port | interface | `packages/ui/src/features/source-config-list/ports.ts:25` |
+| `TabStripHapticsPort` | port | interface | `packages/ui/src/features/tab-strip/ports.ts:12` |
+| `createFakeVersionManagerPort` | port | function | `packages/ui/src/features/version-manager/dependencies.ts:12` |
+| `VersionManagerPort` | port | interface | `packages/ui/src/features/version-manager/ports.ts:9` |
+| `VersionManagerClipboardPort` | port | interface | `packages/ui/src/features/version-manager/ports.ts:55` |
+| `ViewerClipboardPort` | port | interface | `packages/ui/src/features/viewer-shell/ports.ts:17` |
+| `BrandFontManifestPort` | port | interface | `packages/ui/src/react/hooks/useBrandFonts.ts:36` |
+| `DebounceSchedulerPort` | port | interface | `packages/ui/src/react/hooks/useDebouncedValue.ts:7` |
+| `createFakeAnnotationCanvasPort` | port | function | `packages/ui/src/renderers/annotation-canvas/dependencies.ts:13` |
+| `AnnotationCanvasPort` | port | interface | `packages/ui/src/renderers/annotation-canvas/ports.ts:18` |
+| `ClipboardWritePort` | port | interface | `packages/ui/src/utils/copy-to-clipboard.ts:6` |
+
+## @jini-ai/ui-kit
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `AgentAttrsPort` | port | type | `packages/ui-kit/src/attrs.ts:6` |
+| `useKit` | kit | function | `packages/ui-kit/src/react/Kit.hooks.ts:12` |
+| `createKit` | kit | function | `packages/ui-kit/src/react/kit.ts:6` |
+| `createStrictKit` | kit | function | `packages/ui-kit/src/react/kit.ts:24` |
+| `extendKit` | kit | function | `packages/ui-kit/src/react/kit.ts:29` |
+| `describeKit` | kit | function | `packages/ui-kit/src/react/kit.ts:34` |
+| `nativeKit` | kit | const | `packages/ui-kit/src/react/native/index.ts:5` |
+| `ActionPort` | port | type | `packages/ui-kit/src/react/types.ts:12` |
+| `ValuePort` | port | type | `packages/ui-kit/src/react/types.ts:13` |
+| `ReactKit` | kit | type | `packages/ui-kit/src/react/types.ts:68` |
+| `ResolvedKit` | kit | interface | `packages/ui-kit/src/react/types.ts:71` |
+
+## @jini-ai/user-management
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `RolesApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:6` |
+| `UsersApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:83` |
+| `UsersSafetyPort` | port | interface | `packages/user-management/src/admin/ports.ts:99` |
+| `MembersApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:103` |
+| `MembersRefreshPort` | port | interface | `packages/user-management/src/admin/ports.ts:111` |
+| `AuthApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:114` |
+| `registerPermission` | registry | function | `packages/user-management/src/core/permissions.ts:57` |
+| `PasskeySignInPort` | port | interface | `packages/user-management/src/react/auth/Passkeys.tsx:10` |
+| `PasskeySettingsPort` | port | interface | `packages/user-management/src/react/auth/Passkeys.tsx:14` |
+| `TotpSettingsPort` | port | interface | `packages/user-management/src/react/auth/TotpSettings.tsx:6` |
+| `LoginPort` | port | interface | `packages/user-management/src/react/ports.ts:3` |
+| `UsersPort` | port | interface | `packages/user-management/src/react/ports.ts:9` |
+| `RolesPort` | port | interface | `packages/user-management/src/react/ports.ts:33` |
+| `MembersPort` | port | interface | `packages/user-management/src/react/ports.ts:55` |
+| `IdentityAdminPort` | port | interface | `packages/user-management/src/react/ports.ts:64` |
+| `IdentityRefreshPort` | port | interface | `packages/user-management/src/react/ports.ts:67` |
+| `createFakeLoginPort` | port | function | `packages/user-management/src/react/testing.ts:14` |
+| `createFakeUsersPort` | port | function | `packages/user-management/src/react/testing.ts:64` |
+| `createFakeRolesPort` | port | function | `packages/user-management/src/react/testing.ts:199` |
+| `createFakeMembersPort` | port | function | `packages/user-management/src/react/testing.ts:321` |
+| `IdentityToolDeps` | deps | interface | `packages/user-management/src/server/agent-tool-registrations.ts:55` |
+| `ChallengeStorePort` | port | interface | `packages/user-management/src/server/auth-challenge.ts:35` |
+| `AuthServiceDeps` | deps | interface | `packages/user-management/src/server/auth-service.ts:38` |
+| `AuthorizeDeps` | deps | interface | `packages/user-management/src/server/authorize.ts:52` |
+| `Argon2BindingPort` | port | interface | `packages/user-management/src/server/hasher.ts:39` |
+| `PasskeyPort` | port | interface | `packages/user-management/src/server/mfa/passkey-ports.ts:17` |
+| `OwnerPasskeyDeps` | deps | type | `packages/user-management/src/server/mfa/passkey-ports.ts:23` |
+| `TotpPort` | port | interface | `packages/user-management/src/server/mfa/ports.ts:21` |
+| `MfaSecretPort` | port | interface | `packages/user-management/src/server/mfa/ports.ts:27` |
+| `OwnerMfaDeps` | deps | interface | `packages/user-management/src/server/mfa/ports.ts:31` |
+| `MigrateDeprecatedPermissionGrantsDeps` | deps | interface | `packages/user-management/src/server/permission-migrations.ts:52` |
+| `OwnerRecoveryDeps` | deps | interface | `packages/user-management/src/server/recovery-codes.ts:17` |
+| `SeedIdentityDeps` | deps | interface | `packages/user-management/src/server/seed.ts:167` |
+
+## @jini-ai/vibecoding
+
+| Name | Category | Kind | Where |
+|---|---|---|---|
+| `ProjectFilesystemPort` | port | interface | `packages/vibecoding/src/core/project-filesystem.ts:7` |
+| `HtmlRegionTargetDeps` | deps | interface | `packages/vibecoding/src/html/regions.ts:132` |

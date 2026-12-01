@@ -1,5 +1,5 @@
 import { redactSecrets } from '@jini-ai/core';
-import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
+import { createConsoleLogger, errorMessageOf, type Logger } from "@jini-ai/core/primitives";
 import type { ToolRegistration, ToolRegistry } from "@jini-ai/core";
 
 import type { ResolvedFederatedConnection } from "./config.js";
@@ -180,8 +180,8 @@ function resolveFederationAttachInputs(params: AttachFederatedMcpToolsParams): {
   return { logger, connect, connections };
 }
 
-export type AttachFederatedMcpToolsRequiredArgs = Pick<AttachFederatedMcpToolsParams, "registry" | "deps" | "connect">;
-export type AttachFederatedMcpToolsOptions = Omit<AttachFederatedMcpToolsParams, "registry" | "deps" | "connect">;
+type AttachFederatedMcpToolsRequiredArgs = Pick<AttachFederatedMcpToolsParams, "registry" | "deps" | "connect">;
+type AttachFederatedMcpToolsOptions = Omit<AttachFederatedMcpToolsParams, "registry" | "deps" | "connect">;
 
 export async function attachFederatedMcpTools(requiredArgs: AttachFederatedMcpToolsRequiredArgs, optionalArgs: AttachFederatedMcpToolsOptions = {}): Promise<AttachFederatedToolsResult> {
   const params = { ...requiredArgs, ...optionalArgs };
@@ -227,9 +227,9 @@ function registerFederatedTools(registry: ToolRegistry, registrations: readonly 
  */
 function registerConnectedFederatedTools({ registry, session, config, deps, registrations, frozenTools, buildRegistrations }: {
   registry: ToolRegistry; session: McpSessionPort; config: ResolvedFederatedConnection['config']; deps: FederationDeps; registrations: readonly ToolRegistration[];
-  frozenTools: Parameters<typeof registerFrozenFederationConnection>[0]['tools'] | undefined; buildRegistrations: typeof buildFederatedMcpRegistrations | undefined;
+  frozenTools: Parameters<typeof registerFrozenFederationConnection>[0]['tools']; buildRegistrations: typeof buildFederatedMcpRegistrations | undefined;
 }): string[] {
-  if (config.origin?.kind !== 'roster' || config.allowedToolNames.length === 0 || !frozenTools) return registerFederatedTools(registry, registrations);
+  if (config.origin?.kind !== 'roster' || config.allowedToolNames.length === 0) return registerFederatedTools(registry, registrations);
   return registerFrozenFederationConnection({ registry, session, config, deps, tools: frozenTools, registrations }, buildRegistrations ? { buildRegistrations } : {});
 }
 
@@ -320,7 +320,7 @@ async function attachOneFederatedConnection(params: {
     logger.warn({ message: `mcp-federation: '${connectionId}' failed, continuing without its tools` }, { error });
     // A session that connected but failed during listing/admission still owns a child process.
     await session?.close({}).catch(() => undefined);
-    return { registeredToolIds: [], session: null, report: null, connectFailureReason: redactSecrets({ input: messageOf(error) }, { redactPii: false }) };
+    return { registeredToolIds: [], session: null, report: null, connectFailureReason: redactSecrets({ input: errorMessageOf({ error }) }, { redactPii: false }) };
   }
 }
 
@@ -351,8 +351,4 @@ export function resolveFederatedMcpPresets({ env, logger, registry }: { env: Nod
   }
 
   return connections;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

@@ -27,6 +27,7 @@
  * reserved keys are a required host input — see {@link createDeclarativeContentTypes}. Where a type
  * is stored (its entry envelope) is the host's `register` decision; nothing here names one.
  */
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { ContentTypeFieldDef, ContentTypeFieldKind, ContentTypeRecord } from "@jini-ai/core/contracts/content-types";
 
 import { PluginInvalidError } from "./activation.js";
@@ -103,10 +104,6 @@ export interface ParseDeclaredContentTypesResult {
 
 function declError(message: string): PluginValidationError {
   return { code: "CONTENT_TYPE_DECL_INVALID", file: null, message };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function unknownKeyErrors(raw: Record<string, unknown>, allowed: ReadonlySet<string>, where: string): PluginValidationError[] {
@@ -337,19 +334,19 @@ export function createDeclarativeContentTypes(
   requiredArgs: CreateDeclarativeContentTypesRequired,
   _optionalArgs: Record<string, never> = {}
 ): DeclarativeContentTypes {
-  // The local names keep the transported bodies below byte-identical to their origin.
+  // Snapshot each member once at bind time; callbacks stay detached from the host object.
   const {
-    fieldKinds: CONTENT_TYPE_FIELD_KINDS,
-    isFieldKind: isContentTypeFieldKind,
-    isIndexable: isIndexableFieldKind,
-    validateIdentifier: validateIdentifierGrammar,
-    identifierGrammar: IDENTIFIER_GRAMMAR_TEXT,
+    fieldKinds,
+    isFieldKind,
+    isIndexable,
+    validateIdentifier,
+    identifierGrammar,
     isAlreadyExists,
   } = requiredArgs.cms;
-  const RESERVED_KEYS: ReadonlySet<string> = new Set(requiredArgs.reservedKeys);
+  const reservedKeys: ReadonlySet<string> = new Set(requiredArgs.reservedKeys);
 
-  const rules = { CONTENT_TYPE_FIELD_KINDS, isContentTypeFieldKind, isIndexableFieldKind,
-    validateIdentifierGrammar, IDENTIFIER_GRAMMAR_TEXT, isAlreadyExists, RESERVED_KEYS };
+  const rules = { fieldKinds, isFieldKind, isIndexable,
+    validateIdentifier, identifierGrammar, isAlreadyExists, reservedKeys };
   return {
     validateManifest: (required, optional) => validateDeclarativeManifest(rules, required, optional),
     parse: (required, optional) => parseDeclaredContentTypes(rules, required, optional),
@@ -358,27 +355,19 @@ export function createDeclarativeContentTypes(
   };
 }
 
-interface DeclarativeRules {
-  CONTENT_TYPE_FIELD_KINDS: DeclaredContentTypeCms['fieldKinds'];
-  isContentTypeFieldKind: DeclaredContentTypeCms['isFieldKind'];
-  isIndexableFieldKind: DeclaredContentTypeCms['isIndexable'];
-  validateIdentifierGrammar: DeclaredContentTypeCms['validateIdentifier'];
-  IDENTIFIER_GRAMMAR_TEXT: DeclaredContentTypeCms['identifierGrammar'];
-  isAlreadyExists: DeclaredContentTypeCms['isAlreadyExists'];
-  RESERVED_KEYS: ReadonlySet<string>;
-}
+type DeclarativeRules = DeclaredContentTypeCms & { readonly reservedKeys: ReadonlySet<string> };
 
 /** The name/kind half of one field — returns the validated pair, or `undefined` after recording why. */
 function fieldIdentity(rules: DeclarativeRules, { raw, typeKey, errors }: { raw: Record<string, unknown>; typeKey: string; errors: PluginValidationError[] }): { name: string; kind: ContentTypeFieldKind } | undefined {
-  const { CONTENT_TYPE_FIELD_KINDS, isContentTypeFieldKind, validateIdentifierGrammar, IDENTIFIER_GRAMMAR_TEXT } = rules;
+  const { fieldKinds, isFieldKind, validateIdentifier, identifierGrammar } = rules;
   const name = raw.name;
-  if (typeof name !== "string" || !validateIdentifierGrammar({ value: name })) {
-    errors.push(declError(`content type '${typeKey}' field name '${String(name)}' must match ${IDENTIFIER_GRAMMAR_TEXT}`));
+  if (typeof name !== "string" || !validateIdentifier({ value: name })) {
+    errors.push(declError(`content type '${typeKey}' field name '${String(name)}' must match ${identifierGrammar}`));
     return undefined;
   }
   const kind = raw.kind;
-  if (!isContentTypeFieldKind({ value: kind })) {
-    errors.push(declError(`content type '${typeKey}' field '${name}' has kind '${String(kind)}'; allowed: ${CONTENT_TYPE_FIELD_KINDS.join("|")}`));
+  if (!isFieldKind({ value: kind })) {
+    errors.push(declError(`content type '${typeKey}' field '${name}' has kind '${String(kind)}'; allowed: ${fieldKinds.join("|")}`));
     return undefined;
   }
   return { name, kind: kind as ContentTypeFieldKind };
@@ -386,14 +375,16 @@ function fieldIdentity(rules: DeclarativeRules, { raw, typeKey, errors }: { raw:
 
 /** One `fields[]` entry. Collects every problem it finds; returns the field only when it has none. */
 function parseField(rules: DeclarativeRules, { raw, index, typeKey }: { raw: unknown; index: number; typeKey: string }): { field?: ContentTypeFieldDef; errors: PluginValidationError[] } {
-  const { isIndexableFieldKind } = rules;
-  if (!isRecord(raw)) return { errors: [declError(`content type '${typeKey}' field ${index} must be an object`)] };
-  const where = `content type '${typeKey}' field '${String(raw.name)}'`;
-  const errors = unknownKeyErrors(raw, FIELD_KEYS, where);
-  const identity = fieldIdentity(rules, { raw, typeKey, errors });
-  const required = optionalFlag(raw, "required", where, errors);
-  const queryable = optionalFlag(raw, "queryable", where, errors);
-  if (identity && queryable && !isIndexableFieldKind({ value: identity.kind })) {
+  const { isIndexable } = rules;
+  const holder = { value: raw };
+  if (!isNonArrayRecord(holder)) return { errors: [declError(`content type '${typeKey}' field ${index} must be an object`)] };
+  const record = holder.value;
+  const where = `content type '${typeKey}' field '${String(record.name)}'`;
+  const errors = unknownKeyErrors(record, FIELD_KEYS, where);
+  const identity = fieldIdentity(rules, { raw: record, typeKey, errors });
+  const required = optionalFlag(record, "required", where, errors);
+  const queryable = optionalFlag(record, "queryable", where, errors);
+  if (identity && queryable && !isIndexable({ value: identity.kind })) {
     errors.push(declError(`${where} has storage-only kind '${identity.kind}' and cannot be queryable`));
   }
   if (!identity || errors.length > 0) return { errors };
@@ -418,23 +409,25 @@ function parseFields(rules: DeclarativeRules, raw: unknown, typeKey: string): { 
 }
 
 function keyErrors(rules: DeclarativeRules, key: unknown, index: number): PluginValidationError[] {
-  const { validateIdentifierGrammar, IDENTIFIER_GRAMMAR_TEXT, RESERVED_KEYS } = rules;
+  const { validateIdentifier, identifierGrammar, reservedKeys } = rules;
   if (typeof key !== "string") return [declError(`contentTypes[${index}].key must be a string`)];
-  if (!validateIdentifierGrammar({ value: key })) return [declError(`content type key '${key}' must match ${IDENTIFIER_GRAMMAR_TEXT}`)];
-  if (RESERVED_KEYS.has(key)) return [declError(`content type key '${key}' is reserved by core`)];
+  if (!validateIdentifier({ value: key })) return [declError(`content type key '${key}' must match ${identifierGrammar}`)];
+  if (reservedKeys.has(key)) return [declError(`content type key '${key}' is reserved by core`)];
   return [];
 }
 
 /** One `contentTypes[]` entry. */
 function parseDecl(rules: DeclarativeRules, raw: unknown, index: number): { decl?: DeclaredContentTypeDefinition; errors: PluginValidationError[] } {
-  if (!isRecord(raw)) return { errors: [declError(`contentTypes[${index}] must be an object`)] };
-  const errors = [...unknownKeyErrors(raw, DECL_KEYS, `contentTypes[${index}]`), ...keyErrors(rules, raw.key, index)];
-  const key = String(raw.key);
-  if (!labelValid(raw.label)) errors.push(declError(`content type '${key}' needs a label of 1-${MAX_LABEL_LENGTH} characters`));
-  const fields = parseFields(rules, raw.fields, key);
+  const holder = { value: raw };
+  if (!isNonArrayRecord(holder)) return { errors: [declError(`contentTypes[${index}] must be an object`)] };
+  const record = holder.value;
+  const errors = [...unknownKeyErrors(record, DECL_KEYS, `contentTypes[${index}]`), ...keyErrors(rules, record.key, index)];
+  const key = String(record.key);
+  if (!labelValid(record.label)) errors.push(declError(`content type '${key}' needs a label of 1-${MAX_LABEL_LENGTH} characters`));
+  const fields = parseFields(rules, record.fields, key);
   errors.push(...fields.errors);
   if (errors.length > 0) return { errors };
-  return { decl: { key, label: raw.label as string, fields: fields.fields }, errors };
+  return { decl: { key, label: record.label as string, fields: fields.fields }, errors };
 }
 
 /**

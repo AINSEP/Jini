@@ -5,8 +5,8 @@ import { realVaultConflict } from '../../__tests__/fixtures/real-capabilities.js
 import { describe, expect, it } from "vitest";
 import { createTokenRefresher, type TokenRefreshPort } from "@jini-ai/oauth";
 import { VaultError } from "@jini-ai/core/contracts/vault";
-import { OAuthTokenStoreError, parseOAuthTokenVaultMeta, type OAuthTokenStoreErrorCode } from "../index.js";
-import { buildRecordMeta, buildTokenPayload } from "../record.js";
+import { OAuthTokenStoreError, type OAuthTokenStoreErrorCode } from "../errors.js";
+import { buildRecordMeta, buildTokenPayload, parseOAuthTokenVaultMeta } from "../record.js";
 import { createVaultOAuthTokenStore, type OAuthTokenVaultPort } from "../vault-token-store.js";
 import { KEY, OWNER, SCOPE, createFixture, seed, tokenSet } from "./fixtures.js";
 

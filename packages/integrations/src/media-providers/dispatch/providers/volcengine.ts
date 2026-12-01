@@ -48,13 +48,12 @@
  */
 import { buildOpenAIImageUrl, bytesFromOpenAICompatibleData, openaiSizeFor, parseOpenAICompatibleJson, jsonPostInit } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
-import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
-import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
+import { requireApiKey } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 
 const NO_CREDENTIAL_MESSAGE = 'no Volcengine Ark credential — configure an API key or set ARK_API_KEY.';
 
-const volcengineImageAdapter: VendorAdapter = {
+export const volcengineImageAdapter: VendorAdapter = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest {
@@ -88,15 +87,3 @@ const volcengineImageAdapter: VendorAdapter = {
     };
   },
 };
-
-export async function renderVolcengineImage({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
-  return dispatchVendorRequest({ adapter: volcengineImageAdapter, ctx: ctx, credentials: credentials });
-}
-
-/** Explicit composition: importing a renderer never changes another module's registry. */
-export function registerVendorAdapters(
-  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
-  _optional: Record<string, never> = {},
-): void {
-  registry.register({ providerId: 'volcengine', routeKey: 'image', adapter: volcengineImageAdapter });
-}

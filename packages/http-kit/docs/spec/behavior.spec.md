@@ -32,8 +32,6 @@ spec_mode: reverse_spec
 | Limiter queue and pruning | Checks serialize across storage awaits; expired keys are swept at most once per window on a check; storage failure does not poison later queue entries |
 | Client IP resolution | First forwarded hop only for a trusted socket peer; otherwise supplied fallback policy; no built-in proxy trust |
 | Parsed JSON limit | UTF-8 bytes of `JSON.stringify(body ?? {})`; rejects only `bodyBytes > maxBytes` with caller envelope and 413; null/undefined count as `{}` |
-| Generic SSE channel | Queue maximum 1,000 by default, FIFO; writes pause on false until drain; overflow closes instead of silently dropping events |
-| Raw SSE response | Queue maximum 1,000 including keepalives; ping every 15,000 ms; opens headers immediately; caller controls closure |
 
 The limiter validates nonempty string keys, but does not validate the profile or clock. Invalid profile/clock values have no reliable limiting guarantee; an absent counter starts with an allowed count of one even for a nonpositive budget. JSON limiting occurs after parsing and is not an allocation bound; the host parser needs its own limit.
 
@@ -49,6 +47,6 @@ HTTP-kit does not supply user authentication, tenant ownership, durable domain s
 
 The route-inventory array is shallow-copied; returned entries remain shared. `defineJsonRoute` merges required/optional settings into a new object. `normalizeLocalAuthority` rejects path, userinfo, query, fragment, backslash, comma and whitespace delimiters before parsing.
 
-Evidence: current adapter, request/response, security middleware, rate limiter, SSE and verified-origin source; inspection only.
+Evidence: current adapter, request/response, security middleware, rate limiter and core origin source; inspection only.
 
 Decision rationale: [Reject ambiguous redirect URLs before normalization](../decisions/DR-001-redirect-normalization.md), [Background error reporting must contain its own storage failures](../decisions/DR-002-background-failure-containment.md).

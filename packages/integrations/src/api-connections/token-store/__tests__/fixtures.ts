@@ -7,7 +7,8 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "@jini-ai/platform/secrets/testing";
 import { InMemoryVaultRepo, SecretsVaultService, createVaultMetaParsers } from "@jini-ai/platform/secrets/credential-sets";
 import { type VaultContext } from "@jini-ai/core/contracts/vault";
-import { createVaultOAuthTokenStore, parseOAuthTokenVaultMeta, type OAuthConnectionOwner, type VaultOAuthTokenStore } from "../index.js";
+import { createVaultOAuthTokenStore, type VaultOAuthTokenStore } from "../vault-token-store.js";
+import { parseOAuthTokenVaultMeta, type OAuthConnectionOwner } from "../record.js";
 
 export const KEY = "connection-key-1";
 export const OWNER: OAuthConnectionOwner = { workspaceId: "ws-1", pluginId: "acme-office", connectionId: "conn-1", clientId: "client-1" };

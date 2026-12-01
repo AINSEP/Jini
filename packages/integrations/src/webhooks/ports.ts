@@ -3,7 +3,6 @@ import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 
 import type {
   IntegrationId,
-  IntegrationSecretRecord,
   WebhookDeliveryRecord,
   WebhookDeliveryStatus,
   WebhookEventEnvelope,
@@ -64,13 +63,6 @@ export interface WebhookDeliveryRepoPort {
     subscriptionId: IntegrationId;
     limit: number;
   }): Promise<WebhookDeliveryRecord[]>;
-}
-
-export interface IntegrationSecretRepoPort {
-  insert(record: IntegrationSecretRecord): Promise<void>;
-  findById(required: { workspaceId: UUID; id: IntegrationId }): Promise<IntegrationSecretRecord | null>;
-  listByWorkspace(required: { workspaceId: UUID }): Promise<IntegrationSecretRecord[]>;
-  delete(required: { workspaceId: UUID; id: IntegrationId }): Promise<void>;
 }
 
 /** Structural mapping to platform/secrets ports; no runtime import or key custody here. */

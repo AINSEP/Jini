@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core';
 /**
  * @file Lexical `$defs` scoping for tool input schemas. A schema embedded as one property (a
  * TipTap document under `bodyJson`) carries its own `$defs` and refers to them as `#/$defs/<name>`,
@@ -20,10 +21,6 @@ const SCHEMA_MAP_KEYWORDS: ReadonlySet<string> = new Set(['properties', 'pattern
 /** One enclosing `$defs`: its JSON pointer (URI-fragment encoded) and the names it declares. */
 interface DefsScope { readonly pointer: string; readonly names: ReadonlySet<string> }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** One JSON Pointer segment, escaped (RFC 6901) and URI-encoded as a fragment. */
 function pointerSegment(key: string): string {
   return encodeURI(key.replace(/~/g, '~0').replace(/\//g, '~1'));
@@ -45,16 +42,19 @@ function scopeKeyword(key: string, child: unknown, pointer: string, scopes: read
   if (key === '$ref' && typeof child === 'string') return scopedRef(child, scopes);
   if (LITERAL_KEYWORDS.has(key)) return child;
   const at = `${pointer}/${pointerSegment(key)}`;
-  if (!SCHEMA_MAP_KEYWORDS.has(key) || !isRecord(child)) return scopeValue(child, at, scopes);
-  return Object.fromEntries(Object.entries(child).map(([name, schema]) => [name, scopeValue(schema, `${at}/${pointerSegment(name)}`, scopes)]));
+  const checked = { value: child };
+  if (!SCHEMA_MAP_KEYWORDS.has(key) || !isNonArrayRecord(checked)) return scopeValue(child, at, scopes);
+  return Object.fromEntries(Object.entries(checked.value).map(([name, schema]) => [name, scopeValue(schema, `${at}/${pointerSegment(name)}`, scopes)]));
 }
 
 function scopeValue(value: unknown, pointer: string, scopes: readonly DefsScope[]): unknown {
   if (Array.isArray(value)) return value.map((item, index) => scopeValue(item, `${pointer}/${index}`, scopes));
-  if (!isRecord(value)) return value;
-  const inner = isRecord(value.$defs) ? [...scopes, { pointer, names: new Set(Object.keys(value.$defs)) }] : scopes;
+  const checked = { value };
+  if (!isNonArrayRecord(checked)) return value;
+  const defs = { value: checked.value.$defs };
+  const inner = isNonArrayRecord(defs) ? [...scopes, { pointer, names: new Set(Object.keys(checked.value.$defs as Record<string, unknown>)) }] : scopes;
   const out: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value)) out[key] = scopeKeyword(key, child, pointer, inner);
+  for (const [key, child] of Object.entries(checked.value)) out[key] = scopeKeyword(key, child, pointer, inner);
   return out;
 }
 

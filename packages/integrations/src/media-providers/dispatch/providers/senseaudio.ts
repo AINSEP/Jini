@@ -48,9 +48,8 @@ import type { HexEnvelopeAudioMeta } from '../response-parsers.js';
 import { createHexEnvelopeAudioParser } from '../response-parsers.js';
 import { assertAndFetchExternalAsset } from '../ssrf-guard.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
-import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
-import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
+import { requireApiKey } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 
 const SENSEAUDIO_DEFAULT_BASE_URL = 'https://api.senseaudio.cn';
 const SENSEAUDIO_DEFAULT_VOICE_ID = 'female_0033_b';
@@ -62,7 +61,7 @@ const SENSEAUDIO_TTS_MODEL_MAP: Record<string, string> = {
 
 const NO_CREDENTIAL_MESSAGE = 'no SenseAudio credential — configure an API key or set SENSEAUDIO_API_KEY.';
 
-const senseAudioTTSAdapter: VendorAdapter<HexEnvelopeAudioMeta> = {
+export const senseAudioTTSAdapter: VendorAdapter<HexEnvelopeAudioMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<HexEnvelopeAudioMeta> {
@@ -100,10 +99,6 @@ const senseAudioTTSAdapter: VendorAdapter<HexEnvelopeAudioMeta> = {
   parseResponse: createHexEnvelopeAudioParser<HexEnvelopeAudioMeta>({ errorTag: 'senseaudio tts', providerId: 'senseaudio' }),
 };
 
-export async function renderSenseAudioTTS({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
-  return dispatchVendorRequest({ adapter: senseAudioTTSAdapter, ctx, credentials });
-}
-
 /** SenseAudio's image gateway rejects non-standard pixel sizes with a 400; keep this mapping in sync with any other SenseAudio-image call site a future host adds. */
 function senseAudioImageSize(aspect: string | undefined): string {
   if (aspect === '16:9') return '1280x720';
@@ -129,7 +124,7 @@ interface SenseAudioImageResponse {
   readonly url?: string;
 }
 
-const senseAudioImageAdapter: VendorAdapter<SenseAudioImageMeta> = {
+export const senseAudioImageAdapter: VendorAdapter<SenseAudioImageMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<SenseAudioImageMeta> {
@@ -218,17 +213,4 @@ async function downloadSenseAudioImage({ url, ctx }: { url: string; ctx: RenderC
     throw new Error('senseaudio image fetch returned zero bytes');
   }
   return bytes;
-}
-
-export async function renderSenseAudioImage({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
-  return dispatchVendorRequest({ adapter: senseAudioImageAdapter, ctx, credentials });
-}
-
-/** Explicit composition: importing a renderer never changes another module's registry. */
-export function registerVendorAdapters(
-  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
-  _optional: Record<string, never> = {},
-): void {
-  registry.register({ providerId: 'senseaudio', routeKey: 'audio:speech', adapter: senseAudioTTSAdapter });
-  registry.register({ providerId: 'senseaudio', routeKey: 'image', adapter: senseAudioImageAdapter });
 }

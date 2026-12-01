@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { renderPage, type RenderBrowser, type RenderPage, type RenderSession } from "../render-page.js";
 import { PageWorkTimeout } from "../page-work-budget.js";
-import { FakeCaptureClock } from "../testing/fake-clock.js";
+import { FakeCaptureClock } from "./fake-clock.js";
 
 const URL_UNDER_TEST = "https://site.example/";
 const never = (): Promise<never> => new Promise(() => {});

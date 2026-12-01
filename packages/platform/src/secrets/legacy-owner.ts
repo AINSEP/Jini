@@ -72,9 +72,7 @@ type BackupRevocation = { entryId: string; consumerId: string; workspaceId: stri
  * workspaceId is the one destination it was bound to (null before its first sync).
  */
 type BackupGrant = { entryId: string; consumerId: string; workspaceId: string | null; createdAt: string };
-/** unreconciled: entry IDs whose copies may sit at destinations no record names (validated, not returned). */
-type BackupSnapshot = { entries: BackupEntry[]; grants: BackupGrant[]; revocations: BackupRevocation[]; unreconciled: string[] };
-const INVALID_BACKUP = "invalid-backup";
+type BackupSnapshot = { entries: BackupEntry[]; grants: BackupGrant[]; revocations: BackupRevocation[] };
 /** Version 1 had no cleanup records, so it cannot show whether a revoked copy is still on a site. */
 const BACKUP_VERSION = 2;
 /** Written by published @jini-ai/db 0.6.12: entries only, with no grants, destinations or cleanup records. */
@@ -86,11 +84,10 @@ const GRANT_FIELDS = ["entryId", "consumerId", "workspaceId", "createdAt"];
 
 /** Fixed errors keep recovery diagnostics free of parsed secret values. */
 export class OwnerStoreBackupError extends Error {
-  readonly code: "invalid-backup";
-  constructor({ code }: { code: OwnerStoreBackupError["code"] }, _options: VaultOptions = {}) {
-    super(`Owner store backup: ${code}`);
+  readonly code = "invalid-backup";
+  constructor(_required: Record<string, never>, _options: VaultOptions = {}) {
+    super("Owner store backup: invalid-backup");
     this.name = "OwnerStoreBackupError";
-    this.code = code;
   }
 }
 
@@ -111,36 +108,36 @@ export async function readLegacyOwnerBackup({ envelope, passphrase }: { envelope
 
 /** Reject unknown versions/duplicate IDs before any caller sees an entry.
  * Version 1 (published @jini-ai/db 0.6.12 wrote it) has no grant or cleanup records, so every entry
- * it holds comes back unreconciled: copies may sit on sites no record names.
+ * it holds may have copies on sites no record names.
  */
 function parseSnapshot({ payload }: { payload: string }): BackupSnapshot {
   let document: unknown;
-  try { document = JSON.parse(payload); } catch { throw new OwnerStoreBackupError({ code: INVALID_BACKUP }); }
-  if (!isObject(document) || document.format !== "jini-owner-store") throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+  try { document = JSON.parse(payload); } catch { throw new OwnerStoreBackupError({}); }
+  if (!isObject(document) || document.format !== "jini-owner-store") throw new OwnerStoreBackupError({});
   const entries = arrayOf(document.entries).map(parseEntry);
   const ids = new Set(entries.map(entry => entry.id));
-  if (ids.size !== entries.length) throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
-  if (document.version === LEGACY_BACKUP_VERSION) return { entries, grants: [], revocations: [], unreconciled: [...ids] };
-  if (document.version !== BACKUP_VERSION) throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+  if (ids.size !== entries.length) throw new OwnerStoreBackupError({});
+  if (document.version === LEGACY_BACKUP_VERSION) return { entries, grants: [], revocations: [] };
+  if (document.version !== BACKUP_VERSION) throw new OwnerStoreBackupError({});
   const grants = assertUniquePairs(arrayOf(document.grants).map(value => parseGrant({ value, ids })));
   const revocations = assertUniquePairs(arrayOf(document.revocations).map(value => parseRevocation({ value, ids })));
   const unreconciled = arrayOf(document.unreconciled);
   if (unreconciled.some(id => !ids.has(id as string)) || new Set(unreconciled).size !== unreconciled.length) {
-    throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+    throw new OwnerStoreBackupError({});
   }
-  return { entries, grants, revocations, unreconciled: unreconciled as string[] };
+  return { entries, grants, revocations };
 }
 
 /** A portable list, or the fixed error. */
 function arrayOf(value: unknown): unknown[] {
-  if (!Array.isArray(value)) throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+  if (!Array.isArray(value)) throw new OwnerStoreBackupError({});
   return value;
 }
 
 /** One row per (entry, consumer), matching each table's primary key; JSON pairs avoid separator collisions. */
 function assertUniquePairs<Row extends { entryId: string; consumerId: string }>(rows: Row[]): Row[] {
   if (new Set(rows.map(row => JSON.stringify([row.entryId, row.consumerId]))).size !== rows.length) {
-    throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+    throw new OwnerStoreBackupError({});
   }
   return rows;
 }
@@ -148,36 +145,36 @@ function assertUniquePairs<Row extends { entryId: string; consumerId: string }>(
 /** Exact fields, a restored entry, a named consumer and a named (or not yet bound) destination. */
 function parseGrant({ value, ids }: { value: unknown; ids: Set<string> }): BackupGrant {
   if (!isObject(value) || Object.keys(value).length !== GRANT_FIELDS.length || GRANT_FIELDS.some(key => !Object.hasOwn(value, key))) {
-    throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+    throw new OwnerStoreBackupError({});
   }
   const destination = value.workspaceId === null ? [] : [value.workspaceId];
   const named = [value.consumerId, value.createdAt, ...destination].every(item => typeof item === "string" && item.length > 0);
-  if (!named || !ids.has(value.entryId as string)) throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+  if (!named || !ids.has(value.entryId as string)) throw new OwnerStoreBackupError({});
   return value as BackupGrant;
 }
 
 /** Exact fields, a restored entry, a named site workspace and at least the one failure that created it. */
 function parseRevocation({ value, ids }: { value: unknown; ids: Set<string> }): BackupRevocation {
   if (!isObject(value) || Object.keys(value).length !== REVOCATION_FIELDS.length || REVOCATION_FIELDS.some(key => !Object.hasOwn(value, key))) {
-    throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+    throw new OwnerStoreBackupError({});
   }
   const named = [value.consumerId, value.workspaceId, value.updatedAt].every(item => typeof item === "string" && item.length > 0);
   if (!named || !ids.has(value.entryId as string) || !Number.isSafeInteger(value.attempts) || (value.attempts as number) < 1) {
-    throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+    throw new OwnerStoreBackupError({});
   }
   return value as BackupRevocation;
 }
 
 /** Validate portable field types; the existing vault owns metadata and payload semantics. */
 function parseEntry(value: unknown): BackupEntry {
-  if (!isObject(value)) throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+  if (!isObject(value)) throw new OwnerStoreBackupError({});
   const keys = Object.keys(value);
   if (ENTRY_FIELDS.some(key => !Object.hasOwn(value, key)) || keys.some(key => !ENTRY_FIELDS.includes(key) && !HINT_FIELDS.includes(key))) {
-    throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+    throw new OwnerStoreBackupError({});
   }
   assertEntryIdentity(value);
   if (!isObject(value.meta) || !(value.payload === null || isObject(value.payload)) || typeof value.isDefault !== "boolean") {
-    throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+    throw new OwnerStoreBackupError({});
   }
   const hint = parseHint({ value });
   assertHintPolicy({ value, hint });
@@ -189,25 +186,25 @@ function parseHint({ value }: { value: Record<string, unknown> }): BackupHint {
   const hint = { last4: value.last4 ?? null, tokenLength: value.tokenLength ?? null };
   const validLast4 = hint.last4 === null || (typeof hint.last4 === "string" && hint.last4.length === 4);
   const validLength = hint.tokenLength === null || (Number.isSafeInteger(hint.tokenLength) && (hint.tokenLength as number) >= 0);
-  if (!validLast4 || !validLength) throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+  if (!validLast4 || !validLength) throw new OwnerStoreBackupError({});
   return hint as BackupHint;
 }
 
 /** Portable hints must retain the vault's short-token and non-token payload privacy rules. */
 function assertHintPolicy({ value, hint }: { value: Record<string, unknown>; hint: BackupHint }): void {
   const hintless = value.kind === "database-destination" || value.payload === null;
-  if (hintless && (hint.last4 !== null || hint.tokenLength !== null)) throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
-  if (hint.last4 !== null && (hint.tokenLength === null || hint.tokenLength < 12)) throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+  if (hintless && (hint.last4 !== null || hint.tokenLength !== null)) throw new OwnerStoreBackupError({});
+  if (hint.last4 !== null && (hint.tokenLength === null || hint.tokenLength < 12)) throw new OwnerStoreBackupError({});
 }
 
 /** Ownership is constrained to the kinds supported by cross-site copying. */
 function assertEntryIdentity(value: Record<string, unknown>): void {
   if (![value.id, value.ownerKey, value.label].every(item => typeof item === "string" && item.length > 0)) {
-    throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+    throw new OwnerStoreBackupError({});
   }
-  if (![value.binding, value.provider].every(item => item === null || typeof item === "string")) throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+  if (![value.binding, value.provider].every(item => item === null || typeof item === "string")) throw new OwnerStoreBackupError({});
   if (!VAULT_KINDS.includes(value.kind as typeof VAULT_KINDS[number]) || !isCopyableKind[value.kind as VaultKind]) {
-    throw new OwnerStoreBackupError({ code: INVALID_BACKUP });
+    throw new OwnerStoreBackupError({});
   }
 }
 

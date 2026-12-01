@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { defaultPlatformMessages } from "../../messages.js";
 import {
-  syncDirectoryBestEffortAsync, writeFileAtomic, writeFileAtomicAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync,
+  writeFileAtomic, writeFileAtomicAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync,
   type AtomicAsyncFilesystem, type AtomicFilesystemPort,
 } from "../atomic-write.js";
 
@@ -192,22 +192,35 @@ test("sync JSON refuses unserializable data with TypeError before touching the f
   expect(calls).toEqual([]);
 });
 
+/** Run the private directory flush through a completed atomic write, keeping its handle seam. */
+function writeWithDirectoryFlush({ open, platform }: {
+  open: (path: string, flags: "r") => Promise<Pick<asyncFs.FileHandle, "sync" | "close">>;
+  platform: NodeJS.Platform;
+}): Promise<void> {
+  const filesystem = asyncFsWith({ open: async (file, flags, mode) => {
+    // Only the directory handle is partial; temporary-file I/O keeps its real descriptor.
+    if (flags === "r") return await open(String(file), flags) as asyncFs.FileHandle;
+    return asyncFs.open(file, flags, mode);
+  } });
+  return writeFileAtomicAsync({ filePath: target(), content: "v" }, { fs: filesystem, platform });
+}
+
 // --- async directory flush -------------------------------------------------
 test("async directory flush rethrows a real fsync error and still closes the handle", async () => {
   const error = coded("EIO"), close = vi.fn(async () => {});
-  await expect(syncDirectoryBestEffortAsync({ directory: "/fixture", open: async () => ({ sync: async () => { throw error; }, close }) }, { platform: "linux" })).rejects.toBe(error);
+  await expect(writeWithDirectoryFlush({ open: async () => ({ sync: async () => { throw error; }, close }), platform: "linux" })).rejects.toBe(error);
   expect(close).toHaveBeenCalledTimes(1);
 });
 test("async directory flush rethrows a real open error without a handle to close", async () => {
   const error = coded("EIO");
-  await expect(syncDirectoryBestEffortAsync({ directory: "/fixture", open: async () => { throw error; } }, { platform: "linux" })).rejects.toBe(error);
+  await expect(writeWithDirectoryFlush({ open: async () => { throw error; }, platform: "linux" })).rejects.toBe(error);
 });
 test("async directory flush ignores an unsupported open error", async () => {
-  await expect(syncDirectoryBestEffortAsync({ directory: "/fixture", open: async () => { throw coded("EISDIR"); } }, { platform: "darwin" })).resolves.toBeUndefined();
+  await expect(writeWithDirectoryFlush({ open: async () => { throw coded("EISDIR"); }, platform: "darwin" })).resolves.toBeUndefined();
 });
 test("async directory flush never opens on Windows", async () => {
   const open = vi.fn(async () => ({ sync: async () => {}, close: async () => {} }));
-  await syncDirectoryBestEffortAsync({ directory: "C:\\fixture", open }, { platform: "win32" });
+  await writeWithDirectoryFlush({ open, platform: "win32" });
   expect(open).not.toHaveBeenCalled();
 });
 

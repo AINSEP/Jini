@@ -2,8 +2,7 @@ import { fixturePorts } from "./fixtures.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { randomBytes } from 'node:crypto';
-import { createOAuthClientRegistrar, registerOAuthClientDynamically, type RegisteredOAuthClient } from "../src/index.js";
-import { createMemoryClientRegistrationCache } from '../src/testing/index.js';
+import { registerOAuthClientDynamically } from "../src/index.js";
 import { assertOAuthRejects, createFetchDouble, sendJson, startDiscoveryFixture, startLoopbackServer } from "./helpers.js";
 /**
  * @file Tests for RFC 7591 dynamic client registration, against real loopback servers.
@@ -172,38 +171,6 @@ test('HTTP 200 OAuth registration errors retain custom operator copy without pro
     assert.equal(error.providerErrorCode, 'invalid_client_metadata');
     assert.equal(JSON.stringify(error).includes(marker), false);
     assert.equal(http.callCount(), 1);
-});
-
-test('registration persists before returning and invalidation waits for an outstanding cache write', async () => {
-    const cache = createMemoryClientRegistrationCache({});
-    let releaseWrite!: () => void;
-    const writeGate = new Promise<void>(resolve => { releaseWrite = resolve; });
-    let signalWriteStarted!: () => void;
-    const writeStarted = new Promise<void>(resolve => { signalWriteStarted = resolve; });
-    const http = createFetchDouble([
-        { status: 201, json: { client_id: 'first-id' } }, { status: 201, json: { client_id: 'replacement-id' } },
-    ]);
-    const registrar = createOAuthClientRegistrar({
-        ...fixturePorts, fetchFn: http.fetchFn,
-        cache: {
-            get: args => cache.get(args), delete: args => cache.delete(args),
-            async set(args) { signalWriteStarted(); await writeGate; await cache.set(args); },
-        },
-    });
-    const input = { issuer: 'https://auth.example.com', registrationEndpoint: 'https://auth.example.com/register', scopes: [] };
-    let returned = false;
-    const first = registrar.getOrRegister(input).then(client => { returned = true; return client; });
-    const concurrent = registrar.getOrRegister(input);
-    await writeStarted;
-    const invalidation = registrar.invalidate(input);
-    assert.equal(returned, false);
-    assert.equal(http.callCount(), 1);
-    releaseWrite();
-    assert.deepEqual(await first, await concurrent);
-    await invalidation;
-    const replacement: RegisteredOAuthClient = await registrar.getOrRegister(input);
-    assert.equal(replacement.clientId, 'replacement-id');
-    assert.equal(http.callCount(), 2);
 });
 
 test('registration rejects and cancels a returned redirect without retrying or leaking its body', async () => {

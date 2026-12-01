@@ -59,9 +59,6 @@ export interface UninstallPluginResult {
   readonly trashed: true;
 }
 
-/** What `resolveUninstallTarget` found after checking every workspace's activation. */
-interface UninstallTarget { readonly record: PluginDiscoveryRecord }
-
 /**
  * Evaluates `uninstallPlugin()`'s two preconditions with no mutation. Factored out so
  * `previewUninstallPlugin` (below) and `uninstallPlugin` share exactly one place these rules are
@@ -75,7 +72,7 @@ interface UninstallTarget { readonly record: PluginDiscoveryRecord }
  * @complexity O(activation rows for this plugin) — one `listAll()` scan (bounded by total
  * activation rows in this instance).
  */
-async function resolveUninstallTarget(deps: UninstallPluginDeps, pluginId: string): Promise<UninstallTarget> {
+async function resolveUninstallTarget({ deps, pluginId }: { deps: UninstallPluginDeps; pluginId: string }): Promise<PluginDiscoveryRecord> {
   const record = deps.discovery.find((candidate) => candidate.id === pluginId);
   if (!record) {
     throw new PluginNotFoundError(`plugin '${pluginId}' was not found in the current discovery snapshot`);
@@ -85,13 +82,12 @@ async function resolveUninstallTarget(deps: UninstallPluginDeps, pluginId: strin
   }
 
   const allActivations = await deps.repo.listAll();
-  const matching = allActivations.filter((activation) => activation.pluginId === pluginId);
-  if (matching.some((activation) => activation.enabled)) {
+  if (allActivations.some((activation) => activation.pluginId === pluginId && activation.enabled)) {
     throw new PluginEnabledError(
       `plugin '${pluginId}' is enabled in at least one workspace and must be disabled everywhere before it can be uninstalled`
     );
   }
-  return { record };
+  return record;
 }
 
 /** What a human confirmation dialog needs to describe truthfully what is about to be removed.
@@ -114,7 +110,7 @@ export interface PluginUninstallPreview {
  * @complexity O(activation rows for this plugin) — delegates to `resolveUninstallTarget`.
  */
 export async function previewUninstallPlugin(required: UninstallPluginRequired, _optional: Record<string, never> = {}): Promise<PluginUninstallPreview> {
-  const { record } = await resolveUninstallTarget(required.deps, required.input.pluginId);
+  const record = await resolveUninstallTarget({ deps: required.deps, pluginId: required.input.pluginId });
   return { pluginId: record.id, name: record.name, version: record.version };
 }
 
@@ -133,7 +129,7 @@ export async function uninstallPlugin(
 ): Promise<UninstallPluginResult> {
   const { deps, input } = required;
 
-  const { record } = await resolveUninstallTarget(deps, input.pluginId);
+  const record = await resolveUninstallTarget({ deps, pluginId: input.pluginId });
   assertUnchangedSincePreview(record, optional.confirmedPreview);
 
   const result = await deps.remove({

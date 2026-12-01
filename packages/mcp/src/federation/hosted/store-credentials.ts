@@ -6,7 +6,7 @@ import { ENV_NAME_PATTERN, parseEnvBlock } from "./store-input.js";
 import { firstTrimmed } from "./store-oauth-fields.js";
 import type { ResolvedOAuthFields } from "./store-oauth-fields.js";
 import { EXTERNAL_MCP_VAULT_VERSION, openExternalMcpOAuthPayload, sealExternalMcpOAuthPayload, sealExternalMcpVaultPayload } from "./vault.js";
-import type { ExternalMcpIdentity, OpenDeps, SealDeps } from "./vault.js";
+import type { Identity, OpenDeps, SealDeps } from "./vault.js";
 import type { ExternalMcpAuthMode, ExternalMcpConfigFailure, ExternalMcpOAuthTokenResolverPort, ExternalMcpSealedOAuthPayload, ExternalMcpServerRecord, ExternalMcpTransport, SaveExternalMcpServerInput, SealedExternalMcpOAuth } from "@jini-ai/core/contracts/hosted-mcp";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 import type { HostedMcpStorePorts } from "./store-ports.js";
@@ -117,7 +117,7 @@ function carryForwardExternalMcpSealedEnv(
  *  @throws {ExternalMcpSecretStoreUnconfiguredError} When no site key is available to seal under. */
 async function sealFreshExternalMcpEnv(
   deps: SealDeps,
-  identity: ExternalMcpIdentity,
+  identity: Identity,
   rawEnv: string,
 ): Promise<{ readonly sealedEnv: SealedSecret | null; readonly envNames: string[]; readonly aadVersion: number }> {
   const env = parseEnvBlock({ text: rawEnv, ports: deps });
@@ -137,7 +137,7 @@ async function sealFreshExternalMcpEnv(
 export async function resolveExternalMcpSealedEnv(
   { deps, identity, rawEnv, existing }: {
     deps: SealDeps;
-    identity: ExternalMcpIdentity;
+    identity: Identity;
     rawEnv: string | undefined;
     existing: ExternalMcpServerRecord | null;
   },
@@ -159,18 +159,9 @@ export async function resolveExternalMcpSealedEnv(
  * @throws {ExternalMcpSecretStoreUnconfiguredError} When the blob cannot be opened or resealed.
  * @complexity O(1) — at most one unseal plus one seal.
  */
-async function resolveSealedOAuthBlob(
-  deps: SealDeps,
-  identity: ExternalMcpIdentity,
-  clientSecret: string | undefined,
-  carryToken: ExternalMcpServerRecord | null,
-): Promise<SealedExternalMcpOAuth> {
-  // Nothing to preserve and nothing to write: skip the keyring entirely rather than seal an empty
-  // object, which is what keeps a `none`/`static_env` row's OAuth blob genuinely absent.
-  if (carryToken === null && (clientSecret === undefined || clientSecret === "")) {
-    return { sealedOAuth: null, oauthAadVersion: EXTERNAL_MCP_VAULT_VERSION };
-  }
-
+async function resolveSealedOAuthBlob({ deps, identity, clientSecret, carryToken }: {
+  deps: SealDeps; identity: Identity; clientSecret: string | undefined; carryToken: ExternalMcpServerRecord | null;
+}): Promise<SealedExternalMcpOAuth> {
   const existingPayload = carryToken === null ? {} : await openExternalMcpOAuthPayload(deps, carryToken);
   let nextClientSecret = clientSecret;
   if (clientSecret === undefined) nextClientSecret = existingPayload.clientSecret;
@@ -207,7 +198,7 @@ export function normalizeExternalMcpAccessToken(
  */
 async function resolveSealedStaticAccessToken(
   deps: SealDeps,
-  identity: ExternalMcpIdentity,
+  identity: Identity,
   rawToken: string | undefined,
   existing: ExternalMcpServerRecord | null,
   transport: ExternalMcpTransport,
@@ -261,7 +252,7 @@ function resolveStaticAccessTokenEnvName(
  *
  * @complexity O(1) beyond at most one unseal and one seal.
  */
-export async function resolveSavedCredentialColumns({ deps, identity, context }: { deps: SealDeps; identity: ExternalMcpIdentity; context: {
+export async function resolveSavedCredentialColumns({ deps, identity, context }: { deps: SealDeps; identity: Identity; context: {
     readonly authMode: ExternalMcpAuthMode;
     readonly transport: ExternalMcpTransport;
     readonly input: SaveExternalMcpServerInput;
@@ -272,7 +263,7 @@ export async function resolveSavedCredentialColumns({ deps, identity, context }:
 ): Promise<SealedExternalMcpOAuth & { readonly oauthTokenEnvName: string | null }> {
   const { authMode, transport, input, oauthFields, keepToken, existing } = context;
   if (authMode !== "static_env") {
-    const sealed = await resolveSealedOAuthBlob(deps, identity, oauthFields.clientSecret, keepToken ? existing : null);
+    const sealed = await resolveSealedOAuthBlob({ deps, identity, clientSecret: oauthFields.clientSecret, carryToken: keepToken ? existing : null });
     return { ...sealed, oauthTokenEnvName: oauthFields.oauthTokenEnvName };
   }
   const sealed = await resolveSealedStaticAccessToken(deps, identity, input.accessToken, existing, transport);

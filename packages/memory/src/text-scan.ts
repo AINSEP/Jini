@@ -33,10 +33,3 @@ export function splitLabeledLine({ line, label }: { line: string; label: RegExp 
   if (!label.test(name) || LINE_TERMINATOR.test(value)) return null;
   return { label: name, value };
 }
-
-/** The span from the first `{` to the last `}` after it, as `/\{[\s\S]*\}/.exec(text)?.[0]` finds. */
-export function outermostBraces({ text }: { text: string }, _optional: Record<string, never> = {}): string | null {
-  const open = text.indexOf('{');
-  const close = text.lastIndexOf('}');
-  return open !== -1 && close > open ? text.slice(open, close + 1) : null;
-}

@@ -1,5 +1,6 @@
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
-export type { CredentialTokenHint, CredentialConnection } from "@jini-ai/core/contracts/site/secrets-credential-token";
+export type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
+
 /** Shared credential validation; application detection policy is injected at the metadata boundary. */
 export const CREDENTIAL_TOKEN_LIMIT = 8192;
 export const CREDENTIAL_MESSAGES = {

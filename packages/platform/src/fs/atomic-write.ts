@@ -157,7 +157,7 @@ export function syncDirectoryBestEffort(
 /** Async directory flush with the same unsupported-error and handle-ownership contract.
  * @complexity O(1) filesystem calls and space.
  */
-export async function syncDirectoryBestEffortAsync(
+async function syncDirectoryBestEffortAsync(
   { directory, open }: { directory: string; open: (path: string, flags: "r") => Promise<Pick<fsPromises.FileHandle, "sync" | "close">> },
   { platform }: { platform: NodeJS.Platform },
 ): Promise<void> {

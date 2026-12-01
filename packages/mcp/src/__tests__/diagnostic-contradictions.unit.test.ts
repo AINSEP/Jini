@@ -1,17 +1,7 @@
 import assert from 'node:assert/strict';
 import { expect, it } from 'vitest';
-import { buildMcpInstallPayload } from '../core/install-info.js';
 import { getDaemonJson } from '../server/daemon-client.js';
 import { getRunTool } from '../server/tools/run-tools.js';
-
-it('keeps the resolved data root pinned despite conflicting sidecar environment', () => {
-  const sidecarEnv = { APP_DATA_DIR: '/wrong', SOCKET: '/socket' };
-  const payload = buildMcpInstallPayload({ cliPath: '/cli.js', cliExists: true, execPath: '/node', nodeExists: true,
-    port: 1234, platform: 'linux', dataDir: '/resolved', dataDirEnvVar: 'APP_DATA_DIR', electronAsNode: false,
-    isSidecarMode: true, sidecarEnv });
-  expect(payload.env).toEqual({ APP_DATA_DIR: '/resolved', SOCKET: '/socket' });
-  expect(sidecarEnv.APP_DATA_DIR).toBe('/wrong');
-});
 
 it.each(['network', 'http', 'size'])('redacts URL credentials and queries from %s diagnostics', async failure => {
   const baseUrl = 'http://user:password@localhost:1234/?token=small-secret';

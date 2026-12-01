@@ -1,9 +1,11 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import { VaultError, type VaultContext, type VaultIdentity, type VaultMeta, type VaultQuery, type VaultSummary } from "@jini-ai/core/contracts/vault";
+import type { ApiConnectionHostRecordStore } from "./host-ports.js";
 import type { Clock } from "@jini-ai/core/primitives";
 import { createApiConnectionGenerationReader } from "./keys.js";
 import { createVaultOAuthTokenStore, type OAuthTokenVaultPort } from "./token-store/vault-token-store.js";
 import { deriveApiConnectionKey } from "./keys.js";
-import { parseTokenPayload, buildTokenPayload } from "./token-store/record.js";
+import { parseTokenPayload, buildTokenPayload, buildRecordMeta } from "./token-store/record.js";
 import type { ApiConnectionAttempt, ApiConnectionRecord } from "./types.js";
 import type { ApiConnectionRecordStore, ApiConnectionTokenStore } from "./ports.js";
 
@@ -41,14 +43,7 @@ const recordId = ({ key }: { key: string }, _optional = {}): string => `record:$
 // State is sealed inside the attempt only: row ids and labels are visible to vault listings.
 const attemptId = ({ state, policy }: { state: string; policy: ApiConnectionVaultPolicy }, _optional = {}): string => `attempt:${policy.hashState({ state })}`;
 /** The host-side record store: Jini's port plus a non-consuming read the public callback routes by. */
-export interface ApiConnectionVaultRecordStore extends ApiConnectionRecordStore {
-  /** The attempt a callback `state` names, without consuming it; null when unknown or used. */
-  peekAttempt(required: { readonly state: string }, optional?: Record<string, never>): Promise<ApiConnectionAttempt | null>;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+export type ApiConnectionVaultRecordStore = ApiConnectionHostRecordStore;
 
 const isConflict = ({ error }: { error: unknown }, _optional = {}): boolean => error instanceof VaultError && error.code === "conflict";
 async function sweepExpiredAttempts(required: Parameters<typeof createApiConnectionVaultRecordStore>[0], vault: Parameters<typeof createApiConnectionVaultRecordStore>[0]["vault"], scope: VaultContext): Promise<void> {
@@ -59,7 +54,6 @@ async function sweepExpiredAttempts(required: Parameters<typeof createApiConnect
     }
   
 }
-
 
 /**
  * Connection records and attempts as sealed vault rows. `compareAndSet` maps the record revision to
@@ -83,8 +77,9 @@ export function createApiConnectionVaultRecordStore(
   return {
     async read({ key }) {
       const found = await readPayload({ id: recordId({ key }) });
-      if (!found || !isObject(found.payload?.record)) return null;
-      const record = found.payload.record as unknown as ApiConnectionRecord;
+      const candidate = { value: found?.payload?.record };
+      if (!found || !isNonArrayRecord(candidate)) return null;
+      const record = candidate.value as unknown as ApiConnectionRecord;
       // A record sealed under another key (a copied or tampered row) is never served.
       if (record.key !== key) throw new VaultError({ code: "invalid-record" });
       return { ...record, revision: found.summary.revision };
@@ -116,7 +111,8 @@ function createVaultAttemptOperations(
 ): Pick<ApiConnectionVaultRecordStore, "putAttempt" | "takeAttempt" | "peekAttempt"> {
   const readAttempt = async ({ state }: { state: string }, _optional = {}) => {
     const found = await readPayload({ id: attemptId({ state, policy }) });
-    return found && isObject(found.payload?.attempt) ? { found, attempt: found.payload.attempt as unknown as ApiConnectionAttempt } : null;
+    const candidate = { value: found?.payload?.attempt };
+    return found && isNonArrayRecord(candidate) ? { found, attempt: candidate.value as unknown as ApiConnectionAttempt } : null;
   };
   return {
     async putAttempt({ attempt }) {
@@ -159,8 +155,9 @@ export function createApiConnectionVaultTokenStore(
 
 /** Verify the durable record owns its original derived key before constructing a recipient key. */
 function archiveConnection(row: ApiConnectionArchiveEntry): ApiConnectionRecord {
-  const record = row.payload?.record;
-  if (!isObject(record)) throw new VaultError({ code: "invalid-record" });
+  const candidate = { value: row.payload?.record };
+  if (!isNonArrayRecord(candidate)) throw new VaultError({ code: "invalid-record" });
+  const record = candidate.value;
   const ids = [record.workspaceId, record.pluginId, record.connectionId];
   if (ids.some(value => typeof value !== "string" || !value)) throw new VaultError({ code: "invalid-record" });
   const connection = record as unknown as ApiConnectionRecord;
@@ -179,9 +176,10 @@ function assertArchiveConnectionState(connection: ApiConnectionRecord): void {
 function reboundConnection(required: { row: ApiConnectionArchiveEntry; rows: ReadonlyMap<string, ApiConnectionArchiveEntry>; workspaceId: string; policy: ApiConnectionVaultPolicy }): ApiConnectionArchiveEntry[] {
   const connection = archiveConnection(required.row);
   const tokenRow = required.rows.get(connection.key);
-  const payload = tokenRow?.payload, owner = payload?.owner;
-  if (!tokenRow || !isObject(owner) || typeof owner.clientId !== "string") throw new VaultError({ code: "invalid-record" });
-  const sourceOwner = { workspaceId: connection.workspaceId, pluginId: connection.pluginId, connectionId: connection.connectionId, clientId: owner.clientId };
+  const payload = tokenRow?.payload;
+  const owner = { value: payload?.owner };
+  if (!tokenRow || !isNonArrayRecord(owner) || typeof owner.value.clientId !== "string") throw new VaultError({ code: "invalid-record" });
+  const sourceOwner = { workspaceId: connection.workspaceId, pluginId: connection.pluginId, connectionId: connection.connectionId, clientId: owner.value.clientId };
   const parsed = parseTokenPayload({ payload, key: connection.key, owner: sourceOwner });
   if (parsed.generation !== connection.generation || !parsed.tokens) throw new VaultError({ code: "invalid-record" });
   const key = deriveApiConnectionKey({ ...sourceOwner, workspaceId: required.workspaceId });
@@ -191,7 +189,7 @@ function reboundConnection(required: { row: ApiConnectionArchiveEntry; rows: Rea
     staged: null, revocationFailure: null, updatedAt: connection.updatedAt };
   return [
     { ...required.row, id: recordId({ key }), label: required.policy.recordLabel({ key }), payload: { record: record as unknown as VaultMeta } },
-    { ...tokenRow, id: key, label: key, meta: { credentialFormat: "oauth-token-set", status: "active", leaseHolder: null, leaseExpiresAtMs: null },
+    { ...tokenRow, id: key, label: key, meta: buildRecordMeta({ meta: { status: "active", leaseHolder: null, leaseExpiresAtMs: null } }),
       payload: buildTokenPayload({ key, owner: { ...sourceOwner, workspaceId: required.workspaceId }, generation: parsed.generation, tokens: parsed.tokens }) },
   ];
 }
@@ -205,8 +203,8 @@ function omittedApiRow(row: ApiConnectionArchiveEntry, consumed: ReadonlySet<str
 /** Mark both halves consumed. One failed pair gets one notice, even when both its record and tokens are unusable. */
 function markApiPairConsumed(row: ApiConnectionArchiveEntry, consumed: Set<string>): void {
   consumed.add(row.id);
-  const record = row.payload?.record;
-  if (isObject(record) && typeof record.key === "string") consumed.add(record.key);
+  const record = { value: row.payload?.record };
+  if (isNonArrayRecord(record) && typeof record.value.key === "string") consumed.add(record.value.key);
 }
 
 /** Transport only complete, connected record/token pairs using the live key/codec owners. Plugin
@@ -229,11 +227,10 @@ export function rebindApiConnectionArchive(required: { entries: readonly ApiConn
     try {
       const pair = reboundConnection({ row, rows, workspaceId: required.workspaceId, policy });
       entries.push(...pair);
-      markApiPairConsumed(row, consumed);
     } catch {
       omitted++;
-      markApiPairConsumed(row, consumed);
     }
+    markApiPairConsumed(row, consumed);
   }
   omitted += api.filter(row => omittedApiRow(row, consumed, policy)).length;
   return { entries, notices: omitted ? [policy.omittedNotice({ count: omitted })] : [] };

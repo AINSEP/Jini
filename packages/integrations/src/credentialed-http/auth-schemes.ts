@@ -1,3 +1,4 @@
+import { isNonArrayRecord, parseSchemaV1Document } from "@jini-ai/core/records";
 import type { CredentialSchemeRule } from "@jini-ai/core/contracts/site/integrations-credentialed-http";
 export type { CredentialSchemeRule, CredentialSchemeRegistry } from "@jini-ai/core/contracts/site/integrations-credentialed-http";
 
@@ -30,13 +31,9 @@ export function detectSelfDescribingAuthScheme(required: { token: string; rules:
 
 /** Parse schema-v1 rule data, rejecting malformed or duplicate entries atomically. */
 export function parseCredentialSchemesFile(required: { raw: string }): { readonly ok: true; readonly rules: readonly CredentialSchemeRule[] } | { readonly ok: false; readonly reason: string } {
-  let value: unknown;
-  try {
-    value = JSON.parse(required.raw);
-  } catch {
-    return { ok: false, reason: "not valid JSON" };
-  }
-  if (!isPlainObject(value) || value.schemaVersion !== 1) return { ok: false, reason: "schemaVersion must be 1" };
+  const parsed = parseSchemaV1Document(required);
+  if (!parsed.ok) return parsed;
+  const value = parsed.document;
   if (!Array.isArray(value.schemes) || value.schemes.length > MAX_RULES) return { ok: false, reason: `schemes must be an array of at most ${MAX_RULES} rules` };
 
   const rules: CredentialSchemeRule[] = [];
@@ -50,8 +47,9 @@ export function parseCredentialSchemesFile(required: { raw: string }): { readonl
 }
 
 function parseRule(entry: unknown, at: string): CredentialSchemeRule | string {
-  if (!isPlainObject(entry)) return `${at} must be an object`;
-  const { id, prefix, scheme } = entry;
+  const candidate = { value: entry };
+  if (!isNonArrayRecord(candidate)) return `${at} must be an object`;
+  const { id, prefix, scheme } = candidate.value;
   if (!isBoundedMatch(id, RULE_ID_PATTERN)) return `${at}.id must be a lowercase hyphenated id`;
   // HTTP_TOKEN_PATTERN's `+` quantifier already refuses an empty prefix, so "non-empty" needs no separate test.
   if (!isBoundedMatch(prefix, HTTP_TOKEN_PATTERN)) return `${at}.prefix must be a non-empty run of HTTP token characters`;
@@ -62,8 +60,4 @@ function parseRule(entry: unknown, at: string): CredentialSchemeRule | string {
 // Every rule field shares one shape check: a string no longer than MAX_FIELD_LENGTH matching its pattern.
 function isBoundedMatch(value: unknown, pattern: RegExp): value is string {
   return typeof value === "string" && value.length <= MAX_FIELD_LENGTH && pattern.test(value);
-}
-
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

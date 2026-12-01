@@ -11,7 +11,7 @@ import { ApiConnectionError } from './errors.js';
 import type { ApiConnectionRecord } from './types.js';
 
 type RecordDeps = Pick<ApiConnectionServiceDeps, 'records' | 'clock' | 'descriptor'>;
-export type RecordPatch = Partial<Pick<ApiConnectionRecord, 'status' | 'generation' | 'account' | 'grantedScopes' | 'staged' | 'revocationFailure'>>;
+type RecordPatch = Partial<Pick<ApiConnectionRecord, 'status' | 'generation' | 'account' | 'grantedScopes' | 'staged' | 'revocationFailure'>>;
 
 export function connectionNotFound(): ApiConnectionError {
   return new ApiConnectionError({

@@ -245,3 +245,22 @@ export const PROVIDER_CREDENTIAL_ENV_VARS: Readonly<Record<string, readonly stri
   tavily: ['TAVILY_API_KEY'],
   leonardo: ['LEONARDO_API_KEY'],
 } as const;
+
+/** Providers the operator can actually configure a credential for.
+ *
+ * Two exclusions, both deliberate:
+ * - `settingsVisible === false` — the vendor's own catalogue entry says it has no settings surface.
+ *   `hyperframes` is the only entry with this set: it names a planned local HTML → MP4 renderer
+ *   (`integrated: false`), not a working REST endpoint, so there is no API key to collect and no
+ *   adapter anywhere in this package to route a credential to yet.
+ * - `stub` — the deterministic local placeholder renderer. It takes no credential and exists for
+ *   tests; showing it as a configurable vendor would be noise.
+ *
+ * Everything else stays, INCLUDING vendors with `integrated: false`. Those are real services with
+ * real API keys whose request-shape this workspace has not ported yet; an operator can legitimately
+ * store the key ahead of that, and hiding them would misrepresent the catalogue as smaller than it
+ * is. */
+
+export function isConfigurableMediaProvider({ provider }: { provider: { id: string; settingsVisible?: boolean } }): boolean {
+  return provider.settingsVisible !== false && provider.id !== 'stub';
+}

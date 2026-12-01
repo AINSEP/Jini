@@ -123,7 +123,7 @@ function wrap(handle: Handle, overrides: Record<string, unknown>): Handle {
 /** Reports one extra byte past the stat()'d size, as a file growing mid-read would. */
 function grow(handle: Handle): Handle {
   let extra = true;
-  return wrap(handle, { read: async (buffer: Buffer, offset: number, length: number, position: null) => {
+  return wrap(handle, { read: async (buffer: Buffer, offset: number, length: number, position: number) => {
     const result = await handle.read(buffer, offset, length, position);
     if (result.bytesRead === 0 && extra) { extra = false; buffer[offset] = 0x21; return { bytesRead: 1, buffer }; }
     return result;

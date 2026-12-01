@@ -1,6 +1,7 @@
+import type { CredentialCreatePrefill } from "../../credentialed-http/tools/credential-tool-operations.js";
 import { expect, it as test } from "vitest";
 import { suggestCredentialWorksFor as suggestWorksFor } from "@jini-ai/platform/secrets/credential-sets";
-import { buildCreateForm, type CreateCredentialPrefill } from "../custom-credential-create-ui.js";
+import { buildCreateForm } from "../custom-credential-create-ui.js";
 
 const app = { appName: "host-custom-credential-create", appVersion: "1" };
 const categories = ["source-control", "hosting", "media", "ai", "ops", "general"];
@@ -8,7 +9,7 @@ const baseUrlHint = "host-supplied base URL hint";
 
 const providers = [{ id: "vercel", vendorId: "vercel" }, { id: "github-pages", vendorId: "github" }, { id: "s3-compatible", vendorId: "s3-compatible" }];
 
-function worksForField(prefill: CreateCredentialPrefill) {
+function worksForField(prefill: CredentialCreatePrefill) {
   const field = buildCreateForm({ prefill, providers, app, categories, suggestWorksFor, baseUrlHint }).fields.find(field => field.name === "worksFor");
   if (field !== undefined && field.kind !== "multi-enum") throw new Error("worksFor must be a multi-enum");
   return field;
@@ -59,7 +60,7 @@ test("the Base URL field's hint is the host-injected text, not package copy", ()
 });
 
 test("a prefilled label and base URL start in their fields, and without a prefill neither field carries a value", () => {
-  const fieldsFor = (prefill: CreateCredentialPrefill) => buildCreateForm({ prefill, providers, app, categories, suggestWorksFor, baseUrlHint }).fields;
+  const fieldsFor = (prefill: CredentialCreatePrefill) => buildCreateForm({ prefill, providers, app, categories, suggestWorksFor, baseUrlHint }).fields;
   const prefilled = fieldsFor({ label: "Registrar", baseUrl: "https://api.registrar.example" });
   expect(prefilled.find(field => field.name === "label")).toMatchObject({ kind: "string", required: true, value: "Registrar" });
   expect(prefilled.find(field => field.name === "baseUrl")).toEqual({ kind: "string", name: "baseUrl", label: "Base URL", hint: baseUrlHint, required: true, value: "https://api.registrar.example" });

@@ -1,16 +1,15 @@
 import type { TokenRefresherDeps, TokenRefresher, RefreshAccessTokenInput } from '@jini-ai/core/contracts/oauth';
 export type { TokenRefresherDeps, TokenRefresher, RefreshAccessTokenInput } from '@jini-ai/core/contracts/oauth';
 import { nowIso as readNowIso } from '@jini-ai/core/primitives';
-import type { OAuthRequiredArgs, OAuthOptionalArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 /** Refresh grant and token coordinator. Coalesce in-process calls, honor optional storage leases, and persist rotation before returning access tokens. */
 import { requestOAuthToken } from "./token-endpoint.js";
 import type { TokenRequestDeps } from "./token-endpoint.js";
 import { OAuthError } from "./errors.js";
-import type { OAuthTokenSet } from "./ports.js";
+import type { OAuthTokenSet } from '@jini-ai/core/contracts/oauth';
 const DEFAULT_REFRESH_SKEW_MS = 120000;
 const DEFAULT_LEASE_WAIT_MS = 5000;
 const DEFAULT_LEASE_POLL_MS = 250;
-export type { TokenRefreshPort } from "./ports.js";
 function needsReauthError(reason: string, options: {
     readonly cause?: unknown;
 } = {}): OAuthError {

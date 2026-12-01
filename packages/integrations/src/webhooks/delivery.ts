@@ -195,8 +195,6 @@ export interface ProcessDueDeliveriesOptional {
    * Requires a delivery repo with `releaseClaim`; without one the run is refused before claiming.
    */
   isAgentEnabled?: () => boolean | Promise<boolean>;
-  /** How long a held delivery waits before it is looked at again; default {@link AGENT_PAUSE_RECHECK_MS}. */
-  agentPauseRecheckMs?: number;
 }
 
 /**
@@ -332,7 +330,7 @@ async function agentHoldFor(required: {
 }): Promise<((row: WebhookDeliveryRecord) => Promise<boolean>) | null> {
   const { optional, subscriptionRepo, deliveryRepo, claimedAt } = required;
   if (!optional.isAgentEnabled || (await optional.isAgentEnabled())) return null;
-  const nextAttemptAt = addMsToIso(claimedAt, optional.agentPauseRecheckMs ?? AGENT_PAUSE_RECHECK_MS);
+  const nextAttemptAt = addMsToIso(claimedAt, AGENT_PAUSE_RECHECK_MS);
   return async (row) => {
     const subscription = await subscriptionRepo.findById({ workspaceId: row.workspaceId, id: row.subscriptionId });
     if (!subscription || !isPausedByAgentSwitch({ creatorKind: subscription.createdByKind, agentEnabled: false })) return false;
@@ -390,7 +388,7 @@ async function recordDeliveryOutcome(
     nextAttemptAt,
   }, { claimedAttempts: row.attempts, ...(isExhausted ? { deadAtIso: failedAtIso } : {}) });
 
-  return isExhausted ? "dead" : "failed";
+  return nextStatus;
 }
 
 type DeliveryAttemptOutcome =

@@ -2,6 +2,7 @@
  * Exists so every read is checked the same way before a token leaves the store: the OAuth
  * discriminator, the expected connection owner and the token shape. Secrets live only in the
  * sealed payload; the plaintext metadata holds the discriminator, status and lease fields. */
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { OAuthTokenSet } from "@jini-ai/core/contracts/oauth";
 import type { VaultMeta } from "@jini-ai/core/contracts/vault";
 import { OAuthTokenStoreError } from "./errors.js";
@@ -32,9 +33,6 @@ export interface OAuthTokenPayload {
 const META_KEYS = ["credentialFormat", "status", "leaseHolder", "leaseExpiresAtMs"];
 const OWNER_KEYS = ["workspaceId", "pluginId", "connectionId", "clientId"] as const;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 function invalid(): OAuthTokenStoreError {
   return new OAuthTokenStoreError({ code: "invalid-record" });
 }
@@ -50,14 +48,16 @@ export function buildRecordMeta({ meta }: { meta: OAuthTokenRecordMeta }): Vault
  * extra key so metadata cannot become a side channel for secrets.
  * @throws OAuthTokenStoreError `invalid-record` on any other shape. */
 export function parseOAuthTokenVaultMeta({ meta }: { meta: unknown }): VaultMeta {
-  if (!isRecord(meta) || Object.keys(meta).some(key => !META_KEYS.includes(key))) throw invalid();
+  const candidate = { value: meta };
+  if (!isNonArrayRecord(candidate) || Object.keys(candidate.value).some(key => !META_KEYS.includes(key))) throw invalid();
   return buildRecordMeta({ meta: readRecordMeta({ meta }) });
 }
 
 /** Reads the discriminator and lease fields of a stored row. @throws `invalid-record`. */
 export function readRecordMeta({ meta }: { meta: unknown }): OAuthTokenRecordMeta {
-  if (!isRecord(meta) || meta.credentialFormat !== OAUTH_TOKEN_RECORD_FORMAT) throw invalid();
-  const { status, leaseHolder, leaseExpiresAtMs } = meta;
+  const candidate = { value: meta };
+  if (!isNonArrayRecord(candidate) || candidate.value.credentialFormat !== OAUTH_TOKEN_RECORD_FORMAT) throw invalid();
+  const { status, leaseHolder, leaseExpiresAtMs } = candidate.value;
   if (status !== "active" && status !== "reconnect-required") throw invalid();
   if (leaseHolder !== null && typeof leaseHolder !== "string") throw invalid();
   if (leaseExpiresAtMs !== null && !Number.isSafeInteger(leaseExpiresAtMs)) throw invalid();
@@ -78,7 +78,8 @@ export function buildTokenPayload(
 }
 
 function ownerMatches(value: unknown, owner: OAuthConnectionOwner, names: readonly (keyof OAuthConnectionOwner)[] = OWNER_KEYS): boolean {
-  return isRecord(value) && Object.keys(value).length === OWNER_KEYS.length && names.every(name => value[name] === owner[name]);
+  const candidate = { value };
+  return isNonArrayRecord(candidate) && Object.keys(candidate.value).length === OWNER_KEYS.length && names.every(name => candidate.value[name] === owner[name]);
 }
 function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === "string");
@@ -89,8 +90,9 @@ function isNullableString(value: unknown): value is string | null {
 
 /** Validates a token set before it is written or after it is read. @throws `invalid-record`. */
 export function parseTokenSet({ value }: { value: unknown }): OAuthTokenSet {
-  if (!isRecord(value)) throw invalid();
-  const { accessToken, refreshToken, tokenType, scopes, expiresAt } = value;
+  const candidate = { value };
+  if (!isNonArrayRecord(candidate)) throw invalid();
+  const { accessToken, refreshToken, tokenType, scopes, expiresAt } = candidate.value;
   const hasAccessToken = typeof accessToken === "string" && accessToken.length > 0;
   const grantValid = isNullableString(refreshToken) && typeof tokenType === "string";
   const valid = hasAccessToken && grantValid && isStringList(scopes) && isNullableString(expiresAt);
@@ -104,8 +106,10 @@ export function parseTokenPayload(
   required: { payload: unknown; key: string; owner: OAuthConnectionOwner },
   _options: Record<string, never> = {},
 ): OAuthTokenPayload {
-  const { payload, key, owner } = required;
-  if (!isRecord(payload) || payload.format !== OAUTH_TOKEN_RECORD_FORMAT || payload.version !== PAYLOAD_VERSION) throw invalid();
+  const { key, owner } = required;
+  const candidate = { value: required.payload };
+  if (!isNonArrayRecord(candidate) || candidate.value.format !== OAUTH_TOKEN_RECORD_FORMAT || candidate.value.version !== PAYLOAD_VERSION) throw invalid();
+  const payload = candidate.value;
   if (payload.key !== key || !ownerMatches(payload.owner, owner)) throw new OAuthTokenStoreError({ code: "owner-mismatch" });
   if (!Number.isSafeInteger(payload.generation)) throw invalid();
   return { generation: payload.generation as number,
@@ -118,9 +122,11 @@ export function parseTokenPayload(
  * connection out for good, since only a new sign-in can produce a readable credential.
  * @throws `owner-mismatch` when the row is sealed for another key, workspace, plugin or connection. */
 export function readReplaceableGeneration(required: { payload: unknown; key: string; owner: OAuthConnectionOwner }): number | null {
-  const { payload, key, owner } = required;
-  if (!isRecord(payload) || payload.format !== OAUTH_TOKEN_RECORD_FORMAT || payload.version !== PAYLOAD_VERSION
-    || !Number.isSafeInteger(payload.generation)) return null;
+  const { key, owner } = required;
+  const candidate = { value: required.payload };
+  if (!isNonArrayRecord(candidate) || candidate.value.format !== OAUTH_TOKEN_RECORD_FORMAT || candidate.value.version !== PAYLOAD_VERSION
+    || !Number.isSafeInteger(candidate.value.generation)) return null;
+  const payload = candidate.value;
   if (payload.key !== key || !ownerMatches(payload.owner, owner, ["workspaceId", "pluginId", "connectionId"])) {
     throw new OAuthTokenStoreError({ code: "owner-mismatch" });
   }

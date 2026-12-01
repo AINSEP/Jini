@@ -1,5 +1,4 @@
 import type { MailPermissionIds, MailActivityDeps } from "@jini-ai/core/contracts/site/platform-mail";
-export type { MailPermissionIds, MailActivityDeps };
 /**
  * @file The one mail activity operation behind a host's list/get tools and admin routes: input
  * parsing, the two-tier access rule, masking, opaque ids and cursors over a {@link MailActivityRepo}.
@@ -87,8 +86,8 @@ export function maskRecipient({ address }: { address: string }, _options: Record
   return `${address[0]}***${address.slice(at)}`;
 }
 
-function oneOf<T extends string>(required: { value: unknown; allowed: readonly T[]; field: string }, _options: Record<string, never> = {}): T | undefined {
-  if (required.value === undefined || required.value === "") return undefined;
+export function oneOf<T extends string>(required: { value: unknown; allowed: readonly T[]; field: string }, optional: { mode?: "required" | "optional" } = {}): T | undefined {
+  if (optional.mode !== "required" && (required.value === undefined || required.value === "")) return undefined;
   if (typeof required.value === "string" && (required.allowed as readonly string[]).includes(required.value)) return required.value as T;
   throw new ToolInputError({ message: `${required.field} must be one of ${required.allowed.join(", ")}.` });
 }
@@ -217,3 +216,5 @@ export async function getMailActivity(required: { principalId: string; activityI
   const found = await repo(deps).get({ workspaceId: deps.workspaceId, ...required.activityId });
   return found ? { activity: toItem({ record: found.record, access: "full" }), feedback: found.feedback } : null;
 }
+
+export type { MailPermissionIds, MailActivityDeps } from "@jini-ai/core/contracts/site/platform-mail";

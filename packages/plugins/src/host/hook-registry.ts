@@ -12,7 +12,7 @@
  * (`loader.ts`) has never called `.attach()`; steps 4-5 of BR-01 were left unwired, documented but
  * dead, and no other production code called it either (verified: `grep -rn "hookRegistry\.attach"
  * src --include=*.ts`, excluding tests, returned only this file's own now-corrected doc comment).
- * `loader.ts` exports `attachLoadedPlugin()`, the real (not stub) extraction of that dead logic's
+ * `attach-loaded-plugin.ts` exports `attachLoadedPlugin()`, the real (not stub) extraction of that dead logic's
  * attach half, widened to accept a `"glue"` source. Site Glue's content-lifecycle attachment point
  * is `attachLoadedPlugin`'s first production caller; `loadPlugin()` itself still does not call it —
  * a future fix for its own activation path is expected to call the same function,
@@ -37,6 +37,7 @@
  * design-frozen; `runBeforeSave()` orders attached filters, gives each an isolated entry snapshot,
  * validates each declared-field patch, and returns the merged per-plugin `ext` object fail-closed.
  */
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { PluginSdkBinding } from "./ports.js";
 import type {
@@ -48,7 +49,7 @@ import type {
 import { PluginHookFailedError } from "./errors.js";
 
 /** Who attached a given filter — extended with `"glue"`, ranked after
- * `"site"` in {@link compareTb01}. Exported so `loader.ts`'s `attachLoadedPlugin()` and any other
+ * `"site"` in {@link compareTb01}. Exported so `attach-loaded-plugin.ts`'s `attachLoadedPlugin()` and any other
  * caller share this one source of truth for the vocabulary rather than re-declaring the union. */
 export type AttachmentSource = "built-in" | "site" | "glue";
 
@@ -171,7 +172,7 @@ async function callPluginFilter(
 
 /** BR-07/EC-10: a filter's return value must be a plain object, never an array or a primitive. */
 function assertPatchShape(pluginId: string, patch: unknown): asserts patch is Record<string, unknown> {
-  if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
+  if (!isNonArrayRecord({ value: patch })) {
     throw new PluginHookFailedError(pluginId, `plugin '${pluginId}' returned a non-object ext patch from its beforeSave filter`);
   }
 }
