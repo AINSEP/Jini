@@ -2670,31 +2670,6 @@
     "value": 2
   },
   {
-    "file": "packages/vibecoding/src/core/history.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/vibecoding/src/node/project.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/vibecoding/src/node/project.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/vibecoding/src/react/components/VibecodingWorkbench.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/vibecoding/src/react/use-vibecoding-session.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/cms/src/media/site/chat-preview.ts",
     "rule": "catch-reads-error",
     "value": 1

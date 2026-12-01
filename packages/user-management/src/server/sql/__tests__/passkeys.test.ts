@@ -14,7 +14,7 @@ const make = () => createSqlPasskeyStore({ kernel: k.kernel, transactions: k.tra
 const scope = { workspaceId: "w1", principalId: "owner" };
 const cred = { ...scope, id: "c1", publicKey: "pk", counter: 1, rpId: "example.test" };
 
-test("save, list (ordered, scoped), counter bump and remove/clear", async () => {
+test("save, list (ordered, scoped), counter bump and individual removal", async () => {
   const store = make();
   await store.save(cred);
   await store.save({ ...cred, id: "a0", publicKey: "pk0" });
@@ -26,7 +26,7 @@ test("save, list (ordered, scoped), counter bump and remove/clear", async () => 
   assert.equal((await store.list(scope)).length, 2, "remove is principal scoped");
   await store.remove({ ...scope, id: "c1" });
   assert.deepEqual((await store.list(scope)).map(c => c.id), ["a0"]);
-  await store.clear(scope);
+  await store.remove({ ...scope, id: "a0" });
   assert.deepEqual(await store.list(scope), []);
   assert.equal((await store.list({ workspaceId: "w2", principalId: "owner" })).length, 1);
 });

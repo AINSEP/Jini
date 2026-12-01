@@ -26,14 +26,12 @@ export function createSqlMfaStore(
   { kernel, transactions, tables }: { kernel: SqlIdentityKernel; transactions: IdentityTransactionPort; tables: MfaTables },
   _options: Record<string, never> = {},
 ): MfaStore {
-  const clearPending: MfaStore["clearPending"] = scope => transactions.run({ workspaceId: scope.workspaceId,
-    execute: () => kernel.run(async db => {
-      await pendingView(db).deleteFrom(tables.pending).where("workspace_id", "=", scope.workspaceId)
-        .where("principal_id", "=", scope.principalId).execute();
-    }),
+  const deletePending: MfaStore["clearPending"] = scope => kernel.run(async db => {
+    await pendingView(db).deleteFrom(tables.pending).where("workspace_id", "=", scope.workspaceId)
+      .where("principal_id", "=", scope.principalId).execute();
   });
   return {
-    clearPending,
+    clearPending: scope => transactions.run({ workspaceId: scope.workspaceId, execute: () => deletePending(scope) }),
     factor: scope => transactions.run({ workspaceId: scope.workspaceId, execute: async () => {
       const row = await kernel.run(db => factorsView(db).selectFrom(tables.factors).selectAll()
         .where("workspace_id", "=", scope.workspaceId).where("principal_id", "=", scope.principalId).executeTakeFirst());
@@ -61,7 +59,8 @@ export function createSqlMfaStore(
         conflict.columns(["workspace_id", "principal_id", "purpose"]).doUpdateSet(values)).execute();
     }) }),
     clear: scope => transactions.run({ workspaceId: scope.workspaceId, execute: async () => {
-      await clearPending(scope);
+      // The surrounding transaction already holds this workspace lock. Preserve the deletion order.
+      await deletePending(scope);
       await kernel.run(db => passkeysView(db).deleteFrom(tables.passkeys).where("workspace_id", "=", scope.workspaceId)
         .where("principal_id", "=", scope.principalId).execute());
       await kernel.run(db => factorsView(db).deleteFrom(tables.factors).where("workspace_id", "=", scope.workspaceId)

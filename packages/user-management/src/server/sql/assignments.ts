@@ -45,26 +45,17 @@ export class SqlRolePolicyRepo implements RolePolicyRepoPort {
   }
 
   async listByRoleId(required: { workspaceId: string; roleId: string }): Promise<RolePolicyRecord[]> {
-    const rows = await this.kernel.run((db) =>
-      rolePoliciesView(db)
-        .selectFrom(this.tables.rolePolicies)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("role_id", "=", required.roleId)
-        .execute()
-    );
-    return rows.map(toRolePolicyRecord);
+    return this.lookup({ workspaceId: required.workspaceId, column: "role_id", value: required.roleId });
   }
 
   async listByPolicyId(required: { workspaceId: string; policyId: string }): Promise<RolePolicyRecord[]> {
-    const rows = await this.kernel.run((db) =>
-      rolePoliciesView(db)
-        .selectFrom(this.tables.rolePolicies)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("policy_id", "=", required.policyId)
-        .execute()
-    );
+    return this.lookup({ workspaceId: required.workspaceId, column: "policy_id", value: required.policyId });
+  }
+
+  private async lookup({ workspaceId, column, value }: { workspaceId: string; column: "role_id" | "policy_id"; value: string }): Promise<RolePolicyRecord[]> {
+    const rows = await this.kernel.run(db => rolePoliciesView(db)
+      .selectFrom(this.tables.rolePolicies).selectAll()
+      .where("workspace_id", "=", workspaceId).where(column, "=", value).execute());
     return rows.map(toRolePolicyRecord);
   }
 
@@ -94,30 +85,18 @@ export class SqlPrincipalRoleRepo implements PrincipalRoleRepoPort {
     this.tables = tables;
   }
 
-  async listByPrincipalId(required: {
-    workspaceId: string;
-    principalId: string;
-  }): Promise<PrincipalRoleRecord[]> {
-    const rows = await this.kernel.run((db) =>
-      principalRolesView(db)
-        .selectFrom(this.tables.principalRoles)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("principal_id", "=", required.principalId)
-        .execute()
-    );
-    return rows.map(toPrincipalRoleRecord);
+  async listByPrincipalId(required: { workspaceId: string; principalId: string }): Promise<PrincipalRoleRecord[]> {
+    return this.lookup({ workspaceId: required.workspaceId, column: "principal_id", value: required.principalId });
   }
 
   async listByRoleId(required: { workspaceId: string; roleId: string }): Promise<PrincipalRoleRecord[]> {
-    const rows = await this.kernel.run((db) =>
-      principalRolesView(db)
-        .selectFrom(this.tables.principalRoles)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("role_id", "=", required.roleId)
-        .execute()
-    );
+    return this.lookup({ workspaceId: required.workspaceId, column: "role_id", value: required.roleId });
+  }
+
+  private async lookup({ workspaceId, column, value }: { workspaceId: string; column: "principal_id" | "role_id"; value: string }): Promise<PrincipalRoleRecord[]> {
+    const rows = await this.kernel.run(db => principalRolesView(db)
+      .selectFrom(this.tables.principalRoles).selectAll()
+      .where("workspace_id", "=", workspaceId).where(column, "=", value).execute());
     return rows.map(toPrincipalRoleRecord);
   }
 
@@ -147,33 +126,18 @@ export class SqlPrincipalPolicyRepo implements PrincipalPolicyRepoPort {
     this.tables = tables;
   }
 
-  async listByPrincipalId(required: {
-    workspaceId: string;
-    principalId: string;
-  }): Promise<PrincipalPolicyRecord[]> {
-    const rows = await this.kernel.run((db) =>
-      principalPoliciesView(db)
-        .selectFrom(this.tables.principalPolicies)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("principal_id", "=", required.principalId)
-        .execute()
-    );
-    return rows.map(toPrincipalPolicyRecord);
+  async listByPrincipalId(required: { workspaceId: string; principalId: string }): Promise<PrincipalPolicyRecord[]> {
+    return this.lookup({ workspaceId: required.workspaceId, column: "principal_id", value: required.principalId });
   }
 
-  async listByPolicyId(required: {
-    workspaceId: string;
-    policyId: string;
-  }): Promise<PrincipalPolicyRecord[]> {
-    const rows = await this.kernel.run((db) =>
-      principalPoliciesView(db)
-        .selectFrom(this.tables.principalPolicies)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("policy_id", "=", required.policyId)
-        .execute()
-    );
+  async listByPolicyId(required: { workspaceId: string; policyId: string }): Promise<PrincipalPolicyRecord[]> {
+    return this.lookup({ workspaceId: required.workspaceId, column: "policy_id", value: required.policyId });
+  }
+
+  private async lookup({ workspaceId, column, value }: { workspaceId: string; column: "principal_id" | "policy_id"; value: string }): Promise<PrincipalPolicyRecord[]> {
+    const rows = await this.kernel.run(db => principalPoliciesView(db)
+      .selectFrom(this.tables.principalPolicies).selectAll()
+      .where("workspace_id", "=", workspaceId).where(column, "=", value).execute());
     return rows.map(toPrincipalPolicyRecord);
   }
 

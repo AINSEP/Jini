@@ -38,8 +38,5 @@ export function createSqlPasskeyStore(
       await view(db).deleteFrom(tables.passkeys).where("workspace_id", "=", input.workspaceId)
         .where("principal_id", "=", input.principalId).where("credential_id", "=", input.id).execute();
     }) }),
-    clear: scope => transactions.run({ workspaceId: scope.workspaceId, execute: () => kernel.run(async db => {
-      await view(db).deleteFrom(tables.passkeys).where("workspace_id", "=", scope.workspaceId).where("principal_id", "=", scope.principalId).execute();
-    }) }),
   };
 }

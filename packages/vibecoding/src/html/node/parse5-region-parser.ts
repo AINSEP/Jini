@@ -1,73 +1,15 @@
-import type { ParsedRegion } from "@jini-ai/core/contracts/site/html-region-ports";
 /**
- * @module html/node/parse5-region-parser
- *
- * The `HtmlRegionParser` (`../regions.js`) has no implementation anywhere until this file — this is
- * it: a spec-compliant WHATWG HTML parser (parse5, the same one jsdom depends on), Node-only because
- * parse5 is Node-only, which is why this lives behind `./html/node` rather than the dependency-free
- * `./html` entry `regions.ts` itself ships from.
- *
- * ## Fragment, not document
- *
- * A host's "one HTML document" (per `regions.ts`'s own module doc) may genuinely be a whole page,
- * but the shape this was built against is inner content only — a string meant to be spliced into an
- * existing container, not a standalone `<html>` page. `parse5.parseFragment` (the same algorithm
- * browsers use for `Element.innerHTML`) is the correct entry point for that shape, parsed against a
- * `<div>` context element: a generic block container, matching how a real host embeds this content.
- * Getting this choice right is not cosmetic — the fragment context materially changes recovery
- * behavior (verified empirically; see the section below), so a `<template>` context (parse5's
- * own default when none is given) would UNDER-detect a real failure mode this module exists to
- * catch.
- *
- * ## — a tagged element the parser could not reliably locate must never be silently dropped
- *
- * `regions.ts`'s own contract states the requirement (`findRegions`'s doc: "must report ALL of
- * them... a parser that filters them out silently defeats the allowlist check"). Silently omitting
- * an unlocatable region is actively dangerous, not merely incomplete: the omitted handle vanishes
- * from `listParts`'s next call, and the region's own multiset check (`regions.ts`'s `validate`) then
- * reports the *next*, unrelated edit to that document as "removes existing handle" — a permanent
- * lockout with a reason that misdescribes the actual defect, because nothing was removed; the parser
- * lost track of something still in the DOM.
- *
- * **This was verified empirically against real parse5 output before being implemented — not
- * inferred from parse5's docs alone.** Two distinct mechanisms were confirmed reachable:
- *
- * 1. **A located-but-incomplete node.** parse5's own docs state `sourceCodeLocation` is `undefined`
- * for elements the parser implicitly created during tree correction; concretely, this shows up as
- * a tagged element whose `sourceCodeLocation.endTag` is missing — an implicitly-closed element at
- * EOF, or (structurally, always) a tagged void element (`<img>`, `<br>`,...), which has no
- * content model and therefore can never have a closing tag to locate.
- * 2. **A node dropped from the tree entirely — no location to inspect because no node exists.**
- * Confirmed with a tagged `<td>` used outside a `<table>`, parsed with a `<div>` fragment context:
- * the HTML5 "in body" insertion mode's table-tag handling is a spec-mandated "parse error, ignore
- * the token" — the element (and its `data-agent-element` attribute) never enters the tree at all.
- * Neither `sourceCodeLocationInfo` nor `onParseError` flags this case on its own (verified: this
- * fixture produces zero `onParseError` entries), which is why this module cross-checks the raw
- * source text's occurrence count against what the tree walk actually found, independent of
- * parse5's own error stream.
- *
- * `scanHtmlRegions` retains every tree-discovered handle, recording unsafe boundaries on that
- * region and dropped-source handles as a document diagnostic. Reads can still inspect the page
- * and edit another safely delimited region. The strict `findRegions` throws on either problem
- * (never returns a silently-shortened list), and `checkWellFormed` reports the same problem through
- * the port's ordinary rejection channel so `regions.ts`'s `validate` can surface it before writing.
- *
- * ## `checkWellFormed` is a courtesy diagnostic, not the safety mechanism
- *
- * Per the port's own doc: "omit the method entirely if the parser cannot distinguish a malformed
- * document from a recovered one." parse5 genuinely cannot always tell, so `checkWellFormed` is
- * honest about that — ordinary spec-compliant recovery that produces no `onParseError` entry (e.g.
- * an implied `</p>` before a following block element) is allowed to pass. Only two things fail it:
- * a location problem (above), or at least one genuine `onParseError` entry, phrased for the
- * model. The handle-multiset check in `regions.ts`'s `validate` remains the actual security
- * property; this method exists to give the model a better reason sooner, not to replace that check.
+ * Scan HTML fragments in a div context and retain every authored handle, including invalid names.
+ * parse5 can recover or drop tags without emitting parse errors, so unsafe boundaries stay on the
+ * region and raw source is checked for dropped handles after masking comments and literal text.
+ * Offsets always index the original string; callers decide whether a diagnostic permits a write.
  * See docs/decisions/DR-001-conservative-region-detection.md.
  */
 import { defaultTreeAdapter, html, parseFragment, type DefaultTreeAdapterTypes, type ParserError } from "parse5";
 
 import type { HtmlRegionScan, HtmlTopLevelElement, ScannedRegion } from "@jini-ai/core/contracts/site/html-region-ports";
 
-import { AGENT_ELEMENT_ATTRIBUTE, isValidRegionHandle, type HtmlRegionParser } from "../regions.js";
+import { AGENT_ELEMENT_ATTRIBUTE } from "@jini-ai/core/agent-handles";
 
 // parse5's package.json `exports` map publishes only its top-level entry — a deep import like
 // `parse5/dist/tree-adapters/default.js` resolves under `moduleResolution: "Bundler"` at typecheck
@@ -287,43 +229,3 @@ export function scanHtmlRegions(
     ...(documentProblem === undefined ? {} : { documentProblem }),
   };
 }
-
-/** Preserve strict rejection precedence: an unsafe discovered region before a dropped-source handle. */
-function locationProblem(scan: HtmlRegionScan): string | undefined {
-  return scan.regions.find((region) => region.problem !== undefined)?.problem ?? scan.documentProblem;
-}
-
-/**
- * Build the parse5-backed `HtmlRegionParser`. Stateless — a single instance is safe to share as a
- * module-level singleton across every call, per `packages/vibecoding/src/html/regions.ts`'s injected-port contract.
- *
- * @returns a parser ready to hand to `createHtmlRegionTarget`, with `checkWellFormed` always
- * present even though the generic parser port allows implementations to omit it.
- * @complexity 1 (delegates to `scanHtmlRegions`)
- */
-export function createParse5RegionParser(): HtmlRegionParser & Required<Pick<HtmlRegionParser, "checkWellFormed">> {
-  return {
-    findRegions({ html: html_ }: { readonly html: string }): readonly ParsedRegion[] {
-      const scan = scanHtmlRegions({ html: html_ });
-      const problem = locationProblem(scan);
-      if (problem !== undefined) throw new Error(problem);
-      return scan.regions;
-    },
-
-    checkWellFormed({ html: html_ }: { readonly html: string }): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
-      const scan = scanHtmlRegions({ html: html_ });
-      const problem = locationProblem(scan);
-      if (problem !== undefined) return { ok: false, reason: problem };
-      // This concrete scanner always initializes the list, unlike the optional generic port field.
-      const parseErrorReasons = scan.parseErrorReasons;
-      if (parseErrorReasons.length > 0) {
-        return { ok: false, reason: `the document does not parse cleanly: ${parseErrorReasons.join("; ")}` };
-      }
-      return { ok: true };
-    },
-  };
-}
-
-// Re-exported so a caller can reuse the same grammar this parser's handles are checked against
-// without importing `../regions.js` directly for one symbol.
-export { isValidRegionHandle };

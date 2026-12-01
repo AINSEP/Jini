@@ -14,7 +14,7 @@
 import { describe, expect, test } from "vitest";
 
 import { handlesMadeAmbiguous, locateRegion, regionHandlesIn, replaceRegionInner } from "../../index.js";
-import { createParse5RegionParser, scanHtmlRegions } from "../index.js";
+import { scanHtmlRegions } from "../index.js";
 
 describe("original-string offsets", () => {
   test.each([
@@ -51,9 +51,6 @@ test("an unsafe handle never prevents another handle from being read or edited",
   expect("region" in found).toBe(true);
   if (!("region" in found)) throw new Error("fixture region missing");
   expect(replaceRegionInner({ html, region: found.region, fragment: "NEW" })).toBe(html.replace(">y</section>", ">NEW</section>"));
-  const strict = createParse5RegionParser();
-  expect(() => strict.findRegions({ html })).toThrow(/closing tag/);
-  expect(strict.checkWellFormed({ html }).ok).toBe(false);
 });
 
 test.each([
@@ -68,7 +65,7 @@ test.each([
   const scan = scanHtmlRegions({ html });
   expect(regionHandlesIn({ scan })).toEqual(["real"]);
   expect(scan.documentProblem).toBeUndefined();
-  expect(() => createParse5RegionParser().findRegions({ html })).not.toThrow();
+  expect(scan.regions.every(region => region.problem === undefined)).toBe(true);
 });
 
 test("tagged script/style opening tags still count and their inner content stays literal", () => {
@@ -86,7 +83,6 @@ test("a dropped table-only handle is reported without losing safely located regi
   expect(regionHandlesIn({ scan })).toEqual(["real"]);
   expect(scan.documentProblem).toMatch(/dropped/);
   expect(locateRegion({ scan, handle: "real" })).toHaveProperty("region");
-  expect(() => createParse5RegionParser().findRegions({ html })).toThrow(/dropped/);
 });
 
 test("foster parenting cannot reorder region output relative to the source", () => {
@@ -162,7 +158,6 @@ test("parse-error diagnostics do not turn reads into throws", () => {
   expect(scan.parseErrorReasons).toEqual([expect.stringMatching(/end tag with attributes/)]);
   expect(scan.regions[0]?.problem).toBeUndefined();
   expect(locateRegion({ scan, handle: "hero" })).toHaveProperty("region");
-  expect(createParse5RegionParser().checkWellFormed({ html }).ok).toBe(false);
 });
 
 test.each([
