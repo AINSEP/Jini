@@ -77,6 +77,30 @@ function stagedInput() {
     staged: { path: "/staging/trip.mp4", root: "/staging", contentType: "video/mp4", byteLength: bytes.byteLength, sha256, openChunks } };
 }
 
+it("forwards request options to storage and returns the saved original with its own conversion notice", async () => {
+  const deps = uploadDepsFixture();
+  const cause = new Error("private converter failure");
+  const reportNote = vi.fn<ImportVideoConversion["reportNote"]>();
+  const transcode = vi.fn<ImportVideoConversion["deps"]["transcoder"]["transcode"]>(async () => { throw cause; });
+  const storeUpload = vi.fn((input: Parameters<typeof uploadMedia>[0]["input"], optional?: { signal?: AbortSignal }) =>
+    uploadMedia({ deps, input }, optional));
+  const store = withVideoConversionOnImport({ storeUpload, conversion: {
+    deps: { ...deps, transcoder: { transcode }, linkDerivedMedia: async () => {} }, reportNote, thresholdBytes: 1,
+  } });
+  const input = { workspaceId: "w", bytes: isoBmffVideoBytes("qt  "), filename: "Trip.mov", contentType: "video/quicktime", createdByPrincipal: "owner" };
+  const options = { signal: new AbortController().signal };
+  const result = await store(input, options);
+  expect(storeUpload.mock.calls).toEqual([[input, options]]);
+  expect(result.conversionNotice).toBe("web-copy-unavailable");
+  expect(await deps.mediaRepo.list({ workspaceId: "w" })).toEqual([result.media]);
+  const blob = await deps.blobRepo.findByHash({ workspaceId: "w", sha256: result.media.source.sha256 });
+  if (!blob) throw new Error("Original blob record was lost");
+  expect(await deps.blobStore.get({ storageKey: blob.storageKey })).toEqual(input.bytes);
+  expect(reportNote.mock.calls).toEqual([[{
+    note: "The video was saved as uploaded, but a web-playable copy could not be made.", cause,
+  }]]);
+});
+
 it("without a conversion the store is returned unwrapped", () => {
   const storeUpload = async (input: Parameters<typeof uploadMedia>[0]["input"]) => uploadMedia({ deps: uploadDepsFixture(), input });
   expect(withVideoConversionOnImport({ storeUpload, conversion: undefined })).toBe(storeUpload);

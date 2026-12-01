@@ -392,6 +392,24 @@ describe('incrementalVacuumStep', () => {
 });
 
 describe('compaction storage failures', () => {
+  it('keeps the recovery copy and records the actual mode when the rewrite does not enable incremental vacuum', async () => {
+    const marker = memoryMarker();
+    const openProbe: StoppedSqliteOpener = (f, options) => {
+      const db = new Database(f, options);
+      const pragma = db.pragma.bind(db);
+      if (!options.readonly) db.pragma = ((name: string, opts?: Database.PragmaOptions) =>
+        name === 'auto_vacuum' ? 1 : pragma(name, opts)) as typeof db.pragma;
+      return db;
+    };
+    const recoveryCopyPath = join(dir, 'pre-compact-content-1000.db');
+    expect(await convert(marker, { open: openProbe })).toMatchObject({ status: 'deferred', reason: 'needs-attention', recoveryCopyPath });
+    expect(marker.written.at(-1)).toEqual({ state: 'needs-attention', recoveryCopyPath, at: 1000,
+      reason: 'auto_vacuum reads 1 after the rewrite' });
+    expect(marker.written.map(record => record.state)).toEqual(['copying', 'copied', 'rewriting', 'needs-attention']);
+    expect(rows(recoveryCopyPath)).toEqual({ n: 200 });
+    expect(rows(file)).toEqual({ n: 200 });
+  });
+
   it.each(['SQLITE_CORRUPT', 'SQLITE_IOERR'])('never publishes a partial recovery copy after %s', async code => {
     const before = digest(file);
     const marker = memoryMarker();

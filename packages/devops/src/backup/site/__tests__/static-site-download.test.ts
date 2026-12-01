@@ -11,7 +11,7 @@ import { SiteShareRefusal } from "../share-refusal.js";
 import type { DownloadHtmlSourceEdits, Edit } from "../static-download-html.js";
 import { captureStaticSite, prepareStaticReport, readmeText, type ExportReport, type StaticCopyHost } from "../static-copy.js";
 import { landingPages } from "../static-download-landing.js";
-import { staticDownloadLayout, type StaticDownloadHost } from "../static-download-layout.js";
+import { staticDownloadLayout, type StaticDownloadCopy, type StaticDownloadHost } from "../static-download-layout.js";
 import { createStaticSitePackager } from "../static-site-packager.js";
 
 type ParsedElement = DefaultTreeAdapterMap["element"];
@@ -400,5 +400,81 @@ it('allocates fallback theme identity and landing names for a minimal capture', 
   assert.deepEqual(JSON.parse(files.find(file => file.path === 'index.html')!.content.toString()), {
     siteName: 'Website', themes: [{ title: 'folder-site', folder: 'folder-site', active: false,
       pages: [{ href: 'sites/folder-site/index.html', label: '/', title: 'T' }] }],
+  });
+});
+
+it('strips only the complete export prefix and retains query and fragment on unresolved page links', () => {
+  const html = '<a href="/prefix?lang=fr#home">Home</a><a href="/prefix/missing/?q=1#part">Missing</a>'
+    + '<a href="/prefix-other?x=2#outside">Outside</a>';
+  const files = staticDownloadLayout({ copy: { ...copy([{ path: 'index.html', content: Buffer.from(html) }]),
+    basePath: '/prefix', publicOrigin: 'https://museum.example' }, host: layoutHost() });
+  assert.equal(files.find(file => file.path === 'sites/folder-t1/index.html')!.content.toString(),
+    '<a href="index.html?lang=fr#home">Home</a><a href="missing?q=1#part">Missing</a>'
+    + '<a href="prefix-other?x=2#outside">Outside</a>');
+});
+
+it('rewrites quoted and unquoted inline CSS but preserves backend actions and identity links', () => {
+  const html = '<link rel="canonical" href="https://museum.example/prefix/">'
+    + '<link rel="alternate" type="application/rss+xml" href="https://museum.example/feed.xml">'
+    + '<form action="/prefix/send"></form><style>.a{background:url(/prefix/m/photo/public.png)}</style>'
+    + '<div style="background:url(\'/prefix/m/photo/public.png\')"></div>';
+  const files = staticDownloadLayout({ copy: { ...copy([
+    { path: 'index.html', content: Buffer.from(html) }, { path: 'm/photo/public.png', content: Buffer.from('picture') },
+  ]), basePath: '/prefix', publicOrigin: 'https://museum.example' }, host: layoutHost() });
+  assert.equal(files.find(file => file.path === 'sites/folder-t1/index.html')!.content.toString(),
+    '<link rel="canonical" href="https://museum.example/prefix/">'
+    + '<link rel="alternate" type="application/rss+xml" href="https://museum.example/feed.xml">'
+    + '<form action="/prefix/send"></form><style>.a{background:url(../../media/photo.png)}</style>'
+    + '<div style="background:url(\'../../media/photo.png\')"></div>');
+  assert.equal(files.find(file => file.path === 'media/photo.png')!.content.toString(), 'picture');
+});
+
+it('preserves a foreign srcset candidate whose quotes were escaped for the discovery parser', () => {
+  const html = '<img srcset=\'https://cdn.example/a"b.png 1x\'>';
+  const files = staticDownloadLayout({ copy: copy([{ path: 'index.html', content: Buffer.from(html) }]), host: layoutHost() });
+  assert.equal(files.find(file => file.path === 'sites/folder-t1/index.html')!.content.toString(), html);
+});
+
+it('allocates collision-safe names for extensionless assets without changing either file', () => {
+  const files = staticDownloadLayout({ copy: copy([
+    { path: 'index.html', content: Buffer.from('<a href="/theme-assets/t1/raw/LICENSE">A</a><a href="/theme-assets/t1/raw/license">B</a>') },
+    { path: 'theme-assets/t1/raw/LICENSE', content: Buffer.from('upper') },
+    { path: 'theme-assets/t1/raw/license', content: Buffer.from('lower') },
+  ]), host: layoutHost() });
+  const byPath = new Map(files.map(file => [file.path, file.content.toString()]));
+  assert.equal(byPath.get('sites/folder-t1/raw/LICENSE'), 'upper');
+  assert.equal(byPath.get('sites/folder-t1/raw/license-2'), 'lower');
+  assert.equal(byPath.get('sites/folder-t1/index.html'), '<a href="raw/LICENSE">A</a><a href="raw/license-2">B</a>');
+});
+
+it.each([false, true])('combines generated theme readmes and counts shared media only for multiple copies (%s)', multiple => {
+  const metadata = { theme: 'Gallery', routes: ['/'], redirectFiles: ['redirect/index.html', 'missing/index.html'],
+    failed: { routes: [], assets: [] }, skipped: { routes: [], assets: [], references: [] } };
+  const first: StaticDownloadCopy = { files: [page('index.html', 'Home'), page('redirect/index.html', 'Redirect'),
+    { path: 'README.txt', content: Buffer.from('captured readme must be replaced') }],
+    readme: { name: 'Museum', words: 'Exported today' }, metadata };
+  const second: StaticDownloadCopy = { ...first, metadata: { ...metadata, theme: 'Night' } };
+  const files = staticDownloadLayout({ copy: first, copies: multiple ? [first, second] : [first],
+    themes: multiple ? [{ themeId: 'Gallery', name: 'gallery' }, { themeId: 'Night', name: 'night' }] : undefined,
+    host: layoutHost({ allocateThemes: ({ themeIds }) => themeIds.map(themeId => ({ themeId, name: themeId.toLowerCase() })) }) });
+  const generated = files.filter(file => file.path === 'README.txt');
+  assert.equal(generated.length, 1);
+  const text = generated[0]!.content.toString();
+  assert.equal(text.includes('captured readme must be replaced'), false);
+  assert.equal(text.includes('Shared media: 0 files in media/.'), multiple);
+  assert.deepEqual(text.split('\n').filter(line => line.startsWith('Theme: ')), multiple ? ['Theme: Gallery', 'Theme: Night'] : ['Theme: Gallery']);
+  assert.deepEqual(text.split('\n').filter(line => line.endsWith(' — static copy')), multiple ? ['Museum — static copy', 'Museum — static copy'] : ['Museum — static copy']);
+  const landing = JSON.parse(files.find(file => file.path === 'index.html')!.content.toString());
+  assert.equal(landing.siteName, 'Museum');
+  assert.equal(landing.exportedWords, 'Exported today');
+  assert.deepEqual(landing.themes, (multiple ? ['gallery', 'night'] : ['gallery']).map(folder => ({
+    title: folder === 'gallery' ? 'Gallery' : 'Night', folder, active: false,
+    pages: [{ href: `sites/${folder}/index.html`, label: '/', title: 'Home' }],
+  })));
+});
+
+it('refuses a supplied theme allocation that does not contain the captured theme', () => {
+  assert.throws(() => staticDownloadLayout({ copy: copy([page('index.html')]), themes: [], host: layoutHost() }), {
+    name: 'Error', message: 'Static download has no allocated theme folder',
   });
 });

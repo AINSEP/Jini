@@ -246,3 +246,69 @@ it('uses host content deps, audit context and the confirmed URL map for a succes
   expect(makePublishContentDeps).toHaveBeenCalledExactlyOnceWith();
   expect(result.published).toEqual([{ entityKey: 'page:a', title: 'a', outcome: 'created', publicUrl: 'https://canonical.example/a' }]);
 });
+
+it.each([true, false])('carries explicitly selected overwrite keys from a consistent replan through execution (legacy: %s)', async legacy => {
+  const forced = row('page', 'a', 'forced', { canOverwrite: false, reason: 'Explicit overwrite' });
+  const t = setup({ planRows: [row('page', 'a', 'conflict', { canOverwrite: true })], executeReport: report(forced), omitReport: legacy });
+  const original = t.host.planPublishToPeer;
+  const planPublishToPeer: typeof original = async (required, selection) => {
+    const planned = await original(required, selection);
+    return selection?.overwriteEntityKeys?.length ? { ...planned, details: report(forced) } : planned;
+  };
+  const publish = createPublishContentFromTool<PublishToolDeps<P>, P>({ host: { ...t.host, planPublishToPeer } });
+  const result = await publish({ deps: t.deps, principalId: 'user-1' }, { overwrite: true });
+  expect(t.calls.plan).toEqual([{}, { overwriteEntityKeys: ['page:a'] }]);
+  expect(t.calls.confirm).toEqual([{ planId: 'plan-1', planHash: 'hash-1' }]);
+  expect(t.calls.execute).toEqual([{ bundleId: 'bundle-1', confirmationToken: 'token-1', overwriteEntityKeys: ['page:a'] }]);
+  if (legacy) {
+    expect(result.published).toEqual([]);
+    expect('unverified' in result && result.unverified).toEqual([{ entityKey: 'page:a', title: 'a', publicUrl: `${BASE_URL}/a` }]);
+  } else expect(result.published).toEqual([{ entityKey: 'page:a', title: 'a', outcome: 'forced', publicUrl: `${BASE_URL}/a` }]);
+  expect(result.skipped).toEqual([]);
+});
+
+it('handles absent item names and public URLs and a confirmation projection without optional extensions', async () => {
+  const t = setup({ planRows: [row('page', 'a')] });
+  const original = t.host.planPublishToPeer;
+  const planPublishToPeer: typeof original = async (...args) => ({ ...await original(...args), itemNames: {}, publicUrls: {} });
+  const prepare: typeof t.host.ui.preparePublishConfirmation = async ({ plan }) => ({
+    planId: plan.planId, planHash: plan.planHash, bundleId: plan.bundleId, details: plan.details, liveCanOverwrite: plan.liveCanOverwrite, overwriteEntityKeys: [],
+  });
+  const publish = createPublishContentFromTool<PublishToolDeps<P>, P>({ host: { ...t.host, planPublishToPeer,
+    ui: { ...t.host.ui, preparePublishConfirmation: prepare } } });
+  const result = await publish({ deps: { ...t.deps, publishContentPorts: {} }, principalId: 'user-1' }, { items: ['page:a'] });
+  expect(result.published).toEqual([{ entityKey: 'page:a', title: 'a', outcome: 'created', publicUrl: null }]);
+  expect('notSupportedByLive' in result && result.notSupportedByLive).toEqual([]);
+  expect(result.unmatchedItems).toEqual([]);
+  expect(t.calls.execute).toEqual([{ bundleId: 'bundle-1', confirmationToken: 'token-1' }]);
+});
+
+it('retains unsupported items without a supplied human name as skipped source items', async () => {
+  const t = setup({ planRows: [row('page', 'a')], extraItemNames: { 'widget:w': [] }, notSupported: [{ entityType: 'widget', count: 1 }] });
+  const result = await t.run();
+  expect(result.skipped).toEqual([{ entityKey: 'widget:w', title: 'w', reason: "The live site's build does not support this kind of content yet." }]);
+  expect(result.published).toEqual([{ entityKey: 'page:a', title: 'a', outcome: 'created', publicUrl: `${BASE_URL}/a` }]);
+});
+
+it.each([true, false])('supplies safe skipped-item copy for a host row without a reason (legacy: %s)', async legacy => {
+  const t = setup({ planRows: [row('page', 'a'), row('page', 'clash', 'conflict'), row('page', 'excluded', 'blocked')] });
+  const originalPlan = t.host.planPublishToPeer;
+  const planPublishToPeer: typeof originalPlan = async (...args) => ({ ...await originalPlan(...args), publicUrls: {} });
+  const originalExecute = t.host.peerTransport.executePeerImport;
+  const executePeerImport: typeof originalExecute = async args => {
+    await originalExecute(args);
+    return { runId: 'run-without-metadata', ...(legacy ? {} : { report: report(row('page', 'a'), row('page', 'clash', 'conflict')) }) };
+  };
+  const project: typeof t.host.ui.toPublishReportRows = (required, optional) => t.host.ui.toPublishReportRows(required, optional)
+    .map(row => ({ ...row, reason: null }));
+  const publish = createPublishContentFromTool<PublishToolDeps<P>, P>({ host: { ...t.host, planPublishToPeer,
+    peerTransport: { ...t.host.peerTransport, executePeerImport }, ui: { ...t.host.ui, toPublishReportRows: project } } });
+  const result = await publish({ deps: t.deps, principalId: 'user-1' }, { excludeItems: ['page:excluded'] });
+  expect(result.skipped).toEqual([{ entityKey: 'page:clash', title: 'clash', reason: 'The live site skipped this item.' }]);
+  expect(result.verificationProblems).toEqual([]);
+  expect(result.runId).toBe('run-without-metadata');
+  if (legacy) {
+    expect(result.published).toEqual([]);
+    expect('unverified' in result && result.unverified).toEqual([{ entityKey: 'page:a', title: 'a', publicUrl: null }]);
+  } else expect(result.published).toEqual([{ entityKey: 'page:a', title: 'a', outcome: 'created', publicUrl: null }]);
+});
