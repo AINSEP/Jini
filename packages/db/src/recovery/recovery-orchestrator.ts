@@ -1,4 +1,5 @@
-import type { Clock } from "@jini-ai/core/primitives";
+import type { Result as CoreResult, Clock } from "@jini-ai/core/primitives";
+import type { OperationLockHandle } from "@jini-ai/core/contracts/site/recovery-operation-lock";
 /**
  * @file The Recovery restore ceremony.
  *
@@ -35,7 +36,7 @@ import type { Clock } from "@jini-ai/core/primitives";
 
 export type PrincipalKind = "user" | "agent" | "api_key";
 
-export type Result<TValue, TError> = { ok: true; value: TValue } | { ok: false; error: TError };
+export type Result<TValue, TError> = CoreResult<TValue, TError>;
 
 export interface RecoveryErrorPayload {
   code: string;
@@ -145,12 +146,6 @@ export interface ExecuteRestoreGatewayPort {
   execute(input: { confirmationToken: string; confirmerPrincipalId?: string }): Promise<
     Result<{ restoreRunId: string; state: string; restartRequired?: boolean }, RecoveryErrorPayload>
   >;
-}
-
-interface OperationLockHandle {
-  siteId: string;
-  operationKind: string;
-  acquiredAt: string;
 }
 
 export interface ExecuteRestoreOperationLockPort {

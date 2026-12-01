@@ -5,9 +5,8 @@
  * read the same shapes without the client depending on CMS or the database package. Banner
  * precedence stays in the database package; only the declarations sit in Core.
  *
- * Core cannot import the database package, so its `DegradedBanner` and `DegradedBannerCapabilities`
- * are restated structurally here; a host that binds `resolveDegradedBanner` to the status spec
- * compiles only while the two sides agree. Keep them identical.
+ * Core owns these shapes so the database resolver and admin callers share the contract without
+ * Core importing the database package.
  */
 
 /** The restore-point cost class the database reports. */

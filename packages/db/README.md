@@ -7,7 +7,7 @@ subpaths as deprecated re-export shims for one release; import db directly in ne
 | Subpath | What it holds | Needs at load |
 | --- | --- | --- |
 | `./core` | `DbOpsPort`, restore-point types and naming, `PGLITE_SOCKET_FILE`, `PG_OID`, `PG_PARSERS`, `parseInt8` | Nothing |
-| `./sqlite` | Structural SQLite client/opener types, `openSqliteConnection`, `DEFAULT_PRAGMAS`, `SqliteDbOpsAdapter` and restore types | Nothing |
+| `./sqlite` | Structural SQLite client/opener types, `openSqliteConnection`, `SqliteDbOpsAdapter` and restore types | Nothing |
 | `./pglite` | Owner process, owner lock, private socket paths, low-memory settings, `PgliteSocketServer`, `PgliteClass` | Nothing |
 | `./postgres` | Structural pool/module types and `pgTypesFor` | Nothing |
 | `./kernel` | `StorageKernel`, `buildKernel`, `TurnLock`, dialect helpers, schema introspection and type generation, `StorageOps`, errors, `postgresLockKey` | `kysely` |
@@ -271,40 +271,7 @@ Bind it once at the host's recovery registration site and reuse that one array e
 - [Unavailable restore mechanisms have no attestation override](docs/decisions/DR-002-restore-point-precondition.md).
 - [Storage copying takes its schemas from the host](docs/decisions/DR-003-host-owned-schema-copy.md).
 
-### Optional checked SQLite transactions and migration policies
-
-`@jini-ai/db/sqlite` adds the following object-input APIs:
-
-```ts
-declare function createCheckedSqliteClient(
-  required: { database: IntegerSource }, optional?: {}
-): CheckedSqliteClient;
-declare function withSqliteTransaction<T>(
-  required: { client: CheckedSqliteClient; kernel: StorageKernel<unknown>; work: Work<T> },
-  optional?: { rollbackOnFailedOutcome?: boolean }
-): Promise<T>;
-```
-
-The host's `database` must support `statement.safeIntegers(true)`. The factory memoizes one
-borrowed wrapper per handle; `sqliteKernel({ source: client })` supplies its matching kernel. Safe bigint
-cells and write metadata become numbers; overflow throws `SqliteClientError` with code
-`unsafe_integer`. Blobs and floats retain their values. Iteration decodes one row at a time.
-The wrapper's `close()` does nothing. Mixing raw and checked kernel ownership is refused.
-Connection-only imports still load no runtime Kysely dependency; sessions use the supplied kernel.
-
-`work({ session })` receives `TransactionSession` with `query({ statement }, {})`,
-`execute({ statement }, {})` and `transaction({ work }, {})`. Statements are Kysely
-`RawBuilder`s. Nested work joins; only the root return value decides whether the optional
-failed-Outcome policy rolls back. Omission or `false` commits resolved values, including
-`{ ok: false }`; `true` rolls that result back and returns the identical object after successful
-cleanup. Thrown errors roll back. Retained sessions, overlapping helpers and entry into existing
-transactions are refused. Uncertain outcomes (a COMMIT that may have applied, or a transaction a
-failed ROLLBACK left open) quarantine the shared wrapper; queued and future SQL fails. A failed
-COMMIT followed by a successful ROLLBACK, or a stray ROLLBACK with nothing open, is not quarantined. Native control errors remain causes of typed `commit_failed` /
-`rollback_failed` errors; combined failures use `AggregateError`. Other codes are `quarantined`,
-`session_expired` and `transaction_busy`. The host retains responsibility for the native handle.
-The exported error constructor is `new SqliteClientError({ code }, { cause })`; its second object
-is optional.
+### Migration policies
 
 `@jini-ai/db/migrate` adds `migrate({ kernel, steps, ledgerTable }, options = {})`, which
 delegates to `runMigrations`. Both accept these optional `MigrationOptions` fields:

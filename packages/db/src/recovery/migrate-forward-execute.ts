@@ -1,3 +1,4 @@
+import type { OperationLockHandle } from "@jini-ai/core/contracts/site/recovery-operation-lock";
 import type { Clock as ClockPort } from "@jini-ai/core/primitives";
 
 /**
@@ -28,7 +29,7 @@ const defaultClock: ClockPort = { nowMs: () => Date.now() };
 
 export interface OperationLockAcquireResult {
   ok: true;
-  value: { siteId: string; operationKind: string; acquiredAt: string };
+  value: OperationLockHandle;
 }
 
 export interface OperationLockAcquireFailure {

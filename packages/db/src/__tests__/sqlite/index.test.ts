@@ -4,8 +4,7 @@
  * The exact-export assertion is load-bearing beyond catching typos: it is what would fail if
  * someone re-introduced an eagerly loaded ORM helper here. Connection helpers keep structural
  * shapes across package boundaries, since ORM classes' private/protected members make separately
- * installed copies incompatible (see `open.ts`); the opt-in transaction facade uses a supplied
- * kernel without loading Kysely, preserving connection-only imports without that optional peer.
+ * installed copies incompatible (see `open.ts`). Connection-only imports load no optional peers.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,6 +15,7 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import * as sqlite from '../../sqlite/index.js';
+import { DEFAULT_PRAGMAS } from '../../sqlite/open.js';
 
 describe('@jini-ai/db/sqlite barrel', () => {
   let dir: string;
@@ -35,13 +35,13 @@ describe('@jini-ai/db/sqlite barrel', () => {
     // P11 ST-7a added the stopped-site compaction pair (convertToIncrementalVacuum, incrementalVacuumStep)
     // with its recovery-copy naming and owner-facing messages, from sqlite/compaction.ts. It ships no
     // filesystem default: the host injects the SqliteCompactionFs port.
-    expect(Object.keys(sqlite).sort()).toEqual(['COMPACTION_MESSAGES', 'DATABASE_COPY_RETENTION', 'DEFAULT_PRAGMAS', 'DatabaseDiskSpaceError', 'SqliteClientError', 'SqliteDbOpsAdapter', 'assertDatabaseCopySpace', 'assertSqliteStopped', 'checkpointStoppedSqliteWal', 'compactionRecoveryCopyPath', 'convertToIncrementalVacuum', 'createCheckedSqliteClient', 'incrementalVacuumStep', 'inspectSqliteDatabase', 'inspectStoppedSqlite', 'openSqliteConnection', 'pruneDatabaseCopies', 'selectDatabaseCopiesToPrune', 'verifySqliteIntegrity', 'withSqliteTransaction']);
+    expect(Object.keys(sqlite).sort()).toEqual(['COMPACTION_MESSAGES', 'DatabaseDiskSpaceError', 'SqliteDbOpsAdapter', 'assertSqliteStopped', 'compactionRecoveryCopyPath', 'convertToIncrementalVacuum', 'incrementalVacuumStep', 'inspectSqliteDatabase', 'inspectStoppedSqlite', 'openSqliteConnection', 'selectDatabaseCopiesToPrune', 'verifySqliteIntegrity']);
   });
 
   it('re-exports a working connection opener', () => {
     const conn = sqlite.openSqliteConnection({ open: ({ filePath }, o) => new Database(filePath, o), filePath: ':memory:' });
     expect(conn.open).toBe(true);
-    expect(sqlite.DEFAULT_PRAGMAS).toContain('journal_mode = WAL');
+    expect(DEFAULT_PRAGMAS).toContain('journal_mode = WAL');
   });
 
   it('applies the default pragmas, with WAL as the one that actually changes behaviour', () => {
@@ -58,14 +58,7 @@ describe('@jini-ai/db/sqlite barrel', () => {
     expect(conn.pragma('journal_mode', { simple: true })).toBe('delete');
   });
 
-  it('runs the recovery hook against the path BEFORE opening its own connection', () => {
-    const calls: string[] = [];
-    const filePath = join(dir, 'z.db');
-    sqlite.openSqliteConnection({ open: ({ filePath }, o) => new Database(filePath, o), filePath }, { recover: ({ filePath }) => calls.push(filePath) });
-    expect(calls).toEqual([filePath]);
-  });
-
-  it('opens cleanly with no hook supplied', () => {
+  it('opens a memory connection cleanly', () => {
     expect(() => sqlite.openSqliteConnection({ open: ({ filePath }, o) => new Database(filePath, o), filePath: ':memory:' })).not.toThrow();
   });
 });
