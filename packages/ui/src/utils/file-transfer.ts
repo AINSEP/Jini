@@ -7,8 +7,8 @@
  * moved here so `features/file-dropzone/` (the second consumer, ported from
  * OD's `DesignSystemAssetDropzone.tsx`/`DesignSystemFlow.tsx`'s `DropZone`)
  * reuses the exact same directory-walking algorithm instead of a third
- * near-duplicate. `asset-tree-browser/rules.ts` re-exports these names
- * unchanged for its own existing callers/tests.
+ * near-duplicate. `asset-tree-browser/rules.ts` re-exports the feature-facing
+ * upload entry points; low-level helper tests import this implementation directly.
  *
  * `filesFromFileSystemEntry`'s recursive directory walk returns a flat `File[]` — a `File` carries
  * no writable path of its own, so without extra work every file dropped as part of a folder comes
@@ -35,7 +35,7 @@ import { createFileSystemReadError } from './file-system-errors.js';
  * declares `File[]` keeps working unmodified — this only adds a property, it never removes or
  * reshapes one.
  */
-export interface FileWithRelativePath extends File {
+interface FileWithRelativePath extends File {
   relativePath: string;
 }
 

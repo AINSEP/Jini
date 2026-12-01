@@ -26,19 +26,6 @@ describe('viewer-shell barrel (index.ts)', () => {
     expect(viewerShell.formatJsonTextForDisplay({ text: '{"a":1}', isJsonLike: true })).toBe('{\n  "a": 1\n}');
     expect(viewerShell.hasPrecisionSensitiveJsonNumberText({ text: '{"a": 42}' })).toBe(false);
     expect(viewerShell.hasUnsafeJsonNumber(42)).toBe(false);
-    expect(viewerShell.scrollRange({ scrollHeight: 300, clientHeight: 100 })).toBe(200);
-    expect(viewerShell.scrollRatio({ scrollHeight: 300, clientHeight: 100, scrollTop: 100 })).toBe(0.5);
-    expect(viewerShell.scrollTopForRatio({ element: { scrollHeight: 300, clientHeight: 100 }, ratio: 0.5 })).toBe(100);
-    expect(
-      viewerShell.computeSplitPaneScrollTarget({
-        sourcePane: 'editor',
-        source: { scrollTop: 50, scrollHeight: 200, clientHeight: 100 },
-        target: { scrollHeight: 400, clientHeight: 100 },
-        blockLineCount: 0,
-        editorOffsets: null,
-        previewOffsets: null,
-      }),
-    ).toBe(150);
   });
 
   it('re-exports the dependency factories and hooks/components as functions', () => {
@@ -47,7 +34,6 @@ describe('viewer-shell barrel (index.ts)', () => {
     expect(typeof viewerShell.useCopyToClipboard).toBe('function');
     expect(typeof viewerShell.useWiredCopyToClipboard).toBe('function');
     expect(typeof viewerShell.useCommentReorder).toBe('function');
-    expect(typeof viewerShell.useMarkdownScrollSync).toBe('function');
     expect(typeof viewerShell.ViewerShell).toBe('function');
     expect(typeof viewerShell.ViewerEmptyState).toBe('function');
     expect(typeof viewerShell.ViewerFileActions).toBe('function');
@@ -64,6 +50,5 @@ describe('viewer-shell barrel (index.ts)', () => {
     expect(typeof viewerShell.SvgSourcePane).toBe('function');
     expect(typeof viewerShell.CommentSidePanel).toBe('function');
     expect(typeof viewerShell.CommentSideDock).toBe('function');
-    expect(typeof viewerShell.MarkdownSplitPane).toBe('function');
   });
 });

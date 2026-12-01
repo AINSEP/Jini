@@ -5,7 +5,7 @@
  * media-viewer shell (image/video/audio/svg/text/binary/document/sketch
  * viewers all wrap the same toolbar+body chrome around a
  * `{name,size,mtime}`-shaped file reference), plus its comment side-panel
- * and markdown split-pane. See `archived UI provenance ledger`'s
+ * and shared viewer controls. See `archived UI provenance ledger`'s
  * `features/viewer-shell/` section for full provenance and what was
  * deliberately dropped.
  *
@@ -81,7 +81,3 @@ export interface CommentSideDragState {
   overId: string | null;
   edge: CommentSideDropEdge | null;
 }
-
-export type MarkdownSplitPaneMode = 'source' | 'split' | 'preview';
-
-export type MarkdownScrollPane = 'editor' | 'preview';

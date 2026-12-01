@@ -40,7 +40,7 @@
  */
 import { agentHandle, buildAgentListHandles } from '@jini-ai/core/agent-handles';
 import type { AgentElementRole, AgentHandleProps } from '@jini-ai/core/agent-handles';
-import { trimChars } from '../../utils/trim-chars.js';
+import { trimChars } from '@jini-ai/core/text';
 
 /** Segments of a derived handle: `<base>-field-<key>` and `<base>-<action>` share one joiner. */
 const HANDLE_SEPARATOR = '-';
@@ -77,7 +77,7 @@ function sanitizeHandleSegment(segment: string): string {
     .replace(/([a-z0-9])([A-Z])/g, (_match, first, second) => `${first}${HANDLE_SEPARATOR}${second}`)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, HANDLE_SEPARATOR);
-  return trimChars({ value: separated, chars: '-' });
+  return trimChars({ text: separated, chars: '-' });
 }
 
 /**

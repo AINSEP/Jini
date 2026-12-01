@@ -1,10 +1,4 @@
-import {
-  buildScrollAnchors,
-  mapScrollPosition,
-  measureEditorBlockOffsets,
-  measurePreviewBlockOffsets,
-} from '../../utils/markdown-scroll-sync.js';
-import type { CommentSideDropEdge, MarkdownScrollPane, ViewerCommentBase } from './types.js';
+import type { CommentSideDropEdge, ViewerCommentBase } from './types.js';
 
 // ---------------------------------------------------------------------------
 // Byte/size formatting
@@ -215,60 +209,3 @@ export function formatJsonTextForDisplay({ text, isJsonLike }: { text: string; i
     return text;
   }
 }
-
-// ---------------------------------------------------------------------------
-// Split source/preview pane scroll-sync
-// ---------------------------------------------------------------------------
-
-/** Full scrollable range of `element` (0 when there's nothing to scroll). */
-export function scrollRange(element: { scrollHeight: number; clientHeight: number }): number {
-  return Math.max(0, element.scrollHeight - element.clientHeight);
-}
-
-/** `element`'s current scroll position as a 0..1 ratio of its scrollable
- *  range (0 when there's nothing to scroll). */
-export function scrollRatio(element: { scrollHeight: number; clientHeight: number; scrollTop: number }): number {
-  const range = scrollRange(element);
-  return range > 0 ? element.scrollTop / range : 0;
-}
-
-/** Inverse of {@link scrollRatio}: the scrollTop that puts `element` at
- *  `ratio` (0..1, clamped) of its scrollable range. */
-export function scrollTopForRatio(
-  { element, ratio }: { element: { scrollHeight: number; clientHeight: number }; ratio: number },
-  _optional: Record<string, never> = {},
-): number {
-  const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
-  return scrollRange(element) * clamped;
-}
-
-/**
- * Compute the target pane's scrollTop that keeps it aligned with the source
- * pane, given the shared per-block line numbers (from
- * `extractMarkdownBlockLines`, already ported to `../../utils/markdown-scroll-sync.js`).
- * Falls back to plain ratio-sync when block-level anchors can't be measured
- * (e.g. the rendered preview's direct-child count doesn't match the block
- * count — see `measurePreviewBlockOffsets`'s own doc comment).
- */
-export function computeSplitPaneScrollTarget(params: {
-  sourcePane: MarkdownScrollPane;
-  source: { scrollTop: number; scrollHeight: number; clientHeight: number };
-  target: { scrollHeight: number; clientHeight: number };
-  blockLineCount: number;
-  editorOffsets: number[] | null;
-  previewOffsets: number[] | null;
-}): number {
-  const { sourcePane, source, target, blockLineCount, editorOffsets, previewOffsets } = params;
-  if (blockLineCount > 0 && editorOffsets && previewOffsets) {
-    const isEditorSource = sourcePane === 'editor';
-    const sourceOffsets = isEditorSource ? editorOffsets : previewOffsets;
-    const targetOffsets = isEditorSource ? previewOffsets : editorOffsets;
-    const sourceAnchors = buildScrollAnchors({ blockOffsets: sourceOffsets, scrollHeight: source.scrollHeight });
-    const targetAnchors = buildScrollAnchors({ blockOffsets: targetOffsets, scrollHeight: target.scrollHeight });
-    const mapped = mapScrollPosition({ value: source.scrollTop, source: sourceAnchors, target: targetAnchors });
-    return Math.max(0, Math.min(scrollRange(target), mapped));
-  }
-  return scrollTopForRatio({ element: target, ratio: scrollRatio(source) });
-}
-
-export { measureEditorBlockOffsets, measurePreviewBlockOffsets };

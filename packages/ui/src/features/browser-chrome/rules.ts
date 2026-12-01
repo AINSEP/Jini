@@ -5,7 +5,7 @@ import type {
   BrowserNavigationState,
 } from './types.js';
 import { DEFAULT_HOME_NAVIGATION_ENTRY, EMPTY_URL, HISTORY_LIMIT } from './constants.js';
-import { trimTrailingChars } from '../../utils/trim-chars.js';
+import { trimCharsEnd } from '@jini-ai/core/text';
 
 // ---------------------------------------------------------------------------
 // Address normalization
@@ -66,7 +66,7 @@ export function formatAddressDisplayParts(
   if (!cleanTitle) return { url };
   const fallback = labelFromUrl({ url }, { homeLabel });
   if (cleanTitle === fallback || cleanTitle === url) return { url };
-  return { url: trimTrailingChars({ value: url, chars: '/' }), title: cleanTitle };
+  return { url: trimCharsEnd({ text: url, chars: '/' }), title: cleanTitle };
 }
 
 export function formatAddressDisplay(
@@ -105,7 +105,7 @@ export function isHistoryUrl({ url }: { url: string }, _optional: Record<string,
 }
 
 export function sameUrl({ left, right }: { left: string; right: string }, _optional: Record<string, never> = {}): boolean {
-  return trimTrailingChars({ value: left, chars: '/' }) === trimTrailingChars({ value: right, chars: '/' });
+  return trimCharsEnd({ text: left, chars: '/' }) === trimCharsEnd({ text: right, chars: '/' });
 }
 
 function cleanIconUrl(url?: string): string | undefined {

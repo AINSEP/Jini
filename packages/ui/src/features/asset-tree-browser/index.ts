@@ -42,10 +42,8 @@ export {
   fileExtensionLabel,
   buildBreadcrumbSegments,
   filesFromClipboardData,
-  normalizePastedFile,
   shouldIgnoreClipboardFilePaste,
   filesFromDataTransfer,
-  filesFromFileSystemEntry,
 } from './rules.js';
 export type { TreeChildren, RenameCommitDecision, MenuAnchorRect, MenuPositionOptions } from './rules.js';
 

@@ -7,8 +7,6 @@ export type {
   ViewerCommentBase,
   CommentSideDropEdge,
   CommentSideDragState,
-  MarkdownSplitPaneMode,
-  MarkdownScrollPane,
 } from './types.js';
 
 export { DEFAULT_VIEWPORT_PRESETS, COMMENT_SIDE_DRAG_MIME, COPY_FEEDBACK_RESET_MS } from './constants.js';
@@ -22,8 +20,6 @@ export { useCopyToClipboard, useWiredCopyToClipboard } from './react/hooks/useCo
 export type { UseCopyToClipboardResult } from './react/hooks/useCopyToClipboard.js';
 export { useCommentReorder } from './react/hooks/useCommentReorder.js';
 export type { UseCommentReorderResult } from './react/hooks/useCommentReorder.js';
-export { useMarkdownScrollSync } from './react/hooks/useMarkdownScrollSync.js';
-export type { UseMarkdownScrollSyncOptions, UseMarkdownScrollSyncResult } from './react/hooks/useMarkdownScrollSync.js';
 
 export { ViewerShell, ViewerEmptyState } from './react/components/ViewerShell.js';
 export type { ViewerShellProps, ViewerEmptyStateProps } from './react/components/ViewerShell.js';
@@ -55,5 +51,3 @@ export { CommentSidePanel } from './react/components/CommentSidePanel.js';
 export type { CommentSidePanelProps } from './react/components/CommentSidePanel.js';
 export { CommentSideDock } from './react/components/CommentSideDock.js';
 export type { CommentSideDockProps } from './react/components/CommentSideDock.js';
-export { MarkdownSplitPane } from './react/components/MarkdownSplitPane.js';
-export type { MarkdownSplitPaneProps } from './react/components/MarkdownSplitPane.js';

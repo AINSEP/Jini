@@ -79,20 +79,13 @@ export * from './features/tab-launcher-menu/index.js';
 export * from './features/revision-review/index.js';
 export * from './features/file-dropzone/index.js';
 export * from './features/folder-path-drop/index.js';
-export * from './utils/index.js';
+export { randomUUID } from './utils/uuid.js';
 export * from './utils/timezone.js';
-export * from './utils/zip.js';
-export * from './utils/sse.js';
 export * from './utils/copy-to-clipboard.js';
 export * from './utils/appearance.js';
 export * from './utils/dom-subscriptions.js';
 export * from './utils/auto-open-file.js';
-export * from './utils/localized-url.js';
-export * from './utils/markdown-scroll-sync.js';
-export * from './utils/polygon-selection.js';
-export * from './utils/scroll-tabs-with-wheel.js';
 export * from './utils/color-math.js';
-export * from './utils/design-md.js';
 // Promoted to the public barrel 2026-08-03: previously package-internal only, reached by
 // `useFileDropTarget.js` (also exported below) and by three in-package features via relative
 // import. `@jini-ai/chat`'s `./react` subpath needs `FILE_SYSTEM_READ_ERROR_MESSAGE` for a test

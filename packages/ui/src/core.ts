@@ -20,11 +20,7 @@ export type {
 } from './features/tabbed-dialog/types.js';
 export { findActiveTab, resolveInitialActiveTabId } from './features/tabbed-dialog/rules.js';
 export { randomUUID } from './utils/uuid.js';
-export {
-  isAllowedEndpointUrl,
-  isBlockedEndpointHost,
-  isLoopbackEndpointHost,
-} from './utils/endpoint-policy.js';
+export { isAllowedEndpointUrl } from './utils/endpoint-policy.js';
 export type { IconName } from './icon-name.js';
 export type { SoundId, SoundOption } from './features/notifications/notifications-catalog.js';
 export {

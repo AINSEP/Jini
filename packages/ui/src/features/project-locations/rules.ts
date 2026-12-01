@@ -1,5 +1,5 @@
 import type { ProjectLocation, ProjectLocationDraft, StoredProjectLocation } from './types.js';
-import { trimTrailingChars } from '../../utils/trim-chars.js';
+import { trimCharsEnd } from '@jini-ai/core/text';
 
 /**
  * The id meaning "the host's own default root".
@@ -92,5 +92,5 @@ export function isDuplicatePath(
 function normalizePathForCompare(value: string): string {
   const trimmed = value.trim();
   if (trimmed.length <= 1) return trimmed;
-  return trimTrailingChars({ value: trimmed, chars: '\\/' }) || trimmed;
+  return trimCharsEnd({ text: trimmed, chars: '\\/' }) || trimmed;
 }
