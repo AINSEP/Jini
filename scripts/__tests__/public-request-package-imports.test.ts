@@ -7,7 +7,7 @@ import ts from 'typescript';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const cmsFiles = [
   'content-types/errors', 'content-types/cleanup', 'content-types/tool-registrations',
-  'core/entity-liveness', 'core/tools/args', 'core/commands/command', 'core/form-collection',
+  'core/entity-liveness', 'core/index', 'core/commands/command', 'core/form-collection',
   'entries/tool-registrations', 'media/list-page', 'media/tool-registrations', 'media/convert-video-tool',
   'widgets/config-validation', 'widgets/payload-fields', 'widgets/embed-service', 'widgets/agent-tools',
   'widgets/tool-registrations', 'widgets/tool-handlers.areas', 'widgets/tool-handlers.instances',

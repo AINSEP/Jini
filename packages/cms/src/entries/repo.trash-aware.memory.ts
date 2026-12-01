@@ -1,5 +1,5 @@
 import type { CollectionListQuery, EntryDisplayListPort, EntryListExcludingTypesPort } from "../widgets/resolvers/ports.js";
-import { EntrySlugConflictError, VersionConflictError } from "./errors.js";
+import { entryVersionConflictError, trashedSlugConflict } from "./errors.js";
 import type { EntryListPort } from "./list.js";
 import type { TrashableEntryRecord } from "./publish-read-port.js";
 import { InMemoryEntryRepo } from "./repo.memory.js";
@@ -108,11 +108,11 @@ export class TrashAwareInMemoryEntryRepo implements EntryRepoPort, EntryListPort
   async save(row: EntryRecord, options: { expectedVersion?: number | null } = {}): Promise<void> {
     if (this.deletedAt.has(row.id) && options.expectedVersion !== null) {
       if (options.expectedVersion === undefined) return;
-      throw new VersionConflictError({ message: `expected version ${options.expectedVersion} for entry '${row.id}', found none` });
+      throw entryVersionConflictError({ id: row.id, expectedVersion: options.expectedVersion, found: null });
     }
     const holder = await this.inner.findBySlug({ workspaceId: row.workspaceId, type: row.type, slug: row.slug });
     if (holder && holder.id !== row.id && this.deletedAt.has(holder.id)) {
-      throw new EntrySlugConflictError({ message: `an entry with slug '${row.slug}' is in the Trash — restore it, or delete it permanently from the Trash, to reuse the slug` });
+      throw trashedSlugConflict({ slug: row.slug });
     }
     await this.inner.save(row, options);
     this.onWriteSettled({ repo: this });

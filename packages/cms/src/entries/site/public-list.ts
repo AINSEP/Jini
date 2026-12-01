@@ -1,11 +1,14 @@
-import type { ContentTypeFieldDef, ContentTypeFieldKind, ContentTypeRecord } from "../../content-types/types.js";
-import type { EntryRecord } from "../types.js";
-import type { CollectionListPort } from "../../widgets/resolvers/index.js";
+import { isNonArrayRecord } from "@jini-ai/core/records";
+import type { ContentTypeFieldDef, ContentTypeRecord } from "../../content-types/types.js";
+import type { CollectionListPort, CollectionListQuery } from "../../widgets/resolvers/ports.js";
 import { SYSTEM_CONTENT_TYPES } from "./system-content-types.js";
 import { COLLECTION_LIST_FAQ_PAGE, isCollectionListLayout } from "./contracts.js";
 import type { CollectionListLayout, CollectionListStructuredData } from "./contracts.js";
-export { COLLECTION_LIST_LAYOUTS, COLLECTION_LIST_FAQ_PAGE, isCollectionListLayout } from "./contracts.js";
-export type { CollectionListLayout, CollectionListStructuredData, EntryListExcludingTypesPort } from "./contracts.js";
+import { COLLECTION_DISPLAYABLE_FIELD_KINDS, humanizeFieldName } from "@jini-ai/core/contracts/content-types";
+
+export type { CollectionListQuery, EntryDisplayListPort, EntryListExcludingTypesPort } from "../../widgets/resolvers/ports.js";
+export { isCollectionListLayout } from "./contracts.js";
+export { humanizeFieldName } from "@jini-ai/core/contracts/content-types";
 
 /**
  * @file Collections plan C1 (`collections-exec-plan-2026-09-23.md` lines 125-148) — the pure
@@ -17,51 +20,20 @@ export type { CollectionListLayout, CollectionListStructuredData, EntryListExclu
  * precedent in the host theme's static renderer, generalized to a full config shape).
  */
 
-/** Field kinds a card/list item may display by default. `relation` and `json` are excluded from
- * the default set (D-plan "relation/json never shown by default") — they still render when named
- * explicitly in an authored `fields` list, since that is a deliberate owner choice, not a default. */
-const DEFAULT_DISPLAYABLE_FIELD_KINDS: ReadonlySet<ContentTypeFieldKind> = new Set([
-  "text",
-  "integer",
-  "real",
-  "boolean",
-  "datetime",
-]);
+const DEFAULT_COLLECTION_LIST_LIMIT = 6;
+const MIN_COLLECTION_LIST_LIMIT = 1;
+const MAX_COLLECTION_LIST_LIMIT = 24;
 
-export const DEFAULT_COLLECTION_LIST_LIMIT = 6;
-export const MIN_COLLECTION_LIST_LIMIT = 1;
-export const MAX_COLLECTION_LIST_LIMIT = 24;
+const DEFAULT_COLLECTION_LIST_COLUMNS = 3;
+const MIN_COLLECTION_LIST_COLUMNS = 1;
+const MAX_COLLECTION_LIST_COLUMNS = 6;
 
-export const DEFAULT_COLLECTION_LIST_COLUMNS = 3;
-export const MIN_COLLECTION_LIST_COLUMNS = 1;
-export const MAX_COLLECTION_LIST_COLUMNS = 6;
+const DEFAULT_COLLECTION_LIST_LAYOUT = "cards";
+const DEFAULT_COLLECTION_LIST_SORT = "newest";
 
-export const DEFAULT_COLLECTION_LIST_LAYOUT = "cards";
-export const DEFAULT_COLLECTION_LIST_SORT = "newest";
-
-/** One equality filter clause: `field` is validated against the content type's declared fields,
- * `value` is always one of the three scalar JS types (never an object/array/null — see
- * {@link parseCollectionListConfig}'s "non-scalar where value" rejection). */
-export interface CollectionWhereClause {
-  readonly field: string;
-  readonly value: string | number | boolean;
-}
-
-/** `"published"`/`"updated"`/`"title"` are the three built-in sortable attributes every entry
- * has regardless of content type; `{ field }` names an arbitrary declared field on the content
- * type instead. */
-export type CollectionSortBy = "published" | "updated" | "title" | { readonly field: string };
-
-/** The bounded, already-validated query a route/render layer can run directly — never built from
- * unfiltered/unknown input (every field name in it was checked against the content type first). */
-export interface CollectionListQuery {
-  readonly type: string;
-  readonly where: readonly CollectionWhereClause[];
-  readonly sort: { readonly by: CollectionSortBy; readonly dir: "asc" | "desc" };
-  readonly limit: number;
-  /** Rows to skip first (a see-more batch's source cursor); absent ⇒ 0. */
-  readonly offset?: number;
-}
+/** Query aliases stay tied to the repository-facing contract. */
+export type CollectionWhereClause = CollectionListQuery["where"][number];
+export type CollectionSortBy = CollectionListQuery["sort"]["by"];
 
 /** Presentation-only knobs, kept separate from {@link CollectionListQuery} because they never
  * reach the query layer: `columns`/`layout`/`structuredData` only affect markup, and `fields` only
@@ -72,22 +44,6 @@ export interface CollectionListDisplay {
   readonly fields: readonly ContentTypeFieldDef[];
   /** Present only when authored as `"faq-page"` — opt-in, never implied by `accordion`. */
   readonly structuredData?: CollectionListStructuredData;
-}
-
-/**
- * C2 (plan lines 149-167): the read port a route/render layer calls with an already-parsed,
- * already-validated {@link CollectionListQuery} (never raw config) to fetch the matching published
- * entries. One method, not `EntryListPort`'s general-purpose shape, because a collection-list
- * query has its own bounded semantics (`where`, arbitrary-field `sort`, a mandatory `limit`) that
- * `EntryListPort.listByWorkspace` does not express.
- */
-export interface EntryDisplayListPort {
-  /** @returns published, non-trashed entries of `query.type` matching every `query.where` clause,
-   * ordered by `query.sort`, bounded to `query.limit`. Never more than `query.limit` rows. */
-  listPublishedForDisplay(params: {
-    readonly workspaceId: string;
-    readonly query: CollectionListQuery;
-  }): Promise<EntryRecord[]>;
 }
 
 /** Per-caller overrides. The marker and the Recent Entries widget share one parser; the widget's
@@ -106,14 +62,6 @@ export type ParseCollectionListConfigResult =
  * {@link parseCollectionListConfig} can propagate a rejection from any of them with one `if`. */
 type SubParseResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: string };
 
-/** Type guard for "a JSON object, not an array and not null" — the shape the whole config and its
- * `where` sub-object must have to be read at all (see {@link parseWhereClauses} for why a
- * misshapen `where` is rejected rather than treated as absent).
- * @complexity O(1) */
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Clamps a config number into `[min, max]`, defaulting when the raw value is missing, not a
  * number, or not finite. Fractional inputs are floored before clamping so `12.7` reads as `12`,
  * never rounded up past an authored limit.
@@ -127,7 +75,7 @@ function clampConfigNumber(
   return Math.min(Math.max(Math.floor(raw), bounds.min), bounds.max);
 }
 
-/** A {@link COLLECTION_LIST_LAYOUTS} member passes through; anything else (including absence) falls
+/** A recognized collection-list layout passes through; anything else (including absence) falls
  * back to {@link DEFAULT_COLLECTION_LIST_LAYOUT}. There is no rejection case for layout — an
  * unrecognized value is an authoring mistake, not a filtering-safety concern, so it degrades to the
  * default rather than failing the whole marker.
@@ -149,11 +97,12 @@ function parseWhereClauses({ rawWhere, contentType }: { rawWhere: unknown; conte
   if (rawWhere === undefined || rawWhere === null) {
     return { ok: true, value: [] };
   }
-  if (!isPlainRecord(rawWhere)) {
+  const where = { value: rawWhere };
+  if (!isNonArrayRecord(where)) {
     return { ok: false, reason: "where must be an object of {field: value} pairs" };
   }
   const clauses: CollectionWhereClause[] = [];
-  for (const [fieldName, value] of Object.entries(rawWhere)) {
+  for (const [fieldName, value] of Object.entries(where.value)) {
     const known = contentType.fields.some((f) => f.name === fieldName);
     if (!known) {
       return { ok: false, reason: `unknown field in where: "${fieldName}"` };
@@ -221,7 +170,7 @@ function parseConfiguredSort(
 /** Resolves which fields a card/list item displays. An authored `fields` array (of field names)
  * selects and orders them explicitly, rejecting on the first name the content type does not
  * declare. Absent (or malformed — not an array of strings) `fields` falls back to every
- * default-displayable field (see {@link DEFAULT_DISPLAYABLE_FIELD_KINDS}) in the content type's
+ * default-displayable field (see {@link COLLECTION_DISPLAYABLE_FIELD_KINDS}) in the content type's
  * own declared order.
  * @complexity O(k * f) for an authored list of k names against f declared fields; O(f) for the
  * default path. Both k and f are schema-sized (a content type's field count), never
@@ -230,7 +179,7 @@ function parseDisplayFields({ rawFields, contentType }: { rawFields: unknown; co
   if (!Array.isArray(rawFields) || !rawFields.every((name) => typeof name === "string")) {
     return {
       ok: true,
-      value: contentType.fields.filter((f) => DEFAULT_DISPLAYABLE_FIELD_KINDS.has(f.kind)),
+      value: contentType.fields.filter((f) => COLLECTION_DISPLAYABLE_FIELD_KINDS.has(f.kind)),
     };
   }
   const selected: ContentTypeFieldDef[] = [];
@@ -274,7 +223,8 @@ export function parseCollectionListConfig(
     return { ok: false, reason: `content type is tombstoned: "${contentType.key}"` };
   }
 
-  const raw = isPlainRecord(config) ? config : {};
+  const candidate = { value: config };
+  const raw = isNonArrayRecord(candidate) ? candidate.value : {};
 
   const whereResult = parseWhereClauses({ rawWhere: raw.where, contentType });
   if (!whereResult.ok) {
@@ -333,29 +283,6 @@ export function parseCollectionListConfig(
  */
 export function entryPublicHref({ _typeKey, _slug }: { _typeKey: string; _slug: string }, _options = {}): string | null {
   return null;
-}
-
-/**
- * Converts a declared field name into a display label: splits on `_`/`-`/camelCase boundaries,
- * lowercases every word, and capitalizes only the first letter of the result (`"docs_page"` ->
- * `"Docs page"`). Matches this repo's existing field-name-to-label convention rather than
- * introducing a second one.
- *
- * @complexity O(n) in the field name's length.
- */
-export function humanizeFieldName({ name }: { name: string }, _options = {}): string {
-  const words = name
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .split(/[_\-\s]+/)
-    .filter((word) => word.length > 0)
-    .map((word) => word.toLowerCase());
-
-  const [first, ...rest] = words;
-  if (first === undefined) {
-    return "";
-  }
-  const capitalizedFirst = first.charAt(0).toUpperCase() + first.slice(1);
-  return rest.length > 0 ? `${capitalizedFirst} ${rest.join(" ")}` : capitalizedFirst;
 }
 
 /** Adapt the collection helpers to the positional port owned by Jini's widget resolvers. */

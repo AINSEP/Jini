@@ -1,3 +1,4 @@
+import { SUBMISSIONS_MIN_LIMIT, SUBMISSIONS_MAX_LIMIT, SUBMISSIONS_DEFAULT_LIMIT } from "../../../forms/delivery-status-limits.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { formsFieldValidationAnswer } from "./write-error.js";
@@ -6,10 +7,6 @@ import type { FormSubmissionRepoPort } from "../../../forms/index.js";
 import { toAdminFormSubmissionListResponse } from "../../http/forms.js";
 import { resolveFormDefinitionByIdOrSlug, type ResolveFormDefinitionDeps } from "./resolve-definition.js";
 import { authorizeForms, rejectFormDefinitionNotFound, routeParam, type FormsRoutePrincipal } from "./shared.js";
-
-const DEFAULT_LIMIT = 50;
-const MIN_LIMIT = 1;
-const MAX_LIMIT = 100;
 
 /** The deps this route reads. */
 interface FormsListSubmissionsRouteDeps extends ResolveFormDefinitionDeps {
@@ -22,17 +19,17 @@ interface FormsListSubmissionsInput { formId: string; limit: unknown; cursor: un
 
 /**
  * Parses and validates `?limit=`/`?cursor=` in one place — `limit` must be an integer in
- * `[MIN_LIMIT, MAX_LIMIT]`, defaulting to `DEFAULT_LIMIT` when omitted; `cursor`, if present, must
+ * `[SUBMISSIONS_MIN_LIMIT, SUBMISSIONS_MAX_LIMIT]`, defaulting to `SUBMISSIONS_DEFAULT_LIMIT` when omitted; `cursor`, if present, must
  * be a string.
  *
  * @complexity O(1).
  */
 function parseSubmissionsQuery(query: { limit: unknown; cursor: unknown }): { limit: number; cursor: string | undefined } {
-  const rawLimit = query.limit !== undefined ? Number(query.limit) : DEFAULT_LIMIT;
-  if (!Number.isInteger(rawLimit) || rawLimit < MIN_LIMIT || rawLimit > MAX_LIMIT) {
+  const rawLimit = query.limit !== undefined ? Number(query.limit) : SUBMISSIONS_DEFAULT_LIMIT;
+  if (!Number.isInteger(rawLimit) || rawLimit < SUBMISSIONS_MIN_LIMIT || rawLimit > SUBMISSIONS_MAX_LIMIT) {
     throw new RouteRefusalError(formsFieldValidationAnswer({
-      error: `limit must be an integer between ${MIN_LIMIT} and ${MAX_LIMIT}`,
-      fieldErrors: [{ field: "limit", reason: `must be ${MIN_LIMIT}-${MAX_LIMIT}` }],
+      error: `limit must be an integer between ${SUBMISSIONS_MIN_LIMIT} and ${SUBMISSIONS_MAX_LIMIT}`,
+      fieldErrors: [{ field: "limit", reason: `must be ${SUBMISSIONS_MIN_LIMIT}-${SUBMISSIONS_MAX_LIMIT}` }],
     }));
   }
   if (query.cursor !== undefined && typeof query.cursor !== "string") {

@@ -679,11 +679,13 @@
  "./contracts/content-types": {
   "types": "./dist/contracts/content-types.d.ts",
   "symbols": {
+   "COLLECTION_DISPLAYABLE_FIELD_KINDS": "variable:abbd649b9b",
    "ContentTypeFieldDef": "interface:076dcc82a6",
    "ContentTypeFieldKind": "type:4af0e30562",
    "ContentTypeRecord": "interface:1af07f54fa",
    "ContentTypeStatus": "type:1c59857e8b",
-   "IndexableFieldKind": "type:02961ffd8c"
+   "IndexableFieldKind": "type:02961ffd8c",
+   "humanizeFieldName": "function:2f921dfc74"
   }
  },
  "./contracts/credentials": {
@@ -1708,6 +1710,7 @@
  "./contracts/site/cms-forms": {
   "types": "./dist/contracts/site/cms-forms.d.ts",
   "symbols": {
+   "FORM_DELIVERY_LEDGER_CODES": "variable:953834f37b",
    "FieldDescriptor": "type:1ace20be77",
    "FieldType": "type:31a4c82f13",
    "FormDefinitionRecord": "interface:8e29d51f66",
@@ -1715,7 +1718,7 @@
    "FormDefinitionStatus": "type:85f8c75575",
    "FormDeliveryBinding": "interface:ebce7cdd99",
    "FormDeliveryConnectionPort": "type:d9b3e14ea6",
-   "FormDeliveryErrorCode": "type:7a8e9e5ca1",
+   "FormDeliveryErrorCode": "type:63c2edd6c0",
    "FormDeliveryJobStatus": "interface:c2bfeaa7fd",
    "FormDeliveryState": "type:4a3b059a0c",
    "FormDestinationCredential": "interface:48803bce99",

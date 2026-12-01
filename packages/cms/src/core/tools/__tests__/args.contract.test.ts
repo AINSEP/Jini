@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireNoInput, requireString, optionalString, withSchemaOnRejection } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
 
 it('reads named input without confusing a payload input key with the argument envelope', () => {

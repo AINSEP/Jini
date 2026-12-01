@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { selectVisibleEntryFields, validateFieldsAgainstSchema } from "../field-validation.js";
+import { validateFieldsAgainstSchema } from "../field-validation.js";
 
 /**
- * @file `validateFieldsAgainstSchema`'s envelope-shape-first ordering and
- * `selectVisibleEntryFields`'s orphaned-field read tolerance.
+ * @file `validateFieldsAgainstSchema`'s envelope-shape-first ordering.
  *
  * Covers: (unrecognized field rejected), (missing required field rejected), 
- * (orphaned key silently omitted on read), (validate-only route reuses identical
+ * (validate-only route reuses identical
  * logic, writes no row — asserted here at the pure-function level since is explicitly
  * reused identically by create/update/validate-only), (kind-conformance violation), 
  * (malformed/unwrapped envelope rejected before any per-field check),.
@@ -70,14 +69,4 @@ test("a well-formed fieldsJson payload matching the current schema is valid, wit
 
   assert.equal(result.valid, true);
   assert.deepEqual(result.fieldErrors, []);
-});
-
-test("AC-24/EC-08: selectVisibleEntryFields silently omits a fieldsJson key that no longer exists in the current schema, rather than erroring", () => {
-  const entry = { fieldsJson: { ext: { site: { title: "Chili", legacyNote: "old note" } } } };
-  const currentSchema = [{ name: "title", kind: "text" as const, required: true, queryable: false }]; // legacyNote was removed
-
-  const visible = selectVisibleEntryFields({ entry, contentType: { fields: currentSchema } });
-
-  assert.deepEqual(Object.keys(visible).sort(), ["title"]);
-  assert.equal(Object.prototype.hasOwnProperty.call(visible, "legacyNote"), false);
 });

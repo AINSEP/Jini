@@ -19,4 +19,4 @@ export const COLLECTION_LIST_FAQ_PAGE = "faq-page";
 export type CollectionListStructuredData = typeof COLLECTION_LIST_FAQ_PAGE;
 
 /** Exclusion is applied before `limit` so system rows cannot crowd out visible entries. */
-export type { EntryListExcludingTypesPort } from "../../widgets/resolvers/index.js";
+export type { EntryListExcludingTypesPort } from "../../widgets/resolvers/ports.js";

@@ -1,14 +1,10 @@
 import { ToolInputError, optionalString, requireInputRecord, requireString, type ToolHandler } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
-import { DELIVERY_STATUS_MAX_LIMIT } from "./delivery-status-limits.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
+import { DELIVERY_STATUS_MAX_LIMIT, SUBMISSIONS_MIN_LIMIT, SUBMISSIONS_MAX_LIMIT, SUBMISSIONS_DEFAULT_LIMIT } from "./delivery-status-limits.js";
 import { FormDefinitionNotFoundError, FormSubmissionNotFoundError } from "./errors.js";
 import { findSubmissionScopedToDefinition } from "./submission-lookup.js";
 import type { FormSubmissionRecord } from "./types.js";
 import type { FormsHandlerArgs, FormsToolDeliveryStatusRow } from "./tool-handlers.types.js";
-
-const SUBMISSIONS_DEFAULT_LIMIT = 50;
-const SUBMISSIONS_MIN_LIMIT = 1;
-const SUBMISSIONS_MAX_LIMIT = 100;
 
 /** What a submission tool returns to the model — see {@link toFormSubmissionView}. */
 interface FormSubmissionToolView {

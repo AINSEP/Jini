@@ -1,7 +1,5 @@
-import { toKernelOutbox } from "../core/kernel-outbox.js";
-import type { KernelOutboxAdapterDeps } from "../core/kernel-outbox.js";
 import { entryVersionConflictError } from "./errors.js";
-import type { EntryRepoPort, EntryRevisionInput, EntrySaveOptions, OutboxPort } from "./write-service.js";
+import type { EntryRepoPort, EntryRevisionInput, EntrySaveOptions } from "./write-service.js";
 import type { EntryListPort } from "./list.js";
 import type { EntryRecord, EntryStatus } from "./types.js";
 
@@ -94,12 +92,4 @@ export class InMemoryEntryRepo implements EntryRepoPort, EntryListPort {
     }
     return rows.map((row) => ({ ...row }));
   }
-}
-
-/** Adapts a real `core/ports` `OutboxPort` into the narrower `{enqueue({name,payload})}` shape
- * `entries/write-service.ts` declares locally — same pattern as
- * `features/content-types/repo.memory.ts`'s `toContentTypeOutbox`.
- * See `core/kernel-outbox.ts` for the tenant-boundary rationale. */
-export function toEntryOutbox(deps: KernelOutboxAdapterDeps): OutboxPort {
-  return toKernelOutbox(deps);
 }

@@ -68,6 +68,12 @@ export function entryVersionConflictError(required: { id: string; expectedVersio
   return new VersionConflictError({ message: `expected ${expected} '${required.id}', found ${required.found ?? "none"}` });
 }
 
+/** A write refused by the slug index: the reads hide a trashed holder, so that is the one the
+ *  chokepoint's own slug check could not have seen. */
+export function trashedSlugConflict({ slug }: { slug: string }, _options = {}): EntrySlugConflictError {
+  return new EntrySlugConflictError({ message: `an entry with slug '${slug}' is in the Trash — restore it, or delete it permanently from the Trash, to reuse the slug` });
+}
+
 /** — `fieldsJson` failed `validateFieldsAgainstSchema` against the owning type's current schema. See docs/decisions/DR-002-content-lifecycle-and-cleanup.md. */
 export class EntryFieldValidationError extends Error {
   readonly fieldErrors: Array<{ field: string; reason: string }>;

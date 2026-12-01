@@ -49,14 +49,13 @@
 
 import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
 import { ATTRIBUTE_NAME_PATTERN, FIELD_ID_PATTERN, FIELD_TYPES, MAX_ATTRIBUTES_PER_FIELD, MAX_ATTRIBUTE_VALUE_LENGTH, MAX_CLASS_NAME_LENGTH, MAX_FIELDS, MAX_LABEL_LENGTH, MAX_MAX_LENGTH, MIN_MAX_LENGTH } from "./forms.js";
-import { DELIVERY_STATUS_MAX_LIMIT } from "./delivery-status-limits.js";
+import { MAX_FORM_FILE_BYTES } from "./field-registry.js";
+import { DELIVERY_STATUS_MAX_LIMIT, SUBMISSIONS_MIN_LIMIT, SUBMISSIONS_MAX_LIMIT, SUBMISSIONS_DEFAULT_LIMIT } from "./delivery-status-limits.js";
 import { MAX_NAME_LENGTH, MAX_NOTIFY_RECIPIENTS, SLUG_PATTERN } from "./write-service.js";
 
 const FORMS_MANAGE_PERMISSION = "admin.forms.manage" as const;
 
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "mints-token";
-
-export type AgentToolActorClassRule = "confirmer-must-equal-own-delegatedBy" | "user-only" | "none";
+export type AgentToolSideEffect = Exclude<SharedAgentToolDefinition["sideEffects"], "deletes-durable-state">;
 
 /**
  * JSON Schema for this tool's `input`, published to the model via `ToolDescriptor.inputSchema`
@@ -94,7 +93,7 @@ const FIELD_DESCRIPTOR_SCHEMA = {
     max: { type: ["number", "string"], description: "Numeric upper bound, or ISO native date/time upper bound." },
     step: { type: "number", exclusiveMinimum: 0, description: "Numeric increment for number/range. Defaults to 1." },
     accept: { type: "array", minItems: 1, maxItems: 20, items: { type: "string" }, description: "Safe MIME types or image/*, video/*, */*. Omitted means any recognized safe file: PNG/JPEG/GIF/WebP/AVIF, MP4/WebM, PDF. Executables, scripts, markup and archives are always refused." },
-    maxFileSize: { type: "integer", minimum: 1, maximum: 10485760, description: "File size limit in bytes, capped at 10 MiB. All uploads in one multipart POST must fit 12 MiB." },
+    maxFileSize: { type: "integer", minimum: 1, maximum: MAX_FORM_FILE_BYTES, description: "File size limit in bytes, capped at 10 MiB. All uploads in one multipart POST must fit 12 MiB." },
     checkboxValue: { type: "string", description: "Optional authored checkbox wire value; every other submitted string is rejected." },
     maxLength: {
       type: ["integer", "null"],
@@ -148,15 +147,6 @@ const FORM_ID_SCHEMA = {
   type: "string",
   description: "The form definition's id, as returned by a create call. This is the opaque id, NOT the slug.",
 } as const;
-
-/**
- * Submission pagination bounds — mirrors the host's admin submissions route's own
- * `MIN_LIMIT`/`MAX_LIMIT` literals (not exported from there, since a domain catalog does not import
- * a route file; kept in sync by hand, the same disclosed duplication `types.ts`'s own header
- * already accepts for `FieldType` vs. `manifest.ts`).
- */
-const SUBMISSIONS_MIN_LIMIT = 1;
-const SUBMISSIONS_MAX_LIMIT = 100;
 
 const SUBMISSION_ID_SCHEMA = {
   type: "string",
@@ -289,7 +279,7 @@ export const formsAgentToolCatalog: AgentToolDefinition[] = [
           type: "integer",
           minimum: SUBMISSIONS_MIN_LIMIT,
           maximum: SUBMISSIONS_MAX_LIMIT, clamp: true,
-          description: `Page size, ${SUBMISSIONS_MIN_LIMIT}-${SUBMISSIONS_MAX_LIMIT}. Defaults to 50 if omitted.`,
+          description: `Page size, ${SUBMISSIONS_MIN_LIMIT}-${SUBMISSIONS_MAX_LIMIT}. Defaults to ${SUBMISSIONS_DEFAULT_LIMIT} if omitted.`,
         },
         cursor: { type: "string", description: "Opaque pagination cursor from a previous call's nextCursor. Omit for the first page." },
       },

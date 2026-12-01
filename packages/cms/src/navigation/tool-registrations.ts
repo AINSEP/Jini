@@ -1,5 +1,5 @@
 import type { IdGenerator } from "@jini-ai/core/primitives";
-import { adaptLegacyAuthorize } from "../core/tools/index.js";
+import { adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";
 import type { Clock } from "@jini-ai/core/primitives";
 /**
  * @file Navigation's (Menus') half of the agent-tool authorization wiring: maps `agent-tools.ts`'s five
@@ -16,7 +16,7 @@ import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 import type { AuthorizeFn, OutboxPort } from "@jini-ai/core/contracts/events";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireNumber, requireString, withSchemaOnRejection } from "@jini-ai/core/registration-kit";
 import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistration } from "@jini-ai/core";
-import { requireToolPermission } from "../core/tools/index.js";
+import { requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { menusAgentToolCatalog } from "./agent-tools.js";
 import { assignLocation, createMenu, MenuNotFoundError, MenuValidationError, updateMenuTree } from "./menu-service.js";
 import { isMenuHtmlAuthoring, type MenuHtmlNormalizer } from "./menu-html.js";

@@ -124,7 +124,7 @@ coordination.
 **Landed** (directories under `src/`, each with its own subpath export):
 `core`, `content-types`, `entries`, `media`, `navigation`, `presentation`, `settings`,
 `taxonomy`, `workspace`, and `trash`. `settings` is now a compatibility shim, with implementation
-in `@jini-ai/core/settings`. `./core/tools` re-exports the shared core permission helpers; `./media/import` exports bounded image fetching with injected policies and ports.
+in `@jini-ai/core/settings`. permission helpers come from `@jini-ai/core/tool-permissions`; `./media/import` exports bounded image fetching with injected policies and ports.
 
 `./navigation` stays universal: submitted menu HTML requires an injected `normalizeMenuHtml`
 dependency (`normalizeHtml` for `mergeMenuHtml`). Item-only writes and retained markup need no

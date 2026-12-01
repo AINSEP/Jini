@@ -9,7 +9,7 @@ import {
   type HostReadVocabulary,
   type ToolHandler,
 } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { FormProviderSelection } from "@jini-ai/core/contracts/forms";
 import { requireExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 import { FormFieldValidationError } from "./errors.js";
