@@ -14,13 +14,6 @@ describe('features/memory barrel (index.ts)', () => {
     expect(typeof barrel.memoryConnectorsPort).toBe('object');
     expect(typeof barrel.createFakeMemoryConnectorsPort).toBe('function');
     expect(typeof barrel.fetchMemoryList).toBe('function');
-    expect(typeof barrel.enabledPatch).toBe('function');
-    expect(typeof barrel.singleFlagPatch).toBe('function');
-    expect(typeof barrel.visibleExtractionsFor).toBe('function');
-    expect(typeof barrel.upsertMemoryConnector).toBe('function');
-    expect(typeof barrel.applyMemoryConnectorStatus).toBe('function');
-    expect(typeof barrel.connectorWithPendingAuthorization).toBe('function');
-    expect(typeof barrel.memoryEntryIdForConnectorSuggestion).toBe('function');
     expect(Array.isArray(barrel.TYPES)).toBe(true);
     expect(Array.isArray(barrel.STARTERS)).toBe(true);
     expect(typeof barrel.describeRecord).toBe('function');
@@ -28,27 +21,10 @@ describe('features/memory barrel (index.ts)', () => {
     expect(typeof barrel.createAsyncCommitGuard).toBe('function');
   });
 
-  it('re-exports every feature-local hook', () => {
-    expect(typeof barrel.useMemoryFlash).toBe('function');
-    expect(typeof barrel.useMemoryNavigation).toBe('function');
-    expect(typeof barrel.useMemoryConfig).toBe('function');
-    expect(typeof barrel.useWiredMemoryConfig).toBe('function');
-    expect(typeof barrel.useMemoryEntries).toBe('function');
-    expect(typeof barrel.useWiredMemoryEntries).toBe('function');
-    expect(typeof barrel.useMemoryExtractions).toBe('function');
-    expect(typeof barrel.useWiredMemoryExtractions).toBe('function');
-    expect(typeof barrel.useMemoryConnectors).toBe('function');
-    expect(typeof barrel.useWiredMemoryConnectors).toBe('function');
-  });
-
   it('re-exports every dumb component', () => {
     expect(typeof barrel.MemoryHooksPanel).toBe('function');
     expect(typeof barrel.MemoryHowPanel).toBe('function');
-    expect(typeof barrel.MemoryEntryCard).toBe('function');
-    expect(typeof barrel.MemoryExtractionCard).toBe('function');
     expect(typeof barrel.MemoryList).toBe('function');
     expect(typeof barrel.MemoryAdvancedModal).toBe('function');
-    expect(typeof barrel.MemoryManualEditor).toBe('function');
-    expect(typeof barrel.MemoryConnectedPanel).toBe('function');
   });
 });

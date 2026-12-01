@@ -2445,16 +2445,6 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/memory/react/hooks/useMemoryEntries.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 7
-  },
-  {
-    "file": "packages/ui/src/features/memory/react/hooks/useMemoryExtractions.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 5
-  },
-  {
     "file": "packages/ui/src/features/observability/install.ts",
     "rule": "catch-reads-error",
     "value": 1

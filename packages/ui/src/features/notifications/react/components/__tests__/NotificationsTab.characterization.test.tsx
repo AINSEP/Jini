@@ -5,7 +5,7 @@ import { I18nProvider } from '../../../../i18n/index.js';
 import * as notifications from '../../../../../utils/notifications.js';
 import { DEFAULT_NOTIFICATIONS_PREFERENCES } from '../../../constants.js';
 import type { NotificationsPreferences } from '../../../types.js';
-import { NotificationsTab, type NotificationsTabLabels, type NotificationsTabProps } from '../NotificationsTab.js';
+import { NotificationsTab, type NotificationsTabProps } from '../NotificationsTab.js';
 
 vi.mock('../../../../../utils/notifications.js', async (importOriginal) => ({
   ...await importOriginal<typeof notifications>(),
@@ -14,15 +14,6 @@ vi.mock('../../../../../utils/notifications.js', async (importOriginal) => ({
   showCompletionNotification: vi.fn<typeof notifications.showCompletionNotification>(),
   playSound: vi.fn<typeof notifications.playSound>(),
 }));
-
-const labels: Required<NotificationsTabLabels> = {
-  completionSoundTitle: 'Completion title', completionSoundHint: 'Completion hint',
-  successSoundLabel: 'Success choices', failureSoundLabel: 'Failure choices',
-  desktopTitle: 'Desktop title', desktopHint: 'Desktop hint',
-  desktopUnsupported: 'Unsupported hint', desktopBlocked: 'Blocked hint',
-  sendTestLabel: 'Send example', testSentLabel: 'Example sent', testFailedLabel: 'Example failed',
-  activeLabel: 'Enabled', offLabel: 'Disabled',
-};
 
 function mount({ preferences = {}, ...props }: Omit<Partial<NotificationsTabProps>, 'preferences'> & {
   preferences?: Partial<NotificationsPreferences>;
@@ -127,39 +118,6 @@ describe('NotificationsTab characterization before L141 refactoring', () => {
     }]]);
     expect(screen.queryByRole('status')?.textContent ?? null).toBe(text);
     expect(screen.queryByRole('button', { name: 'Send test notification' }) !== null).toBe(permission === 'granted');
-  });
-
-  it.each(['Custom content', ''])('preserves explicit test title/body %j and custom status labels', async (content) => {
-    mount({ preferences: { desktopEnabled: true }, labels, testNotificationTitle: content, testNotificationBody: content, agentHandle: 'notify' });
-    const button = screen.getByRole('button', { name: labels.sendTestLabel });
-    expect(button.getAttribute('data-agent-element')).toBe('notify-send-test');
-    await userEvent.click(button);
-    expect(notifications.showCompletionNotification).toHaveBeenLastCalledWith({ status: 'succeeded', title: content, body: content });
-    expect(screen.getByRole('status').textContent).toBe(labels.testSentLabel);
-    vi.mocked(notifications.showCompletionNotification).mockResolvedValue('failed');
-    await userEvent.click(button);
-    expect(screen.getByRole('status').textContent).toBe(labels.testFailedLabel);
-  });
-
-  it('uses all host copy, including both permission hints and on/off labels', () => {
-    vi.mocked(notifications.notificationPermission).mockReturnValue('unsupported');
-    const { onChange } = mount({ preferences: { soundEnabled: true }, labels });
-    for (const text of [labels.completionSoundTitle, labels.completionSoundHint, labels.desktopTitle, labels.desktopHint, labels.desktopUnsupported, labels.activeLabel, labels.offLabel]) {
-      expect(screen.getByText(text)).toBeInTheDocument();
-    }
-    expect(screen.getByRole('group', { name: labels.successSoundLabel })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: labels.failureSoundLabel })).toBeInTheDocument();
-    cleanup();
-    vi.mocked(notifications.notificationPermission).mockReturnValue('denied');
-    render(<NotificationsTab preferences={DEFAULT_NOTIFICATIONS_PREFERENCES} onChange={onChange} labels={labels} />);
-    expect(screen.getByText(labels.desktopBlocked)).toBeInTheDocument();
-  });
-
-  it('retains empty host labels instead of replacing them with defaults', () => {
-    mount({ labels: { completionSoundTitle: '', completionSoundHint: '', activeLabel: '', offLabel: '' } });
-    expect(screen.queryByText('Completion sound')).toBeNull();
-    expect(screen.queryByText('Play a sound when a task finishes.')).toBeNull();
-    expect(screen.queryByText('Off')).toBeNull();
   });
 
   it('translates default labels, sound names and notification content', async () => {

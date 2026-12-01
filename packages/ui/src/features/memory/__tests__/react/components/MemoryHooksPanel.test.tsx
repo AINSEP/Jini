@@ -6,9 +6,10 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider, type useT } from '../../../../i18n/index.js';
-import { MemoryHooksPanel, type MemoryHookKey } from '../../../react/components/MemoryHooksPanel.js';
+import type { MemoryConfigFlagKey } from '../../../rules.js';
+import { MemoryHooksPanel } from '../../../react/components/MemoryHooksPanel.js';
 
-function allFlags(value: boolean): Record<MemoryHookKey, boolean> {
+function allFlags(value: boolean): Record<MemoryConfigFlagKey, boolean> {
   return {
     chatExtractionEnabled: value,
     profileEnabled: value,

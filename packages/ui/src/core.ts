@@ -214,7 +214,6 @@ export * from './features/memory/types.js';
 export type { NotificationsPreferences } from './features/notifications/types.js';
 export { DEFAULT_NOTIFICATIONS_PREFERENCES } from './features/notifications/constants.js';
 export type { TestStatus } from './features/notifications/rules.js';
-export { testStatusLabel } from './features/notifications/rules.js';
 
 // --- privacy ---
 export type { PrivacyConsentState, TelemetryPreferences } from './features/privacy/types.js';
