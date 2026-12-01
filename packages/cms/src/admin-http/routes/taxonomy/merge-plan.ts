@@ -34,12 +34,10 @@ export const taxonomyMergePlanRoute = defineJsonRoute<{ fromTermId: string; into
     const { fromTermId, intoTermId } = input;
     try {
       const result = await planMergeTerm({
-        principalId: principal.id,
-        principalKind: MERGE_PRINCIPAL_KIND,
         fromTermId,
         intoTermId,
         computeOverlap: async () => ({ overlappingContentCount: await deps.entryTermRepo.countOverlap({ fromTermId, intoTermId }) }),
-        gatewayPlan: () => deps.gatewayPlan({ principalId: principal.id, principalKind: MERGE_PRINCIPAL_KIND, fromTermId, intoTermId }),
+        planWithGateway: () => deps.gatewayPlan({ principalId: principal.id, principalKind: MERGE_PRINCIPAL_KIND, fromTermId, intoTermId }),
       });
       return ok({ value: result });
     } catch (err) {

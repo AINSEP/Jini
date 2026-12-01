@@ -217,15 +217,11 @@ export async function collectInspectionSections<S extends Record<string, Inspect
     timeoutMs,
     collect: spec.readers[name],
   })] as const));
-  const sections: Partial<S> = {};
-  for (const [name, section] of results) {
-    // The typed reader map binds each payload to its section; the cast preserves that key correlation.
-    (sections as Record<string, InspectionSection<unknown>>)[name] = section;
-  }
   return {
     schemaVersion: "1",
     capturedAt: spec.capturedAt,
     completeness: results.every(([, section]) => section.status === "ok") ? "complete" : "partial",
-    sections,
+    // Each reader's payload is tied to its key by the typed reader map.
+    sections: Object.fromEntries(results) as Partial<S>,
   };
 }

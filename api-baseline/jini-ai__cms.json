@@ -7636,6 +7636,13 @@
    "buildSiteProfile": "function:b70eff77e3"
   }
  },
+ "./site-inspection/tool-registrations": {
+  "types": "./dist/site-inspection/tool-registrations.d.ts",
+  "symbols": {
+   "buildSiteInspectionRegistrations": "function:a5c54cf088",
+   "siteInspectionDerivedRisk": "variable:566c5ae301"
+  }
+ },
  "./taxonomy": {
   "types": "./dist/taxonomy/index.d.ts",
   "symbols": {
@@ -7743,7 +7750,7 @@
    "isContentTypeOnAllowList": "function:6637a17bd9",
    "listTaxonomiesWithTerms": "function:19295d7f3e",
    "noopStampWatermark": "function:71f52951da",
-   "planMergeTerm": "function:eb6b00ef5d",
+   "planMergeTerm": "function:31d08bb651",
    "renameTerm": "function:77b132899b",
    "renderHtmlTaxonomy": "function:b4aa995c66",
    "taxonomyDerivedRisk": "variable:6f3826079b",
@@ -7800,7 +7807,7 @@
   "types": "./dist/taxonomy/sql/index.d.ts",
   "symbols": {
    "EntryTermRow": "interface:f1e85925f6",
-   "SqlEntryTermRepo": "class:5a40ccca69",
+   "SqlEntryTermRepo": "class:70a0546e56",
    "SqlTaxonomyRepo": "class:a2b81275af",
    "SqlTaxonomyRevisionRepo": "class:562489f307",
    "SqlTermRepo": "class:e87ef2be85",

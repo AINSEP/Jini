@@ -124,7 +124,7 @@ export class InMemoryTermRepo implements TermRepoPort, TermListPort {
 }
 
 export class InMemoryEntryTermRepo implements EntryTermRepoPort, UnassignableEntryTermRepoPort {
-  private readonly rows: Array<{ contentType: string; contentId: string; termId: string; addedAt: string }> = [];
+  private rows: Array<{ contentType: string; contentId: string; termId: string; addedAt: string }> = [];
 
   async upsert(row: { contentType: string; contentId: string; termId: string; addedAt: string }): Promise<unknown> {
     const existingIndex = this.rows.findIndex(
@@ -140,9 +140,7 @@ export class InMemoryEntryTermRepo implements EntryTermRepoPort, UnassignableEnt
 
   async deleteByContent(params: { workspaceId: string; contentType: string; contentId: string }): Promise<number> {
     const before = this.rows.length;
-    const remaining = this.rows.filter((r) => !(r.contentType === params.contentType && r.contentId === params.contentId));
-    this.rows.length = 0;
-    this.rows.push(...remaining);
+    this.rows = this.rows.filter((r) => !(r.contentType === params.contentType && r.contentId === params.contentId));
     return before - this.rows.length;
   }
 
@@ -162,9 +160,7 @@ export class InMemoryEntryTermRepo implements EntryTermRepoPort, UnassignableEnt
     for (const row of fromRows) {
       await this.upsert({ contentType: row.contentType, contentId: row.contentId, termId: params.intoTermId, addedAt: row.addedAt });
     }
-    const remaining = this.rows.filter((r) => r.termId !== params.fromTermId);
-    this.rows.length = 0;
-    this.rows.push(...remaining);
+    this.rows = this.rows.filter((r) => r.termId !== params.fromTermId);
     return { repointedCount: fromRows.length };
   }
 
@@ -180,11 +176,9 @@ export class InMemoryEntryTermRepo implements EntryTermRepoPort, UnassignableEnt
    * `deleteByContent`'s own "return the removed count" convention. */
   async remove(row: { contentType: string; contentId: string; termId: string }): Promise<number> {
     const before = this.rows.length;
-    const remaining = this.rows.filter(
+    this.rows = this.rows.filter(
       (r) => !(r.contentType === row.contentType && r.contentId === row.contentId && r.termId === row.termId)
     );
-    this.rows.length = 0;
-    this.rows.push(...remaining);
     return before - this.rows.length;
   }
 }

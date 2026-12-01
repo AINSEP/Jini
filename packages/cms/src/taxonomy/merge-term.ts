@@ -44,6 +44,11 @@ export interface PlanMergeTermRequired {
   gatewayPlan: (details: MergeTermPlanDetails) => Promise<{ planId: string; planHash: string; details: unknown }>;
 }
 
+type GatewayMergePlanRequired = Omit<PlanMergeTermRequired, "principalId" | "principalKind" | "gatewayPlan"> & {
+  /** The gateway authorizes before computing its own overlap disclosure. */
+  planWithGateway: () => ReturnType<PlanMergeTermRequired["gatewayPlan"]>;
+};
+
 /**
  * — rejects `fromTermId === intoTermId` structurally BEFORE
  * `computeOverlap` ever runs (no plan, therefore no token, can ever exist for a self-merge).
@@ -55,28 +60,33 @@ export interface PlanMergeTermRequired {
  * See docs/decisions/DR-005-ordered-taxonomy-validation.md.
  */
 export async function planMergeTerm(
-  required: PlanMergeTermRequired,
+  required: PlanMergeTermRequired | GatewayMergePlanRequired,
   _optional: Record<string, never> = {}
 ): Promise<{ planId: string; planHash: string; details: MergeTermPlanDetails }> {
-  const { fromTermId, intoTermId, computeOverlap, gatewayPlan } = required;
+  const { fromTermId, intoTermId, computeOverlap } = required;
 
   if (fromTermId === intoTermId) {
     throw new SameTermMergeError({ message: `cannot merge term '${fromTermId}' into itself` });
   }
 
-  const { overlappingContentCount } = await computeOverlap();
-  const details: MergeTermPlanDetails = {
-    fromTermId,
-    intoTermId,
-    overlapLossDisclosed: overlappingContentCount > 0,
-    overlappingContentCount,
+  const readDetails = async (): Promise<MergeTermPlanDetails> => {
+    const { overlappingContentCount } = await computeOverlap();
+    return { fromTermId, intoTermId, overlapLossDisclosed: overlappingContentCount > 0, overlappingContentCount };
   };
 
-  const plan = await gatewayPlan(details);
+  let fallback: MergeTermPlanDetails | undefined;
+  let plan: Awaited<ReturnType<PlanMergeTermRequired["gatewayPlan"]>>;
+  if ("planWithGateway" in required) {
+    plan = await required.planWithGateway();
+  } else {
+    const { gatewayPlan } = required;
+    fallback = await readDetails();
+    plan = await gatewayPlan(fallback);
+  }
   return {
     planId: plan.planId,
     planHash: plan.planHash,
-    details: (plan.details as MergeTermPlanDetails | undefined) ?? details,
+    details: (plan.details as MergeTermPlanDetails | undefined) ?? fallback ?? await readDetails(),
   };
 }
 

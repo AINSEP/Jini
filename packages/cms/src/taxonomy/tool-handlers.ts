@@ -57,13 +57,6 @@ function taxonomyDeps({ routeDeps }: { routeDeps: TaxonomyPackageToolDeps }) {
 
 const termName = async ({ deps, id }: { deps: TaxonomyPackageToolDeps; id: string }, _optional = {}) => (await deps.termRepo.findById({ id }))?.name ?? `${id} (not found)`;
 
-function mergeHooksFor(
-  { deps, ctx, fromTermId, intoTermId }: { deps: TaxonomyPackageToolDeps; ctx: { principal: { id: string } }; fromTermId: string; intoTermId: string },
-  _optional = {},
-) {
-  return deps.mergeTermHooks({ fromTermId, intoTermId, actorId: ctx.principal.id });
-}
-
 /** Uses the live, workspace-bound repository, including its parent-taxonomy Trash filter. */
 export const taxonomyGetTermHandler = ({ deps, hostReads }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
   const termId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "termId" });
@@ -182,45 +175,30 @@ export const taxonomyUnassignTermsHandler = ({ deps }: TaxonomyHandlerArgs): Too
 };
 
 export const taxonomyPlanMergeTermHandler = ({ deps }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
-  const input = requireInputRecord({ input: ctx.input });
-  const fromTermId = requireString({ input: input, key: "fromTermId" });
-  const intoTermId = requireString({ input: input, key: "intoTermId" });
+  const { plan } = await planAssistantMerge({ deps, ctx, input: requireInputRecord({ input: ctx.input }) });
+  return plan;
+};
 
-  const hooks = mergeHooksFor({ deps, ctx, fromTermId, intoTermId });
-
-  // No explicit pre-check here: `gateway.ts`'s plan() calls authorize() unconditionally, BEFORE
-  // hooks.computePlan() ever runs (see `taxonomyDerivedRisk`'s comment for this tool). Adding a
-   // second check here would be a forbidden duplicate evaluator.
-  return planMergeTerm({
-    principalId: ctx.principal.id,
-    principalKind: AGENT_TOOL_PRINCIPAL_KIND,
+async function planAssistantMerge({ deps, ctx, input }: {
+  deps: TaxonomyPackageToolDeps; ctx: ToolExecutionContext; input: Record<string, unknown>;
+}, _optional = {}) {
+  const fromTermId = requireString({ input, key: "fromTermId" });
+  const intoTermId = requireString({ input, key: "intoTermId" });
+  const hooks = deps.mergeTermHooks({ fromTermId, intoTermId, actorId: ctx.principal.id });
+  const plan = await planMergeTerm({
     fromTermId,
     intoTermId,
     computeOverlap: async () => ({ overlappingContentCount: await deps.entryTermRepo.countOverlap({ fromTermId, intoTermId }) }),
-    gatewayPlan: async () =>
-      deps.mergeGateway.plan({
-        principalId: ctx.principal.id,
-        principalKind: AGENT_TOOL_PRINCIPAL_KIND,
-        hooks,
-      }),
+    planWithGateway: () =>
+      deps.mergeGateway.plan({ principalId: ctx.principal.id, principalKind: AGENT_TOOL_PRINCIPAL_KIND, hooks }),
   });
-};
+  return { hooks, plan, fromTermId, intoTermId };
+}
 
 async function mergePrepare({ deps, ctx }: { deps: TaxonomyPackageToolDeps; ctx: ToolExecutionContext }, _optional = {}): Promise<TaxonomyMergePrepared> {
   const input = requireInputRecord({ input: ctx.input });
   deps.refuseUnexpectedKeys(input, ["fromTermId", "intoTermId"]);
-  const fromTermId = requireString({ input: input, key: "fromTermId" });
-  const intoTermId = requireString({ input: input, key: "intoTermId" });
-  const hooks = mergeHooksFor({ deps, ctx, fromTermId, intoTermId });
-  const plan = await planMergeTerm({
-    principalId: ctx.principal.id,
-    principalKind: AGENT_TOOL_PRINCIPAL_KIND,
-    fromTermId,
-    intoTermId,
-    computeOverlap: async () => ({ overlappingContentCount: await deps.entryTermRepo.countOverlap({ fromTermId, intoTermId }) }),
-    gatewayPlan: async () =>
-      deps.mergeGateway.plan({ principalId: ctx.principal.id, principalKind: AGENT_TOOL_PRINCIPAL_KIND, hooks }),
-  });
+  const { hooks, plan, fromTermId, intoTermId } = await planAssistantMerge({ deps, ctx, input });
   return { hooks, plan, fromName: await termName({ deps, id: fromTermId }), intoName: await termName({ deps, id: intoTermId }) };
 }
 

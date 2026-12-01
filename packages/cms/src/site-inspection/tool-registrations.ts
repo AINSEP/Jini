@@ -7,7 +7,6 @@ import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { RequestListener, Server } from "node:http";
 type PageBodyOptions = { maxBytes?: number | undefined; find?: string | undefined; textOnly?: boolean | undefined };
-declare const readPageBodyOptions: (required: { input: Record<string, unknown> }, optional?: Record<string, never>) => PageBodyOptions;
 
 interface FetchLiveUrlDeps {
   listKnownOrigins(): Promise<readonly string[]>;
@@ -16,7 +15,6 @@ interface FetchLiveUrlDeps {
   isEgressRefusal: (error: unknown) => error is { callerSafeMessage: string };
   observeFetch?: (event: { origin: string; status?: number; durationMs: number; outcome: "response" | "refused" | "failed" }) => void;
 }
-declare const fetchLiveUrl: (deps: FetchLiveUrlDeps, input: PageBodyOptions & { path: string; origin?: string | undefined }, optional?: Record<string, never>) => Promise<unknown>;
 import { buildDomainRegistrations, indexCatalogById, optionalNumber, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/core";
 
@@ -28,7 +26,6 @@ interface FetchPublishedPageDeps {
   readonly trackFetch: (required: { fetch: typeof globalThis.fetch; observability: ObservabilityPort }) => typeof globalThis.fetch;
   readonly reservedSegments: ReadonlySet<string>;
 }
-declare const fetchPublishedPage: (required: { deps: FetchPublishedPageDeps; input: { path: string } }, optional?: PageBodyOptions & { timeoutMs?: number }) => Promise<unknown>;
 
 import { buildSiteCapabilities, SITE_CAPABILITIES_SECTION_NAMES } from "@jini-ai/cms/site-inspection/site-capabilities";
 import { buildSiteProfile, SITE_PROFILE_SECTION_NAMES } from "@jini-ai/cms/site-inspection/site-profile";
@@ -70,20 +67,16 @@ import { buildSiteProfile, SITE_PROFILE_SECTION_NAMES } from "@jini-ai/cms/site-
  */
 
 /**
- * This wiring layer's OWN risk classification, authored from what each handler below actually does
- * — independent of the catalog's `sideEffects` declaration, which `assertToolIsWirable` refuses to
- * let drift from this map.
- */
-/**
  * Binds the host's reserved-path policy and its outbound-span tracker (`trackFetch`) onto the
  * route deps the published-page fetch reads. The
  * route deps are the prototype rather than spread, so every field (including any lazily computed
  * one) is still read at the moment the fetch reads it, exactly as before the policy was injected.
  */
-function withReservedSegments({ routeDeps }: { routeDeps: Parameters<typeof buildSiteInspectionRegistrations>[0] }, _optional = {}): FetchPublishedPageDeps {
+function withReservedSegments({ routeDeps }: { routeDeps: SiteInspectionRegistrationDeps }, _optional = {}): FetchPublishedPageDeps {
   return Object.create(routeDeps.publishedPageDeps(), { reservedSegments: { value: routeDeps.reservedSegments }, trackFetch: { value: routeDeps.trackFetch } }) as FetchPublishedPageDeps;
 }
 
+/** Independent of the catalog's declared side effects so registration can catch drift. */
 export const siteInspectionDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   // -> buildSiteProfile(): five concurrent reads (posts, in-memory themes, presentation settings,
   //    plugin discovery + activations, settings, content types). No writes anywhere on the path.
@@ -100,21 +93,12 @@ export const siteInspectionDerivedRisk: ReadonlyMap<string, AgentToolSideEffect>
   ["fetch_live_url", "none"],
 ]);
 
-/** Raised for a bad `sections`/`pageLimit` input, so {@link isShapeRejection} can decorate it with
- *  the published schema. A named class rather than a bare `Error` for the same reason
- *  `features/theme/tool-registrations.ts` declares `ThemeNotFoundError`. */
+/** A bad section selector receives the published schema along with the error. */
 class SiteInspectionInputError extends Error {
   constructor({ message }: { message: string }) {
     super(message);
     this.name = "SiteInspectionInputError";
   }
-}
-
-/** Errors a DIFFERENT input would fix, and therefore worth publishing the tool's schema back with.
- *  A timeout or an underlying repo failure is not one of these: retrying with different arguments
- *  would not help, and appending a schema would imply otherwise. */
-function isShapeRejection({ error, isPublishedPagePathError }: { error: unknown; isPublishedPagePathError: (error: unknown) => boolean }, _optional = {}): boolean {
-  return isPublishedPagePathError(error) || error instanceof SiteInspectionInputError;
 }
 
 /** No published-page context selector exists: point callers to the existing body selectors.
@@ -161,40 +145,48 @@ function readSections<N extends string>(input: Record<string, unknown>, vocabula
 type HostLiveUrlDeps = Omit<FetchLiveUrlDeps, "reservedSegments" | "isEgressRefusal">;
 
 async function fetchLiveUrlTool({ routeDeps, ctx, liveDeps }: {
-  routeDeps: Parameters<typeof buildSiteInspectionRegistrations>[0];
+  routeDeps: SiteInspectionRegistrationDeps;
   ctx: Parameters<ToolHandler>[0];
   liveDeps: HostLiveUrlDeps | undefined;
 }): Promise<unknown> {
   const input = requireInputRecord({ input: ctx.input });
   const path = requireString({ input: input, key: "path" });
   const options = routeDeps.readPageBodyOptions({ input });
-  if (input.origin !== undefined && typeof input.origin !== "string") throw new ToolInputError({ message: "fetch_live_url: origin must be a known HTTPS origin string." });
+  const { origin } = input;
+  if (origin !== undefined && typeof origin !== "string") throw new ToolInputError({ message: "fetch_live_url: origin must be a known HTTPS origin string." });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: routeDeps.readPermission }, { entityType: "published-page" });
   if (!liveDeps) throw new ToolInputError({ message: "fetch_live_url: the guarded live HTTP client is not wired on this host." });
-  return routeDeps.fetchLiveUrl({ ...liveDeps, reservedSegments: routeDeps.reservedSegments, isEgressRefusal: routeDeps.isEgressRefusal }, { path, origin: input.origin as string | undefined, ...options });
+  return routeDeps.fetchLiveUrl({ ...liveDeps, reservedSegments: routeDeps.reservedSegments, isEgressRefusal: routeDeps.isEgressRefusal }, { path, origin, ...options });
 }
 
-export function buildSiteInspectionRegistrations(routeDeps: {
+type SiteInspectionRegistrationDeps = {
   workspaceId: string; authorize: AuthorizeFn; catalog: readonly AgentToolDefinition[]; readPermission: string;
   reservedSegments: FetchPublishedPageDeps["reservedSegments"];
   trackFetch: FetchPublishedPageDeps["trackFetch"];
   publishedPageDeps: () => Omit<FetchPublishedPageDeps, "reservedSegments" | "trackFetch">;
   toSiteProfileDeps: () => Parameters<typeof buildSiteProfile>[0]["deps"];
   toSiteCapabilitiesDeps: () => Parameters<typeof buildSiteCapabilities>[0]["deps"];
-  readPageBodyOptions: typeof readPageBodyOptions;
-  fetchLiveUrl: typeof fetchLiveUrl;
-  fetchPublishedPage: typeof fetchPublishedPage;
+  readPageBodyOptions: (required: { input: Record<string, unknown> }, optional?: Record<string, never>) => PageBodyOptions;
+  fetchLiveUrl: (deps: FetchLiveUrlDeps, input: PageBodyOptions & { path: string; origin?: string | undefined }, optional?: Record<string, never>) => Promise<unknown>;
+  fetchPublishedPage: (required: { deps: FetchPublishedPageDeps; input: { path: string } }, optional?: PageBodyOptions & { timeoutMs?: number }) => Promise<unknown>;
   isEgressRefusal: FetchLiveUrlDeps["isEgressRefusal"];
   isPublishedPagePathError: (error: unknown) => boolean;
-}, liveDeps?: HostLiveUrlDeps): ToolRegistration[] {
+};
+
+export function buildSiteInspectionRegistrations(routeDeps: SiteInspectionRegistrationDeps, liveDeps?: HostLiveUrlDeps): ToolRegistration[] {
   const CATALOG_BY_ID = indexCatalogById({ catalog: routeDeps.catalog });
+  // Attach a schema to fixable input errors. Timeouts and storage failures propagate unchanged.
+  const describeInputError = ({ error }: { error: unknown }) => {
+    const { isPublishedPagePathError } = routeDeps;
+    return isPublishedPagePathError(error) || error instanceof SiteInspectionInputError;
+  };
   const handlers: Record<string, ToolHandler> = {
     site_get_profile: async (ctx) => {
       const input = requireInputRecord({ input: ctx.input ?? {} });
 
       // NO blanket `requireToolPermission` here — see this file's header. `buildSiteProfile`
       // authorizes each section against that section's own domain permission.
-      return withSchemaOnRejection({ toolId: "site_get_profile", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error, isPublishedPagePathError: routeDeps.isPublishedPagePathError }), fn: async () =>
+      return withSchemaOnRejection({ toolId: "site_get_profile", catalog: CATALOG_BY_ID, isShapeRejection: describeInputError, fn: async () =>
         buildSiteProfile({ deps: routeDeps.toSiteProfileDeps(), input: { principalId: ctx.principal.id } }, { sections: readSections(input, SITE_PROFILE_SECTION_NAMES), pageLimit: optionalNumber({ input: input, key: "pageLimit" }) }) });
     },
 
@@ -203,7 +195,7 @@ export function buildSiteInspectionRegistrations(routeDeps: {
 
       // NO blanket gate here either — `buildSiteCapabilities` authorizes each of its three sections
       // against that section's own permission.
-      return withSchemaOnRejection({ toolId: "site_describe_capabilities", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error, isPublishedPagePathError: routeDeps.isPublishedPagePathError }), fn: async () =>
+      return withSchemaOnRejection({ toolId: "site_describe_capabilities", catalog: CATALOG_BY_ID, isShapeRejection: describeInputError, fn: async () =>
           buildSiteCapabilities({ deps: routeDeps.toSiteCapabilitiesDeps(), input: { principalId: ctx.principal.id } }, { sections: readSections(input, SITE_CAPABILITIES_SECTION_NAMES) }) });
     },
 
@@ -214,7 +206,7 @@ export function buildSiteInspectionRegistrations(routeDeps: {
       const options = routeDeps.readPageBodyOptions({ input });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: routeDeps.readPermission }, { entityType: "published-page" });
 
-      return withSchemaOnRejection({ toolId: "fetch_published_page", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error, isPublishedPagePathError: routeDeps.isPublishedPagePathError }), fn: async () => routeDeps.fetchPublishedPage({ deps: withReservedSegments({ routeDeps }), input: { path } }, options) });
+      return withSchemaOnRejection({ toolId: "fetch_published_page", catalog: CATALOG_BY_ID, isShapeRejection: describeInputError, fn: async () => routeDeps.fetchPublishedPage({ deps: withReservedSegments({ routeDeps }), input: { path } }, options) });
     },
   };
 

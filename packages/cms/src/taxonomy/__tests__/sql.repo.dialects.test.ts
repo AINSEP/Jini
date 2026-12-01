@@ -378,7 +378,7 @@ describeEachDialect<Bundle>({ title: "entry-term repo", options: { tables: TABLE
       await seedTerms();
       await repo.upsert(assign("p1", "a"));
       await repo.upsert(assign("p2", "a"));
-      // The third statement (the second re-point) fails after the first one landed.
+      // The source delete fails after the destination upsert landed.
       const flaky = Object.create(ctx.kernel) as ContentKernel;
       let calls = 0;
       flaky.run = (fn) => (++calls === 3 ? Promise.reject(new Error("boom")) : ctx.kernel.run(fn));
