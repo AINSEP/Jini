@@ -1,17 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
-import { setAcpModelProbe } from '../../acp-model-probe.js';
+import { probeAcpCatalogModels } from './discovery-fakes.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { kiroAgentDef } from '../kiro/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
 
-afterEach(() => {
-  setAcpModelProbe({ probe: null });
-});
-
-describe('kiroAgentDef.fetchModels', () => {
-  it('delegates to detectAcpModels with the ACP handshake args for the resolved binary', async () => {
+describe('kiroAgentDef.discoverModels', () => {
+  it('uses the active catalog adapter with the ACP handshake args for the resolved binary', async () => {
     const seen: Array<{ bin: string; args: string[] }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {
@@ -20,8 +16,7 @@ describe('kiroAgentDef.fetchModels', () => {
         return [{ id: 'x', label: 'x' }];
       },
     };
-    setAcpModelProbe({ probe: stub });
-    const models = await kiroAgentDef.fetchModels!({ resolvedBin: 'kiro-cli', env: {} });
+    const models = await probeAcpCatalogModels({ def: kiroAgentDef, resolvedBin: 'kiro-cli', env: {}, probe: stub });
     expect(models).toEqual([{ id: 'x', label: 'x' }]);
     expect(seen).toEqual([{ bin: 'kiro-cli', args: ['acp'] }]);
   });
@@ -52,8 +47,8 @@ describe('kiroAgentDef.discoverModels', () => {
   });
 });
 
-describe('kiroAgentDef.fetchModels with an explicitly injected probe', () => {
-  it('uses the acpModelProbe passed in the options instead of the process-wide probe', async () => {
+describe('kiroAgentDef.discoverModels with an explicitly injected probe', () => {
+  it('uses the host-owned ACP probe', async () => {
     const seen: string[][] = [];
     const injected: AcpModelProbe = {
       detectModels: async (required) => {
@@ -61,7 +56,7 @@ describe('kiroAgentDef.fetchModels with an explicitly injected probe', () => {
         return [{ id: 'injected', label: 'injected' }];
       },
     };
-    const models = await kiroAgentDef.fetchModels!({ resolvedBin: '/bin/agent', env: {} }, { acpModelProbe: injected });
+    const models = await probeAcpCatalogModels({ def: kiroAgentDef, resolvedBin: '/bin/agent', env: {}, probe: injected });
     expect(models).toEqual([{ id: 'injected', label: 'injected' }]);
     expect(seen).toEqual([['acp']]);
   });

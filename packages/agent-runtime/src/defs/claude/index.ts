@@ -9,8 +9,8 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  * A filesystemRoot launch instead validates these directories and omits --add-dir entirely;
  * hosts must stage attachments inside that root (owner boundary introduced 2026-10-23).
  */
-import { addDirArgs, nonDefaultFlag, permissionModeArgs, resolveCapabilities, sessionArgs } from '../claude-compatible-args.js';
-import { buildClaudeMcpConfigArgs, DEFAULT_MODEL_OPTION } from '../shared.js';
+import { addDirArgs, permissionModeArgs, resolveCapabilities, sessionArgs } from '../claude-compatible-args.js';
+import { buildClaudeMcpConfigArgs, DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import { loadMmdRouteModels } from '../../mmd-routes.js';
 import { loadAnthropicLiveModels, mergeLiveModels } from '../../anthropic-live-models.js';
 import { loadClaudeCodeModels } from '../../claude-code-models.js';

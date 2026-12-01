@@ -4,8 +4,8 @@ const mockState = vi.hoisted(() => ({
   execAgentFile: vi.fn(),
 }));
 
-vi.mock('../shared.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../shared.js')>();
+vi.mock('../../invocation.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../invocation.js')>();
   return { ...actual, execAgentFile: mockState.execAgentFile };
 });
 

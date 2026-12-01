@@ -1,72 +1,18 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { describe, expect, it, afterEach } from 'vitest';
 import { setAcpModelProbe, noopAcpModelProbe, detectAcpModels } from '../acp-model-probe.js';
 import { type AcpModelProbe, type PromptAugmenter } from '@jini-ai/core/contracts/agents';
-import { noopAmrProfileResolver, type AmrProfileResolver } from '../amr-profile-resolver.js';
 import { noopPromptAugmenter } from '../prompt-augmenter.js';
 import { noopArtifactTaxonomy, type ArtifactTaxonomy } from '../artifact-taxonomy.js';
 import { noopTelemetrySink, type TelemetrySink, type RunLifecycleEvent } from '../telemetry-sink.js';
-import { detectAgents } from '../detection.js';
+import { probeAcpCatalogModels } from '../defs/__tests__/discovery-fakes.js';
 import { devinAgentDef } from '../defs/devin/index.js';
 
 /**
- * Port-satisfaction tests: prove a stub implementation of each of the four
- * injected ports (AmrProfileResolver, AcpModelProbe, PromptAugmenter,
- * ArtifactTaxonomy, TelemetrySink) compiles against the interface AND
+ * Port-satisfaction tests: prove stubs for AcpModelProbe, PromptAugmenter,
+ * ArtifactTaxonomy and TelemetrySink satisfy their interfaces and
  * actually wires through this package's real call sites — not just a type
  * check. Per the task's T2 validation gate.
  */
-
-describe('port satisfaction: AmrProfileResolver', () => {
-  it('the no-op default resolves a constant scope', () => {
-    expect(noopAmrProfileResolver.resolveProfile({ env: {} })).toBe('default');
-  });
-
-  it('a custom resolver satisfies the interface and can be threaded through detectAgents()', async () => {
-    let calls = 0;
-    const stub: AmrProfileResolver = {
-      resolveProfile: ({ env }) => {
-        calls += 1;
-        return env.MY_PROFILE ?? 'unscoped';
-      },
-    };
-    // PATH and the toolchain-dir search are scoped to an empty fake home
-    // (the same sandbox `detection.test.ts` uses), so every def resolves
-    // to unavailable on any machine — without it, a dev machine with real
-    // CLIs installed spawns their version/help/model probes and this test
-    // runs past its timeout. This exercises the real detectAgents() code path
-    // (registry iteration, launch resolution, diagnostics) end-to-end
-    // with the injected resolver wired in, without requiring a live vela
-    // binary. `calls` may legitimately stay 0 here (the amr def's
-    // fetchModels path only consults the resolver when the live probe
-    // returns zero models AND the agent is available) — the behavioral
-    // claim under test is that passing a custom resolver does not throw
-    // and every agent still gets classified.
-    const dir = mkdtempSync(path.join(tmpdir(), 'ports-detect-'));
-    const originalPath = process.env.PATH;
-    process.env.AGENT_RUNTIME_HOME = dir;
-    process.env.PATH = dir;
-    try {
-      const results = await detectAgents({  }, { configuredEnvByAgent: {}, amrProfileResolver: stub });
-      expect(results.length).toBeGreaterThan(20);
-      expect(results.every((agent) => typeof agent.available === 'boolean')).toBe(true);
-      expect(calls).toBeGreaterThanOrEqual(0);
-    } finally {
-      process.env.PATH = originalPath;
-      delete process.env.AGENT_RUNTIME_HOME;
-      rmSync(dir, { recursive: true, force: true });
-    }
-    // Explicit generous timeout: this exercises detectAgents() over the full
-    // 24+ item registry (real PATH/launch-resolution work per def), which
-    // takes ~3s in isolation but can exceed vitest's 5000ms default under
-    // full-suite parallel worker contention (merge-verification run
-    // 2026-07-18: passed consistently at ~3s alone, timed out at 5000ms only
-    // when co-scheduled with the package's other ~1400 tests). Not a
-    // behavior change — same assertions, same call.
-  }, 20000);
-});
 
 describe('port satisfaction: AcpModelProbe', () => {
   afterEach(() => {
@@ -92,7 +38,7 @@ describe('port satisfaction: AcpModelProbe', () => {
     expect(seen).toEqual([{ bin: 'hermes', args: ['acp'] }]);
   });
 
-  it('a custom probe is reached transitively through a real def literal\'s fetchModels (devin)', async () => {
+  it('a host probe is reached through the active Devin catalog adapter', async () => {
     const seen: Array<{ bin: string; args: string[] }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {
@@ -102,10 +48,7 @@ describe('port satisfaction: AcpModelProbe', () => {
       },
     };
     setAcpModelProbe({ probe: stub });
-    // devinAgentDef.fetchModels calls detectAcpModels(...) internally (via
-    // defs/shared.ts's re-export) — this proves the port is actually wired
-    // through a def literal's closure, not just callable in isolation.
-    const models = await devinAgentDef.fetchModels!({ resolvedBin: 'devin', env: {} });
+    const models = await probeAcpCatalogModels({ def: devinAgentDef, resolvedBin: 'devin', env: {}, probe: stub });
     expect(models).toEqual([{ id: 'adaptive', label: 'adaptive' }]);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.bin).toBe('devin');

@@ -4,7 +4,7 @@ import { createJsonEventStreamHandler } from '../json-event-stream.js';
 /**
  * Behavioral replay tests against synthetic traces shaped like real Codex
  * `exec --json`, OpenCode `run --format json`, Gemini CLI `--output-format
- * stream-json`, Kimi's OpenAI-chat-style JSONL, and Cursor CLI
+ * stream-json`, and Cursor CLI
  * (`cursor-agent --output-format stream-json`) output (per this file's own
  * parser branches). Same network-access limitation as `claude-stream.test.ts`
  * applies — see that file's header comment.
@@ -870,66 +870,6 @@ describe('createJsonEventStreamHandler (gemini)', () => {
   });
 });
 
-describe('createJsonEventStreamHandler (kimi)', () => {
-  it('replays tool_calls → tool result → assistant text', () => {
-    const events = feed('kimi', [
-      {
-        role: 'assistant',
-        tool_calls: [
-          { id: 'call_1', function: { name: 'bash', arguments: '{"command":"ls"}' } },
-        ],
-      },
-      { role: 'tool', tool_call_id: 'call_1', content: 'index.html' },
-      { role: 'assistant', content: 'Here is the listing.' },
-    ]);
-    expect(events.map((e) => e.type)).toEqual(['tool_use', 'tool_result', 'text_delta']);
-    expect(events[0]).toEqual({ type: 'tool_use', id: 'call_1', name: 'bash', input: { command: 'ls' } });
-    expect(events[1]).toEqual({ type: 'tool_result', toolUseId: 'call_1', content: 'index.html', isError: false });
-    expect(events[2]).toEqual({ type: 'text_delta', delta: 'Here is the listing.' });
-  });
-
-  it('skips malformed tool_calls entries lacking an id or function name', () => {
-    const events = feed('kimi', [
-      {
-        role: 'assistant',
-        tool_calls: [
-          { function: { name: 'bash' } }, // no id
-          { id: 'call_2' }, // no function/name
-          { id: '  ', function: { name: 'bash' } }, // blank id
-          { id: 'call_3', function: { name: '   ' } }, // blank name
-          { id: 'call_4', function: { name: 'grep', arguments: { pattern: 'foo' } } },
-        ],
-      },
-    ]);
-    expect(events).toEqual([{ type: 'tool_use', id: 'call_4', name: 'grep', input: { pattern: 'foo' } }]);
-  });
-
-  it('emits a null-input tool_use when a tool_calls entry has no arguments field at all', () => {
-    const events = feed('kimi', [
-      {
-        role: 'assistant',
-        tool_calls: [{ id: 'call_5', function: { name: 'noop' } }],
-      },
-    ]);
-    expect(events).toEqual([{ type: 'tool_use', id: 'call_5', name: 'noop', input: null }]);
-  });
-
-  it('falls through to raw when tool_call_id is blank on a tool-role message', () => {
-    const events = feed('kimi', [{ role: 'tool', tool_call_id: '   ', content: 'x' }]);
-    expect(events).toEqual([{ type: 'raw', line: JSON.stringify({ role: 'tool', tool_call_id: '   ', content: 'x' }) }]);
-  });
-
-  it('swallows a session.resume_hint meta message', () => {
-    const events = feed('kimi', [{ role: 'meta', type: 'session.resume_hint', sessionId: 'abc' }]);
-    expect(events).toEqual([]);
-  });
-
-  it('falls through to raw for an unrecognized kimi shape', () => {
-    const events = feed('kimi', [{ role: 'system', content: 'be nice' }]);
-    expect(events).toEqual([{ type: 'raw', line: JSON.stringify({ role: 'system', content: 'be nice' }) }]);
-  });
-});
-
 describe('createJsonEventStreamHandler (cursor-agent)', () => {
   it('replays a system-init status', () => {
     const events = feed('cursor-agent', [{ type: 'system', subtype: 'init', model: 'cursor-large' }]);
@@ -1438,28 +1378,6 @@ describe('remaining narrow branch closures across handlers', () => {
     expect(events[0]).toEqual({ type: 'usage', usage: { input_tokens: 1 }, durationMs: undefined });
   });
 
-  it('treats a non-record top-level JSON value as unhandled for kimi and falls back to raw', () => {
-    const events = feed('kimi', [[] as unknown]);
-    expect(events).toEqual([{ type: 'raw', line: '[]' }]);
-  });
-
-  it('skips a non-record entry in a tool_calls array', () => {
-    const events = feed('kimi', [
-      {
-        role: 'assistant',
-        tool_calls: ['not an object', { id: 'call_ok', function: { name: 'bash', arguments: 'ls' } }],
-      },
-    ]);
-    expect(events).toEqual([{ type: 'tool_use', id: 'call_ok', name: 'bash', input: 'ls' }]);
-  });
-
-  it('falls back to the raw arguments value when safeParseJson cannot parse a numeric tool_calls argument', () => {
-    const events = feed('kimi', [
-      { role: 'assistant', tool_calls: [{ id: 'call_num', function: { name: 'compute', arguments: 7 } }] },
-    ]);
-    expect(events).toEqual([{ type: 'tool_use', id: 'call_num', name: 'compute', input: 7 }]);
-  });
-
   it('extractCursorText returns empty text for a truthy non-record message, and for a non-array message.content', () => {
     const nonRecordMessage = feed('cursor-agent', [{ type: 'assistant', message: 'just a string, not an object' }]);
     expect(nonRecordMessage).toEqual([{ type: 'raw', line: JSON.stringify({ type: 'assistant', message: 'just a string, not an object' }) }]);
@@ -1707,34 +1625,6 @@ describe('pinned behaviour before the complexity refactor', () => {
     expect(message({ data: {}, name: '' })).toBe('OpenCode error');
     expect(message('[1,2]')).toBe('[1,2]');
     expect(message(42)).toBe('OpenCode error');
-  });
-
-  it('handles kimi tool calls with blank ids or names, trimmed values and string arguments', () => {
-    const events = feed('kimi', [
-      { role: 'assistant', tool_calls: [
-        { id: ' a ', function: { name: ' read ', arguments: '{"p":1}' } },
-        { id: '  ', function: { name: 'x' } },
-        { id: 'b', function: { name: '' } },
-        { id: 'c' },
-        'junk',
-        { id: 'd', function: { name: 'w', arguments: 'not json' } },
-      ] },
-      { role: 'assistant', tool_calls: 'nope', content: 'hello' },
-      { role: 'assistant', content: '' },
-      { role: 'tool', tool_call_id: '   ', content: 'x' },
-      { role: 'tool', tool_call_id: ' t1 ', content: { ok: true } },
-      { role: 'meta', type: 'session.resume_hint' },
-      { role: 'meta', type: 'other' },
-    ]);
-    expect(events).toEqual([
-      { type: 'tool_use', id: 'a', name: 'read', input: { p: 1 } },
-      { type: 'tool_use', id: 'd', name: 'w', input: 'not json' },
-      { type: 'text_delta', delta: 'hello' },
-      { type: 'raw', line: JSON.stringify({ role: 'assistant', content: '' }) },
-      { type: 'raw', line: JSON.stringify({ role: 'tool', tool_call_id: '   ', content: 'x' }) },
-      { type: 'tool_result', toolUseId: 't1', content: '{"ok":true}', isError: false },
-      { type: 'raw', line: JSON.stringify({ role: 'meta', type: 'other' }) },
-    ]);
   });
 
   it('falls back to raw for opencode and gemini frames whose required fields are missing', () => {

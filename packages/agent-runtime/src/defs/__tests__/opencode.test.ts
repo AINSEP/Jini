@@ -135,7 +135,6 @@ describe('opencodeAgentDef shape', () => {
     // current) so this fallback doesn't silently go stale the way
     // `claude-sonnet-4-5` did.
     expect(opencodeAgentDef.fallbackModels.map((m) => m.id)).toContain('anthropic/claude-sonnet-5');
-    expect(opencodeAgentDef.listModels?.parse).toBe(parseLineSeparatedModels);
     expect(opencodeAgentDef.promptViaStdin).toBe(true);
     expect(opencodeAgentDef.resumesSessionViaCli).toBe(true);
     expect(opencodeAgentDef.capturesSessionIdFromStream).toBe(true);

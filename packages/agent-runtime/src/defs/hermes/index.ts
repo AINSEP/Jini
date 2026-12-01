@@ -1,5 +1,6 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { detectAcpModels, DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { detectAcpModels } from '../../acp-model-probe.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const hermesAgentDef = {

@@ -1,34 +1,14 @@
-/**
- * @module defs/shared
- *
- * Small helpers shared across the per-CLI def literals: re-exports of
- * `execAgentFile`/`DEFAULT_MODEL_OPTION` for convenience, the injected
- * `detectAcpModels`/`parsePiModels` (see `../acp-model-probe.ts` /
- * `../pi-models.ts` for why these are ports, not direct lifts), and the
- * small generic parser `parseLineSeparatedModels`.
- *
- */
-import { detectAcpModels } from '../acp-model-probe.js';
-import { parsePiModels } from '../pi-models.js';
-import { execAgentFile } from '../invocation.js';
+/** Small argument, transport and model-list helpers shared by CLI definitions. */
+import path from 'node:path';
 import { DEFAULT_MODEL_OPTION } from '../models.js';
 import type {
-  RuntimeAgentDef,
   RuntimeContext,
   RuntimeModelOption,
 } from '@jini-ai/core/contracts/agents';
 
-export { detectAcpModels, parsePiModels, execAgentFile, DEFAULT_MODEL_OPTION };
+export { DEFAULT_MODEL_OPTION };
 
-/** Probe an ACP CLI session for its model options, with the default option first. */
-export function acpModelFetcher({ args }: { args: readonly string[] }, { timeoutMs = 15_000 }: { timeoutMs?: number } = {}): NonNullable<RuntimeAgentDef['fetchModels']> {
-  return async ({ resolvedBin, env }, { acpModelProbe } = {}) => detectAcpModels(
-    { bin: resolvedBin, args: [...args] },
-    { ...(acpModelProbe ? { probe: acpModelProbe } : {}), env, timeoutMs, defaultModelOption: DEFAULT_MODEL_OPTION },
-  );
-}
-
-type ClaudeMcpOptions = { filesystemRoot?: string; cliParity?: boolean; permissionMode?: string; nativeToolAccess?: boolean; nativeCapabilities?: { userMcp?: boolean } };
+type ClaudeMcpOptions = { filesystemRoot?: string; nativeToolAccess?: boolean; nativeCapabilities?: { userMcp?: boolean } };
 
 /**
  * The argv every `externalMcpInjection: 'claude-mcp-json'` def appends so the caller-staged
@@ -80,13 +60,22 @@ export function parseLineSeparatedModels({ stdout }: { stdout: string }): Runtim
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'));
-  // De-dupe while preserving order — some CLIs print near-duplicates.
-  const seen = new Set<string>();
-  const out: RuntimeModelOption[] = [DEFAULT_MODEL_OPTION];
-  for (const id of ids) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({ id, label: id });
-  }
+  // Set preserves first-seen order; the synthetic default remains separate from CLI rows.
+  const out = Array.from(new Set(ids), id => ({ id, label: id }));
+  out.unshift(DEFAULT_MODEL_OPTION);
   return out;
 }
+
+/** `<flag> <value>` unless the value is empty or the CLI-owned `default` sentinel. */
+export function nonDefaultFlag({ flag, value }: { flag: string; value: string | null | undefined }, _optional: Record<string, never> = {}): string[] {
+  return value && value !== 'default' ? [flag, value] : [];
+}
+
+/** Only absolute string paths may cross the CLI directory/attachment boundary. */
+export function absolutePaths({ paths }: { paths: readonly string[] | null | undefined }): string[] {
+  return (paths ?? []).filter(entry => typeof entry === 'string' && path.isAbsolute(entry));
+}
+
+/** ACP carries images in resource_link blocks and merges the run-scoped tool bridge.
+ * Keep only scalar settings here so definitions retain their own mutable launch data. */
+export const ACP_NATIVE_DELIVERY = { externalMcpInjection: 'acp-merge', imageDelivery: 'native' } as const;

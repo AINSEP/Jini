@@ -1,7 +1,7 @@
 /**
  * @module @jini-ai/agent-runtime
  * Public runtime catalog, detection, launch and stream parsers plus ACP/pi-rpc transports.
- * Host-specific prompt, sandbox/environment, telemetry, account-failure and profile behavior
+ * Host-specific prompt, sandbox/environment, telemetry, account-failure behavior
  * enters through the ports documented at each owner, never through a product dependency.
  * Skills/craft are content, not runtime compilation inputs: skill bundles can contain standalone
  * templates with their own TypeScript dependencies.
@@ -63,16 +63,15 @@ export { createJsonEventStreamHandler } from './json-event-stream.js';
 export { createQoderStreamHandler, type QoderEvent } from './qoder-stream.js';
 
 // Host-injected seams; each owner documents its contract.
-export * from './amr-profile-resolver.js';
-// `probeAcpModels` is the replaceable probe used by defs/shared.ts; the native ACP transport
+// `probeAcpModels` is the compatibility probe used by the Hermes definition; the native ACP transport
 // keeps `detectAcpModels`. See acp-model-probe.ts for defaults and injection behavior.
 export {
   noopAcpModelProbe,
   setAcpModelProbe,
   detectAcpModels as probeAcpModels,
 } from './acp-model-probe.js';
-// Runtime defs use `parsePiModels`; the protocol parser is exported as `parsePiRpcModels`
-// below to avoid a public-name collision while preserving both consumers' contracts.
+// The table parser remains public as `parsePiModels`; the RPC parser is `parsePiRpcModels`
+// below, preserving their distinct input contracts.
 export * from './pi-models.js';
 export * from './prompt-augmenter.js';
 export * from './runtime-def-binding.js';

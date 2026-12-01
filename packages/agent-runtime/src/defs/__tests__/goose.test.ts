@@ -1,17 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { setAcpModelProbe } from '../../acp-model-probe.js';
+import { describe, expect, it } from 'vitest';
+import { probeAcpCatalogModels } from './discovery-fakes.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { getAgentDef } from '../../registry.js';
 import { gooseAgentDef } from '../goose/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
 
-afterEach(() => {
-  setAcpModelProbe({ probe: null });
-});
-
-describe('gooseAgentDef.fetchModels', () => {
-  it('delegates to detectAcpModels with the ACP handshake args for the resolved binary', async () => {
+describe('gooseAgentDef.discoverModels', () => {
+  it('uses the active catalog adapter with the ACP handshake args for the resolved binary', async () => {
     const seen: Array<{ bin: string; args: string[] }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {
@@ -20,8 +16,7 @@ describe('gooseAgentDef.fetchModels', () => {
         return [{ id: 'x', label: 'x' }];
       },
     };
-    setAcpModelProbe({ probe: stub });
-    const models = await gooseAgentDef.fetchModels!({ resolvedBin: 'goose', env: {} });
+    const models = await probeAcpCatalogModels({ def: gooseAgentDef, resolvedBin: 'goose', env: {}, probe: stub });
     expect(models).toEqual([{ id: 'x', label: 'x' }]);
     expect(seen).toEqual([{ bin: 'goose', args: ['acp'] }]);
   });

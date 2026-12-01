@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { opencodeAgentDef } from '../defs/opencode/index.js';
-import { opencodeAcpAgentDef } from '../defs/opencode-acp/index.js';
 import { claudeAgentDef } from '../defs/claude/index.js';
 import { codebuddyAgentDef } from '../defs/codebuddy/index.js';
 import { mimoAgentDef } from '../defs/mimo/index.js';
@@ -47,10 +46,9 @@ describe('tool-call receipts bound by dialect', () => {
 });
 
 describe('bound plans keep the same config and executable env keys the daemon used to import', () => {
-  it('names the MCP config variable per delivery strategy, including the ACP variant of OpenCode', () => {
+  it('names the MCP config variable per delivery strategy', () => {
     const var_ = (def: RuntimeAgentDef) => ports().strategies.for({ def }).mcpDelivery?.envContentVar;
     expect(var_(opencodeAgentDef)).toBe('OPENCODE_CONFIG_CONTENT');
-    expect(var_(opencodeAcpAgentDef)).toBe('OPENCODE_CONFIG_CONTENT');
     expect(var_(mimoAgentDef)).toBe('MIMOCODE_CONFIG_CONTENT');
     expect(var_({ externalMcpInjection: 'acp-merge' } as RuntimeAgentDef)).toBeUndefined();
   });

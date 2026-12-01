@@ -102,8 +102,6 @@ it('shares detection within a host and drains an in-flight scan before clearing 
   a.state.capabilities.set('kimi', { feature: true });
   a.state.capabilityProbes.set('pending-help', gate);
   a.state.modelCatalog.set('cached-catalog', { retryAt: 10 });
-  a.state.liveModelCache.set('kimi', new Set(['cached']));
-  a.state.liveModelOrder.set('kimi', ['cached']);
   a.state.claudeModels.set('scope', { expiresAt: 1, value: Promise.resolve(null) });
   b.state.capabilities.set('kimi', { feature: false });
   const disposal = a.dispose({});
@@ -113,7 +111,7 @@ it('shares detection within a host and drains an in-flight scan before clearing 
   await disposal;
   expect(a.dispose({})).toBe(disposal);
   expect([a.state.detections.size, a.state.capabilities.size, a.state.capabilityProbes.size,
-    a.state.liveModelCache.size, a.state.liveModelOrder.size, a.state.claudeModels.size, a.state.modelCatalog.size]).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    a.state.claudeModels.size, a.state.modelCatalog.size]).toEqual([0, 0, 0, 0, 0]);
   expect(a.state.executable.toolchainDirs).toBeNull();
   expect(b.state.capabilities.get('kimi')).toEqual({ feature: false });
   await expect(a.detectAgents({})).rejects.toThrow('Agent runtime is disposed');

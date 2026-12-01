@@ -23,7 +23,6 @@ export * from './kilo/index.js';
 export * from './kimi/index.js';
 export * from './kiro/index.js';
 export * from './mimo/index.js';
-export * from './opencode-acp/index.js';
 export * from './opencode/index.js';
 export * from './pi/index.js';
 export * from './qoder/index.js';

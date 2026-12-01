@@ -2,18 +2,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
-import { setAcpModelProbe } from '../../acp-model-probe.js';
+import { probeAcpCatalogModels } from './discovery-fakes.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { reasonixAgentDef } from '../reasonix/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
 
-afterEach(() => {
-  setAcpModelProbe({ probe: null });
-});
-
-describe('reasonixAgentDef.fetchModels', () => {
-  it('delegates to detectAcpModels with the ACP handshake args for the resolved binary', async () => {
+describe('reasonixAgentDef.discoverModels', () => {
+  it('uses the active catalog adapter with the ACP handshake args for the resolved binary', async () => {
     const seen: Array<{ bin: string; args: string[] }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {
@@ -22,8 +18,7 @@ describe('reasonixAgentDef.fetchModels', () => {
         return [{ id: 'deepseek-v4-pro', label: 'deepseek-v4-pro' }];
       },
     };
-    setAcpModelProbe({ probe: stub });
-    const models = await reasonixAgentDef.fetchModels!({ resolvedBin: 'reasonix', env: {} });
+    const models = await probeAcpCatalogModels({ def: reasonixAgentDef, resolvedBin: 'reasonix', env: {}, probe: stub });
     expect(models).toEqual([{ id: 'deepseek-v4-pro', label: 'deepseek-v4-pro' }]);
     expect(seen).toEqual([{ bin: 'reasonix', args: ['acp'] }]);
   });
@@ -117,8 +112,8 @@ describe('reasonixAgentDef.discoverModels', () => {
   });
 });
 
-describe('reasonixAgentDef.fetchModels with an explicitly injected probe', () => {
-  it('uses the acpModelProbe passed in the options instead of the process-wide probe', async () => {
+describe('reasonixAgentDef.discoverModels with an explicitly injected probe', () => {
+  it('uses the host-owned ACP probe', async () => {
     const seen: string[][] = [];
     const injected: AcpModelProbe = {
       detectModels: async (required) => {
@@ -126,7 +121,7 @@ describe('reasonixAgentDef.fetchModels with an explicitly injected probe', () =>
         return [{ id: 'injected', label: 'injected' }];
       },
     };
-    const models = await reasonixAgentDef.fetchModels!({ resolvedBin: '/bin/agent', env: {} }, { acpModelProbe: injected });
+    const models = await probeAcpCatalogModels({ def: reasonixAgentDef, resolvedBin: '/bin/agent', env: {}, probe: injected });
     expect(models).toEqual([{ id: 'injected', label: 'injected' }]);
     expect(seen).toEqual([['acp']]);
   });

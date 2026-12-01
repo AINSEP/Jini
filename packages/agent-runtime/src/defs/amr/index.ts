@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { execAgentFile } from '../shared.js';
+import { execAgentFile } from '../../invocation.js';
 import type { RuntimeAgentDef, RuntimeModelOption } from '@jini-ai/core/contracts/agents';
 
 const AMR_MODELS_TIMEOUT_MS = 10_000;

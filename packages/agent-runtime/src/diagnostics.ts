@@ -96,21 +96,15 @@ export type NotInvocableCause = 'not-executable' | 'missing-target';
 // was uninstalled.
 export function buildNotInvocableDiagnostic({ def, launch, cause }: { def: Pick<RuntimeAgentDef, 'id' | 'name'>; launch: Pick<AgentLaunchResolution, 'selectedPath' | 'launchPath'>; cause: NotInvocableCause }, _optional: Record<string, never> = {}
 ): AgentDiagnostic {
-  if (cause === 'not-executable') {
-    return {
-      reason: 'not-executable',
-      severity: 'error',
-      message: `${def.name} was found but is not executable. Restore its execute permission or choose a different binary, then rescan.`,
-      ...(launch.launchPath ? { detail: launch.launchPath } : {}),
-      fixActions: [...setEnvIntent(def.id), { kind: 'rescan' }],
-    };
-  }
+  const notExecutable = cause === 'not-executable';
   return {
-    reason: 'shim-broken',
+    reason: notExecutable ? 'not-executable' : 'shim-broken',
     severity: 'error',
-    message: `${def.name} was found but could not be launched — its wrapper or shim points at a missing target.`,
+    message: notExecutable
+      ? `${def.name} was found but is not executable. Restore its execute permission or choose a different binary, then rescan.`
+      : `${def.name} was found but could not be launched — its wrapper or shim points at a missing target.`,
     ...(launch.launchPath ? { detail: launch.launchPath } : {}),
-    fixActions: [...setEnvIntent(def.id), { kind: 'openDocs' }, { kind: 'rescan' }],
+    fixActions: [...setEnvIntent(def.id), ...(notExecutable ? [] : [{ kind: 'openDocs' } as const]), { kind: 'rescan' }],
   };
 }
 
@@ -123,19 +117,13 @@ export function buildAuthDiagnostic({ def, auth }: { def: Pick<RuntimeAgentDef, 
 ): AgentDiagnostic | null {
   if (auth.status === 'ok') return null;
   const signInIntent: AgentFixIntent = { kind: 'openDocs' };
-  if (auth.status === 'missing') {
-    return {
-      reason: 'auth-missing',
-      severity: 'error',
-      message: auth.message || `${def.name} is installed but not authenticated.`,
-      ...(auth.stderrTail ? { detail: auth.stderrTail } : {}),
-      fixActions: [signInIntent, { kind: 'rescan' }],
-    };
-  }
+  const missing = auth.status === 'missing';
   return {
-    reason: 'auth-unknown',
-    severity: 'warning',
-    message: auth.message || `${def.name} authentication status could not be verified.`,
+    reason: missing ? 'auth-missing' : 'auth-unknown',
+    severity: missing ? 'error' : 'warning',
+    message: auth.message || (missing
+      ? `${def.name} is installed but not authenticated.`
+      : `${def.name} authentication status could not be verified.`),
     ...(auth.stderrTail ? { detail: auth.stderrTail } : {}),
     fixActions: [signInIntent, { kind: 'rescan' }],
   };

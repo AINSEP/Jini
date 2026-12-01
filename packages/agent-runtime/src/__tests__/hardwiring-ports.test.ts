@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { createAgentRuntimeState } from '../runtime-state.js';
 import { bindRuntimeAgentDef } from '../runtime-def-binding.js';
-import { getRememberedLiveModels, isKnownModel, rememberLiveModels, resolveModelForAgent } from '../models.js';
 import { loadClaudeCodeModels, type ClaudeCodeModelIo } from '../claude-code-models.js';
 import { ensureAgentCapabilities } from '../detection.js';
 import { configureExecutableResolutionEnv, userToolchainBinDirs } from '../executables.js';
@@ -13,21 +12,12 @@ import { getAgentDef } from '../registry.js';
 import { getRuntimeModelDiscoveryDeps } from '../model-discovery-adapters.js';
 
 // hwb #14: identical agent/scope/binary values belong to different host instances.
-it('isolates remembered models, launch selection, and model-catalog caches', () => {
+it('isolates model-catalog caches', () => {
   const a = createAgentRuntimeState({}); const b = createAgentRuntimeState({});
-  const def = { ...getAgentDef({ id: 'claude' })!, id: 'host-agent', fallbackModels: [] };
-  rememberLiveModels({ agentId: def.id, models: [{ id: 'model-a', label: 'A' }] }, { state: a });
-  rememberLiveModels({ agentId: def.id, models: [{ id: 'model-b', label: 'B' }] }, { state: b });
-  expect(getRememberedLiveModels({ agentId: def.id }, { state: a })).toEqual([{ id: 'model-a', label: 'model-a' }]);
-  expect(isKnownModel({ def, modelId: 'model-b' }, { state: a })).toBe(false);
-  expect(isKnownModel({ def, modelId: 'model-b' }, { state: b })).toBe(true);
-  expect(resolveModelForAgent({ def, resolved: null }, { env: {}, state: a })).toBe('model-a');
   const depsA = getRuntimeModelDiscoveryDeps({ state: a });
   expect(depsA).toBe(getRuntimeModelDiscoveryDeps({ state: a }));
   expect(depsA.cache).not.toBe(getRuntimeModelDiscoveryDeps({ state: b }).cache);
   a.clear({}, {});
-  expect(isKnownModel({ def, modelId: 'model-a' }, { state: a })).toBe(false);
-  expect(isKnownModel({ def, modelId: 'model-b' }, { state: b })).toBe(true);
 });
 
 it('coalesces capability probes per host and binds the resulting flags into real launch arguments', async () => {

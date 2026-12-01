@@ -2,19 +2,7 @@ import { createHash } from 'node:crypto';
 import { userToolchainBinDirs } from './executables.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 import { getRuntimeModelDiscoveryDeps } from './model-discovery-adapters.js';
-/**
- * @module detection
- *
- * Probes each registered agent def's version/auth/model availability and
- * builds a `DetectedAgent`. Ported from OD's
- * `apps/daemon/src/runtimes/detection/detection.ts` with one change: the
- * origin's `import { resolveAmrProfile } from '../../integrations/vela.js'`
- * — an OD-specific AMR/vela provider adapter — becomes an injected
- * `AmrProfileResolver` port (see `amr-profile-resolver.ts`), defaulting to
- * a no-op. `detectAgents`/`detectAgentsStream` take it as an optional last
- * parameter; every other agent's detection path is unaffected. See
- * `archived provenance ledger`.
- */
+/** Probe registered agents and publish availability plus scoped model catalogs. */
 import { execAgentFile } from './invocation.js';
 import { offlineSnapshot, modelDiscoveryForDef } from './model-discovery-native.js';
 import type {
@@ -28,13 +16,11 @@ import type {
   RuntimeModelOption,
   RuntimeReasoningOption,
 } from '@jini-ai/core/contracts/agents';
-import { rememberLiveModels } from './models.js';
 import { installMetaForAgent } from './metadata.js';
 import { AGENT_DEFS } from './registry.js';
 import { applyAgentLaunchEnv, resolveAgentLaunch } from './launch.js';
 import { spawnEnvForAgent } from './env.js';
 import { probeAgentAuthStatus, type AgentAuthProbeResult } from './auth.js';
-import { noopAmrProfileResolver, type AmrProfileResolver } from './amr-profile-resolver.js';
 import { buildAuthDiagnostic, buildExecutableDiagnostic, buildNotInvocableDiagnostic, type NotInvocableCause } from './diagnostics.js';
 import type {
   DetectedAgent,
@@ -131,7 +117,7 @@ function unavailableModels(def: RuntimeAgentDef): FetchedRuntimeModels {
   return { models: catalog.models, source: 'fallback', catalog, defaultModelResolution: { status: 'unresolved', reason: 'Agent executable is unavailable.' } };
 }
 
-function unavailableAgent(def: RuntimeAgentDef, diagnostics: AgentDiagnostic[] = []): DetectedAgent {
+function unavailableAgent({ def, diagnostic }: { def: RuntimeAgentDef; diagnostic?: AgentDiagnostic }): DetectedAgent {
   const fallback = unavailableModels(def);
   return {
     ...stripFns(def),
@@ -140,7 +126,7 @@ function unavailableAgent(def: RuntimeAgentDef, diagnostics: AgentDiagnostic[] =
     defaultModelResolution: fallback.defaultModelResolution,
     modelsSource: 'fallback',
     available: false,
-    ...(diagnostics.length > 0 ? { diagnostics } : {}),
+    ...(diagnostic ? { diagnostics: [diagnostic] } : {}),
     ...installMetaForAgent({ agentId: def.id }),
   };
 }
@@ -264,8 +250,8 @@ export type ProbedAgentModels = {
 
 /**
  * The model half of {@link detectAgents} for ONE def, without the `--version`/`--help`/auth probes:
- * resolves the launch path, builds the same probe env, runs the def's `fetchModels`/`listModels`,
- * and refreshes the live-model validation cache exactly like `detectAgents` does.
+ * resolves the launch path, builds the same probe env, and queries model discovery
+ * and returns the scoped catalog used by `detectAgents`.
  *
  * For hosts that do their own cheaper availability check but still want the live model catalog —
  * without this, such a host can only ever show `fallbackModels`.
@@ -274,13 +260,13 @@ export type ProbedAgentModels = {
  * `source: 'fallback'` (including when the binary is not found). Never rejects.
  * @complexity At most one model-listing spawn, bounded by the def's own timeout.
  */
-export async function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {}, amrProfileResolver = noopAmrProfileResolver, context, version, deps, force = false, state = defaultRuntimeState, env = process.env }: { state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnv?: Record<string, string>; amrProfileResolver?: AmrProfileResolver; context?: ModelDiscoveryContext; version?: string | null; deps?: ModelDiscoveryDeps; force?: boolean } = {}
+export async function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {}, context, version, deps, force = false, state = defaultRuntimeState, env = process.env }: { state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnv?: Record<string, string>; context?: ModelDiscoveryContext; version?: string | null; deps?: ModelDiscoveryDeps; force?: boolean } = {}
 ): Promise<ProbedAgentModels> {
-  return probeModels({ def, configuredEnv, amrProfileResolver, state, env }, { context, version, deps, force });
+  return probeModels({ def, configuredEnv, state, env }, { context, version, deps, force });
 }
 
 async function probeModels(
-  { def, configuredEnv, amrProfileResolver, state, env }: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; amrProfileResolver: AmrProfileResolver; state: AgentRuntimeState; env: NodeJS.ProcessEnv },
+  { def, configuredEnv, state, env }: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; state: AgentRuntimeState; env: NodeJS.ProcessEnv },
   { context, version, deps, force }: { context?: ModelDiscoveryContext | undefined; version?: string | null | undefined; deps?: ModelDiscoveryDeps | undefined; force?: boolean | undefined },
 ): Promise<FetchedRuntimeModels> {
   try {
@@ -288,9 +274,6 @@ async function probeModels(
     if (!launch.launchPath) return unavailableModels(def);
     const probeEnv = probeEnvForLaunch({ def, configuredEnv, launch, state, env });
     const fetched = await fetchModels({ def, resolvedBin: launch.launchPath, env: probeEnv, deps: deps ?? getRuntimeModelDiscoveryDeps({ state }) }, { context, version, force });
-    // The old remembered AMR list had no age/launch fingerprint. Scoped snapshots now own
-    // last-good recovery; never present unscoped remembered rows as live.
-    rememberDetectedModelList({ def, configuredEnv, models: fetched.models, amrProfileResolver }, { state, env });
     return fetched;
   } catch {
     return unavailableModels(def);
@@ -313,12 +296,12 @@ async function probe(
   const { state, env } = options;
   const launch = resolveAgentLaunch({ def: def }, { configuredEnv: configuredEnv, state, env });
   if (!launch.selectedPath || !launch.launchPath) {
-    return unavailableAgent(def, [buildExecutableDiagnostic({ def: def }, { configuredEnv: configuredEnv, state, env })]);
+    return unavailableAgent({ def, diagnostic: buildExecutableDiagnostic({ def }, { configuredEnv, state, env }) });
   }
   const probeEnv = probeEnvForLaunch({ def, configuredEnv, launch, state, env });
   const outcome = await probeVersionAtPath(def, launch.launchPath, probeEnv);
   if (outcome.kind === 'not-invocable') {
-    return unavailableAgent(def, [buildNotInvocableDiagnostic({ def: def, launch: launch, cause: outcome.cause })]);
+    return unavailableAgent({ def, diagnostic: buildNotInvocableDiagnostic({ def, launch, cause: outcome.cause }) });
   }
   return probeInvocableAgent({ def, launchPath: launch.launchPath, selectedPath: launch.selectedPath, probeEnv, version: outcome.version }, options);
 }
@@ -423,35 +406,35 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
 /** Cache executable/version/help/auth per host and effective launch; only expired catalogs refresh.
  * Explicit force queues after the current scan, so a rescan cannot overlap its predecessor.
  * Hash credentials rather than retaining them in keys. @complexity O(e) launch-env hashing. */
-function safeProbe(def: RuntimeAgentDef, configuredEnv: Record<string, string>, amrProfileResolver: AmrProfileResolver, options: DetectionOptions): Promise<DetectedAgent> {
+function safeProbe({ def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: DetectionOptions): Promise<DetectedAgent> {
   const { state } = options;
   let key: string;
   try { key = detectionCacheKey({ def, configuredEnv, options }); }
-  catch { return Promise.resolve(unavailableAgent(def)); }
+  catch { return Promise.resolve(unavailableAgent({ def })); }
   const previous = state.detections.get(key);
   const pending = previous && !options.force
-    ? previous.then(agent => refreshExpiredCatalog({ def, agent, configuredEnv, amrProfileResolver }, options))
-    : (previous ?? Promise.resolve()).then(() => executeSafeProbe(def, configuredEnv, amrProfileResolver, options));
+    ? previous.then(agent => refreshExpiredCatalog({ def, agent, configuredEnv }, options))
+    : (previous ?? Promise.resolve()).then(() => executeSafeProbe({ def, configuredEnv }, options));
   state.detections.set(key, pending);
   return pending;
 }
 
 /** A cached detection, with its model catalog re-probed once that catalog has expired. */
 async function refreshExpiredCatalog(
-  { def, agent, configuredEnv, amrProfileResolver }: { def: RuntimeAgentDef; agent: DetectedAgent; configuredEnv: Record<string, string>; amrProfileResolver: AmrProfileResolver },
+  { def, agent, configuredEnv }: { def: RuntimeAgentDef; agent: DetectedAgent; configuredEnv: Record<string, string> },
   options: DetectionOptions,
 ): Promise<DetectedAgent> {
   const now = options.deps.clock.now();
   if (!agent.available || !agent.modelCatalog || Date.parse(agent.modelCatalog.expiresAt) > now) return agent;
   // Reuse the model-only probe with the detected version so the launch fingerprint stays stable.
-  const result = await probeModels({ def, configuredEnv, amrProfileResolver, state: options.state, env: options.env },
+  const result = await probeModels({ def, configuredEnv, state: options.state, env: options.env },
     { context: options.context, version: agent.version, deps: options.deps, force: options.force });
   return { ...agent, ...derivedReasoningOverride(def, result.models), models: result.models, modelsSource: result.source,
     modelCatalog: result.catalog, defaultModelResolution: result.defaultModelResolution };
 }
 
 /** Effective launch material is hashed, so cache keys never expose credentials.
- * Legacy remembered-model profile resolution must not gate executable availability. */
+ * Launch scope includes the effective executable, environment and model context. */
 function detectionCacheKey({ def, configuredEnv, options }: {
   def: RuntimeAgentDef; configuredEnv: Record<string, string>; options: DetectionOptions;
 }, _options: Record<string, never> = {}): string {
@@ -462,66 +445,46 @@ function detectionCacheKey({ def, configuredEnv, options }: {
 }
 
 async function executeSafeProbe(
-  def: RuntimeAgentDef,
-  configuredEnv: Record<string, string>,
-  amrProfileResolver: AmrProfileResolver,
+  { def, configuredEnv }: { def: RuntimeAgentDef; configuredEnv: Record<string, string> },
   options: DetectionOptions,
 ): Promise<DetectedAgent> {
   try {
-    if (options.probeAgent) return await options.probeAgent({ def, configuredEnv, amrProfileResolver }, options);
+    if (options.probeAgent) return await options.probeAgent({ def, configuredEnv }, options);
     return await probe(def, configuredEnv, options);
   } catch {
     // Fault isolation: one adapter's probe blowing up — e.g. a
     // synchronous filesystem throw during PATH walking on a packaged
     // Windows host, or an async rejection from one of the post-launch
     // probes — must not collapse the whole agent picker.
-    return unavailableAgent(def);
+    return unavailableAgent({ def });
   }
 }
 
-function rememberDetectedModelList(
-  { def, configuredEnv, models, amrProfileResolver }: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; models: RuntimeModelOption[]; amrProfileResolver: AmrProfileResolver },
-  { state, env }: { state: AgentRuntimeState; env: NodeJS.ProcessEnv },
-): void {
-  if (def.id === 'amr' && models.length === 0) return;
-  const scope =
-    def.id === 'amr'
-      ? amrProfileResolver.resolveProfile({ env: { ...env, ...(def.env || {}), ...configuredEnv } })
-      : null;
-  rememberLiveModels({ agentId: def.id, models: models.filter((row) => row.identityKind !== 'routing-mode') }, { scope: scope, state });
-}
-
 export interface AgentDetectionModelOptions { context?: ModelDiscoveryContext; deps?: ModelDiscoveryDeps; force?: boolean; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv;
-  probeAgent?: (input: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; amrProfileResolver: AmrProfileResolver }, options: AgentDetectionModelOptions) => Promise<DetectedAgent>;
+  probeAgent?: (input: { def: RuntimeAgentDef; configuredEnv: Record<string, string> }, options: AgentDetectionModelOptions) => Promise<DetectedAgent>;
 }
 
 type DetectAgentsSettings = {
   configuredEnvByAgent: Record<string, Record<string, string>>;
-  amrProfileResolver: AmrProfileResolver;
   modelContextByAgent: Record<string, ModelDiscoveryContext>;
   base: DetectionOptions;
 };
 
-/** Options accepted by {@link detectAgents} and {@link detectAgentsStream}. */
-type DetectAgentsOptions = { signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent'] };
+/** Options accepted by {@link detectAgents}. */
+type DetectAgentsOptions = { signal?: AbortSignal; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv; configuredEnvByAgent?: Record<string, Record<string, string>>; modelContextByAgent?: Record<string, ModelDiscoveryContext>; modelDiscoveryDeps?: ModelDiscoveryDeps; force?: boolean; probeAgent?: AgentDetectionModelOptions['probeAgent'] };
 
 function detectionSettings(
-  { configuredEnvByAgent = {}, amrProfileResolver = noopAmrProfileResolver, modelContextByAgent = {}, modelDiscoveryDeps, force = false, state = defaultRuntimeState, env = process.env, probeAgent }: DetectAgentsOptions,
+  { configuredEnvByAgent = {}, modelContextByAgent = {}, modelDiscoveryDeps, force = false, state = defaultRuntimeState, env = process.env, probeAgent }: DetectAgentsOptions,
 ): DetectAgentsSettings {
-  return { configuredEnvByAgent, amrProfileResolver, modelContextByAgent,
+  return { configuredEnvByAgent, modelContextByAgent,
     base: { deps: modelDiscoveryDeps ?? getRuntimeModelDiscoveryDeps({ state }), force, state, env, ...(probeAgent ? { probeAgent } : {}) } };
 }
 
-/** Probe one def with the shared settings, refreshing the model-validation cache from the result. */
-async function detectOne(def: RuntimeAgentDef, { configuredEnvByAgent, amrProfileResolver, modelContextByAgent, base }: DetectAgentsSettings): Promise<DetectedAgent> {
+/** Probe one definition with the shared host settings. */
+async function detectOne({ def, settings: { configuredEnvByAgent, modelContextByAgent, base } }: { def: RuntimeAgentDef; settings: DetectAgentsSettings }): Promise<DetectedAgent> {
   const configuredEnv = configuredEnvByAgent[def.id] ?? {};
   const context = modelContextByAgent[def.id];
-  const agent = await safeProbe(def, configuredEnv, amrProfileResolver, { ...(context ? { context } : {}), ...base });
-  // Refresh the validation cache from whatever we just surfaced to the UI
-  // so a chat endpoint can accept any model the user could have just
-  // picked, including ones that only showed up after a CLI re-auth.
-  rememberDetectedModelList({ def, configuredEnv, models: agent.models, amrProfileResolver }, { state: base.state, env: base.env });
-  return agent;
+  return safeProbe({ def, configuredEnv }, { ...(context ? { context } : {}), ...base });
 }
 
 /** Select existing registry entries; an empty or unknown-only list does no work. */
@@ -552,24 +515,5 @@ export async function detectAgents({ agentIds }: { agentIds?: readonly string[] 
 ) {
   optional.signal?.throwIfAborted();
   const settings = detectionSettings(optional);
-  return observeDetection(Promise.all(selectedDefs(agentIds).map(def => detectOne(def, settings))), optional.signal);
-}
-
-// Streaming variant: yields each agent the moment its probe settles, in
-// completion order rather than registry order, so the UI can paint a card
-// as soon as it resolves instead of waiting for the slowest CLI. The model
-// validation cache is refreshed per-agent (same effect as the batch path,
-// just incrementally). `detectAgents` keeps the array contract for callers
-// that don't care about incremental delivery.
-export async function* detectAgentsStream({ agentIds }: { agentIds?: readonly string[] }, optional: DetectAgentsOptions = {}
-): AsyncGenerator<DetectedAgent> {
-  const settings = detectionSettings(optional);
-  optional.signal?.throwIfAborted();
-  const tagged = selectedDefs(agentIds).map((def, index) => detectOne(def, settings).then((agent) => ({ index, agent })));
-  const pending = new Set(tagged.keys());
-  while (pending.size > 0) {
-    const { index, agent } = await observeDetection(Promise.race(tagged.filter((_, i) => pending.has(i))), optional.signal);
-    pending.delete(index);
-    yield agent;
-  }
+  return observeDetection(Promise.all(selectedDefs(agentIds).map(def => detectOne({ def, settings }))), optional.signal);
 }

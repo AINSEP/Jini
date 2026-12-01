@@ -1,6 +1,6 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { redactOAuthUrls } from '@jini-ai/core/text';
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type {
   RuntimeAgentDef,
   RuntimeBuildOptions,
@@ -30,8 +30,8 @@ import type {
 // (verified live), rather than the old settings.json path's silent `availableModels` cache miss +
 // empty print-mode output. Kept `false` anyway: nothing here validates a typed id before spawn, so
 // letting a UI send arbitrary text would just move that same failure into production instead of
-// preventing it — `isKnownModel` (`packages/agent-runtime/src/models.ts`) is what actually gates a caller-supplied id
-// against this list before it ever reaches `buildArgs`.
+// preventing it — validateRuntimeSelection checks a supplied id against the detected catalog
+// before it reaches `buildArgs`.
 //
 // The 14 slugs/labels below are `agy models`' full live output as of agy v1.1.24 (2026-09-02), not
 // a hand-maintained guess — re-run `agy models` to refresh if upstream's catalog changes.
@@ -159,18 +159,6 @@ function skipPermissionsArgs({ options }: { options: RuntimeBuildOptions }): str
     : [];
 }
 
-// `--model` is the same kind of Go flag as `--log-file`/`-p`: its value is
-// whatever argv token immediately follows it, so it too must be pushed
-// before `-p` (always last — see `buildArgs`). Verified live against agy
-// v1.1.24: `agy --model <slug> -p '<prompt>'` runs that one print-mode
-// turn on the named model, and combining it with `--log-file` works the
-// same way — relative order between `--model` and `--log-file` doesn't
-// matter (each independently consumes exactly the one token after it),
-// only that both precede `-p`.
-function modelArgs({ options }: { options: RuntimeBuildOptions }): string[] {
-  return options.model && options.model !== DEFAULT_MODEL_OPTION.id ? ['--model', options.model] : [];
-}
-
 // Always opt into `--log-file` when the daemon supplied a path so
 // it can post-exit grep for the actual upstream failure shape
 // (auth missing vs quota reached vs upstream error) — without it
@@ -267,7 +255,15 @@ export const antigravityAgentDef = {
     //   - `agy -p '<prompt>'`      -> the prompt actually lands.
     // So the prompt rides argv as `-p`'s value. That is also why this def is
     // argv-budgeted (`maxPromptArgBytes` below) rather than `promptViaStdin`.
-    return ['--output-format', 'stream-json', ...skipPermissionsArgs({ options }), ...modelArgs({ options }), ...logFileArgs({ runtimeContext }), '-p', prompt];
+    // `--model` is the same kind of Go flag as `--log-file`/`-p`: its value is
+    // whatever argv token immediately follows it, so it too must be pushed
+    // before `-p` (always last — see `buildArgs`). Verified live against agy
+    // v1.1.24: `agy --model <slug> -p '<prompt>'` runs that one print-mode
+    // turn on the named model, and combining it with `--log-file` works the
+    // same way — relative order between `--model` and `--log-file` doesn't
+    // matter (each independently consumes exactly the one token after it),
+    // only that both precede `-p`.
+    return ['--output-format', 'stream-json', ...skipPermissionsArgs({ options }), ...nonDefaultFlag({ flag: '--model', value: options.model }), ...logFileArgs({ runtimeContext }), '-p', prompt];
   },
   // agy takes its prompt on argv (see `buildArgs`), so this def is
   // argv-budgeted like the other plain-stream argv adapters (aider,

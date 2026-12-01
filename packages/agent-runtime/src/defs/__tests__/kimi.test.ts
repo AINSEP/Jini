@@ -1,16 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { setAcpModelProbe } from '../../acp-model-probe.js';
+import { describe, expect, it } from 'vitest';
+import { probeAcpCatalogModels } from './discovery-fakes.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { kimiAgentDef } from '../kimi/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
 
-afterEach(() => {
-  setAcpModelProbe({ probe: null });
-});
-
-describe('kimiAgentDef.fetchModels', () => {
-  it('delegates to detectAcpModels with the ACP handshake args for the resolved binary', async () => {
+describe('kimiAgentDef.discoverModels', () => {
+  it('uses the active catalog adapter with the ACP handshake args for the resolved binary', async () => {
     const seen: Array<{ bin: string; args: string[] }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {
@@ -19,8 +15,7 @@ describe('kimiAgentDef.fetchModels', () => {
         return [{ id: 'kimi-k2-turbo-preview', label: 'kimi-k2-turbo-preview' }];
       },
     };
-    setAcpModelProbe({ probe: stub });
-    const models = await kimiAgentDef.fetchModels!({ resolvedBin: 'kimi', env: {} });
+    const models = await probeAcpCatalogModels({ def: kimiAgentDef, resolvedBin: 'kimi', env: {}, probe: stub });
     expect(models).toEqual([{ id: 'kimi-k2-turbo-preview', label: 'kimi-k2-turbo-preview' }]);
     expect(seen).toEqual([{ bin: 'kimi', args: ['acp'] }]);
   });

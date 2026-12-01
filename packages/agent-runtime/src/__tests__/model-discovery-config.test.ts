@@ -95,11 +95,6 @@ describe('parseConfiguredModel', () => {
     expect(parseConfiguredModel({ file: json('recent'), raw: '{"recent":[]}' })).toBeUndefined();
     expect(parseConfiguredModel({ file: json('recent'), raw: '{"recent":"p/m"}' })).toBe('p/m');
   });
-  it('qualifies a Pi default model with its default provider, or yields nothing without one', () => {
-    expect(parseConfiguredModel({ file: json('defaultModel'), raw: '{"defaultModel":"m","defaultProvider":"p"}' })).toBe('p/m');
-    expect(parseConfiguredModel({ file: json('defaultModel'), raw: '{"defaultModel":"m"}' })).toBeUndefined();
-    expect(parseConfiguredModel({ file: json('defaultModel'), raw: '{"defaultProvider":"p"}' })).toBeUndefined();
-  });
   it('reads a YAML model line with quotes and trailing comments', () => {
     expect(parseConfiguredModel({ file: { path: '/a.yml', format: 'yaml' }, raw: 'x: 1\nmodel: "openai/gpt-x" # main\n' })).toBe('openai/gpt-x');
     expect(parseConfiguredModel({ file: { path: '/a.yml', format: 'yaml' }, raw: 'x: 1\n' })).toBeUndefined();

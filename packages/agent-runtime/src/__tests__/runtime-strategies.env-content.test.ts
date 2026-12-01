@@ -37,9 +37,8 @@ describe('instructionsDocument strategy slot', () => {
 });
 
 describe('httpMcpEnv strategy slot', () => {
-  it('is bound by definition id for the two CLIs that read the endpoint from the inline document, and not for the Mimo def', () => {
+  it('is bound by definition id for OpenCode, which reads the endpoint from the inline document, and not for MiMo', () => {
     expect(strategiesForDef({ def: { id: 'opencode', externalMcpInjection: 'opencode-env-content' } }).httpMcpEnv).toBeDefined();
-    expect(strategiesForDef({ def: { id: 'opencode-acp', externalMcpInjection: 'opencode-env-content' } }).httpMcpEnv).toBeDefined();
     expect(strategiesForDef({ def: { id: 'mimo', externalMcpInjection: 'mimo-env-content' } }).httpMcpEnv).toBeUndefined();
   });
 

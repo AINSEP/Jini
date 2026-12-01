@@ -41,9 +41,7 @@ import {
   isClaudeAuthFailureText,
   isCursorAuthFailureText,
   isDeepSeekAuthFailureText,
-  isReasonixAuthFailureText,
   probeAgentAuthStatus,
-  reasonixAuthGuidance,
 } from '../auth.js';
 
 // Built via concatenation, not a literal, so this test file itself doesn't
@@ -89,7 +87,7 @@ describe('auth guidance de-branding', () => {
   });
 
   it('reasonixAuthGuidance threads hostName through both mentions', () => {
-    const message = reasonixAuthGuidance({  }, { hostName: 'Acme Studio' });
+    const message = classifyAgentAuthFailure({ agentId: 'reasonix', text: 'DEEPSEEK_API_KEY missing' }, { hostName: 'Acme Studio' })!.message;
     expect(message).toContain("Acme Studio's daemon process");
     expect(message).toContain('If Acme Studio is launched outside an interactive shell');
   });
@@ -151,12 +149,11 @@ describe('auth failure text classifiers', () => {
   });
 
   it('isReasonixAuthFailureText matches each documented phrasing', () => {
-    expect(isReasonixAuthFailureText({ text: '~/.reasonix/config.json missing api_key' })).toBe(true);
-    expect(isReasonixAuthFailureText({ text: 'DEEPSEEK_API_KEY not set, auth required' })).toBe(true);
-    expect(isReasonixAuthFailureText({ text: '' })).toBe(false);
-    expect(isReasonixAuthFailureText({ text: 'unrelated text' })).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: '~/.reasonix/config.json missing api_key' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: 'DEEPSEEK_API_KEY not set, auth required' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: '' }) !== null)).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: 'unrelated text' }) !== null)).toBe(false);
   });
-
 
   it('isClaudeAuthFailureText returns false for empty/whitespace text', () => {
     expect(isClaudeAuthFailureText({ text: '' })).toBe(false);
@@ -585,7 +582,7 @@ describe('auth failure classifiers — one alternation per case', () => {
     ['DEEPSEEK_API_KEY unauthorized', true], ['DEEPSEEK_API_KEY invalid', true], ['DEEPSEEK_API_KEY auth', true],
     ['DEEPSEEK_API_KEY loaded', false], ['missing config', false],
   ])('reasonix: %j → %s', (text, expected) => {
-    expect(isReasonixAuthFailureText({ text })).toBe(expected);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text }) !== null)).toBe(expected);
   });
 
   it.each([
@@ -626,7 +623,7 @@ describe('auth — re-score survivors (F3)', () => {
   });
 
   it('reasonix: apikey (no separator) next to its config path', () => {
-    expect(isReasonixAuthFailureText({ text: '~/.reasonix/config.json apikey' })).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: '~/.reasonix/config.json apikey' }) !== null)).toBe(true);
   });
 
   it.each([

@@ -5,7 +5,6 @@ import { handleAntigravityEvent } from './defs/antigravity/event-stream.js';
 import { createCodexStreamState, handleCodexEvent } from './defs/codex/event-stream.js';
 import { createOpenCodeStreamState, emitOpenCodeModelReceipt, handleOpenCodeEvent } from './defs/opencode/event-stream.js';
 import { createLegacyGoogleStreamState, flushPendingArtifactText, handleLegacyGoogleStreamEvent } from './defs/gemini/event-stream.js';
-import { handleKimiEvent } from './defs/kimi/event-stream.js';
 import { createCursorStreamState, handleCursorEvent } from './defs/cursor-agent/event-stream.js';
 import { getRecord } from './json-event-stream-shared.js';
 import type { ParserState, StreamEventHandler } from './json-event-stream-shared.js';
@@ -28,7 +27,6 @@ const PARSERS_BY_KIND: ReadonlyMap<string, (required: { obj: unknown; onEvent: S
   ['antigravity', ({ obj: frame, onEvent: emit, state }) => handleAntigravityEvent({ frame, emit, state: state.antigravity })],
   ['opencode', handleOpenCodeEvent],
   ['legacy-google-stream-json', handleLegacyGoogleStreamEvent],
-  ['kimi', handleKimiEvent],
   ['cursor-agent', handleCursorEvent],
   ['codex', handleCodexEvent],
 ]);

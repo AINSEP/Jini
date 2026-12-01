@@ -6,9 +6,9 @@
  * error output into auth/rate-limit/upstream failure classes.
  *
  * Ported from OD's `apps/daemon/src/runtimes/auth.ts` with one
- * de-branding change: the five guidance-text functions
+ * de-branding change: the guidance-text functions
  * (`cursorAuthGuidance`, `deepseekAuthGuidance`, `antigravityAuthGuidance`,
- * `antigravityQuotaGuidance`, `reasonixAuthGuidance`, `claudeAuthGuidance`)
+ * `antigravityQuotaGuidance`, `claudeAuthGuidance`)
  * and `genericAuthGuidance` took an implicit product name baked into nine
  * literal strings (e.g. "expose CURSOR_API_KEY in the <product>'s process
  * environment" — see `archived provenance ledger` for the exact original text). Each
@@ -33,7 +33,6 @@ export { claudeAuthGuidance, isClaudeAuthFailureText } from './defs/claude/auth.
 export { cursorAuthGuidance, isCursorAuthFailureText } from './defs/cursor-agent/auth.js';
 export { deepseekAuthGuidance, isDeepSeekAuthFailureText } from './defs/deepseek/auth.js';
 export { antigravityAuthGuidance, antigravityQuotaGuidance, isAntigravityAuthFailureText } from './defs/antigravity/auth.js';
-export { reasonixAuthGuidance, isReasonixAuthFailureText } from './defs/reasonix/auth.js';
 
 
 export type AgentAuthProbeResult = {
