@@ -104,11 +104,6 @@ function combineRevocations(outcomes: readonly CredentialRevocation[]): ApiConne
   return outcomes.includes('confirmed') ? 'confirmed' : 'not-needed';
 }
 
-/** The first failure among several credentials (the live one is revoked first), or null. */
-function firstFailure(results: readonly RevocationResult[]): ApiConnectionRevocationFailure | null {
-  return results.find(result => result.failure !== null)?.failure ?? null;
-}
-
 export async function confirmSwitchAccount(
   { deps, ...requiredArgs }: { deps: ApiConnectionServiceDeps } & OwnedRecordArgs & { readonly actorId: string },
   _optional: Record<string, never> = {},
@@ -157,7 +152,7 @@ export async function disconnectApiConnection(
   ];
   const outcomes = results.map(result => result.outcome);
   const remoteRevocation = combineRevocations(outcomes);
-  const revocationFailure = firstFailure(results);
+  const revocationFailure = results.find(result => result.failure !== null)?.failure ?? null;
   // Only a kept credential can be retried; an abandoned one leaves nothing to wait for locally.
   if (outcomes.includes('pending')) return { ...toStatusView(await writeRecord({ deps, current: stopped, patch: { revocationFailure } })), remoteRevocation };
   const cleared = await writeRecord({ deps, current: stopped, patch: { status: 'disconnected', account: null, grantedScopes: [], revocationFailure } });
