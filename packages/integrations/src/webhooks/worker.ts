@@ -112,8 +112,7 @@ export function startWebhookDeliveryWorker(
   required: WebhookDeliveryWorkerRequired,
   optional: WebhookDeliveryWorkerOptional = {},
 ): WebhookDeliveryWorker {
-  const { intervalMs = WEBHOOK_DELIVERY_INTERVAL_MS, stopGraceMs = WEBHOOK_DELIVERY_STOP_GRACE_MS, scheduler = nodeWebhookDeliveryScheduler, log, report = createConsoleLogger({ prefix: '' }) } = optional;
-  const logger = report;
+  const { intervalMs = WEBHOOK_DELIVERY_INTERVAL_MS, stopGraceMs = WEBHOOK_DELIVERY_STOP_GRACE_MS, scheduler = nodeWebhookDeliveryScheduler, log, report: logger = createConsoleLogger({ prefix: '' }) } = optional;
   assertPositiveFinite(intervalMs, "intervalMs");
   assertPositiveFinite(stopGraceMs, "stopGraceMs");
   const controller = new AbortController();

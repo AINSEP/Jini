@@ -1,5 +1,5 @@
 import { ToolInputError } from "@jini-ai/core";
-import type { PageCapture, PageCaptureFailure, PageCaptureFailureFields, PageCapturePort, PageCaptureRequest } from "@jini-ai/core/contracts/site/web-screenshot";
+import type { PageCapture, PageCaptureFailure, PageCaptureFailureFields, PageCapturePort } from "@jini-ai/core/contracts/site/web-screenshot";
 
 /**
  * @file `web_screenshot_page`'s domain logic: input rules, viewport presets, the one-at-a-time
@@ -221,15 +221,6 @@ function timeoutMessage({ error, where }: { error: PageCaptureError; where: stri
   return error.loaded === false ? `${where} did not answer within ${seconds}.` : `${where} did not finish rendering within ${seconds}.`;
 }
 
-/** The capture request for one validated input: the viewport preset, the full-page height cap and, for an
- *  own-site render, the one loopback origin the egress guard lets through. @complexity O(1). */
-function captureRequestFor(
-  { input, url, preset, site }: { input: WebScreenshotInput; url: string; preset: ViewportPreset; site: OwnSiteServer | null },
-  _optional = {}
-): PageCaptureRequest {
-  return { url, viewport: preset, fullPage: input.fullPage, maxPageHeightPx: MAX_FULL_PAGE_HEIGHT_PX, settleMs: input.waitMs, ...(input.dismissCookieBanners === undefined ? {} : { dismissCookieBanners: input.dismissCookieBanners }), allowedOrigins: site === null ? [] : [site.origin] };
-}
-
 export interface WebScreenshotService {
   /**
    * Captures one page and returns an MCP content envelope: a JSON `text` block of facts, then one
@@ -254,10 +245,7 @@ async function buildCaptureResult(
   const relPaths = captureRelativePaths({ capturedAtMs, input, count: tiles.length });
   const saved = saveCaptureFiles ? await saveCaptures({
     save: saveCaptureFiles,
-    files: tiles.map((tile, index) => {
-      const relPath = relPaths[index]!;
-      return { relPath, bytes: tile.bytes };
-    }),
+    files: tiles.map((tile, index) => ({ relPath: relPaths[index]!, bytes: tile.bytes })),
   }) : {};
   const facts = {
     ...(site === null ? { requestedUrl: url, finalUrl: shot.finalUrl } : { sitePath: (input.target as { path: string }).path, finalPath: toSitePath({ finalUrl: shot.finalUrl, origin: site.origin }) }),
@@ -398,7 +386,11 @@ async function captureScreenshot(
     });
     let shot: PageCapture;
     try {
-      shot = await ports.capture.capture(captureRequestFor({ input, url, preset, site }), signal ? { signal } : {});
+      shot = await ports.capture.capture({
+        url, viewport: preset, fullPage: input.fullPage, maxPageHeightPx: MAX_FULL_PAGE_HEIGHT_PX, settleMs: input.waitMs,
+        ...(input.dismissCookieBanners === undefined ? {} : { dismissCookieBanners: input.dismissCookieBanners }),
+        allowedOrigins: site === null ? [] : [site.origin],
+      }, signal ? { signal } : {});
     } catch (error) {
       if (!(error instanceof PageCaptureError)) throw error;
       observe({ outcome: error.kind });
