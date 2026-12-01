@@ -2620,21 +2620,6 @@
     "value": 1
   },
   {
-    "file": "packages/user-management/src/admin/conformance/index.ts",
-    "rule": "catch-reads-error",
-    "value": 6
-  },
-  {
-    "file": "packages/user-management/src/admin/controllers/users.controller.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/user-management/src/admin/people.rules.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/user-management/src/react/auth/passkey-browser.ts",
     "rule": "failure-text-from-catalog",
     "value": 2

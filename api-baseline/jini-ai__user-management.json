@@ -47,67 +47,6 @@
    "registerPermission": "function:8698dc87fb"
   }
  },
- "./admin": {
-  "types": "./dist/admin/index.d.ts",
-  "symbols": {
-   "AdminAccount": "interface:918a111c60",
-   "AdminMember": "interface:d6ca5e0fcd",
-   "AdminOperator": "interface:e628a2f0fe",
-   "AuthApiPort": "interface:7fb1b5fac3",
-   "AuthController": "type:df4ab43c9d",
-   "AuthState": "interface:874ab9512e",
-   "CallerInfo": "interface:06b8289f0f",
-   "DestructiveTarget": "type:ad29bde4f9",
-   "MemberRowState": "interface:8c02766efe",
-   "MembersApiPort": "interface:50e1ea6151",
-   "MembersController": "type:29d61bde62",
-   "MembersRefreshPort": "interface:e1c5ab0ca9",
-   "MembersState": "interface:ced7867870",
-   "PeopleApiError": "class:70e97ee2d9",
-   "PolicyPermissionRecord": "interface:205752fcb3",
-   "PolicyRecord": "interface:8e5ac8ea71",
-   "RoleRecord": "interface:19d288ca36",
-   "RolesApiError": "class:3f35dc3f40",
-   "RolesApiPort": "interface:e1620c6067",
-   "RolesCallOptions": "interface:618fdff833",
-   "RolesController": "type:57e4ea3c30",
-   "RolesDraft": "type:abcd7f01b3",
-   "RolesHttpTransport": "interface:d10f02c7a8",
-   "RolesState": "interface:991b609b19",
-   "UserAction": "type:3f6ed10c7f",
-   "UsersApiPort": "interface:58bc3431a1",
-   "UsersController": "type:15d7e9d08a",
-   "UsersDraft": "interface:319bfadf7d",
-   "UsersSafetyPort": "interface:afb36ad6e1",
-   "UsersState": "interface:4fb5870a89",
-   "authApiToken": "variable:ef7b05fbed",
-   "authMessagesEn": "variable:3029e41e13",
-   "authModule": "variable:1f21b79287",
-   "canManageRoles": "function:b4d39d08ba",
-   "createAuthController": "function:3feb23459a",
-   "createMembersController": "function:5293e75c9d",
-   "createRolesController": "function:26568dc3dc",
-   "createUsersController": "function:be502c61f1",
-   "describePeopleError": "function:2d7ddc6ad9",
-   "describeRolesError": "function:247b34a458",
-   "destructiveCopy": "function:d703a9a838",
-   "grantLabel": "function:c2b1a3b5a8",
-   "hasAdminGrant": "function:6461f4c49d",
-   "membersApiToken": "variable:02411f43ad",
-   "membersMessagesEn": "variable:3c6445650c",
-   "membersModule": "variable:6c32996940",
-   "mutablePolicy": "function:a96a6692b8",
-   "mutableRole": "function:c74be0dfaa",
-   "rolesApiToken": "variable:034f6d25f0",
-   "rolesMessagesEn": "variable:87d4096a4d",
-   "rolesModule": "variable:66e2c8fe02",
-   "userActionAllowed": "function:fda3714b55",
-   "usersApiToken": "variable:b23d6e9669",
-   "usersMessagesEn": "variable:c1a6c25c8b",
-   "usersModule": "variable:78f562dd0e",
-   "usersSafetyToken": "variable:4eb1aa182e"
-  }
- },
  "./admin-http/auth": {
   "types": "./dist/admin-http/auth/index.d.ts",
   "symbols": {
@@ -369,54 +308,6 @@
   "symbols": {
    "PolicyPermissionWriteRouteDeps": "interface:a446bc4aab",
    "policyPermissionWriteRoute": "variable:92da8790da"
-  }
- },
- "./admin/adapters/http": {
-  "types": "./dist/admin/adapters/http.d.ts",
-  "symbols": {
-   "createHttpAuthApi": "function:31ca9622ff",
-   "createHttpMembersApi": "function:3bf6b339e3",
-   "createHttpRolesApi": "function:552aabbe28",
-   "createHttpUsersApi": "function:d30c6fa819"
-  }
- },
- "./admin/adapters/memory": {
-  "types": "./dist/admin/adapters/memory.d.ts",
-  "symbols": {
-   "MemoryRolesOptions": "interface:9ce4aee466",
-   "MemoryUsersOptions": "interface:327e82b0a5",
-   "createMemoryAuthApi": "function:020181f4fb",
-   "createMemoryMembersApi": "function:22f09dddd7",
-   "createMemoryRolesApi": "function:8ecfaab1be",
-   "createMemoryUsersApi": "function:313344e579",
-   "createMemoryUsersSafety": "function:6c824db239"
-  }
- },
- "./admin/conformance": {
-  "types": "./dist/admin/conformance/index.d.ts",
-  "symbols": {
-   "runAuthApiConformance": "function:3a70a823f5",
-   "runMembersApiConformance": "function:785ba1c5e5",
-   "runRolesApiConformance": "function:a1826276cc",
-   "runUsersApiConformance": "function:c47c3aef4f"
-  }
- },
- "./admin/react": {
-  "types": "./dist/admin/react/index.d.ts",
-  "symbols": {
-   "AuthPageProps": "interface:f200cb95b7",
-   "MembersPageProps": "interface:c51cadd245",
-   "RolesPageProps": "interface:3404c99308",
-   "RolesTabProps": "interface:eb0a8555f8",
-   "UsersPageProps": "interface:604b61c99c",
-   "auth": "function:73b1e73757",
-   "authKitNeeds": "variable:b9bf39bff3",
-   "members": "function:bc39def7b3",
-   "membersKitNeeds": "variable:534b6f912d",
-   "roles": "function:f794ce84be",
-   "rolesKitNeeds": "variable:8a238ec161",
-   "users": "function:d3e7077624",
-   "usersKitNeeds": "variable:8f44899bcc"
   }
  },
  "./identity/api-key-secret": {

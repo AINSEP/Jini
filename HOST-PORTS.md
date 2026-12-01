@@ -1054,12 +1054,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 
 | Name | Category | Kind | Where |
 |---|---|---|---|
-| `RolesApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:6` |
-| `UsersApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:83` |
-| `UsersSafetyPort` | port | interface | `packages/user-management/src/admin/ports.ts:99` |
-| `MembersApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:103` |
-| `MembersRefreshPort` | port | interface | `packages/user-management/src/admin/ports.ts:111` |
-| `AuthApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:114` |
 | `registerPermission` | registry | function | `packages/user-management/src/core/permissions.ts:57` |
 | `PrincipalRepoPort` | port | interface | `packages/user-management/src/core/ports.ts:32` |
 | `UserRepoPort` | port | interface | `packages/user-management/src/core/ports.ts:42` |
