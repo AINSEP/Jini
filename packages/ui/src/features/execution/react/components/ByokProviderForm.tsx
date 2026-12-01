@@ -47,8 +47,6 @@ export interface ByokProviderFormProps {
    * sends the key to this URL (model discovery) should treat only this call as the operator's intent.
    */
   onBaseUrlCommit?: (required: { readonly baseUrl: string }, _optional?: Record<string, never>) => void;
-  /** Hides the "Test connection" control for hosts with no probe endpoint. */
-  canTestConnection?: boolean;
   /**
    * Host-supplied content rendered immediately BELOW the API-key field, inside the card.
    *
@@ -137,7 +135,7 @@ export interface ByokProviderFormProps {
 }
 
 export const defaultByokProviderFormHooks = { useT, useByokProviderForm };
-export type ByokProviderFormHooks = typeof defaultByokProviderFormHooks;
+type ByokProviderFormHooks = typeof defaultByokProviderFormHooks;
 
 /** What every field part of the card shares: the config it edits, the one-key patcher, and the
  *  validation state from `useByokFieldValidation`. */
@@ -175,7 +173,6 @@ export function ByokProviderForm({
   connectionTest,
   onTestConnection,
   onBaseUrlCommit,
-  canTestConnection = true,
   apiKeyFooter,
   formFooter,
   modelFooter,
@@ -219,12 +216,11 @@ export function ByokProviderForm({
         setExplicitCustomModel={setExplicitCustomModel}
         connectionTest={connectionTest}
         onTestConnection={onTestConnection}
-        canTestConnection={canTestConnection}
       />
 
       <ByokDiscoveryError modelDiscovery={modelDiscovery} />
 
-      <ByokConnectionResult connectionTest={connectionTest} canTestConnection={canTestConnection} />
+      <ByokConnectionResult connectionTest={connectionTest} />
 
       {/* Same bare-sibling treatment as `apiKeyFooter` above — `.jini-byok-card` is a flex column
           with a 14px gap, so this inherits the card's own rhythm rather than defining its own. */}
@@ -417,7 +413,6 @@ interface ByokModelRowProps extends ByokFieldPartProps {
   setExplicitCustomModel: (custom: boolean) => void;
   connectionTest: ConnectionTestState;
   onTestConnection: () => void;
-  canTestConnection: boolean;
   useTHook?: typeof useT;
 }
 
@@ -425,7 +420,7 @@ interface ByokModelRowProps extends ByokFieldPartProps {
 function ByokModelRow({
   config, patch, preset, agentHandle, validation,
   modelDiscovery, explicitCustomModel, setExplicitCustomModel,
-  connectionTest, onTestConnection, canTestConnection,
+  connectionTest, onTestConnection,
   useTHook = useT,
 }: ByokModelRowProps) {
   const t = useTHook();
@@ -499,7 +494,7 @@ function ByokModelRow({
             value={config.model}
             patch={patch}
             agentHandle={agentHandle}
-            suggestions={showModelPicker ? [] : modelSuggestions(modelDiscovery, preset)}
+            suggestions={modelDiscovery.status === 'ok' ? [] : (preset?.preferredModels ?? [])}
           />
         ) : null}
       </label>
@@ -509,7 +504,6 @@ function ByokModelRow({
         validation={validation}
         connectionTest={connectionTest}
         onTestConnection={onTestConnection}
-        canTestConnection={canTestConnection}
       />
     </div>
   );
@@ -518,13 +512,11 @@ function ByokModelRow({
 /** The probe's RESULT keeps its own full-width line. Beside the button it would have made the
  *  Model row's width depend on the length of a provider's error message. Renders nothing until
  *  the probe has finished. */
-function ByokConnectionResult({ connectionTest, canTestConnection, useTHook = useT }: {
+function ByokConnectionResult({ connectionTest, useTHook = useT }: {
   connectionTest: ConnectionTestState;
-  canTestConnection: boolean;
   useTHook?: typeof useT;
 }) {
   const t = useTHook();
-  if (!canTestConnection) return null;
   if (connectionTest.status !== 'ok' && connectionTest.status !== 'error') return null;
   return (
     <div className="jini-byok-test-row">
@@ -621,20 +613,18 @@ function ByokLiveModelSelect({
 }
 
 /** "Test connection", beside the Model field. Disabled while a probe runs or a required field is
- *  blank; absent for hosts with no probe endpoint. */
+ *  blank. */
 function ByokTestConnectionButton({
-  agentHandle, validation, connectionTest, onTestConnection, canTestConnection,
+  agentHandle, validation, connectionTest, onTestConnection,
   useTHook = useT,
 }: {
   agentHandle: string | undefined;
   validation: ByokFieldPartProps['validation'];
   connectionTest: ConnectionTestState;
   onTestConnection: () => void;
-  canTestConnection: boolean;
   useTHook?: typeof useT;
 }) {
   const t = useTHook();
-  if (!canTestConnection) return null;
   return (
     <button
       type="button"
@@ -646,12 +636,6 @@ function ByokTestConnectionButton({
       {connectionTest.status === 'testing' ? t('Testing…') : t('Test connection')}
     </button>
   );
-}
-
-/** Autocomplete hints for the free-text Model box: the live list when discovery succeeded, else the
- *  preset's static `preferredModels`. */
-function modelSuggestions(modelDiscovery: ModelDiscoveryState, preset: ProviderPreset | null): readonly string[] {
-  return modelDiscovery.status === 'ok' ? modelDiscovery.models : (preset?.preferredModels ?? []);
 }
 
 /** The free-text Model box, with a `<datalist>` autocomplete when there are suggestions. */

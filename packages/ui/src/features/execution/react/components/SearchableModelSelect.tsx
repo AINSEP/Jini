@@ -19,10 +19,6 @@ export interface SearchableModelSelectProps extends AgentControlProps {
    *  "Custom" sentinel (`CUSTOM_MODEL_SENTINEL`) so typing a free-form model
    *  id is one more option in the same list rather than a separate control. */
   additionalOptions?: readonly SearchableModelSelectAdditionalOption[] | undefined;
-  /** The search box only renders once the combined option count reaches this
-   *  floor — a 3-model agent doesn't need a search box to page through 3
-   *  options. Origin: `SearchableModelSelect`'s `minSearchableOptions`. */
-  minSearchableOptions?: number;
   className?: string | undefined;
   /** Forwarded to the menu element itself. The menu portals to `document.body`, so a caller that
    *  opens it from inside its own stacking context has no other way to reach it — the chat
@@ -59,7 +55,6 @@ export function SearchableModelSelect({
   ariaLabel,
   searchPlaceholder,
   additionalOptions,
-  minSearchableOptions = 8,
   className,
   menuClassName,
   testId,
@@ -70,7 +65,7 @@ export function SearchableModelSelect({
   ...agentProps
 }: SearchableModelSelectProps) {
   const base = useAgentHandleHook({ ...agentProps, agentHandle });
-  const { query, setQuery, searchRef, shouldShowSearch, visibleOptions, handleOpenChange } = useSearchableModelSelectHook({ models, value, additionalOptions, minSearchableOptions });
+  const { query, setQuery, searchRef, shouldShowSearch, visibleOptions, handleOpenChange } = useSearchableModelSelectHook({ models, value, additionalOptions });
 
   return (
     <div className="jini-searchable-select" data-testid={testId} data-agent-private={agentProps['data-agent-private']} data-agent-page={agentProps['data-agent-page']}>

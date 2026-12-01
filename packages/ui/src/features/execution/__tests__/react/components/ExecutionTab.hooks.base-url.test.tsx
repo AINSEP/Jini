@@ -21,7 +21,7 @@ describe('BYOK model discovery waits for an explicitly committed Base URL', () =
     const port = createFakeExecutionPort({ models: ['m'] });
     const listModels = vi.spyOn(port as Required<ExecutionPort>, 'listModels');
     const view = renderHook(({ config }) => useExecutionTabView({ config, onConfigChange: () => {}, port, presets: [],
-      autoDetect: false, canDiscoverModels: true, describeProbeError: undefined }), { initialProps: { config: initial } });
+      canDiscoverModels: true, describeProbeError: undefined }), { initialProps: { config: initial } });
     return { listModels, view };
   }
 

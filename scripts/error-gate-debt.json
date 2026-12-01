@@ -2360,34 +2360,9 @@
     "value": 2
   },
   {
-    "file": "packages/ui/src/features/connectors/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/connectors/hooks/useConnectorAuthorization.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/connectors/hooks/useConnectorCatalog.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/connectors/hooks/useConnectorDetail.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/ui/src/features/execution/react/hooks/use-execution-credential.hooks.ts",
     "rule": "catch-reads-error",
     "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/file-dropzone/react/hooks/useFileDropzonePreviews.ts",
-    "rule": "catch-reads-error",
-    "value": 6
   },
   {
     "file": "packages/ui/src/features/html-editor/react/hooks/useInteractiveHtmlEditor.ts",

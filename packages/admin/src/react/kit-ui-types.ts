@@ -145,7 +145,6 @@ export interface SearchableModelSelectProps {
   ariaLabel: string;
   searchPlaceholder: string;
   additionalOptions?: readonly { value: string; label: string }[] | undefined;
-  minSearchableOptions?: number;
   className?: string | undefined;
   menuClassName?: string | undefined;
   testId?: string | undefined;
@@ -176,11 +175,7 @@ export interface PackageFileTreeInput {
 export interface FileDropzoneProps {
   label?: string | undefined; prompt?: string | undefined; helper?: string | undefined; accept?: string | undefined;
   directory?: boolean | undefined; enablePaste?: boolean | undefined;
-  files?: File[] | undefined; onRemove?: ((file: File) => void) | undefined;
-  names?: string[] | undefined; onRemoveName?: ((name: string) => void) | undefined;
   /** Resolved files ready to stage: always the fully directory-expanded flat list, whatever the origin (drag, click, paste). */
   onFiles: (files: File[]) => void;
   onZoneClick?: (() => void) | undefined; onError?: ((message: string | null) => void) | undefined;
-  onProcessingStart?: (() => () => void) | undefined; onBrowseFolder?: (() => void) | undefined;
-  secondaryAction?: { label: string; onClick: () => void } | undefined;
 }

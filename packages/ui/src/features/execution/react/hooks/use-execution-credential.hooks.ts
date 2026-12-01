@@ -335,6 +335,16 @@ function createKeySaver<TStored extends ExecutionCredentialView>(state: ReturnTy
   return saveKey;
 }
 
+function settingsPatch({ byok }: { byok: UseExecutionCredentialInput['byok'] }): ExecutionCredentialPatch {
+  return {
+    protocol: byok.protocol,
+    providerId: byok.providerId,
+    baseUrl: byok.baseUrl,
+    model: byok.model,
+    ...(byok.maxTokens !== undefined ? { maxTokens: byok.maxTokens } : {}),
+  };
+}
+
 function createSettingsSaver<TStored extends ExecutionCredentialView>(state: ReturnType<typeof useCredentialState<TStored>>, { byok, port, effects }: UseExecutionCredentialInput & { port: ExecutionCredentialPort<TStored>; effects: ExecutionCredentialEffects<TStored> }) {
   const { setSettingsSaveState, writes, installWrittenView } = state;
   function saveSettings(): Promise<void> {
@@ -344,13 +354,7 @@ function createSettingsSaver<TStored extends ExecutionCredentialView>(state: Ret
         // No `apiKey` key at all, under any condition — see this controller's `saveSettings` doc. The
         // field's contents are not consulted here, so there is no state of the form in which this
         // patch can grow one.
-        const patch: ExecutionCredentialPatch = {
-          protocol: byok.protocol,
-          providerId: byok.providerId,
-          baseUrl: byok.baseUrl,
-          model: byok.model,
-          ...(byok.maxTokens !== undefined ? { maxTokens: byok.maxTokens } : {}),
-        };
+        const patch = settingsPatch({ byok });
         const view = await port.saveAdminExecutionCredential({ patch }, {});
         installWrittenView(view);
         setSettingsSaveState({ status: "saved" });
@@ -374,14 +378,7 @@ function createLegacyMigrator<TStored extends ExecutionCredentialView>(state: Re
     setSaveState({ status: "saving" });
     return writes.run({ task: async () => {
       try {
-        const patch: ExecutionCredentialPatch = {
-          apiKey: legacyKey,
-          protocol: byok.protocol,
-          providerId: byok.providerId,
-          baseUrl: byok.baseUrl,
-          model: byok.model,
-          ...(byok.maxTokens !== undefined ? { maxTokens: byok.maxTokens } : {}),
-        };
+        const patch = { apiKey: legacyKey, ...settingsPatch({ byok }) };
         const view = await port.saveAdminExecutionCredential({ patch }, {});
         // Clear the local copy ONLY after the PUT above has actually resolved successfully — the
         // design's explicit ordering requirement (§6: "only after that PUT succeeds does the code
@@ -441,4 +438,3 @@ export function useExecutionCredential<TStored extends ExecutionCredentialView>(
     dismissLegacyPrompt,
   };
 }
-
