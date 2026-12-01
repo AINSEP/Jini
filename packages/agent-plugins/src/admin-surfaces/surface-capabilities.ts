@@ -17,7 +17,7 @@
  */
 import {
   checkedStateKey, guardSharedCapabilities, guardStateReader, openCapabilityGate,
-  type AgentPluginCapabilityGate, type AgentPluginStateReader, type AgentPluginStateValue, type AgentPluginToolCapabilities, type AgentPluginToolCapabilityScope,
+  type AgentPluginCapabilityGate, type AgentPluginToolCapabilities, type AgentPluginToolCapabilityScope,
   type IssuedTokenMemory,
 } from '../lifecycle/tools/capabilities.js';
 import type { AdminSurfaceCapabilityDeclarations, AdminSurfaceConnectionDeclaration } from './capability-declarations.js';
@@ -27,8 +27,7 @@ import { storedStateValue } from './settings-value.js';
 // Moved to `./settings-value.ts` so delivery-binding config shares the exact checks; re-exported so callers keep importing them here.
 export { ADMIN_SURFACE_STATE_LIMITS, STATE_CREDENTIAL_MESSAGE } from './settings-value.js';
 
-/** Mirrors the API-connection lifecycle (`ApiConnectionStatus`); only `connected` serves access tokens. */
-export type AdminSurfaceConnectionState = 'connected' | 'reconnect-required' | 'revocation-pending' | 'disconnected';
+export type AdminSurfaceConnectionState = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceConnectionState;
 
 /**
  * The API-connection start intent each account action maps to (`ApiConnectionIntent` in
@@ -39,67 +38,21 @@ export type AdminSurfaceConnectionState = 'connected' | 'reconnect-required' | '
  */
 export const ADMIN_SURFACE_ACTION_INTENTS = Object.freeze({
   connect: 'connect', reconnect: 'connect', switch: 'switch-account', 'add-scopes': 'connect',
-} as const);
-export type AdminSurfaceConnectionAction = keyof typeof ADMIN_SURFACE_ACTION_INTENTS;
-/**
- * The honest remote outcome of a disconnect, the same values as `ApiConnectionRemoteRevocation`:
- * never `confirmed` unless the provider confirmed it.
- */
-export type AdminSurfaceRevocationOutcome = 'confirmed' | 'pending' | 'not-needed';
+} as const satisfies Record<AdminSurfaceConnectionAction, 'connect' | 'switch-account'>);
+export type AdminSurfaceConnectionAction = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceConnectionAction;
+export type AdminSurfaceRevocationOutcome = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceRevocationOutcome;
 
-/** Token-free status. Scope sets are the plugin's own ids, never raw provider scopes. */
-export interface AdminSurfaceConnectionStatus {
-  readonly connectionId: string;
-  readonly status: AdminSurfaceConnectionState;
-  readonly accountLabel: string | null;
-  readonly grantedScopeSetIds: readonly string[];
-  /** The account a staged switch would move to, awaiting `confirmSwitch`. */
-  readonly pendingSwitchAccountLabel: string | null;
-  /** Why the latest sign-in did not complete and what to do next, as the HOST's own lowercase
-   *  hyphenated codes (for example `access-denied` / `reconnect`), never provider text; `null` when
-   *  the latest attempt succeeded or none is recorded. A value that is not a safe code becomes `null`. */
-  readonly lastSignInAttempt: AdminSurfaceSignInAttempt | null;
-}
+export type AdminSurfaceConnectionStatus = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceConnectionStatus;
 
-/** The outcome codes of a sign-in attempt that did not complete. */
-export interface AdminSurfaceSignInAttempt {
-  readonly code: string;
-  readonly nextAction: string;
-}
+export type AdminSurfaceSignInAttempt = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceSignInAttempt;
 
-/** A sign-in the person opens (a button on hosted, the system browser on desktop). */
-export interface AdminSurfaceAuthorizationStart {
-  readonly authorizationUrl: string;
-  /** Opaque id for `takeCallbackFields` once the sign-in completed: the connection service's attempt
-   *  id, never the authorization `state`. */
-  readonly attemptId: string;
-  readonly expiresAt: string;
-}
+export type AdminSurfaceAuthorizationStart = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceAuthorizationStart;
 
-export interface AdminSurfaceConnections {
-  /** A fresh access token for one of the surface's declared connections; never a refresh token. */
-  getAccessToken(required: { readonly connectionId: string }, optional?: Record<string, never>): Promise<string>;
-  status(required: { readonly connectionId: string }, optional?: Record<string, never>): Promise<AdminSurfaceConnectionStatus>;
-  begin(
-    required: { readonly connectionId: string; readonly action: AdminSurfaceConnectionAction },
-    optional?: { readonly scopeSetIds?: readonly string[]; readonly startParams?: Readonly<Record<string, string>> },
-  ): Promise<AdminSurfaceAuthorizationStart>;
-  confirmSwitch(required: { readonly connectionId: string }, optional?: Record<string, never>): Promise<AdminSurfaceConnectionStatus>;
-  cancelSwitch(required: { readonly connectionId: string }, optional?: Record<string, never>): Promise<AdminSurfaceConnectionStatus>;
-  disconnect(required: { readonly connectionId: string }, optional?: Record<string, never>): Promise<AdminSurfaceConnectionStatus & { readonly revocation: AdminSurfaceRevocationOutcome }>;
-  /** The declared callback fields of a completed sign-in, once; `null` when absent, taken or not completed.
-   *  Still untrusted: verify them through the provider's API before saving anything. */
-  takeCallbackFields(required: { readonly connectionId: string; readonly attemptId: string }, optional?: Record<string, never>): Promise<Readonly<Record<string, string>> | null>;
-}
+export type AdminSurfaceConnections = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceConnections;
 
-export type AdminSurfaceStateValue = AgentPluginStateValue;
+export type AdminSurfaceStateValue = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceStateValue;
 
-/** Plugin- and workspace-scoped JSON values (the host keys them by the session's scope). The plugin's
- *  tools read the same store through the read-only `AgentPluginStateReader`; only surfaces write. */
-export interface AdminSurfaceState extends AgentPluginStateReader {
-  set(required: { readonly key: string; readonly value: AdminSurfaceStateValue }, optional?: Record<string, never>): Promise<void>;
-  delete(required: { readonly key: string }, optional?: Record<string, never>): Promise<void>;
-}
+export type AdminSurfaceState = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceState;
 
 /** Host-supplied public values (an app id, a browser key) for names the surface declares; `null` when unset. */
 export interface AdminSurfacePublicConfig {

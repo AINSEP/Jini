@@ -36,13 +36,7 @@ import { sitePluginRoot } from "./discovery.js";
 /** Every packaged file is opened read-only and without following a final-component symlink. */
 const READ_NO_FOLLOW = readNoFollowFlags({ constants });
 
-export interface PluginPackageFileLimits {
-  readonly maxFiles: number;
-  /** Files, symlinks, and directories visited — bounds `readdir` calls on a wide, deep tree. */
-  readonly maxEntries: number;
-  readonly maxFileBytes: number;
-  readonly maxTotalBytes: number;
-}
+export type PluginPackageFileLimits = import("@jini-ai/core/contracts/site/cms-plugins").AdminPluginFileLimitsDto;
 
 /** Sized for a plugin package (a manifest, an entry file, a handful of skills or assets), not a
  *  vendored dependency tree. Sent to the client with every listing so its notices never hardcode them. */

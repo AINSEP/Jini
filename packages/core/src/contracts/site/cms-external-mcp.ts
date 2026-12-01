@@ -127,8 +127,9 @@ export interface AdminExternalMcpServer {
 /**
  * The OAuth half of {@link AdminExternalMcpServerInput}. Every member is tri-state exactly as the
  * store's own `SaveExternalMcpOAuthInput` is: an absent key keeps whatever is stored, a string
- * replaces it. `clientSecret` is the one member that is ALSO write-only — no read model in this
- * subsystem ever returns it, so the form can only ever send a new one or say nothing.
+ * replaces it, and an empty string clears it. `clientSecret` is the one member that is ALSO
+ * write-only — no read model in this subsystem ever returns it, so the form can only ever send
+ * a new one or say nothing.
  */
 export type AdminExternalMcpOAuthInput = SaveExternalMcpOAuthInput;
 

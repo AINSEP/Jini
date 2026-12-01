@@ -31,19 +31,8 @@ export type ChatAttachment = KitChatAttachment;
 export type SecretRedactionSignal = KitSecretRedactionSignal;
 export type ChatRole = 'user' | 'assistant';
 export type ChatRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled';
-export type ToolResultMediaBlock =
-  | { readonly type: 'text'; readonly text: string }
-  | { readonly type: 'image'; readonly mimeType: string; readonly data: string; readonly title?: string; readonly href?: string };
-/** One renderable item of a run's stream. */
-export type AgentEvent =
-  | { kind: 'status'; label: string; detail?: string; code?: string; data?: Readonly<Record<string, string | number>> }
-  | { kind: 'text'; text: string }
-  | { kind: 'thinking'; text: string }
-  | { kind: 'tool_use'; id: string; name: string; input: unknown; bridgeCall?: { name: string; input: unknown; buffered?: boolean }; toolOrigin?: 'bridge' }
-  | { kind: 'tool_result'; toolUseId: string; content: string; isError: boolean; media?: readonly ToolResultMediaBlock[]; outcome?: 'unknown' }
-  | { kind: 'usage'; inputTokens?: number; outputTokens?: number; costUsd?: number; cumulativeCostUsd?: number; costSessionId?: string; durationMs?: number; stopReason?: string }
-  | { kind: 'raw'; line: string }
-  | { kind: 'ext'; name: string; data: unknown };
+export type ToolResultMediaBlock = import("@jini-ai/core/contracts/site/chat-core").ToolResultMediaBlock;
+export type AgentEvent = import("@jini-ai/core/contracts/site/chat-core").AgentEvent;
 export interface ChatMessage {
   inputPending?: boolean; secretRedaction?: SecretRedactionSignal; id: string; role: ChatRole; content: string;
   agentId?: string; agentName?: string; events?: AgentEvent[]; createdAt?: number; runId?: string; runStatus?: ChatRunStatus;

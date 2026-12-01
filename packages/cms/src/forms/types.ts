@@ -1,9 +1,9 @@
-import type { FormAnswer, FormFieldDescriptor, FormFileReference, FormSubmissionEvidence } from "@jini-ai/core/contracts/forms";
+import type { FormAnswer, FormFileReference, FormSubmissionEvidence } from "@jini-ai/core/contracts/forms";
 import type { UUID } from "@jini-ai/core/primitives";
 
 // Keep domain vocabulary independent of activation manifests: a future loader should be able
 // to replace registration without forcing domain code to import its configuration.
-export type FieldType = keyof typeof import("./field-registry.js").FIELD_TYPE_REGISTRY;
+export type FieldType = import("@jini-ai/core/contracts/site/cms-forms").FieldType;
 
 /**
  * Event emitted once per accepted, persisted submission; the notify and delivery subscribers both
@@ -12,31 +12,13 @@ export type FieldType = keyof typeof import("./field-registry.js").FIELD_TYPE_RE
  */
 export const FORM_SUBMISSION_RECEIVED_EVENT = "form.submission.received";
 
-export type FormDefinitionStatus = "active" | "disabled";
+export type FormDefinitionStatus = import("@jini-ai/core/contracts/site/cms-forms").FormDefinitionStatus;
 
-/** The authored field shape, narrowed to the field types this domain registers. */
-export type FieldDescriptor = FormFieldDescriptor<FieldType>;
+export type FieldDescriptor = import("@jini-ai/core/contracts/site/cms-forms").FieldDescriptor;
 
-export interface NotifyConfig {
-  enabled: boolean;
-  recipients: string[];
-}
+export type NotifyConfig = import("@jini-ai/core/contracts/site/cms-forms").NotifyConfig;
 
-export interface FormDefinitionRecord {
-  id: UUID;
-  workspaceId: UUID;
-  name: string;
-  slug: string;
-  fields: FieldDescriptor[];
-  notify: NotifyConfig;
-  status: FormDefinitionStatus;
-  createdAt: string;
-  updatedAt: string;
-
-  /** Compare-and-set counter for edits and trash transitions; never an admin-editable field.
-   * Every record constructor, including fixtures, must supply it. */
-  version: number;
-}
+export type FormDefinitionRecord = import("@jini-ai/core/contracts/site/cms-forms").FormDefinitionRecord;
 
 export interface FormSubmissionRecord {
   id: UUID;

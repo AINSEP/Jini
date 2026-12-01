@@ -95,40 +95,10 @@ export interface PublishContentDeps<TPorts> {
   readonly ports: Partial<TPorts>;
 }
 
+/** The plan hash binds this live holder and its hash; apply re-verifies both before retirement. */
+export type RetireTarget = import("@jini-ai/core/contracts/site/cms-publish-content").PublishContentRetireTargetDto;
 
-/**
- * The live row a slug-clash overwrite would retire, named so the confirm dialog can say what it is
- * about to move to Trash — `publish-overwrite-live-plan-2026-09-24.md` §4. Produced by
- * {@link PublishContentHandler.planRetire} (read-only) and threaded back into
- * {@link PublishContentHandler.retire} unchanged, and into the planner's own `retires` row field
- * (the planner) so `planHash` binds the exact holder and hash a re-plan must still match at apply
- * time (§5 S5's re-verification).
- *
- * Defined here rather than in the planner module: this interface (`PublishContentHandler`) is the type
- * that actually names it on `planRetire`/`retire`, and the planner module already imports its other types
- * from this module — a `RetireTarget` re-exported from the planner module instead would invert that.
- */
-export interface RetireTarget {
-  readonly entityType: string;
-  readonly entityId: string;
-  readonly entityLabel: string | null;
-  readonly hash: string;
-}
-
-/**
- * `publish-repoint-menus-plan-2026-09-24.md` §2.1 — a live entity that links to another entity by
- * id, e.g. a menu item whose `entryRef.entryId` targets a page. Produced by
- * {@link PublishContentHandler.referencesTo}, read by the planner's post-pass (the planner) and
- * attached to the referenced row's {@link RetireTarget}-bearing outcome row as `referencedBy`, so an
- * operator sees what still points at a holder before choosing to overwrite it.
- */
-export interface ReferenceHolder {
-  readonly entityType: string;
-  readonly entityId: string;
-  readonly entityLabel: string | null;
-  /** The id this holder links to — matches a {@link RetireTarget.entityId} the planner asked about. */
-  readonly referencedId: string;
-}
+export type ReferenceHolder = import("@jini-ai/core/contracts/site/cms-publish-content").PublishContentReferenceHolderDto;
 
 /**
  * §2.1 — one entity replaced during an apply run: the retired holder's id and the id the incoming

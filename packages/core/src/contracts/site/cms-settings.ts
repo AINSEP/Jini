@@ -1,24 +1,8 @@
-/**
- * @file The admin `settings` wire DTOs (SPEC-007 layered settings ledger): the JSON bodies the
- * settings admin routes answer with and an admin client reads. Declared here, once, so the route
- * specs (`@jini-ai/cms/admin-http/routes/settings/*`) and any client mirror read the same shapes
- * without the client depending on CMS. Parsing, authorization and the ledger rules stay in CMS and
- * the settings domain; only the declarations sit here.
- *
- * The row types the read routes list (`EffectiveSettingRow`, `RawSetting`) already live in the
- * settings domain (`@jini-ai/core/settings`), so they are not restated: the list envelope takes its
- * row type as a parameter. The scope union is restated structurally (this file stays outside the
- * settings isolation domain); CMS's `admin-http/routes/settings/__tests__/wire-dtos.test.ts` pins
- * it against `SettingScope` in both directions; keep the two sides identical.
- */
-
-/** The three layers a setting value lives in (the settings domain's `SettingScope`). */
-export type AdminSettingScopeDto = 'global' | 'workspace' | 'user';
-
+/** Shared settings response DTOs; scope vocabulary comes from the settings ledger. */
 /** `PUT /settings/value`: the written coordinate, its value and the ledger revision it created. */
 export interface AdminSettingValueDto {
   key: string;
-  scope: AdminSettingScopeDto;
+  scope: import("../../settings/types.js").SettingScope;
   value: unknown;
   revisionSeq: number;
 }

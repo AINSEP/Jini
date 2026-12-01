@@ -167,24 +167,6 @@ export interface ImageCodecPort {
   encodeTiles(input: ImageTileInput, options?: { quality?: number }): Promise<(EncodedImage & { top: number })[]>;
 }
 
-/**
- * The admin `media` wire DTOs (second section of this module) (ADR-029): the JSON bodies the media admin routes answer with and
- * an admin client reads. Declared here, once, so the server serializer
- * (`@jini-ai/cms/admin-http/http/media`) and any client mirror read the same shapes without the client
- * depending on CMS. Serialization rules (document display names, sniffed content types, public URLs)
- * stay in CMS; only the declarations sit in Core.
- *
- * Core cannot import CMS, so the media record's `status` and `kind` unions are restated structurally
- * here. CMS's `admin-http/http/__tests__/media.test.ts` pins them against `MediaStatus` and
- * `MediaKind` in both directions; keep the two sides identical.
- */
-
-/** Deletion-ladder status of an asset (CMS `MediaStatus`). */
-export type AdminMediaStatus = 'active' | 'trashed';
-
-/** `"document"` for a private Library document, `"media"` for ordinary media (CMS `MediaKind`). */
-export type AdminMediaKind = 'media' | 'document';
-
 /** Compatibility hint for a stored video, read from its decoded stream metadata. `other` is a
  *  confirmed codec outside the named ones; an unknown codec is an absent hint, never a guess. */
 export type VideoCodec = 'hevc' | 'h264' | 'other';
@@ -199,19 +181,10 @@ export interface VideoCodecProbePort {
 /** Static wire code for a single file over its upload byte limit. */
 export const MEDIA_UPLOAD_TOO_LARGE = 'MEDIA_UPLOAD_TOO_LARGE';
 
-/** The admin upload/replace refusal body for one file over its byte limit (status 400): the plain
- *  sentence plus the measured size and the limit that applied, so a client need not parse words. */
-export interface AdminMediaUploadTooLargeRefusal {
-  error: string;
-  code: typeof MEDIA_UPLOAD_TOO_LARGE;
-  fileBytes: number;
-  limitBytes: number;
-}
-
 /** One asset as the admin API answers it. */
 export interface AdminMediaDto {
   id: string;
-  kind: AdminMediaKind;
+  kind: MediaKind;
   originalFilename: string | null;
   displayFilename: string;
   /** Stable creation principal ID; NULL means unknown legacy/pre-migration attribution. */
@@ -231,7 +204,7 @@ export interface AdminMediaDto {
   sha256: string;
   /** Original blob bytes; null when storage is missing or cannot report a size. */
   byteSize: number | null;
-  status: AdminMediaStatus;
+  status: MediaStatus;
   createdAt: string;
   updatedAt: string;
   version: number;
@@ -296,12 +269,6 @@ export interface AdminMediaPurgeEnvelope { purged: true }
  * "reached, manages nothing".
  */
 export type AdminMediaProviderMarkers = Record<string, unknown>;
-
-/** `GET …/media/:mediaId/where-used`: the stored asset id and the host's usage report for it. */
-export interface AdminMediaWhereUsedEnvelope {
-  readonly mediaId: string;
-  readonly whereUsed: unknown;
-}
 
 /** One resolved asset's public-render sizing override — see `SiteRenderContext.mediaAssetMetadata`'s
  * own doc. `null` on any field means "not set", not "zero"/"empty string". */

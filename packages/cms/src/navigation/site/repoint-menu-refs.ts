@@ -26,13 +26,7 @@ export interface MenuRepointReplacement {
   readonly entityType: string;
 }
 
-/** A live menu holding at least one item that currently links to `referencedId`. */
-export interface ReferenceHolder {
-  readonly entityType: string;
-  readonly entityId: string;
-  readonly entityLabel: string | null;
-  readonly referencedId: string;
-}
+export type ReferenceHolder = import("@jini-ai/core/contracts/site/cms-publish-content").PublishContentReferenceHolderDto;
 
 /**
  * Rewrites every `entryRef` target whose `entryId` is a key of `replacements` to that

@@ -1,7 +1,7 @@
 import type { VaultSummary } from '@jini-ai/core/contracts/vault';
 import { expect, it, vi } from 'vitest';
 import { createAgentPluginStateStore, PLUGIN_STATE_MAX_KEYS } from '../plugin-state.js';
-import type { AdminSurfacePluginStatePersistence } from '../plugin-state-persistence.js';
+import type { AdminSurfacePluginStatePersistence } from "@jini-ai/core/contracts/site/agent-plugins-admin-surfaces";
 
 const alpha = { workspaceId: 'studio', pluginId: 'sheets-tools' };
 const beta = { workspaceId: 'studio', pluginId: 'sheets-tools-v2' };

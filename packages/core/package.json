@@ -116,7 +116,6 @@
       "./contracts/site/secrets-credential-sets": "universal",
       "./contracts/site/user-management-react": "universal",
       "./contracts/site/user-management-server": "universal",
-      "./contracts/site/agent-plugins-connect": "universal",
       "./contracts/site/analytics": "universal",
       "./contracts/site/core-consent-refusal": "universal",
       "./contracts/site/core-public-page-security-headers": "universal",
@@ -901,11 +900,6 @@
       "types": "./dist/contracts/site/user-management-server.d.ts",
       "import": "./dist/contracts/site/user-management-server.js",
       "default": "./dist/contracts/site/user-management-server.js"
-    },
-    "./contracts/site/agent-plugins-connect": {
-      "types": "./dist/contracts/site/agent-plugins-connect.d.ts",
-      "import": "./dist/contracts/site/agent-plugins-connect.js",
-      "default": "./dist/contracts/site/agent-plugins-connect.js"
     },
     "./contracts/site/analytics": {
       "types": "./dist/contracts/site/analytics.d.ts",

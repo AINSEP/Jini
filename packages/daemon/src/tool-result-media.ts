@@ -29,32 +29,11 @@ import type { ToolExecutionResult } from "./tool-executor-types.js";
  * `serializeDelegatedToolOutput` already takes on a non-serializable output.
  */
 
-/** One MCP-style text content block. Part of the recognized envelope shape but never collected —
- *  see this module's doc for why `text` blocks stay out of `media`. Exported so a caller narrowing
- *  `ToolResultMediaBlock.type` has both arms of the union in scope. */
-export interface ToolResultTextBlock {
-  readonly type: 'text';
-  readonly text: string;
-}
+export type ToolResultTextBlock = Extract<ToolResultMediaBlock, { type: 'text' }>;
 
-/** One MCP-style image content block — the one block type this slice proves end to end.
- *  `mimeType`/`data` mirror MCP's own `ImageContent` field names deliberately, so a block copied
- *  verbatim out of an MCP tool result already matches this shape with no field renaming. */
-export interface ToolResultImageBlock {
-  readonly type: 'image';
-  /** IANA media type, e.g. `"image/png"`. */
-  readonly mimeType: string;
-  /** Base64-encoded image bytes. */
-  readonly data: string;
-  /** Optional caption and alt text for a chat renderer. Not an MCP field; MCP clients ignore it. */
-  readonly title?: string;
-  /** Optional link the chat opens on click (e.g. the full-size file). The renderer still checks it. */
-  readonly href?: string;
-}
+export type ToolResultImageBlock = Extract<ToolResultMediaBlock, { type: 'image' }>;
 
-/** A tool result content block `media` may carry. Modeled on MCP's own content-block vocabulary —
- *  see this module's doc for why that vocabulary is reused rather than a fourth one invented. */
-export type ToolResultMediaBlock = ToolResultTextBlock | ToolResultImageBlock;
+export type ToolResultMediaBlock = import("@jini-ai/core/contracts/site/chat-core").ToolResultMediaBlock;
 
 export interface ExtractResultMedia {
   /**

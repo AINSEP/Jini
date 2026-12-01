@@ -32,17 +32,9 @@ export interface AgentPluginHttpOptions {
 /** Mirrors `@jini-ai/http-kit`'s `RateLimitResult`, so a host can pass its limiter straight through. */
 export type AgentPluginLimitResult = { readonly allowed: true } | { readonly allowed: false; readonly retryAfterSeconds: number };
 
-/** Plain JSON a plugin keeps in its plugin- and workspace-scoped state. */
-export type AgentPluginStateValue = null | boolean | number | string | readonly AgentPluginStateValue[] | { readonly [key: string]: AgentPluginStateValue };
+export type AgentPluginStateValue = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AgentPluginStateValue;
 
-/**
- * The read-only view of a plugin's own state: what its tools get, and what a host hands any other
- * plugin execution context (form delivery, for example) that must honor the plugin's settings. A
- * host handing it elsewhere passes an object with `get` only, never its whole store.
- */
-export interface AgentPluginStateReader {
-  get(required: { readonly key: string }, optional?: Record<string, never>): Promise<AgentPluginStateValue | null>;
-}
+export type AgentPluginStateReader = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AgentPluginStateReader;
 
 export interface AgentPluginToolCapabilities {
   /** Resolves a fresh access token for a connection the host has scoped to this plugin and workspace.

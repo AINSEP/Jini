@@ -9,12 +9,7 @@
  * Violation messages name the path only, never the value, so a rejected payload cannot echo a secret.
  */
 
-export type AdminSurfaceActionSchema =
-  | { readonly type: 'object'; readonly properties?: Readonly<Record<string, AdminSurfaceActionSchema>>; readonly required?: readonly string[]; readonly additionalProperties?: false }
-  | { readonly type: 'array'; readonly items: AdminSurfaceActionSchema; readonly maxItems?: number }
-  | { readonly type: 'string'; readonly minLength?: number; readonly maxLength?: number; readonly enum?: readonly string[] }
-  | { readonly type: 'number' | 'integer'; readonly minimum?: number; readonly maximum?: number }
-  | { readonly type: 'boolean' | 'null' };
+export type AdminSurfaceActionSchema = import("@jini-ai/core/contracts/site/agent-plugins-admin-surfaces").AdminSurfaceActionSchema;
 
 type SchemaNode = Readonly<Record<string, unknown>>;
 

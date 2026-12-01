@@ -84,21 +84,7 @@ export interface PublishContentPeerRecord {
   readonly updatedAt: string;
 }
 
-/**
- * The read model every peers route returns. FROZEN CONTRACT (Task 10's dispatch): `masked` and
- * `hasCredential` are the only credential-shaped fields that ever leave the server — no
- * `sealedCiphertext`, `sealedNonce`, `sealedKeyId` or `sealedAlg` in any response body, log line,
- * error message or report, ever. Enforced by construction: this type has no field capable of
- * carrying one.
- */
-export interface PublishContentPeerSummary {
-  readonly id: string;
-  readonly label: string;
-  readonly baseUrl: string;
-  readonly remoteWorkspaceId: string;
-  readonly masked: string | null;
-  readonly hasCredential: boolean;
-}
+export type PublishContentPeerSummary = import("@jini-ai/core/contracts/site/cms-publish-content").PublishContentPeerView;
 
 /** Workspace-scoped persistence for {@link PublishContentPeerRecord} (ADR-007 §1). `insert`/`update`
  *  may reject on the `(workspace_id, label)` UNIQUE index; this module turns that driver error into

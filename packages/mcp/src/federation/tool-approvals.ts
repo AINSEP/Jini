@@ -89,21 +89,6 @@ export interface ExternalMcpToolApprovalRepoPort {
   delete(input: { serverId: string; toolName: string }, optional?: { scope?: string }): Promise<boolean>;
 }
 
-/** One saved "Allow for this chat". */
-export interface ConversationToolApprovalKey {
-  readonly conversationId: string;
-  readonly principalId: string;
-  readonly connectionId: string;
-  readonly toolName: string;
-  readonly fingerprint: string;
-}
+export type ConversationToolApprovalKey = import("@jini-ai/core/contracts/site/assistant-mcp-services").ConversationToolApprovalKey;
 
-/** The "Allow for this chat" store, kept with the conversation (`chat.db`). */
-export interface ConversationToolApprovalStore {
-  /** True only for this conversation AND this person AND this exact fingerprint. */
-  has(key: ConversationToolApprovalKey): Promise<boolean>;
-  /** Native escalation consent can outlive the invoking chat, while remaining person/identity bound.
-   * Hosts namespace connectionId by workspace and behavior; deletion of all granting chats revokes it. */
-  hasIdentity?(key: Omit<ConversationToolApprovalKey, "conversationId">): Promise<boolean>;
-  grant(input: { key: ConversationToolApprovalKey; grantedAt: string }): Promise<void>;
-}
+export type ConversationToolApprovalStore = import("@jini-ai/core/contracts/site/assistant-mcp-services").ConversationToolApprovalStore;
