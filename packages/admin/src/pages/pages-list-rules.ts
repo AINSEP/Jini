@@ -53,14 +53,12 @@ export interface PageRowMenuHandlers<Row extends PageListRow = PageListRow> {
  */
 export function pageRowMenuItems<Row extends PageListRow>({ page, handlers, locale }: { page: Row; handlers: PageRowMenuHandlers<Row>; locale: string }, _options = {}): RowMenuItem[] {
   const t = ({ key }: { key: string }, _options = {}): string => translate({ locale: locale, key: key });
-  const items: RowMenuItem[] = [{ key: "edit", label: t({ key: "Edit" }), onSelect: () => handlers.onEdit({ page }) }];
-  items.push(
-    page.status === "published"
-      ? { key: "unpublish", label: t({ key: "Unpublish" }), onSelect: () => handlers.onTogglePublish(page) }
-      : { key: "publish", label: t({ key: "Publish" }), onSelect: () => handlers.onTogglePublish(page) }
-  );
-  items.push({ key: "delete", label: t({ key: "Delete" }), destructive: true, onSelect: () => handlers.onDelete(page) });
-  return items;
+  const published = page.status === "published";
+  return [
+    { key: "edit", label: t({ key: "Edit" }), onSelect: () => handlers.onEdit({ page }) },
+    { key: published ? "unpublish" : "publish", label: t({ key: published ? "Unpublish" : "Publish" }), onSelect: () => handlers.onTogglePublish(page) },
+    { key: "delete", label: t({ key: "Delete" }), destructive: true, onSelect: () => handlers.onDelete(page) },
+  ];
 }
 
 /**
