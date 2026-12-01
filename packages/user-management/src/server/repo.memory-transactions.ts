@@ -29,11 +29,11 @@ export function createTransactionalInMemoryIdentityRepos(required: {
   const transactions: IdentityTransactionPort = {
     run: ({ execute }) => exclusive(async () => {
       // Every store was checked to be InMemoryIdentityRows when the bag was bound above.
-      const snapshots = stores.map(snapshot);
+      const snapshots = stores.map(repo => ({ repo, rows: repo.snapshotRows({}) }));
       try {
         return await execute();
       } catch (error) {
-        for (const snapshot of snapshots) snapshot.restore();
+        for (const { repo, rows } of snapshots) repo.restoreRows({ rows });
         throw error;
       }
     }),
@@ -62,11 +62,6 @@ export function createTransactionalInMemoryIdentityRepos(required: {
     principalPolicies: wrap(required.repos.principalPolicies),
   };
   return { ...repos, transactions };
-}
-
-function snapshot(repo: InMemoryIdentityRows<unknown>) {
-  const rows = repo.snapshotRows({});
-  return { restore: () => repo.restoreRows({ rows }) };
 }
 
 function createIdentityQueue({ context }: { context: AsyncLocalStorage<{ active: boolean }> }) {

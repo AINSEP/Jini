@@ -1,4 +1,5 @@
 import { inIdentityTransaction } from "./identity-transaction.js";
+import { saveUnscopedPermission } from "./unscoped-permission.js";
 import { BUILTIN_PERMISSION_MIGRATIONS, type PermissionMigration } from '../core/builtin-permissions.js';
 import type { IdGenerator, UUID } from "@jini-ai/core/primitives";
 import type { IdentityTransactionPort, PolicyPermissionRepoPort, PolicyRepoPort } from "@jini-ai/core/contracts/site/user-management";
@@ -119,14 +120,7 @@ async function grantMissingTargets(required: {
     if (!held.has(migration.from)) continue;
     for (const toPermission of migration.to) {
       if (held.has(toPermission)) continue;
-      await deps.policyPermissions.save({
-        id: deps.idGen.newId(),
-        workspaceId: deps.workspaceId,
-        policyId,
-        permission: toPermission,
-        resourceType: null,
-        constraintJson: null,
-      });
+      await saveUnscopedPermission({ policyPermissions: deps.policyPermissions, idGen: deps.idGen, workspaceId: deps.workspaceId, policyId, permission: toPermission });
       held.add(toPermission);
       written += 1;
     }
