@@ -48,7 +48,6 @@ import type { VerifiedOriginPort } from "./same-origin.js";
 import { PageWorkBudget, PageWorkTimeout } from "./page-work-budget.js";
 
 import type {
-  ObservationPhase,
   PageObservation,
   SiteEvidenceBrowserFactory,
   SiteEvidenceBrowserPort,
@@ -390,4 +389,3 @@ function messageOf(error: unknown): string {
 
 /** Re-exported so a caller building a report has the phase vocabulary without importing the port
  *  module directly. */
-export type { ObservationPhase };

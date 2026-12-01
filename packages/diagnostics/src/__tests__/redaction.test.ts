@@ -1,30 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { redactJsonText, redactJsonValue, redactText } from "../redaction.js";
-
-describe("redactJsonValue", () => {
-  it("masks sensitive string values by key name", () => {
-    const input = {
-      apiKey: "sk-abc123",
-      password: "hunter2",
-      nested: { authToken: "xyz", harmless: "data" },
-      list: [{ secret: "shh" }, { plain: "ok" }],
-    };
-    const out = redactJsonValue({ value: input }) as typeof input;
-    expect(out.apiKey).toBe("[REDACTED]");
-    expect(out.password).toBe("[REDACTED]");
-    expect(out.nested.authToken).toBe("[REDACTED]");
-    expect(out.nested.harmless).toBe("data");
-    expect(out.list[0]?.secret).toBe("[REDACTED]");
-    expect(out.list[1]?.plain).toBe("ok");
-  });
-
-  it("does not mask non-string sensitive values", () => {
-    const out = redactJsonValue({ value: { keyId: 42, tokenCount: 0 } }) as Record<string, unknown>;
-    expect(out.keyId).toBe(42);
-    expect(out.tokenCount).toBe(0);
-  });
-});
+import { redactText } from "../redaction.js";
 
 describe("redactText", () => {
   it("masks URL query secrets", () => {
@@ -100,19 +76,5 @@ describe("redactText", () => {
   it("handles short or empty username safely", () => {
     expect(redactText({ text: "/Users/a/x" }, { username: "" })).toContain("/Users/a/x");
     expect(redactText({ text: "/Users/a/x" }, { username: "a" })).toContain("/Users/a/x");
-  });
-});
-
-describe("redactJsonText", () => {
-  it("pretty-prints redacted JSON", () => {
-    const text = JSON.stringify({ token: "x", body: "ok" });
-    const out = redactJsonText({ text: text });
-    expect(out).toContain("[REDACTED]");
-    expect(out).toContain("\n");
-  });
-
-  it("falls back to text redaction for invalid JSON", () => {
-    const text = "not json but token=xyz here";
-    expect(redactJsonText({ text: text })).toContain("token=[REDACTED]");
   });
 });

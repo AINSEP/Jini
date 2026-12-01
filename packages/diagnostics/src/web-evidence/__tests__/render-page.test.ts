@@ -4,9 +4,10 @@ import type { HttpClientPort, HttpRequest } from "@jini-ai/core/primitives";
 import { renderPage, COOKIE_DISMISS_SELECTORS, type RenderBrowser, type RenderPage } from "../render-page.js";
 import { createRequestRouter, fetchOwnSiteResource, type RouteLike } from "../request-guard.js";
 import { renderPublicPage, createJsonCapture, publicPageExpression } from "../public-page.js";
-import { openPlaywrightSiteEvidenceBrowser } from "../playwright-browser.js";
+import { openPlaywrightSiteEvidenceBrowser, openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "../playwright-browser.js";
 import { collectPageEvidence } from "../collect-page-evidence.js";
 import { PageWorkBudget } from "../page-work-budget.js";
+import type { RenderBrowserPool, RenderBrowserLease } from "../lazy-browser.js";
 
 function browserFixture({ targets = ["https://public.example/"], hangSelector = false, offsite = false, dataMethod = "GET", documentMethod = "GET", childFrame = false } = {}) {
   const events: string[] = [];
@@ -51,7 +52,8 @@ function browserFixture({ targets = ["https://public.example/"], hangSelector = 
     }; },
     close: async () => { events.push("browser-close"); },
   };
-  return { browser, page, events, contexts, requests };
+  const browserPool: RenderBrowserPool = { acquire: async () => ({ browser, release: () => { events.push("lease-release"); } }), close: () => browser.close() };
+  return { browser, browserPool, page, events, contexts, requests };
 }
 
 function guardedFixture() {
@@ -113,18 +115,22 @@ test("public rendering requires a pinned guard and selector timeout closes the c
   expect(fake.events).toContain("context-close");
 });
 
-test("public-page adapter captures JSON and a screenshot then releases context AND browser", async () => {
+test("public-page adapter captures JSON and a screenshot then releases context and the host lease", async () => {
   const fake = browserFixture({ targets: ["https://public.example/", "https://data-provider.example/data"] });
   const guard = guardedFixture(); const launches: unknown[] = [];
-  const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 100, screenshot: true, waitFor: "#loaded" }, httpClient: guard.httpClient }, {
+  const opened = await openPlaywrightRenderBrowser({}, { launchOptions: PUBLIC_RENDER_LAUNCH_OPTIONS,
     moduleLoader: { load: async () => ({ chromium: { launch: async options => { launches.push(options); return fake.browser; } } }) },
+  });
+  expect(opened.available).toBe(true);
+  const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 100, screenshot: true, waitFor: "#loaded" }, httpClient: guard.httpClient }, {
+    browserPool: fake.browserPool,
   });
   expect(result.text).toBe("Rendered"); expect(result.finalUrl).toBe("https://public.example/");
   expect(result.data).toEqual([{ url: "https://data-provider.example/data", status: 200, body: '{"rows":[1,2]}', truncated: false }]);
   expect(result.screenshot).toEqual({ mimeType: "image/jpeg", data: Buffer.from("jpeg").toString("base64") });
   expect(fake.events).toContain("screenshot:jpeg");
   expect(launches[0]).toMatchObject({ chromiumSandbox: true, args: expect.arrayContaining(["--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=<-loopback>"]) });
-  expect(fake.events.slice(-2)).toEqual(["context-close", "browser-close"]);
+  expect(fake.events.slice(-2)).toEqual(["context-close", "lease-release"]);
 });
 
 test("JSON capture reports per-body, aggregate, count and transport truncation; ignores unrelated resources", () => {
@@ -160,16 +166,15 @@ test("cancellation interrupts a budgeted operation that ignores AbortSignal", as
   await expect(pending).rejects.toThrow("cancelled");
 });
 
-test("captureData and screenshot opt-outs omit data and images while a failed extraction still closes both resources", async () => {
+test("captureData and screenshot opt-outs omit data and images while a failed extraction still closes context and releases its lease", async () => {
   const fake = browserFixture({ targets: ["https://public.example/", "https://provider.example/data"] });
-  const load = { load: async () => ({ chromium: { launch: async () => fake.browser } }) };
   const input = { url: "https://public.example/", maxChars: 100, waitFor: 0, captureData: false, dismissCookieBanners: false };
-  const result = await renderPublicPage({ input, httpClient: guardedFixture().httpClient }, { moduleLoader: load });
+  const result = await renderPublicPage({ input, httpClient: guardedFixture().httpClient }, { browserPool: fake.browserPool });
   expect(result.data).toEqual([]); expect(result.dataTruncated).toBe(false); expect(result.screenshot).toBeUndefined();
   expect(fake.events).not.toContain("dismiss");
   const failing = browserFixture(); failing.page.evaluate = async () => { throw new Error("renderer crashed"); };
-  await expect(renderPublicPage({ input, httpClient: guardedFixture().httpClient }, { moduleLoader: { load: async () => ({ chromium: { launch: async () => failing.browser } }) } })).rejects.toThrow("renderer crashed");
-  expect(failing.events.slice(-2)).toEqual(["context-close", "browser-close"]);
+  await expect(renderPublicPage({ input, httpClient: guardedFixture().httpClient }, { browserPool: failing.browserPool })).rejects.toThrow("renderer crashed");
+  expect(failing.events.slice(-2)).toEqual(["context-close", "lease-release"]);
 });
 
 test("evidence retains third-party response cookies in its fresh context without sending owner credentials", async () => {
@@ -202,15 +207,15 @@ test("shared context never imports saved owner storage or credentials and reject
 test("small render windows bound captured JSON too, and oversized screenshots are omitted with a truncation flag", async () => {
   const fake = browserFixture({ targets: ["https://public.example/", "https://provider.example/data"] });
   fake.page.screenshot = async () => Buffer.alloc(2 * 1024 * 1024 + 1);
-  const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 4, waitFor: 0, screenshot: true }, httpClient: guardedFixture().httpClient }, { moduleLoader: { load: async () => ({ chromium: { launch: async () => fake.browser } }) } });
+  const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 4, waitFor: 0, screenshot: true }, httpClient: guardedFixture().httpClient }, { browserPool: fake.browserPool });
   expect(result.data).toEqual([]); expect(result.dataTruncated).toBe(true);
   expect(result.screenshot).toBeUndefined(); expect(result.truncated).toBe(true);
-  expect(fake.events.slice(-2)).toEqual(["context-close", "browser-close"]);
+  expect(fake.events.slice(-2)).toEqual(["context-close", "lease-release"]);
 });
 
 test("a final URL beyond the returned URL cap is bounded and marked truncated", async () => {
   const fake = browserFixture(); fake.page.url = () => `https://public.example/${'p'.repeat(2200)}`;
-  const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 100, waitFor: 0 }, httpClient: guardedFixture().httpClient }, { moduleLoader: { load: async () => ({ chromium: { launch: async () => fake.browser } }) } });
+  const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 100, waitFor: 0 }, httpClient: guardedFixture().httpClient }, { browserPool: fake.browserPool });
   expect(result.finalUrl).toHaveLength(2048); expect(result.truncated).toBe(true);
 });
 
@@ -224,7 +229,7 @@ test("cancellation never skips close and stops waiting for a stalled release", a
 
 test("public rendering reports an absent browser as a stable capability failure", async () => {
   await expect(renderPublicPage({ input: { url: "https://public.example/", maxChars: 100 }, httpClient: guardedFixture().httpClient }, {
-    moduleLoader: { load: async () => { throw new Error("module path with private environment details"); } },
+    browserPool: { acquire: async () => { throw new Error("module path with private environment details"); }, close: async () => {} },
   })).rejects.toMatchObject({ code: "WEB_RENDER_UNAVAILABLE", message: "Headless browser is unavailable in this deployment" });
 });
 
@@ -240,15 +245,15 @@ test("a cookie banner that hydrates during the settle is dismissed before extrac
   expect(fake.events.filter(e => e.startsWith("settle:") || e === "late-dismiss" || e === "extract")).toEqual(["settle:1200", "late-dismiss", "settle:200", "extract"]);
 });
 
-test("the public deadline includes launching and closes a browser that appears after timeout", async () => {
-  const fake = browserFixture(); let finishLaunch!: (browser: RenderBrowser) => void;
-  const launch = new Promise<RenderBrowser>(resolve => { finishLaunch = resolve; });
-  const pending = renderPublicPage({ input: { url: "https://public.example/", maxChars: 100, waitFor: 0 }, httpClient: guardedFixture().httpClient }, { timeoutMs: 10, moduleLoader: { load: async () => ({ chromium: { launch: () => launch } }) } });
+test("the public deadline includes acquisition and releases a lease that appears after timeout", async () => {
+  const fake = browserFixture(); let finishAcquire!: (lease: RenderBrowserLease) => void;
+  const acquisition = new Promise<RenderBrowserLease>(resolve => { finishAcquire = resolve; });
+  const pending = renderPublicPage({ input: { url: "https://public.example/", maxChars: 100, waitFor: 0 }, httpClient: guardedFixture().httpClient }, { timeoutMs: 10, browserPool: { acquire: () => acquisition, close: async () => {} } });
   const failure = await pending.then(() => { throw new Error("unexpected render"); }, error => error);
   expect(failure).toBeInstanceOf(Error); expect(fake.contexts).toHaveLength(0);
-  finishLaunch(fake.browser);
+  finishAcquire({ browser: fake.browser, release: () => { fake.events.push("lease-release"); } });
   await new Promise<void>(resolve => setTimeout(resolve, 0));
-  expect(fake.events).toEqual(["browser-close"]);
+  expect(fake.events).toEqual(["lease-release"]);
 });
 
 
@@ -257,7 +262,7 @@ test.each(["POST", "PUT", "PATCH"])("public render forwards a bounded %s data bo
   const guard = guardedFixture(); const requests: HttpRequest[] = [];
   const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 1000, waitFor: 0 }, httpClient: {
     send: async required => { requests.push(required.request); return guard.httpClient.send(required); },
-  } }, { moduleLoader: { load: async () => ({ chromium: { launch: async () => fake.browser } }) } });
+  } }, { browserPool: fake.browserPool });
   expect(requests[1]).toMatchObject({ method: dataMethod, body: '{"query":"rows"}', headers: { "content-type": "application/json" } });
   expect(result.data).toEqual([{ url: "https://provider.example/data", status: 200, body: '{"rows":[1,2]}', truncated: false }]);
   expect(result.blockedDataRequests).toEqual({}); expect(result.dataTruncated).toBe(false);
@@ -269,7 +274,7 @@ test("a refused POST data target is counted by reason and marks data incomplete 
     const fake = browserFixture({ targets: ["https://public.example/", "http://10.0.0.1/data"], dataMethod: "POST" });
     const guard = guardedFixture();
     const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 1000, waitFor: 0, captureData }, httpClient: guard.httpClient }, {
-      moduleLoader: { load: async () => ({ chromium: { launch: async () => fake.browser } }) },
+      browserPool: fake.browserPool,
     });
     expect(guard.sent).toContain("http://10.0.0.1/data");
     expect(fake.requests[1]).toMatchObject({ fulfilled: false, aborted: true });
@@ -465,19 +470,19 @@ test("public render forwards the endpoint filter and textMode through its guarde
   let expression = "";
   fake.page.evaluate = async script => { expression = script; return { title: "Rendered", html: "<p>Live</p>", text: "", images: [], imagesTruncated: false, truncated: false }; };
   const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 1000, waitFor: 0, captureDataMatch: "/data/rows", textMode: "none" }, httpClient: guardedFixture().httpClient }, {
-    moduleLoader: { load: async () => ({ chromium: { launch: async () => fake.browser } }) },
+    browserPool: fake.browserPool,
   });
   expect(expression).toBe(publicPageExpression({ maxChars: 1000, textMode: "none" }));
   expect(result.text).toBe("");
   expect(result.data).toEqual([{ url: "https://cms.example/data/rows", status: 200, body: '{"rows":[1,2]}', truncated: false }]);
   expect(result.dataUnmatched).toEqual([{ url: "https://noise.example/data", status: 200, size: 14 }]);
-  expect(result.dataTruncated).toBe(false); expect(fake.events.slice(-2)).toEqual(["context-close", "browser-close"]);
+  expect(result.dataTruncated).toBe(false); expect(fake.events.slice(-2)).toEqual(["context-close", "lease-release"]);
 });
 
 test("captureData false suppresses bodies and the unmatched inventory even with a filter", async () => {
   const fake = browserFixture({ targets: ["https://public.example/", "https://noise.example/data"] });
   const result = await renderPublicPage({ input: { url: "https://public.example/", maxChars: 1000, waitFor: 0, captureData: false, captureDataMatch: "/rows" }, httpClient: guardedFixture().httpClient }, {
-    moduleLoader: { load: async () => ({ chromium: { launch: async () => fake.browser } }) },
+    browserPool: fake.browserPool,
   });
   expect(result.data).toEqual([]); expect(result.dataUnmatched).toEqual([]); expect(result.dataTruncated).toBe(false);
 });

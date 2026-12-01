@@ -72,9 +72,8 @@ export function createTracker(required: TrackerProviders, optional: TrackerOptio
   if (!required.productAnalytics && (!required.observability || isNoopObservabilityPort(required.observability))) return createNoopTracker({});
   const failed = createTrackerWarning({}, optional);
   const observability = combineObservabilityPorts({ ports: required.observability ? [required.observability] : [] }, { onFailure: failed });
-  // Takes unknown so trace hands a thrown non-Error over as-is: reportErrorOnce redacts it, and the
-  // same object then dedups as it propagates through nested traces (a fresh wrapper never would).
-  const report = ({ failure }: { failure: unknown }, { context = {} }: { context?: TrackerErrorContext } = {}): void => {
+  // Keep unknown failures unchanged so nested traces deduplicate the same thrown object.
+  const error = ({ error: failure }: { error: unknown }, { context = {} }: { context?: TrackerErrorContext } = {}): void => {
     try {
       const attributes = context.route ? { ...context.attributes, route: context.route } : context.attributes;
       reportErrorOnce({ observability, error: failure, operation: context.operation ?? "application.error" }, {
@@ -84,7 +83,6 @@ export function createTracker(required: TrackerProviders, optional: TrackerOptio
       });
     } catch { failed(); }
   };
-  const error: Tracker["error"] = ({ error: failure }, options = {}) => report({ failure }, options);
   async function trace<T>({ name, run: work }: { name: string; run: (span: TrackerSpan<SpanOutcome>) => T | Promise<T> }, options: SpanOptions = {}): Promise<T> {
     return runWithErrorReportScope({ scope: { reported: false }, work: async () => {
       const lifecycle = startSpan({ observability, name, options });
@@ -94,7 +92,7 @@ export function createTracker(required: TrackerProviders, optional: TrackerOptio
       try {
         return await run(() => work(handle));
       } catch (failure) {
-        run(() => report({ failure }, { context: { operation: name } }));
+        run(() => error({ error: failure }, { context: { operation: name } }));
         outcome = thrownOutcome({ options, outcome, error: failure });
         throw failure;
       } finally {

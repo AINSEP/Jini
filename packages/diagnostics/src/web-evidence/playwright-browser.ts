@@ -20,8 +20,6 @@ export { openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "./pla
 export type { PlaywrightLike, PlaywrightAdapterOptions } from "./playwright-runtime.js";
 export * from "./render-page.js";
 export { PageWorkTimeout } from "./page-work-budget.js";
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/web-evidence-playwright`; removed at the next major. */
-export type { AbortReason, RequestDecision, RequestRouterReport, RoutedRequest } from "@jini-ai/core/contracts/site/web-evidence-playwright";
 export * from "./request-guard.js";
 export * from "./lazy-browser.js";
 import { PageWorkBudget, PageWorkTimeout } from "./page-work-budget.js";
@@ -92,7 +90,7 @@ class PlaywrightSiteEvidenceBrowser implements SiteEvidenceBrowserPort {
           }
           return { ok: true, observation: { ...buildObservation({
             request, finalUrl, httpStatus: response.status(), headers: response.headers?.() ?? {},
-            title: structure.title, structure, cookies, requests, notes, consentPhase: phase,
+            structure, cookies, requests, notes, consentPhase: phase,
           }), ...(performance ? { performance } : {}) } };
         },
       }, {
@@ -269,7 +267,6 @@ interface BuildObservationInput {
   readonly finalUrl: string;
   readonly httpStatus: number;
   readonly headers: Record<string, string>;
-  readonly title: string;
   readonly structure: PageStructureCapture;
   readonly cookies: readonly PwCookie[];
   readonly requests: readonly RequestEvidence[];
@@ -287,7 +284,7 @@ function buildObservation(input: BuildObservationInput): PageObservation {
       httpStatus: input.httpStatus,
       finalUrl: input.finalUrl,
       redirected: normalizeUrlForComparison(input.finalUrl) !== normalizeUrlForComparison(request.url),
-      title: input.title,
+      title: structure.title,
       lang: structure.lang,
       headers: Object.entries(input.headers).map(([name, value]) => ({ name, value })),
       textExcerpt: structure.textExcerpt,

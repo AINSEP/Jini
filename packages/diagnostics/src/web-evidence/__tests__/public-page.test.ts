@@ -6,7 +6,6 @@ import type { RenderBrowser, RenderContext, RenderPage } from "../render-page.js
 import type { RouteLike } from "../request-guard.js";
 import type { RoutedRequest } from "@jini-ai/core/contracts/site/web-evidence-playwright";
 import type { RenderBrowserPool } from "../lazy-browser.js";
-import type { PlaywrightLike } from "../playwright-runtime.js";
 import { PageWorkTimeout } from "../page-work-budget.js";
 
 type RouteHandler = Parameters<RenderContext["route"]>[1];
@@ -25,8 +24,8 @@ function fakeBrowser(page: Partial<RenderPage> = {}, { onGoto }: { onGoto?: (rou
   };
   const context: RenderContext = { newPage: async () => fullPage, route: async (_pattern, routeHandler) => { handler = routeHandler; }, close: async () => { events.push("context-close"); } };
   const browser: RenderBrowser = { newContext: async () => context, close: async () => { events.push("browser-close"); } };
-  const moduleLoader = { load: async (): Promise<PlaywrightLike> => ({ chromium: { launch: async () => browser } }) };
-  return { browser, events, moduleLoader };
+  const browserPool: RenderBrowserPool = { acquire: async () => ({ browser, release: () => { events.push("lease-release"); } }), close: () => browser.close() };
+  return { browser, events, browserPool };
 }
 
 const noNetwork: HttpClientPort = { send: async () => { throw new Error("no request expected"); } };
@@ -40,28 +39,28 @@ test("a JSON capture ignores a data response without a content type", () => {
 
 test("a missing navigation response reports status 0", async () => {
   const fake = fakeBrowser();
-  const result = await renderPublicPage({ input, httpClient: noNetwork }, { moduleLoader: fake.moduleLoader });
+  const result = await renderPublicPage({ input, httpClient: noNetwork }, { browserPool: fake.browserPool });
   expect(result.status).toBe(0);
-  expect(fake.events.slice(-2)).toEqual(["context-close", "browser-close"]);
+  expect(fake.events.slice(-2)).toEqual(["context-close", "lease-release"]);
 });
 
 test("an omitted waitFor keeps the shared default settle", async () => {
   const fake = fakeBrowser();
-  await renderPublicPage({ input: { url: "https://public.example/", maxChars: 100 }, httpClient: noNetwork }, { moduleLoader: fake.moduleLoader });
+  await renderPublicPage({ input: { url: "https://public.example/", maxChars: 100 }, httpClient: noNetwork }, { browserPool: fake.browserPool });
   expect(fake.events).toContain("wait:1200");
 });
 
 test("an already-cancelled caller signal stops the render before a browser is opened", async () => {
   const fake = fakeBrowser(); const caller = new AbortController(); caller.abort(new Error("caller stop"));
-  await expect(renderPublicPage({ input, httpClient: noNetwork }, { moduleLoader: fake.moduleLoader, signal: caller.signal })).rejects.toThrow("caller stop");
+  await expect(renderPublicPage({ input, httpClient: noNetwork }, { browserPool: fake.browserPool, signal: caller.signal })).rejects.toThrow("caller stop");
   expect(fake.events).toEqual([]);
 });
 
-test("a requested screenshot on a browser port without screenshots is refused and the browser closed", async () => {
+test("a requested screenshot on a browser port without screenshots is refused and the lease released", async () => {
   const fake = fakeBrowser();
-  await expect(renderPublicPage({ input: { ...input, screenshot: true }, httpClient: noNetwork }, { moduleLoader: fake.moduleLoader }))
+  await expect(renderPublicPage({ input: { ...input, screenshot: true }, httpClient: noNetwork }, { browserPool: fake.browserPool }))
     .rejects.toThrow("Public render cannot take the requested screenshot: this browser port has no screenshot()");
-  expect(fake.events.slice(-2)).toEqual(["context-close", "browser-close"]);
+  expect(fake.events.slice(-2)).toEqual(["context-close", "lease-release"]);
 });
 
 /** One unfetchable (ftp:) subresource of the given type, routed during navigation. */
@@ -74,7 +73,7 @@ function blockedSubresource(resourceType: string) {
 
 test("a blocked xhr data request is counted by reason and marks the data incomplete", async () => {
   const { aborted, fake } = blockedSubresource("xhr");
-  const result = await renderPublicPage({ input, httpClient: noNetwork }, { moduleLoader: fake.moduleLoader });
+  const result = await renderPublicPage({ input, httpClient: noNetwork }, { browserPool: fake.browserPool });
   expect(aborted).toEqual(["blockedbyclient"]);
   expect(result.blockedDataRequests).toEqual({ scheme: 1 });
   expect(result.dataTruncated).toBe(true);
@@ -82,7 +81,7 @@ test("a blocked xhr data request is counted by reason and marks the data incompl
 
 test("a blocked image is not counted as a data request", async () => {
   const { aborted, fake } = blockedSubresource("image");
-  const result = await renderPublicPage({ input, httpClient: noNetwork }, { moduleLoader: fake.moduleLoader });
+  const result = await renderPublicPage({ input, httpClient: noNetwork }, { browserPool: fake.browserPool });
   expect(aborted).toEqual(["blockedbyclient"]);
   expect(result.blockedDataRequests).toEqual({});
   expect(result.dataTruncated).toBe(false);
