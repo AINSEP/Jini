@@ -181,3 +181,33 @@ it("updates the BYOK slice without resetting the current execution mode or CLI",
     byok: { protocol: "anthropic", providerId: "anthropic", apiKey: "", baseUrl: "https://second.example.test", model: "another" },
   });
 });
+
+it("keeps the nested locale provider passive and updates the active settings locale", () => {
+  const h = setupScreen();
+  const provider = vi.fn(({ children }: ComponentProps<SettingsUiProps["kit"]["I18nProvider"]>) => <>{children}</>);
+  h.props.kit.I18nProvider = provider;
+  const view = render(<SettingsUi {...h.props} tabId="instructions" />);
+  expect(provider).not.toHaveBeenCalled();
+  h.controller.loading = false;
+  h.controller.save = { status: "saved" };
+  view.rerender(<SettingsUi {...h.props} tabId="instructions" />);
+  expect(provider.mock.lastCall?.[0]).toMatchObject({ initialLocale: "fr", fallbackLocale: "en", syncDocumentAttributes: false });
+  expect(screen.getByRole("status")).toHaveTextContent("Enregistré");
+  h.controller.language.value = "es";
+  view.rerender(<SettingsUi {...h.props} tabId="privacy" />);
+  expect(provider.mock.lastCall?.[0]).toMatchObject({ initialLocale: "es", syncDocumentAttributes: false });
+  expect(h.localeSync).toHaveBeenLastCalledWith({ locale: "es" });
+  expect(screen.getByRole("tab", { name: "Privacidad", selected: true })).toBeVisible();
+});
+
+it("renders the host's About panel in the Info tab with both translators", () => {
+  const h = setupScreen();
+  h.controller.loading = false;
+  const about = vi.fn(({ t }: ComponentProps<SettingsUiProps["kit"]["AboutPanel"]>) => <p>{t("Host runtime details")}</p>);
+  h.props.kit.AboutPanel = about;
+  render(<SettingsUi {...h.props} tabId="about" />);
+  expect(screen.getByRole("tab", { name: "Infos", selected: true })).toBeVisible();
+  expect(screen.getByText("Host runtime details")).toBeVisible();
+  expect(about.mock.lastCall?.[0].t("Info")).toBe("Infos");
+  expect(about.mock.lastCall?.[0].tCap({ key: "Host capabilities" })).toBe("Host capabilities");
+});

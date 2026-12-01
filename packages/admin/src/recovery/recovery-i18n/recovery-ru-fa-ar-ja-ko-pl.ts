@@ -38,8 +38,6 @@ export const RECOVERY_RU_FA_AR_JA_KO_PL: Readonly<Record<string, Readonly<Record
   "Fast restore": "Быстрое восстановление",
   "Costly restore": "Затратное восстановление",
   "Restore unavailable": "Восстановление недоступно",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "Точки восстановления — это лёгкие файловые снимки: их создание и восстановление происходит быстро и с минимальной нагрузкой.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "Точки восстановления — это полные дампы базы данных: их создание и восстановление занимает больше времени и требует больше ресурсов.",
   Operations: "Эксплуатация",
   Recovery: "Восстановление",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -90,8 +88,6 @@ export const RECOVERY_RU_FA_AR_JA_KO_PL: Readonly<Record<string, Readonly<Record
   "Fast restore": "بازیابی سریع",
   "Costly restore": "بازیابی پرهزینه",
   "Restore unavailable": "بازیابی در دسترس نیست",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "نقاط بازیابی، تصاویر لحظه‌ای سبک از فایل هستند — گرفتن یا بازیابی آن‌ها سریع و کم‌هزینه است.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "نقاط بازیابی، خروجی کامل پایگاه داده هستند — گرفتن یا بازیابی آن‌ها زمان بیشتری می‌برد و منابع بیشتری مصرف می‌کند.",
   Operations: "عملیات",
   Recovery: "بازیابی",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -142,8 +138,6 @@ export const RECOVERY_RU_FA_AR_JA_KO_PL: Readonly<Record<string, Readonly<Record
   "Fast restore": "استعادة سريعة",
   "Costly restore": "استعادة مكلفة",
   "Restore unavailable": "الاستعادة غير متاحة",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "نقاط الاستعادة هي لقطات ملفات خفيفة — التقاطها أو الاستعادة منها سريع ومنخفض التأثير.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "نقاط الاستعادة هي نسخ كاملة لقاعدة البيانات — يستغرق التقاطها أو الاستعادة منها وقتًا أطول ويستهلك موارد أكثر.",
   Operations: "العمليات",
   Recovery: "الاسترداد",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -194,8 +188,6 @@ export const RECOVERY_RU_FA_AR_JA_KO_PL: Readonly<Record<string, Readonly<Record
   "Fast restore": "高速復元",
   "Costly restore": "コストの高い復元",
   "Restore unavailable": "復元不可",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "復元ポイントは軽量なファイルスナップショットです — 取得や復元は高速で負荷も低くなります。",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "復元ポイントはデータベースの完全なダンプです — 取得や復元により時間がかかり、より多くのリソースを使用します。",
   Operations: "運用",
   Recovery: "復旧",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -246,8 +238,6 @@ export const RECOVERY_RU_FA_AR_JA_KO_PL: Readonly<Record<string, Readonly<Record
   "Fast restore": "빠른 복원",
   "Costly restore": "비용이 큰 복원",
   "Restore unavailable": "복원 불가",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "복원 지점은 가벼운 파일 스냅샷입니다 — 캡처하거나 복원하는 데 빠르고 부담이 적습니다.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "복원 지점은 전체 데이터베이스 덤프입니다 — 캡처하거나 복원하는 데 시간이 더 걸리고 더 많은 리소스를 사용합니다.",
   Operations: "운영",
   Recovery: "복구",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -298,8 +288,6 @@ export const RECOVERY_RU_FA_AR_JA_KO_PL: Readonly<Record<string, Readonly<Record
   "Fast restore": "Szybkie przywracanie",
   "Costly restore": "Kosztowne przywracanie",
   "Restore unavailable": "Przywracanie niedostępne",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "Punkty przywracania to lekkie migawki plików — ich przechwytywanie i przywracanie jest szybkie i mało obciążające.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "Punkty przywracania to pełne zrzuty bazy danych — ich przechwytywanie i przywracanie trwa dłużej i zużywa więcej zasobów.",
   Operations: "Operacje",
   Recovery: "Odzyskiwanie",
   "Restore this site to a previous point in time using a captured restore point.":

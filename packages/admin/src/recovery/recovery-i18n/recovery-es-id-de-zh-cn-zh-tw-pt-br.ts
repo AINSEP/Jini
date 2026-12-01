@@ -41,8 +41,6 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Fast restore": "Restauración rápida",
   "Costly restore": "Restauración costosa",
   "Restore unavailable": "Restauración no disponible",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "Los puntos de restauración son instantáneas de archivos ligeras — rápidas y de bajo impacto para capturar o restaurar.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "Los puntos de restauración son volcados completos de la base de datos — capturarlos o restaurarlos toma más tiempo y usa más recursos.",
   Operations: "Operaciones",
   Recovery: "Recuperación",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -95,8 +93,6 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Fast restore": "Pemulihan cepat",
   "Costly restore": "Pemulihan mahal",
   "Restore unavailable": "Pemulihan tidak tersedia",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "Titik pemulihan berupa snapshot file yang ringan — cepat dan berdampak rendah untuk diambil atau dipulihkan.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "Titik pemulihan berupa dump basis data lengkap — pengambilan atau pemulihannya memakan waktu lebih lama dan menggunakan lebih banyak sumber daya.",
   Operations: "Operasi",
   Recovery: "Pemulihan",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -147,8 +143,6 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Fast restore": "Schnelle Wiederherstellung",
   "Costly restore": "Aufwendige Wiederherstellung",
   "Restore unavailable": "Wiederherstellung nicht verfügbar",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "Wiederherstellungspunkte sind leichte Dateischnappschüsse — schnell und ressourcenschonend zu erfassen oder wiederherzustellen.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "Wiederherstellungspunkte sind vollständige Datenbank-Dumps — das Erfassen oder Wiederherstellen dauert länger und benötigt mehr Ressourcen.",
   Operations: "Betrieb",
   Recovery: "Wiederherstellung",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -199,8 +193,6 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Fast restore": "快速还原",
   "Costly restore": "高成本还原",
   "Restore unavailable": "还原不可用",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "还原点是轻量级的文件快照 — 捕获或还原都很快,资源占用低。",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "还原点是完整的数据库转储 — 捕获或还原所需时间更长,占用更多资源。",
   Operations: "运维",
   Recovery: "恢复",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -251,8 +243,6 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Fast restore": "快速還原",
   "Costly restore": "高成本還原",
   "Restore unavailable": "還原不可用",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "還原點是輕量級的檔案快照 — 擷取或還原都很快,資源佔用低。",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "還原點是完整的資料庫傾印 — 擷取或還原所需時間較長,佔用較多資源。",
   Operations: "維運",
   Recovery: "復原",
   "Restore this site to a previous point in time using a captured restore point.":
@@ -303,8 +293,6 @@ export const RECOVERY_ES_ID_DE_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
   "Fast restore": "Restauração rápida",
   "Costly restore": "Restauração custosa",
   "Restore unavailable": "Restauração indisponível",
-  "Restore points are lightweight file snapshots — fast and low-impact to capture or restore.": "Os pontos de restauração são snapshots de arquivo leves — rápidos e de baixo impacto para capturar ou restaurar.",
-  "Restore points are full database dumps — capturing or restoring takes longer and uses more resources.": "Os pontos de restauração são despejos completos do banco de dados — capturá-los ou restaurá-los demora mais e usa mais recursos.",
   Operations: "Operações",
   Recovery: "Recuperação",
   "Restore this site to a previous point in time using a captured restore point.":

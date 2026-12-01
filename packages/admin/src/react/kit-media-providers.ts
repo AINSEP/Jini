@@ -2,7 +2,7 @@
  * @file Types for the media-providers editor slot of the admin UI kit. They are local copies of the
  * shapes the host's editor implements, so this package's published types pin no UI library.
  */
-import type { MediaProviderCatalogPolicy, MediaProviderOption } from '@jini-ai/core';
+import type { MediaProviderCatalogPolicy } from '@jini-ai/core';
 
 /**
  * One provider's stored credentials.
@@ -182,4 +182,4 @@ export interface AdminMediaProvidersKit {
   };
 }
 
-export type { MediaProviderCatalogPolicy, MediaProviderOption };
+export type { MediaProviderCatalogPolicy };

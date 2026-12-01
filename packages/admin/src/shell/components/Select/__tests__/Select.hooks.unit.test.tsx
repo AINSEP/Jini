@@ -4,7 +4,7 @@ import { usePanelPosition as uiUsePanelPosition, useSelectDropdown as uiUseSelec
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AdminKitProvider } from "../../../../react/kit.js";
+import { AdminKitProvider, useAdminKit } from "../../../../react/kit.js";
 import { fakeAdminKit } from "../../../../react/testing-kit.js";
 
 import {
@@ -17,11 +17,11 @@ import {
   repositionOrClose,
   resolveTabTarget,
 } from "../Select.hooks.js";
-import { usePanelPosition, useSelectDropdown as useKitSelectDropdown, type WidgetSelectOption as SelectOption } from "../../../../react/kit.js";
+import type { WidgetSelectOption as SelectOption } from "../../../../react/kit.js";
 
 /** Drives the kit's two-object hook from the flat fixture below (`disabled` is the optional object). */
 function useSelectDropdown({ disabled, ...required }: { value: string; onChange: (value: string) => void; options: SelectOption[]; disabled?: boolean | undefined }) {
-  return useKitSelectDropdown(required, { disabled });
+  return useAdminKit().hooks.useSelectDropdown(required, { disabled });
 }
 
 /** Renders under the fake admin kit, with the real UI-library pieces these assertions are about swapped in. */
@@ -80,7 +80,7 @@ describe("usePanelPosition — scroll/resize reposition guard", () => {
   it("is a safe no-op when the trigger ref is null when a scroll fires", () => {
     const triggerRef = { current: null };
     const { result } = renderHook(() =>
-      usePanelPosition({
+      useAdminKit().hooks.usePanelPosition({
         open: true,
         triggerRef,
         panelRef: { current: null },

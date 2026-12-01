@@ -71,7 +71,6 @@
         "src/redirects/react/index.ts",
         "src/redirects/adapters/http.ts",
         "src/redirects/adapters/memory.ts",
-        "src/redirects/conformance/redirects-api.conformance.ts",
         "src/seo/index.ts",
         "src/seo/react/index.ts",
         "src/seo/adapters/http.ts",

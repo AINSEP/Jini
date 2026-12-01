@@ -38,10 +38,10 @@ import type { UseAdminLocaleHook } from "../kit.js";
  * acceptable for a lookup that runs once per Placeholder render against a small, static list.
  * @overallScore 100
  */
-function findNavItem({ sectionId, navGroups }: { sectionId: string; navGroups: readonly { label?: string; items: readonly AdminNavItem[] }[] }, _options: Record<string, never> = {}): AdminNavItem | undefined {
+function findNavSection({ sectionId, navGroups }: { sectionId: string; navGroups: readonly { label?: string; items: readonly AdminNavItem[] }[] }, _options: Record<string, never> = {}): { item: AdminNavItem; groupLabel: string | undefined } | undefined {
   for (const group of navGroups) {
     const item = group.items.find((entry) => entry.id === sectionId);
-    if (item) return item;
+    if (item) return { item, groupLabel: group.label };
   }
   return undefined;
 }
@@ -51,13 +51,9 @@ function findNavItem({ sectionId, navGroups }: { sectionId: string; navGroups: r
  *  group's own `label`. Real IA, not an invented word: every kicker in this pass reuses a `nav.ts`
  *  group label rather than a per-screen ad hoc string.
  *
- * Exported for `PlaceholderTabs`, deleted 2026-09-21 as dead code; `Placeholder` is now its only
- * production caller. */
+ * Kept as a public helper for downstream tests; Placeholder reads the group during its item lookup. */
 export function findNavGroupLabel({ sectionId, navGroups, copy }: { sectionId: string; navGroups: readonly { label?: string; items: readonly AdminNavItem[] }[]; copy: Pick<Parameters<typeof ComingSoonNotice>[0]["copy"], "defaultGroupLabel"> }, _options: Record<string, never> = {}): string {
-  for (const group of navGroups) {
-    if (group.items.some((entry) => entry.id === sectionId)) return group.label ?? copy.defaultGroupLabel;
-  }
-  return copy.defaultGroupLabel;
+  return findNavSection({ sectionId, navGroups })?.groupLabel ?? copy.defaultGroupLabel;
 }
 
 /**
@@ -128,8 +124,8 @@ export function Placeholder({
   useAdminLocaleHook: UseAdminLocaleHook;
 }) {
   const locale = useAdminLocaleHook({}, {});
-  const item = findNavItem({ sectionId: props.sectionId, navGroups: props.navGroups });
-  if (!item) {
+  const section = findNavSection({ sectionId: props.sectionId, navGroups: props.navGroups });
+  if (!section) {
     const unknownSectionPrefix = props.copy.unknownSectionPrefix({ locale });
     return (
       <div
@@ -144,8 +140,8 @@ export function Placeholder({
   return (
     <ComingSoonNotice
       copy={props.copy}
-      kicker={props.translateNavLabel({ locale, key: findNavGroupLabel({ sectionId: props.sectionId, navGroups: props.navGroups, copy: props.copy }) })}
-      label={props.translateNavLabel({ locale: locale, key: item.label })}
+      kicker={props.translateNavLabel({ locale, key: section.groupLabel ?? props.copy.defaultGroupLabel })}
+      label={props.translateNavLabel({ locale: locale, key: section.item.label })}
       locale={locale}
       {...(props.note !== undefined ? { note: props.note } : {})}
       {...(props.agentHandle !== undefined ? { agentHandle: props.agentHandle } : {})}
