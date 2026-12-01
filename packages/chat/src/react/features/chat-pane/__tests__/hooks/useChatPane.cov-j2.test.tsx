@@ -5,6 +5,7 @@ import { acceptedInputEvent } from '../../../../../core/accepted-input.js';
 import type { ChatMessage } from '../../../../../core/index.js';
 import { __resetComposerDraftCacheForTests } from '../../../../hooks/composer-draft-cache.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
+import { useConversation } from '../../../../hooks/useConversation.js';
 import type { ChatPaneAgent, DeliverMidRunMessage, MidRunMessageDelivery } from '../../types.js';
 import { useChatPane, type UseChatPaneOptions } from '../../hooks/useChatPane.hooks.js';
 
@@ -128,6 +129,135 @@ describe('useChatPane — guarded prompt sends', () => {
 
     expect(result.current.composer.draft).toBe('');
     expect(result.current.queuedMessages).toEqual([]);
+  });
+
+  it('sends explicit prompt folders once and consumes the unchanged composer draft', async () => {
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useChatPane({ transport, agents, initialDraft: 'next draft' }));
+    act(() => result.current.composer.addFolders({ folders: ['/project/components', '/project/styles'] }));
+    await act(() => result.current.sendPrompt('Inspect these directories'));
+    expect(transport.calls).toHaveLength(1);
+    expect(transport.calls[0]?.input.history.at(-1)).toMatchObject({
+      content: 'Inspect these directories', folders: ['/project/components', '/project/styles'],
+    });
+    expect(result.current.composer.folders).toEqual([]);
+    expect(result.current.composer.draft).toBe('');
+  });
+
+  it('accepts a new folder-only queued message after an earlier text submission', async () => {
+    const { result, transport } = await startStreamingRun(undefined);
+    await act(() => result.current.send());
+    await act(() => result.current.send());
+    expect(result.current.queuedMessages).toHaveLength(1);
+    act(() => result.current.composer.addFolders({ folders: ['/project/new-folder'] }));
+    await act(() => result.current.send());
+    expect(result.current.queuedMessages.map(({ text, folders }) => ({ text, folders }))).toEqual([
+      { text: 'also fix the footer', folders: [] },
+      { text: 'Review the attached file(s).', folders: ['/project/new-folder'] },
+    ]);
+    expect(result.current.composer.folders).toEqual([]);
+    act(() => transport.finish());
+    await waitFor(() => expect(transport.calls).toHaveLength(2));
+    expect(transport.calls[1]?.input.history.at(-1)).toMatchObject({
+      content: 'also fix the footer\n\nReview the attached file(s).', folders: ['/project/new-folder'],
+    });
+  });
+
+  it('restores queued text, folders and files when starting the next run is refused', async () => {
+    const { result, transport } = await startStreamingRun(undefined);
+    act(() => {
+      result.current.composer.addFolders({ folders: ['/project/queued'] });
+      result.current.composer.addAttachment(image);
+    });
+    await act(() => result.current.send());
+    expect(result.current.composer.folders).toEqual([]);
+    expect(result.current.composer.attachments).toEqual([]);
+    const error = new Error('Next run refused');
+    transport.startRun = vi.fn<typeof transport.startRun>().mockRejectedValue(error);
+    act(() => transport.finish());
+    await waitFor(() => expect(result.current.conversation.sendError?.message).toBe('Next run refused'));
+    expect(result.current.composer.draft).toBe('also fix the footer');
+    expect(result.current.composer.folders).toEqual(['/project/queued']);
+    expect(result.current.composer.attachments).toEqual([image]);
+    expect(result.current.queuedMessages).toEqual([]);
+  });
+
+  it('holds a refused-send retry behind blockers and sends it once without replacing new typing', async () => {
+    const transport = createFakeChatTransport();
+    const start = transport.startRun;
+    let accept!: () => void;
+    const acceptance = new Promise<void>(resolve => { accept = resolve; });
+    const startRun = vi.fn<typeof start>().mockRejectedValueOnce(new Error('Start refused'))
+      .mockImplementationOnce(start);
+    transport.startRun = startRun;
+    let sends = 0;
+    // A host conversation port can accept asynchronously before publishing streaming state.
+    const useConversationHook: typeof useConversation = (options) => {
+      const conversation = useConversation(options);
+      return { ...conversation, sendMessage: async (...args: Parameters<typeof conversation.sendMessage>) => {
+        sends += 1;
+        if (sends === 2) await acceptance;
+        await conversation.sendMessage(...args);
+      } };
+    };
+    const { result, rerender } = renderHook(({ available }) => useChatPane({
+      transport, agents: available ? agents : [], initialDraft: 'refused draft',
+    }, { useConversationHook }), { initialProps: { available: true } });
+    await act(() => result.current.send());
+    expect(result.current.conversation.sendError?.message).toBe('Start refused');
+    expect(result.current.composer.draft).toBe('refused draft');
+    act(() => result.current.composer.setDraft('new typing'));
+    rerender({ available: false });
+    await act(() => result.current.retrySend());
+    expect(startRun).toHaveBeenCalledTimes(1);
+    rerender({ available: true });
+    let retry!: Promise<void>;
+    act(() => { retry = result.current.retrySend(); });
+    expect(result.current.sendBlocker).toBeNull();
+    await act(() => result.current.retrySend());
+    expect(sends).toBe(2);
+    expect(startRun).toHaveBeenCalledTimes(1);
+    expect(result.current.composer.draft).toBe('new typing');
+    await act(async () => { accept(); await retry; });
+    expect(startRun).toHaveBeenCalledTimes(2);
+    expect(transport.calls).toHaveLength(1);
+    expect(transport.calls[0]?.input.history.at(-1)?.content).toBe('refused draft');
+    expect(result.current.composer.draft).toBe('new typing');
+    expect(result.current.conversation.sendError).toBeNull();
+  });
+
+  it('retains redaction metadata when a live message falls back to the next run without folders', async () => {
+    const deliver = vi.fn(async (): Promise<MidRunMessageDelivery> => 'delivered');
+    const redactUserText: NonNullable<UseChatPaneOptions['redactUserText']> = ({ text }) => ({
+      text: text.replace('key:private', 'key:[removed]'), secretRedacted: text.includes('key:private'),
+      count: text.includes('key:private') ? 1 : 0,
+    });
+    const { result, transport } = await startStreamingRun(deliver, { redactUserText });
+    act(() => result.current.composer.setDraft('deploy key:private'));
+    await act(() => result.current.send());
+    expect(deliver.mock.calls).toEqual([[{ runId: 'run-1', text: 'deploy key:[removed]' }]]);
+    expect(result.current.queuedPrompt).toBe('deploy key:[removed]');
+    expect(result.current.composer.draft).toBe('');
+    act(() => transport.finish());
+    await waitFor(() => expect(transport.calls).toHaveLength(2));
+    const sent = transport.calls[1]?.input;
+    expect(sent?.history.at(-1)).toMatchObject({ content: 'deploy key:[removed]', secretRedaction: { secretRedacted: true, count: 1 } });
+    expect(sent?.history.at(-1)).not.toHaveProperty('folders');
+    expect(JSON.stringify(sent)).not.toContain('key:private');
+  });
+
+  it('restores a refused live-message fallback whose accepted input has no folder field', async () => {
+    const deliver = vi.fn(async (): Promise<MidRunMessageDelivery> => 'delivered');
+    const { result, transport } = await startStreamingRun(deliver);
+    await act(() => result.current.send());
+    expect(result.current.queuedPrompt).toBe('also fix the footer');
+    transport.startRun = vi.fn<typeof transport.startRun>().mockRejectedValue(new Error('Fallback refused'));
+    act(() => transport.finish());
+    await waitFor(() => expect(result.current.conversation.sendError?.message).toBe('Fallback refused'));
+    expect(result.current.composer.draft).toBe('also fix the footer');
+    expect(result.current.composer.folders).toEqual([]);
+    expect(result.current.composer.attachments).toEqual([]);
+    expect(result.current.queuedPrompt).toBeNull();
   });
 });
 
