@@ -1,5 +1,4 @@
 import type { RequiredArgs, OptionalArgs } from '../../args.js';
-import { partitionArgs } from '../../args.js';
 /**
  * The submit-then-poll runtime: the piece that turns a `PollingVendorAdapter` plus an
  * `AsyncOperationStore` into an operation that survives a restart.
@@ -173,15 +172,14 @@ export async function startOperation<Meta>(required: RequiredArgs<OperationRunti
   const operationId = newId();
 
   // Before any HTTP call — this ordering IS the crash-safety mechanism.
-  await deps.store.create(...partitionArgs({ value: {
+  await deps.store.create({
     id: operationId,
     providerId: params.providerId,
     routeKey: params.routeKey,
     ownerRef: params.ownerRef,
     maxAttempts: params.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
     deadlineAt: startedAt + (params.deadlineMs ?? DEFAULT_DEADLINE_MS),
-    nextPollAt: startedAt,
-}, requiredKeys: ["id", "providerId", "routeKey", "ownerRef", "maxAttempts", "deadlineAt"] }));
+  }, { nextPollAt: startedAt });
 
   const settle = (async (): Promise<StartOperationOutcome> => {
     const submitted = await submitAndParse(deps, params);
@@ -263,12 +261,11 @@ export async function pollDueOperations(required: RequiredArgs<OperationRuntimeD
   const deps: OperationRuntimeDeps = { ...required, ...optional };
   const params: PollDueParams = { ...required, ...optional };
   const now = deps.clock ?? Date.now;
-  const claimed = await deps.store.claimDue(...partitionArgs({ value: {
+  const claimed = await deps.store.claimDue({
     now: now(),
     leaseOwner: params.leaseOwner,
     leaseMs: params.leaseMs,
-    ...(params.limit !== undefined ? { limit: params.limit } : {}),
-}, requiredKeys: ["now", "leaseOwner", "leaseMs"] }));
+  }, params.limit !== undefined ? { limit: params.limit } : {});
 
   const tally: Record<PollBucket, number> = { completed: 0, failed: 0, pending: 0, unknown: 0 };
   for (const row of claimed) {
@@ -464,7 +461,7 @@ export async function recoverAfterRestart(required: RequiredArgs<OperationRuntim
  */
 async function collectSubmitted(store: AsyncOperationStore): Promise<AsyncOperationRecord[]> {
   const seen = new Map<string, AsyncOperationRecord>();
-  for (const row of await store.claimDue(...partitionArgs({ value: { now: Number.MAX_SAFE_INTEGER, leaseOwner: RECOVERY_LEASE_OWNER, leaseMs: 0, limit: Number.MAX_SAFE_INTEGER }, requiredKeys: ["now", "leaseOwner", "leaseMs"] }))) {
+  for (const row of await store.claimDue({ now: Number.MAX_SAFE_INTEGER, leaseOwner: RECOVERY_LEASE_OWNER, leaseMs: 0 }, { limit: Number.MAX_SAFE_INTEGER })) {
     if (row.status === 'submitted') seen.set(row.id, row);
     await store.releaseLease({ id: row.id, leaseOwner: RECOVERY_LEASE_OWNER });
   }

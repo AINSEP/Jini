@@ -55,7 +55,7 @@ test('the prospective moved handler/helper closure has no product literal defaul
   const names = [
     'createCredentialSaveHandlers', 'createCredentialToolRegistrations', 'openCreateCard', 'saveCreateCard', 'saveSetToken',
     'probeCardBeforeSave', 'readCreateCredentialPrefill', 'safeCredentialLabel', 'deriveCreateCredentialSubmission',
-    'mapCreateCredentialError', 'rejectUnexpectedSetUsernameFields', 'requireUsernameOrClearSentinel', 'rejectUnexpectedSetTokenFields',
+    'mapCreateCredentialError', 'rejectUnexpectedFields', 'requireUsernameOrClearSentinel',
     'makeModelFacingCredentialedRequest', 'performRepositoryFilesWrite',
   ];
   for (const name of names) {

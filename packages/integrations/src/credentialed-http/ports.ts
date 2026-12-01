@@ -1,7 +1,9 @@
+import type { CredentialSetConnectionInput } from "@jini-ai/core/contracts/credentials";
+
 /** Plaintext credentials are resolved in-process for trusted authenticated-request executors.
  * Request/verification results and target previews never return them to tool/model callers;
  * callers needing only origins use `describe`, which does not decrypt. */
-export interface CredentialConnection { readonly token: string; readonly username?: string; }
+export type CredentialConnection = CredentialSetConnectionInput;
 export interface CredentialTarget { readonly baseUrl: string; readonly additionalHosts: readonly string[]; }
 export interface ResolvedCredential extends CredentialTarget { readonly connection: CredentialConnection; }
 /** describe must not decrypt; the host owns sealed storage, AAD and workspace authorization. */

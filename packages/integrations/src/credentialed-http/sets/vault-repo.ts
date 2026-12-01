@@ -1,3 +1,4 @@
+import { credentialScope } from "../../vendor-credentials/vault-adapter.js";
 import type { CredentialSetProjectScope, CredentialSetRecord, CredentialSetRepoPort } from "@jini-ai/core/contracts/credentials";
 import type { VaultPutRecord, VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import type { CredentialSetRowByLabel, CredentialSetVaultPolicy } from "./host.js";
@@ -14,8 +15,8 @@ import type { CredentialSetRowByLabel, CredentialSetVaultPolicy } from "./host.j
  *  principal and binding. `kind` defaults to the unified `vendor` kind; pass `custom` only for a
  *  legacy row being read or rewritten under its own stored kind. */
 export function credentialSetVaultScope({ workspaceId, id, kind = "vendor", ownerKey }: { workspaceId: string; id?: string; kind?: "vendor" | "custom"; ownerKey: string }, _options = {}) {
-  return { workspaceId, kind, ownerKey, principalId: null, binding: null,
-    ...(id === undefined ? {} : { id }) };
+  // Preserve this public entry's narrower kind and null ownership fields.
+  return { ...credentialScope({ workspaceId, kind, ownerKey, ...(id === undefined ? {} : { id }) }), kind, principalId: null, binding: null };
 }
 
 function isCustomCredentialRow({ row }: { row: VaultPutRecord }, _options = {}): boolean {

@@ -1,5 +1,5 @@
 import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '../node.js';
-import { partitionArgs } from '../../../args.js';
+import { partitionArgs } from '../../__tests__/partition-args.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMediaDispatchEngine, lookupRoute } from '../engine.js';
 import { createVendorAdapterRegistry, createBuiltinVendorAdapterRegistry } from '../vendor-registry.js';

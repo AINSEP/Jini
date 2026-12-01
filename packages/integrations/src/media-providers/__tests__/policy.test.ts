@@ -1,4 +1,4 @@
-import { partitionArgs } from '../../args.js';
+import { partitionArgs } from './partition-args.js';
 import { describe, expect, it } from 'vitest';
 import { createAllowlistMediaPolicy, DEFAULT_MEDIA_EXECUTION_POLICY } from '../policy.js';
 import type { MediaExecutionPolicy, MediaPolicyTarget } from '../policy.js';

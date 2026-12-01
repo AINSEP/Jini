@@ -33,6 +33,6 @@ export function createApiConnectionService(deps: ApiConnectionServiceDeps): ApiC
     cancelSwitchAccount: (requiredArgs) => cancelSwitchAccount({ deps, ...requiredArgs }),
     disconnect: (requiredArgs) => disconnectApiConnection({ deps, ...requiredArgs }),
     getStatus: (requiredArgs) => getApiConnectionStatus({ deps, ...requiredArgs }),
-    getAccessToken: (...args) => accessTokens.getAccessToken(...args),
+    getAccessToken: accessTokens.getAccessToken,
   };
 }

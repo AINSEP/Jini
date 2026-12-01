@@ -6,6 +6,8 @@
  * Confirmation belongs to the calling host: this service executes an allowed verb uniformly and
  * does not introduce a second approval ceremony or expose decrypted credentials to the caller.
  */
+import type { CredentialAuthFailureDiagnostic, CredentialedRequestResult, CredentialCheckStatus, CredentialVerification, CredentialProbeStatus } from "@jini-ai/core/contracts/credentials";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import { IntegrationError } from "../argument-error.js";
 import { CredentialedRequestValidationError } from "../contracts/credentialed-request-errors.js";
 /** The scheme name a resolved authorization actually sends. */
@@ -91,10 +93,6 @@ function resolveAllowedRequestUrl(candidate: unknown, allowedOrigins: readonly s
   return parsed;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 // Keep one entry's rejection logic separate so the collection validator has a single per-entry call.
 function validateHeaderEntry(key: string, value: unknown): string {
   if (typeof value !== "string") {
@@ -108,11 +106,12 @@ function validateHeaderEntry(key: string, value: unknown): string {
 
 function validateExtraHeaders(raw: unknown): Record<string, string> {
   if (raw === undefined) return {};
-  if (!isPlainRecord(raw)) {
+  const candidate = { value: raw };
+  if (!isNonArrayRecord(candidate)) {
     throw new CredentialedRequestValidationError({ message: "headers must be an object of string values" });
   }
   const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(raw)) {
+  for (const [key, value] of Object.entries(candidate.value)) {
     result[key] = validateHeaderEntry(key, value);
   }
   return result;
@@ -170,18 +169,9 @@ function buildBasicAuthPayload(username: string, token: string): string {
 }
 
 // Facts never include the token/header/username value. Hints are hedged hypotheses, not diagnoses:
-// a missing username once made a Basic-only provider reject every Bearer call with no useful reason.
-export interface AuthFailureDiagnostic {
-  // Open-ended because trusted registry rules can name self-describing schemes.
-  readonly schemeSent: string;
-  // Presence alone is safe to report; the username's actual text is never diagnostic material.
-  readonly usernameStored: boolean;
-  // Only a Bearer 401 supports the scheme hypothesis; a known username or correct embedded scheme
-  // leaves expiry/scopes/policy unguessable. A 403 does not justify changing authentication schemes.
-  readonly hint?: string;
-  // A host may attach a registered remedy pointer; this module never calls the remedy itself.
-  readonly remedyToolId?: string;
-}
+// Only a Bearer 401 without a stored username supports a scheme hint; a 403 does not.
+// Trusted registry schemes remain open-ended; remedy tool IDs are host-owned pointers.
+export type AuthFailureDiagnostic = CredentialAuthFailureDiagnostic;
 
 function buildAuthFailureDiagnostic(connection: CredentialConnection, status: 401 | 403, schemes: readonly CredentialSchemeRule[]): AuthFailureDiagnostic {
   const usernameStored = connection.username !== undefined;
@@ -294,10 +284,10 @@ async function resolveCredentialOrThrow(deps: Pick<CredentialedRequestDeps, "res
 }
 
 // Network/ambiguous outcomes are not evidence of a bad credential; a boolean would erase that fact.
-export type CustomCredentialCheckStatus = "valid" | "invalid" | "unreachable";
+export type CustomCredentialCheckStatus = CredentialCheckStatus;
 
 /** A refusal establishes only that this GET was refused, not that the key is invalid. */
-export type CredentialConnectionProbeStatus = "ok" | "refused" | "unavailable";
+export type CredentialConnectionProbeStatus = CredentialProbeStatus;
 
 /** Host-owned probe input. The host must resolve the plugin-declared URL against the saved base
  * origin before calling; no credential store or plugin/model-input parser is loaded here. */
@@ -377,12 +367,7 @@ function buildVerificationMessage(label: string, status: number, outcome: Custom
   return `Could not get a clear accept or reject from '${label}' (HTTP ${status}) — this does not necessarily mean the credential is bad.`;
 }
 
-export interface CustomCredentialVerificationResult {
-  readonly status: CustomCredentialCheckStatus;
-  readonly message: string;
-  readonly checkedAt: string;
-  readonly authDiagnostic?: AuthFailureDiagnostic;
-}
+export type CustomCredentialVerificationResult = CredentialVerification;
 
 export interface CustomCredentialVerificationOptions extends CredentialedRequestOptions {
   /** Trusted plugin-declared path relative to baseUrl; omission keeps the origin-root probe. */
@@ -440,13 +425,7 @@ export async function verifyCustomCredential(required: { deps: CredentialedReque
 
 // A host wrapper can discriminate an actual send from a declined confirmation with one fixed field;
 // auth diagnostics accompany redacted provider output, never replace or reinterpret it.
-export interface CredentialedRequestExecutedResult {
-  readonly executed: true;
-  readonly status: number;
-  readonly headers: Record<string, string>;
-  readonly bodyText: string;
-  readonly authDiagnostic?: AuthFailureDiagnostic;
-}
+export type CredentialedRequestExecutedResult = CredentialedRequestResult;
 
 // Only a host's confirmation layer produces this outcome, never makeCredentialedRequest itself.
 export interface CredentialedRequestDeclinedResult {

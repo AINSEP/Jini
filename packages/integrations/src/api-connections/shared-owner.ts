@@ -27,20 +27,6 @@ function assertIssuingContext(context: SharedOAuthIssuingContext, unavailable: (
   if (context.descriptor.pluginId !== context.identity.pluginId || context.descriptor.connectionId !== context.identity.connectionId) throw unavailable();
 }
 
-/** Opens one sealed issuing context, refusing a copied context or mismatched issuing client.
- * @complexity One selected owner-vault read; no inventory or polling.
- */
-export async function readSharedOAuthContext(required: { vault: SecretsVaultService; credentialId: string; ownerWorkspaceId: string;
-  apiConnectionVaultScope(input: { workspaceId: string }): VaultContext; contextId(input: { credentialId: string }): string; unavailable(): ApiConnectionError }, _optional = {}): Promise<SharedOAuthIssuingContext | null> {
-  const { apiConnectionVaultScope, contextId, unavailable, ownerWorkspaceId } = required;
-  const found = await required.vault.get({ ...apiConnectionVaultScope({ workspaceId: ownerWorkspaceId }), id: contextId({ credentialId: required.credentialId }) });
-  if (!found) return null;
-  const context = found.payload?.value as unknown as SharedOAuthIssuingContext | undefined;
-  if (!context || context.credentialId !== required.credentialId) throw unavailable();
-  assertIssuingContext(context, unavailable);
-  return context;
-}
-
 /** Reuses owner records, vault sealing and durable token leases. Sites receive only access tokens.
  * @complexity O(1) construction; every operation reads/writes selected rows only.
  */
@@ -59,7 +45,15 @@ export function createSharedOAuthOwnerStorage(required: {
   if (scope.workspaceId !== ownerWorkspaceId) throw unavailable();
   const vault = createApiConnectionVault({ ...scope, clock });
   const records = createApiConnectionVaultRecordStore({ vault, workspaceId: ownerWorkspaceId, clock });
-  const readContext = ({ credentialId }: { credentialId: string }) => readSharedOAuthContext({ vault, credentialId, ownerWorkspaceId, apiConnectionVaultScope, contextId, unavailable });
+  // Keep the complete sealed context: MCP sign-in also stores fields beyond the base contract.
+  const readContext = async ({ credentialId }: { credentialId: string }): Promise<SharedOAuthIssuingContext | null> => {
+    const found = await vault.get({ ...apiConnectionVaultScope({ workspaceId: ownerWorkspaceId }), id: contextId({ credentialId }) });
+    if (!found) return null;
+    const context = found.payload?.value as unknown as SharedOAuthIssuingContext | undefined;
+    if (!context || context.credentialId !== credentialId) throw unavailable();
+    assertIssuingContext(context, unavailable);
+    return context;
+  };
   return {
     vault, records, readContext,
     async saveContext({ credentialId, context }: { credentialId: string; context: SharedOAuthIssuingContext }) {

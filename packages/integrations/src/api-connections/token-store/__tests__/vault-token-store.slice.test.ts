@@ -4,7 +4,7 @@
 import { realVaultConflict } from '../../__tests__/fixtures/real-capabilities.js';
 import { describe, expect, it } from "vitest";
 import { OAuthError, createTokenRefresher, type OAuthTokenSet } from "@jini-ai/oauth";
-import { createVaultOAuthTokenStore, type OAuthTokenVaultPort } from "../index.js";
+import { createVaultOAuthTokenStore, type OAuthTokenVaultPort } from "../vault-token-store.js";
 import { KEY, OWNER, SCOPE, START_MS, createFixture, seed, tokenSet } from "./fixtures.js";
 
 describe("refresher on the vault-backed store", () => {

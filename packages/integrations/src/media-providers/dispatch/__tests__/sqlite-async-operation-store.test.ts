@@ -1,4 +1,4 @@
-import { partitionArgs } from '../../../args.js';
+import { partitionArgs } from '../../__tests__/partition-args.js';
 /**
  * Conformance suite for `createSqliteAsyncOperationStore`. Covers the same shape as
  * `async-operation-store.test.ts` (create/get/update/claimDue/releaseLease/reconcileOnBoot,
