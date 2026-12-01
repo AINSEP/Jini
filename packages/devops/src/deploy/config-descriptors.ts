@@ -69,13 +69,13 @@ function parseDescriptor({ entry, at }: { entry: unknown; at: string }, _optiona
   if (!isNonArrayRecord(holder)) return `${at} must be an object`;
   const record = holder.value;
   const { id, module } = record;
-  if (!validGeneratorId({ id })) return `${at}.id must be a lowercase hyphenated id`;
+  if (typeof id !== "string" || id.length > MAX_ID_LENGTH || !GENERATOR_ID_PATTERN.test(id)) return `${at}.id must be a lowercase hyphenated id`;
   const label = readGeneratorLabel({ label: record.label });
   if (label === undefined) return `${at}.label must be a non-empty string`;
-  if (!validGeneratorModulePath({ module })) return `${at}.module must be a relative path ending in .mjs`;
+  if (typeof module !== "string" || !module.endsWith(".mjs") || path.posix.isAbsolute(module)) return `${at}.module must be a relative path ending in .mjs`;
   const metadata = readPublishMetadata({ entry: record });
   if (typeof metadata === "string") return `${at}.${metadata}`;
-  return { id: id as string, label, module: module as string, ...metadata };
+  return { id, label, module, ...metadata };
 }
 
 /** Keep label bounds and blank detection together without normalizing the stored label. */
@@ -100,12 +100,4 @@ function readPublishMetadata({ entry }: { entry: Readonly<Record<string, unknown
 function validCandidatePath(value: unknown): boolean {
   const holder = { value };
   return isNonArrayRecord(holder) && isContainedDeployConfigPath({ value: holder.value.path }) && typeof holder.value.order === "number" && Number.isFinite(holder.value.order);
-}
-
-/** Keep identity and module path clauses separate from descriptor assembly. O(length). */
-function validGeneratorId({ id }: { id: unknown }, _options = {}): boolean {
-  return typeof id === "string" && id.length <= MAX_ID_LENGTH && GENERATOR_ID_PATTERN.test(id);
-}
-function validGeneratorModulePath({ module }: { module: unknown }, _options = {}): boolean {
-  return typeof module === "string" && module.endsWith(".mjs") && !path.posix.isAbsolute(module);
 }

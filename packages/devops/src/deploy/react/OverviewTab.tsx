@@ -263,15 +263,12 @@ function OverviewSnapshotBody({ snapshot, t, agentHandle, envVarNotes, unsafeOwn
  *  had, just pulled out of `OverviewTab` so `OverviewPathChoice` above it can render unconditionally
  *  (this dispatcher's own early returns would otherwise skip it during loading/error too). */
 function OverviewDiagnostics({
-  snapshot,
-  error,
-  t,
+  controller,
   agentHandle, envVarNotes, unsafeOwnerPasswordVar, copy,
 }: Pick<OverviewTabProps, "agentHandle" | "envVarNotes" | "unsafeOwnerPasswordVar" | "copy"> & {
-  snapshot: DeploymentOverviewSnapshot | undefined;
-  error: string | null;
-  t: Translate;
+  controller: DeploymentOverviewController<DeploymentOverviewSnapshot>;
 }) {
+  const { snapshot, error, t } = controller;
   if (error && !snapshot) return <div className="notice error">{error}</div>;
   if (!snapshot) return <div className="notice">{t("Loading deployment status…")}</div>;
 
@@ -285,12 +282,13 @@ function OverviewDiagnostics({
 
 export function OverviewTab(props: OverviewTabProps) {
   const { useDeploymentOverviewHook, staticSiteCapabilities, fullSiteCapabilities, envVarNotes, unsafeOwnerPasswordVar, copy, agentHandle, lineIcon } = props;
-  const { snapshot, error, t } = useDeploymentOverviewHook();
+  const controller = useDeploymentOverviewHook();
+  const { t } = controller;
 
   return (
     <div className="deployment-tab">
       <OverviewPathChoice t={t} staticSiteCapabilities={staticSiteCapabilities} fullSiteCapabilities={fullSiteCapabilities} copy={copy} agentHandle={agentHandle} lineIcon={lineIcon} />
-      <OverviewDiagnostics snapshot={snapshot} error={error} t={t} agentHandle={agentHandle} envVarNotes={envVarNotes} unsafeOwnerPasswordVar={unsafeOwnerPasswordVar} copy={copy} />
+      <OverviewDiagnostics controller={controller} agentHandle={agentHandle} envVarNotes={envVarNotes} unsafeOwnerPasswordVar={unsafeOwnerPasswordVar} copy={copy} />
     </div>
   );
 }
