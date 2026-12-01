@@ -4,7 +4,9 @@ import { RecordVersionConflictError, versionConflictBody } from "@jini-ai/core/o
 
 import { ForbiddenError } from "../../../core/index.js";
 import { FormDefinitionNotFoundError, FormFieldValidationError, FormSlugConflictError, FormSubmissionNotFoundError } from "../../../forms/index.js";
-import { formsWriteErrorWire } from "../forms-write-error.js";
+import { formsWriteErrorAnswer } from "../../routes/forms/write-error.js";
+
+const outwardErrorMessage = ({ error }: { error: Error }) => error.message;
 
 /** @file F4.4: one typed failure at a time. Mutation: drop details or map a not-found error to 500. */
 
@@ -23,19 +25,19 @@ const errorCases = [
     body: { error: "bad input", code: "VALIDATION_ERROR" } },
 ];
 
-describe("formsWriteErrorWire", () => {
+describe("formsWriteErrorAnswer", () => {
   for (const { label, error, status, body } of errorCases) {
     it(`sends exact ${label} status and details`, () => {
-      expect(formsWriteErrorWire({ err: error })).toEqual({ status, body });
+      expect(formsWriteErrorAnswer({ err: error, outwardErrorMessage })).toEqual({ status, body });
     });
   }
 
   it("maps a version conflict to the shared conflict body at 409", () => {
     const err = new RecordVersionConflictError({ recordKind: "form", recordId: "f1", expectedVersion: 1, currentVersion: 2 });
-    expect(formsWriteErrorWire({ err })).toEqual({ status: 409, body: versionConflictBody({ error: err }) });
+    expect(formsWriteErrorAnswer({ err, outwardErrorMessage })).toEqual({ status: 409, body: versionConflictBody({ error: err }) });
   });
 
   it("leaves an unknown error unmapped so the caller falls back to its generic 500", () => {
-    expect(formsWriteErrorWire({ err: new Error("private db path") })).toBeNull();
+    expect(formsWriteErrorAnswer({ err: new Error("private db path"), outwardErrorMessage })).toBeUndefined();
   });
 });

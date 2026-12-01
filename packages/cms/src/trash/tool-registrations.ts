@@ -32,16 +32,10 @@ import {
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
 import { buildTrashAgentToolCatalog } from "./agent-tools.js";
-import type { TrashEntityType, TrashItem, TrashPort } from "./ports.js";
+import { SYSTEM_ACTOR_PRINCIPAL_ID, type TrashEntityType, type TrashItem, type TrashPort } from "./ports.js";
 
 const DEFAULT_LIST_LIMIT = 25;
 const MAX_LIST_LIMIT = 100;
-
-/** The principal id the boot-time widget adoption writes as its actor
- *  (`../widgets/write-service.ts`'s `ADOPTION_ACTOR`) — duplicated from the host admin Trash list
- *  route's constant of the same name/value rather than imported, so this domain-facing tool file
- *  carries no back-edge into any HTTP layer. */
-const SYSTEM_ACTOR_PRINCIPAL_ID = "system";
 
 /** The user listing `trash_list_items` reads, structurally: only the members the handler calls. */
 interface TrashUserLister {

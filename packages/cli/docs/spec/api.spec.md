@@ -11,7 +11,7 @@ spec_mode: reverse_spec
 
 | Entry | Public surface | Runtime |
 |---|---|---|
-| `@jini-ai/cli` (`.`) | Flags, URL discovery, error/HTTP handling, text intake, redaction, usage, CommandRegistry, run/daemon/version commands, DI token, introspection | Node; core and sidecar dependencies |
+| `@jini-ai/cli` (`.`) | Flags, URL discovery, error/HTTP handling, text intake, redaction, usage, CommandRegistry, run/daemon/version commands | Node; core and sidecar dependencies |
 | `@jini-ai/cli/introspection` | `introspectProgram`, `toMcpTools` and their structural types | Universal; no Commander runtime import |
 | `jini` binary | Runs `src/main.ts`; `main` is not a package-exported library function | Node |
 
@@ -21,16 +21,15 @@ Signatures below preserve current source: required object first and optional obj
 
 | Signature | Return and supplied dependencies |
 |---|---|
-| `parseFlags({argv}, optional: ParseFlagsOptions = {})` | `ParsedFlags = Record<string,string\|boolean>`; optional string/boolean name sets |
-| `positionalArgs({argv}, optional: PositionalArgsOptions = {})` | `string[]`; string name set, stopAtDoubleDash? |
-| `coerceCliValue({raw})` | `CoercedCliValue = boolean\|number\|string` |
+| `parseFlags({argv}, optional: ParseFlagsOptions = {})` | `ParsedFlags = Record<string,string>`; optional string name set |
+| `positionalArgs({argv}, optional: PositionalArgsOptions = {})` | `string[]`; string name set |
 | `renderUsage({usage}, optional: UsageOptions = {})` | `string`; usage lines, optional description and `{flag,description}[]` |
 | `@jini-ai/core/text.stripControlSequences({text})` | `string` |
 | `@jini-ai/core.redactSecrets({input}, {policy})` | `string`; explicit aggressive policy for former direct opaque masking |
 | `@jini-ai/core/text.sanitizeUntrustedText({text}, optional: SanitizeTextOptions = {})` | `string`; maxLength? |
 | `sanitizeUnknownDeep({value}, optional: {depth?:number} = {})` | `unknown` |
 
-`argv` and usage lines are readonly string arrays; raw/text are strings; value is unknown. Exported data types: `FlagValue`, `ParsedFlags`, `ParseFlagsOptions`, `PositionalArgsOptions`, `CoercedCliValue`, `UsageOption`, `UsageSpec`, `UsageOptions`, `SanitizeTextOptions`.
+`argv` and usage lines are readonly string arrays; raw/text are strings; value is unknown. Exported data types: `FlagValue`, `ParsedFlags`, `ParseFlagsOptions`, `PositionalArgsOptions`, `UsageOption`, `UsageSpec`, `UsageOptions`, `SanitizeTextOptions`.
 
 ## Discovery and input (`.`)
 
@@ -40,13 +39,12 @@ sanitizeDaemonUrlForDisplay({ url }: { url: string }): string;
 daemonUrlPolicyWarning({ url }: { url: string }): string | null;
 createLocalDaemonDiscovery(options: LocalDaemonDiscoveryOptions): NonNullable<ResolveDaemonUrlOptions['discover']>;
 readPromptFromFlags({ flags }: { flags: PromptFlags }, options: ReadPromptFromFlagsOptions = {}): Promise<string | null>;
-readBodyFromFlags({ flags }: { flags: BodyFlags }, options: ReadBodyFromFlagsOptions = {}): Promise<string | undefined>;
 new PayloadTooLargeError(required: {message:string});
 ```
 
-The resolver requires `{ env }`. Discovery options: flagUrl?, envVarName?, discover? `({env},{timeoutMs}) => Promise<string|null>`, timeoutMs? (800), defaultUrl?, warn? `({message})=>void`. The resolver itself has no default env-var name or URL. `LocalDaemonDiscoveryOptions` is `{registryPath:string} | {dataDir:string}` and uses the sidecar registry reader; no filesystem/liveness port is injectable here.
+The resolver requires `{ env }`. Discovery options: flagUrl?, envVarName?, discover? `({env}) => Promise<string|null>`, warn? `({message})=>void`. The resolver itself has no default env-var name or URL. `LocalDaemonDiscoveryOptions` is `{registryPath:string} | {dataDir:string}` and uses the sidecar registry reader; no filesystem/liveness port is injectable here.
 
-PromptFlags is `{prompt?, 'prompt-file'?}`; BodyFlags is `{body?, 'body-file'?}`. Both text-reader option types expose `readFile?({path})=>Promise<string>`, `readStdin?()=>Promise<string>`, maxBytes?, signal?. Default readers use Node filesystem/stdin. Reader limits and cancellation do not apply to injected readers or inline strings.
+PromptFlags is `{prompt?, 'prompt-file'?}`. Its options expose `readFile?({path})=>Promise<string>`, `readStdin?()=>Promise<string>`, maxBytes?, signal?. Default readers use Node filesystem/stdin. Reader limits and cancellation do not apply to injected readers or inline strings.
 
 ## HTTP and error handling (`.`)
 
@@ -74,7 +72,7 @@ registry.names(required: {} = {}): string[];
 registry.dispatch(required: {argv:readonly string[]}, optional: CommandDispatchOptions = {}): Promise<CommandDispatchResult>;
 ```
 
-CommandHandler is `({args:readonly string[]})=>void|Promise<void>`. AddCommandOptions is `{usage?,override?}`; CommandDispatchOptions is `{valueFlags?:ReadonlySet<string>}`. Result is handled, empty, or not-found with name. `CommandRegistryToken` identifies the registry in core DI as `jini.cli.commandRegistry`; the host installs the registry value in its own service composition.
+CommandHandler is `({args:readonly string[]})=>void|Promise<void>`. AddCommandOptions is `{usage?,override?}`; CommandDispatchOptions is `{valueFlags?:ReadonlySet<string>}`. Result is handled, empty, or not-found with name.
 
 | Public functions | Required object | Optional object | Return |
 |---|---|---|---|
@@ -86,7 +84,7 @@ CommandHandler is `({args:readonly string[]})=>void|Promise<void>`. AddCommandOp
 
 All three dependency interfaces require `resolveBaseUrl:()=>string|Promise<string>`; optional write/writeErr `({text})=>void`, fetchImpl, exit `({code})=>never`, exitCodes. Successful commands print JSON plus newline, except version prints the version string and watch prints event data lines. See behavior for accepted flags and routes. None of these command dependencies exposes the HTTP primitives' headers/signal/timeout options.
 
-## Introspection (`.` and `./introspection`)
+## Introspection (`./introspection`)
 
 ```ts
 introspectProgram({ program, excludedCommands }: { program: IntrospectionCommand; excludedCommands: readonly string[]; }): CliManifest;

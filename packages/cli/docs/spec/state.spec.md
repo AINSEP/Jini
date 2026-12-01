@@ -11,7 +11,7 @@ spec_mode: reverse_spec
 
 Each CommandRegistry owns an initially empty in-memory Map. add installs a handler and optional usage; duplicate names throw unless explicitly overridden. Replacement preserves that name's insertion position. names returns a fresh array. There is no remove, persistence, expiry, global singleton or concurrency lock.
 
-dispatch awaits the selected handler and returns handled only after it completes. Multiple dispatch calls are not serialized by the registry. Hosts own handler concurrency and mutation policy. `CommandRegistryToken` is an identifier, not an instantiated registry.
+dispatch awaits the selected handler and returns handled only after it completes. Multiple dispatch calls are not serialized by the registry. Hosts own handler concurrency and mutation policy.
 
 ## Transient I/O lifecycle
 

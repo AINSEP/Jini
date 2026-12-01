@@ -55,18 +55,9 @@
    "toAdminFormSubmissionResponse": "function:11c45c966e"
   }
  },
- "./admin-http/http/forms-write-error": {
-  "types": "./dist/admin-http/http/forms-write-error.d.ts",
-  "symbols": {
-   "FormsWriteErrorWire": "interface:b3be9e2e3f",
-   "formsWriteErrorWire": "function:8644332265"
-  }
- },
  "./admin-http/http/integrations": {
   "types": "./dist/admin-http/http/integrations.d.ts",
   "symbols": {
-   "AdminWebhookDeliveryResponse": "interface:f41236e289",
-   "AdminWebhookDeliverySummary": "interface:f1a75739b9",
    "AdminWebhookSubscriptionEnvelope": "interface:87d2ccf822",
    "AdminWebhookSubscriptionResponse": "interface:fd2c4e5ba6",
    "WebhookDeliveryRow": "interface:dc295d475d",
@@ -91,7 +82,6 @@
    "AdminMemberEnvelope": "interface:cefcf04fc7",
    "AdminMemberListResponse": "interface:cabc415bc0",
    "AdminMemberResponse": "interface:444b83d17a",
-   "AdminMemberSource": "interface:b2b9b3d9b5",
    "AdminMemberStatus": "type:0e7f5c6327",
    "toAdminMemberResponse": "function:fa7d295163"
   }
@@ -101,7 +91,6 @@
   "symbols": {
    "parseMenuHtmlAuthoring": "function:d8a534f540",
    "toAdminAssignLocationResponse": "function:8aca946334",
-   "toAdminMenuBindingDto": "function:03e0892771",
    "toAdminMenuDto": "function:fce26a4af3",
    "toAdminMenuListResponse": "function:8e006c2f02",
    "toAdminMenuResponse": "function:e11707c207",
@@ -162,7 +151,6 @@
    "AdminRedirectListResponse": "interface:c55e86a15f",
    "AdminRedirectResponse": "interface:6ac6fba93c",
    "toAdminRedirectDto": "function:a279a3c98a",
-   "toAdminRedirectHitStatsDto": "function:9c6d7cdded",
    "toAdminRedirectHitStatsResponse": "function:e39a836873",
    "toAdminRedirectImportResponse": "function:00ed99768f",
    "toAdminRedirectListResponse": "function:a3c5ea6d71",

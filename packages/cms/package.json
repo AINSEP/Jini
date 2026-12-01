@@ -338,7 +338,6 @@
       "./admin-http/routes/site/profile": "universal",
       "./admin-http/routes/redirects/create": "universal",
       "./admin-http/http/plugin-hook-error": "universal",
-      "./admin-http/http/forms-write-error": "universal",
       "./admin-http/routes/posts/autosave": "universal",
       "./admin-http/routes/posts/create": "universal",
       "./admin-http/routes/posts/update": "universal",
@@ -1197,7 +1196,6 @@
         "./public-http/routes/site/pages/render-context/taxonomy": "widgets",
         "./publish/content/content-references": "widgets",
         "./admin-http/http/forms": "forms",
-        "./admin-http/http/forms-write-error": "forms",
         "./admin-http/http/menus": "navigation",
         "./admin-http/routes/menus/get-by-id": "navigation",
         "./admin-http/routes/menus/list": "navigation",
@@ -3135,11 +3133,6 @@
       "types": "./dist/admin-http/routes/redirects/create.d.ts",
       "import": "./dist/admin-http/routes/redirects/create.js",
       "default": "./dist/admin-http/routes/redirects/create.js"
-    },
-    "./admin-http/http/forms-write-error": {
-      "types": "./dist/admin-http/http/forms-write-error.d.ts",
-      "import": "./dist/admin-http/http/forms-write-error.js",
-      "default": "./dist/admin-http/http/forms-write-error.js"
     },
     "./admin-http/http/plugin-hook-error": {
       "types": "./dist/admin-http/http/plugin-hook-error.d.ts",

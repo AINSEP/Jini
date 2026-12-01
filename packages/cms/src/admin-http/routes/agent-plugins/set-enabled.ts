@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { AdminAgentPluginSetEnabledEnvelope } from "@jini-ai/core/contracts/site/cms-agent-plugins";
 
-import { agentPluginLifecycleFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
+import { agentPluginRowFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
 import {
   agentPluginActorId, authorizeAgentPlugins, pluginIdParam, rejectSetEnabledError,
   type AgentPluginCandidatesLoader, type AgentPluginRoutePrincipal, type AgentPluginSetEnabledCopy, type AgentPluginSetEnabledDiagnosticSink, type AgentPluginSetEnabledErrorPredicates,
@@ -172,18 +172,10 @@ function updatedRow(
   return {
     warnings,
     agentPlugin: {
-      pluginId: candidate.pluginId,
       id: candidate.id,
       provides: candidate.provides,
-      displayName: candidate.displayName ?? null,
-      summary: candidate.summary ?? null,
-      version: candidate.version ?? null,
-      description: candidate.description ?? null,
-      keywords: candidate.keywords,
       enabled,
-      ...agentPluginLifecycleFields({ candidate }),
-      skills: candidate.skills,
-      mcpServerIds: candidate.mcpServerIds,
+      ...agentPluginRowFields({ candidate }),
     },
   };
 }

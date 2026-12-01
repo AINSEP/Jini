@@ -9,21 +9,14 @@
  * contract from `errors.ts`.
  */
 
-import { DEFAULT_CLI_EXIT_CODES, exitWithStructuredError, structuredErrorData, type ExitCodeTable } from './errors.js';
+import { DEFAULT_CLI_EXIT_CODES, exitWithStructuredError, structuredErrorData, type StructuredErrorOptions, type ExitCodeTable } from './errors.js';
+import { defaultWriteErr } from './daemon-call-deps.js';
 import { sanitizeDaemonUrlForDisplay } from './daemon-url.js';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 
 export interface SurfaceFetchErrorOptions {
   /** Defaults to `process.stderr.write`; inject for tests. */
   write?: (requiredArgs: { text: string }) => void;
-}
-
-function writeToStderr({ text }: { text: string }): void {
-  process.stderr.write(text);
-}
-
-function exitProcess({ code }: { code: number }): never {
-  return process.exit(code);
 }
 
 /** `err.message` for an `Error`, `String(err)` for anything else. */
@@ -63,7 +56,7 @@ const SANDBOX_DENIAL_CODES: ReadonlySet<string> = new Set(['EPERM', 'ENETUNREACH
  * printed verbatim.
  */
 export function surfaceFetchError({ err, daemonUrl }: { err: unknown; daemonUrl: string }, options: SurfaceFetchErrorOptions = {}): void {
-  const write = options.write ?? writeToStderr;
+  const write = options.write ?? defaultWriteErr;
   const { code, detail } = describeFetchFailure(err);
   write({ text: `failed to reach daemon at ${sanitizeDaemonUrlForDisplay({ url: daemonUrl })}: ${sanitizeUntrustedText({ text: detail })}\n` });
   if (code !== null && SANDBOX_DENIAL_CODES.has(code)) {
@@ -179,16 +172,12 @@ interface DaemonRequestInit {
 }
 
 /** The `{write, exit, exitCodes?}` options every structured exit in this module shares. */
-interface StructuredExitOptions {
-  readonly write: (requiredArgs: { text: string }) => void;
-  readonly exit: (requiredArgs: { code: number }) => never;
-  readonly exitCodes?: ExitCodeTable;
-}
+type StructuredExitOptions = Pick<StructuredErrorOptions, 'write' | 'exit' | 'exitCodes'>;
 
 function structuredExitOptions(options: PostJsonToDaemonOptions): StructuredExitOptions {
   return {
-    write: options.write ?? writeToStderr,
-    exit: options.exit ?? exitProcess,
+    ...(options.write !== undefined ? { write: options.write } : {}),
+    ...(options.exit !== undefined ? { exit: options.exit } : {}),
     ...(options.exitCodes !== undefined ? { exitCodes: options.exitCodes } : {}),
   };
 }

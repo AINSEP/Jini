@@ -1,4 +1,4 @@
-import type { ExitCodeTable } from './errors.js';
+import { exitWithStructuredError, type ExitCodeTable } from './errors.js';
 
 export interface DaemonCallDeps {
   /** Resolves the daemon HTTP base URL once per command invocation (e.g. wraps `resolveDaemonUrl`). */
@@ -45,4 +45,28 @@ export function transportOptions({ deps }: { deps: DaemonCallDeps }, _optional: 
     ...(deps.exit !== undefined ? { exit: deps.exit } : {}),
     ...(deps.exitCodes !== undefined ? { exitCodes: deps.exitCodes } : {}),
   };
+}
+
+/** Help must return before resolving the daemon URL or making a request. */
+export function printUsageIfHelp(
+  { args, usage }: { args: readonly string[]; usage: string },
+  { write = defaultWrite }: Pick<DaemonCallDeps, 'write'> = {},
+): boolean {
+  if (!args.includes('--help') && !args.includes('-h')) return false;
+  write({ text: `${usage}\n` });
+  return true;
+}
+
+export function invalidFlag(
+  { message }: { message: string },
+  deps: Omit<DaemonCallDeps, 'resolveBaseUrl'> = {},
+): never {
+  return exitWithStructuredError({ code: 'invalid-flag', message }, errorOptions({ deps }));
+}
+
+export function printJsonResult(
+  { value }: { value: unknown },
+  { write = defaultWrite }: Pick<DaemonCallDeps, 'write'> = {},
+): void {
+  write({ text: `${JSON.stringify(value)}\n` });
 }

@@ -87,11 +87,11 @@ function surfaceInput({ raw }: { raw: { params: Record<string, string | undefine
 
 /** Authorize, then resolve the URL's surface or refuse 404. @complexity O(s) admitted surfaces. */
 async function admittedSurface<S extends AdminSurfaceRouteSurface>(
-  { input, deps, authorize, permission }: { input: SurfaceInput; deps: AdminSurfaceWriteRouteDeps<S>; authorize: JsonRouteAuthorize | undefined; permission: string },
+  { input, deps, authorize }: { input: SurfaceInput; deps: AdminSurfaceWriteRouteDeps<S>; authorize: JsonRouteAuthorize | undefined },
   _optional: Record<string, never> = {},
 ): Promise<S> {
   if (!authorize) throw new Error("agent-plugins admin route has no authorizer");
-  await authorize({ permission });
+  await authorize({ permission: WRITE_PERMISSION });
   const surface = await deps.findSurface({ workspaceId: deps.workspaceId, pluginId: input.pluginId, surfaceId: input.surfaceId });
   if (!surface) rejectRoute({ status: 404, error: "admin surface was not found", code: "ADMIN_SURFACE_NOT_FOUND" });
   return surface;
@@ -148,7 +148,7 @@ export function defineAdminSurfaceRoutes<S extends AdminSurfaceRouteSurface, O>(
     path: `${SURFACE_PATH}/:surfaceId/bootstrap`,
     parse: (raw) => ok({ value: surfaceInput({ raw }) }),
     handle: async ({ input, deps, context, authorize }) => {
-      const surface = await admittedSurface({ input, deps, authorize, permission: WRITE_PERMISSION });
+      const surface = await admittedSurface({ input, deps, authorize });
       const data = await deps.bootstrapData({ context: contextFor({ workspaceId: deps.workspaceId, context, surface }) });
       const body = deps.createBootstrap({ surfaceId: surface.descriptor.id, data, nowMs: deps.nowMs() });
       return ok({ value: routeReply({ status: 200, body, headers: deps.bootstrapHeaders() }) });
@@ -161,7 +161,7 @@ export function defineAdminSurfaceRoutes<S extends AdminSurfaceRouteSurface, O>(
     path: `${SURFACE_PATH}/:surfaceId/actions`,
     parse: (raw) => ok({ value: surfaceInput({ raw }) }),
     handle: async ({ input, deps, context, authorize }) => {
-      const surface = await admittedSurface({ input, deps, authorize, permission: WRITE_PERMISSION });
+      const surface = await admittedSurface({ input, deps, authorize });
       const body = input.body as { action?: unknown; payload?: unknown };
       if (typeof body.action !== "string") rejectRoute({ status: 400, error: "the request must name an action", code: "INVALID_REQUEST" });
       const dispatcher = deps.dispatcherFor({ surface });

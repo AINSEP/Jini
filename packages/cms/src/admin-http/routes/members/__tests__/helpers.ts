@@ -1,6 +1,6 @@
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-import type { AdminMemberSource } from "../../../http/members.js";
+import type { AdminMemberResponse } from "../../../http/members.js";
 import type { MemberErrorClassifier } from "../shared.js";
 
 /** @file Shared fakes for the members route-spec tests: a fixed member row, a recording authorizer, the refusal reader and a classifier. */
@@ -23,7 +23,7 @@ export const classifyMemberError: MemberErrorClassifier = ({ err }) => {
 };
 
 /** A stored member carrying fields the admin DTO must never forward (`note`, `fields`, `credentialsRevokedAt`). */
-export function fakeMember(overrides: Partial<AdminMemberSource> = {}): AdminMemberSource & Record<string, unknown> {
+export function fakeMember(overrides: Partial<AdminMemberResponse> = {}): AdminMemberResponse & Record<string, unknown> {
   return {
     id: "member-1", workspaceId: WORKSPACE_ID, email: "person@example.com", name: "Pat", status: "active",
     emailVerifiedAt: "2026-10-08T00:00:00.000Z", createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-09T00:00:00.000Z", version: 3,
@@ -32,7 +32,7 @@ export function fakeMember(overrides: Partial<AdminMemberSource> = {}): AdminMem
 }
 
 /** The serialized form of {@link fakeMember}: exactly the nine admin fields, none of the internal ones. */
-export function fakeMemberDto(overrides: Partial<AdminMemberSource> = {}): Record<string, unknown> {
+export function fakeMemberDto(overrides: Partial<AdminMemberResponse> = {}): Record<string, unknown> {
   const member = fakeMember(overrides);
   return {
     id: member.id, workspaceId: member.workspaceId, email: member.email, name: member.name, status: member.status,

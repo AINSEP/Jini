@@ -17,14 +17,13 @@ dispatches them.
 npm install @jini-ai/cli
 ```
 
-No peer dependencies. Depends on `@jini-ai/core` (for the `token()`-based transport tokens) and
+No peer dependencies. Depends on `@jini-ai/core` (for shared primitives and error handling) and
 `@jini-ai/sidecar` (for local daemon discovery's on-disk registry read).
 
 ## What you get
 
-- **Flag/positional parsing** — `parseFlags`, `positionalArgs`, `coerceCliValue`.
-- **Daemon-URL resolution** — `resolveDaemonUrl` (flag → env var → injected `discover()` probe →
-  default, in that order), `sanitizeDaemonUrlForDisplay`, `daemonUrlPolicyWarning`.
+- **Flag/positional parsing** — `parseFlags`, `positionalArgs` (declared string flags only).
+- **Daemon-URL resolution** — `resolveDaemonUrl` (flag → env var → injected `discover()` probe, in that order), `sanitizeDaemonUrlForDisplay`, `daemonUrlPolicyWarning`.
 - **Local daemon discovery** — `createLocalDaemonDiscovery({ dataDir } | { registryPath })`, a
   `resolveDaemonUrl`-compatible `discover` probe reading `@jini-ai/sidecar`'s on-disk registry
   record (and verifying the recording daemon's pid is still alive before trusting it).
@@ -39,7 +38,7 @@ No peer dependencies. Depends on `@jini-ai/core` (for the `token()`-based transp
 - **Built-in commands** — `registerRunCommands` (`run start|list|get|cancel|watch`),
   `registerDaemonCommands` (`daemon status|stop`), `registerVersionCommand` (`version`) — each a
   thin transport over `@jini-ai/http`'s run/daemon-status routes.
-- **Prompt/body input helpers** — `readPromptFromFlags`/`readBodyFromFlags` (`--prompt`/
+- **Prompt input helpers** — `readPromptFromFlags` (`--prompt`/
   `--prompt-file`/stdin conventions) and `@jini-ai/core/text`'s `stripControlSequences`.
 
 ## Usage
@@ -51,7 +50,7 @@ const env = process.env;
 const registry = new CommandRegistry({});
 
 registerRunCommands({ registry,
-  resolveBaseUrl: () => resolveDaemonUrl({ env }, { envVarName: 'JINI_DAEMON_URL', defaultUrl: 'http://127.0.0.1:4317' }),
+  resolveBaseUrl: () => resolveDaemonUrl({ env }, { envVarName: 'JINI_DAEMON_URL' }),
 });
 
 const result = await registry.dispatch({ argv: process.argv.slice(2) });
@@ -99,4 +98,4 @@ and also masks recognized PII. Core's default stays conservative for diagnostics
 
 ## Wiring
 
-**Strict request fields** — for a host command that reads one JSON request on stdin: `parseRequestObject`, `assertKnownFields`, `require*`. Every refusal comes from the host's `invalid()` factory, so wire codes and wording stay the host's. `parsePortValue` likewise hands the host a refusal reason so it keeps its own `--port` messages.
+**JSON request parsing** — `parseRequestObject` and `requireObject` reject non-object payloads using the host's `invalid()` factory. `parseRequestObject` also accepts an optional byte limit and keeps parser diagnostics out of the refusal.

@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { toAdminMemberResponse, type AdminMemberEnvelope, type AdminMemberSource } from "../../http/members.js";
+import { toAdminMemberResponse, type AdminMemberEnvelope, type AdminMemberResponse } from "../../http/members.js";
 import { authorizeMemberManage, memberIdParam, rejectMemberError, type MemberErrorClassifier, type MemberErrorStatuses, type MemberReadPort, type MemberRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the workspace it serves, the one member lookup and the host's error classifier. */
@@ -34,7 +34,7 @@ export const memberGetRoute = defineJsonRoute<{ memberId: string }, AdminMemberE
   parse: (raw) => ok({ value: { memberId: memberIdParam(raw.params) } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeMemberManage({ authorize }, { entityId: input.memberId });
-    let member: AdminMemberSource | null;
+    let member: AdminMemberResponse | null;
     try {
       member = await deps.memberRepo.findById({ workspaceId: deps.workspaceId, id: input.memberId });
     } catch (err) {

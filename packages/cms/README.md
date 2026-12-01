@@ -585,7 +585,7 @@ library's error classes. Each route owns its status table over those kinds (dele
 404; list maps `ToolInputError` to 400 `VALIDATION_ERROR`); an unclassified error is rethrown for the host's 500. Disable
 also takes `versionConflictMessage`, the host's reload copy: a `conflict` (lost compare-and-set) answers 409
 `VERSION_CONFLICT` with that copy, never the library's message.
-`memberRepo` is Pick'd to `list`/`findById` and read structurally (`AdminMemberSource`). Authorization is `member.manage`
+`memberRepo` is Pick'd to `list`/`findById` and read structurally (`AdminMemberResponse`). Authorization is `member.manage`
 on the `member` entity (by-id routes pass `{ entityId }`).
 `./admin-http/routes/members/request-magic-link` (w3 C2d) is an operator-triggered sign-in link resend. The host injects
 `magicLinkPerEmailLimiter` (its shared per-email limiter, keyed on the trimmed lower-cased email and consulted only after

@@ -1,7 +1,7 @@
 /**
  * @module prompt
  *
- * Long-form text intake shared across CLI domains: two sibling conventions
+ * Long-form text intake shared across CLI domains: the convention
  * for reading a large piece of text from an inline flag, a `--*-file <path>`
  * flag, or stdin (`-`).
  *
@@ -13,14 +13,6 @@
  * product nouns in the reading logic itself, which is what makes it a
  * genuine reusable primitive rather than a one-off helper worth leaving in
  * each caller.
- *
- * `readBodyFromFlags` is the sibling `--body`/`--body-file` convention,
- * ported from the `cli-capability-barrels` branch's `cli/core/io.ts`
- * `readMemoryBodyFromFlags` (see `archived provenance ledger`'s "Barrel branch
- * reconciliation" section). Despite the origin name, it has no memory-domain
- * coupling — that module's own docblock confirms it is reused verbatim by
- * both the memory and automation domains — so it is ported here under a
- * de-branded name alongside its prompt sibling.
  *
  * Per CR-004/SEC-RB-009
  * (`ADS-memory/reports/code-review/CR-remaining-backend-audit-2026-07-21.md`,
@@ -42,7 +34,7 @@ export class PayloadTooLargeError extends Error {
   }
 }
 
-/** Default cap for the default file/stdin readers: generous for a prompt/body payload, small enough to bound worst-case memory. */
+/** Default cap for the default file/stdin readers: generous for a prompt payload, small enough to bound worst-case memory. */
 export const DEFAULT_MAX_READ_BYTES = 10 * 1024 * 1024;
 
 export interface PromptFlags {
@@ -85,22 +77,18 @@ interface ReadLimits {
   signal?: AbortSignal;
 }
 
-/** The reader ports and limits both flag conventions accept; `ReadPromptFromFlagsOptions` and `ReadBodyFromFlagsOptions` are both this shape. */
-type FlagSourceOptions = ReadPromptFromFlagsOptions & ReadBodyFromFlagsOptions;
-
 /**
  * Reads a `--*-file` flag's value: `-` means stdin (the injected `readStdin`, else
- * `readDefaultStdin`), anything else is a path (the injected `readFile`, else the bounded
+ * the bounded default stdin reader), anything else is a path (the injected `readFile`, else the bounded
  * default file reader). The byte cap and signal only reach the default readers.
  */
 async function readFlagSource(
-  { source, readDefaultStdin }: { source: string; readDefaultStdin?: (limits: ReadLimits) => Promise<string> },
-  options: FlagSourceOptions,
+  { source }: { source: string },
+  options: ReadPromptFromFlagsOptions,
 ): Promise<string> {
   const readLimits: ReadLimits = { maxBytes: options.maxBytes ?? DEFAULT_MAX_READ_BYTES, ...(options.signal !== undefined ? { signal: options.signal } : {}) };
   if (source === '-') {
-    const readDefault = readDefaultStdin ?? ((limits: ReadLimits): Promise<string> => defaultReadStream({ input: process.stdin }, limits));
-    const readStdin = options.readStdin ?? ((): Promise<string> => readDefault(readLimits));
+    const readStdin = options.readStdin ?? ((): Promise<string> => defaultReadStream({ input: process.stdin }, readLimits));
     return await readStdin();
   }
   const readFile = options.readFile ?? (({ path }: { path: string }): Promise<string> => defaultReadFile(path, readLimits));
@@ -202,63 +190,4 @@ async function defaultReadStream({ input }: { input: NodeJS.ReadableStream }, li
     input.on('error', onError);
     limits.signal?.addEventListener('abort', onAbort, { once: true });
   });
-}
-
-export interface BodyFlags {
-  body?: string;
-  'body-file'?: string;
-}
-
-export interface ReadBodyFromFlagsOptions {
-  /** Defaults to a bounded, cancellable `node:fs` stream read; inject for tests. */
-  readFile?: (requiredArgs: { path: string }) => Promise<string>;
-  /** Defaults to a bounded, cancellable drain of `process.stdin`'s async iterator as utf8; inject for tests. */
-  readStdin?: () => Promise<string>;
-  /** Maximum bytes the default readFile/readStdin will read before rejecting. Defaults to 10 MiB. No effect on an injected reader. */
-  maxBytes?: number;
-  /** Cancels an in-progress default readFile/readStdin call. No effect on an injected reader. */
-  signal?: AbortSignal;
-}
-
-/**
- * Resolve long-form body text from `--body` (inline — an empty string counts
- * as provided) or `--body-file <path>` / `--body-file -` (stdin). Returns
- * `undefined` when neither flag is present, so callers can distinguish "not
- * provided" from an intentionally empty body — unlike {@link
- * readPromptFromFlags}, which treats an empty `--prompt` as unset, this
- * primitive's origin caller (`od memory tree edit`) needs to allow clearing
- * a body to an empty string.
- */
-export async function readBodyFromFlags(
-  { flags }: { flags: BodyFlags },
-  options: ReadBodyFromFlagsOptions = {},
-): Promise<string | undefined> {
-  if (typeof flags.body === 'string') return flags.body;
-  const bodyFile = flags['body-file'];
-  if (typeof bodyFile !== 'string') return undefined;
-  return await readFlagSource({ source: bodyFile, readDefaultStdin: defaultReadBodyStdin }, options);
-}
-
-async function defaultReadBodyStdin(limits: ReadLimits): Promise<string> {
-  limits.signal?.throwIfAborted();
-  const stdin = process.stdin as unknown as AsyncIterable<string | Buffer> & { destroy?: (err?: Error) => void };
-  const onAbort = (): void => { stdin.destroy?.(new Error('stdin read aborted')); };
-  limits.signal?.addEventListener('abort', onAbort, { once: true });
-  try {
-    let body = '';
-    let total = 0;
-    for await (const chunk of stdin) {
-      limits.signal?.throwIfAborted();
-      const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
-      total += Buffer.byteLength(text, 'utf8');
-      if (total > limits.maxBytes) {
-        stdin.destroy?.();
-        throw new PayloadTooLargeError({ message: `stdin exceeded the ${limits.maxBytes}-byte limit` });
-      }
-      body += text;
-    }
-    return body;
-  } finally {
-    limits.signal?.removeEventListener('abort', onAbort);
-  }
 }

@@ -1,3 +1,5 @@
+import type { AdminAgentPluginLifecycleDto } from "@jini-ai/core/contracts/site/cms-agent-plugins";
+
 /**
  * @file Wire projections shared by the `agent-plugins` admin routes (list, set-enabled) and the
  * host's install/update route: the lifecycle fields every Agent Plugin row carries.
@@ -36,14 +38,9 @@ export interface AgentPluginRowCandidate extends AgentPluginLifecycleCandidate {
 type CandidateField<C, K extends string> = K extends keyof C ? C[K] : undefined;
 
 /** The projected lifecycle fields, typed from the caller's own candidate type. */
-export interface AgentPluginLifecycleFields<C extends AgentPluginLifecycleCandidate> {
+export interface AgentPluginLifecycleFields<C extends AgentPluginLifecycleCandidate> extends Omit<AdminAgentPluginLifecycleDto, "maturity" | "origin"> {
   maturity?: NonNullable<CandidateField<C, "maturity">>;
-  providerPlugin?: string;
   origin: CandidateField<C, "origin">;
-  hostOk: boolean | undefined;
-  missingRequires: readonly string[];
-  requiredBy: readonly string[];
-  archiveDigest: string | undefined;
 }
 
 /**
@@ -65,5 +62,32 @@ export function agentPluginLifecycleFields<C extends AgentPluginLifecycleCandida
     missingRequires: candidate.missingRequires ?? [],
     requiredBy: candidate.requiredBy ?? [],
     archiveDigest: candidate.archiveDigest,
+  };
+}
+
+/** Fields shared by install, list and toggle; host array and lifecycle subtypes survive projection. */
+export type AgentPluginRowFields<C extends AgentPluginRowCandidate> = AgentPluginLifecycleFields<C> & {
+  readonly pluginId: string;
+  readonly displayName: string | null;
+  readonly summary: string | null;
+  readonly version: string | null;
+  readonly description: string | null;
+  readonly keywords: C["keywords"];
+  readonly skills: C["skills"];
+  readonly mcpServerIds: C["mcpServerIds"];
+};
+
+/** Explicit allowlist: install must never acquire the list/toggle-only id or provides keys. */
+export function agentPluginRowFields<C extends AgentPluginRowCandidate>({ candidate }: { candidate: C }): AgentPluginRowFields<C> {
+  return {
+    pluginId: candidate.pluginId,
+    displayName: candidate.displayName ?? null,
+    summary: candidate.summary ?? null,
+    version: candidate.version ?? null,
+    description: candidate.description ?? null,
+    keywords: candidate.keywords,
+    ...agentPluginLifecycleFields({ candidate }),
+    skills: candidate.skills,
+    mcpServerIds: candidate.mcpServerIds,
   };
 }

@@ -17,11 +17,10 @@
  * daemon itself considers local. No special headers are added here for
  * that — it is the same call shape `run-command.ts` already uses.
  */
-import { exitWithStructuredError } from './errors.js';
 import { getJsonFromDaemon, postJsonToDaemon } from './http.js';
 import { renderUsage } from './usage.js';
 import type { CommandRegistry } from './command-registry.js';
-import { defaultWrite, errorOptions, transportOptions, type DaemonCallDeps } from './daemon-call-deps.js';
+import { defaultWrite, invalidFlag, printJsonResult, printUsageIfHelp, transportOptions, type DaemonCallDeps } from './daemon-call-deps.js';
 
 export interface DaemonCommandDeps extends DaemonCallDeps {}
 
@@ -31,36 +30,22 @@ const DAEMON_STOP_USAGE = renderUsage({ usage: ['daemon stop'] }, { description:
 
 const DAEMON_USAGE = renderUsage({ usage: ['daemon <status|stop> ...'] }, { description: 'Inspect or control a running Jini daemon over HTTP.' });
 
-function invalidFlag(deps: DaemonCommandDeps, message: string): never {
-  return exitWithStructuredError({ code: 'invalid-flag', message }, errorOptions({ deps }));
-}
-
-function printJsonResult(deps: DaemonCommandDeps, value: unknown): void {
-  (deps.write ?? defaultWrite)({ text: `${JSON.stringify(value)}\n` });
-}
-
 /** `daemon status` */
 export async function daemonStatusCommand({ args, resolveBaseUrl }: { args: readonly string[]; resolveBaseUrl: DaemonCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<DaemonCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: DaemonCommandDeps = { resolveBaseUrl, ...optionalArgs };
-  if (args.includes('--help') || args.includes('-h')) {
-    (deps.write ?? defaultWrite)({ text: `${DAEMON_STATUS_USAGE}\n` });
-    return;
-  }
+  if (printUsageIfHelp({ args, usage: DAEMON_STATUS_USAGE }, deps)) return;
   const baseUrl = await deps.resolveBaseUrl();
   const result = await getJsonFromDaemon({ base: baseUrl, route: '/api/daemon/status' }, transportOptions({ deps }));
-  printJsonResult(deps, result);
+  printJsonResult({ value: result }, deps);
 }
 
 /** `daemon stop` */
 export async function daemonStopCommand({ args, resolveBaseUrl }: { args: readonly string[]; resolveBaseUrl: DaemonCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<DaemonCommandDeps, "resolveBaseUrl"> = {}): Promise<void> {
   const deps: DaemonCommandDeps = { resolveBaseUrl, ...optionalArgs };
-  if (args.includes('--help') || args.includes('-h')) {
-    (deps.write ?? defaultWrite)({ text: `${DAEMON_STOP_USAGE}\n` });
-    return;
-  }
+  if (printUsageIfHelp({ args, usage: DAEMON_STOP_USAGE }, deps)) return;
   const baseUrl = await deps.resolveBaseUrl();
   const result = await postJsonToDaemon({ base: baseUrl, route: '/api/daemon/shutdown', body: {} }, transportOptions({ deps }));
-  printJsonResult(deps, result);
+  printJsonResult({ value: result }, deps);
 }
 
 /** Registers `daemon` (dispatching `status`/`stop` on the first remaining token) against `registry`. */
@@ -79,7 +64,7 @@ export function registerDaemonCommands({ registry, resolveBaseUrl }: { registry:
           (deps.write ?? defaultWrite)({ text: `${DAEMON_USAGE}\n` });
           return undefined;
         default:
-          return invalidFlag(deps, `unknown "daemon" subcommand: ${sub}`);
+          return invalidFlag({ message: `unknown "daemon" subcommand: ${sub}` }, deps);
       }
     } }, { usage: DAEMON_USAGE });
 }

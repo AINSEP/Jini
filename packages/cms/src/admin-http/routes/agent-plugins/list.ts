@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminAgentPluginDto, AdminAgentPluginsListEnvelope } from "@jini-ai/core/contracts/site/cms-agent-plugins";
 
-import { agentPluginLifecycleFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
+import { agentPluginRowFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
 import { authorizeAgentPlugins, type AgentPluginCandidatesLoader, type AgentPluginRoutePrincipal } from "./shared.js";
 
 /** The host's per-plugin connection status read (external-MCP rows, credential cards, API connections). */
@@ -60,18 +60,10 @@ export const agentPluginsListRoute = defineJsonRoute<Record<string, never>, Admi
 /** One list row; the connection status key is present only for a plugin the host reported. @complexity O(1). */
 function agentPluginListRow({ candidate, connectionStatuses }: { candidate: AgentPluginRowCandidate; connectionStatuses: ReadonlyMap<string, unknown> }, _optional: Record<string, never> = {}): AdminAgentPluginDto {
   return {
-    pluginId: candidate.pluginId,
-    displayName: candidate.displayName ?? null,
-    summary: candidate.summary ?? null,
-    version: candidate.version ?? null,
-    description: candidate.description ?? null,
     id: candidate.id,
     provides: candidate.provides,
-    keywords: candidate.keywords,
     enabled: candidate.enabled,
     ...(connectionStatuses.has(candidate.pluginId) ? { connectionStatus: connectionStatuses.get(candidate.pluginId) } : {}),
-    ...agentPluginLifecycleFields({ candidate }),
-    skills: candidate.skills,
-    mcpServerIds: candidate.mcpServerIds,
+    ...agentPluginRowFields({ candidate }),
   };
 }
