@@ -52,6 +52,20 @@ afterEach(() => {
 });
 
 describe('McpUiSurfaceCard', () => {
+  it('closes a receipt-owned card as Answered before readable answer text arrives', () => {
+    const events = [resourceEvent('ui://question/receipt-only', '<form>Choose</form>')];
+    const call = { id: 'receipt-only', name: 'assistant_ask_choice', input: { title: 'Next step' } };
+    const { container, getByRole, rerender } = renderWithChatSurfaces(
+      <McpUiSurfaceCard {...BASE_PROPS} runStreaming events={events} call={call} answerRecorded />,
+    );
+    expect(getByRole('status').textContent).toBe('Next step: Answered');
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('.jini-message-user')).toBeNull();
+    rerender(<McpUiSurfaceCard {...BASE_PROPS} runStreaming events={events} call={call} answerRecorded answerText="Preview" />);
+    expect(getByRole('status').textContent).toBe('Next step: Preview');
+    expect(container.querySelector('.jini-message-user')).toBeNull();
+  });
+
   it('keeps the privacy-policy question and chosen label together live and on transcript replay', () => {
     registerExtEventRenderer({
       name: MCP_UI_EXT_EVENT_NAME,
