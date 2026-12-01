@@ -485,7 +485,7 @@ describe('useChatPane', () => {
       transport.emit({ kind: 'text', text: 'partial' });
     });
     act(() => result.current.composer.setDraft('next turn'));
-    await act(async () => { result.current.send(); });
+    await act(() => result.current.send());
     expect(transport.stoppedRunIds).toEqual([]);
     expect(transport.calls).toHaveLength(1);
     expect(result.current.conversation.isStreaming).toBe(true);
@@ -522,7 +522,7 @@ describe('useChatPane', () => {
       void result.current.addAttachments([new File(['b'], 'b.txt')]);
     });
     act(() => result.current.composer.setDraft('next turn'));
-    await act(async () => { result.current.send(); });
+    await act(() => result.current.send());
 
     expect(transport.stoppedRunIds).toEqual([]);
     expect(result.current.conversation.isStreaming).toBe(true);
@@ -1186,7 +1186,7 @@ describe('useChatPane', () => {
       }));
       await act(() => result.current.send());
       await waitFor(() => expect(transport.calls).toHaveLength(1));
-      act(() => result.current.send());
+      await act(() => result.current.send());
       expect(transport.stoppedRunIds).toEqual([]);
       expect(result.current.conversation.isStreaming).toBe(true);
       expect(result.current.queuedPrompt).toBeNull();

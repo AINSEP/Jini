@@ -87,7 +87,7 @@ export interface FrontendSessionBridgeArgs {
   readonly endpointPrefix?: string;
   readonly headers?: () => Record<string, string>;
   readonly openStream: (args: { url: string; headers?: Record<string, string> }) => Pick<EventSource, 'addEventListener' | 'close'>;
-  /** Supply fetch or request; no ambient browser request is used. */
+  /** Overrides the browser fetch default; request takes precedence over fetch. */
   readonly fetch?: typeof globalThis.fetch;
   readonly request?: (args: { url: string; init: RequestInit; timeoutMs: number }) => Promise<Response>;
 }
@@ -357,11 +357,10 @@ function createResponder(
   };
 }
 
-/** Prefer the host request adapter; otherwise use its fetch with the existing deadline. */
+/** Prefer the host request adapter; optional fetch retains the published browser default. */
 function resolveSend({ request, fetch }: { request: FrontendSessionBridgeArgs['request'] | undefined; fetch: FrontendSessionBridgeArgs['fetch'] | undefined }): NonNullable<FrontendSessionBridgeArgs['request']> {
-  if (request) return request;
-  if (!fetch) throw new Error('Frontend session responses require an injected request or fetch');
-  return ({ url, init, timeoutMs }) => fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  return request ?? (({ url, init, timeoutMs }) =>
+    (fetch ?? globalThis.fetch)(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }));
 }
 
 function createReadySignal(): { ready: Promise<Attached>; resolveReady: (value: Attached) => void; rejectReady: (error: unknown) => void } {
