@@ -729,7 +729,6 @@
       "./react/publish-content/PublishSectionButton": "browser",
       "./publish/content/ui/PublishContentReportRow": "browser",
       "./posts/revision-thinning": "universal",
-      "./admin-http/routes/posts/revision-thinning": "universal",
       "./forms/destinations/connection-port": "universal",
       "./forms/destinations/port": "universal",
       "./media/site-generation/provider-credential-save": "universal",
@@ -5031,11 +5030,6 @@
       "types": "./dist/posts/revision-thinning.d.ts",
       "import": "./dist/posts/revision-thinning.js",
       "default": "./dist/posts/revision-thinning.js"
-    },
-    "./admin-http/routes/posts/revision-thinning": {
-      "types": "./dist/admin-http/routes/posts/revision-thinning.d.ts",
-      "import": "./dist/admin-http/routes/posts/revision-thinning.js",
-      "default": "./dist/admin-http/routes/posts/revision-thinning.js"
     },
     "./forms/destinations/connection-port": {
       "types": "./dist/forms/destinations/connection-port.d.ts",

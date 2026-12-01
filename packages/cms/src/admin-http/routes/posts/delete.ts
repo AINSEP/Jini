@@ -52,7 +52,7 @@ export const postDeleteRoute = defineJsonRoute<{ postId: string; idempotencyKey:
   handle: async ({ input, deps, context }) => {
     const actorId = contentWriteActorId({ context, family: "posts" });
     try {
-      const postId = await resolveEntryId({ deps, rawParam: input.postId });
+      const postId = await resolveEntryId({ workspaceId: deps.workspaceId, findPostId: (input) => deps.findPostId(input), isNotFound: (input) => deps.postErrors.isNotFound(input), rawParam: input.postId });
       const result = await trashPostCommand({ deps, postId, actorId, idempotencyKey: input.idempotencyKey });
       await deps.drainOutbox();
       return ok({ value: deps.toAdminPostResponse({ post: result.post }) });

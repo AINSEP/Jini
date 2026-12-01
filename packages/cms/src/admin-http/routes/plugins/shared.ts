@@ -22,7 +22,7 @@ export interface PluginRouteRecord { readonly id: string; readonly source: Admin
 export type PluginErrorClass<E extends Error = Error> = abstract new (...args: never[]) => E;
 
 /** One `catch` rung: the error class, its status and code, and fixed text when the message is unsafe. */
-export interface PluginErrorRung {
+interface PluginErrorRung {
   readonly is: PluginErrorClass;
   readonly status: number;
   readonly code: string;
