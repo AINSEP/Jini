@@ -61,9 +61,7 @@
    "AdminWebhookSubscriptionEnvelope": "interface:87d2ccf822",
    "AdminWebhookSubscriptionResponse": "interface:fd2c4e5ba6",
    "WebhookDeliveryRow": "interface:dc295d475d",
-   "WebhookDeliveryRowStatus": "type:239e9f0373",
    "WebhookSubscriptionRow": "interface:7054d825c4",
-   "WebhookSubscriptionRowStatus": "type:e11bd195e3",
    "toAdminDeliveryResponse": "function:0a25d6ffd9",
    "toAdminDeliverySummary": "function:b004fe4451",
    "toAdminSubscriptionResponse": "function:e187e8496c"

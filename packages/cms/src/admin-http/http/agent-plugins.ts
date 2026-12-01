@@ -65,16 +65,6 @@ export function agentPluginLifecycleFields<C extends AgentPluginLifecycleCandida
   };
 }
 
-/** Named display fields only, so host-only candidate data never reaches an admin reply. */
-export function agentPluginDisplayFields({ candidate }: { candidate: AgentPluginRowCandidate }, _optional: Record<string, never> = {}) {
-  return {
-    displayName: candidate.displayName ?? null,
-    summary: candidate.summary ?? null,
-    version: candidate.version ?? null,
-    description: candidate.description ?? null,
-  };
-}
-
 /** Fields shared by install, list and toggle; host array and lifecycle subtypes survive projection. */
 export type AgentPluginRowFields<C extends AgentPluginRowCandidate> = AgentPluginLifecycleFields<C> & {
   readonly pluginId: string;
@@ -88,10 +78,13 @@ export type AgentPluginRowFields<C extends AgentPluginRowCandidate> = AgentPlugi
 };
 
 /** Explicit allowlist: install must never acquire the list/toggle-only id or provides keys. */
-export function agentPluginRowFields<C extends AgentPluginRowCandidate>({ candidate }: { candidate: C }): AgentPluginRowFields<C> {
+export function agentPluginRowFields<C extends AgentPluginRowCandidate>({ candidate }: { candidate: C }, _optional: Record<string, never> = {}): AgentPluginRowFields<C> {
   return {
     pluginId: candidate.pluginId,
-    ...agentPluginDisplayFields({ candidate }),
+    displayName: candidate.displayName ?? null,
+    summary: candidate.summary ?? null,
+    version: candidate.version ?? null,
+    description: candidate.description ?? null,
     keywords: candidate.keywords,
     ...agentPluginLifecycleFields({ candidate }),
     skills: candidate.skills,

@@ -69,30 +69,19 @@ export async function readPromptFromFlags(
   if (typeof promptFile !== 'string' || promptFile.length === 0) {
     return null;
   }
-  return await readFlagSource({ source: promptFile }, options);
+  // `-` selects stdin; the limits apply only to the default readers.
+  const readLimits: ReadLimits = { maxBytes: options.maxBytes ?? DEFAULT_MAX_READ_BYTES, ...(options.signal !== undefined ? { signal: options.signal } : {}) };
+  if (promptFile === '-') {
+    const readStdin = options.readStdin ?? ((): Promise<string> => defaultReadStream({ input: process.stdin }, readLimits));
+    return await readStdin();
+  }
+  const readFile = options.readFile ?? (({ path }: { path: string }): Promise<string> => defaultReadFile(path, readLimits));
+  return await readFile({ path: promptFile });
 }
 
 interface ReadLimits {
   maxBytes: number;
   signal?: AbortSignal;
-}
-
-/**
- * Reads a `--*-file` flag's value: `-` means stdin (the injected `readStdin`, else
- * the bounded default stdin reader), anything else is a path (the injected `readFile`, else the bounded
- * default file reader). The byte cap and signal only reach the default readers.
- */
-async function readFlagSource(
-  { source }: { source: string },
-  options: ReadPromptFromFlagsOptions,
-): Promise<string> {
-  const readLimits: ReadLimits = { maxBytes: options.maxBytes ?? DEFAULT_MAX_READ_BYTES, ...(options.signal !== undefined ? { signal: options.signal } : {}) };
-  if (source === '-') {
-    const readStdin = options.readStdin ?? ((): Promise<string> => defaultReadStream({ input: process.stdin }, readLimits));
-    return await readStdin();
-  }
-  const readFile = options.readFile ?? (({ path }: { path: string }): Promise<string> => defaultReadFile(path, readLimits));
-  return await readFile({ path: source });
 }
 
 async function defaultReadFile(path: string, limits: ReadLimits): Promise<string> {
