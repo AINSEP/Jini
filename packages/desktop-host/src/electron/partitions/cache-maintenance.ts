@@ -227,7 +227,6 @@ export interface ClearCodeCacheOnUpdateRequired {
 export type CodeCacheUpdateResult =
   | { state: 'ran'; update: boolean; cleared: string[]; kept: Array<{ partition: string; reason: PendingReason }> }
   | { state: 'skipped'; reason: 'evidence-no-go' | 'evidence-unknown' | 'writer-busy' | 'root-unknown' | 'marker-failed' };
-type CodeCacheRun = Exclude<CodeCacheUpdateResult, { state: 'skipped'; reason: 'writer-busy' }>;
 interface CodeCachePass { required: ClearCodeCacheOnUpdateRequired; ctx: PartitionWriterContext }
 
 /** The managed, contained partition folders under the root; `null` when the root cannot be read for sure. */
@@ -269,7 +268,7 @@ async function clearPending(pass: CodeCachePass, root: string, pending: readonly
   return { cleared, kept };
 }
 
-async function codeCacheUnderWriter(pass: CodeCachePass): Promise<CodeCacheRun> {
+async function codeCacheUnderWriter(pass: CodeCachePass): Promise<CodeCacheUpdateResult> {
   const { marker, evidence, version, isUpdate } = pass.required;
   const read = await marker.readCodeCache();
   // An unreadable record counts as an update launch: strictly more clears of a re-creatable cache.
