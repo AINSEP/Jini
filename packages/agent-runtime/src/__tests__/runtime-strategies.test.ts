@@ -9,7 +9,7 @@ import { createNativeAgentRuntime } from '../native-runtime.js';
 import { createAgentRuntimeBindings } from '../runtime-port-bindings.js';
 
 /**
- * @file K03a pin: the Gemini-dialect and OpenCode-dialect receipts, and the env keys the daemon no longer imports,
+ * @file K03a pin: the OpenCode-dialect receipts, and the env keys the daemon no longer imports,
  * reach the daemon only through the bound strategies. Fixtures carry distinct correlation values, so a receipt that
  * emits one generic id (or ignores the event it was given) cannot pass for both.
  */
@@ -18,8 +18,6 @@ const forDialect = (eventParser: string) => ports().strategies.for({ def: { even
 
 describe('tool-call receipts bound by dialect', () => {
   it.each([
-    ['legacy-google-stream-json', 'theme_read_file', { path: 'a.md' }, { name: 'theme_read_file', input: { path: 'a.md' } }],
-    ['legacy-google-stream-json', 'site_list_pages', { limit: 7 }, { name: 'site_list_pages', input: { limit: 7 } }],
     ['opencode', 'host_theme_read_file', { path: 'b.md' }, { name: 'theme_read_file', input: { path: 'b.md' }, buffered: true }],
     ['opencode', 'server_site_list_pages', { limit: 9 }, { name: 'site_list_pages', input: { limit: 9 }, buffered: true }],
   ])('%s: %s carries its own correlation candidate', (dialect, name, input, bridgeCall) => {
@@ -30,10 +28,8 @@ describe('tool-call receipts bound by dialect', () => {
 
   it('leaves a bridge-named call, a non-tool event and a name with no server prefix unchanged', () => {
     const opencode = forDialect('opencode').toolCallReceipt!;
-    const gemini = forDialect('legacy-google-stream-json').toolCallReceipt!;
     for (const event of [{ type: 'tool_use', name: 'mcp__srv__tool', input: {} }, { type: 'text', name: 'x_y' }]) {
       expect(opencode({ event })).toBe(event);
-      expect(gemini({ event })).toBe(event);
     }
     const bare = { type: 'tool_use', name: 'native', input: {} };
     expect(opencode({ event: bare })).toBe(bare);

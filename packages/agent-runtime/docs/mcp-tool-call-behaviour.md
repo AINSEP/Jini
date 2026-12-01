@@ -72,7 +72,7 @@ timer. **Timeout key** is the per-server key or environment variable and its uni
 - **S3** (OpenCode 1.19.6, the installed binary's bundled configuration schema): "Timeout in ms for MCP server requests.
   Defaults to 5000 (5 seconds) if not specified." on both the local and the remote MCP server config.
 - **S4**: `src/defs/__tests__/gemini.test.ts:5-11` asserts `AGENT_DEFS` has no `gemini`, `getAgentDef({ id: 'gemini' })`
-  is `null` and the definitions barrel exports no `geminiAgentDef`. Only `src/defs/gemini/event-stream.ts` remains.
+  is `null` and the package root exports no `geminiAgentDef`. The retired decoder and receipt were removed in w2-036.
   Its registry successor is Antigravity (`antigravity`, row above). Owner decision OD-11: recorded, not built.
 - **S5**: `src/defs/aider.ts:8` declares `mcpIsolation: 'no-client'` and `src/defs/aider.ts:80-86` says why: Aider has no
   native MCP client, and "there is nowhere for a bridged tool call to land". No tool call can happen for it, so none

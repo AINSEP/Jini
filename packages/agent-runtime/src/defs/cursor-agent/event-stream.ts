@@ -51,37 +51,31 @@ function emitCursorTextDelta(text: string, onEvent: StreamEventHandler, state: P
  * the emitted text is not a prefix) leave the append-only stream untouched
  * rather than duplicate already-shown text. Always advances the turn boundary.
  */
-function reconcileCursorTurnReplay(text: string, onEvent: StreamEventHandler, state: ParserState): void {
+function reconcileCursorTurnReplay({ text, onEvent, state }: { text: string; onEvent: StreamEventHandler; state: ParserState }): void {
   const emittedTurn = state.cursor.textSoFar.slice(state.cursor.turnStart);
   if (text && text !== emittedTurn && text.startsWith(emittedTurn)) {
     const suffix = text.slice(emittedTurn.length);
-    if (suffix) onEvent({ type: 'text_delta', delta: suffix });
+    onEvent({ type: 'text_delta', delta: suffix });
     state.cursor.textSoFar += suffix;
   }
   state.cursor.turnStart = state.cursor.textSoFar.length;
 }
 
-function handleCursorAssistant(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
+function handleCursorAssistant({ obj, onEvent, state }: { obj: JsonObject; onEvent: StreamEventHandler; state: ParserState }): boolean {
   // Cursor sends a final assistant message that replays the full text for
   // the current turn — either tagged with `model_call_id`, or (fallback)
   // as a non-timestamped terminal assistant message. Both are reconciled
   // against the current turn's emitted text via reconcileCursorTurnReplay.
   const text = extractCursorText(obj.message);
-  if (typeof obj.model_call_id === 'string') {
-    reconcileCursorTurnReplay(text, onEvent, state);
-    return true;
+  if (typeof obj.model_call_id !== 'string') {
+    if (!text) return false;
+    if (typeof obj.timestamp_ms === 'number') {
+      emitCursorTextDelta(text, onEvent, state);
+      return true;
+    }
   }
-  if (!text) return false;
-  if (typeof obj.timestamp_ms === 'number') {
-    // Incremental streaming chunk within a turn — accumulate as usual.
-    emitCursorTextDelta(text, onEvent, state);
-    return true;
-  }
-  // Non-timestamped final assistant message: a terminal replay that marks a
-  // turn boundary. Reconcile against the current turn (not the whole
-  // cross-turn buffer) so later fallback-terminated turns do not duplicate
-  // output, then advance the turn boundary.
-  reconcileCursorTurnReplay(text, onEvent, state);
+  // Both terminal forms mark the current turn boundary, including an empty tagged replay.
+  reconcileCursorTurnReplay({ text, onEvent, state });
   return true;
 }
 
@@ -104,7 +98,7 @@ export function handleCursorEvent(
     return true;
   }
 
-  if (obj.type === 'assistant' && obj.message) return handleCursorAssistant(obj, onEvent, state);
+  if (obj.type === 'assistant' && obj.message) return handleCursorAssistant({ obj, onEvent, state });
 
   if (obj.type === 'result') {
     const usage = getRecord({ value: obj.usage });

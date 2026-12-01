@@ -31,6 +31,19 @@ it('binds every ACP definition to the host probe, unaffected by the legacy sette
   await Promise.all([a.dispose({}), b.dispose({})]);
 });
 
+it.each(['devin', 'goose', 'hermes'])('%s catalog discovery uses the selected host probe', async id => {
+  const a = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-a') });
+  const b = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-b') });
+  setAcpModelProbe({ probe: arrayProbe('legacy') });
+  for (const [runtime, expected] of [[a, 'host-a'], [b, 'host-b']] as const) {
+    const def = runtime.getAgentDef({ id })!;
+    const catalog = await def.discoverModels!({ context }, { deps: getRuntimeModelDiscoveryDeps({ state: runtime.state }) });
+    expect(catalog.freshness).toBe('fresh');
+    expect(catalog.models.map(({ id, label }) => ({ id, label }))).toEqual(rows(expected));
+  }
+  await Promise.all([a.dispose({}), b.dispose({})]);
+});
+
 it('threads the same transport through catalog discovery and preserves native default metadata', async () => {
   const requests: unknown[] = [];
   const metadataProbe: AcpModelProbe = {

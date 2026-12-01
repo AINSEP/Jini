@@ -48,20 +48,15 @@ function grokModelSupportsReasoningEffort(model: string | null | undefined): boo
 // tool_use streaming). Upgrading to a `grok-stream-json` event parser is
 // follow-up work once the format is stable enough to lock in.
 export const grokBuildAgentDef = {
-  ...createAgentModelDiscovery(GROK_BUILD_ID, { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => grokBuildAgentDef.fallbackModels, args: ['models'], parse: (input): import('@jini-ai/core/contracts/agents').RuntimeModelOption[] | null => grokBuildAgentDef.listModels.parse(input) }),
+  // `grok models` prints status/header lines plus bullet-prefixed model ids.
+  // Parse only bullet rows or bare grok IDs so UI pickers don't show prose such as
+  // "You are logged in with grok.com" as selectable model names.
+  ...createAgentModelDiscovery(GROK_BUILD_ID, { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => grokBuildAgentDef.fallbackModels, args: ['models'], parse: parseGrokBuildModels }),
   id: GROK_BUILD_ID,
   name: 'Grok Build',
   bin: 'grok',
   versionArgs: ['--version'],
   helpArgs: ['-p', '--help'],
-  // `grok models` prints status/header lines plus bullet-prefixed model ids.
-  // Parse only bullet rows or bare grok IDs so UI pickers don't show prose such as
-  // "You are logged in with grok.com" as selectable model names.
-  listModels: {
-    args: ['models'],
-    timeoutMs: 10_000,
-    parse: parseGrokBuildModels,
-  },
   fallbackModels: [
     DEFAULT_MODEL_OPTION,
     { id: GROK_BUILD_ID, label: 'grok-build (xAI · default)' },
@@ -79,7 +74,7 @@ export const grokBuildAgentDef = {
   // Grok Build CLI v0.1.212+ enforces `-p, --single <PROMPT>` as
   // value-required, while a host's composed prompts can exceed safe argv
   // budgets. Use the CLI's explicit prompt-file transport instead.
-  buildArgs: ({ prompt: _prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra = [], options = {}, runtimeContext = {} } = {}) => {
+  buildArgs: ({}, { options = {}, runtimeContext = {} } = {}) => {
     if (!runtimeContext.promptFilePath) {
       throw new Error('grok-build requires runtimeContext.promptFilePath');
     }

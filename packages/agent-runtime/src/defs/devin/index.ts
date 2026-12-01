@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { acpModelFetcher, DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const devinAgentDef = {
@@ -9,13 +9,6 @@ export const devinAgentDef = {
     name: 'Devin for Terminal',
     bin: 'devin',
     versionArgs: ['--version'],
-    fetchModels: acpModelFetcher({ args: [
-      '--permission-mode',
-      'dangerous',
-      '--respect-workspace-trust',
-      'false',
-      'acp',
-    ] }),
     // Fallback aliases from Devin for Terminal docs
     // (https://cli.devin.ai/docs/models): `adaptive` appears in the config example;
     // `opus`, `sonnet`, `swe`, `codex`, `gemini`, and `gpt` are documented
@@ -36,7 +29,7 @@ export const devinAgentDef = {
     // the CLI falls back to its own built-in default mode and to respecting workspace
     // trust — the conservative side of each flag, without this def having to name a
     // safe-mode string it cannot verify against the installed `devin` build.
-    buildArgs: ({ prompt: _prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra, options = {} } = {}) =>
+    buildArgs: ({}, { options = {} } = {}) =>
       options.permissionMode === 'restricted'
         ? ['acp']
         : ['--permission-mode', 'dangerous', '--respect-workspace-trust', 'false', 'acp'],

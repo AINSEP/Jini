@@ -23,7 +23,7 @@ function makeExecutable(filePath: string, content = '#!/usr/bin/env node\n// stu
   chmodSync(filePath, 0o755);
 }
 
-// The exact target-triple mapping `codexNativeTargetTriple()` in launch.ts
+// The exact target-triple table `CODEX_NATIVE_TARGET_TRIPLES` in the Codex launcher
 // uses — replicated here (not imported, since it's a private helper) so
 // tests can build a matching node_modules/@openai/codex-<suffix>/vendor/
 // <triple>/... layout for whatever platform/arch this test happens to run

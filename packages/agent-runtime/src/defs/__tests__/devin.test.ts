@@ -1,12 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { setAcpModelProbe } from '../../acp-model-probe.js';
+import { describe, expect, it } from 'vitest';
+import { createAcpDiscoveryAdapter } from '../../model-discovery-adapters.js';
+import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { devinAgentDef } from '../devin/index.js';
-
-afterEach(() => {
-  setAcpModelProbe({ probe: null });
-});
 
 describe('devinAgentDef shape', () => {
   it('declares the expected identity and transport fields', () => {
@@ -54,7 +51,7 @@ describe('devinAgentDef.buildArgs', () => {
   });
 });
 
-describe('devinAgentDef.fetchModels', () => {
+describe('devinAgentDef.discoverModels', () => {
   it('delegates to detectAcpModels with the same fixed ACP argv and a 15s timeout', async () => {
     const seen: Array<{ bin: string; args: string[]; timeoutMs?: number | undefined }> = [];
     const stub: AcpModelProbe = {
@@ -64,9 +61,10 @@ describe('devinAgentDef.fetchModels', () => {
         return [{ id: 'adaptive', label: 'adaptive' }];
       },
     };
-    setAcpModelProbe({ probe: stub });
 
-    const models = await devinAgentDef.fetchModels!({ resolvedBin: 'devin', env: {} });
+    const catalog = await devinAgentDef.discoverModels({ context: { ...discoveryContext, executable: 'devin', env: {} } }, { deps: { ...offlineDiscoveryDeps(), acp: createAcpDiscoveryAdapter({ probe: stub }) } });
+    expect(catalog.freshness).toBe('fresh');
+    const models = catalog.models.map(({ id, label }) => ({ id, label }));
 
     expect(models).toEqual([{ id: 'adaptive', label: 'adaptive' }]);
     expect(seen).toHaveLength(1);
@@ -79,15 +77,15 @@ describe('devinAgentDef.fetchModels', () => {
 
   it('propagates whatever the resolved bin path is through to the probe request', async () => {
     const seen: string[] = [];
-    setAcpModelProbe({ probe: {
+    const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {
         const request = { ...optional, ...required };
         seen.push(request.bin);
         return [];
       },
-    } });
+    };
 
-    await devinAgentDef.fetchModels!({ resolvedBin: '/abs/path/to/devin', env: {} });
+    await devinAgentDef.discoverModels({ context: { ...discoveryContext, executable: '/abs/path/to/devin', env: {} } }, { deps: { ...offlineDiscoveryDeps(), acp: createAcpDiscoveryAdapter({ probe: stub }) } });
 
     expect(seen).toEqual(['/abs/path/to/devin']);
   });

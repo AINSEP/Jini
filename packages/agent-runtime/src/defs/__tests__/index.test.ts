@@ -1,7 +1,9 @@
 import { expect, test } from 'vitest';
-import { opencodeAgentDef, opencodeAcpAgentDef, vibeAgentDef } from '../index.js';
+import { opencodeAgentDef } from '../opencode/index.js';
+import { opencodeAcpAgentDef } from '../opencode-acp/index.js';
+import { vibeAgentDef } from '../vibe/index.js';
 
-test('the defs catalog exports both OpenCode variants and Vibe', () => {
+test('definition owners provide both OpenCode variants and Vibe', () => {
   expect(opencodeAgentDef).toBeDefined();
   expect(opencodeAcpAgentDef).toBeDefined();
   expect(vibeAgentDef).toBeDefined();

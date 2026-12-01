@@ -66,21 +66,12 @@ function isRecoverableCodexReconnect(message: string): boolean {
   );
 }
 
-function codexTodoListInput(item: JsonObject): JsonObject | null {
-  if (item.type !== 'todo_list' || !Array.isArray(item.items)) return null;
-  return todoWriteInputFromItems({ items: item.items });
-}
-
-function emitCodexTodoList(item: JsonObject, onEvent: StreamEventHandler): boolean {
-  if (typeof item.id !== 'string') return false;
-  const input = codexTodoListInput(item);
+function emitCodexTodoList({ item, onEvent, state }: { item: JsonObject; onEvent: StreamEventHandler; state: ParserState }): boolean {
+  if (typeof item.id !== 'string' || item.type !== 'todo_list' || !Array.isArray(item.items)) return false;
+  const input = todoWriteInputFromItems({ items: item.items });
   if (!input) return false;
-  onEvent({
-    type: 'tool_use',
-    id: item.id,
-    name: 'TodoWrite',
-    input,
-  });
+  onEvent({ type: 'tool_use', id: item.id, name: 'TodoWrite', input });
+  resetCodexAgentMessageBoundary(state);
   return true;
 }
 
@@ -179,10 +170,7 @@ function emitCodexCollabToolCall(item: CodexItem, completed: boolean, onEvent: S
 }
 
 function handleCodexItemStarted(item: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
-  if (emitCodexTodoList(item, onEvent)) {
-    resetCodexAgentMessageBoundary(state);
-    return true;
-  }
+  if (emitCodexTodoList({ item, onEvent, state })) return true;
   if (item.type === 'command_execution' && hasStringId(item)) {
     resetCodexAgentMessageBoundary(state);
     emitCodexBashToolUse(item, onEvent, state);
@@ -193,24 +181,15 @@ function handleCodexItemStarted(item: JsonObject, onEvent: StreamEventHandler, s
   return emitCodexMcpToolUse(item, onEvent, state);
 }
 
-function handleCodexItemUpdated(item: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
-  if (!emitCodexTodoList(item, onEvent)) return false;
-  resetCodexAgentMessageBoundary(state);
-  return true;
-}
-
-function completeCodexFileChange(item: CodexItem, onEvent: StreamEventHandler, state: ParserState): boolean {
+function completeCodexFileChange({ item, onEvent, state }: { item: CodexItem; onEvent: StreamEventHandler; state: ParserState }): boolean {
   // Codex reports direct patches as file_change, rather than command_execution. Surface paths
   // through the SAME native-tool event channel so audit sees edits without persisting patches.
-  if (claimCodexToolUse(state, item.id)) emitCodexFileChange(item, onEvent);
-  return true;
-}
-
-function emitCodexFileChange(item: CodexItem, onEvent: StreamEventHandler): void {
+  if (!claimCodexToolUse(state, item.id)) return true;
   const changes = Array.isArray(item.changes) ? item.changes : [];
   onEvent({ type: 'tool_use', id: item.id, name: 'apply_patch',
     input: { paths: changes.filter(isRecordElement).map(change => change.path).filter(path => typeof path === 'string') } });
   onEvent({ type: 'tool_result', toolUseId: item.id, content: 'File change reported by Codex.', isError: item.status === 'failed' });
+  return true;
 }
 
 function completeCodexCommand(item: CodexItem, onEvent: StreamEventHandler, state: ParserState): boolean {
@@ -287,11 +266,8 @@ function emitCodexAgentMessage(item: JsonObject, onEvent: StreamEventHandler, st
 }
 
 function handleCodexItemCompleted(item: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
-  if (item.type === 'file_change' && hasStringId(item)) return completeCodexFileChange(item, onEvent, state);
-  if (emitCodexTodoList(item, onEvent)) {
-    resetCodexAgentMessageBoundary(state);
-    return true;
-  }
+  if (item.type === 'file_change' && hasStringId(item)) return completeCodexFileChange({ item, onEvent, state });
+  if (emitCodexTodoList({ item, onEvent, state })) return true;
   if (item.type === 'command_execution' && hasStringId(item)) return completeCodexCommand(item, onEvent, state);
   if (item.type === 'mcp_tool_call' && hasStringId(item)) return completeCodexMcpToolCall(item, onEvent, state);
   return emitCodexAgentMessage(item, onEvent, state);
@@ -371,7 +347,7 @@ const CODEX_FRAME_HANDLERS: ReadonlyMap<unknown, FrameHandler> = new Map<unknown
   ['thread.started', handleCodexThreadStarted],
   ['turn.started', handleCodexTurnStarted],
   ['item.started', codexItemFrame(handleCodexItemStarted)],
-  ['item.updated', codexItemFrame(handleCodexItemUpdated)],
+  ['item.updated', codexItemFrame((item, onEvent, state) => emitCodexTodoList({ item, onEvent, state }))],
   ['item.completed', codexItemFrame(handleCodexItemCompleted)],
   ['turn.completed', handleCodexTurnCompleted],
 ]);

@@ -32,7 +32,7 @@ export const deepseekAgentDef = {
     // hang the run. Streaming is plain text on stdout (tool calls go to
     // stderr); skipping `--json` keeps deltas streaming live instead of
     // batched into one trailing summary object at end-of-turn.
-    buildArgs: ({ prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra, options = {} } = {}) => {
+    buildArgs: ({ prompt }, { options = {} } = {}) => {
       const args = ['exec', '--auto'];
       if (options.model && options.model !== 'default') {
         args.push('--model', options.model);

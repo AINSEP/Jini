@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_DEFS, getAgentDef } from '../../registry.js';
-import * as definitions from '../index.js';
+import * as definitions from '../../index.js';
 
 describe('retired Google CLI', () => {
   it('cannot be selected or imported from the registry while Antigravity remains', () => {

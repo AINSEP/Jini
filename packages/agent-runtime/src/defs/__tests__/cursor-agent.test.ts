@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentCapabilities } from '../../capabilities.js';
-import { cursorAgentDef, parseCursorAgentModels } from '../cursor-agent/index.js';
+import { cursorAgentDef } from '../cursor-agent/index.js';
 import { cliOutputDiscoveryDeps, discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
 afterEach(() => {
@@ -24,72 +24,70 @@ describe('cursorAgentDef shape', () => {
   });
 });
 
-describe('parseCursorAgentModels', () => {
-  it('returns null for empty/whitespace-only stdout', () => {
-    expect(parseCursorAgentModels({ stdout: '' })).toBeNull();
-    expect(parseCursorAgentModels({ stdout: '   \n  \n' })).toBeNull();
+describe('Cursor listing through discoverModels', () => {
+  it('falls back for empty/whitespace-only stdout', async () => {
+    expect((await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: '' }) })).freshness).toBe('offline-fallback');
+    expect((await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: '   \n  \n' }) })).freshness).toBe('offline-fallback');
   });
 
-  it('skips a leading "Available models" / "models" header line, case-insensitively', () => {
-    const result = parseCursorAgentModels({ stdout: 'Available Models\nauto\nmodels\nsonnet-4' });
-    expect(result?.map((m) => m.id)).toEqual(['default', 'auto', 'sonnet-4']);
+  it('skips a leading "Available models" / "models" header line, case-insensitively', async () => {
+    const result = (await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'Available Models\nauto\nmodels\nsonnet-4' }) }));
+    expect(result.models.map((m) => m.id)).toEqual(['auto', 'sonnet-4']);
   });
 
-  it('skips blank lines and comment lines', () => {
-    const result = parseCursorAgentModels({ stdout: '\n# a comment\nauto\n\n' });
-    expect(result?.map((m) => m.id)).toEqual(['default', 'auto']);
+  it('skips blank lines and comment lines', async () => {
+    const result = (await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: '\n# a comment\nauto\n\n' }) }));
+    expect(result.models.map((m) => m.id)).toEqual(['auto']);
   });
 
-  it('parses "<id> - <label>" lines, trimming the label', () => {
-    const result = parseCursorAgentModels({ stdout: 'sonnet-4 -   Sonnet 4  ' });
-    expect(result).toEqual([
-      { id: 'default', label: 'Default (CLI config)' },
-      { id: 'sonnet-4', label: 'Sonnet 4' },
-    ]);
+  it('parses "<id> - <label>" lines, trimming the label', async () => {
+    const result = (await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'sonnet-4 -   Sonnet 4  ' }) }));
+    expect(result.models.map(({ id, label }) => ({ id, label }))).toEqual([{ id: 'sonnet-4', label: 'Sonnet 4' }]);
   });
 
-  it('uses the id as the label when no " - label" suffix is present', () => {
-    const result = parseCursorAgentModels({ stdout: 'gpt-5' });
-    expect(result?.find((m) => m.id === 'gpt-5')).toEqual({ id: 'gpt-5', label: 'gpt-5' });
+  it('uses the id as the label when no " - label" suffix is present', async () => {
+    const result = (await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'gpt-5' }) }));
+    expect(result.models.map(({ id, label }) => ({ id, label }))).toEqual([{ id: 'gpt-5', label: 'gpt-5' }]);
   });
 
-  it('de-duplicates repeated ids, keeping the first occurrence', () => {
-    const result = parseCursorAgentModels({ stdout: 'auto - Auto\nauto - Auto again' });
-    expect(result?.filter((m) => m.id === 'auto')).toHaveLength(1);
-    expect(result?.find((m) => m.id === 'auto')?.label).toBe('Auto');
+  it('de-duplicates repeated ids, keeping the first occurrence', async () => {
+    const result = (await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'auto - Auto\nauto - Auto again' }) }));
+    expect(result.models.filter((m) => m.id === 'auto')).toHaveLength(1);
+    expect(result.models.find((m) => m.id === 'auto')?.label).toBe('Auto');
   });
 
-  it('skips lines that do not match the id pattern at all', () => {
-    const result = parseCursorAgentModels({ stdout: '!!! not-a-valid-id-start\nauto' });
-    expect(result?.map((m) => m.id)).toEqual(['default', 'auto']);
+  it('skips lines that do not match the id pattern at all', async () => {
+    const result = (await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: '!!! not-a-valid-id-start\nauto' }) }));
+    expect(result.models.map((m) => m.id)).toEqual(['auto']);
   });
 
-  it('returns null when every line is filtered out (only the synthetic default would remain)', () => {
-    expect(parseCursorAgentModels({ stdout: 'models\nAvailable models' })).toBeNull();
+  it('falls back when every line is filtered out (no native model remains)', async () => {
+    expect((await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'models\nAvailable models' }) })).freshness).toBe('offline-fallback');
   });
 });
 
-describe('cursorAgentDef.listModels.parse', () => {
-  it('returns null when the CLI reports no models available for this account', () => {
-    const result = cursorAgentDef.listModels!.parse({ stdout: 'No models available for this account.' });
-    expect(result).toBeNull();
+describe('Cursor listing fallback through discoverModels', () => {
+  it('falls back when the CLI reports no models available for this account', async () => {
+    const result = (await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'No models available for this account.' }) }));
+    expect(result.freshness).toBe('offline-fallback');
+    expect(result.models.map(model => model.id)).toEqual(['auto', 'sonnet-4', 'sonnet-4-thinking', 'gpt-5']);
   });
 
-  it('returns null for a no-models message shaped like an "<id> - <label>" line', () => {
-    expect(cursorAgentDef.listModels.parse({ stdout: 'error - No models available for this account.' })).toBeNull();
+  it('falls back for a no-models message shaped like an "<id> - <label>" line', async () => {
+    expect((await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'error - No models available for this account.' }) })).freshness).toBe('offline-fallback');
   });
 
-  it('returns null for blank stdout', () => {
-    expect(cursorAgentDef.listModels!.parse({ stdout: '   ' })).toBeNull();
+  it('falls back for blank stdout', async () => {
+    expect((await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: '   ' }) })).freshness).toBe('offline-fallback');
   });
 
-  it('returns null for empty-string stdout (exercises the `stdout || \'\'` fallback)', () => {
-    expect(cursorAgentDef.listModels!.parse({ stdout: '' })).toBeNull();
+  it('falls back for empty-string stdout (exercises the `stdout || \'\'` fallback)', async () => {
+    expect((await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: '' }) })).freshness).toBe('offline-fallback');
   });
 
-  it('delegates to parseCursorAgentModels for real output', () => {
-    const result = cursorAgentDef.listModels!.parse({ stdout: 'auto\nsonnet-4' });
-    expect(result?.map((m) => m.id)).toEqual(['default', 'auto', 'sonnet-4']);
+  it('parses real output through the registered discovery path', async () => {
+    const result = (await cursorAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: 'auto\nsonnet-4' }) }));
+    expect(result.models.map((m) => m.id)).toEqual(['auto', 'sonnet-4']);
   });
 });
 

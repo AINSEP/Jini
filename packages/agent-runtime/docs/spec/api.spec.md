@@ -70,7 +70,7 @@ type DecodedSseEvent = { readonly event: string | null; readonly data: string };
 
 ProviderTurnEvent is a discriminated union: status(label), text_delta(delta), tool_use(id/name/input), tool_result(toolUseId/content/isError), usage(usage or null), error(message), end(reason). Its tool-result content is text even when image payloads are passed to the model. Raw provider events can additionally report fabricated_role_marker; the neutral wrapper suppresses that event while retaining end/contaminated.
 
-createJsonEventStreamHandler accepts a string kind; current dedicated dispatch covers opencode, kimi, cursor-agent and codex, with generic/raw handling for other input. legacy-google-stream-json is a retained wire decoder, not a registered agent. Its event payload remains Record<string, unknown>; the Claude and Qoder parser factories export their explicit event unions. execAgentFile uses native execFile output encoding: default text, Buffer when a buffer/null encoding is requested; its promise also carries the native child handle.
+createJsonEventStreamHandler accepts a string kind; current dedicated dispatch covers antigravity, opencode, kimi, cursor-agent and codex, with generic/raw handling for other input. Its event payload remains Record<string, unknown>; the Claude and Qoder parser factories export their explicit event unions. execAgentFile uses native execFile output encoding: default text, Buffer when a buffer/null encoding is requested; its promise also carries the native child handle.
 
 RuntimeModelOption carries id, label, identityKind/resolvedId evidence and optional per-model reasoning rows. Every RuntimeAgentDef implements discoverModels({context}, {deps, signal, force}) and resolveDefaultModel({context, catalog}, {deps, signal}); detected inventories include modelCatalog provenance and structured defaultModelResolution. Packaged fallbackModels appear only as Offline fallback. DetectedAgent exposes available, models, modelsSource live/fallback, optional auth status/message, executable path/version and diagnostics; it strips spawn functions and internal configuration. AgentDefinition, CredentialStatus, ModelCatalogOption, ModelProvider and AgentDiagnostic vocabulary are re-exported from @jini-ai/protocol. They are distinct from RuntimeAgentDef and ACP's narrower ModelOption.
 
@@ -244,12 +244,8 @@ function antigravityQuotaGuidance(): string;
 function classifyAgentAuthFailure({ agentId, text }: { agentId: string; text: string }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {} ): AgentAuthProbeResult | null;
 function classifyAgentServiceFailure({ text }: { text: string }, _optional: Record<string, never> = {}): AgentServiceFailureCode | null;
 function claudeAuthGuidance({ }: { }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string;
-function cursorAuthGuidance({ }: { }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string;
-function deepseekAuthGuidance({ }: { }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string;
 function isAntigravityAuthFailureText({ text }: { text: string }): boolean;
 function isClaudeAuthFailureText({ text }: { text: string }): boolean;
-function isCursorAuthFailureText({ text }: { text: string }): boolean;
-function isDeepSeekAuthFailureText({ text }: { text: string }): boolean;
 function isReasonixAuthFailureText({ text }: { text: string }): boolean;
 function probeAgentAuthStatus({ def, resolvedBin, env }: { def: Pick<RuntimeAgentDef, 'id' | 'name' | 'authProbe'>; resolvedBin: string; env: RuntimeEnv }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {} ): Promise<AgentAuthProbeResult | null>;
 function reasonixAuthGuidance({ }: { }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string;
@@ -339,43 +335,7 @@ function getAgentDef({ id }: { id: string }, _optional: Record<string, never> = 
 function runtimeSupportsExternalTools({ def }: { def: Pick<RuntimeAgentDef, 'externalMcpInjection'> }, _optional: Record<string, never> = {}): boolean;
 ```
 
-### [defs/amr.ts](../../src/defs/amr.ts)
-
-```ts
-function fetchVelaBillingSummary({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }, _optional: Record<string, never> = {} ): Promise<VelaBillingSummary>;
-function fetchVelaPresetModels({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }, _optional: Record<string, never> = {} ): Promise<RuntimeModelOption[]>;
-function fetchVelaRemoteModelsWithRetry({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv } ): Promise<RuntimeModelOption[]>;
-function normalizeVelaModelId({ rawId }: { rawId: string }, _optional: Record<string, never> = {}): string | null;
-function parseVelaModelJson({ stdout, expectedSource }: { stdout: string; expectedSource: VelaModelJsonSource }, _optional: Record<string, never> = {} ): RuntimeModelOption[];
-function parseVelaModels({ stdout }: { stdout: string }, _optional: Record<string, never> = {}): RuntimeModelOption[];
-```
-
-### [defs/antigravity.ts](../../src/defs/antigravity.ts)
-
-```ts
-function parseAgyModels({ stdout }: { stdout: string }): RuntimeModelOption[] | null;
-function redactAntigravityAuthUrls({ fullText }: { fullText: string }, _optional: Record<string, never> = {}): string;
-```
-
-### [defs/codex.ts](../../src/defs/codex.ts)
-
-```ts
-function codexNeedsDangerFullAccessSandbox({ }: { }, { platform = process.platform, env = process.env }: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv } = {} ): boolean;
-function parseCodexDebugModels({ stdout }: { stdout: string }): RuntimeModelOption[] | null;
-function unionModelReasoningOptions({ models }: { models: readonly RuntimeModelOption[] } ): RuntimeReasoningOption[] | null;
-```
-
-### [defs/cursor-agent.ts](../../src/defs/cursor-agent.ts)
-
-```ts
-function parseCursorAgentModels({ stdout }: { stdout: string }, _optional: Record<string, never> = {}): RuntimeModelOption[] | null;
-```
-
-### [defs/grok-build.ts](../../src/defs/grok-build.ts)
-
-```ts
-function parseGrokBuildModels({ stdout }: { stdout: string }): RuntimeModelOption[];
-```
+Built-in CLI definitions and their parsing helpers are owned by internal definition modules. Use `AGENT_DEFS` or `getAgentDef` at the package root to select a runtime; `opencodeAcpAgentDef` remains an explicit root export for ACP hosts.
 
 ### [model-registry.ts](../../src/model-registry.ts)
 

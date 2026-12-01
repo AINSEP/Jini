@@ -10,7 +10,6 @@
 import type { AntigravityStreamState } from './defs/antigravity/event-stream.js';
 import type { CodexStreamState } from './defs/codex/event-stream.js';
 import type { CursorStreamState } from './defs/cursor-agent/event-stream.js';
-import type { LegacyGoogleStreamState } from './defs/gemini/event-stream.js';
 import type { OpenCodeStreamState } from './defs/opencode/event-stream.js';
 
 export type JsonObject = Record<string, unknown>;
@@ -22,7 +21,6 @@ export type ParserState = {
   cursor: CursorStreamState;
   opencode: OpenCodeStreamState;
   codex: CodexStreamState;
-  legacyGoogle: LegacyGoogleStreamState;
 };
 
 export type Usage = {
@@ -180,8 +178,7 @@ function todoFromItem(value: unknown): JsonObject | null {
 }
 
 // Takes `unknown[]`, not `unknown`: every real call site
-// (`todoWriteInputFromParsedValue`'s three call sites and
-// `codexTodoListInput`) already runs `Array.isArray(...)` before calling in,
+// (`emitCodexTodoList`) already runs `Array.isArray(...)` before calling in,
 // so a runtime `!Array.isArray` guard here was dead code for every real
 // caller. Narrowed the parameter type to remove the branch instead of
 // padding a test around unreachable data.
@@ -190,13 +187,4 @@ export function todoWriteInputFromItems({ items }: { items: unknown[] }, _option
     .map(todoFromItem)
     .filter((todo): todo is JsonObject => todo !== null);
   return todos.length > 0 ? { todos } : null;
-}
-
-export function todoWriteInputFromParsedValue({ value }: { value: unknown }, _optional: Record<string, never> = {}): JsonObject | null {
-  if (Array.isArray(value)) return todoWriteInputFromItems({ items: value });
-  const record = getRecord({ value });
-  if (!record) return null;
-  if (Array.isArray(record.todos)) return todoWriteInputFromItems({ items: record.todos });
-  if (Array.isArray(record.todo)) return todoWriteInputFromItems({ items: record.todo });
-  return null;
 }

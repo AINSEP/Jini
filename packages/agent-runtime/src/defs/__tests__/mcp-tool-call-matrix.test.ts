@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { AGENT_DEFS, getAgentDef } from '../../registry.js';
-import * as definitions from '../index.js';
+import * as definitions from '../../index.js';
 
 /** The committed matrix (`docs/mcp-tool-call-behaviour.md`): one row per def, first cell the def id in backticks. */
 const DOC = readFileSync(new URL('../../../docs/mcp-tool-call-behaviour.md', import.meta.url), 'utf8');

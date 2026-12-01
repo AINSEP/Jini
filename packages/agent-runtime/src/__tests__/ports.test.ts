@@ -9,7 +9,9 @@ import { noopPromptAugmenter } from '../prompt-augmenter.js';
 import { noopArtifactTaxonomy, type ArtifactTaxonomy } from '../artifact-taxonomy.js';
 import { noopTelemetrySink, type TelemetrySink, type RunLifecycleEvent } from '../telemetry-sink.js';
 import { detectAgents } from '../detection.js';
-import { devinAgentDef } from '../defs/devin/index.js';
+import { createNativeAgentRuntime } from '../native-runtime.js';
+import { getRuntimeModelDiscoveryDeps } from '../model-discovery-adapters.js';
+import { discoveryContext } from '../defs/__tests__/discovery-fakes.js';
 
 /**
  * Port-satisfaction tests: prove a stub implementation of each of the four
@@ -92,7 +94,7 @@ describe('port satisfaction: AcpModelProbe', () => {
     expect(seen).toEqual([{ bin: 'hermes', args: ['acp'] }]);
   });
 
-  it('a custom probe is reached transitively through a real def literal\'s fetchModels (devin)', async () => {
+  it('a custom probe is reached transitively through a bound definition\'s discoverModels (devin)', async () => {
     const seen: Array<{ bin: string; args: string[] }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {
@@ -101,11 +103,10 @@ describe('port satisfaction: AcpModelProbe', () => {
         return [{ id: 'adaptive', label: 'adaptive' }];
       },
     };
-    setAcpModelProbe({ probe: stub });
-    // devinAgentDef.fetchModels calls detectAcpModels(...) internally (via
-    // defs/shared.ts's re-export) — this proves the port is actually wired
-    // through a def literal's closure, not just callable in isolation.
-    const models = await devinAgentDef.fetchModels!({ resolvedBin: 'devin', env: {} });
+    const runtime = createNativeAgentRuntime({ env: {} }, { acpModelProbe: stub });
+    const def = runtime.getAgentDef({ id: 'devin' })!;
+    const catalog = await def.discoverModels!({ context: { ...discoveryContext, executable: 'devin', env: {} } }, { deps: getRuntimeModelDiscoveryDeps({ state: runtime.state }) });
+    const models = catalog.models.map(({ id, label }) => ({ id, label }));
     expect(models).toEqual([{ id: 'adaptive', label: 'adaptive' }]);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.bin).toBe('devin');
