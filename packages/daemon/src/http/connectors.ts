@@ -1,6 +1,5 @@
 import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isWellFormedBase64 } from "@jini-ai/core/contracts/site/strict-base64";
-import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 /**
  * @module connectors
  *

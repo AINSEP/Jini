@@ -36,7 +36,7 @@ export type {
 // which vendors are registered onto it.
 export { dispatchVendorRequest, requireApiKey } from './vendor-adapter.js';
 export type { VendorAdapter, VendorCredentialGuard, VendorRequest, VendorRequestBuilder, VendorResponseParser } from './vendor-adapter.js';
-export { createBuiltinVendorAdapterRegistry, createVendorAdapterRegistry, mediaVendorRegistry, VendorAdapterRegistry } from './vendor-registry.js';
+export { createBuiltinVendorAdapterRegistry, mediaVendorRegistry } from './vendor-registry.js';
 // Vendors as one-unit provider contributions on the shared keyed registry (2026-10-21).
 export {
   builtinMediaProviderContributions,
