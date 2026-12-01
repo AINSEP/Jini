@@ -27,7 +27,11 @@
 import { constants, type Dirent } from "node:fs";
 import { lstat, open, readdir, realpath, type FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { readAtMost, readNoFollowFlags } from "./open-flags.js";
+import { pathExists, readAtMost, readNoFollowFlags } from "./open-flags.js";
+import type { PluginPackageFile, PluginPackageFileOmission, PluginPackageFiles } from "@jini-ai/core/contracts/site/host-node";
+import type { AdminPluginFileLimitsDto as PluginPackageFileLimits } from "@jini-ai/core/contracts/site/cms-plugins";
+export type { PluginPackageFile, PluginPackageFileOmission, PluginPackageFiles } from "@jini-ai/core/contracts/site/host-node";
+export type { AdminPluginFileLimitsDto as PluginPackageFileLimits } from "@jini-ai/core/contracts/site/cms-plugins";
 import { isPluginRelativePath } from "../browser-providers.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import { pluginManifestFilenames, type PluginManifestReadOptions } from "../plugin-format.js";
@@ -35,14 +39,6 @@ import { sitePluginRoot } from "./discovery.js";
 
 /** Every packaged file is opened read-only and without following a final-component symlink. */
 const READ_NO_FOLLOW = readNoFollowFlags({ constants });
-
-export interface PluginPackageFileLimits {
-  readonly maxFiles: number;
-  /** Files, symlinks, and directories visited — bounds `readdir` calls on a wide, deep tree. */
-  readonly maxEntries: number;
-  readonly maxFileBytes: number;
-  readonly maxTotalBytes: number;
-}
 
 /** Sized for a plugin package (a manifest, an entry file, a handful of skills or assets), not a
  *  vendored dependency tree. Sent to the client with every listing so its notices never hardcode them. */
@@ -52,24 +48,6 @@ export const PLUGIN_PACKAGE_FILE_LIMITS: PluginPackageFileLimits = {
   maxFileBytes: 512 * 1024,
   maxTotalBytes: 4 * 1024 * 1024,
 };
-
-export type PluginPackageFileOmission = "binary" | "too-large" | "symlink" | "unreadable";
-
-export interface PluginPackageFile {
-  /** `/`-separated, relative to the plugin's own directory. */
-  readonly relativePath: string;
-  /** Bytes on disk; `0` for a symlink or a file that could not be opened. */
-  readonly sizeBytes: number;
-  /** The file's UTF-8 text — `null` exactly when `omitted` is set. */
-  readonly content: string | null;
-  readonly omitted: PluginPackageFileOmission | null;
-}
-
-export interface PluginPackageFiles {
-  readonly files: readonly PluginPackageFile[];
-  /** A file-count, entry, or total-byte cap stopped the walk before every file was listed. */
-  readonly truncated: boolean;
-}
 
 /** `rootDir` is a symlink, not a directory, or resolves outside `containerDir`. The message names
  *  server paths — a route must not echo it to a client. */
@@ -224,13 +202,11 @@ async function readDirectoryLevel(rootReal: string, relativeDir: string, state: 
   const sorted = entries.sort(byName);
   // Stop at the first entry the limits refuse, or once visiting an entry truncated the walk.
   let index = 0;
-  let open = true;
-  while (open && index < sorted.length && admitEntry(state)) {
+  while (!state.truncated && index < sorted.length && admitEntry(state)) {
     const entry = sorted[index]!;
     const relativePath = relativeDir === "" ? entry.name : `${relativeDir}/${entry.name}`;
     if (await visitEntry(rootReal, relativePath, entry, state)) subdirectories.push(relativePath);
     index += 1;
-    open = !state.truncated;
   }
   return subdirectories;
 }
@@ -293,7 +269,7 @@ export interface SitePluginPackage {
 /** The manifest discovery reads (current name first, then the legacy alias), or `undefined`. */
 async function presentManifestName(rootReal: string, optional: PluginManifestReadOptions = {}): Promise<string | undefined> {
   for (const name of pluginManifestFilenames({}, optional)) { // legacy alias
-    if (await lstat(path.join(rootReal, name)).then(() => true, (error: unknown) => errnoCode(error) === "ENOENT" ? false : Promise.reject(error))) return name;
+    if (await pathExists({ target: path.join(rootReal, name) })) return name;
   }
   return undefined;
 }
