@@ -6,6 +6,28 @@ import { createPreviewEmbedIdsLoader, previewEmbedIdsPath, usePreviewEmbedIds, t
 
 afterEach(() => vi.useRealTimers());
 
+it.each([null, {}, { youtubeIds: null }, { youtubeIds: 'not-an-array' }])(
+  'clears previously rendered embed links for a malformed successful answer %j', async answer => {
+    vi.useFakeTimers();
+    // Runtime responses can violate the typed HTTP contract; the hook must still clear old links.
+    const load = vi.fn<LoadPreviewEmbedIds>().mockResolvedValueOnce({ youtubeIds: ['previous-id'] })
+      .mockResolvedValueOnce(answer as unknown as { youtubeIds: string[] });
+    const { result, rerender, unmount } = renderHook(({ version }) => usePreviewEmbedIds({
+      useEffect, useState, id: 'page', templateChoice: null, version, previewRevision: 1, pendingHtml: null, load,
+    }), { initialProps: { version: 1 } });
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(result.current).toEqual(['previous-id']);
+    rerender({ version: 2 });
+    await act(async () => vi.advanceTimersByTime(500));
+    expect(result.current).toEqual([]);
+    expect(load.mock.calls.map(([input]) => input)).toEqual([
+      { id: 'page', templateChoice: null, pendingHtml: null },
+      { id: 'page', templateChoice: null, pendingHtml: null },
+    ]);
+    unmount();
+  },
+);
+
 it("keeps the current embed IDs when two pending lookups settle out of order", async () => {
   vi.useFakeTimers();
   const reads: Array<(answer: { youtubeIds: string[] }) => void> = [];

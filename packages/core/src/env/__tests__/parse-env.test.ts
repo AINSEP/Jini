@@ -35,6 +35,19 @@ const IMPORT_SECRET: EnvVarSpec = { ...base, name: 'HOST_OWNER_SIGNIN', field: '
 const schema: EnvSchema<HostConfig> = { specs: [...SPECS, IPC_SECRET, IMPORT_SECRET] as EnvSchema<HostConfig>['specs'], ownedPrefixes: ['HOST_'] };
 const parse = (env: Record<string, string | undefined>) => parseEnv({ schema, env });
 
+it('preserves schema-validated text verbatim and uses its default only when unset', () => {
+  const textSchema: EnvSchema<{ label: string | undefined }> = {
+    specs: [{ ...base, name: 'HOST_LABEL', field: 'label', type: 'string', default: 'Untitled', doc: doc('set a label.') }],
+    ownedPrefixes: ['HOST_'],
+  };
+  expect(parseEnv({ schema: textSchema, env: { HOST_LABEL: '  Release notes\n' } })).toEqual({
+    config: { label: '  Release notes\n' }, sources: { label: 'HOST_LABEL' }, issues: [],
+  });
+  expect(parseEnv({ schema: textSchema, env: {} })).toEqual({
+    config: { label: 'Untitled' }, sources: {}, issues: [],
+  });
+});
+
 it('describes unrestricted text and an enum with no declared values', () => {
   expect(describeExpected({ spec: { ...base, name: 'TEXT', field: 'text', type: 'string', doc: doc('set text') } })).toBe('text');
   expect(describeExpected({ spec: { ...base, name: 'MODE', field: 'mode', type: 'enum', doc: doc('set mode') } })).toBe('one of: ');

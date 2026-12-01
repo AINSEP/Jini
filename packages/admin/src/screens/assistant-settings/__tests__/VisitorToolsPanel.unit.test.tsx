@@ -33,6 +33,75 @@ const BINDINGS = { useVisitorToolLimitsDraftHook: useVisitorToolLimitsDraft, Inf
 const t = (key: string) => key;
 const DEFAULTS = { perIpPerHour: 30, perSitePerDay: 1000 };
 
+it('refuses writes until the visitor-tool view has loaded, then uses the loaded revision', async () => {
+  const fake = fakePort();
+  let release!: (value: VisitorToolsView) => void;
+  const pending = new Promise<VisitorToolsView>(resolve => { release = resolve; });
+  const configure = vi.fn(fake.port.configure);
+  const port: VisitorToolsPort = { list: () => pending, configure };
+  const { result } = renderHook(() => useVisitorTools({ ...DEPENDENCIES, port, t }));
+  try {
+    expect(result.current.view).toBeNull();
+    await act(async () => {
+      expect(await result.current.configure({ toolId: 'list_posts', mode: 'off' })).toBe(false);
+    });
+    expect(configure.mock.calls).toEqual([]);
+  } finally { await act(async () => { release(view()); }); }
+  await waitFor(() => expect(result.current.view?.revisionSeq).toBe(7));
+  await act(async () => {
+    expect(await result.current.configure({ toolId: 'list_posts', mode: 'off' })).toBe(true);
+  });
+  expect(configure.mock.calls).toEqual([[{ toolId: 'list_posts', mode: 'off', expectedRevisionSeq: 7 }]]);
+  expect(result.current.view?.tools.find(item => item.id === 'list_posts')?.mode).toBe('off');
+  expect((await fake.port.list({})).revisionSeq).toBe(8);
+});
+
+it('ignores a second configure while saving and unlocks for the next revision after completion', async () => {
+  const fake = fakePort();
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const configure = vi.fn<VisitorToolsPort['configure']>(async input => {
+    await pending;
+    return fake.port.configure(input);
+  });
+  const port: VisitorToolsPort = { ...fake.port, configure };
+  const { result } = renderHook(() => useVisitorTools({ ...DEPENDENCIES, port, t }));
+  await waitFor(() => expect(result.current.view?.revisionSeq).toBe(7));
+  let first!: Promise<boolean>;
+  act(() => { first = result.current.configure({ toolId: 'list_posts', mode: 'off' }); });
+  let second!: Promise<boolean>;
+  act(() => { second = result.current.configure({ toolId: 'site_guide', mode: 'auto' }); });
+  try {
+    expect(result.current.busyToolId).toBe('list_posts');
+    expect(configure.mock.calls).toEqual([[{ toolId: 'list_posts', mode: 'off', expectedRevisionSeq: 7 }]]);
+  } finally { await act(async () => { release(); await Promise.all([first, second]); }); }
+  expect(await first).toBe(true);
+  expect(await second).toBe(false);
+  expect(result.current.busyToolId).toBeNull();
+  expect(result.current.view?.tools.find(item => item.id === 'site_guide')?.mode).toBe('off');
+  await act(async () => {
+    expect(await result.current.configure({ toolId: 'site_guide', mode: 'auto' })).toBe(true);
+  });
+  expect(fake.writes).toEqual([
+    { toolId: 'list_posts', mode: 'off', expectedRevisionSeq: 7 },
+    { toolId: 'site_guide', mode: 'auto', expectedRevisionSeq: 8 },
+  ]);
+  expect(result.current.view?.revisionSeq).toBe(9);
+  expect((await fake.port.list({})).tools.map(item => [item.id, item.mode])).toEqual([
+    ['list_posts', 'off'], ['site_guide', 'auto'],
+  ]);
+});
+
+it('refreshes the active visitor-tool view when a settings event names no namespace', async () => {
+  const fake = fakePort();
+  const { result } = renderHook(() => useVisitorTools({ ...DEPENDENCIES, port: fake.port, t }));
+  await waitFor(() => expect(result.current.view?.revisionSeq).toBe(7));
+  fake.changeElsewhere(view({ revisionSeq: 12, tools: [tool('list_posts', { mode: 'ask' })] }));
+  act(() => publishSettingsRefresh());
+  await waitFor(() => expect(result.current.view?.revisionSeq).toBe(12));
+  expect(result.current.view?.tools.map(item => [item.id, item.mode])).toEqual([['list_posts', 'ask']]);
+});
+
 function tool(id: string, overrides: Partial<VisitorToolView> = {}): VisitorToolView {
   return { id, source: "builtin", sourceRevision: "r1", title: `Tool ${id}`, description: `Does ${id}.`, effect: "read",
     availability: { available: true }, mode: "auto", limits: { ...DEFAULTS }, ...overrides };

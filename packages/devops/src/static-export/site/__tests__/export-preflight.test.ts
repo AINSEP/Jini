@@ -8,6 +8,11 @@ const copy: ExportPreflightCopy = {
 };
 
 describe("export preflight", () => {
+  it('finds no active scripts in plain content or comments containing script markup', () => {
+    expect(findThirdPartyScriptHosts({ html: '<p>Just content</p>', ownHosts: new Set() })).toEqual([]);
+    expect(findThirdPartyScriptHosts({ html: '<!-- <script src="https://inert.example/a.js"></script> -->', ownHosts: new Set() })).toEqual([]);
+    expect(findThirdPartyScriptHosts({ html: '<script src="https://active.example/a.js"></script>', ownHosts: new Set() })).toEqual(['active.example']);
+  });
   it("uses the supplied placeholder", () => {
     expect(findContactEmailPlaceholder({ html: "<p>FIXTURE CONTACT ADDRESS</p>", placeholder: copy.contactEmailPlaceholder })).toBe(true);
     expect(findContactEmailPlaceholder({ html: "ADD YOUR CONTACT EMAIL", placeholder: copy.contactEmailPlaceholder })).toBe(false);
