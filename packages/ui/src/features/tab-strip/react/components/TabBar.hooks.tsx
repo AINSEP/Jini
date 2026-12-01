@@ -25,11 +25,6 @@ function isTabBarNavKey(key: string): key is TabBarNavKey {
   return (TAB_BAR_NAV_KEYS as readonly string[]).includes(key);
 }
 
-/** Indices of every non-disabled tab, in `tabs` order — the only positions a key can land on. */
-function enabledTabIndices({ tabs }: { tabs: readonly TabBarTab[] }): number[] {
-  return tabs.flatMap((tab, index) => tab.disabled ? [] : [index]);
-}
-
 /**
  * Resolve arrow/Home/End navigation in enabled-tab order; null means no navigation.
  *
@@ -50,7 +45,7 @@ function enabledTabIndices({ tabs }: { tabs: readonly TabBarTab[] }): number[] {
 export function resolveTabBarKeyTarget({ tabs, activeId, key }: { tabs: readonly TabBarTab[]; activeId: string; key: string }, _optional: Record<string, never> = {}): number | null {
   if (!isTabBarNavKey(key)) return null;
 
-  const enabled = enabledTabIndices({ tabs });
+  const enabled = tabs.flatMap((tab, index) => tab.disabled ? [] : [index]);
   if (enabled.length === 0) return null;
 
   const activeIndex = tabs.findIndex((tab) => tab.id === activeId);
