@@ -31,12 +31,14 @@ export function worksForChanged({ draft, saved = [] }: { draft?: readonly string
 }
 /** A provider's extra fields split around the secret input, keeping the declared order: fields
  * declared before the token field (an access key ID before its secret key) render above it, the
- * rest below. A provider that does not declare its token field puts every extra field below. */
-export function fieldsAroundToken({ provider }: { provider: Pick<CredentialProvider, 'fields' | 'tokenField'> }, _optional = {}): { before: CredentialField[]; after: CredentialField[] } {
+ * rest below. A provider that does not declare its token field puts every extra field below.
+ * A host may supply its own extra-field list, retaining fields absent from the descriptor. */
+export function fieldsAroundToken<Field extends CredentialField>({ provider }: { provider: { fields: readonly Field[]; tokenField?: string | undefined } },
+  { extraFields = provider.fields.filter(field => field.name !== provider.tokenField) }: { extraFields?: readonly Field[] } = {},
+): { before: Field[]; after: Field[] } {
   const tokenIndex = provider.fields.findIndex(field => field.name === provider.tokenField);
   const beforeNames = new Set(provider.fields.slice(0, Math.max(tokenIndex, 0)).map(field => field.name));
-  const extras = provider.fields.filter(field => field.name !== provider.tokenField);
-  return { before: extras.filter(field => beforeNames.has(field.name)), after: extras.filter(field => !beforeNames.has(field.name)) };
+  return { before: extraFields.filter(field => beforeNames.has(field.name)), after: extraFields.filter(field => !beforeNames.has(field.name)) };
 }
 /** The "Works for" choices: the catalogs own ids and labels (no parallel list lives here), and a saved
  * id whose plugin is switched off stays as its own raw chip so it can still be seen and removed. */
