@@ -297,6 +297,30 @@ it("boot leaves declarations with no import variable or no set value untouched",
   expect(log.warn.mock.calls).toEqual([]);
 });
 
+it("boot imports only the token-auth remote among bundled local and public servers", async () => {
+  const { deps, rows } = fixture();
+  const original = rows.get('main');
+  deps.listPlugins.mockResolvedValueOnce([{ pluginId: 'sync', bundled: true, servers: {
+    local: { type: 'stdio', command: 'fixture-local' },
+    public: { type: 'streamable-http', url: 'https://public.example.test/mcp' },
+    main: config,
+  } }]);
+  const log = { info: vi.fn(), warn: vi.fn() };
+  await importAgentPluginAccessTokensFromEnv({ deps, env: { SYNC_TOKEN: 'fixture-token' }, log });
+
+  expect(deps.resolveInstalledPlugin.mock.calls).toEqual([['sync']]);
+  expect(deps.mcp.saveServer.mock.calls).toEqual([[{
+    workspaceId: 'studio', serverId: 'main', principalId: 'studio:import', label: 'Studio connection',
+    url: endpoint, enabled: false, transport: 'streamable_http', authMode: 'static_env', command: '', args: '',
+    accessToken: 'fixture-token', allowedToolNames: '', writeAllowedToolNames: '',
+  }]]);
+  expect(rows.get('main')).not.toBe(original);
+  expect(rows.get('main')).toMatchObject({ version: 4, authMode: 'static_env', sealedOAuth: sealed });
+  expect(deps.switchOnSavedToken.mock.calls).toEqual([[{ target }]]);
+  expect(log.info.mock.calls).toEqual([["[agent-plugins] copied SYNC_TOKEN onto the 'sync' plugin's connection and switched it on. The env var is no longer needed."]]);
+  expect(log.warn.mock.calls).toEqual([]);
+});
+
 
 it.each([
   ["unconfigured", "en:storage"],

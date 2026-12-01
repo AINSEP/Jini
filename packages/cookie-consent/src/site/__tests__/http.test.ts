@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom";
 import { expect, it, vi } from "vitest";
 import { createSiteConsentHttp, analyticsProof, collectorDecision, matchConsentPluginHttp, readVisitorConsent, receiptAllowsAnalytics } from "../http.js";
 import { readConsent } from "../../server/index.js";
-import { CONSENT_COOKIE } from "../../contract.js";
+import { CONSENT_COOKIE, REGION_COOKIE } from "../../contract.js";
 import type { ConsentConfig } from "@jini-ai/core/contracts/site/cookie-consent";
 
 const config: ConsentConfig = { enabled: true, regionMode: "opt-in", policyVersion: "p", privacyPolicyUrl: "/privacy", title: "", message: "", acceptLabel: "", rejectLabel: "", preferencesLabel: "" };
@@ -377,4 +377,76 @@ it('forwards theme declarations into the loader and returns no script on a corre
   expect(write).toHaveBeenCalledTimes(2);
   expect(failure.report.mock.calls).toEqual([[problem]]);
   expect(failure.write.mock.calls).toEqual([['loader-7']]);
+});
+
+it('uses an enabled opt-in snapshot and the confirmed visitor choices without fallback policy I/O', async () => {
+  const stored = { v: 1, p: 'p', c: { functional: true, analytics: true, marketing: false }, t: 1000, a: 'save', r: 'receipt-snapshot-123' };
+  const readPolicy = vi.fn(async () => ({ ...config, policyVersion: 'unexpected-fallback', regionMode: 'auto' as const }));
+  const state = await readVisitorConsent({ readSnapshot: async () => config, snapshotUnavailable: () => false, readPolicy,
+    facts: () => ({ cookieHeader: `${REGION_COOKIE}=us; ${CONSENT_COOKIE}=${encodeURIComponent(JSON.stringify(stored))}`, nowMs: 1000 }),
+  });
+  expect(state.policy).toBe('p');
+  expect(state.region).toBe('opt-in');
+  expect(state.allowed).toEqual({ necessary: true, functional: true, analytics: true, marketing: false });
+  expect(state.analyticsLevel).toBe('full');
+  expect(readPolicy).not.toHaveBeenCalled();
+});
+
+it('persists the US region hint when the receipt policy uses automatic regions', async () => {
+  const saved = new Map<string, ConsentRecord>();
+  const id = 'receipt-us-region-123';
+  const request = new Request('https://site.example/consent', { method: 'POST',
+    headers: { origin: 'https://site.example', 'content-type': 'application/json', cookie: `${REGION_COOKIE}=us` },
+    body: JSON.stringify({ policy: 'p', action: 'reject' }),
+  });
+  const write = vi.fn();
+  const failure = { report: vi.fn(), diagnosticFailure: vi.fn(), write: vi.fn() };
+  await http.receipts({ readPolicy: async () => ({ ...config, regionMode: 'auto' }), request: () => request,
+    store: { save: async ({ record }) => { saved.set(record.id, record); } },
+    now: () => Date.parse('2026-11-30T00:00:00.000Z'), ids: () => id, allow: async () => true, write, failure });
+  expect(write.mock.calls).toEqual([[{ status: 201, headers: { 'cache-control': 'no-store', 'content-type': 'application/json' },
+    body: '{"id":"receipt-us-region-123"}' }]]);
+  expect([...saved.values()]).toEqual([{
+    id: 'receipt-us-region-123', timestamp: '2026-11-30T00:00:00.000Z', policyVersion: 'p', regionMode: 'opt-out', gpc: false,
+    action: 'reject', choices: { necessary: true, functional: false, analytics: false, marketing: false },
+  }]);
+  expect(failure.report).not.toHaveBeenCalled();
+  expect(failure.write).not.toHaveBeenCalled();
+});
+
+it.each([undefined, ''])('keeps a plugin GET private when cacheControl is %j', async cacheControl => {
+  const handle = vi.fn(async () => ({ status: 200, body: 'uncached asset', cacheControl }));
+  const writer = { setHeader: vi.fn(), status: vi.fn(), end: vi.fn() };
+  const readState = vi.fn(), rateAllowed = vi.fn(), next = vi.fn();
+  await http.pluginHttp({
+    facts: { method: 'GET', path: '/adapter/sdk', body: new Uint8Array(), contentType: undefined, origin: undefined },
+    plugins: () => [{ adapter: { id: 'adapter', kind: 'analytics' }, http: { path: '/consent/p/adapter', handle } }],
+    siteOrigin: () => 'site', readState, rateAllowed, writer, next,
+  });
+  expect(handle.mock.calls).toEqual([[{ method: 'GET', path: '/sdk', body: new Uint8Array(), contentType: 'application/octet-stream' }]]);
+  expect(writer.setHeader.mock.calls).toEqual([['Cache-Control', 'private, no-store']]);
+  expect(writer.status.mock.calls).toEqual([[200]]);
+  expect(writer.end.mock.calls).toEqual([['uncached asset']]);
+  expect(readState).not.toHaveBeenCalled();
+  expect(rateAllowed).not.toHaveBeenCalled();
+  expect(next).not.toHaveBeenCalled();
+});
+
+it.each(['missing scripts', 'no theme', 'unresolved theme'] as const)('loads consent assets with no declarations for %s', async scenario => {
+  const resolveTheme = vi.fn(() => scenario === 'missing scripts' ? { manifest: {} } : scenario === 'no theme' ? 'none' : null);
+  const assets = vi.fn(async () => ({ head: '<meta name="consent-test" content="no-theme-scripts">', body: '' }));
+  const write = vi.fn();
+  const failure = { report: vi.fn(), diagnosticFailure: vi.fn(), write: vi.fn() };
+  await http.staticThemeLoader({ readThemeId: async () => 'current', resolveTheme, noThemeId: 'none', assets,
+    exporting: () => false, write, failure });
+  expect(resolveTheme.mock.calls).toEqual([[{ activeThemeId: 'current' }]]);
+  expect(assets.mock.calls).toEqual([[[]]]);
+  expect(write).toHaveBeenCalledTimes(1);
+  const dom = new JSDOM('', { runScripts: 'outside-only' });
+  try {
+    dom.window.eval(write.mock.calls[0]![0]);
+    expect(dom.window.document.querySelector('meta[name="consent-test"]')?.getAttribute('content')).toBe('no-theme-scripts');
+  } finally { dom.window.close(); }
+  expect(failure.report).not.toHaveBeenCalled();
+  expect(failure.write).not.toHaveBeenCalled();
 });

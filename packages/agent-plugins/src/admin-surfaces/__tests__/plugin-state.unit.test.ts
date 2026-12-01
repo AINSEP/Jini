@@ -68,6 +68,24 @@ it('scopes settings per plugin, reads updates and exposes sorted revisions witho
   expect(vault.delete.mock.calls).toEqual([[{ ...scope, id: 'plugin-state:sheets-tools:zeta', expectedRevision: 2 }]]);
 });
 
+it('sorts three setting summaries by key independently of insertion order and revision', async () => {
+  const { store, vault } = fixture();
+  const settings = store.forPlugin(alpha);
+  expect(await store.describe(alpha)).toEqual({ keys: [] });
+  await settings.set({ key: 'mango', value: 'first' });
+  await settings.set({ key: 'alpha', value: 'second' });
+  await settings.set({ key: 'zeta', value: 'third' });
+  await settings.set({ key: 'mango', value: 'updated' });
+  await settings.set({ key: 'zeta', value: 'updated' });
+  await settings.set({ key: 'mango', value: 'latest' });
+  vault.get.mockClear();
+
+  expect(await store.describe(alpha)).toEqual({ keys: [
+    { key: 'alpha', revision: 1 }, { key: 'mango', revision: 3 }, { key: 'zeta', revision: 2 },
+  ] });
+  expect(vault.get.mock.calls).toEqual([]);
+});
+
 it.each([
   { ...alpha, workspaceId: 'other' },
   { ...alpha, pluginId: 'sheets-tools:forged' },

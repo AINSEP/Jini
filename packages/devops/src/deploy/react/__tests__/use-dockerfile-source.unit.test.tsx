@@ -106,3 +106,38 @@ it("load and save failures describe the correct operation and a failed reload re
   expect(getDockerfileSource).toHaveBeenCalledExactlyOnceWith();
   expect(setDockerfileSource.mock.calls).toEqual(Array.from({ length: 2 }, () => [{ contents: "FROM local", ifMatch: '"initial"' }]));
 });
+
+it("keeps edits typed during a save and uses the returned etag for the next save", async () => {
+  vi.useFakeTimers();
+  const { input, setDockerfileSource, getDockerfileSource } = fixture();
+  let finish!: (value: typeof initial) => void;
+  setDockerfileSource.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const updated = { exists: true, contents: "FROM normalized", etag: '"saved"' };
+  const { result } = renderHook(() => useDockerfileSource(input));
+  act(() => result.current.setDraft("FROM submitted"));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.save(); });
+  expect(setDockerfileSource.mock.calls).toEqual([[{ contents: "FROM submitted", ifMatch: '"initial"' }]]);
+  act(() => result.current.setDraft("FROM newer-edit"));
+  await act(async () => { finish(updated); await pending; });
+  expect(result.current.snapshot).toEqual(updated);
+  expect(result.current.draft).toBe("FROM newer-edit");
+  expect(result.current.isDirty).toBe(true);
+  expect(result.current.saved).toBe(true);
+
+  setDockerfileSource.mockResolvedValueOnce({ exists: true, contents: "FROM newer-edit", etag: '"next"' });
+  await act(() => result.current.save());
+  expect(setDockerfileSource.mock.calls).toEqual([
+    [{ contents: "FROM submitted", ifMatch: '"initial"' }],
+    [{ contents: "FROM newer-edit", ifMatch: '"saved"' }],
+  ]);
+  expect(result.current.snapshot).toEqual({ exists: true, contents: "FROM newer-edit", etag: '"next"' });
+  expect(result.current.draft).toBe("FROM newer-edit");
+  expect(result.current.isDirty).toBe(false);
+  expect(getDockerfileSource).not.toHaveBeenCalled();
+  act(() => vi.advanceTimersByTime(1499));
+  expect(result.current.saved).toBe(true);
+  act(() => vi.advanceTimersByTime(1));
+  expect(result.current.saved).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});

@@ -148,3 +148,16 @@ test("missing model and effort definitions bind empty siblings instead of undefi
   }));
   assert.deepEqual(f.calls, [{ agents: [agent], agentId: "fixture", modelId: "", effort: "" }]);
 });
+
+test("clearing a retired model definition binds an empty inherited model", async () => {
+  const f = fixture(null);
+  const definition = await f.deps.settingsRepo.findDefinitionBySettingId({ settingId: "localCli.model" });
+  assert.ok(definition);
+  await f.deps.settingsRepo.saveDefinition({ ...definition, status: "tombstone" });
+  const request = { ...f.request, toolId: "settings_clear_value" };
+
+  assert.equal(await prepareChatExecutionWrite({ ...f, request }), JSON.stringify({
+    previous: ["fixture", "", ""], selection: { agentId: "fixture", modelId: "", effort: "" }, resolvedDefaultModel: "model-a",
+  }));
+  assert.deepEqual(f.calls, [{ agents: [agent], agentId: "fixture", modelId: "", effort: "" }]);
+});

@@ -143,3 +143,23 @@ test('rewrites only well-formed refresh URL directives and retains unrelated met
     + '<meta http-equiv="refresh" content="0; other=/x"><meta name="description" content="0; url=/x">'
     + '<meta http-equiv="REFRESH" content="5; URL=about/index.html">');
 });
+
+test('disables a local form when the host supplies tag offsets without attribute offsets', () => {
+  const html = '<form action=""></form>';
+  const withoutAttributeOffsets: DownloadHtmlSourceEdits = {
+    ...sourceEdits,
+    elements(args) {
+      return sourceEdits.elements(args).map(node => {
+        if (node.tagName !== 'form' || !node.sourceCodeLocation) return node;
+        // Attribute values still come from the parsed node; only optional offset metadata is absent.
+        const { attrs: _offsets, ...location } = node.sourceCodeLocation;
+        return { ...node, sourceCodeLocation: location };
+      });
+    },
+  };
+  assert.deepEqual(downloadForms({ html, page: '/contact', sourceEdits: withoutAttributeOffsets }), {
+    html: '<form action="" method="dialog"></form><p>This form needs a server to send messages.</p>',
+    removed: [{ page: '/contact', url: '/contact', attribute: 'action', reason: 'needs-server' }],
+    serverLinks: [],
+  });
+});

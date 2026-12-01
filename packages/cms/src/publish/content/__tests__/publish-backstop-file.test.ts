@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { BackstopRefusal } from '../backstop-refusal.js';
 import { createRawFileSitePort, type BackstopFilesystem } from '../publish-backstop-file.js';
@@ -234,5 +234,62 @@ it('propagates failure to remove a newly created file during undo', async () => 
     });
     await expect(port.restore({ inverse: { relPath: 'a.txt', backupName: null, sha256: null, size: null, mode: 0o644 } })).rejects.toBe(fault);
     expect(fs.readFileSync(join(root, 'a.txt'), 'utf8')).toBe('live');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+it.each(['ENOENT', 'EACCES'])('handles staging cleanup %s after replacing the destination', async code => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'cms-backstop-stage-cleanup-'));
+  try {
+    fs.writeFileSync(join(root, 'a.txt'), 'old');
+    const fault = Object.assign(new Error('staging cleanup refused'), { code });
+    const removed: string[] = [];
+    const port = createRawFileSitePort({ siteDir: root, checkRawFilePath: () => null, maxBytes: 128, normalizeMode: () => 0o644 }, {
+      filesystem: { ...fs, unlinkSync: file => {
+        if (dirname(String(file)) !== join(root, '.publish-staging')) throw new Error('unexpected cleanup target');
+        removed.push(String(file));
+        throw fault;
+      } },
+    });
+    const replacing = port.replace({ relPath: 'a.txt', bytes: bytes('new'), mode: 0o644 });
+    if (code === 'ENOENT') await expect(replacing).resolves.toBeUndefined();
+    else await expect(replacing).rejects.toBe(fault);
+    expect(removed).toHaveLength(1);
+    // Rename committed before cleanup: an unrelated cleanup error must never roll back live bytes.
+    expect(fs.readFileSync(join(root, 'a.txt'), 'utf8')).toBe('new');
+    expect((await port.read({ relPath: 'a.txt' }))?.bytes).toEqual(bytes('new'));
+    expect(fs.readdirSync(join(root, '.publish-staging'))).toEqual([]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+it.each(['ENOENT', 'EACCES'])('handles spent-backup cleanup %s after restoring checked bytes', async code => {
+  const root = fs.mkdtempSync(join(tmpdir(), 'cms-backstop-backup-cleanup-'));
+  try {
+    const relPath = 'a.txt';
+    fs.writeFileSync(join(root, relPath), 'original');
+    const inverse = await fixture(root).capture({ relPath });
+    if (inverse.backupName === null) throw new Error('expected an undo file');
+    fs.writeFileSync(join(root, relPath), 'newer');
+    const fault = Object.assign(new Error('backup cleanup refused'), { code });
+    const backup = join(root, '.publish-previous', inverse.backupName);
+    const removed: string[] = [];
+    const port = createRawFileSitePort({ siteDir: root, checkRawFilePath: () => null, maxBytes: 128, normalizeMode: () => 0o644 }, {
+      filesystem: { ...fs, unlinkSync: file => {
+        if (String(file) !== backup) return fs.unlinkSync(file);
+        removed.push(String(file));
+        // Model another consumer reclaiming the spent backup before this unlink.
+        if (code === 'ENOENT') fs.unlinkSync(file);
+        throw fault;
+      } },
+    });
+    const restoring = port.restore({ inverse });
+    if (code === 'ENOENT') await expect(restoring).resolves.toBeUndefined();
+    else await expect(restoring).rejects.toBe(fault);
+    expect(removed).toEqual([backup]);
+    expect(fs.readFileSync(join(root, relPath), 'utf8')).toBe('original');
+    expect((await port.read({ relPath }))?.bytes).toEqual(bytes('original'));
+    expect(fs.readdirSync(join(root, '.publish-previous'))).toEqual(code === 'ENOENT' ? [] : [inverse.backupName]);
+    await fixture(root).restore({ inverse });
+    expect(fs.readFileSync(join(root, relPath), 'utf8')).toBe('original');
+    expect(fs.readdirSync(join(root, '.publish-previous'))).toEqual([]);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
