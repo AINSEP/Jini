@@ -8,7 +8,7 @@ import type { PlannedDiskFile } from "../sources.js";
 import { createSiteBackupService, planSiteBackup, pushSiteBackup, type SiteBackupToolDeps, type SiteBackupPlan, type SiteBackupPushInput, type SiteBackupRequestDeps, type SiteBackupRepositoryPlanContent } from "../backup-service.js";
 import { SiteBackupPushJobs } from "../../push-jobs.js";
 import { SiteBackupPlanStore } from "../../plan-store.node.js";
-import { inProgressResult, pushWaitBudget, runObservedBackupPush } from "../backup-service.push.js";
+import { inProgressResult, runObservedBackupPush } from "../backup-service.push.js";
 import { providerRefusal } from "../backup-service.shared.js";
 
 import { initialPushProgress, uploadBackupPlan, commitBackupPlan } from "../push-content.js";
@@ -432,9 +432,21 @@ it("refuses planning without a site directory before inventory and preserves an 
     planned: false, code: "UNAVAILABLE", message: "site backup is not available in this runtime: it has no site folder on disk",
   });
   expect(buildSourceControlProviders).not.toHaveBeenCalled();
-  expect(pushWaitBudget({ deps: { request }, waitMs: 0 })).toBe(0);
-  expect(pushWaitBudget({ deps: { request }, waitMs: undefined })).toBe(12);
-  expect(pushWaitBudget({ deps: { request: {} }, waitMs: undefined })).toBe(240_000);
+  const jobs = f.deps.siteBackupPushJobs;
+  const job = jobs.start({
+    key: { planId: f.plan.planId, principalId: "owner", workspaceId: "w" },
+    progress: initialPushProgress({ plan: f.plan }),
+    run: async () => ({ pushed: false, cancelled: false, reason: "abandoned" }),
+  });
+  const wait = vi.spyOn(jobs, "wait").mockResolvedValue({ state: "abandoned" });
+  const call = { input: { planId: f.plan.planId }, principal: { id: "owner" }, signal: new AbortController().signal };
+  await pushSiteBackup({ deps: { ...f.deps, request }, call }, { waitMs: 0 });
+  expect(wait).toHaveBeenLastCalledWith({ job, signal: call.signal, budgetMs: 0 });
+  await pushSiteBackup({ deps: { ...f.deps, request }, call });
+  expect(wait).toHaveBeenLastCalledWith({ job, signal: call.signal, budgetMs: 12 });
+  await pushSiteBackup({ deps: f.deps, call });
+  expect(wait).toHaveBeenLastCalledWith({ job, signal: call.signal, budgetMs: 240_000 });
+  expect(wait).toHaveBeenCalledTimes(3);
 });
 
 it("explains how to connect when no saved credential points at the configured provider", async () => {

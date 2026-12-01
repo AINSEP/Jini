@@ -1,10 +1,8 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
-import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 import {
-  createSqliteEventLog, createKernelSqliteEventLog, openSqliteEventLog, SQLITE_EVENT_LOG_SCHEMA,
-  type SqliteEventLogDatabase,
+  createSqliteEventLog, openSqliteEventLog, SQLITE_EVENT_LOG_SCHEMA,
 } from '../sqlite.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
@@ -20,9 +18,7 @@ it('skips all DDL for an injected pre-migrated borrowed DB in host mode; default
     const log = createSqliteEventLog({ db, clock: testClock }, { schemaSetup: 'host' });
     expect(exec).not.toHaveBeenCalled();
     await log.append({ runId: 'r', event: 'e', data: 1 });
-    const kernelLog = await createKernelSqliteEventLog({ kernel: sqliteKernel<SqliteEventLogDatabase>({ source: db }), clock: testClock }, { schemaSetup: 'host' });
     expect(exec).not.toHaveBeenCalled();
-    expect(await kernelLog.listRunIds({})).toEqual(['r']);
     expect(pragma).not.toHaveBeenCalled();
     expect(prepare.mock.calls.some(([sql]) => /^\s*(CREATE|ALTER|DROP)/i.test(sql))).toBe(false);
     createSqliteEventLog({ db, clock: testClock }); createSqliteEventLog({ db, clock: testClock });
@@ -37,7 +33,6 @@ it.each(['missing', 'incompatible'])('host schema mode rejects %s tables and pre
   const exec = vi.spyOn(db, 'exec');
   try {
     expect(() => createSqliteEventLog({ db, clock: testClock }, { schemaSetup: 'host' })).toThrow(/no such/);
-    await expect(createKernelSqliteEventLog({ kernel: sqliteKernel<SqliteEventLogDatabase>({ source: db }), clock: testClock }, { schemaSetup: 'host' })).rejects.toThrow(/no such/);
     expect(exec).not.toHaveBeenCalled();
     expect(db.open).toBe(true);
   } finally { db.close(); }
@@ -55,7 +50,7 @@ it('owned host-mode prepare failure closes once and preserves the failure if cle
 });
 
 // The injected DB changes only one statement effect; SQLite itself must undo preceding writes.
-describe.each(['sync', 'kernel'] as const)('%s statement failures', mode => {
+describe.each(['sync'] as const)('%s statement failures', () => {
   it.each(['insert', 'counter', 'eviction'] as const)('%s failure rolls back rows, dedupe state and cursor allocation', async stage => {
     const db = new Database(':memory:');
     const failure = new Error(`${stage} failed`);
@@ -82,9 +77,7 @@ describe.each(['sync', 'kernel'] as const)('%s statement failures', mode => {
       },
     }) as unknown as SqliteDb;
     try {
-      const log = mode === 'sync'
-        ? createSqliteEventLog({ db: injected, clock: testClock }, { maxEntriesPerRun: 1 })
-        : await createKernelSqliteEventLog({ kernel: sqliteKernel<SqliteEventLogDatabase>({ source: injected }), clock: testClock }, { maxEntriesPerRun: 1 });
+      const log = createSqliteEventLog({ db: injected, clock: testClock }, { maxEntriesPerRun: 1 });
       await log.append({ runId: 'r', event: 'e', data: 1 }, { dedupeKey: 'first' });
       const rows = db.prepare('SELECT * FROM jini_event_log_entries').all();
       fault = true;
@@ -98,10 +91,10 @@ describe.each(['sync', 'kernel'] as const)('%s statement failures', mode => {
   });
 });
 
-it('serialization failure rolls back a newly created run under either transaction mechanism', async () => {
+it('serialization failure rolls back a newly created run under the synchronous transaction mechanism', async () => {
   const db = new Database(':memory:');
   try {
-    const logs = [createSqliteEventLog({ db, clock: testClock }), await createKernelSqliteEventLog({ kernel: sqliteKernel<SqliteEventLogDatabase>({ source: db }), clock: testClock })];
+    const logs = [createSqliteEventLog({ db, clock: testClock })];
     const data: { self?: unknown } = {}; data.self = data;
     for (const log of logs) {
       await expect(log.append({ runId: 'r', event: 'e', data })).rejects.toThrow(/circular/i);

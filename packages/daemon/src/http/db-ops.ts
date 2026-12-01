@@ -27,8 +27,7 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  * `verify`/`vacuum` behind `requireLocalDaemonRequest` and left `GET
  * /api/daemon/db` completely ungated — a real pre-existing gap, not carried
  * forward here. Per this repo's binding tool-execution-boundary precedent
- * (`packages/devops/src/deploy/tool.ts`'s `deploy.publish`, `packages/daemon/src/
- * delegated-tool-bridge.ts`), the actual work happens only inside a
+ * (`packages/daemon/src/delegated-tool-bridge.ts`), the actual work happens only inside a
  * `ToolHandler` `ToolExecutor.execute` invokes after `ToolPolicy.authorize`
  * allows it — never directly from `daemonDbRoutes`' handlers. All
  * three routes also keep `requireSameOrigin: true` as a first line of

@@ -1,4 +1,4 @@
-import type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/cms-system-deploy";
+import type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/deployment-admin";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

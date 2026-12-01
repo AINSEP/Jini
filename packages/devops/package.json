@@ -19,13 +19,11 @@
       "./source-control/site/agent-tools": "universal",
       "./source-control/site/bundled-provider-registry": "universal",
       "./static-export/site/route-manifest": "universal",
-      ".": "node",
       "./source-control": "node",
       "./static-export": "node",
       "./static-export/node": "node",
       "./packaging/electron": "node",
       "./packaging/electron/typescript": "node",
-      "./agent-jobs": "node",
       "./deploy": "node",
       "./deploy/react": "browser",
       "./deploy/admin-http/site-update-status": "universal",
@@ -51,7 +49,6 @@
       "./dns/site/tool-deps": "universal",
       "./dns/site/tools": "universal",
       "./dns/site/dns-tools": "universal",
-      "./deploy/site/types": "universal",
       "./deploy/site/publish-credentials/types": "universal",
       "./deploy/site/publish-credentials/account-label-heal-scheduler": "universal",
       "./backup/site/share-export-failure": "universal",
@@ -113,7 +110,6 @@
       "./backup/site/owned-temp-root": "node",
       "./backup/site/import-backend": "node",
       "./backup/site/import-backend-steps": "node",
-      "./deploy/site/ports": "universal",
       "./deploy/site/deploy-config": "node",
       "./deploy/site/deploy-config-registry": "node",
       "./static-export/site/export-preflight": "node",
@@ -194,8 +190,6 @@
   },
   "type": "module",
   "sideEffects": false,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
     "./deploy/site/publish-tool-schema": {
       "types": "./dist/deploy/site/publish-tool-schema.d.ts",
@@ -306,16 +300,6 @@
       "types": "./dist/packaging/electron/typescript.d.ts",
       "import": "./dist/packaging/electron/typescript.js",
       "default": "./dist/packaging/electron/typescript.js"
-    },
-    "./agent-jobs": {
-      "types": "./dist/agent-jobs/entry.d.ts",
-      "import": "./dist/agent-jobs/entry.js",
-      "default": "./dist/agent-jobs/entry.js"
-    },
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
     },
     "./deploy": {
       "types": "./dist/deploy/index.d.ts",
@@ -441,11 +425,6 @@
       "types": "./dist/dns/site/dns-tools.d.ts",
       "import": "./dist/dns/site/dns-tools.js",
       "default": "./dist/dns/site/dns-tools.js"
-    },
-    "./deploy/site/types": {
-      "types": "./dist/deploy/site/types.d.ts",
-      "import": "./dist/deploy/site/types.js",
-      "default": "./dist/deploy/site/types.js"
     },
     "./deploy/site/publish-credentials/types": {
       "types": "./dist/deploy/site/publish-credentials/types.d.ts",
@@ -752,11 +731,6 @@
       "import": "./dist/backup/site/import-backend-steps.js",
       "default": "./dist/backup/site/import-backend-steps.js"
     },
-    "./deploy/site/ports": {
-      "types": "./dist/deploy/site/ports.d.ts",
-      "import": "./dist/deploy/site/ports.js",
-      "default": "./dist/deploy/site/ports.js"
-    },
     "./deploy/site/deploy-config": {
       "types": "./dist/deploy/site/deploy-config.d.ts",
       "import": "./dist/deploy/site/deploy-config.js",
@@ -783,9 +757,9 @@
       "default": "./dist/source-control/react/SourceControl.js"
     },
     "./react/site-share-expiry": {
-      "types": "./dist/react/site-share-expiry/index.d.ts",
-      "import": "./dist/react/site-share-expiry/index.js",
-      "default": "./dist/react/site-share-expiry/index.js"
+      "types": "./dist/react/site-share-expiry/ShareExpiryControls.d.ts",
+      "import": "./dist/react/site-share-expiry/ShareExpiryControls.js",
+      "default": "./dist/react/site-share-expiry/ShareExpiryControls.js"
     },
     "./deploy/site/deploy-targets/host-kit": {
       "types": "./dist/deploy/site/deploy-targets/host-kit.d.ts",
@@ -1019,7 +993,7 @@
   "typesVersions": {
     "*": {
       "react/site-share-expiry": [
-        "./dist/react/site-share-expiry/index.d.ts"
+        "./dist/react/site-share-expiry/ShareExpiryControls.d.ts"
       ],
       "deploy/react/Deployment": [
         "./dist/deploy/react/Deployment.d.ts"

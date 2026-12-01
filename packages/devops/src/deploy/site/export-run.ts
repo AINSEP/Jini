@@ -73,10 +73,9 @@ export type ExportEngine<TRouteDeps> = (options: {
 }, optional?: object) => Promise<ExportRunReportLike>;
 
 /** The optional half of `startExportRun`'s arguments. */
-export interface StartExportRunOptions {
+interface StartExportRunOptions {
   basePath?: string;
   productEvent?: { tracker: Tracker; userId: string; operationId: string; source: "admin" | "assistant" };
-  onSettled?: (settled: { status: "completed" | "errored" }) => void;
 }
 
 /** One process-local export slot and the four operations that share it. */
@@ -96,7 +95,7 @@ export interface ExportRunner {
 }
 
 /** The "completed" fields of {@link ExportRunSnapshot}, as the diagnostic returns them. */
-export type ExportRunDiagnostics = Pick<
+type ExportRunDiagnostics = Pick<
   ExportRunSnapshot,
   "basePath" | "ok" | "counts" | "failedRoutes" | "failedAssets" | "skippedManifestEntries" | "unreferencedThemeFiles" | "droppedReferences" | "basePathRewriteWarning"
 >;
@@ -122,7 +121,7 @@ function summarizeCompletedReport(report: ExportRunReportLike): ExportRunDiagnos
 }
 
 /** Turns a failed run's caught value into the text the errored snapshot stores (host-owned wording). */
-export type DescribeExportError = (required: { error: unknown }) => string;
+type DescribeExportError = (required: { error: unknown }) => string;
 
 function observeExportRun({ task, routeDeps, startedAtIso, outputDir, optional, describeError, read, commit }: {
   task: Promise<ExportRunReportLike>;
@@ -157,7 +156,6 @@ function observeExportRun({ task, routeDeps, startedAtIso, outputDir, optional, 
       const status = read().status === "completed" ? "completed" : "errored";
       const event = optional?.productEvent;
       void event?.tracker.capture({ name: "site_exported", userId: event.userId }, { properties: { outcome: status, operationId: event.operationId, eventId: `export:${event.operationId}`, source: event.source } });
-      optional?.onSettled?.({ status });
     });
 }
 
@@ -207,7 +205,6 @@ export function createExportRunner({ describeError }: { describeError: DescribeE
    * file's header for why it is never imported here directly.
    * @param required.clean - Forwarded to `runExportSite`; wipes `outputDir` first when `true`.
    * @param optional.basePath - Forwarded to `runExportSite`; see the engine's own `basePath` doc.
-   * @param optional.onSettled - Told the run's final status once it settles (the route's product event).
    * @returns The new "running" snapshot (not a promise — the export's own completion is observed
    * later via `getExportRunSnapshot`).
    * @complexity O(1) synchronously; the awaited export itself is O(routes + assets) over HTTP, per

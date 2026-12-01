@@ -14,6 +14,7 @@
  * error is never caught (I5). Never call it from a migration: the runner's transaction scope makes
  * it refuse with "in-scope" (I6).
  */
+import { idleTurnControlOf } from "./owned-transaction.js";
 import type { KyselyKernel } from "./port.js";
 
 /**
@@ -27,31 +28,12 @@ export type IdleTurnResult<T> =
   | { readonly ran: true; readonly value: T }
   | { readonly ran: false; readonly reason: IdleTurnRefusal };
 
-/** Private per-kernel control, registered by `buildKernel` (the same pattern as `registerOwnedTransaction`). */
+/** Private per-kernel control, registered by `buildKernel` (alongside the owned-transaction control). */
 export interface IdleTurnControl {
   /** Synchronous admission plus exclusive take: the release function, or the refusal. */
   tryTake(): { readonly release: () => void } | { readonly refusal: IdleTurnRefusal };
   /** Runs `body` with the lock marked held for this async chain, so nested kernel calls throw (I4). */
   runHeld<T>(body: () => Promise<T>): Promise<T>;
-}
-
-const controls = new WeakMap<KyselyKernel<unknown>, IdleTurnControl>();
-
-/** Records the control of a kernel built by `buildKernel`. Not exported from the package. */
-export function registerIdleTurn(
-  { kernel, control }: { kernel: KyselyKernel<unknown>; control: IdleTurnControl },
-  _optional: Record<string, never> = {},
-): void {
-  controls.set(kernel, control);
-}
-
-/** A wrapper kernel (schema-scoped, owned connection) shares its source's lock and control. */
-export function inheritIdleTurn(
-  { from, to }: { from: KyselyKernel<unknown>; to: KyselyKernel<unknown> },
-  _optional: Record<string, never> = {},
-): void {
-  const control = controls.get(from);
-  if (control !== undefined) controls.set(to, control);
 }
 
 /**
@@ -63,7 +45,7 @@ export async function withIdleTurn<T, DB = unknown>(
   { kernel, body }: { kernel: KyselyKernel<DB>; body: () => Promise<T> },
   _optional: Record<string, never> = {},
 ): Promise<IdleTurnResult<T>> {
-  const control = controls.get(kernel as KyselyKernel<unknown>);
+  const control = idleTurnControlOf({ kernel: kernel as KyselyKernel<unknown> });
   if (control === undefined) return { ran: false, reason: "unsupported" };
   await kernel.ready;
   const taken = control.tryTake();

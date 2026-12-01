@@ -120,7 +120,7 @@ describe('acquireSiteSession and siteSession', () => {
     w.fs.failRead.add(file);
 
     expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' }))
-      .toEqual({ state: 'held', partition: DIR, maintenance: 'skipped-unknown-holders' });
+      .toEqual({ state: 'held', partition: DIR });
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
     expect(maintenance).toEqual([]);
     expect(self.logs).toEqual([{ event: 'maintenance-skipped', partition: DIR, detail: 'holder 9-ab.json unreadable (EACCES)' }]);
@@ -131,7 +131,7 @@ describe('acquireSiteSession and siteSession', () => {
     const self = proc(w, { openMaintenance: async () => { throw Object.assign(new Error('cache is busy'), { code: 'EBUSY' }); } });
     self.interlock.registerHolder();
     expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' }))
-      .toEqual({ state: 'held', partition: DIR, maintenance: 'failed' });
+      .toEqual({ state: 'held', partition: DIR });
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
     expect(self.logs).toEqual([{ event: 'maintenance-failed', partition: DIR, detail: 'EBUSY' }]);
   });
@@ -239,15 +239,17 @@ describe('acquireSiteSession and siteSession', () => {
     expect(p.invalidated).toEqual([DIR]);
     const record = JSON.parse(w.fs.files.get(holderFile) ?? '{}');
     expect(record).toMatchObject({ held: [DIR], intents: [] });
-    await expect(p.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).resolves.toMatchObject({ maintenance: 'already-held' });
+    const beforeReacquire = { order: [...order], invalidated: [...p.invalidated], holder: w.fs.files.get(holderFile) };
+    await expect(p.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).resolves.toEqual({ state: 'held', partition: DIR });
+    expect({ order, invalidated: p.invalidated, holder: w.fs.files.get(holderFile) }).toEqual(beforeReacquire);
   });
 
   it('step 2.5 skips open maintenance while another holder lists the partition', async () => {
     const w = world(), ran: string[] = [];
     const a = proc(w, { pid: 1, maintenance: ran }), b = proc(w, { pid: 2, maintenance: ran });
     a.interlock.registerHolder(); b.interlock.registerHolder();
-    await expect(a.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).resolves.toMatchObject({ maintenance: 'ran' });
-    await expect(b.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).resolves.toMatchObject({ maintenance: 'skipped-other-holder' });
+    await expect(a.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).resolves.toEqual({ state: 'held', partition: DIR });
+    await expect(b.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).resolves.toEqual({ state: 'held', partition: DIR });
     expect(ran).toEqual([`1:${DIR}`]);
   });
 });

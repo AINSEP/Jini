@@ -107,49 +107,35 @@ export function getDatabaseAgentToolCatalog(
   } as const;
 
   return [
-    ...createDatabaseReadCatalog(messages),
+    ...createDatabaseReadCatalog({ messages }),
     ...createDatabaseWorkflowCatalog(messages, CREATE_RESTORE_POINT_SCHEMA),
   ];
 }
 
-function createDatabaseReadCatalog(messages: DbMessages): AgentToolDefinition[] {
+function introspectionDefinition({ name, description }: { name: string; description: string }): AgentToolDefinition {
+  return { name, description, sideEffects: "none", authorization: { permission: DATABASE_READ_PERMISSION }, inputSchema: NO_INPUT_SCHEMA };
+}
+
+function createDatabaseReadCatalog({ messages }: { messages: DbMessages }): AgentToolDefinition[] {
   return [
-    {
-      // WIRED (tool-registrations.ts) against `adapter.sqlite.ts`'s `DatabaseIntrospectionPort.getHealth()`
-      // — connectivity + `__drizzle_migrations` readability + drift status, exactly what that
-      // method computes. Deliberately does NOT report disk headroom or interrupted-migration state
-      // despite this description's own wording — no adapter for either exists yet (disk headroom
-      // has no seam anywhere in this codebase; interrupted-migration state lives on
-      // `migrationRunsRepo`/`siteStatusRepo`, a separate port this tool does not read), so this
-      // stays a minimal, honest subset rather than fabricating fields the description implies.
-      name: "database_get_health",
-      description: messages.databaseHealth,
-      sideEffects: "none",
-      authorization: { permission: DATABASE_READ_PERMISSION },
-      inputSchema: NO_INPUT_SCHEMA,
-    },
-    {
-      // WIRED (tool-registrations.ts) against `adapter.sqlite.ts`'s `DatabaseIntrospectionPort.getSchemaState()`,
-      // which reads the two real `SchemaSnapshot`s (`.site-meta.json`, `__drizzle_migrations`) this
-      // entry's own comment used to say no adapter supplied, and passes them through `drift.ts`'s
-      // `getDriftStatus` unchanged.
-      name: "database_get_schema_state",
-      description: messages.databaseSchemaState,
-      sideEffects: "none",
-      authorization: { permission: DATABASE_READ_PERMISSION },
-      inputSchema: NO_INPUT_SCHEMA,
-    },
-    {
-      // WIRED (tool-registrations.ts) against `adapter.sqlite.ts`'s `DatabaseIntrospectionPort.listPendingMigrations()`
-      // — diffs the bundled `db/drizzle/meta/_journal.json` against `__drizzle_migrations`'s
-      // applied rows. Note this is the Drizzle-migration-file sense of "pending", distinct from
-      // `migration_runs`'s own in-flight-migration-run tracking (`boot/reconcile-interrupted-migration.ts`).
-      name: "database_list_pending_migrations",
-      description: messages.databasePendingMigrations,
-      sideEffects: "none",
-      authorization: { permission: DATABASE_READ_PERMISSION },
-      inputSchema: NO_INPUT_SCHEMA,
-    },
+    // WIRED (tool-registrations.ts) against `adapter.sqlite.ts`'s `DatabaseIntrospectionPort.getHealth()`
+    // — connectivity + `__drizzle_migrations` readability + drift status, exactly what that
+    // method computes. Deliberately does NOT report disk headroom or interrupted-migration state
+    // despite this description's own wording — no adapter for either exists yet (disk headroom
+    // has no seam anywhere in this codebase; interrupted-migration state lives on
+    // `migrationRunsRepo`/`siteStatusRepo`, a separate port this tool does not read), so this
+    // stays a minimal, honest subset rather than fabricating fields the description implies.
+    introspectionDefinition({ name: "database_get_health", description: messages.databaseHealth }),
+    // WIRED (tool-registrations.ts) against `adapter.sqlite.ts`'s `DatabaseIntrospectionPort.getSchemaState()`,
+    // which reads the two real `SchemaSnapshot`s (`.site-meta.json`, `__drizzle_migrations`) this
+    // entry's own comment used to say no adapter supplied, and passes them through `drift.ts`'s
+    // `getDriftStatus` unchanged.
+    introspectionDefinition({ name: "database_get_schema_state", description: messages.databaseSchemaState }),
+    // WIRED (tool-registrations.ts) against `adapter.sqlite.ts`'s `DatabaseIntrospectionPort.listPendingMigrations()`
+    // — diffs the bundled `db/drizzle/meta/_journal.json` against `__drizzle_migrations`'s
+    // applied rows. Note this is the Drizzle-migration-file sense of "pending", distinct from
+    // `migration_runs`'s own in-flight-migration-run tracking (`boot/reconcile-interrupted-migration.ts`).
+    introspectionDefinition({ name: "database_list_pending_migrations", description: messages.databasePendingMigrations }),
     {
       name: "database_query_timeline",
       description:

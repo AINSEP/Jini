@@ -1,4 +1,4 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import type { AgentToolDefinition } from "@jini-ai/core";
 /**
  * @file The site-evidence domain's agent-tool catalog — one tool, `site_collect_page_evidence`.
  *
@@ -22,10 +22,6 @@ import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/
  * "evidence, never a verdict" contract unenforceable — the verdict would already have been asserted
  * upstream of the reasoning that is supposed to be constrained.
  */
-
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "deletes-durable-state" | "mints-token";
-
-export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
 
 export const SITE_EVIDENCE_TOOL_ID = "site_collect_page_evidence";
 

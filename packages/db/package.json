@@ -37,8 +37,7 @@
         "src/kernel/store-copy.ts",
         "src/kernel/turn-lock.ts",
         "src/kernel/typegen.ts",
-        "src/sqlite/backup-policy.ts",
-        "src/sqlite/checked-state.ts"
+        "src/sqlite/backup-policy.ts"
       ]
     },
     "optionalPeers": {
@@ -52,7 +51,6 @@
       "./core": "node",
       "./sqlite": "node",
       "./pglite": "node",
-      "./postgres": "node",
       "./kernel": "node",
       "./kernel/sqlite": "node",
       "./kernel/pglite": "node",
@@ -102,11 +100,6 @@
       "types": "./dist/pglite/index.d.ts",
       "import": "./dist/pglite/index.js",
       "default": "./dist/pglite/index.js"
-    },
-    "./postgres": {
-      "types": "./dist/postgres/index.d.ts",
-      "import": "./dist/postgres/index.js",
-      "default": "./dist/postgres/index.js"
     },
     "./kernel": {
       "types": "./dist/kernel/index.d.ts",
@@ -170,14 +163,14 @@
       "default": "./dist/owner-store/index.js"
     },
     "./secrets-vault": {
-      "types": "./dist/secrets-vault/index.d.ts",
-      "import": "./dist/secrets-vault/index.js",
-      "default": "./dist/secrets-vault/index.js"
+      "types": "./dist/secrets-vault/repo.sql.d.ts",
+      "import": "./dist/secrets-vault/repo.sql.js",
+      "default": "./dist/secrets-vault/repo.sql.js"
     },
     "./settings": {
-      "types": "./dist/settings/index.d.ts",
-      "import": "./dist/settings/index.js",
-      "default": "./dist/settings/index.js"
+      "types": "./dist/settings/repo.sql.d.ts",
+      "import": "./dist/settings/repo.sql.js",
+      "default": "./dist/settings/repo.sql.js"
     },
     "./events": {
       "types": "./dist/events/index.d.ts",
@@ -236,9 +229,6 @@
       "pglite": [
         "./dist/pglite/index.d.ts"
       ],
-      "postgres": [
-        "./dist/postgres/index.d.ts"
-      ],
       "kernel": [
         "./dist/kernel/index.d.ts"
       ],
@@ -279,10 +269,10 @@
         "./dist/owner-store/index.d.ts"
       ],
       "secrets-vault": [
-        "./dist/secrets-vault/index.d.ts"
+        "./dist/secrets-vault/repo.sql.d.ts"
       ],
       "settings": [
-        "./dist/settings/index.d.ts"
+        "./dist/settings/repo.sql.d.ts"
       ],
       "events": [
         "./dist/events/index.d.ts"

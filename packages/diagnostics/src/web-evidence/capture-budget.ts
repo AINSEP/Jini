@@ -1,6 +1,4 @@
 import type { CaptureBudgetLimits } from "@jini-ai/core/contracts/site/web-evidence-capture-budget";
-/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/web-evidence-capture-budget`; removed at the next major. */
-export type { CaptureBudgetLimits } from "@jini-ai/core/contracts/site/web-evidence-capture-budget";
 
 /** What the caller asked a capture to do. Every field is optional input from a tool call. */
 export interface CaptureRequest {

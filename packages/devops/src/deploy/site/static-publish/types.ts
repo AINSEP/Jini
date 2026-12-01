@@ -1,19 +1,13 @@
 import type { DeployTargetDescriptor } from "../deploy-targets/types.js";
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
+import type { ExportReport as BaseExportReport } from '../../../static-export/contracts.js';
 import type { UUID } from "@jini-ai/core/primitives";
 
 /**
  * @file Domain types for one-shot static-site publishing through a deploy target an Agent Plugin
  * contributes (`../deploy-targets/`).
  *
- * Purpose:
- * Deliberately separate from this directory's sibling `../types.ts`/`../ports.ts`
- * (`DeploymentProviderPort`/`DeploymentTargetRecord`) — that machinery promotes an EXISTING git
- * commit through a GitHub App (`@jini-ai/agent-plugins/github/deployments/github.mjs`), continuous-deployment-shaped. This
- * feature does the opposite: it takes the host's own static export (`src/features/site-export`'s `exportSite`, bytes
- * this process just rendered, never a pre-existing commit) and hands the file set to a devops
- * `DeployTarget` — a one-shot "publish this exact file set" operation with no polling-run/webhook
- * lifecycle of its own. Two genuinely different problems that happen to share the word "deploy".
+ * Publishes the host's freshly rendered static export as a file set through a plugin target.
  *
  * How it relates to the project:
  * Target ids are OPEN strings (deploy plan T7): the set of targets, and each target's config
@@ -24,6 +18,9 @@ import type { UUID } from "@jini-ai/core/primitives";
  * Architectural role:
  * Domain types only — no I/O.
  */
+
+/** The static exporter report plus the publish composition root's consent notice. */
+export type PublishExportReport = BaseExportReport & { consentWarning?: string };
 
 /** A deploy target id the registry knows (lowercase hyphenated). */
 export type StaticPublishTargetId = DeployTargetDescriptor["id"];
@@ -54,40 +51,22 @@ export interface StaticPublishConfig {
  * `adapter.ts`'s `publishStaticSite` is the one place this is decided, from the SAME
  * `DeployPublishResult.status` field every target (not only s3-compatible) already returns — see that
  * function's own doc for why the check applies uniformly rather than being special-cased per target. */
+interface AcceptedPublishFields {
+  readonly credentialId?: UUID;
+  readonly targetId: StaticPublishTargetId;
+  readonly url: string;
+  readonly status: string;
+  readonly deploymentId?: string;
+  /** Export base path, omitted for a root destination. */
+  readonly basePath?: string;
+  readonly consentWarning?: string;
+  /** Provider-reported facts carried into publish history. */
+  readonly providerMetadata?: Readonly<Record<string, unknown>>;
+}
+
 export type StaticPublishOutcome =
-  | {
-      readonly ok: true;
-      /** Saved connection used for this run; absent for environment credentials. */
-      readonly credentialId?: UUID;
-      readonly targetId: StaticPublishTargetId;
-      readonly url: string;
-      readonly status: string;
-      readonly deploymentId?: string;
-      /** The base path this publish's export was rewritten for — e.g. `/${repo}` for a host that
-       *  serves the site under a repository subpath; absent for a host serving it at the root. Echoed back so a caller can show "published at /repo" without having to
-       *  re-derive the same computation this module already did. */
-      readonly basePath?: string;
-      readonly consentWarning?: string;
-      /** The host's own facts about this publish (`DeployPublishResult.providerMetadata`), e.g. the
-       *  repository and commit a git-backed host wrote. Carried into publish history. */
-      readonly providerMetadata?: Readonly<Record<string, unknown>>;
-    }
-  | {
-      /** "Uploaded, not yet reachable" — see this type's own header. Every field below has the exact
-       *  same meaning as the `ok: true` branch's namesake field; only the discriminant and `message`
-       *  are new, so a caller migrating from a boolean-only reading of `ok` gets a compile error
-       *  (an unhandled union member) rather than a silent misclassification. */
-      readonly ok: "partial";
-      readonly credentialId?: UUID;
-      readonly targetId: StaticPublishTargetId;
-      readonly url: string;
-      readonly status: string;
-      readonly message: string;
-      readonly deploymentId?: string;
-      readonly basePath?: string;
-      readonly consentWarning?: string;
-      readonly providerMetadata?: Readonly<Record<string, unknown>>;
-    }
+  | (AcceptedPublishFields & { readonly ok: true })
+  | (AcceptedPublishFields & { readonly ok: "partial"; readonly message: string })
   | {
       readonly ok: false;
       readonly code: "INVALID_CONFIG" | "NO_CREDENTIALS_CONFIGURED" | "EXPORT_FAILED" | "PROVIDER_ERROR";
@@ -156,7 +135,7 @@ export interface PublishCredentialSource {
   /** Read-only, never decrypts. `reason` (when `configured` is `false`) is the same human-readable,
    *  non-secret guidance `resolve()`'s own `{ok:false}.reason` carries — safe to show in an admin UI
    *  or hand to an agent tool. */
-  isConfigured(input: { workspaceId: UUID; target: StaticPublishTargetId }): Promise<
+  isConfigured(input: Parameters<PublishCredentialSource["resolve"]>[0], options?: object): Promise<
     { readonly configured: true; readonly basis: PublishVerificationBasis } | { readonly configured: false; readonly reason: string }
   >;
 }

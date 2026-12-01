@@ -68,8 +68,8 @@ function makeManager(): { manager: TerminalSessionManager; pty: FakePty } {
 /** Real `ToolExecutor`/`ToolRegistry` with `terminal.create` registered under the given policy — mirrors `db-ops.test.ts`'s `makeExecutor`. */
 function makeExecutor(manager: TerminalSessionManager, policy?: ToolPolicy): { executor: ToolExecutor; registry: ToolRegistry } {
   const registry = createToolRegistry({});
-  const regs = createTerminalToolRegistrations({ manager }, policy === undefined ? {} : { policy });
-  registry.register(regs.create);
+  const regs = createTerminalToolRegistrations({ manager });
+  registry.register(policy === undefined ? regs.create : { ...regs.create, policy });
   return { executor: createToolExecutor({ registry }), registry };
 }
 
@@ -268,8 +268,8 @@ describe('terminalCreateRoute.handle', () => {
   it('reports a denied confirmation the same as a policy denial', async () => {
     const { manager } = makeManager();
     const registry = createToolRegistry({});
-    const regs = createTerminalToolRegistrations({ manager }, { policy: { authorize: () => 'allow' }, requiresConfirmation: true });
-    registry.register(regs.create);
+    const regs = createTerminalToolRegistrations({ manager });
+    registry.register({ ...regs.create, policy: { authorize: () => 'allow' }, descriptor: { ...regs.create.descriptor, requiresConfirmation: true } });
     const executor = createToolExecutor({ registry }, { delegate: { onConfirm: () => 'deny' } });
     const deps: TerminalsHttpDeps = { reportInternalError: createRouteTestErrors().reportInternalError, manager, toolExecutor: executor, principal: alice, resolveRoot: () => '/work' };
     const result = await terminalCreateRoute.handle({ input: { resourceRef: 'proj-1' }, deps });

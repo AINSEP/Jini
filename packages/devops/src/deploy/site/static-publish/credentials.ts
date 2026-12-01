@@ -12,11 +12,6 @@ import type { DeployTargetCredentialSpec, DeployTargetEnvFallback, DeployTargetR
 import type { DeployTargetCredential } from "@jini-ai/core/contracts/site/devops-deploy";
 import type { PublishCredentialSource, PublishVerificationBasis, ResolvedPublishCredentialSuccess, StaticPublishTargetId } from "@jini-ai/devops/deploy/site/static-publish/types";
 
-/** Readiness accepts the same optional saved-connection choice as resolution, without opening it. */
-interface PublishCredentialSourceWithChoice extends PublishCredentialSource {
-  isConfigured(input: Parameters<PublishCredentialSource["resolve"]>[0], options?: object): ReturnType<PublishCredentialSource["isConfigured"]>;
-}
-
 /** Keep provider explanations useful without exposing any declared credential secret.
  * Uses Jini's redactor for both publish and preview responses; does not mutate the credential.
  * @complexity O(fields + message bytes × secrets), delegated to the shared redactor. */
@@ -165,7 +160,7 @@ export function createEnvPublishCredentialSource(
     loadDeployTargets: ({ workspaceId }: { workspaceId: string }, optional?: Record<string, never>) => Promise<DeployTargetRegistry>;
   },
   _optional = {},
-): PublishCredentialSourceWithChoice {
+): PublishCredentialSource {
 
   async function readCredential({ target, requestedWorkspaceId }: { target: StaticPublishTargetId; requestedWorkspaceId: UUID }, { credentialId }: { credentialId?: UUID } = {}): Promise<EnvCredentialResult> {
     // An env var is never "the saved connection the operator chose" — a chosen id must resolve to
@@ -257,7 +252,7 @@ export interface DbPublishCredentialSourceDeps {
  * @complexity Metadata selection scans rows and host compatibility; `resolve` additionally opens
  *   and parses one selected payload. Readiness never opens a secret.
  */
-export function createDbPublishCredentialSource(deps: DbPublishCredentialSourceDeps): PublishCredentialSourceWithChoice {
+export function createDbPublishCredentialSource(deps: DbPublishCredentialSourceDeps): PublishCredentialSource {
   const notConfiguredReason = (target: StaticPublishTargetId) =>
     `no default '${target}' credential is saved for this workspace yet — add one in the Static Site tab`;
 
@@ -338,7 +333,7 @@ export interface ComposePublishCredentialSourceInput {
  *   (plus, in self-hosted mode, one more O(1) env read on a DB miss).
  * @overallScore 100
  */
-export function composePublishCredentialSource(input: ComposePublishCredentialSourceInput): PublishCredentialSourceWithChoice {
+export function composePublishCredentialSource(input: ComposePublishCredentialSourceInput): PublishCredentialSource {
   const dbSource = createDbPublishCredentialSource(input.dbDeps);
   if (input.executionMode === "hosted-api-only") {
     return dbSource;

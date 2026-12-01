@@ -6,7 +6,7 @@ subpaths as deprecated re-export shims for one release; import db directly in ne
 
 | Subpath | What it holds | Needs at load |
 | --- | --- | --- |
-| `./core` | `DbOpsPort`, restore-point types and naming, `PGLITE_SOCKET_FILE`, `PG_OID`, `PG_PARSERS`, `parseInt8` | Nothing |
+| `./core` | `DbOpsPort`, restore-point types and naming, `PGLITE_SOCKET_FILE`, `PG_PARSERS` | Nothing |
 | `./sqlite` | Structural SQLite client/opener types, `openSqliteConnection`, `DEFAULT_PRAGMAS`, `SqliteDbOpsAdapter` and restore types | Nothing |
 | `./pglite` | Owner process, owner lock, private socket paths, low-memory settings, `PgliteSocketServer`, `PgliteClass` | Nothing |
 | `./postgres` | Structural pool/module types and `pgTypesFor` | Nothing |
@@ -226,7 +226,7 @@ Transfer descriptions use `defaultDbMessages`, replaceable as a whole through
 `ports.naming.defaultSchema` and `schemaPrefix`; persisted naming and schema/exclusion policy
 remain required host inputs. `getDatabaseTransferAgentToolCatalog({}, { naming, messages })`
 builds the same four definitions for catalog inspection; its display-only default is `app` /
-`app_`. `databaseTransferAgentToolCatalog` remains the neutral default display catalog.
+`app_`.
 
 
 ## Wiring
@@ -306,15 +306,10 @@ COMMIT followed by a successful ROLLBACK, or a stray ROLLBACK with nothing open,
 The exported error constructor is `new SqliteClientError({ code }, { cause })`; its second object
 is optional.
 
-`@jini-ai/db/migrate` adds `migrate({ kernel, steps, ledgerTable }, options = {})`, which
-delegates to `runMigrations`. Both accept these optional `MigrationOptions` fields:
+`@jini-ai/db/migrate` exposes `runMigrations(kernel, steps, options)`, where
+`options.ledgerTable` is required. It accepts these optional `MigrationOptions` fields:
 
 ```ts
-declare function migrate(
-  required: { kernel: StorageKernel<unknown>; steps: readonly MigrationStep[]; ledgerTable: string },
-  optional?: Omit<MigrationOptions, "ledgerTable">
-): Promise<MigrationReport>;
-
 interface MigrationExtensions {
   atomicity?: "step" | "batch";
   historyCheck?: "known" | "ordered-prefix";

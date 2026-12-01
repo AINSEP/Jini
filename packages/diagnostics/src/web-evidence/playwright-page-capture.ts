@@ -2,7 +2,8 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { observed } from "@jini-ai/core/errors/idioms";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import type { PageCapture, PageCaptureFailureFields, PageCapturePort, PageCaptureRequest } from "@jini-ai/core/contracts/site/web-screenshot";
-import { captureBudget, type CaptureBudget, type CaptureBudgetLimits } from "./capture-budget.js";
+import { captureBudget, type CaptureBudget } from "./capture-budget.js";
+import type { CaptureBudgetLimits } from "@jini-ai/core/contracts/site/web-evidence-capture-budget";
 import { REAL_CAPTURE_CLOCK, type CaptureClock } from "./capture-clock.js";
 import { renderPage, PageWorkTimeout, PUBLIC_RENDER_LAUNCH_OPTIONS, createRenderBrowserPool, type RenderBrowserPool, type RenderBrowserLease, type RenderSession } from "./playwright-browser.js";
 import { createRequestRouter, fetchOwnSiteResource, type OwnSiteFetch, type RequestRouterOptions, type RouteLike } from "./playwright-browser.js";
@@ -214,12 +215,12 @@ function budgetRequestOf({ request }: { request: PageCaptureRequest }, _optional
 
 /**
  * The work `renderPage` hands over once the page has loaded: scroll (full page), measure, shoot, read the title.
- * `session.phaseTimedOut` is set when ordinary work hit its deadline on a page that had already loaded: that page
+ * `session.settlingIncomplete` is set when ordinary work hit its deadline on a page that had already loaded: that page
  * is shot as it is, inside what is left of the total. The scroll is ordinary work too, so it gets the same treatment.
  * @complexity O(1) beyond the page work.
  */
 async function consumeCapture(
-  { session: { page, response, finalUrl, budget, phaseTimedOut }, request, router, plan, clock }: { session: RenderSession; request: PageCaptureRequest; router: { report(): { blocked: number } }; plan: CaptureBudget; clock: CaptureClock },
+  { session: { page, response, finalUrl, budget, settlingIncomplete }, request, router, plan, clock }: { session: RenderSession; request: PageCaptureRequest; router: { report(): { blocked: number } }; plan: CaptureBudget; clock: CaptureClock },
   _optional = {},
 ): Promise<PageCapture> {
   const { viewport } = request;
@@ -229,7 +230,7 @@ async function consumeCapture(
   if (!page.screenshot) throw new Error("Browser cannot take screenshots");
   // NEEDS-JINI: `RenderPage.screenshot` narrows `animations` to "disabled"; the object is
   // Playwright's Page, whose documented option also takes "allow" (the fallback below).
-  const { png, note } = await shootFrame({ page: page as unknown as FrameShooter, budget, fullPage: request.fullPage, clip, plan, settleCutShort: phaseTimedOut !== undefined || scrollCutShort });
+  const { png, note } = await shootFrame({ page: page as unknown as FrameShooter, budget, fullPage: request.fullPage, clip, plan, settleCutShort: settlingIncomplete === true || scrollCutShort });
   const title = (await budget.run({ work: () => page.title() })).slice(0, 300);
   return { png, finalUrl, status: response?.status() ?? null, title, pageHeight, capturedHeight, blockedRequests: router.report().blocked, ...(note ? { note } : {}) };
 }
@@ -340,7 +341,7 @@ function createCaptureShooter({ browser, httpClient, ownSiteFetch, routerOptions
         browser: { newContext: () => lease.browser.newContext({ ...contextOptions }), close: () => lease.browser.close() },
         url: request.url,
         consume: session => { progress.loaded = true; return consumeCapture({ session, request, router, plan, clock }); },
-      }, { originPolicy: "public", router, signal, timeoutMs: plan.totalMs, softDeadlineMs: plan.softDeadlineMs, onSoftDeadline: "consume-current", clock,
+      }, { originPolicy: "public", router, signal, timeoutMs: plan.totalMs, softDeadlineMs: plan.softDeadlineMs, clock,
         waitFor: request.waitFor ?? request.settleMs / 1000,
         dismissCookieBanners: request.dismissCookieBanners === true, loadWaitMs: 5_000,
       });

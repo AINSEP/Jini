@@ -181,8 +181,10 @@ async function copyWorkspaceValues(required: { host: Parameters<typeof sanitizeS
   const rows = await required.source.run(db => db.selectFrom("setting_values_workspace").selectAll().where("setting_id", "=", definition.setting_id).where("def_version", "=", definition.version).execute());
   for (const row of rows) {
     const portable = portableValue({ row, schema: required.schema });
-    if (portable) warnPortableRow({ host: required.host, row, table: "setting_values_workspace", credentialWarnings: required.credentialWarnings });
-    if (portable) await required.target.run(db => db.insertInto("setting_values_workspace").values({ ...row, value_json: JSON.stringify(portable.value), updated_by: "share" }).execute());
+    if (portable) {
+      warnPortableRow({ host: required.host, row, table: "setting_values_workspace", credentialWarnings: required.credentialWarnings });
+      await required.target.run(db => db.insertInto("setting_values_workspace").values({ ...row, value_json: JSON.stringify(portable.value), updated_by: "share" }).execute());
+    }
   }
 }
 

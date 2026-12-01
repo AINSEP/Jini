@@ -1,4 +1,4 @@
-import { planStaticPublish, publishOutputDir, resolvePublishPlan, type StaticPublishPlan } from './adapter-plan.js';
+import { planStaticPublish, publishOutputDir, resolvePublishPlan, credentialBindingOf, type StaticPublishPlan } from './adapter-plan.js';
 import { runExportForPublish, buildDeployFilesForPublish } from './adapter-export.js';
 export { planStaticPublish, missingRequiredFieldMessage, unknownTargetMessage, readStaticPublishConfig, publishOutputDir } from './adapter-plan.js';
 export { toDeployFile } from './adapter-export.js';
@@ -6,7 +6,6 @@ export type { StaticPublishPlan } from './adapter-plan.js';
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { rmSync } from "node:fs";
-import { createHash } from "node:crypto";
 
 import { DeployError, type DeployFile, type DeployPublishInput, type DeployPublishResult, type DeployPublishProgress, type DeployTarget, type UnknownRecord } from "@jini-ai/devops/deploy";
 
@@ -23,8 +22,7 @@ import type { DeployTargetCredential } from "@jini-ai/core/contracts/site/devops
 
 import type { FormDestinationPublishInput, FormReceiverPlan, FormReceiverPort } from "@jini-ai/core/contracts/site/cms-forms";
 
-import type { ExportReport as BaseExportReport } from '../../../static-export/contracts.js';
-type ExportReport = BaseExportReport & { consentWarning?: string };
+import type { PublishExportReport as ExportReport } from './types.js';
 /**
  * Imported from the LEAF `export-failure-summary.ts`, not from `site-export/index`.
  *
@@ -76,8 +74,7 @@ import type { PublishCredentialSource, StaticPublishConfig, StaticPublishOutcome
  *
  * Architectural role:
  * `features/deployments/static-publish` domain logic. Depends on `deploy-targets/` for the target
- * registry and host kit. No dependency on `../ports.ts`/`@jini-ai/agent-plugins/github/deployments/github.mjs` (the sibling
- * continuous-deployment feature) — see `./types.ts`'s header for why these stay separate.
+ * registry and host kit.
  */
 
 const MAX_PROJECT_NAME_LENGTH = 200;
@@ -222,40 +219,20 @@ async function resolvePublishCredentialForSite(
   return { ok: true, credential };
 }
 
-/**
- * `result.status` is EVERY target's own honest terminal state (`DeployLinkStatus`) — not merely "did
- * the API call succeed". A status other than 'ready' means the provider accepted the publish but the
- * site is not (yet, or ever, without a further step outside this call) reachable — spec
- * `custom-publish-provider-contract.md` §3a's "uploaded, but not yet reachable" requirement, required
- * regardless of provider once `StaticPublishOutcome` carries a real third branch for it (see that
- * type's own header). Applied uniformly here rather than special-cased per target: every target
- * already resolves its own `status` internally before returning (verified directly against
- * a hosting target's own reachability wait inside `publish()`), so this is the one
- * place that turns an already-honest `status` into an equally-honest `StaticPublishOutcome`.
- */
-function buildPartialPublishOutcome({ targetId, result, basePath }: { targetId: StaticPublishTargetId; result: DeployPublishResult; basePath: string | undefined }, _options = {}): StaticPublishOutcome {
-  return {
-    ok: "partial",
+/** Accepted provider fields are identical for ready and partial publication. The status still
+ * distinguishes an uploaded site from one confirmed reachable; failed providers return earlier. */
+function buildAcceptedPublishOutcome({ targetId, result, basePath }: { targetId: StaticPublishTargetId; result: DeployPublishResult; basePath: string | undefined }, _options = {}): StaticPublishOutcome {
+  const fields = {
     targetId,
     url: result.url,
     status: result.status,
-    message: result.statusMessage ?? `Published to ${targetId}, but the public URL is not confirmed reachable yet (status: ${result.status}).`,
     ...(result.deploymentId !== undefined ? { deploymentId: result.deploymentId } : {}),
     ...(basePath !== undefined ? { basePath } : {}),
     ...(result.providerMetadata !== undefined ? { providerMetadata: result.providerMetadata } : {}),
   };
-}
-
-/** {@link buildPartialPublishOutcome}'s sibling for `result.status === "ready"` — a full success. */
-function buildSuccessPublishOutcome({ targetId, result, basePath }: { targetId: StaticPublishTargetId; result: DeployPublishResult; basePath: string | undefined }, _options = {}): StaticPublishOutcome {
-  return {
-    ok: true,
-    targetId,
-    url: result.url,
-    status: result.status,
-    ...(result.deploymentId !== undefined ? { deploymentId: result.deploymentId } : {}),
-    ...(basePath !== undefined ? { basePath } : {}),
-    ...(result.providerMetadata !== undefined ? { providerMetadata: result.providerMetadata } : {}),
+  return result.status === "ready" ? { ok: true, ...fields } : {
+    ok: "partial", ...fields,
+    message: result.statusMessage ?? `Published to ${targetId}, but the public URL is not confirmed reachable yet (status: ${result.status}).`,
   };
 }
 
@@ -298,10 +275,7 @@ async function publishAndMapOutcome(
     input.onProgress?.({ progress: { phase: "uploading", deploymentCreated: "unknown" } });
     const result = await jiniTarget.publish(publishInput, publishOptions({ input, formDestination, readHeaders }));
     if (result.status === "failed") return { ok: false, code: "PROVIDER_ERROR", message: failedPublishMessage({ targetId: input.config.target, result }) };
-    if (result.status !== "ready") {
-      return buildPartialPublishOutcome({ targetId: input.config.target, result, basePath });
-    }
-    return buildSuccessPublishOutcome({ targetId: input.config.target, result, basePath });
+    return buildAcceptedPublishOutcome({ targetId: input.config.target, result, basePath });
   } catch (err) {
     const message = err instanceof DeployError || err instanceof Error ? err.message : String(err);
     return { ok: false, code: "PROVIDER_ERROR", message };
@@ -384,7 +358,7 @@ async function publishStaticSiteSteps(deps: StaticPublishDeps, input: StaticPubl
 
 /** A domain review binds the credential it saw; any other credential needs a fresh review. */
 function credentialChangedSinceReview({ input, credential }: { input: StaticPublishInput; credential: Parameters<typeof toDeployTargetCredential>[0] }, _options = {}): boolean {
-  return Boolean(input.domainApproval) && input.domainApproval?.credentialBinding !== createHash("sha256").update(JSON.stringify(toDeployTargetCredential(credential))).digest("hex");
+  return Boolean(input.domainApproval) && input.domainApproval?.credentialBinding !== credentialBindingOf({ credential: toDeployTargetCredential(credential) });
 }
 
 /** Hosts the site's plugin exports declare, for the published security headers. */

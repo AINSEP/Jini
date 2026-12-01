@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { AgentToolDefinition } from '@jini-ai/core';
-import { defaultDbMessages, databaseTransferAgentToolCatalog, getDatabaseTransferAgentToolCatalog } from '../../tools/index.js';
+import { defaultDbMessages, getDatabaseTransferAgentToolCatalog } from '../../tools/index.js';
 
 // REGRESSION: fails if transfer-catalog uses the former fixed source-schema examples.
 it('renders host schema naming and keeps tool identities, risk, permissions and inputs unchanged', () => {
@@ -12,7 +12,6 @@ it('renders host schema naming and keeps tool identities, risk, permissions and 
   expect(custom[0]?.description).not.toEqual(baseline[0]?.description);
   const contracts = (entries: readonly AgentToolDefinition[]) => entries.map(({ description, ...contract }) => contract);
   expect(contracts(custom)).toEqual(contracts(baseline));
-  expect(databaseTransferAgentToolCatalog).toEqual(baseline);
 });
 // REGRESSION: fails if getDatabaseTransferAgentToolCatalog ignores optional.messages.
 it('uses a complete replacement messages object without losing private-address guidance', () => {

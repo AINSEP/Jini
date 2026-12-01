@@ -1,3 +1,5 @@
+import { quoteIdent } from "./postgres-ddl.js";
+
 /** Structural snapshot client: the consumer chooses and owns its driver installation. */
 export interface SnapshotStatement {
   all(...args: unknown[]): unknown[];
@@ -71,10 +73,6 @@ export interface TransferSource {
   close(): void;
 }
 
-function quoteIdent(name: string): string {
-  return `"${name.replace(/"/g, '""')}"`;
-}
-
 /** `keep` comes only from trusted host exclusion policy, never from tool input. */
 function where(keep: string | undefined): string {
   return keep === undefined ? "" : ` WHERE ${keep}`;
@@ -101,7 +99,7 @@ interface PragmaForeignKey { id: number; table: string; from: string; to: string
 interface PragmaIndex { name: string; unique: number; origin: string; partial: number }
 
 function foreignKeysOf(db: SnapshotClient, table: string): SourceForeignKey[] {
-  const rows = db.prepare(`PRAGMA foreign_key_list(${quoteIdent(table)})`).all() as PragmaForeignKey[];
+  const rows = db.prepare(`PRAGMA foreign_key_list(${quoteIdent({ name: table })})`).all() as PragmaForeignKey[];
   const byId = new Map<number, PragmaForeignKey[]>();
   for (const row of rows) byId.set(row.id, [...(byId.get(row.id) ?? []), row]);
   return [...byId.values()].map((parts) => ({
@@ -114,20 +112,20 @@ function foreignKeysOf(db: SnapshotClient, table: string): SourceForeignKey[] {
 }
 
 function indexesOf(db: SnapshotClient, table: string): SourceIndex[] {
-  const list = db.prepare(`PRAGMA index_list(${quoteIdent(table)})`).all() as PragmaIndex[];
+  const list = db.prepare(`PRAGMA index_list(${quoteIdent({ name: table })})`).all() as PragmaIndex[];
   return list.map((index) => ({
     name: index.name,
     unique: index.unique === 1,
     origin: index.origin,
     partial: index.partial === 1,
-    columns: (db.prepare(`PRAGMA index_info(${quoteIdent(index.name)})`).all() as { name: string | null }[]).map((column) => column.name),
+    columns: (db.prepare(`PRAGMA index_info(${quoteIdent({ name: index.name })})`).all() as { name: string | null }[]).map((column) => column.name),
   }));
 }
 
 function layoutOf(db: SnapshotClient, table: string): SourceTableLayout | null {
   const master = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string | null } | undefined;
   if (master === undefined) return null;
-  const columns = (db.prepare(`PRAGMA table_info(${quoteIdent(table)})`).all() as PragmaColumn[]).map((column) => ({
+  const columns = (db.prepare(`PRAGMA table_info(${quoteIdent({ name: table })})`).all() as PragmaColumn[]).map((column) => ({
     name: column.name,
     declaredType: column.type,
     notNull: column.notnull === 1,
@@ -147,14 +145,14 @@ export function openSqliteSnapshotSource({ bytes, open }: { bytes: Buffer; open:
     },
     layout: (table) => layoutOf(db, table),
     columns(table) {
-      const info = db.prepare(`PRAGMA table_info(${quoteIdent(table)})`).all() as { name: string }[];
+      const info = db.prepare(`PRAGMA table_info(${quoteIdent({ name: table })})`).all() as { name: string }[];
       return info.length === 0 ? null : info.map((column) => column.name);
     },
     countRows(table, keep) {
-      return (db.prepare(`SELECT count(*) AS n FROM ${quoteIdent(table)}${where(keep)}`).get() as { n: number }).n;
+      return (db.prepare(`SELECT count(*) AS n FROM ${quoteIdent({ name: table })}${where(keep)}`).get() as { n: number }).n;
     },
     rows(table, columns, keep) {
-      return db.prepare(`SELECT ${columns.map(quoteIdent).join(", ")} FROM ${quoteIdent(table)}${where(keep)}`).raw().safeIntegers().iterate() as Iterable<unknown[]>;
+      return db.prepare(`SELECT ${columns.map((name) => quoteIdent({ name })).join(", ")} FROM ${quoteIdent({ name: table })}${where(keep)}`).raw().safeIntegers().iterate() as Iterable<unknown[]>;
     },
     close: () => db.close(),
   };

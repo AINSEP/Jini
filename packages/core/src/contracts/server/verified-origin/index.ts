@@ -22,6 +22,7 @@ export {
   type OriginRegistryDeps,
 } from "./origin.js";
 export { InMemoryOriginSettingRepo, type OriginSettingSeed } from "./repo.memory.js";
+export { isLoopbackHost } from "./loopback-host.js";
 export {
   planOriginBoot,
   resolveConfiguredOrigin,

@@ -12,10 +12,3 @@ export function createSpeechBridge({ ipcRenderer, channelNamespace }: { ipcRende
     transcribe: ({ samples, sampleRate }) => ipcRenderer.invoke({ channel: channels.transcribe }, { args: [samples, sampleRate] }) as Promise<TranscriptionResult>,
   };
 }
-/** Expose only the speech capability under a caller-owned renderer global. */
-export function exposeSpeechBridge({ contextBridge, ipcRenderer, channelNamespace, globalName }: {
-  contextBridge: { exposeInMainWorld(args: { name: string; bridge: SpeechBridge }): void };
-  ipcRenderer: SpeechRendererIpcPort; channelNamespace: string; globalName: string;
-}): void {
-  contextBridge.exposeInMainWorld({ name: globalName, bridge: createSpeechBridge({ ipcRenderer, channelNamespace }) });
-}

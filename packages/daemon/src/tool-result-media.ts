@@ -1,3 +1,5 @@
+import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import { batchOutcomeFor } from '@jini-ai/core';
 import type { ToolExecutionResult } from "./tool-executor-types.js";
 
@@ -29,13 +31,7 @@ import type { ToolExecutionResult } from "./tool-executor-types.js";
  * `serializeDelegatedToolOutput` already takes on a non-serializable output.
  */
 
-export type ToolResultTextBlock = Extract<ToolResultMediaBlock, { type: 'text' }>;
-
-export type ToolResultImageBlock = Extract<ToolResultMediaBlock, { type: 'image' }>;
-
-export type ToolResultMediaBlock = import("@jini-ai/core/contracts/site/chat-core").ToolResultMediaBlock;
-
-export interface ExtractResultMedia {
+interface ExtractResultMedia {
   /**
    * `output` with every recognized image block removed from its `content` array. Identical
    * reference to the input when nothing was extracted (not an envelope, no `content` array, or no
@@ -47,16 +43,12 @@ export interface ExtractResultMedia {
   readonly media: readonly ToolResultMediaBlock[];
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** Narrows one loosely-typed content-array entry to a well-formed {@link ToolResultImageBlock}, or
+/** Narrows one loosely-typed content-array entry to a well-formed image arm of {@link ToolResultMediaBlock}, or
  *  `undefined` for anything else (wrong `type`, or a `type: 'image'` block missing/mistyping
  *  `mimeType`/`data`). */
-function asImageBlock(block: unknown): ToolResultImageBlock | undefined {
-  if (!isRecord(block) || block['type'] !== 'image') return undefined;
-  const { mimeType, data, title, href } = block;
+function asImageBlock(block: { value: unknown }): Extract<ToolResultMediaBlock, { type: 'image' }> | undefined {
+  if (!isNonArrayRecord(block) || block.value['type'] !== 'image') return undefined;
+  const { mimeType, data, title, href } = block.value;
   if (typeof mimeType !== 'string' || typeof data !== 'string') return undefined;
   // Untrusted extras are kept only as strings, so a caption or link can never smuggle an object.
   return { type: 'image', mimeType, data, ...(typeof title === 'string' ? { title } : {}), ...(typeof href === 'string' ? { href } : {}) };
@@ -72,20 +64,21 @@ function asImageBlock(block: unknown): ToolResultImageBlock | undefined {
  * @complexity O(n) in the number of content blocks.
  */
 export function extractResultMedia({ output }: { readonly output: unknown }): ExtractResultMedia {
-  if (!isRecord(output)) return { remainder: output, media: [] };
-  const content = output['content'];
+  const candidate = { value: output };
+  if (!isNonArrayRecord(candidate)) return { remainder: output, media: [] };
+  const content = candidate.value['content'];
   if (!Array.isArray(content)) return { remainder: output, media: [] };
 
   const media: ToolResultMediaBlock[] = [];
   const kept: unknown[] = [];
   for (const entry of content) {
-    const image = asImageBlock(entry);
+    const image = asImageBlock({ value: entry });
     if (image) media.push(image);
     else kept.push(entry);
   }
 
   if (media.length === 0) return { remainder: output, media: [] };
-  return { remainder: { ...output, content: kept }, media };
+  return { remainder: { ...candidate.value, content: kept }, media };
 }
 
 /** Converts arbitrary registered-tool output into the string-bearing run protocol. */
@@ -128,7 +121,8 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
  * @complexity O(n) output bytes, with O(n) transient serialization space. */
 export function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): { content: string; isError?: true; media?: readonly ToolResultMediaBlock[] } {
   const { remainder, media } = extractResultMedia({ output: result.output });
-  const outputFlagsError = isRecord(result.output) && result.output.isError === true;
+  const output = { value: result.output };
+  const outputFlagsError = isNonArrayRecord(output) && output.value.isError === true;
   const isError = result.status !== 'completed'
     || (batchOutcomeFor({ output: result.output }) ?? 'completed') !== 'completed'
     || outputFlagsError;

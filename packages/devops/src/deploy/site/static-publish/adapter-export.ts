@@ -2,8 +2,7 @@ import path from 'node:path';
 import type { DeployFile, DeployTarget } from '../../index.js';
 import type { StaticPublishDeps, StaticPublishInput } from './adapter.js';
 import type { StaticPublishOutcome } from './types.js';
-import type { ExportReport as BaseExportReport } from '../../../static-export/contracts.js';
-type ExportReport = BaseExportReport & { consentWarning?: string };
+import type { PublishExportReport as ExportReport } from './types.js';
 
 /** Best-effort cleanup of one run's isolated export directory (see {@link publishOutputDir}'s own
  *  doc). Safe to call once `exportSiteBound` has returned or thrown: every byte `publishStaticSite`
@@ -65,13 +64,17 @@ export async function runExportForPublish(
   _options = {},
 ): Promise<{ ok: true; report: ExportReport } | { ok: false; outcome: StaticPublishOutcome }> {
   let report: ExportReport;
+  // Cleanup precedes both exception formatting and report inspection, as on the original paths.
   try {
-    const publicUrl = await target.resolvePublicUrl?.({ projectName: input.projectName }, {});
-    // Render for the destination, never the local site's saved domain. A target that cannot name its
-    // URL gets the domainless copy (no canonical, sitemap or feed), the same as a download without one.
-    report = await input.exportSiteBound({ outputDir, clean: true, ...(basePath !== undefined ? { basePath } : {}), ...(publicUrl ? { publicUrl } : {}) });
+    try {
+      const publicUrl = await target.resolvePublicUrl?.({ projectName: input.projectName }, {});
+      // Render for the destination, never the local site's saved domain. A target that cannot name its
+      // URL gets the domainless copy (no canonical, sitemap or feed), the same as a download without one.
+      report = await input.exportSiteBound({ outputDir, clean: true, ...(basePath !== undefined ? { basePath } : {}), ...(publicUrl ? { publicUrl } : {}) });
+    } finally {
+      cleanupPublishRunDir({ deps, outputDir });
+    }
   } catch (err) {
-    cleanupPublishRunDir({ deps, outputDir });
     return {
       ok: false,
       outcome: {
@@ -81,7 +84,6 @@ export async function runExportForPublish(
       },
     };
   }
-  cleanupPublishRunDir({ deps, outputDir });
 
   const failure = deps.firstExportFailure(report);
   if (failure) {

@@ -23,10 +23,6 @@ function withTable(operation: string, node: unknown): QueryDescription {
  return table ? { operation, table } : { operation };
 }
 
-function withFromTable({ operation, from }: { operation: string; from: NonNullable<NodeLike>['from'] }, _options: Record<string, never> = {}): QueryDescription {
- return withTable(operation, from?.froms?.[0]);
-}
-
 function describeRawQuery({ sqlFragments }: { sqlFragments: readonly string[] | undefined }, _options: Record<string, never> = {}): QueryDescription {
  // The keyword must end at a boundary: a fragment that opens with a quoted literal is not one.
  const keyword = /^\s*([A-Za-z]+)(?![A-Za-z0-9_'"])/.exec(sqlFragments?.[0] ?? '')?.[1];
@@ -39,10 +35,10 @@ function describeRawQuery({ sqlFragments }: { sqlFragments: readonly string[] | 
 export function describeQueryNode({ node }: { node: unknown }): QueryDescription {
  const n = node as NodeLike;
  switch (n?.kind) {
-  case 'SelectQueryNode': return withFromTable({ operation: 'select', from: n.from });
+  case 'SelectQueryNode': return withTable('select', n.from?.froms?.[0]);
   case 'InsertQueryNode': return withTable('insert', n.into);
   case 'UpdateQueryNode': return withTable('update', n.table);
-  case 'DeleteQueryNode': return withFromTable({ operation: 'delete', from: n.from });
+  case 'DeleteQueryNode': return withTable('delete', n.from?.froms?.[0]);
   case 'RawNode': return describeRawQuery({ sqlFragments: n.sqlFragments });
   default:
    if (typeof n?.kind !== 'string') return { operation: 'query' };
@@ -60,13 +56,6 @@ export interface InstrumentableKernel {
  query(statement: unknown): Promise<unknown>;
  execute(statement: unknown): Promise<unknown>;
 }
-type LooseKernel = {
- dialect: string;
- run(fn: (db: unknown) => unknown): Promise<unknown>;
- transaction(fn: () => Promise<unknown>): Promise<unknown>;
- query(statement: unknown): Promise<unknown>;
- execute(statement: unknown): Promise<unknown>;
-};
 type CapturePlugin = { transformQuery(args: { node: unknown }): unknown; transformResult(args: { result: unknown }): Promise<unknown> };
 
 const INSTRUMENTED = new WeakSet<object>();
@@ -95,7 +84,7 @@ function rawDescription(statement: unknown): QueryDescription {
 export function instrumentStorageKernel<K extends InstrumentableKernel>({ kernel, observability }: { kernel: K; observability: ObservabilityPort }): K {
  if (isNoopObservabilityPort(observability) || INSTRUMENTED.has(kernel)) return kernel;
  INSTRUMENTED.add(kernel);
- const target = kernel as unknown as LooseKernel;
+ const target: InstrumentableKernel = kernel;
  const system = target.dialect === 'postgres' ? 'postgresql' : target.dialect;
  const run = target.run.bind(target), transaction = target.transaction.bind(target);
  const query = target.query.bind(target), execute = target.execute.bind(target);

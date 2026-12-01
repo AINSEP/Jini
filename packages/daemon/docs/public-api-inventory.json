@@ -22,14 +22,9 @@
     "buildMcpJsonServerEntry",
     "buildStartPayload",
     "classifyConfirmationAnswer",
-    "classifyProcessExitFailure",
     "classifyRunCloseStatus",
-    "clearAgentSession",
     "clearIdempotencyIndexEntryIfMatching",
-    "collectStderrTailSummary",
-    "collectStdoutTailSummary",
     "computeRetentionDelayMs",
-    "computeRetryBackoffMs",
     "createAgentExecutor",
     "createConversationStartLock",
     "createFrontendCapabilityRegistrations",
@@ -50,7 +45,6 @@
     "createTerminalSessionManager",
     "createTerminalToolRegistrations",
     "createToolExecutor",
-    "decideSafeRunRetry",
     "deliverReplayedEvents",
     "deliverUndeliveredEvents",
     "deriveImageAllowedDirs",
@@ -61,12 +55,9 @@
     "extractSessionRefFromEndEvent",
     "failRunBeforeStart",
     "finishStreamSubscription",
-    "getAgentSession",
-    "getAgentSessionRecord",
     "isAgentExecutorSupported",
     "isValidTimezone",
     "isValidWallTime",
-    "latestCompletedAssistantMessageId",
     "listOwnedRuns",
     "mergeMcpJsonContent",
     "nextHourlyRunAt",
@@ -93,13 +84,10 @@
     "serializeDelegatedToolOutput",
     "shouldClearSessionOnFailedResume",
     "splitToolResultSurfaces",
-    "stderrLineCountBucket",
     "summarizeLastRun",
     "tzWallToUtcCandidates",
     "tzWallToUtcGapFallback",
     "unavailableJiniBridgeStatus",
-    "updateAgentSessionStableHash",
-    "upsertAgentSession",
     "validateSchedule",
     "validateSessionKernel",
     "validateTarget",
@@ -471,38 +459,6 @@
       ],
       "local": "options",
       "file": "/Users/la/Programming/Jini/packages/daemon/src/frontend-session-registry.ts",
-      "method": false
-    },
-    "decideSafeRunRetry": {
-      "type": "RunRetryPolicyInput",
-      "props": [
-        {
-          "name": "result",
-          "optional": false
-        },
-        {
-          "name": "failure",
-          "optional": true
-        },
-        {
-          "name": "attemptCount",
-          "optional": false
-        },
-        {
-          "name": "maxAttempts",
-          "optional": true
-        },
-        {
-          "name": "sideEffects",
-          "optional": true
-        },
-        {
-          "name": "random",
-          "optional": true
-        }
-      ],
-      "local": "input",
-      "file": "/Users/la/Programming/Jini/packages/daemon/src/run/core/retry.ts",
       "method": false
     },
     "RunLifecycle.start": {

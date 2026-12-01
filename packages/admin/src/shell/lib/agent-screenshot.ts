@@ -85,7 +85,7 @@
  * file's own wiring note in the host's app hook for why that stays the caller's responsibility.
  */
 
-/** Mirrors `@jini-ai/daemon`'s `ToolResultTextBlock`/`ToolResultImageBlock` field names exactly
+/** Mirrors `@jini-ai/core/contracts/site/chat-core`'s `ToolResultMediaBlock` field names exactly
  *  (`tool-result-media.ts`) — this is the wire shape `extractResultMedia` recognizes, not a new one.
  *  Redeclared locally rather than imported: the admin package has no dependency on `@jini-ai/daemon`, and
  *  taking one solely for two structural field names would be a heavier coupling than restating them. */

@@ -45,23 +45,18 @@ function installWebviewGuestPolicy(
 ): void {
   if (contents.getType() !== "webview") return;
 
-  const openExternally = ({ url }: { url: string }, _optional = {}) => {
-    if (isSupervisedGuestUrl({ url })) openExternal({ url });
-  };
-
   installGuestWindowOpenPolicy({ contents, isSupervisedGuestUrl, openExternal });
 
   contents.on("will-navigate", (event, url) => {
     if (isSameOrigin({ candidate: url, reference: contents.getURL() })) return;
     event.preventDefault();
-    openExternally({ url });
+    if (isSupervisedGuestUrl({ url })) openExternal({ url });
   });
 
   // A server-side 30x never fires `will-navigate`, and a site's redirect rules may name another
   // origin. Judged against the supervised sites rather than `getURL()`, which a redirect during
   // the guest's FIRST load has nothing committed to compare against. Main frame only: a subframe
-  // never runs the preload. Nothing is handed to the OS browser: `openExternally` only ever opens
-  // a supervised url, and a supervised url is allowed here.
+  // never runs the preload. Redirects stay in the guest when supervised; other origins are blocked.
   contents.on("will-redirect", (details) => {
     if (!details.isMainFrame || isSupervisedGuestUrl({ url: details.url })) return;
     details.preventDefault();
@@ -69,4 +64,3 @@ function installWebviewGuestPolicy(
 }
 
 export { installWebviewGuestPolicy };
-export type { GuestContents };

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { startPgliteOwner } from '@jini-ai/db/pglite';
 import { openPgliteSocketKernel } from '@jini-ai/db/kernel/postgres';
 import type { AgentSessionDatabase } from '../sql.js';
-import { createPgliteAgentSessionStore } from '../pglite.js';
+import { createAgentSessionStoreForKernel } from '../kernel.js';
 import { schema } from './fixtures.js';
 import { sqlSessionContract } from './sql-contract.js';
 
@@ -18,6 +18,6 @@ sqlSessionContract(async()=>{
  const owner=await startPgliteOwner({PGlite,dataDir:join(dir,'data'),lockFileName:'sessions.lock',runDirName:'sessions'},{socketDir:join(dir,'sock')});
  const kernel=openPgliteSocketKernel<AgentSessionDatabase>({pg,socketPath:owner.socketPath});
  const close=async()=>{try{await kernel.close();await owner.close();}finally{rmSync(dir,{recursive:true,force:true});}};
- try{await schema(kernel);return {kernel,store:createPgliteAgentSessionStore({kernel, clock: testClock }),close};}
+ try{await schema(kernel);return {kernel,store:createAgentSessionStoreForKernel({kernel, clock: testClock }),close};}
  catch(error){await close();throw error;}
-},(input)=>createPgliteAgentSessionStore(input));
+},(input)=>createAgentSessionStoreForKernel(input));

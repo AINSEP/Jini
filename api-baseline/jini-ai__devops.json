@@ -3,26 +3,6 @@
   "types": "./dist/index.d.ts",
   "symbols": {}
  },
- "./agent-jobs": {
-  "types": "./dist/agent-jobs/entry.d.ts",
-  "symbols": {
-   "AgentCliRunnerPort": "interface:33d7df242b",
-   "AgentEventDecoderPort": "interface:8b5106e9db",
-   "AgentJob": "interface:6e1b32b7b4",
-   "AgentJobOptions": "interface:4ca3bd2293",
-   "AgentJobResult": "interface:109ca0065f",
-   "CodexInvocation": "interface:11be8186d1",
-   "JobFilesystemPort": "interface:aabe5bb8cc",
-   "ParsedCodexRun": "type:347a5607a3",
-   "PromptDirectoryPort": "interface:dad738d6a7",
-   "buildCodexInvocation": "function:b6bcc26a55",
-   "createNodeAgentCliRunner": "function:c460c13df1",
-   "createNodeJobFilesystem": "function:483daa6b12",
-   "parseCodexRun": "function:324bc1937c",
-   "readPromptJobs": "function:0da545b429",
-   "runAgentJobs": "function:21d3174cea"
-  }
- },
  "./backup/plan-store": {
   "types": "./dist/backup/plan-store.node.d.ts",
   "symbols": {
@@ -74,7 +54,6 @@
   "types": "./dist/backup/site/archive-media.d.ts",
   "symbols": {
    "ArchiveMediaCopy": "interface:72250ba212",
-   "ArchiveMediaEntry": "interface:d692660547",
    "ArchiveMediaHost": "interface:7e854366c1",
    "ArchiveMediaImageTransformer": "interface:88dd17a49a",
    "ArchiveMediaOperations": "interface:0ffe61d1b9",
@@ -335,8 +314,6 @@
   "symbols": {
    "ArchiveScan": "interface:82bce54bcc",
    "ImportInventoryHost": "interface:d304bfb63b",
-   "InventoryRecord": "interface:b7075feb90",
-   "SupportedShareManifest": "type:871bbb608c",
    "buildManifestInventory": "function:3774116df8",
    "checkArchiveMatchesInventory": "function:dcfe8cf2ec",
    "ignoredArchivePath": "function:98a5ee4af6",
@@ -738,7 +715,6 @@
  "./checks/live-verify-checks": {
   "types": "./dist/checks/live-verify-checks.d.ts",
   "symbols": {
-   "CheckLog": "interface:5dc8ff7fb1",
    "createCheckLog": "function:dd0ef74f80"
   }
  },
@@ -757,7 +733,6 @@
    "HardwiringSource": "interface:10a1ed9d2a",
    "HardwiringViolation": "interface:d82aab580a",
    "createHardwiringInspector": "function:417d246f35",
-   "createNodeEnvLoader": "function:6b54c5529e",
    "createNodeFilesystem": "function:e0dbff6be5",
    "createNodeProcessRunner": "function:9b0bd95283",
    "createNpmInstaller": "function:e08ee767bd",
@@ -772,7 +747,6 @@
  "./checks/published-types": {
   "types": "./dist/checks/published-types/index.d.ts",
   "symbols": {
-   "CheckLoggerPort": "interface:30311d5853",
    "CompileProject": "interface:d87c5b3e09",
    "DependencyManifest": "interface:122cda0085",
    "FilesystemPort": "interface:aea11d749e",
@@ -811,8 +785,6 @@
  "./deploy": {
   "types": "./dist/deploy/index.d.ts",
   "symbols": {
-   "ArtifactStorePort": "interface:bb2dc3636a",
-   "ArtifactUpload": "interface:e688309feb",
    "CheckForUpdateFromFeedOptions": "interface:ce25e073bc",
    "CompareSiteVersionsOptions": "interface:b52a32f6fd",
    "CreateDeployPublishToolRegistrationArgs": "interface:1b03ee417d",
@@ -867,7 +839,6 @@
    "DeployRequest": "interface:ec4e9f4af3",
    "DeployTarget": "interface:4b53e78b1f",
    "DeployTargetCreateContext": "interface:1a23404b6c",
-   "DeployTargetCredential": "type:ab3baf1da1",
    "DeployTargetCredentialSpec": "interface:ee70a55b7f",
    "DeployTargetDescriptor": "interface:d9c453427c",
    "DeployTargetEnvFallback": "interface:76c18a6494",
@@ -1649,7 +1620,7 @@
   }
  },
  "./react/site-share-expiry": {
-  "types": "./dist/react/site-share-expiry/index.d.ts",
+  "types": "./dist/react/site-share-expiry/ShareExpiryControls.d.ts",
   "symbols": {
    "ShareExpiryControls": "function:ccf875807f"
   }
@@ -1658,37 +1629,22 @@
   "types": "./dist/source-control/entry.d.ts",
   "symbols": {
    "BackupRepositoryState": "interface:bc5cb18ef9",
-   "BuildProviderArgs": "interface:e481111394",
-   "BuildProvidersArgs": "interface:cd0a7b53bb",
-   "BuildSourceControlProviderResult": "type:c5d46bcccc",
-   "CatalogPackage": "type:bb57d9201b",
-   "CommitBackupTreeInput": "interface:0ad1d62af6",
    "CommitErrorStage": "type:dae76baabf",
    "CommitExportArgs": "interface:ff4bd4425d",
    "CommitFailureCode": "type:f0764ab534",
    "CommitFile": "interface:03eb3853fc",
-   "CommitFilesResult": "type:b201ca36ec",
    "CommitLayoutPort": "interface:c3f532e0b5",
    "CommitOptions": "interface:1e8e19703c",
    "CommitOrchestrationArgs": "interface:026819bd98",
    "CommitSiteInput": "interface:0ad442161a",
    "CredentialResolverPort": "interface:aa1e20b051",
-   "CredentialedRepositoryTarget": "interface:fa29d6b46f",
    "DescribedTransportError": "interface:6def5b16a5",
    "DescriptorExtensionReader": "type:67bd2cc832",
    "DescriptorExtensions": "type:c565ef1712",
    "DescriptorPathPolicy": "interface:f60c3ebd2e",
    "FileSourcePort": "interface:127f927451",
-   "FileWritePlan": "interface:88083a0f99",
-   "FileWritePlanResult": "type:6217eb5962",
-   "FileWriteState": "interface:6b50b171e4",
    "HttpClientPort": "interface:42a9bae498",
-   "InspectBackupRepositoryFailureCode": "type:f8bed6db07",
-   "InspectBackupRepositoryResult": "type:692c9d875c",
-   "LoadedSourceControlProvider": "interface:ab54b32e1a",
    "PreviewCommitExportResult": "type:5ed925e9b5",
-   "ProviderCallFailure": "type:2961268603",
-   "ProviderCatalogPort": "interface:3f2dc84b9e",
    "RepositoryPathError": "class:f1d07d6c35",
    "RepositoryTarget": "interface:c0621ec30d",
    "RepositoryTargetValidator": "type:6efc89f021",
@@ -1699,24 +1655,16 @@
    "SourceControlCommitResult": "type:7ada8883ba",
    "SourceControlFetchPort": "type:4474ef50da",
    "SourceControlHostFacts": "interface:1fe0e4b711",
-   "SourceControlProvider": "type:2c6433f810",
    "SourceControlProviderDescriptor": "interface:c0e37370b5",
    "SourceControlProviderKit": "interface:be67c1e551",
-   "SourceControlProviderModule": "interface:7a8bc423d5",
-   "SourceControlProviderOperations": "interface:cf4c84708e",
-   "SourceControlProviderRegistry": "interface:e0d89dfafe",
-   "UploadedBackupBlob": "interface:4903f64670",
-   "WriteFile": "interface:11670123cd",
    "buildLoadedSourceControlProvider": "function:702110e463",
    "buildSourceControlProvider": "function:52f85d518e",
    "buildSourceControlProviderForApi": "function:b62b9c2d55",
    "buildSourceControlProviders": "function:ebc5efe34c",
    "commitSiteToSourceControl": "function:3426f89181",
-   "createSourceControlFetchAdapter": "function:5b828b26c3",
    "createSourceControlProviderKit": "function:10ff640ced",
    "findReservedPath": "function:15ca8139b9",
    "isUnderWorkflowPath": "function:e0414fbc56",
-   "loadSourceControlProviderRegistry": "function:ddf81b9bfe",
    "normalizeRepositoryFolder": "function:6082f45eda",
    "originOf": "function:81da5a6551",
    "parseSourceControlProvidersFile": "function:abdd3dac9d",
@@ -1887,7 +1835,6 @@
    "RouteManifest": "interface:3cc4cc07b1",
    "RouteManifestPort": "interface:d77e76329c",
    "ThemeLayoutPort": "interface:450fcfa541",
-   "createExportFetchAdapter": "function:697d8d0896",
    "exportSite": "function:e3a1f75b4e",
    "exportUrlLocations": "function:e98b62d983",
    "extractAssetUrls": "function:5b6fc41b34",

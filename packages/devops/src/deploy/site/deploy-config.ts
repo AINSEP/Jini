@@ -48,15 +48,12 @@ function readOptionalFile({ file }: { file: string }, _options = {}): string | u
 /** The notes array for `targetId`, or a loud error naming the malformed overlay file. */
 function hostNotesFor({ raw, targetId, file, commandLabel }: { raw: string; targetId: string; file: string; commandLabel: string }, _options = {}): readonly string[] {
   const parsed: unknown = JSON.parse(raw);
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error(`${commandLabel}: ${file} must map each target id to an array of note strings (target "${targetId}")`);
+  if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const entry = Object.hasOwn(parsed, targetId) ? (parsed as Record<string, unknown>)[targetId] : undefined;
+    if (entry === undefined) return [];
+    if (Array.isArray(entry) && entry.every((note) => typeof note === "string")) return entry;
   }
-  const entry = Object.hasOwn(parsed, targetId) ? (parsed as Record<string, unknown>)[targetId] : undefined;
-  if (entry === undefined) return [];
-  if (!Array.isArray(entry) || !entry.every((note) => typeof note === "string")) {
-    throw new Error(`${commandLabel}: ${file} must map each target id to an array of note strings (target "${targetId}")`);
-  }
-  return entry;
+  throw new Error(`${commandLabel}: ${file} must map each target id to an array of note strings (target "${targetId}")`);
 }
 
 /**

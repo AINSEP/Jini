@@ -44,15 +44,18 @@ export class SqlTokenStore implements TokenStorePort {
   }
 
   // Host-owned table names need an explicit column schema, as in the settings adapter.
-  private from(db: Kysely<unknown>) {
-    return db.withTables<Record<string, GatedMutationTokensTable>>().selectFrom(this.tables.tokens);
+  private table({ db }: { db: Kysely<unknown> }) {
+    return db.withTables<Record<string, GatedMutationTokensTable>>();
+  }
+
+  private findRow({ db, token }: { db: Kysely<unknown>; token: string }) {
+    return this.table({ db }).selectFrom(this.tables.tokens).selectAll().where("confirmation_token", "=", token).executeTakeFirst();
   }
 
   async save({ record }: { record: ConfirmationTokenRecord }, _optional: Record<string, never> = {}): Promise<void> {
     const row = toRow({ record });
     await this.kernel.run((db) =>
-      db
-        .withTables<Record<string, GatedMutationTokensTable>>()
+      this.table({ db })
         .insertInto(this.tables.tokens)
         .values(row)
         .onConflict((oc) => oc.column("confirmation_token").doUpdateSet(row))
@@ -61,9 +64,7 @@ export class SqlTokenStore implements TokenStorePort {
   }
 
   async findByToken({ token }: { token: string }, _optional: Record<string, never> = {}): Promise<ConfirmationTokenRecord | null> {
-    const row = await this.kernel.run((db) =>
-      this.from(db).selectAll().where("confirmation_token", "=", token).executeTakeFirst()
-    );
+    const row = await this.kernel.run((db) => this.findRow({ db, token }));
     return row ? toRecord({ row }) : null;
   }
 
@@ -74,17 +75,14 @@ export class SqlTokenStore implements TokenStorePort {
   ): Promise<{ redeemed: boolean; record: ConfirmationTokenRecord | null }> {
     return this.kernel.transaction(async () => {
       await this.kernel.lockKey(`gated_mutation_tokens:${params.token}`);
-      const row = await this.kernel.run((db) =>
-        this.from(db).selectAll().where("confirmation_token", "=", params.token).executeTakeFirst()
-      );
+      const row = await this.kernel.run((db) => this.findRow({ db, token: params.token }));
       if (!row) return { redeemed: false, record: null };
 
       const record = toRecord({ row });
       if (!isRedeemable({ record, now: params.now })) return { redeemed: false, record };
 
       const result = await this.kernel.run((db) =>
-        db
-          .withTables<Record<string, GatedMutationTokensTable>>()
+        this.table({ db })
           .updateTable(this.tables.tokens)
           .set({ status: "redeemed" })
           .where("confirmation_token", "=", params.token)
@@ -105,8 +103,7 @@ export class SqlTokenStore implements TokenStorePort {
    */
   async expire({ token }: { token: string }, _optional: Record<string, never> = {}): Promise<void> {
     await this.kernel.run((db) =>
-      db
-        .withTables<Record<string, GatedMutationTokensTable>>()
+      this.table({ db })
         .updateTable(this.tables.tokens)
         .set({ status: "expired" })
         .where("confirmation_token", "=", token)
@@ -119,7 +116,7 @@ export class SqlTokenStore implements TokenStorePort {
   async count(): Promise<number> {
     // An ungrouped COUNT(*) always yields exactly one non-null row, so no empty-result fallback exists.
     const row = await this.kernel.run((db) =>
-      this.from(db).select((eb) => eb.fn.countAll<number | string>().as("value")).executeTakeFirstOrThrow()
+      this.table({ db }).selectFrom(this.tables.tokens).select((eb) => eb.fn.countAll<number | string>().as("value")).executeTakeFirstOrThrow()
     );
     return Number(row.value);
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { withMainWindowTracking, type WindowCreateOptions, type WindowHandle } from '../window-lifecycle.js';
 
-function fakeWindow(): WindowHandle & { closedListeners: Array<() => void>; destroyed: boolean; shown: boolean } {
+function fakeWindow(): WindowHandle & { closedListeners: Array<() => void>; destroyed: boolean; shown: boolean; close(): void } {
   const win = {
     closedListeners: [] as Array<() => void>,
     destroyed: false,
@@ -9,9 +9,6 @@ function fakeWindow(): WindowHandle & { closedListeners: Array<() => void>; dest
     async loadUrl() {},
     show() {
       win.shown = true;
-    },
-    hide() {
-      win.shown = false;
     },
     focus() {},
     close() {

@@ -4,7 +4,7 @@ import { AgentExecutorError } from '../agent-executor/index.js';
 import { ScheduledRunPersistenceError } from '../routines/routine-errors.js';
 import { AgentSessionStoreError } from '../store/agent-sessions/errors.js';
 import { createInactivityWatchdog } from '../close-status.js';
-import { classifyProcessExitFailure, resumableFromProcessExit } from '../run/core/retry.js';
+import { resumableFromProcessExit } from '../run/core/retry.js';
 import { isValidWallTime, isValidTimezone } from '../routines/schedule.js';
 
 describe('public object arguments retain errors and fail closed predicates', () => {
@@ -26,7 +26,6 @@ describe('public object arguments retain errors and fail closed predicates', () 
     expect(isValidTimezone({ tz: 'UTC' })).toBe(true);
   });
   it('retains signal retry classification and observed-output suppression', () => {
-    expect(classifyProcessExitFailure({ code: null, signal: 'SIGKILL' })).toEqual({ failure_category: 'process_exit', failure_detail: 'signal_killed', retryable: true });
     expect(resumableFromProcessExit({ code: null, signal: 'SIGKILL' })).toBe(true);
     expect(resumableFromProcessExit({ code: null, signal: 'SIGKILL' }, { sideEffects: { userVisibleOutputSeen: true } })).toBe(false);
   });

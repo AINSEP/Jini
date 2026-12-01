@@ -2,7 +2,6 @@
 // Update lifecycle rationale: Jini/packages/desktop-host/src/electron/updates/auto-update-controller.ts.
 import {
   createAutoUpdateController as createController,
-  createElectronUpdaterAdapter,
 } from "../electron/updates/index.js";
 import type { AutoUpdateController, ElectronUpdater } from "../electron/updates/index.js";
 import { createInstancePresence } from "./instance-presence.js";
@@ -32,7 +31,7 @@ interface AutoUpdateControllerDeps {
 function createAutoUpdateController(deps: AutoUpdateControllerDeps): AutoUpdateController {
   const isAlive = deps.isAlive;
   return createController({
-    updater: createElectronUpdaterAdapter({ updater: deps.updater }),
+    updater: deps.updater,
     platform: deps.platform,
     pid: deps.pid,
     presence: createInstancePresence({ directory: deps.presenceDir },

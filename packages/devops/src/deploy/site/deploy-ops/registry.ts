@@ -5,7 +5,7 @@ import { asDeployOpsModule, parseDeployOpsFile as parseDeployOpsDescriptors } fr
 import type { DeployOpsDescriptor, DeployOpsRegistry, LoadedDeployOps } from "@jini-ai/devops/deploy";
 
 /** Installed modules use the same activation, bundled digest and disk containment gates as deploy targets. */
-export const DEPLOY_OPS_FILENAME = "jini-deploy-ops.json";
+const DEPLOY_OPS_FILENAME = "jini-deploy-ops.json";
 
 const opsContribution = {
   filename: DEPLOY_OPS_FILENAME, contribution: "deploy ops",

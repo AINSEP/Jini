@@ -9,7 +9,6 @@ import type { requireToolPermission } from "@jini-ai/core";
 // redacting it into a message-stripped 500.
 import { ToolInputError } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import type { ToolContributor } from "@jini-ai/core";
 import { deploymentsAgentToolCatalog } from "@jini-ai/devops/deploy/site/agent-tools";
 import type { readDockerfileSource, writeDockerfileSourceWithIfMatch } from "@jini-ai/devops/deploy/site/dockerfile";
 import type { ExportRunner } from "./export-run.js";
@@ -189,14 +188,4 @@ export function buildDeploymentsRegistrations(routeDeps: DeploymentsToolDeps): T
     handlers,
     derivedRisk: deploymentsDerivedRisk,
   });
-}
-
-/**
- * Contributes Deployments's AI tools; called once by the composition root's
- * `installFirstPartyToolContributors()`, never as an import side effect.
- * Credential lookup and GitHub-login extraction are injected into credential owners so this
- * feature does not acquire a runtime path back to the assistant through credential discovery.
- */
-export function contributeDeploymentsTools(): ToolContributor<DeploymentsToolDeps, unknown> {
-  return { domain: "deployments", build: buildDeploymentsRegistrations, risk: deploymentsDerivedRisk };
 }

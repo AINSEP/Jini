@@ -47,8 +47,8 @@
  *   fields; error payloads stay minimal. Session handles and turn-end control
  *   are runtime/continuation concerns, distinct from RunLifecycle.resume.
  * - Failure classification belongs to run/core/retry. Signal kills may be
- *   transient (including OOM/eviction); the conservative side-effect guards and
- *   one-retry limit bound duplicate work and wasted attempts. Resumability
+ *   transient (including OOM/eviction); visible-output and tool-call guards
+ *   bound duplicate work. Resumability
  *   metadata does not itself start an automatic retry loop.
  * - Runtime behavior follows def-declared fields, not agent-ID branches, so a
  *   second CLI with the same prompt/output/lock behavior needs no driver fork.
@@ -96,7 +96,7 @@ export * from './page-approval-context.js';
 export * from './agent-executor/index.js';
 export * from './terminal-session.js';
 export * from './tokens.js';
-export * from './run/index.js';
+export { resumableFromProcessExit, type RunRetrySideEffectState } from './run/core/retry.js';
 export * from './continuation/index.js';
 export * from './routines/types.js';
 export * from './routines/schedule.js';

@@ -21,9 +21,6 @@
       ],
       "@jini-ai/daemon/store/event-log/sqlite": [
         "../daemon/dist/store/event-log/sqlite.d.ts"
-      ],
-      "@jini-ai/daemon/store/agent-sessions/sqlite": [
-        "../daemon/dist/store/agent-sessions/sqlite.d.ts"
       ]
     }
   },

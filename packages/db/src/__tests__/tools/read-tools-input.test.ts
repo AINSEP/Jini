@@ -14,7 +14,7 @@ function harness() {
     readers: {
       inputRecord: input => input as Record<string, unknown>, string: (input, key) => String(input[key]), noInput: () => {},
       isRecord: (input): input is Record<string, unknown> => input !== null && typeof input === "object" && !Array.isArray(input),
-      optionalString: (input, key) => input[key] as string | undefined, optionalNumber: (input, key) => input[key] as number | undefined,
+      optionalString: (input, key) => input[key] as string | undefined,
       optionalBoolean: (input, key) => input[key] as boolean | undefined,
     },
     introspection: { getHealth: async () => ({}), getSchemaState: async () => ({}), listPendingMigrations: async () => [] },

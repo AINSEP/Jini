@@ -28,34 +28,18 @@ export interface EnvAccessSource {
   declaredEnvNames?: ReadonlySet<string>;
 }
 
-/** An injected environment map, such as the one a process entry hands to its helpers. */
-export type DeclaredEnvMap = Readonly<Record<string, string | undefined>>;
-
 type HardwiringInspector = ReturnType<typeof createHardwiringInspector>;
 type AmbientEnv = 'process.env' | 'import.meta.env';
 
 const ACCESS_REASON = 'Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.';
 const IMPORT_TIME_REASON = 'This environment read runs while the module is being imported, before a host can supply configuration; move it into the process entry.';
 const UNDECLARED_REASON = 'This process entry reads an environment name that is not declared for it; declare the name for this entry or take the value from the host.';
-const DYNAMIC_REASON = 'This process entry reads the environment with a computed key or an unbounded rest; read declared names, and use readDeclaredEnvKey for a computed key.';
+const DYNAMIC_REASON = 'This process entry reads the environment with a computed key or an unbounded rest; read declared names and pass their values explicitly.';
 /** Debt identity of a computed key or rest read: the runtime key is never known, nor reported. */
 const DYNAMIC_IDENTITY = 'dynamic-key';
-const UNDECLARED_KEY_MESSAGE = 'The requested environment name is not declared for this process entry.';
 
 /** One key an entry takes from the ambient object; `key` is undefined when it is computed or a rest. */
 interface EntryRead { node: ts.Node; key: string | undefined }
-
-/** The checked accessor for a computed key: the entry's declared set decides before the map is indexed.
- * Fails with a fixed message that never names the requested key or any value.
- */
-export function readDeclaredEnvKey(
-  { env, declaredNames, key }: { env: DeclaredEnvMap; declaredNames: ReadonlySet<string>; key: string },
-  _optional: Record<string, never> = {},
-): string | undefined {
-  if (!declaredNames.has(key)) throw new Error(UNDECLARED_KEY_MESSAGE);
-  // A declared name missing from the map must not fall through to an inherited property.
-  return Object.hasOwn(env, key) ? env[key] : undefined;
-}
 
 function createEnvAccessSyntax({ compiler: c, inspector }: { compiler: typeof ts; inspector: HardwiringInspector }) {
   function isImportMetaEnv({ node }: { node: ts.Node }): boolean {

@@ -53,9 +53,6 @@ interface Planned { readonly changes: readonly DnsChange[]; readonly blockers: r
 
 const OP_ORDER: Readonly<Record<DnsChange['op'], number>> = { delete: 0, update: 1, create: 2 };
 
-/** Moved to `@jini-ai/core/records`; re-exported so existing `@jini-ai/devops/dns` importers keep working. */
-export { canonicalJson };
-
 /** sha-256 hex over the canonical plan, excluding any fingerprint it already carries. */
 export function fingerprintPlan(required: { readonly plan: Omit<DnsChangePlan, 'fingerprint'> & { readonly fingerprint?: string } }, _optional = {}): string {
   const body = { ...required.plan };
@@ -124,9 +121,8 @@ function addressChanges(name: string, desired: readonly DnsRecord[], existing: r
       changes.push({ op: 'create', after: want, reason: `Point ${name} at the required ${want.type} target.` });
     } else if (!sameValueSet({ left: have.values, right: want.values })) {
       changes.push({ op: 'update', before: have, after: { ...have, ttl: want.ttl, values: want.values } as DnsRecord, reason: `Replace the ${want.type} values at ${name} with the required target.` });
-    } else {
-      // Already satisfied: the record is left untouched and shows up in `preserved`.
     }
+    // Already satisfied records stay untouched and show up in `preserved`.
   }
   return changes;
 }

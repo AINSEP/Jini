@@ -49,7 +49,7 @@ const FORBIDDEN_TOP_LEVEL_DIRS = ['foundry', 'examples', 'AI-Dev-Shop'];
 
 /** Approved db entry points only: private implementation paths remain forbidden by R2. */
 const DB_PUBLIC_IMPORTS = new Set([
-  '@jini-ai/db/core', '@jini-ai/db/sqlite', '@jini-ai/db/pglite', '@jini-ai/db/postgres',
+  '@jini-ai/db/core', '@jini-ai/db/sqlite', '@jini-ai/db/pglite',
   '@jini-ai/db/kernel', '@jini-ai/db/kernel/sqlite', '@jini-ai/db/kernel/pglite',
   '@jini-ai/db/kernel/postgres', '@jini-ai/db/migrate', '@jini-ai/db/package.json',
 ]);
@@ -59,8 +59,7 @@ const STORAGE_PUBLIC_IMPORTS = new Set([
   '@jini-ai/chat/core', '@jini-ai/chat/store', '@jini-ai/chat/store/sqlite',
   '@jini-ai/chat/store/pglite', '@jini-ai/chat/store/postgres',
   '@jini-ai/daemon/store/event-log/sqlite', '@jini-ai/daemon/store/agent-sessions',
-  '@jini-ai/daemon/store/agent-sessions/sqlite', '@jini-ai/daemon/store/agent-sessions/pglite',
-  '@jini-ai/daemon/store/agent-sessions/postgres',
+  '@jini-ai/daemon/store/agent-sessions/kernel',
   '@jini-ai/registry/tool-catalog', '@jini-ai/registry/tool-catalog/sqlite',
   '@jini-ai/server/storage',
   '@jini-ai/server/store/projects/sqlite',

@@ -35,7 +35,6 @@ export interface ImportPluginStateDeps {
   validatePath(required: { path: string }): void;
 }
 
-type InstalledPlugin = InstalledImportPlugin;
 type MemoryDirs = Pick<ReturnType<AgentPluginLayout["forWorkspace"]>, "pluginMemoryDir">;
 
 /** Functional private staging state; discarded with the import stage, never an import history report. */
@@ -89,7 +88,7 @@ export async function restoreImportedPluginState(required: { root: string; dir: 
  *   unrecognised or edited version explicitly stays off.
  * `trusted` already excludes edited units.
  */
-function importedActivation(required: { plugin: ImportedArchivePlugin; installed: readonly InstalledPlugin[]; trusted: ReadonlySet<string>; edited: boolean }): boolean {
+function importedActivation(required: { plugin: ImportedArchivePlugin; installed: readonly InstalledImportPlugin[]; trusted: ReadonlySet<string>; edited: boolean }): boolean {
   const { plugin } = required;
   const local = required.installed.find(local => local.pluginId === plugin.id);
   if (local && local.archiveDigest !== plugin.digest && !required.edited) return plugin.enabled;

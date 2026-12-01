@@ -27,14 +27,15 @@ describe('publish jobs: bounded snapshots independent of a delegated call', () =
   });
 
   it('bounds completed retention and cannot evict a running job', () => {
-    const store = createPublishJobStore({}, { maxCompleted: 1 });
-    for (const id of ['one', 'two']) {
+    const store = createPublishJobStore({});
+    for (const id of Array.from({ length: 21 }, (_, index) => String(index))) {
       store.begin({ jobId: id, scopeId: 'a', target: 'host', startedAtIso: id });
       store.settle({ jobId: id, status: 'completed', finishedAtIso: id });
     }
     store.begin({ jobId: 'active', scopeId: 'a', target: 'host', startedAtIso: 'now' });
-    expect(store.get({ scopeId: 'a', jobId: 'one' })).toBeUndefined();
-    expect(store.get({ scopeId: 'a', jobId: 'two' })?.status).toBe('completed');
+    expect(store.get({ scopeId: 'a', jobId: '0' })).toBeUndefined();
+    expect(store.get({ scopeId: 'a', jobId: '1' })?.status).toBe('completed');
+    expect(store.get({ scopeId: 'a', jobId: '20' })?.status).toBe('completed');
     expect(store.latest()?.jobId).toBe('active');
   });
 });
@@ -58,10 +59,6 @@ it('recovery text distinguishes unknown creation and acknowledged bytes without 
   if (!recorded) throw new Error('fixture job was not recorded');
   const created = publishJobRecoveryMessage({ job: { ...recorded, progress: { phase: 'creating', deploymentCreated: true, totalFiles: 3 } }, statusToolId: 'get_publish_status' });
   expect(created).toContain('Deployment: created; uploaded files: unknown of 3 distinct files');
-});
-
-it.each([0, 1.5, 1001])('rejects a retention limit outside the integer 1–1000 range (%s)', maxCompleted => {
-  expect(() => createPublishJobStore({}, { maxCompleted })).toThrow(new RangeError('Publish retention must be 1–1000 jobs.'));
 });
 
 it('fences retained publish ids and returns a job only for the same explicit request', () => {

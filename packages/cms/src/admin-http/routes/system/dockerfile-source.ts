@@ -1,4 +1,4 @@
-import type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/cms-system-deploy";
+import type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/deployment-admin";
 import { requireAdminAuthorize } from "../../authorize.js";
 import { defineJsonRoute, ok, routeReply, type JsonRouteSpec, type RouteReply } from '@jini-ai/core/contracts/server';
 

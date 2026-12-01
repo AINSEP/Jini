@@ -1,8 +1,7 @@
-import type { ProcessRequest, ProcessRunnerPort } from '../checks/ports.js';
 export { selectNodeRuntime } from './node-runtime.js';
 export { sourceTreeStamp } from './source-tree-stamp.js';
 export { createDevServerRetirement } from './server-retirement.js';
-export { isPortFree, pickFreePort, LOOPBACK_HOSTS } from './free-port.js';
+export { isPortFree, pickFreePort } from './free-port.js';
 export { resolveBindHost, isLoopbackHost, DEFAULT_LOCAL_BIND_HOST } from './bind-host.js';
 
 export interface EnvLoaderPort { load(args: { path: string }): void }
@@ -33,22 +32,6 @@ export function parseLsofListeners({ stdout }: { stdout: string }, _optional: Re
     }
   }
   return found;
-}
-
-/** Best-effort TCP-listener lookup. The host supplies the platform's listener executable/args. */
-export async function listenersOn({ port, runner, listenerCommand }: {
-  port: number; runner: ProcessRunnerPort;
-  listenerCommand: (args: { port: number }) => ProcessRequest;
-}, _optional: Record<string, never> = {}): Promise<PortListener[]> {
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new RangeError('port must be an integer from 1 to 65535');
-  const request = listenerCommand({ port });
-  try {
-    const output = await runner.run(request);
-    if (output.exitCode !== 0 || !output.stdout) return [];
-    return parseLsofListeners({ stdout: output.stdout });
-  } catch {
-    return [];
-  }
 }
 
 /** Minimal listener port; adapters may supply HTTP, HTTPS, or a deterministic socket double. */
@@ -115,7 +98,7 @@ export async function listenServer({ server, port }: { server: ServerListenerPor
  */
 
 /** Ports an auto-start boot tries, starting at the requested one, before giving up. */
-export const AUTO_START_PORT_ATTEMPTS = 20;
+const AUTO_START_PORT_ATTEMPTS = 20;
 
 /**
  * Listens `server` on `port` (and `bindHost`, when set); resolves the port actually bound.

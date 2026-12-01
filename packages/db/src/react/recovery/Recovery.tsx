@@ -2,7 +2,7 @@ import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import type { AdminRecoveryStatusEnvelope as AdminRecoveryStatus } from "@jini-ai/core/contracts/site/cms-recovery";
 import { formatTimestamp, type Translate } from "@jini-ai/core/text";
-import { RestoreFlowBody } from "./Recovery.restore-steps.js";
+import { RestoreFlow } from "./Recovery.restore-steps.js";
 
 type Empty = Record<string, never>;
 
@@ -127,17 +127,6 @@ export interface RecoveryProps {
     recoveryBannerTone: (banner: NonNullable<AdminRecoveryStatus["banner"]>) => "error" | "warning" | "";
     restoreButtonAccessibleName: (required: { locale: string; point: Pick<AdminRestorePoint, "createdAt">; viewerTimeZone: string }, options?: Empty) => string;
   };
-}
-
-export interface RestoreFlowProps {
-  point: AdminRestorePoint;
-  onBack: () => void;
-  /** Dependency injection seam for tests — see `PostsProps.usePostsHook` for the convention.
-   *  The host supplies its wired restore hook. */
-  useRestoreFlowHook: RecoveryProps["useRestoreFlowHook"];
-  copy: RecoveryProps["copy"];
-  ServerLabel: RecoveryProps["ServerLabel"];
-  viewerTimeZone: string;
 }
 
 /**
@@ -331,11 +320,6 @@ function RestorePointsPanel(props: {
       <RestorePointsList locale={locale} points={props.points} onSelect={props.onSelect} kit={kit} copy={copy} viewerTimeZone={viewerTimeZone} />
     </div>
   );
-}
-
-function RestoreFlow({ point, onBack, useRestoreFlowHook, copy, ServerLabel, viewerTimeZone }: RestoreFlowProps) {
-  const controller = useRestoreFlowHook({ point });
-  return <RestoreFlowBody point={point} onBack={onBack} controller={controller} copy={copy} ServerLabel={ServerLabel} viewerTimeZone={viewerTimeZone} />;
 }
 
 /** The "Restore" tab's own panel — `RestoreFlow` for whichever point is selected, or a prompt back

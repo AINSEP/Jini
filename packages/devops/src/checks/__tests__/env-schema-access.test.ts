@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
-import { createEnvAccessInspector, ENV_ACCESS_RULES, readDeclaredEnvKey } from '../env-access.js';
+import { createEnvAccessInspector, ENV_ACCESS_RULES } from '../env-access.js';
 import type { EnvAccessSource } from '../env-access.js';
 import { createHardwiringInspector } from '../hardwiring.js';
 
@@ -54,21 +54,8 @@ describe('HW13: a process entry reads only the environment names declared for it
     expect(dynamic).toMatchObject([{ rule: 'HW13-env-undeclared-entry', line: 1, fingerprint: fingerprint('dynamic-key') }]);
     expect(findings('const { PORT, ...rest } = process.env;', { declaredEnvNames: names })).toEqual([['HW13-env-undeclared-entry', 1]]);
     expect(findings('const key = "PORT"; const { [key]: port } = process.env;', { declaredEnvNames: names })).toEqual([['HW13-env-undeclared-entry', 1]]);
-    // The checked accessor is the one way to read a computed key from the injected map.
-    expect(findings('export function read(name) { return readDeclaredEnvKey({ env: process.env, declaredNames, key: name }); }', { declaredEnvNames: names })).toEqual([]);
-
-    const env = { PORT: '8080', HOST: 'secret-host' };
-    expect(readDeclaredEnvKey({ env, declaredNames: names, key: 'PORT' })).toBe('8080');
-    expect(readDeclaredEnvKey({ env: {}, declaredNames: names, key: 'PORT' })).toBeUndefined();
-    for (const key of ['HOST', 'constructor', '__proto__', 'toString']) {
-      expect(() => readDeclaredEnvKey({ env, declaredNames: names, key })).toThrow('The requested environment name is not declared for this process entry.');
-    }
-    // A declared name missing from the map never falls through to an inherited property.
-    expect(readDeclaredEnvKey({ env: {}, declaredNames: declared('toString'), key: 'toString' })).toBeUndefined();
-    let message = '';
-    try { readDeclaredEnvKey({ env, declaredNames: names, key: 'HOST' }); } catch (error) { message = String(error); }
-    expect(message).not.toContain('HOST');
-    expect(message).not.toContain('secret-host');
+    // Entries may forward the map; computed reads still require declared values.
+    expect(findings('export function start() { return run({ env: process.env }); }', { declaredEnvNames: names })).toEqual([]);
   });
 });
 

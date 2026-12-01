@@ -8,7 +8,6 @@
 import { describe, expect, test } from "vitest";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ToolExecutionResult, ToolExecutor } from "../../tool-executor-types.js";
-import { withToolCallAnalytics } from "../analytics.js";
 import { withToolCallObservability } from "../observability.js";
 import { withFederatedRefusalDiagnosis } from "../federated-refusal.js";
 import { withRedactedToolFailures } from "../redaction.js";
@@ -29,7 +28,6 @@ const observability: Pick<ObservabilityPort, "trackOperation"> = {
 const reporter = { record: () => ({ errorId: "ERR-0001-0000-0000-0000" }) };
 
 const wrappers: ReadonlyArray<readonly [string, (inner: ToolExecutor) => ToolExecutor]> = [
-  ["withToolCallAnalytics", (inner) => withToolCallAnalytics({ inner, analytics: { capture: () => {} } })],
   ["withToolCallObservability", (inner) => withToolCallObservability({ inner, reporter, observability }, {})],
   ["withFederatedRefusalDiagnosis", (inner) => withFederatedRefusalDiagnosis({
     inner,

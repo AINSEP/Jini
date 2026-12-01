@@ -4,7 +4,7 @@ import { providerOk } from '@jini-ai/core/provider-registry';
 import type { DnsPlanRequirement, DnsProvider, DnsRecord } from '../contract.js';
 import { createManualDnsProvider, MANUAL_DNS_PROVIDER_ID, relativeHost, renderDnsInstructions } from '../manual.js';
 import { planDnsChanges } from '../plan.js';
-import { AuthoritativeDnsToken, createDnsProviderRegistry, dnsProviderDefinition, dnsProviderShapeError, DnsProviderRegistryToken } from '../registry.js';
+import { createDnsProviderRegistry, dnsProviderDefinition, dnsProviderShapeError } from '../registry.js';
 import { ctx, fakeResolver, plan } from './fakes.js';
 
 const ns = { 'example.test': ['ns1.host.test', 'ns2.host.test'] };
@@ -83,8 +83,8 @@ describe('manual provider: listing', () => {
   });
 
   test('declares itself non-automatic without apply', () => {
-    const provider = createManualDnsProvider({ resolver: fakeResolver({}) }, { label: 'By hand' });
-    expect(provider).toMatchObject({ id: MANUAL_DNS_PROVIDER_ID, label: 'By hand', credentialKeys: [], capabilities: { automatic: false, apexFlattening: false, proxy: false } });
+    const provider = createManualDnsProvider({ resolver: fakeResolver({}) });
+    expect(provider).toMatchObject({ id: MANUAL_DNS_PROVIDER_ID, label: 'Manual (any DNS host)', credentialKeys: [], capabilities: { automatic: false, apexFlattening: false, proxy: false } });
     expect(provider.apply).toBeUndefined();
     expect(createManualDnsProvider({ resolver: fakeResolver({}) }).label).toBe('Manual (any DNS host)');
   });
@@ -191,10 +191,8 @@ describe('DNS provider registry', () => {
     expect(dnsProviderShapeError({ provider })).toBe(reason);
   });
 
-  test('accepts both a manual and an automatic provider shape; exposes tokens', () => {
+  test('accepts both a manual and an automatic provider shape', () => {
     expect(dnsProviderShapeError({ provider: automatic })).toBeUndefined();
     expect(dnsProviderShapeError({ provider: createManualDnsProvider({ resolver }) })).toBeUndefined();
-    expect(DnsProviderRegistryToken).toMatchObject({ id: 'jini.dnsProviderRegistry', cardinality: 'one' });
-    expect(AuthoritativeDnsToken).toMatchObject({ id: 'jini.authoritativeDns', cardinality: 'one' });
   });
 });

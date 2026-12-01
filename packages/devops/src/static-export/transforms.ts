@@ -1,9 +1,9 @@
 import { escapeHtml } from '@jini-ai/core/text';
 import { htmlUrlLocations } from './html-url-locations.js';
-export { exportUrlLocations } from './html-url-locations.js';
 import { ExportPathError } from './contracts.js';
 import { cssUrlTokens } from './css-urls.js';
 import { trimCharsEnd } from '@jini-ai/core/primitives';
+import { escapeHtml } from '@jini-ai/core/text';
 
 // Reserved `.invalid` origins used only to resolve and compare URLs locally; never fetched. Both
 // schemes are "special" to the URL parser, so https resolves exactly as http did.
@@ -23,7 +23,7 @@ function safeHref(value: string): string {
 /** Normalize the optional output URL prefix; no product layout is implied. */
 export function normalizeBasePath(required: { raw: string }, _optional: Record<string, never> = {}): string {
   const trimmed = trimCharsEnd({ text: required.raw.trim(), chars: '/' });
-  if (trimmed === '' || trimmed === '/') return '';
+  if (trimmed === '') return ''; // trimCharsEnd removed every trailing slash.
   if (/[\\\x00-\x20\x7f?#"'<>]/.test(trimmed) || trimmed.startsWith('//')) throw new ExportPathError('Invalid export base path.');
   const normalized = trimmed.startsWith('/') ? trimmed : '/' + trimmed;
   if (normalized.split('/').slice(1).some(segment => !segment || segment === '.' || segment === '..')) throw new ExportPathError('Invalid export base path.');
@@ -196,7 +196,7 @@ export function outputFileForUrl(required: { url: string }, optional: { contentR
   let decoded: string;
   try { decoded = decodeURIComponent(required.url.split(/[?#]/)[0]!); } catch { throw new ExportPathError('Invalid URL encoding — refused'); }
   const relative = trimCharsEnd({ text: decoded.slice(1), chars: '/' });
-  if (relative) safeRelativeOutputFile({ value: relative });
+  // Appending index.html preserves invalid components; validate the exact final file below.
   const output = optional.contentRoute && !isJsonRoute(relative) ? contentIndexFile(relative) : relative;
   return safeRelativeOutputFile({ value: output });
 }

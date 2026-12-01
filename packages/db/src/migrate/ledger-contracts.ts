@@ -6,7 +6,7 @@ export interface LedgerRow {
   applied_at: string;
 }
 
-type LedgerDb = Record<string, LedgerRow>;
+export type LedgerDb = Record<string, LedgerRow>;
 
 /** Persisted identities remain host-owned; no existing row is rewritten. */
 export interface LegacyLedgerMapping {

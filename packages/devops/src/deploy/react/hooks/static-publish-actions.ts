@@ -1,9 +1,9 @@
 import { formatUserFacingError } from "@jini-ai/core";
 import { buildStaticPublishConfig, staticPublishProjectNameToSend, type AdminPublishTargetDescriptor } from "../rules.js";
-import type { useStaticPublish, StaticPublishController, StaticPublishOptions } from "./use-static-publish.hooks.js";
+import type { useStaticPublish, StaticPublishOptions } from "./use-static-publish.hooks.js";
 import type { useStaticPublishForm } from "./static-publish-form.hooks.js";
 import type { useStaticPublishRun } from "./static-publish-run.hooks.js";
-type AdminStaticPublishConfig = NonNullable<StaticPublishOptions["destination"]>["config"];
+import type { AdminStaticPublishConfig } from "@jini-ai/core/contracts/site/deployment-admin";
 
 export const UNKNOWN_ERROR = "The publish service returned no explanation. Check publish status before trying again, and report this message if the problem continues.";
 
@@ -13,7 +13,7 @@ export async function publish({ options, form, state, port, locale, t, deps }: {
   state: ReturnType<typeof useStaticPublishRun>;
 } & Pick<Parameters<typeof useStaticPublish>[0], "port" | "locale" | "t" | "deps">, _optional = {}) {
   const { selectedTarget, configValues, projectName } = form;
-  const { publishingRef, seededRef, pollFailuresRef, setPollError, setPublishError, setPublishFailure, setPublishing, setRun } = state;
+  const { publishingRef, seededRef, pollFailuresRef, setPollError, setPublishFailure, setPublishing, setRun } = state;
   const { publishTriggerErrorMessage, describeApiError, errorRedactionOptions } = deps;
     // A second call while the first is still in flight is a duplicate submit (e.g. a double-click
     // landing before React re-renders with the button disabled) — ignore it here too, not just via
@@ -33,7 +33,6 @@ export async function publish({ options, form, state, port, locale, t, deps }: {
     // this same button is exactly the recovery path a stalled `pollError` is meant to unblock.
     pollFailuresRef.current = 0;
     setPollError(null);
-    setPublishError(null);
     setPublishFailure(null);
     setPublishing(true);
     try {
@@ -47,7 +46,6 @@ export async function publish({ options, form, state, port, locale, t, deps }: {
     } catch (err) {
       const failure = formatUserFacingError({ message: publishTriggerErrorMessage({ locale, error: describeApiError({ e: err, fallback: UNKNOWN_ERROR }) }),
         action: t("Check publish status before starting another publish. Copy details and report this problem."), step: "static.publish.start", cause: err }, errorRedactionOptions);
-      setPublishError(failure.message);
       setPublishFailure(failure);
     } finally {
       publishingRef.current = false;

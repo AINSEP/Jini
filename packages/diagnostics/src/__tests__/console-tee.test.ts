@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { inspect } from 'node:util';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRedactedOutputSink, installConsoleTee, type CaptureFailure, type ConsoleTeeBuffer, type TeeableConsole } from '../console-tee.js';
+import { createRedactedOutputSink, installConsoleTee, type ConsoleTeeBuffer, type TeeableConsole } from '../console-tee.js';
 import { redactText } from '../redaction.js';
 
 afterEach(() => vi.restoreAllMocks());
@@ -238,19 +238,19 @@ it('writes nothing for an empty redaction result', async () => {
   expect(output).toEqual([]);
 });
 
-it('reports each failed capture step by stage, with the original error, without interrupting the console call', async () => {
+it('keeps console calls and later child lines flowing after redaction and buffer failures', async () => {
   const { target, calls } = fakeConsole();
-  const failures: CaptureFailure[] = [];
-  const onFailure = (failure: CaptureFailure) => { failures.push(failure); };
   const buffer: ConsoleTeeBuffer = { append: () => { throw new Error('buffer full'); } };
-  installConsoleTee({ buffer }, { target, onFailure, redact: ({ text }) => { if (text === 'bad') throw new Error('redactor'); return text; } });
+  installConsoleTee({ buffer }, { target, redact: ({ text }) => { if (text === 'bad') throw new Error('redactor'); return text; } });
   target.log('bad');
   target.log('good');
   expect(calls.map(([, args]) => args[0])).toEqual(['[log redaction failed]', 'good']);
-  expect(failures.map(f => [f.stage, (f.error as Error).message])).toEqual([['format', 'redactor'], ['append', 'buffer full'], ['append', 'buffer full']]);
-  const sinkFailures: CaptureFailure[] = [];
-  const stream = createRedactedOutputSink({ sink: { write: () => true }, redact: () => { throw new Error('sink redactor'); } }, { onFailure: f => { sinkFailures.push(f); } });
-  stream.end('raw\n');
+  const lines: string[] = [];
+  const stream = createRedactedOutputSink({ sink: { write: (line: string) => { lines.push(line); return true; } }, redact: ({ text }) => {
+    if (text === 'raw') throw new Error('sink redactor');
+    return text;
+  } });
+  stream.end('raw\ngood\n');
   await once(stream, 'finish');
-  expect(sinkFailures.map(f => [f.stage, (f.error as Error).message])).toEqual([['redact', 'sink redactor']]);
+  expect(lines).toEqual(['[output redaction failed]\n', 'good\n']);
 });

@@ -28,7 +28,7 @@ const run = (watermarkSource: ReturnType<typeof source>["port"]) =>
   computeDisclosure({ deps: { watermarkSource, coveredCategories: covered }, input: { restorePointId: "rp1" } });
 
 test("a usable baseline discloses covered counts only, a missing covered count as 0, never an uncovered category", async () => {
-  const counts = source({ available: true, watermarkAtCapture: 10, currentWatermark: 14 }, { pages: 3, entries: 9 });
+  const counts = source({ available: true, watermarkAtCapture: 10 }, { pages: 3, entries: 9 });
 
   assert.deepEqual(await run(counts.port), { partial: true, watermarkBaselineAvailable: true, counts: { pages: 3, media: 0 } });
   assert.equal(counts.reads(), 1);

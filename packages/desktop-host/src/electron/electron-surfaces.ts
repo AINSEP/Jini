@@ -9,8 +9,6 @@ export interface ElectronAppLike {
   on({ event, listener }: { event: 'second-instance'; listener: () => void }): void;
   /** Real Electron: `app.getRecentDocuments()` — the OS-tracked recently-opened list (macOS Dock menu / Windows Jump List). Backs `ShellPort.recentDirs`. */
   getRecentDocuments(): string[];
-  /** Real Electron: `app.addRecentDocument(path)`. Not called by anything in this package yet — declared alongside `getRecentDocuments` for interface symmetry with Electron's real API (a host wiring its own "open recent" UI can call it directly against the real `app` module without needing a port method here). */
-  addRecentDocument({ path }: { path: string }): void;
 }
 
 export interface ElectronNavigationEvent {
@@ -45,7 +43,7 @@ export interface ElectronWebContentsLike {
   on({ event, listener }: { event: 'will-navigate'; listener: (args: { event: ElectronNavigationEvent; url: string }) => void }): void;
   printToPDF(options: Record<string, unknown>): Promise<Buffer>;
   capturePage(requiredArgs: Record<string, never>, optionalArgs?: { rect?: { x: number; y: number; width: number; height: number } | undefined }): Promise<{ toPNG(): Buffer }>;
-  /** Optional URL-capture capabilities; HTML-only hosts need not supply these. */
+  /** Optional capabilities required by URL capture, unused by ordinary host windows. */
   getURL?(): string;
   getTitle?(): string;
   executeJavaScript?(expression: string): Promise<unknown>;
@@ -72,29 +70,10 @@ export interface ElectronBrowserWindowOptions {
   useContentSize?: boolean;
   width?: number;
   height?: number;
-  webPreferences?: { javascript?: boolean; offscreen?: boolean; [key: string]: unknown };
+  webPreferences?: { javascript?: boolean; [key: string]: unknown };
 }
 
 export type ElectronBrowserWindowFactory = (requiredArgs: Record<string, never>, optionalArgs?: ElectronBrowserWindowOptions) => ElectronBrowserWindowLike;
-
-export interface ElectronProtocolPrivileges {
-  standard?: boolean;
-  secure?: boolean;
-  corsEnabled?: boolean;
-  supportFetchAPI?: boolean;
-  stream?: boolean;
-}
-
-export interface ElectronProtocolLike {
-  registerSchemesAsPrivileged({ schemes }: { schemes: Array<{ scheme: string; privileges: ElectronProtocolPrivileges }> }): void;
-  handle({ scheme, handler }: { scheme: string; handler: (args: { request: Request }) => Promise<Response> }): void;
-}
-
-export interface ElectronShellLike {
-  /** Resolves to the empty string on success, an error message otherwise — matches Electron's real `shell.openPath` contract. */
-  openPath({ path }: { path: string }): Promise<string>;
-  openExternal({ url }: { url: string }): Promise<void>;
-}
 
 export interface ElectronOpenDialogOptions {
   readonly properties?: readonly string[];

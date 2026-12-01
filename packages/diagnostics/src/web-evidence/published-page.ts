@@ -62,7 +62,7 @@ export const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 /** The origin this module mints for every call. Fixed loopback host; only the port varies. */
 const LOOPBACK_HOST = "http://127.0.0.1";
 
-export interface PublishedPageMetadata {
+export type PublishedPageResult = {
   /** The canonical path actually requested, after normalization — not the raw caller string. */
   path: string;
   status: number;
@@ -72,13 +72,7 @@ export interface PublishedPageMetadata {
   headers: Record<string, string>;
   /** `Set-Cookie` headers with their values stripped — see this file's header. */
   cookies: CookieShape[];
-  /** Bytes actually read into {@link body} (not `Content-Length`, which may disagree). */
-  bodyBytes: number;
-  /** `true` when the cap stopped the read before the response ended. */
-  truncated: boolean;
-}
-
-export type PublishedPageResult = Omit<PublishedPageMetadata, "bodyBytes" | "truncated"> & ShapedPageBody;
+} & ShapedPageBody;
 
 export interface FetchPublishedPageDeps {
   /**

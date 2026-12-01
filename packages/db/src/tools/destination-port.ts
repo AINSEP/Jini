@@ -1,6 +1,8 @@
+import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import type { TargetDescription } from "../transfer/postgres-target.js";
 export interface SavedDatabaseDestination {
   readonly connectionString: string;
+  readonly tokenHint?: CredentialTokenHint;
   readonly description: TargetDescription;
   readonly savedAt: string;
 }

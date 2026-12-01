@@ -7,16 +7,15 @@ All subpaths declare the Node runtime. The root entry is a domain marker.
 
 | Subpath | Required dependencies and policy | Main exports |
 | --- | --- | --- |
-| `./deploy` | Targets; reachability fetch; polling clock/sleep; host toolkit and credentials | `publishDeploy`, `createDeployPublishToolRegistration`, naming, redirect and reachability helpers; `DeployTargetModule`, `DeployHostKit` |
+| `./deploy` | Targets; reachability fetch; polling clock/sleep; host toolkit and credentials | Naming, redirect and reachability helpers; `DeployTargetModule`, `DeployHostKit` |
 | `./source-control` | Trusted catalog, descriptor filename/extensions, guarded HTTP/fetch, error descriptions, credentials, exporter, unique artifact layout and IDs | Provider registry/build/selection helpers, `createSourceControlProviderKit`, `repositoryTargetError`, `previewCommitExport`, `commitSiteToSourceControl` |
 | `./static-export` | Manifest, app session, artifact writer, object fetch, asset/theme inventory/layout, asset URL prefixes, request headers, security and error-page policies | `exportSite`, path/base-path/asset/redirect transforms, `firstExportFailure` |
 | `./static-export/node` | Host app factory; absolute, caller-owned artifact/theme paths | `createNodeAppFactory`, `createNodeArtifactWriter`, `createNodeAssetSource` |
 | `./packaging/electron` | Filesystem, resolver, archive/parser/alias/packer/process/snapshot/sleep ports; explicit roots and staging/native/exclusion rules | Staging/closure/pruning, archive verification, import and stability policies; Node and archive SDK adapters |
 | `./packaging/electron/typescript` | The host's TypeScript compiler module | `createTypeScriptImportReader` |
-| `./agent-jobs` | Jobs; repository/executable/model/effort/sandbox/addDirs/concurrency/dispatchPrefix/outputDirectory; filesystem and CLI runner | `runAgentJobs`, `parseCodexRun`, `buildCodexInvocation`, Node CLI/filesystem adapters, `readPromptJobs` |
 | `./checks/published-types` | Projects, npm scope, filesystem, process runner and installer; scratch/shadow paths and compiler requests | `check`, `registryDependencies`, `parseDiagnosticBlocks`, `diagnosePublishedTypes` |
 | `./checks/coverage` | LCOV/root/source inventories, classifiers, thresholds, baseline/diff/source-reader ports | Parsing, floors, tier/diff, integrity, baseline and disk/runner inventory helpers |
-| `./checks/node` | Executable/runner for installation; Node adapter factories take `{}` when no inputs are needed | `createNodeFilesystem`, `createNodeProcessRunner`, `createNodeEnvLoader`, `createNpmInstaller` |
+| `./checks/node` | Executable/runner for installation; Node adapter factories take `{}` when no inputs are needed | `createNodeFilesystem`, `createNodeProcessRunner`, `createNpmInstaller` |
 | `./local-dev` | Complete environment-file path/filesystem/loader; listener command factory/runner | `loadRepoRootEnvFile`, `parseLsofListeners`, `listenersOn` |
 | `./local-dev/dev-proxy-upstream` | Proxy event emitter (`on('proxyRes' \| 'error')`) and the host's refusal `{ status, headers, body }` | `installUpstreamCloseHandling` |
 

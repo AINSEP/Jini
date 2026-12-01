@@ -1,10 +1,8 @@
-import { deployTargetsLoader } from './publish-tool-execution.js';
 import { requireNoInput, type ToolHandler } from '@jini-ai/core';
 import { adaptLegacyAuthorize } from '@jini-ai/core';
 import type { StaticPublishToolDeps } from './publish-tool-deps.js';
-import type { InstalledDeployTarget, DeployTargetDescriptor, DeployTargetRegistry, LoadedDeployTarget } from './deploy-targets/types.js';
+import type { InstalledDeployTarget, DeployTargetRegistry, LoadedDeployTarget } from './deploy-targets/types.js';
 import { listPublishCredentials, type PublishCredentialReadDeps } from './publish-credentials/store.js';
-import { type PublishCredentialVerificationCache } from './static-publish/verify.js';
 import type { PublishHistoryStore } from './static-publish/publish-history.js';
 import type { PublishCredentialSource } from './static-publish/types.js';
 
@@ -66,50 +64,6 @@ function mapSavedCredentials(saved: Awaited<ReturnType<typeof listPublishCredent
 }
 
 /**
- * {@link buildProviderCapability}'s result-object assembly, split out from the value computation so
- * neither half alone carries every branch in the original 100-line closure. `verifiedAt`/`accountLabel`
- * are the two fields this handler still needs beyond what {@link buildCapabilityGuidance} itself reads.
- *
- * accountLabel prefers the default credential's stored column, healed by post-save verification,
- * and falls back to cached verification only when that column is null (an unhealed or env-only row).
- * Stored identity survives restart while the cache does not, and prevents guessing a GitHub account
- * from the human's email instead of using the verified token's actual account.
- */
-function buildProviderCapabilityResult(spec: {
-  readonly descriptor: DeployTargetDescriptor;
-  readonly ready: boolean;
-  readonly readiness: { configured: true } | { configured: false; reason: string };
-  readonly verified: "valid" | "invalid" | "unreachable" | null;
-  readonly verification: ReturnType<PublishCredentialVerificationCache["get"]>;
-  readonly defaultCredential: { readonly accountLabel: string | null } | undefined;
-  readonly lastPublish: Awaited<ReturnType<PublishHistoryStore["getLast"]>>;
-  readonly savedCredentials: ReturnType<typeof mapSavedCredentials>;
-  readonly credentialOrigin: "saved" | "environment" | null;
-  readonly guidance: string | undefined;
-}, _options = {}) {
-  const { descriptor, ready, readiness, verified, verification, defaultCredential, lastPublish, savedCredentials, credentialOrigin, guidance } = spec;
-  return {
-    providerId: descriptor.id,
-    label: descriptor.label,
-    // What a publish to this host takes, besides `target` and `projectName`: pass each as a
-    // top-level string property of the same name.
-    configFields: descriptor.configFields.map(({ name, label, required, help }) => ({ name, label, required, ...(help !== undefined ? { help } : {}) })),
-    ready,
-    credentialConfigured: readiness.configured,
-    credentialOrigin,
-    verified,
-    verifiedAt: verification?.checkedAt ?? null,
-    // The verified credential's own public account login/username, when the host's verifier
-    // reports one — `null` when not yet verified, or for a provider whose verifier has no reviewed
-    // account field to read (see `verify.ts`'s header).
-    accountLabel: defaultCredential?.accountLabel ?? verification?.accountLabel ?? null,
-    lastPublish,
-    savedCredentials,
-    ...(guidance !== undefined ? { guidance } : {}),
-  };
-}
-
-/**
  * Computes one provider's `deployment_get_static_publish_capabilities` entry — extracted from that
  * handler's own `PROVIDER_IDS.map()` callback purely to keep this domain's complexity gates: this was
  * previously a single ~100-line inline async arrow.
@@ -127,7 +81,7 @@ function buildProviderCapabilityResult(spec: {
  * (that decrypts and makes a real provider call; see `static-publish/verify.ts`'s own header for why
  * this handler must never be its caller).
  */
-async function buildProviderCapability(loaded: LoadedDeployTarget, ctx: ProviderCapabilityContext) {
+async function buildProviderCapability({ loaded, ctx }: { loaded: LoadedDeployTarget; ctx: ProviderCapabilityContext }) {
   const providerId = loaded.descriptor.id;
   const savedForVendor = ctx.saved.filter(credential => credential.publishHosts.includes(providerId))
     .map(credential => ({ ...credential, isDefault: credential.defaultFor.includes(providerId) }));
@@ -146,7 +100,21 @@ async function buildProviderCapability(loaded: LoadedDeployTarget, ctx: Provider
   const credentialOrigin = savedCredentials.length ? "saved" : fallbackOrigin;
   const guidance = buildCapabilityGuidance({ providerId, readiness, verification, credentialOrigin });
 
-  return { ...buildProviderCapabilityResult({ descriptor: loaded.descriptor, ready, readiness, verified, verification, defaultCredential, lastPublish, savedCredentials, credentialOrigin, guidance }),
+  const { descriptor } = loaded;
+  return {
+    providerId: descriptor.id,
+    label: descriptor.label,
+    configFields: descriptor.configFields.map(({ name, label, required, help }) => ({ name, label, required, ...(help !== undefined ? { help } : {}) })),
+    ready,
+    credentialConfigured: readiness.configured,
+    credentialOrigin,
+    verified,
+    verifiedAt: verification?.checkedAt ?? null,
+    // Prefer persisted verified identity; the cache is only a fallback for unhealed or env rows.
+    accountLabel: defaultCredential?.accountLabel ?? verification?.accountLabel ?? null,
+    lastPublish,
+    savedCredentials,
+    ...(guidance !== undefined ? { guidance } : {}),
     defaultForNewDestination: loaded.module.defaultForNewDestination === true,
     authenticatedPreview: loaded.module.preview !== undefined };
 }
@@ -162,32 +130,13 @@ async function buildInstalledProviderCapability({ installed, registry, context }
   const loaded = registry.get(installed.descriptor.id);
   const identity = { pluginId: installed.pluginId, enabled: installed.enabled };
   if (installed.enabled === true && loaded?.pluginId === installed.pluginId) {
-    return { ...await buildProviderCapability(loaded, context), ...identity, executable: true };
+    return { ...await buildProviderCapability({ loaded, ctx: context }), ...identity, executable: true };
   }
   return { providerId: installed.descriptor.id, label: installed.descriptor.label, ...identity,
     executable: false, ready: false, credentialConfigured: null, savedCredentials: null,
     guidance: installed.enabled === true
       ? "The hosting plugin is enabled but its target could not be loaded. Inspect refusals before publishing."
       : `Turn on Agent Plugin '${installed.pluginId}' under Admin → Agent Plugins, then call deployment_get_static_publish_capabilities again. Credentials and readiness have not been inspected for this host.` };
-}
-
-/** A host lacking a saved key on this site. `worksForIds` is non-empty only for a host that is not
- *  loaded (its plugin is off): the copy inventory derives `publishHosts` from this site's LOADED
- *  hosts, so an off host never appears there (2026-11-02 owner bug: with a hosting plugin off, the chat said
- *  "no site has a key for that host" while 8 sites held one). For such a host a key's saved worksFor (the
- *  host id or its vendor id, the ids the Jini matcher reads) declares compatibility. Presence only:
- *  the copy card and the publish itself still re-check the key. */
-interface MissingHost { readonly id: string; readonly worksForIds: readonly string[] }
-
-function hostsMissingSavedKey({ providers, installed }: {
-  providers: readonly { providerId: string; executable: boolean; savedCredentials: readonly unknown[] | null }[];
-  installed: readonly InstalledDeployTarget[];
-}, _options = {}): MissingHost[] {
-  return providers.filter(provider => !provider.savedCredentials?.length).map(provider => {
-    if (provider.executable) return { id: provider.providerId, worksForIds: [] };
-    const vendorId = installed.find(item => item.descriptor.id === provider.providerId)?.descriptor.credential?.vendorId;
-    return { id: provider.providerId, worksForIds: [provider.providerId, vendorId].filter((id): id is string => !!id).map(id => id.toLowerCase()) };
-  });
 }
 
     /**
@@ -202,7 +151,7 @@ export async function getStaticPublishCapabilities({ deps, credentialSource, his
       requireNoInput({ input: ctx.input });
       await deps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: DEPLOYMENTS_READ_PERMISSION }, { entityType: SITE_PUBLISH_ENTITY });
 
-      const loadDeployTargets = deployTargetsLoader(deps);
+      const loadDeployTargets = deps.loadDeployTargets;
       // Owner policy: unseal only server-side to derive the safe hint.
       // Readiness still uses isConfigured(); no usable credential or provider probe reaches this result.
       const saved = await listPublishCredentials({ ...deps.credentialStorePorts, repo: deps.vendorCredentialSetRepo, sealer: deps.siteAssistantSecretSealer, loadDeployTargets } satisfies PublishCredentialReadDeps, {
@@ -217,8 +166,7 @@ export async function getStaticPublishCapabilities({ deps, credentialSource, his
       const providers = await Promise.all(inventory.items.map(installed => buildInstalledProviderCapability({ installed, registry, context: providerCapabilityContext })));
       const refusals = [...new Set([...inventory.refusals, ...registry.refusals])];
 
-      const missing = hostsMissingSavedKey({ providers, installed: inventory.items });
-      if (missing.length) return { executionMode: deps.publishExecutionMode, providers, refusals,
+      if (providers.some(provider => !provider.savedCredentials?.length)) return { executionMode: deps.publishExecutionMode, providers, refusals,
         credentialSetup: deps.vendorCredentialSetRepo.project
           ? { toolId: "credential_copy_from_project", message: "Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker." }
           : { toolId: "credential_save", kind: "publish-host", message: "credential_copy_from_project is unavailable here. Call credential_save with kind publish-host to open the secure key card for this site." } };

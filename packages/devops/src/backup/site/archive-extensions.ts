@@ -4,6 +4,8 @@ import type { ArchivePlugin } from "./archive-manifest.js";
 import { SiteShareRefusal } from "./share-refusal.js";
 import type { CollectedSiteBackupFiles, PlannedDiskFile, ReadPlannedFileResult, SiteBackupInclude, SiteBackupSources } from "./sources.js";
 
+const AGENT_REVISION = /^agent-plugins\/ws\/[^/]+\/([^/]+)\/package\/sha256\/([a-f0-9]{64})\//;
+
 /** One installed agent plugin package, as the host's plugin lifecycle lists it. */
 export interface InstalledAgentPluginRecord {
   readonly pluginId: string;
@@ -60,7 +62,7 @@ export async function prepareArchiveExtensions(required: { sources: SiteBackupSo
     selected = files.filter(file => !isSupersededBundledRevision({ file, selected: bundledSelection }));
     for (const plugin of installed) plugins.push({ kind: "agent", id: plugin.pluginId, version: plugin.version ?? "unknown", digest: plugin.archiveDigest, enabled: activations.plugins[plugin.pluginId]?.enabled ?? true, shipped: true });
   }
-  plugins.push(...await unindexedAgentRecords({ files: selected, plugins }));
+  plugins.push(...unindexedAgentRecords({ files: selected, plugins }));
   plugins.push(...await sitePluginRecords({ files: selected, deps: required.deps }));
   return { files: selected.filter(file => required.deps.runtimeToArchivePath({ path: file.path }) !== null), plugins, ...(notices.length ? { notices } : {}) };
 }
@@ -68,7 +70,7 @@ export async function prepareArchiveExtensions(required: { sources: SiteBackupSo
 /** Flatten only the verified selected bundled revision; unrecorded/absent selections still refuse.
  * @complexity O(path length) matching and O(1) ledger lookup per planned file; no disk writes. */
 function isSupersededBundledRevision(required: { file: PlannedDiskFile; selected: ReadonlyMap<string, string> }): boolean {
-  const revision = /^agent-plugins\/ws\/[^/]+\/([^/]+)\/package\/sha256\/([a-f0-9]{64})\//.exec(required.file.path);
+  const revision = AGENT_REVISION.exec(required.file.path);
   if (!revision) return false;
   const selected = required.selected.get(revision[1]!);
   return selected !== undefined && selected !== revision[2];
@@ -127,11 +129,11 @@ async function sitePluginRecords({ files, deps }: { files: readonly PlannedDiskF
 }
 
 /** Malformed/unindexed packages are still site content. Preserve their bytes, never infer trust. */
-async function unindexedAgentRecords(required: { files: readonly PlannedDiskFile[]; plugins: readonly ArchivePlugin[] }): Promise<ArchivePlugin[]> {
+function unindexedAgentRecords(required: { files: readonly PlannedDiskFile[]; plugins: readonly ArchivePlugin[] }): ArchivePlugin[] {
   const known = new Map(required.plugins.map(plugin => [plugin.id, plugin.digest]));
   const extras: ArchivePlugin[] = [];
   for (const file of required.files) {
-    const match = /^agent-plugins\/ws\/[^/]+\/([^/]+)\/package\/sha256\/([a-f0-9]{64})\//.exec(file.path);
+    const match = AGENT_REVISION.exec(file.path);
     if (!match) continue;
     const id = match[1]!;
     const digest = match[2]!;

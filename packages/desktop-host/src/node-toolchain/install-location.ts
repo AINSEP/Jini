@@ -56,7 +56,7 @@ export function isReadOnlyVolumeRoot(
  * @complexity O(n) in the launcher's size.
  */
 export function launcherNamesDurableInstall({ launcherPath }: { launcherPath: string },
-  { isReadOnlyVolume = volumeRoot => isReadOnlyVolumeRoot({ volumeRoot }) }: { isReadOnlyVolume?: (volumeRoot: string) => boolean } = {},
+  options: { isReadOnlyVolume?: (volumeRoot: string) => boolean } = {},
 ): boolean {
   let existing: string;
   try {
@@ -65,6 +65,5 @@ export function launcherNamesDurableInstall({ launcherPath }: { launcherPath: st
     return false;
   }
   const electron = /^exec '([^']+)'/m.exec(existing)?.[1];
-  return electron !== undefined && !isTransientAppPath({ executablePath: electron }, { isReadOnlyVolume }) && fs.existsSync(electron);
+  return electron !== undefined && !isTransientAppPath({ executablePath: electron }, options) && fs.existsSync(electron);
 }
-

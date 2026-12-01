@@ -47,11 +47,13 @@
  *    for the same session id sees `killed: true` and is rejected — it never
  *    depends on the real process having actually exited yet.
  */
-import { withoutUndefined } from '@jini-ai/core/records';
 import type { Principal, ToolPolicy, ToolRegistration } from '@jini-ai/core';
+import { isNonArrayRecord, withoutUndefined } from '@jini-ai/core/records';
 import {
   type TerminalService,
   type TerminalSessionState,
+  type CreateTerminalOptions,
+  type TerminalSession as PlatformTerminalSession,
   type TerminalSseSink,
 } from '@jini-ai/core/contracts/runtime';
 
@@ -93,13 +95,9 @@ function toSessionInfo({ session, resourceRef }: { session: TerminalSessionState
   };
 }
 
-export interface CreateTerminalSessionOptions {
+export interface CreateTerminalSessionOptions extends Readonly<Pick<CreateTerminalOptions, 'cwd' | 'cols' | 'rows' | 'shell'>> {
   /** Opaque grouping/scoping reference (e.g. what `@jini-ai/http-kit`'s `workspace-root.ts` resolved `cwd` from) — tracked by this module only, never forwarded to `@jini-ai/platform`. */
   readonly resourceRef?: string | null;
-  readonly cwd: string;
-  readonly cols?: number;
-  readonly rows?: number;
-  readonly shell?: string | null;
 }
 
 export interface TerminalSessionListFilter {
@@ -319,18 +317,10 @@ export function createTerminalSessionManager({ terminalService }: CreateTerminal
 
 export interface CreateTerminalToolRegistrationsOptions {
   readonly manager: TerminalSessionManager;
-  /** @default {@link denyAllTerminalCreatePolicy} — see its doc for why a permissive default was rejected. */
-  readonly policy?: ToolPolicy;
-  readonly requiresConfirmation?: boolean;
-  readonly timeoutMs?: number;
 }
 
 export interface TerminalToolRegistrations {
   readonly create: ToolRegistration;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -342,23 +332,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * audit trail (matching `db-ops.ts`'s `createDaemonDbToolRegistrations`
  * precedent).
  */
-export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTerminalToolRegistrationsOptions, "manager">, optionalArgs: Pick<CreateTerminalToolRegistrationsOptions, "policy" | "requiresConfirmation" | "timeoutMs"> = {}
+export function createTerminalToolRegistrations({ manager }: CreateTerminalToolRegistrationsOptions, _optional: Record<string, never> = {}
 ): TerminalToolRegistrations {
-  const { manager } = requiredArgs;
-  const { policy = denyAllTerminalCreatePolicy, requiresConfirmation, timeoutMs } = optionalArgs;
-  const descriptorExtras = withoutUndefined({ source: { requiresConfirmation, timeoutMs } });
-
   return {
     create: {
       descriptor: {
         id: TERMINAL_CREATE_TOOL_ID,
         description:
           'Spawns an interactive shell session (a real PTY) rooted at a resolved working directory and returns its session id. Every subsequent write/resize/kill against that id is validated separately (see terminal-session.ts) rather than re-gated through this tool.',
-        ...descriptorExtras,
       },
-      policy,
+      policy: denyAllTerminalCreatePolicy,
       handler: async (ctx) => {
-        const record = isRecord(ctx.input) ? ctx.input : {};
+        const input = { value: ctx.input };
+        const record = isNonArrayRecord(input) ? input.value : {};
         const cwd = record.cwd;
         if (typeof cwd !== 'string' || cwd.length === 0) {
           throw new Error('terminal.create: input.cwd must be a non-empty string');

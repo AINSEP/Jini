@@ -474,8 +474,7 @@ export type McpBridgeDelivery =
  * every `wire*Lifecycle` driver already tracks live from the translated
  * agent-event stream it's processing anyway — `userVisibleOutputSeen` (a
  * non-empty `text_delta`/`thinking_delta`) and `toolCallSeen` (a `tool_use`)
- * — so `decideSafeRunRetry`'s matching suppression guards are genuinely
- * exercised, not permanently dead code. Two related fields are deliberately
+ * — so `resumableFromProcessExit` can suppress unsafe continuation. Two related fields are deliberately
  * absent: `cancelRequested` is never included because it's structurally
  * always `false` by the time a classifier runs at all (a cancelled run's
  * status already routes to `'cancelled'` before `classifyFailure` is ever

@@ -1,8 +1,20 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { formatTimestamp } from "@jini-ai/core/text";
-import type { RecoveryProps, RestoreFlowProps } from "./Recovery.js";
+import type { RecoveryProps } from "./Recovery.js";
 
-type AdminRestorePoint = RestoreFlowProps["point"];
+type AdminRestorePoint = Parameters<RecoveryProps["useRestoreFlowHook"]>[0]["point"];
+
+interface RestoreFlowProps {
+  point: AdminRestorePoint;
+  onBack: () => void;
+  /** Dependency injection seam for tests — see `PostsProps.usePostsHook` for the convention.
+   *  The host supplies its wired restore hook. */
+  useRestoreFlowHook: RecoveryProps["useRestoreFlowHook"];
+  copy: RecoveryProps["copy"];
+  ServerLabel: RecoveryProps["ServerLabel"];
+  viewerTimeZone: string;
+}
+
 type AdminDisclosureResult = NonNullable<ReturnType<RecoveryProps["useRestoreFlowHook"]>["disclosure"]>;
 type CeremonyStep = ReturnType<RecoveryProps["useRestoreFlowHook"]>["step"];
 
@@ -203,39 +215,17 @@ function RestoreCeremonySteps(props: {
   );
 }
 
-export function RestoreFlowBody({ point, onBack, controller, copy, ServerLabel, viewerTimeZone: VIEWER_TIME_ZONE }: {
-  point: RestoreFlowProps["point"];
-  onBack: () => void;
-  controller: ReturnType<RecoveryProps["useRestoreFlowHook"]>;
-  copy: RecoveryProps["copy"];
-  ServerLabel: RecoveryProps["ServerLabel"];
-  viewerTimeZone: string;
-}) {
+export function RestoreFlow({ point, onBack, useRestoreFlowHook, copy, ServerLabel, viewerTimeZone: VIEWER_TIME_ZONE }: RestoreFlowProps) {
+  const controller = useRestoreFlowHook({ point });
   const { costClassLabel } = copy;
   const {
-    disclosure,
-    error,
-    acknowledged,
-    setAcknowledged,
-    step,
-    busy,
-    ceremonyError,
-    plan,
-    confirmationToken,
-    result,
-    startPlan,
-    doConfirm,
-    doExecute,
-    t,
-    locale,
+    disclosure, error, acknowledged, setAcknowledged, step, busy, ceremonyError,
+    plan, confirmationToken, result, startPlan, doConfirm, doExecute, t, locale,
   } = controller;
 
   return (
     <div className="recovery-restore-docket">
-      <button
-        type="button"
-        className="btn-ghost recovery-back-link"
-        onClick={onBack}
+      <button type="button" className="btn-ghost recovery-back-link" onClick={onBack}
         {...agentHandle({ handle: "recovery-back-to-list" }, { role: "button", label: "Back to the restore points list" })}
       >
         {t("← Restore points")}
@@ -260,26 +250,14 @@ export function RestoreFlowBody({ point, onBack, controller, copy, ServerLabel, 
             </span>
           </p>
         </div>
-
         <RestoreDisclosureStatus copy={copy} locale={locale} point={point} disclosure={disclosure} error={error} acknowledged={acknowledged} onAcknowledgeChange={setAcknowledged} />
-
         <RestoreCeremonySteps
-          copy={copy}
-          ServerLabel={ServerLabel}
-          locale={locale}
-          ceremonyError={ceremonyError}
-          step={step}
-          busy={busy}
-          acknowledged={acknowledged}
-          plan={plan}
-          confirmationToken={confirmationToken}
-          result={result}
-          onStart={startPlan}
-          onConfirm={doConfirm}
-          onExecute={doExecute}
+          copy={copy} ServerLabel={ServerLabel} locale={locale} ceremonyError={ceremonyError}
+          step={step} busy={busy} acknowledged={acknowledged} plan={plan}
+          confirmationToken={confirmationToken} result={result}
+          onStart={startPlan} onConfirm={doConfirm} onExecute={doExecute}
         />
       </div>
     </div>
   );
 }
-

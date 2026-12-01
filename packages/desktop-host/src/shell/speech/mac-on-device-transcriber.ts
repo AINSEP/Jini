@@ -90,6 +90,5 @@ function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: 
  */
 export function createNativeMacTranscriptionPort(config: NativeMacTranscriberConfig, overrides: Partial<MacTranscriberDeps> = {}): TranscriptionPort {
   const sourcePath = overrides.sourcePath ?? speechHelperSourcePath({});
-  const binaryPath = overrides.binaryPath ?? config.binaryPath;
-  return createMacPort({ ...realDependencies({ ...config, sourcePath, binaryPath }), ...overrides });
+  return createMacPort({ ...realDependencies({ ...config, sourcePath }), ...overrides });
 }

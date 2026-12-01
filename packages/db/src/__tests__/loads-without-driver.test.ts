@@ -30,7 +30,7 @@ const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean; reactPeer?: boolean }> = {
   core: {
     dirs: ["core"],
-    probe: `m.restorePointFilename({ scopeId: "a/b", watermarkAtCapture: 3, timestamp: 4 }) === "restore-point-a_b-wm3-4.db" && m.sanitizeForFilename({ value: "a/b" }) === "a_b" && m.PGLITE_SOCKET_FILE === ".s.PGSQL.5432"`,
+    probe: `m.restorePointFilename({ scopeId: "a/b", watermarkAtCapture: 3, timestamp: 4 }) === "restore-point-a_b-wm3-4.db" && m.sanitizeForFilename({ value: "a/b" }) === "a_b" && m.PGLITE_SOCKET_FILE === ".s.PGSQL.5432" && m.pgTypesFor({ pg: { types: { getTypeParser: () => x => x } }, parsers: { 20: x => Number(x) } }).getTypeParser(20)("42") === 42`,
   },
   sqlite: {
     dirs: ["sqlite", "core", "kernel"],
@@ -44,11 +44,7 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
   },
   pglite: {
     dirs: ["pglite", "core"],
-    probe: `m.pgliteLowMemoryStartParams({ pglite: { defaultStartParams: ["-x"] } }).join(" ") === ["-x", ...m.PGLITE_LOW_MEMORY_SETTINGS].join(" ") && typeof m.startPgliteOwner === "function"`,
-  },
-  postgres: {
-    dirs: ["postgres", "core"],
-    probe: `m.pgTypesFor({ pg: { types: { getTypeParser: () => x => x } }, parsers: { 20: x => Number(x) } }).getTypeParser(20)("42") === 42`,
+    probe: `m.pgliteLowMemoryStartParams({ pglite: { defaultStartParams: ["-x"] } }).join(" ") === ["-x", "-c", "shared_buffers=16MB", "-c", "work_mem=1MB", "-c", "maintenance_work_mem=8MB", "-c", "wal_buffers=256kB", "-c", "max_connections=1"].join(" ") && typeof m.startPgliteOwner === "function"`,
   },
   kernel: {
     dirs: ["kernel", "core"], kernel: true,
@@ -63,16 +59,16 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
     probe: `typeof m.openPgliteKernel === "function" && typeof m.PgliteDialect === "function" && typeof m.pgliteOps === "function"`,
   },
   "kernel/postgres": {
-    dirs: ["kernel", "kernel/postgres", "core", "postgres"], kernel: true,
+    dirs: ["kernel", "kernel/postgres", "core"], kernel: true,
     probe: `typeof m.openPostgresKernel === "function" && typeof m.openPgliteSocketKernel === "function" && typeof m.postgresOps === "function"`,
   },
   transfer: {
     dirs: ["transfer", "core"],
-    probe: `m.siteSchemaName({ site: "My Site", naming: { defaultSchema: "app", markerTable: "_app_copy", unvalidatedTable: "pg_temp._app_unvalidated", schemaPrefix: "app_" } }) === "app_my_site" && typeof m.planTransfer === "function"`,
+    probe: `typeof m.inspectTarget === "function" && m.quoteIdent({ name: "items" }) === '"items"' && typeof m.planTransfer === "function"`,
   },
   tools: {
     dirs: ["tools", "transfer", "core"],
-    probe: `m.getDatabaseAgentToolCatalog().length === 9 && m.databaseTransferAgentToolCatalog.length === 4 && typeof m.createDatabaseReadTools === "function" && typeof m.createDatabaseTransferTools === "function"`,
+    probe: `m.getDatabaseAgentToolCatalog().length === 9 && m.getDatabaseTransferAgentToolCatalog({}).length === 4 && typeof m.createDatabaseReadTools === "function" && typeof m.createDatabaseTransferTools === "function"`,
   },
   "kernel/store-copy": {
     dirs: ["kernel"], kernel: true,
@@ -206,7 +202,7 @@ SUBPATHS["site/repo.memory"] = {
 // Database tool registrations: core-only at runtime (metadata, registration kit); every db port is a type import.
 SUBPATHS["site/tool-registrations"] = {
   dirs: ["site"],
-  probe: `typeof m.buildDatabaseRegistrations === "function" && typeof m.contributeDatabaseTools === "function" && m.databaseDerivedRisk instanceof Map && m.databaseDerivedRisk.size > 0`,
+  probe: `typeof m.buildDatabaseRegistrations === "function" && m.databaseDerivedRisk instanceof Map && m.databaseDerivedRisk.size > 0`,
 };
 SUBPATHS["transfer/confirmation-ui"] = {
   dirs: ["transfer"],
@@ -214,7 +210,7 @@ SUBPATHS["transfer/confirmation-ui"] = {
 };
 SUBPATHS["transfer/destination-store"] = {
   dirs: ["transfer"],
-  probe: `typeof m.SealedDatabaseDestinationStore === "function" && typeof m.authorizeDestinationVaultContext === "function" && new m.DestinationUnreadableError() instanceof Error`,
+  probe: `typeof m.SealedDatabaseDestinationStore === "function" && new m.DestinationUnreadableError() instanceof Error`,
 };
 // Browser bindings: React is an opt-in peer, so this subpath imports in a fixture that adds only React.
 SUBPATHS["react/recovery/Recovery"] = {

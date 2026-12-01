@@ -1,3 +1,5 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
+
 /**
  * @file The saved-credential form a git-host plugin declares for its host, under `credential` in its
  * `jini-source-control.json` entry (`./provider-registry.ts`): what a person is asked for on the
@@ -41,12 +43,13 @@ const RESERVED_FIELD_NAMES: ReadonlySet<string> = new Set(["providerId"]);
  */
 export function parseSourceControlCredentialForm({ value, at }: { value: unknown; at: string }, _optional = {}): SourceControlCredentialForm | undefined | string {
   if (value === undefined) return undefined;
-  if (!isPlainObject(value)) return `${at} must be an object`;
-  const details = parseFormDetails({ value, at });
+  const holder = { value };
+  if (!isNonArrayRecord(holder)) return `${at} must be an object`;
+  const details = parseFormDetails({ value: holder.value, at });
   if (typeof details === "string") return details;
-  const parsed = parseFields({ fields: value.fields, at });
+  const parsed = parseFields({ fields: holder.value.fields, at });
   if (typeof parsed === "string") return parsed;
-  const { tokenField = "token" } = value;
+  const { tokenField = "token" } = holder.value;
   const token = parsed.find((field) => field.name === tokenField);
   if (token === undefined || token.secret !== true) return `${at}.tokenField must name a declared secret field`;
   return { ...details, tokenField: token.name, fields: parsed };
@@ -77,8 +80,9 @@ function parseFields({ fields, at }: { fields: unknown; at: string }, _options =
 }
 
 function parseField({ entry, at }: { entry: unknown; at: string }, _optional = {}): SourceControlCredentialField | string {
-  if (!isPlainObject(entry)) return `${at} must be an object`;
-  const { name, label, required, secret } = entry;
+  const holder = { value: entry };
+  if (!isNonArrayRecord(holder)) return `${at} must be an object`;
+  const { name, label, required, secret } = holder.value;
   if (typeof name !== "string" || !FIELD_NAME_PATTERN.test(name)) return `${at}.name must be a camelCase identifier`;
   if (RESERVED_FIELD_NAMES.has(name)) return `${at}.name '${name}' is reserved`;
   if (typeof label !== "string" || label.trim() === "" || label.length > MAX_LABEL_LENGTH) return `${at}.label must be a non-empty string`;
@@ -101,8 +105,4 @@ function isHttpsUrl(value: unknown): value is string {
   } catch {
     return false;
   }
-}
-
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

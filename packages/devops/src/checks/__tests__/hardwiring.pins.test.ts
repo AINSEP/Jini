@@ -6,9 +6,18 @@ import type { HardwiringSource } from '../hardwiring.js';
 const inspector = createHardwiringInspector({ compiler: ts });
 const scan = (source: string, options: Partial<HardwiringSource> = {}) => inspector.inspect({ file: 'packages/daemon/src/service.ts', source, mode: 'jini', server: true, ...options });
 const rules = (source: string, options: Partial<HardwiringSource> = {}) => scan(source, options).map((v) => v.rule);
-const specifiers = (source: string, includeTypeOnly = false, file = 'entry.ts') =>
-  inspector.imports({ tree: inspector.parse({ file, source }), includeTypeOnly }).map((ref) => ref.specifier);
-const exported = (source: string, file = 'entry.ts') => inspector.exportedFunctions({ tree: inspector.parse({ file, source }) }).map((item) => item.name);
+// Exercise edge collection through the two live rule contexts: admission includes types;
+// the public runtime graph excludes erased declarations.
+const specifiers = (source: string, includeTypeOnly = false, file = 'entry.ts') => {
+  const found: string[] = [];
+  const resolveImport = (specifier: string) => { found.push(specifier); return undefined; };
+  if (includeTypeOnly) inspector.inspect({ file, source, mode: 'consumer', resolveImport });
+  else inspector.inspectPublicGraph({ entries: [file], readSource: () => source, resolveImport, displayFile: value => value });
+  return found;
+};
+const exportNames = new Set(['a', 'b', 'c', 'd', 'missing', 'default']);
+const exported = (source: string, file = 'entry.ts') => inspector.inspect({ file, source, mode: 'consumer', jiniExports: exportNames })
+  .filter(item => item.rule === 'HW5-jini-export').map(item => item.reason.split(' ')[1]);
 const graph = (sources: Record<string, string>, entries = ['entry.ts']) => inspector.inspectPublicGraph({
   entries, readSource: (file) => sources[file]!, resolveImport: (specifier) => specifier.startsWith('./') ? specifier.slice(2) + '.ts' : undefined, displayFile: (file) => file,
 });
@@ -78,7 +87,8 @@ describe('exportedFunctions', () => {
   it('an export declaration with neither clause nor specifier contributes nothing', () => {
     const tree = inspector.parse({ file: 'entry.ts', source: 'function a() {}' });
     const bare = ts.factory.createExportDeclaration(undefined, false, undefined, undefined);
-    expect(inspector.exportedFunctions({ tree: ts.factory.updateSourceFile(tree, [...tree.statements, bare]) })).toEqual([]);
+    const compiler: typeof ts = { ...ts, createSourceFile: () => ts.factory.updateSourceFile(tree, [...tree.statements, bare]) };
+    expect(createHardwiringInspector({ compiler }).inspect({ file: 'entry.ts', source: tree.text, mode: 'consumer', jiniExports: exportNames })).toEqual([]);
   });
 });
 
@@ -280,9 +290,9 @@ it('the host resolver runs for every edge even without plugin identities, so its
 });
 
 it('uses authored export aliases for public function inventory without misattributing their declaration', () => {
-  const tree = inspector.parse({ file: 'api.ts', source: 'const internal = () => 1;\nexport { internal as publicApi };\nexport type { internal as TypeOnly };' });
-  const publicFunctions = inspector.exportedFunctions({ tree });
-  expect(publicFunctions.map(({ name, node }) => [name, tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1])).toEqual([
-    ['publicApi', 1],
+  const source = 'const internal = () => 1;\nexport { internal as publicApi };\nexport type { internal as TypeOnly };';
+  const publicFunctions = inspector.inspect({ file: 'api.ts', source, mode: 'consumer', jiniExports: new Set(['internal', 'publicApi', 'TypeOnly']) });
+  expect(publicFunctions.map(({ reason, line }) => [reason, line])).toEqual([
+    ['Export publicApi duplicates a Jini function without using its owner.', 1],
   ]);
 });

@@ -35,10 +35,10 @@ export interface DnsVerification {
 }
 
 /** First re-check after 30s, doubling, never more than 10 minutes apart. */
-export const FIRST_CHECK_DELAY_MS = 30_000;
-export const MAX_CHECK_DELAY_MS = 600_000;
+const FIRST_CHECK_DELAY_MS = 30_000;
+const MAX_CHECK_DELAY_MS = 600_000;
 /** Give up (report, don't fail silently) after 48 hours — the outer bound of NS/TTL caching. */
-export const PROPAGATION_CAP_MS = 48 * 60 * 60 * 1000;
+const PROPAGATION_CAP_MS = 48 * 60 * 60 * 1000;
 
 /** Delay before check number `attempt` (0-based). @complexity O(1). */
 export function nextCheckDelayMs(required: { readonly attempt: number }, _optional = {}): number {

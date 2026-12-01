@@ -1225,11 +1225,6 @@
     "value": 1
   },
   {
-    "file": "packages/daemon/src/tool-recovery/analytics.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/daemon/src/tool-recovery/recovery.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -1315,11 +1310,6 @@
     "value": 1
   },
   {
-    "file": "packages/desktop-host/src/config.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/desktop-host/src/electron/electron-shell.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -1355,11 +1345,6 @@
     "value": 1
   },
   {
-    "file": "packages/desktop-host/src/logging.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/desktop-host/src/node-toolchain/index.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -1377,16 +1362,6 @@
   {
     "file": "packages/desktop-host/src/render-bridge.ts",
     "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/desktop-host/src/tauri/tauri-shell.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/desktop-host/src/tauri/tauri-sidecar.ts",
-    "rule": "catch-reads-error",
     "value": 1
   },
   {
@@ -1448,11 +1423,6 @@
     "file": "packages/devops/src/static-export/transforms.ts",
     "rule": "catch-reads-error",
     "value": 1
-  },
-  {
-    "file": "packages/diagnostics/src/discovery-filesystem.ts",
-    "rule": "catch-reads-error",
-    "value": 2
   },
   {
     "file": "packages/diagnostics/src/observability/delivery.ts",

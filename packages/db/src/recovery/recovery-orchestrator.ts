@@ -1,3 +1,4 @@
+import type { OperationLockHandle } from "@jini-ai/core/contracts/site/recovery-operation-lock";
 /**
  * @file The Recovery restore ceremony.
  *
@@ -145,12 +146,6 @@ export interface ExecuteRestoreGatewayPort {
   execute(input: { confirmationToken: string; confirmerPrincipalId?: string }): Promise<
     Result<{ restoreRunId: string; state: string; restartRequired?: boolean }, RecoveryErrorPayload>
   >;
-}
-
-interface OperationLockHandle {
-  siteId: string;
-  operationKind: string;
-  acquiredAt: string;
 }
 
 export interface ExecuteRestoreOperationLockPort {

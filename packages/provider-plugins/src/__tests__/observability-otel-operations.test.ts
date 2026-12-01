@@ -4,7 +4,7 @@ import { createErrorDescriber } from "@jini-ai/core";
 
 import { InMemorySpanExporter, createAsyncScope, createPort } from "./otel-fakes.js";
 import { createNoopObservabilityPort, isNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { createHookObservabilityPort } from "@jini-ai/diagnostics/observability";
+import { combineObservabilityPorts } from "@jini-ai/diagnostics/observability";
 import { describeReportedError } from "@jini-ai/diagnostics/observability";
 import { errorType, redactOperationAttributes } from "@jini-ai/diagnostics/observability";
 import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
@@ -108,9 +108,9 @@ test("otel: reportError never throws even when the span sink does", () => {
   assert.doesNotThrow(() => port.reportError({ error: new Error("x"), context: { operation: "op" } }));
 });
 
-test("hooks: operations and error reports pass straight to the tracing adapter", () => {
+test("fanout: operations and error reports reach the tracing adapter", () => {
   const exporter = new InMemorySpanExporter();
-  const port = createHookObservabilityPort({ clock: { nowMs: () => 0 }, requestIdGenerator: { generate: () => "r" } }, { tracing: createPort(CONFIG, exporter) });
+  const port = combineObservabilityPorts({ ports: [createPort(CONFIG, exporter)] });
   port.trackOperation({ name: "op" }).end({ outcome: "completed", failed: false });
   port.reportError({ error: new Error("x"), context: { operation: "op" } });
   assert.deepEqual(exporter.getFinishedSpans().map((s) => s.name), ["op", "error op"]);

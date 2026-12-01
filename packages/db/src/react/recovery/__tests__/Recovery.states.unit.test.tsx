@@ -3,12 +3,12 @@ import { useState } from "react";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { Recovery, type RecoveryProps, type RestoreFlowProps } from "../Recovery.js";
-import { RestoreFlowBody } from "../Recovery.restore-steps.js";
+import { Recovery, type RecoveryProps } from "../Recovery.js";
+import { RestoreFlow } from "../Recovery.restore-steps.js";
 
 afterEach(cleanup);
 
-const point: RestoreFlowProps["point"] = {
+const point: Parameters<RecoveryProps["useRestoreFlowHook"]>[0]["point"] = {
   id: "manual-1", trigger: "manual", costClass: "cheap", kind: "file-snapshot",
   watermarkAtCapture: 7, createdAt: "2026-11-20T00:00:00Z",
 };
@@ -63,7 +63,7 @@ function recoveryProps(over: Partial<RecoveryController> = {}): RecoveryProps {
   };
   return {
     useRecoveryHook: () => {
-      const [selected, setSelected] = useState<RestoreFlowProps["point"] | null>(null);
+      const [selected, setSelected] = useState<Parameters<RecoveryProps["useRestoreFlowHook"]>[0]["point"] | null>(null);
       return { status: { costClass: "cheap", banner: null }, points: [], error: null, creating: false,
         selected, setSelected, createRestorePoint: async () => {}, t: key => key, locale: "en", ...over };
     },
@@ -136,7 +136,7 @@ it("pending migration links to Database, while an interrupted migration has an a
 });
 
 function flow(controller: Controller) {
-  return <RestoreFlowBody point={point} onBack={vi.fn()} controller={controller}
+  return <RestoreFlow point={point} onBack={vi.fn()} useRestoreFlowHook={() => controller}
     copy={copy} ServerLabel={serverLabel} viewerTimeZone="UTC" />;
 }
 

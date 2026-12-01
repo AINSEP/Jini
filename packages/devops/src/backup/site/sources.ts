@@ -1,5 +1,6 @@
+import type { ReviewedFile, ReviewedFileSystem } from "@jini-ai/platform/fs";
 import { createHash } from "node:crypto";
-import type { BigIntStats, Dirent, Stats } from "node:fs";
+import type { BigIntStats, Dirent } from "node:fs";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { OwnedTempRootScope } from "./owned-temp-root.js";
@@ -66,32 +67,6 @@ export interface SiteBackupLimits {
 /** Where the database snapshot lives inside the backup folder (the manifest's own path is the host's). */
 export const SITE_BACKUP_DATABASE_PATH = "database/content.db";
 
-/** Structural mirror of the platform's reviewed-file contract: metadata captured when a caller reviews
- *  a file, before its later read. */
-export interface ReviewedFile {
-  readonly root: string;
-  readonly absPath: string;
-  readonly bytes: number;
-  readonly mtimeMs: number;
-  readonly identity: string | null;
-  readonly nlink: number;
-}
-
-/** Metadata and bytes must come from the same open descriptor. */
-export interface ReviewedFileHandle {
-  stat(): Promise<Pick<Stats, "isFile" | "size" | "mtimeMs">>;
-  stat(options: { bigint: true }): Promise<Pick<BigIntStats, "dev" | "ino">>;
-  readFile(): Promise<Buffer>;
-  close(): Promise<void>;
-}
-
-/** Injectable filesystem boundary for deterministic path-swap probes. */
-export interface ReviewedFileSystem {
-  open(file: string, flags: number): Promise<ReviewedFileHandle>;
-  lstat(file: string): Promise<Pick<BigIntStats, "dev" | "ino" | "nlink" | "isSymbolicLink" | "isDirectory">>;
-  realpath(file: string): Promise<string>;
-}
-
 /** What a site plugin's package lists for a valid, pinned discovery record. */
 export interface SitePluginPackageListing {
   readonly rootDir: string;
@@ -149,10 +124,7 @@ export interface PlannedDiskFile extends ReviewedFile {
   /** Relative to the backup folder, `/`-separated. A share's site plugin file is already its archive
    *  path (`plugins/<id>/package/<path in the package>`); `absPath` is still the file on disk. */
   readonly path: string;
-  readonly bytes: number;
   readonly scope: SiteBackupScope;
-  readonly absPath: string;
-  readonly mtimeMs: number;
   /** A share's theme or site plugin package file: the sha256 hex of the bytes checked when it was planned, at an
    *  `absPath` reached through no link. {@link readPlannedFile} then returns only those exact bytes, so
    *  what ships is what was checked (size and mtime alone cannot tell a same-size swap). */
@@ -699,8 +671,6 @@ export function checkSiteBackupLimits({ files, host, limits }: { files: readonly
 
 export type ReadPlannedFileResult = { ok: true; bytes: Buffer } | { ok: false; message: string };
 
-/** The generic descriptor contract belongs to Jini; backup retains its existing test seam. */
-export type SiteBackupReadHandle = ReviewedFileHandle;
 type ReadPlannedFileOptions = { fileSystem?: ReviewedFileSystem; openFile?: ReviewedFileSystem["open"] };
 type ReadDiskFileOptions = ReadPlannedFileOptions & { deps: Pick<SiteBackupSourceDeps, "readReviewedFile">; unlinkedPath?: boolean };
 

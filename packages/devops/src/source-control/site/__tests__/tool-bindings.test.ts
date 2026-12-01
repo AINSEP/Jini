@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { credentialScopes } from "@jini-ai/integrations/vendor-credentials/project-scope";
 import { createSourceControlAgentToolCatalog } from "../agent-tools.js";
-import { bindSourceControlTools, buildSourceControlCredentialHandler, buildSourceControlRegistrations, contributeSourceControlTools, type SourceControlToolDeps } from "../tool-registrations.js";
+import { bindSourceControlTools, buildSourceControlCredentialHandler, buildSourceControlRegistrations, type SourceControlToolDeps } from "../tool-registrations.js";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import type { SourceControlCredentialSetRecord } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { SourceControlProviderRegistry } from "../store.js";
@@ -245,7 +245,7 @@ test("passes through a commit refusal without turning it into a successful publi
 
 test("the contributor builds the tools and its credential handler still rejects unexpected model fields", async () => {
   const f = commitFixture();
-  const contributor = contributeSourceControlTools();
+  const contributor = f.binding.contributeSourceControlTools();
   expect(contributor.domain).toBe("source-control");
   expect(contributor.build(f.deps, f.surfaces).map(tool => tool.descriptor.id).sort()).toEqual([
     "source_control_execute_commit", "source_control_get_capabilities",

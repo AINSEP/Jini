@@ -109,8 +109,8 @@ export function providerContract({ registry, providerId }: { registry: DeployTar
   return spec ? { id: providerId, vendorId: spec.vendorId,
     acceptsCustomToken: !spec.fields.some(field => field.required && field.name !== spec.tokenField) } : null;
 }
-function vaultSummary({ summary, hint, providerId, publishHosts = [], defaultFor = [] }: {
-  summary: VaultSummary; hint: CredentialVaultBinding["hint"]; providerId: PublishProviderId; publishHosts?: string[]; defaultFor?: string[];
+function vaultSummary({ summary, hint, providerId, publishHosts, defaultFor }: {
+  summary: VaultSummary; hint: CredentialVaultBinding["hint"]; providerId: PublishProviderId; publishHosts: string[]; defaultFor: string[];
 }, _options = {}): PublishCredentialSummary {
   const tokenHint = hint({ record: summary });
   return { id: summary.id, providerId, vendorId: summary.provider ?? providerId, label: summary.label, configured: true,

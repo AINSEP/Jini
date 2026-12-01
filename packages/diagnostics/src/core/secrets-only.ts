@@ -481,4 +481,3 @@ export function redactSecretShapes({ text, policy }: { text: string; policy: Red
 
 // Preserve the public scanner vocabulary while core owns the single pattern catalog.
 export { SECRET_SHAPE_PATTERNS as SECRET_PATTERNS, PEM_PATTERN_NAME } from "@jini-ai/core/redaction";
-export type { SecretShapePattern as SecretPattern } from "@jini-ai/core";

@@ -1,8 +1,7 @@
 import type { ImportHistoryPolicy } from '@jini-ai/core/contracts/site/site-import-history';
 import type { SqliteSyncClient, SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
-import { ImportHistoryUnavailable, mapSqliteError } from './errors.js';
-import { migrateImportIndex } from './schema.js';
-import { IMPORT_INDEX_MIGRATION_CHECKSUMS } from './migrations/checksums.js';
+import { ImportHistoryUnavailable, mapSqliteError, SQLITE_MESSAGES } from './errors.js';
+import { migrateImportIndex, assertReadableSchema } from './schema.js';
 import { createImportIndexStore } from './store.js';
 
 /** A memo key: `[file, db_id]` text when the DB has an id, else the open handle itself. */
@@ -28,25 +27,12 @@ export function createImportIndexIntegrityMemo(_required: Record<string, never>,
   };
 }
 
-const DAMAGED_MESSAGE = 'Import history could not be read. Imports are paused and nothing was changed. Contact support with this error ID.';
-
 function damaged(_required: Record<string, never>, _optional: Record<string, never> = {}): ImportHistoryUnavailable {
-  return new ImportHistoryUnavailable({ code: 'IMPORT_HISTORY_DAMAGED', status: 503, message: DAMAGED_MESSAGE });
+  return new ImportHistoryUnavailable({ code: 'IMPORT_HISTORY_DAMAGED', status: 503, message: SQLITE_MESSAGES.damaged });
 }
 
 function userVersion({ db }: { db: SqliteSyncClient }, _optional: Record<string, never> = {}): number {
   return Number(db.pragma('user_version', { simple: true }));
-}
-
-// A reader never migrates, so it must prove the file is exactly the schema this build understands.
-function assertReadableSchema({ db }: { db: SqliteSyncClient }, _optional: Record<string, never> = {}): void {
-  const version = userVersion({ db });
-  if (version > 1) throw new ImportHistoryUnavailable({ code: 'IMPORT_HISTORY_NEWER', status: 503, message: 'Import history was written by a newer version of the app. Update the app to continue.' });
-  if (version !== 1) throw damaged({});
-  const applied = db.prepare<[], { id: string; checksum: string }>('SELECT id, checksum FROM site_import_migrations ORDER BY id').all();
-  const schema = db.prepare<[], { value: string }>("SELECT value FROM meta WHERE key='schema'").get();
-  const ledgerMatches = applied.length === 1 && applied[0]!.id === 'site-imports-v1' && applied[0]!.checksum === IMPORT_INDEX_MIGRATION_CHECKSUMS['site-imports-v1'];
-  if (!ledgerMatches || schema?.value !== 'site-imports-v1') throw damaged({});
 }
 
 function configureConnection({ db, readonly }: { db: SqliteSyncClient; readonly: boolean }, _optional: Record<string, never> = {}): void {
@@ -87,10 +73,6 @@ export function openImportIndex({ file, open, clock, policy, checkIntegrity, int
     return { db: handle, store: createImportIndexStore({ db: handle, clock, policy }), close(_required: Record<string, never>, _optional: Record<string, never> = {}): void { handle.close(); } };
   } catch (error) {
     try { db?.close(); } catch {}
-    return mapSqliteError({ error, messages: {
-      busy: 'Import history is busy. Try again in a moment.',
-      storage: 'There is not enough free disk space to record the import. Free up space and try again.',
-      damaged: DAMAGED_MESSAGE,
-    } });
+    return mapSqliteError({ error, messages: SQLITE_MESSAGES });
   }
 }

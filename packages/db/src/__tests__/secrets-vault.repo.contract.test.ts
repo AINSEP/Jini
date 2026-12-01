@@ -7,7 +7,7 @@ import { InMemoryVaultRepo, SecretsVaultService, createVaultMetaParsers } from "
 import { type VaultPutRecord } from "@jini-ai/core/contracts/vault";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "@jini-ai/platform/secrets/testing";
-import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "../secrets-vault/index.js";
+import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "../secrets-vault/repo.sql.js";
 import { sqliteKernel } from "../kernel/sqlite/index.js";
 import { openPgliteKernel } from "../kernel/pglite/index.js";
 import type { KyselyKernel } from "../kernel/port.js";

@@ -1,7 +1,8 @@
 import path from "node:path";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
-import type { ArchiveMediaCopy, ArchiveMediaEntry, ArchiveMediaRewriter } from "./archive-media.js";
+import type { ArchiveMedia } from "./archive-manifest.js";
+import type { ArchiveMediaCopy, ArchiveMediaRewriter } from "./archive-media.js";
 import type { CredentialWarning } from "./credential-warnings.js";
 import { SAVED_KEYS_PATH, ENCRYPTED_KEYS_DESCRIPTOR, type SiteSavedKeysPort } from "./saved-keys-port.js";
 import { SiteShareRefusal } from "./share-refusal.js";
@@ -41,7 +42,7 @@ export interface SharePreparedContent<TInclude, TFile, TCollected extends { scop
   readonly credentialWarnings: readonly CredentialWarning[];
   readonly encryptedKeys?: typeof ENCRYPTED_KEYS_DESCRIPTOR;
   readonly sealedPassword?: SealedSecret;
-  readonly media: ArchiveMediaEntry[];
+  readonly media: ArchiveMedia[];
   readonly plugins: TPlugin[];
   readonly database: { readonly bytes: Buffer; readonly watermarkAtCapture: number };
   readonly files: TFile[];

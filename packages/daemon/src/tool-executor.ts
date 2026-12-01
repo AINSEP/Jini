@@ -94,7 +94,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const wantsGuidance = createExecutionWantsGuidance({ options });
   const nestedFailureMessage = createExecutionNestedFailureMessage({ options });
   const nestedInvoker = createExecutionNestedInvoker({ getExecute: () => execute, nestedFailureMessage });
-  const settleOutput = createExecutionSettleOutput({ failureResult, appendEvent }, { outputValidation: options.outputValidation });
+  const settleOutput = createExecutionSettleOutput({ terminal, failureResult, appendEvent }, { outputValidation: options.outputValidation });
   const runHandler = createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult });
   const execute = createExecutionExecute({ registry, openAudit, terminal, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler });
   const getAuditRecord = createExecutionGetAuditRecord({ audits });

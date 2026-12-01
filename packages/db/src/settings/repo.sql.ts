@@ -8,7 +8,6 @@ import type {
 } from "@jini-ai/core/settings";
 import {
   toDefinitionRecord,
-  toDefinitionRow,
   toDefinitionUpdate,
   toRevisionRecord,
   toValueRecord,
@@ -113,8 +112,8 @@ export class SqlSettingsRepo implements SettingsRepoPort {
   }
 
   async saveDefinition(record: SettingDefinitionRecord): Promise<void> {
-    const row = toDefinitionRow({ record });
     const updatable = toDefinitionUpdate({ record });
+    const row = { setting_id: record.settingId, version: record.version, created_at: record.createdAt, ...updatable };
     await this.kernel.run((db) =>
       db
         .withTables<Record<string, SettingDefinitionsTable>>()

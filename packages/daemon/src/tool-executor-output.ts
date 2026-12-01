@@ -95,7 +95,7 @@ function acceptsDeclaredOutput({ descriptor, rawOutput }: { descriptor: ToolDesc
 }
 
 export function createExecutionSettleOutput(
-  { failureResult, appendEvent }: { failureResult: ReturnType<typeof createExecutionFailureResult>; appendEvent: ReturnType<typeof createExecutionAppendEvent> },
+  { terminal, failureResult, appendEvent }: { terminal: ReturnType<typeof createExecutionTerminal>; failureResult: ReturnType<typeof createExecutionFailureResult>; appendEvent: ReturnType<typeof createExecutionAppendEvent> },
   { outputValidation }: { outputValidation?: ToolOutputValidation | undefined } = {},
 ) {
   /**
@@ -115,7 +115,7 @@ export function createExecutionSettleOutput(
     // final (see this module's state-machine doc), the audit trail said `completed`, and the two
     // disagreed. Whether the handler cooperated does not change what happened to the CALL.
     if (timedOut || aborted) {
-      return failureResult({ executionId, err: new Error('handler resolved after the execution was already terminal'), timedOut, aborted });
+      return terminal({ executionId, status: timedOut ? 'timed-out' : 'cancelled' });
     }
     // Bad tool output is a server contract problem, not bad caller input.
     // The RAW value is checked, before guidance, notes or truncation decorate it.

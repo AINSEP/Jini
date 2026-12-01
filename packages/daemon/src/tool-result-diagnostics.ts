@@ -1,3 +1,5 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
+
 /** Audit writers must store exact chunks in blobs and retain resolvable references separately.
  * This port deliberately cannot masquerade as the inline RunByteJournal contract. */
 export interface StdoutJournalBlobPort {
@@ -21,8 +23,9 @@ function imageSummary(value: Record<string, unknown>): Record<string, unknown> |
  * @complexity O(n) frame bytes, bounded by the framing limit before parsing. */
 function summarizeImages(_key: string, value: unknown): unknown {
   if (_key === 'content' && typeof value === 'string') return projectDiagnosticFrame({ line: value });
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
-  return imageSummary(value as Record<string, unknown>) ?? value;
+  const candidate = { value };
+  if (!isNonArrayRecord(candidate)) return value;
+  return imageSummary(candidate.value) ?? value;
 }
 
 /** Projects one complete diagnostic frame; ordinary non-JSON output remains byte-identical. */

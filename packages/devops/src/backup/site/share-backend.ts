@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 import type { CredentialWarning } from "./credential-warnings.js";
 import { SiteShareExportFailure, type SiteShareExportStep } from "./share-export-failure.js";
 import { SiteBackupPushJobs, type PushJobKey, type PushJobWait, type SiteBackupPushProgress } from "../push-jobs.js";
@@ -8,28 +7,8 @@ import { isShareExpired, isShareExpiryChoice, shareExpiresAt, type ShareExpiryHo
 import type { StaticExportOptions } from "./static-export-selection.js";
 import { SAVED_KEYS_PATH, type SiteSavedKeysPort } from "./saved-keys-port.js";
 import { SiteShareRefusal } from "./share-refusal.js";
+import type { SiteShareRecord } from "./share-registry.js";
 
-/** One share row as the host's private registry stores it. */
-export interface SiteShareRecord {
-  readonly shareId: string;
-  readonly token: string;
-  readonly site: string;
-  readonly file: string;
-  readonly bytes: number;
-  readonly sha256: string;
-  readonly url: string | null;
-  readonly status: "active" | "revoked" | "failed" | "expired";
-  readonly createdAt: string;
-  readonly revokedAt: string | null;
-  readonly hasEncryptedKeys?: boolean;
-  readonly sealedPassword?: SealedSecret;
-  readonly notices?: readonly string[];
-  readonly credentialWarnings?: readonly CredentialWarning[];
-  readonly needsAcknowledgement?: boolean;
-  readonly notes?: readonly string[];
-  readonly storage?: { readonly provider: string; readonly key: string; readonly url?: string; readonly binding?: string };
-  readonly expiresAt?: string | null;
-}
 /** The registry reads the backend performs itself; writes happen inside the host's share service. */
 export interface SiteShareRegistryLike {
   get(required: { site: string; shareId: string }): Promise<SiteShareRecord | null>;

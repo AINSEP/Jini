@@ -10,7 +10,7 @@ import net from 'node:net';
 /** Both loopback addresses. A dev server that binds `localhost` can land on `::1` while other
  * servers bind `127.0.0.1`, so a probe of one family can report free a port a strict bind on the
  * other family then fails on. */
-export const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', '::1'];
+const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', '::1'];
 
 /** Only EADDRINUSE counts as taken. Any other bind error (e.g. EADDRNOTAVAIL for `::1` on a host
  * with IPv6 disabled) means that address family cannot be used at all, which says nothing about the port.

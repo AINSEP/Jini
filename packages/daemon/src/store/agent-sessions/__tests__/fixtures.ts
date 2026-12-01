@@ -5,8 +5,7 @@ import { sql } from 'kysely';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { openPgliteKernel } from '@jini-ai/db/kernel/pglite';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
-import { createSqliteAgentSessionStore } from '../sqlite.js';
-import { createPgliteAgentSessionStore } from '../pglite.js';
+import { createAgentSessionStoreForKernel } from '../kernel.js';
 import type { AgentSessionDatabase } from '../sql.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
@@ -18,10 +17,10 @@ export async function schema(kernel:KyselyKernel<AgentSessionDatabase>){for(cons
 export async function sqliteFixture(){
  const db=new Database(':memory:');db.pragma('foreign_keys=ON');db.exec(DDL);
  const kernel=sqliteKernel<AgentSessionDatabase>({ source: db });
- return {kernel,store:createSqliteAgentSessionStore({kernel, clock: testClock }),close:async()=>{db.close();}};
+ return {kernel,store:createAgentSessionStoreForKernel({kernel, clock: testClock }),close:async()=>{db.close();}};
 }
 export async function pgliteFixture(){
  const kernel=openPgliteKernel<AgentSessionDatabase>({PGlite});
- try{await schema(kernel);return {kernel,store:createPgliteAgentSessionStore({kernel, clock: testClock }),close:()=>kernel.close()};}
+ try{await schema(kernel);return {kernel,store:createAgentSessionStoreForKernel({kernel, clock: testClock }),close:()=>kernel.close()};}
  catch(error){await kernel.close();throw error;}
 }

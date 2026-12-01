@@ -111,7 +111,7 @@ function workflowFilesOf({ descriptors }: { descriptors: readonly DeployConfigGe
  *
  * @complexity O(g) in the declared generator count.
  */
-export function readDeployConfigTargetIdsFromSource({ plugin, filename }: { readonly plugin: DeployConfigPluginSource; readonly filename: string }, _optional = {}): readonly string[] {
+function readDeployConfigTargetIdsFromSource({ plugin, filename }: { readonly plugin: DeployConfigPluginSource; readonly filename: string }, _optional = {}): readonly string[] {
   const raw = orFallbackSync<string | undefined>({ work: () => readFileSync(path.join(plugin.packageRoot, filename), "utf8"), fallback: undefined, step: "read deploy config manifest" });
   if (raw === undefined) return [];
   const parsed = parseDeployConfigsFile({ raw });
@@ -121,7 +121,7 @@ export function readDeployConfigTargetIdsFromSource({ plugin, filename }: { read
 /** Synchronous hints from shipped sources, using the generator parser and duplicate-id policy.
  * @param required Product-owned bundled source root, manifest name and source lister.
  * @returns Unambiguous descriptors, without importing modules. */
-export function readBundledDeployConfigDescriptors<Plugin extends DeployConfigPluginSource>(
+function readBundledDeployConfigDescriptors<Plugin extends DeployConfigPluginSource>(
   required: { readonly sourceRoot: string } & Pick<DeployConfigRegistryPorts<Plugin, unknown>, "filename" | "contributionSources">,
   _optional = {},
 ): readonly DeployConfigGeneratorDescriptor[] {

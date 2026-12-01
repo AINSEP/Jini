@@ -1,5 +1,5 @@
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
-import type { Clock as ClockPort, IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
+import type { Result, Clock as ClockPort, IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
 import type { MutationActor } from "@jini-ai/core/contracts/events";
 import {
   ForbiddenError,
@@ -199,7 +199,7 @@ function classifyRecoveryError(err: unknown): RecoveryErrorPayload {
   return { code: "INTERNAL_ERROR", message: err instanceof Error ? err.message : "internal error" };
 }
 
-export async function toRecoveryResult<T>({ run }: { run: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<{ ok: true; value: T } | { ok: false; error: RecoveryErrorPayload }> {
+export async function toRecoveryResult<T>({ run }: { run: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<Result<T, RecoveryErrorPayload>> {
   try {
     return { ok: true, value: await run() };
   } catch (err) {

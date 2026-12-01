@@ -23,16 +23,7 @@
  * `features/deployments` domain logic. No dependencies.
  */
 
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "mints-token";
-
-export type { AgentToolActorClassRule } from "@jini-ai/core";
-
-/**
- * JSON Schema for this tool's `input`, published via `ToolDescriptor.inputSchema`
- * (`assistant/tool-registrations.ts`, which refuses to wire any tool lacking one).
- */
-export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
+import type { AgentToolDefinition } from "@jini-ai/core";
 
 /** No arguments — shared by every parameterless read tool in this catalog. */
 const NO_INPUT_SCHEMA = {

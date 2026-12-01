@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest';
 import { adaptLegacyAuthorize, humanConfirmedHandler, ToolInputError, ToolPermissionDeniedError, type ToolExecutionContext } from '@jini-ai/core';
 import { InMemoryDatabaseIntrospectionAdapter, InMemoryDatabaseLedgerRepo, InMemoryDbOpsAdapter, InMemoryRestorePointsRepo } from '../repo.memory.js';
 import { createDatabaseReadTools, getDatabaseAgentToolCatalog, defaultDbMessages } from '../../tools/index.js';
-import { buildDatabaseRegistrations, contributeDatabaseTools, type DatabaseToolDeps } from '../tool-registrations.js';
+import { buildDatabaseRegistrations, type DatabaseToolDeps } from '../tool-registrations.js';
 
 function fixture(confirmed: boolean, costClass = 'cheap') {
   const order: string[] = []; const confirmedAs: unknown[] = []; const executedAs: unknown[] = []; let locked = false;
@@ -168,7 +168,7 @@ test('missing canonical capture in the host factory is rejected at registration 
 });
 
 function bind(deps: DatabaseToolDeps, id: string) {
-  const registrations = contributeDatabaseTools().build(deps, deps.surfaces);
+  const registrations = buildDatabaseRegistrations(deps);
   const registration = registrations.find(tool => tool.descriptor.id === id);
   if (!registration) throw new Error(`Missing database tool ${id}`);
   return (input: unknown) => registration.handler({

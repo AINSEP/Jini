@@ -28,14 +28,7 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
   // FIRST regardless of `status` is what a naive `status === "errored" -> run.error` branch gets
   // wrong — verified live against a real triggered publish with no credential configured, which
   // settles to `status: "errored"` with a full `result.message`, not an empty `run.error`.
-  if (run.result) {
-    if (!run.result.ok) {
-      return (
-        <p className={classes.error} role="alert">
-          {run.result.message}
-        </p>
-      );
-    }
+  if (run.result?.ok) {
     return (
       <p className={classes.success}>
         {publishedLabel}{" "}
@@ -51,8 +44,8 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
       </p>
     );
   }
-  if (run.error) {
-    return <p className={classes.error} role="alert">{run.error}</p>;
-  }
+  const message = run.result ? run.result.message : run.error;
+  // A structured failure still announces an alert when its message is empty.
+  if (run.result || message) return <p className={classes.error} role="alert">{message}</p>;
   return null;
 }

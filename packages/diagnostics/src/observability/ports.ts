@@ -1,12 +1,6 @@
-import type { RequestTrackingOutcome, TraceIds } from '@jini-ai/core/contracts/observability';
+import type { TraceIds } from '@jini-ai/core/contracts/observability';
 // The signal vocabulary (trackers, ObservabilityPort, ErrorReport, ...) lives in @jini-ai/core/contracts/observability;
-// what stays here is diagnostics' own request-logging and span SPI.
-export interface RequestObservation extends RequestTrackingOutcome {
- requestId: string; method: string; durationMs: number;
-}
-export interface RequestLogPort { log(event: RequestObservation): void; }
-export interface RequestMetricsPort { recordRequest(event: RequestObservation): void; }
-export interface RequestIdGenerator { generate(required: Record<string, never>): string; }
+// what stays here is diagnostics' span SPI.
 
 /** Structural SDK adapters are host-owned; no provider registration or ambient config is used. */
 export interface TraceSpanPort {

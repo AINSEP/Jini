@@ -1,3 +1,4 @@
+import { startRunPolling } from "./run-polling.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ExportRunSnapshot as AdminExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run";
@@ -35,7 +36,7 @@ import { type Translate } from '@jini-ai/core/text';
  * the usual `useInvalidate()` one-liner (`use-media.hooks.ts`'s shape) because `run` is not read
  * from `query.data` after the FIRST load — `seededRef` above deliberately blocks a later background
  * refetch of the SAME `useFetchQuery` from re-seeding it, so invalidating that query would silently
- * do nothing. Instead, {@link refreshRun} calls `port.getSiteExportStatus()` directly and sets
+ * do nothing. Instead, {@link triggerRefresh} calls `port.getSiteExportStatus()` directly and sets
  * `run` from the response, bypassing the query entirely — the same "reach past the query, call the
  * port directly" shape `use-access-tokens.hooks.ts`'s own `reloadAllStores` uses for the identical
  * reason. This is safe unconditionally, unlike a re-seed of `use-dockerfile-source.hooks.ts`'s
@@ -91,19 +92,6 @@ export interface StaticExportController {
    *  rule. */
   t: Translate;
 }
-
-/** How often the poll loop re-checks the run's status while it is `"running"`. Short enough that a
- *  ~1s local export (the fastest one this feature has been observed to take) still shows more than
- *  one "Exporting…" frame, long enough not to flood the server for a run documented as "seconds to
- *  minutes". */
-const EXPORT_POLL_INTERVAL_MS = 1500;
-
-/** How many CONSECUTIVE poll failures the loop below tolerates before giving up and surfacing
- *  {@link StaticExportController.pollError} instead of retrying forever. At `EXPORT_POLL_INTERVAL_MS`
- *  (1.5s) this is ~4.5s of tolerance — enough to ride out a `tsx watch` restart (the routine local-dev
- *  cause the audit finding this closes calls out, C2) without stranding a genuinely permanent failure
- *  (server crash, revoked auth) on a dead spinner indefinitely. */
-const POLL_FAILURE_LIMIT = 3;
 
 export function useStaticExport(required: {
   port: StaticExportPort; t: Translate; locale: string;
@@ -170,39 +158,14 @@ function useStaticExportPolling(
   useEffect(() => {
     if (!isRunning) return undefined;
     const { port: pollPort, locale: pollLocale } = pollInputs.current;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-
-    function scheduleNext() {
-      timer = setTimeout(poll, EXPORT_POLL_INTERVAL_MS);
-    }
-    async function poll() {
-      try {
-        const status = await pollPort.getSiteExportStatus();
-        if (cancelled) return;
-        pollFailuresRef.current = 0;
-        setRun(status);
-        if (status.status === "running") scheduleNext();
-      } catch (err) {
-        if (cancelled) return;
-        pollFailuresRef.current += 1;
-        if (pollFailuresRef.current >= POLL_FAILURE_LIMIT) {
-          // Bounded (C2): give up rather than retry forever. Setting `pollError` also flips
-          // `isRunning` false on the next render, which re-arms this very effect's cleanup and
-          // re-enables the Build button — but `return` here (no `scheduleNext()`) is what actually
-          // stops the loop; it must not depend on that later render having happened yet.
-          setPollError(exportPollErrorMessage({ locale: pollLocale, error: describeApiError({ e: err, fallback: "unknown error" }) }));
-          return;
-        }
-        scheduleNext();
-      }
-    }
-    scheduleNext();
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    return startRunPolling({
+      read: () => pollPort.getSiteExportStatus(),
+      onStatus: setRun,
+      onError: (error) => setPollError(exportPollErrorMessage({ locale: pollLocale, error: describeApiError({ e: error, fallback: "unknown error" }) })),
+      failures: pollFailuresRef,
+      setTimeout,
+      clearTimeout,
+    });
   }, [isRunning]);
 }
 
@@ -231,24 +194,18 @@ function useStaticExportState(
   // the usual `useInvalidate()` one-liner. A failed background refresh is swallowed rather than
   // surfaced through `loadError`/`triggerError` — this is a best-effort catch-up read, not a load or
   // trigger the operator directly asked for, and the visible `run` simply stays what it was.
-  const refreshRun = useCallback(async () => {
-    try {
-      const status = await port.getSiteExportStatus();
-      setRun(status);
-    } catch {
-      // best-effort; see comment above
-    }
-  }, [port]);
-  // `useContentRefreshSubscription`'s `onRefresh` is a synchronous `() => void` — wrapping rather
-  // than passing `refreshRun` directly, mirroring `use-access-tokens.hooks.ts`'s identical
-  // `reloadAllStores`/`triggerReload` split, so the subscription never hands the bus a dangling
-  // Promise.
   const triggerRefresh = useCallback(() => {
-    void refreshRun();
-  }, [refreshRun]);
+    void (async () => {
+      try {
+        setRun(await port.getSiteExportStatus());
+      } catch {
+        // Best-effort refresh; both synchronous port throws and rejected reads stay isolated.
+      }
+    })();
+  }, [port]);
   useContentRefreshSubscription({ resource: DEPLOYMENT_EXPORT_RESOURCE, onRefresh: triggerRefresh });
 
-  // Counts CONSECUTIVE poll failures for the `POLL_FAILURE_LIMIT` bound below — a ref, not state,
+  // Counts consecutive failures for the shared scheduler's three-failure bound — a ref, not state,
   // because it is read and written only from inside the poll loop's own effect and must never itself
   // trigger a render (only the `pollError` it may eventually set does that).
   const pollFailuresRef = useRef(0);

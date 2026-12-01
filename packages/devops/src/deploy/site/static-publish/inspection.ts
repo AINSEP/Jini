@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { credentialBindingOf } from './adapter-plan.js';
 import { ToolInputError } from '@jini-ai/core';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import type { DeployTargetInspection } from '@jini-ai/devops/deploy/site/deploy-targets/types';
@@ -39,7 +39,7 @@ export async function inspectStaticPublish({ deps, input }: { deps: StaticPublis
   const forms = await previewFormDestination({ deps, input, kit });
   try {
     const hostInspection = await plan.target.module.preview({ credential, config: input.config, projectName: input.projectName, kit, ...forms.hostInput });
-    return inspectionResult({ inspection: forms.addFormLine({ inspection: hostInspection }), resolved, credential });
+    return inspectionResult({ inspection: forms.formSubmissions ? { ...hostInspection, formSubmissions: forms.formSubmissions } : hostInspection, resolved, credential });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Provider inspection failed. Check the connection and preview again.';
     throw new ToolInputError({ message: redactDeployTargetMessage({ message, credential: resolved, target: plan.target }) });
@@ -52,7 +52,7 @@ function inspectionResult({ inspection, resolved, credential }: {
   credential: ReturnType<typeof toDeployTargetCredential>;
 }): StaticPublishInspection {
   return { inspection, ...(resolved.credentialId === undefined ? {} : { credentialId: resolved.credentialId }),
-    credentialBinding: createHash('sha256').update(JSON.stringify(credential)).digest('hex') };
+    credentialBinding: credentialBindingOf({ credential }) };
 }
 
 function hasInspectionProject(input: StaticPublishInspectionInput): boolean {
@@ -67,14 +67,13 @@ function hasInspectionProject(input: StaticPublishInspectionInput): boolean {
  * @complexity One forms read when the port is wired, plus a registry load and setting read with forms. */
 async function previewFormDestination({ deps, input, kit }: { deps: StaticPublishDeps; input: StaticPublishInspectionInput; kit: NonNullable<StaticPublishDeps['hostKit']> }, _options = {}): Promise<{
   hostInput: { formDestination?: { readonly forms: readonly FormDestinationForm[] } };
-  addFormLine: (required: { inspection: DeployTargetInspection }, options?: object) => DeployTargetInspection;
+  formSubmissions?: DeployTargetInspection['formSubmissions'];
 }> {
   const forms = deps.formDestination
     ? await deps.formDestination.previewInput({ workspaceId: input.workspaceId, hostingTargetId: input.config.target, projectName: input.projectName, kit })
     : {};
   const { hosting, formSubmissions } = forms;
-  return { hostInput: hosting ? { formDestination: hosting } : {},
-    addFormLine: ({ inspection }, _options = {}) => (formSubmissions ? { ...inspection, formSubmissions } : inspection) };
+  return { hostInput: hosting ? { formDestination: hosting } : {}, ...(formSubmissions ? { formSubmissions } : {}) };
 }
 
 async function resolveInspectionCredential({ deps, input }: { deps: StaticPublishDeps; input: StaticPublishInspectionInput }, _options = {}) {

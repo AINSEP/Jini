@@ -1,4 +1,4 @@
-import { toRepoRelative } from './lcov.js';
+import { lcovRecords, toRepoRelative } from './lcov.js';
 import type { SourceClassifier } from './lcov.js';
 
 const WRAPPER_HELPER_NAMES: ReadonlySet<string> = new Set(["__toCommonJS", "__copyProps", "__toESM", "__export"]);
@@ -97,12 +97,8 @@ export function parseArgs({ argv }: { argv: readonly string[] }, _optional: Reco
 
 /** Parse function and line hit records, preserving summaries when present. */
 export function parseLcovBlocks({ lcovText }: { lcovText: string }, _optional: Record<string, never> = {}): LcovBlock[] {
-  const records = lcovText.replace(/\r\n/g, '\n').split(/^end_of_record$/m);
   const blocks: LcovBlock[] = [];
-  for (const record of records) {
-    const sfMatch = record.match(/^SF:(.+)$/m);
-    // A record with no `SF:` line is malformed input or text before the first block. Ignore it as the coverage loader does.
-    if (!sfMatch) continue;
+  for (const { record, source } of lcovRecords({ text: lcovText })) {
     const fnda = [...record.matchAll(/^FNDA:(\d+),(.+)$/gm)].map((m) => ({
       hits: Number(m[1]),
       name: m[2]!,
@@ -111,7 +107,7 @@ export function parseLcovBlocks({ lcovText }: { lcovText: string }, _optional: R
     const fnfMatch = record.match(/^FNF:(\d+)$/m);
     const fnhMatch = record.match(/^FNH:(\d+)$/m);
     blocks.push({
-      file: sfMatch[1]!.trim(),
+      file: source.trim(),
       fnda,
       da,
       fnf: fnfMatch ? Number(fnfMatch[1]) : undefined,

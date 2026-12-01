@@ -45,10 +45,3 @@ test("a close failure does not conceal the original pragma failure", () => {
   expect(() => openSqliteConnection({ filePath: ":memory:", open: () => client }, { pragmas })).toThrow(failure);
   expect(attemptedClose).toHaveBeenCalledTimes(1);
 });
-
-test("a failed recovery never opens a connection", () => {
-  const failure = new Error("recovery refused");
-  const open = vi.fn(() => new Database(":memory:"));
-  expect(() => openSqliteConnection({ filePath: "stopped.db", open }, { recover: () => { throw failure; } })).toThrow(failure);
-  expect(open).toHaveBeenCalledTimes(0);
-});

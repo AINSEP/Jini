@@ -17,7 +17,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "jw4-wire-"));
   server = new PgliteSocketServer({ db, path: join(dir, "socket") });
   await server.start();
-  socket = net.createConnection(server.path);
+  socket = net.createConnection(join(dir, "socket"));
   await once(socket, "connect");
 });
 afterEach(async () => {
