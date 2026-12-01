@@ -81,6 +81,13 @@ test.each([[undefined, "host-provider"], [null, null], [7, "host-provider"], [tr
   expect(readByokProviderId({ raw, fallback: "host-provider" })).toBe(providerId);
 });
 
+test.each([
+  { raw: 'local-cli', fallback: 'byok' },
+  { raw: 'byok', fallback: 'local-cli' },
+] as const)('honors stored execution mode $raw over host default $fallback', ({ raw, fallback }) => {
+  expect(readExecutionMode({ raw, fallback })).toBe(raw);
+});
+
 test("hydrates explicit provider and CLI picks while ignoring orphaned model and reasoning rows", () => {
   const defaults: ExecutionConfig = { mode: "byok", byok: { protocol: "azure", providerId: "default", apiKey: "", baseUrl: "https://default.test", model: "fallback" }, localCli: { agentId: null } };
   expect(buildByokConfigFromLedger({ byKey: new Map<string, unknown>([["byok.protocol", "google"], ["byok.providerId", null], ["byok.baseUrl", 12], ["byok.model", "chosen"]]), defaults })).toEqual({ protocol: "google", providerId: null, apiKey: "", baseUrl: "https://default.test", model: "chosen" });

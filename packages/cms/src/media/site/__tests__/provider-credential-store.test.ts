@@ -276,6 +276,40 @@ it("a one-provider patch preserves omitted metadata and explicitly clears an emp
   expect(s.prepare).not.toHaveBeenCalled();
 });
 
+it("a first-key patch does not invent model or endpoint metadata for an absent provider", async () => {
+  const s = setup([]);
+  expect(await s.repo.listByWorkspaceId({ workspaceId: 'w' })).toEqual([]);
+  const result = await patchMediaProvider({ deps: s.deps, workspaceId: 'w', providerId: 'canonical', fields: { apiKey: 'new-private-key' } });
+  expect(result.providers).toEqual({ canonical: { apiKeyConfigured: true } });
+  const stored = await s.repo.listByWorkspaceId({ workspaceId: 'w' });
+  expect(stored).toMatchObject([{ providerId: 'canonical', baseUrl: null, model: null, sealed: row('canonical').sealed }]);
+  expect(s.prepare).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'w', kind: 'media-provider', ownerKey: 'test',
+    principalId: null, binding: null, provider: 'canonical', id: 'fresh-canonical', expectedRevision: null,
+    label: 'canonical', meta: { baseUrl: null, model: null }, payload: { apiKey: 'new-private-key' }, hintToken: 'new-private-key' });
+});
+
+it("an empty patch keeps null metadata absent from the credential read model", async () => {
+  const s = setup([row('canonical')]);
+  const result = await patchMediaProvider({ deps: s.deps, workspaceId: 'w', providerId: 'canonical', fields: {} });
+  expect(result.providers).toEqual({ canonical: { apiKeyConfigured: true } });
+  expect(await s.repo.listByWorkspaceId({ workspaceId: 'w' }))
+    .toMatchObject([{ providerId: 'canonical', baseUrl: null, model: null, sealed: row('canonical').sealed }]);
+  expect(s.prepare).not.toHaveBeenCalled();
+});
+
+it("an explicit model patch replaces the stored model and an empty model clears it", async () => {
+  const s = setup([{ ...row('canonical'), meta: { model: 'saved-model', baseUrl: 'https://saved.example' } }]);
+  const updated = await patchMediaProvider({ deps: s.deps, workspaceId: 'w', providerId: 'canonical', fields: { model: 'next-model' } });
+  expect(updated.providers).toEqual({ canonical: { baseUrl: 'https://saved.example', model: 'next-model', apiKeyConfigured: true } });
+  expect(await s.repo.listByWorkspaceId({ workspaceId: 'w' }))
+    .toMatchObject([{ providerId: 'canonical', baseUrl: 'https://saved.example', model: 'next-model' }]);
+  const cleared = await patchMediaProvider({ deps: s.deps, workspaceId: 'w', providerId: 'canonical', fields: { model: '' } });
+  expect(cleared.providers).toEqual({ canonical: { baseUrl: 'https://saved.example', apiKeyConfigured: true } });
+  expect(await s.repo.listByWorkspaceId({ workspaceId: 'w' }))
+    .toMatchObject([{ providerId: 'canonical', baseUrl: 'https://saved.example', model: null, sealed: row('canonical').sealed }]);
+  expect(s.prepare).not.toHaveBeenCalled();
+});
+
 
 it("saving a new key prepares a fresh scoped identity and trims optional metadata", async () => {
   const s = setup([]);

@@ -11,7 +11,7 @@ import { SiteBackupPushJobs } from "../../push-jobs.js";
 import { SiteBackupPlanStore } from "../../plan-store.node.js";
 import { inProgressResult, pushWaitBudget, runObservedBackupPush } from "../backup-service.push.js";
 import { providerRefusal } from "../backup-service.shared.js";
-import { parsePlanInput, planResult } from "../backup-service.plan.js";
+import { parsePlanInput, planResult, savePlan } from "../backup-service.plan.js";
 
 import { initialPushProgress, uploadBackupPlan, commitBackupPlan } from "../push-content.js";
 import type { SiteBackupSources } from "../sources.js";
@@ -704,6 +704,30 @@ it("a legacy plan without warnings describes a new folder and its exact file inv
     visibility: 'private', branch: 'main', folder: 'site', folderExists: false, include: {}, fileCount: 1,
     totalBytes: 3, totalSize: '3 B', files: [{ path: 'settings.json', bytes: 3 }], skipped: [], credentialWarnings: [], notes: ['No local media'],
     nextStep: "Show the human this plan: owner/repo, branch 'main', folder 'site' (new), 1 files (3 B), plus anything skipped. Then call site_backup_push with this planId within 10 minutes; it pushes the planned backup immediately (a large one may return inProgress: call it again with the same planId). A backup.json manifest is added at push time.",
+  });
+});
+
+it.each([
+  { name: 'omitted', warnings: undefined, expected: [] },
+  { name: 'supplied', warnings: [{ path: 'settings.json', kind: 'authorization header' }], expected: [{ path: 'settings.json', kind: 'authorization header' }] },
+])('stores $name credential warnings in the caller-bound backup plan', async ({ warnings, expected }) => {
+  const f = fixture();
+  const store = new SiteBackupPlanStore<SiteBackupRepositoryPlanContent>({}, { now: () => 0, newId: () => 'warning-plan' });
+  const deps: SiteBackupToolDeps = { ...f.deps, siteBackupPlanStore: store,
+    siteBackupNow: () => new Date(0), readConfigText: async () => '{"name":"Reviewed Site"}',
+    runtimeSchemaVersion: () => ({ index: 3, tag: 'three' }), completePlanContent: ({ content }) => content,
+    defaultCommitMessage: () => 'Reviewed backup',
+  };
+  const { credentialWarnings: _previousWarnings, ...legacy } = f.plan;
+  const plan = await savePlan({ deps, ctx: planCall(), sources: deps.request.siteBackupSources!,
+    input: parsePlanInput({ deps: deps.deps, SITE_BACKUP_SCOPES, rawInput: { owner: 'owner', repo: 'repo' } }),
+    folderName: 'site', content: { ...legacy, ...(warnings === undefined ? {} : { credentialWarnings: warnings }) },
+  });
+  expect(plan.credentialWarnings).toEqual(expected);
+  expect(store.take({ planId: 'warning-plan', workspaceId: 'foreign', principalId: 'owner' })).toEqual({ ok: false, code: 'PLAN_NOT_FOUND' });
+  expect(store.take({ planId: 'warning-plan', workspaceId: 'w', principalId: 'owner' })).toMatchObject({
+    ok: true, plan: { credentialWarnings: expected, principalId: 'owner', workspaceId: 'w',
+      site: { name: 'Reviewed Site', folderName: 'site' }, createdAt: '1970-01-01T00:00:00.000Z' },
   });
 });
 

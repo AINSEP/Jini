@@ -6,6 +6,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FileLockTimeoutError } from '@jini-ai/core/contracts/runtime';
 import { createImportDatabase, type ImportDatabaseHost, type ImportWorkerChild, type RebuildImportDatabaseOptions } from "../import-database.js";
 
 /** A neutral host: distinct exit codes, a private prefix and a redactor that masks `secret-<token>` shapes. */
@@ -173,6 +174,36 @@ describe("tidyImportDatabases", () => {
     expect(fs.existsSync(mine)).toBe(true);
     await expect(api({ withFileLock: async () => { throw Object.assign(new Error("boom"), { code: "EIO" }); } }).tidyImportDatabases({})).rejects.toThrow("boom");
   });
+});
+
+it("propagates a cleanup lock error without an OS code and leaves the staging directory intact", async () => {
+  const mine = fs.mkdtempSync(path.join(os.tmpdir(), PREFIX));
+  cleanup.push(mine);
+  // Use this root's full basename as the prefix so no other helper's leftovers enter the case.
+  const stagingPrefix = path.basename(mine);
+  const failure = new Error('lock service unavailable');
+  const attempts: unknown[] = [];
+  const withFileLock: ImportDatabaseHost['withFileLock'] = async (required, optional) => {
+    attempts.push({ lockPath: required.lockPath, optional });
+    throw failure;
+  };
+  await expect(api({ stagingPrefix, withFileLock }).tidyImportDatabases({})).rejects.toBe(failure);
+  expect(attempts).toEqual([{ lockPath: mine + '.lock', optional: { timeoutMs: 100, staleMs: 86_400_000 } }]);
+  expect(fs.statSync(mine).isDirectory()).toBe(true);
+});
+
+it("keeps an interrupted helper directory when its owner still holds the cleanup lock", async () => {
+  const mine = fs.mkdtempSync(path.join(os.tmpdir(), PREFIX));
+  cleanup.push(mine);
+  fs.writeFileSync(path.join(mine, 'input.db'), 'owned snapshot');
+  const attempts: unknown[] = [];
+  const withFileLock: ImportDatabaseHost['withFileLock'] = async (required, optional) => {
+    attempts.push({ lockPath: required.lockPath, optional });
+    throw new FileLockTimeoutError({ lockPath: required.lockPath, holder: undefined, waitedMs: 100 });
+  };
+  expect(await api({ stagingPrefix: path.basename(mine), withFileLock }).tidyImportDatabases({})).toBeUndefined();
+  expect(attempts).toEqual([{ lockPath: mine + '.lock', optional: { timeoutMs: 100, staleMs: 86_400_000 } }]);
+  expect(fs.readFileSync(path.join(mine, 'input.db'), 'utf8')).toBe('owned snapshot');
 });
 
 it("kills an unresponsive verifier at 90 seconds, keeps its timeout refusal, and removes staging", async () => {

@@ -77,6 +77,21 @@ it("preserves unindexed agent package files without treating them as enabled", a
   expect(out.plugins).toEqual([{ kind: "agent", id: "alpha", version: "unknown", digest: digestA, enabled: false, shipped: true }]);
 });
 
+it("keeps settings and plugin workspace state while excluding only superseded package revisions", async () => {
+  const settings = file('settings/config.json', { scope: 'settings' });
+  const activation = file('agent-plugins/ws/w1/activations.json');
+  const oldPackage = file(`agent-plugins/ws/w1/alpha/package/sha256/${digestA}/agent.json`);
+  const selectedPackage = file(`agent-plugins/ws/w1/alpha/package/sha256/${digestB}/agent.json`);
+  const files = [settings, oldPackage, activation, selectedPackage];
+  const out = await prepareArchiveExtensions({ sources, files, deps: makeDeps({
+    installed: [{ pluginId: 'alpha', version: '2', archiveDigest: digestB }],
+    bundled: new Map([['alpha', digestB]]),
+  }) });
+  expect(out.files).toEqual([settings, activation, selectedPackage]);
+  expect(out.plugins).toEqual([{ kind: 'agent', id: 'alpha', version: '2', digest: digestB, enabled: false, shipped: true }]);
+  expect(files).toEqual([settings, oldPackage, activation, selectedPackage]);
+});
+
 it("refuses two unindexed disk revisions for one agent plugin", async () => {
   const files = [digestA, digestB].map(digest => file(`agent-plugins/ws/w1/alpha/package/sha256/${digest}/agent.json`));
   await expect(prepareArchiveExtensions({ sources, files, deps: makeDeps() })).rejects.toMatchObject({

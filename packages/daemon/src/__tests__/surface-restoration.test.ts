@@ -148,3 +148,26 @@ test('a replacement already answered by another tab cannot receive the waiting l
   expect(await f.restore({ exchangeId: 'old', principalId: 'owner', emit }))
     .toEqual({ ok: false, reason: 'unknown-or-closed' });
 });
+
+test.each([
+  { count: 127, firstResult: { ok: true }, retries: 3 },
+  { count: 128, firstResult: { ok: true }, retries: 3 },
+  { count: 129, firstResult: { ok: false, reason: 'unknown-or-closed' }, retries: 2 },
+])('retains the newest 128 unanswered cards when $count calls have ended', async ({ count, firstResult, retries }) => {
+  const retry = vi.fn<Lifetime['retry']>(async ({ emit }) => { await emit(replacement); });
+  const deliver = vi.fn<SurfaceExchangeStore['deliver']>(() => ({ ok: true }));
+  const restoration = createSurfaceRestoration({ clock: { nowMs: () => 100 }, defaultChannel: 'ui', deliver });
+  for (let index = 0; index < count; index++) {
+    const card = restoration.track({ id: `card-${index}`, binding: { principalId: 'owner', toolId: 'save' },
+      lifetime: { runId: `run-${index}`, principalId: 'owner', toolId: 'save', signal: new AbortController().signal, retry } });
+    await card.send({ emission: original });
+    card.end();
+  }
+  const emit = vi.fn<SurfaceEmitter>(async () => {});
+  expect(await restoration.restore({ exchangeId: 'card-0', principalId: 'owner', emit })).toEqual(firstResult);
+  expect(await restoration.restore({ exchangeId: 'card-1', principalId: 'owner', emit })).toEqual({ ok: true });
+  expect(await restoration.restore({ exchangeId: `card-${count - 1}`, principalId: 'owner', emit })).toEqual({ ok: true });
+  expect(retry).toHaveBeenCalledTimes(retries);
+  expect(emit.mock.calls).toEqual(Array.from({ length: retries }, () => [replacement]));
+  expect(deliver).not.toHaveBeenCalled();
+});
