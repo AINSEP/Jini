@@ -806,11 +806,8 @@
     },
     "packages/vibecoding": {
       "entry": [
-        "src/index.ts",
-        "src/core/index.ts",
         "src/html/index.ts",
         "src/html/node/index.ts",
-        "src/react/index.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"
       ],

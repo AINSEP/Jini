@@ -75,7 +75,6 @@ async function fixture() {
       list: async scope => credentials.filter(c => c.workspaceId === scope.workspaceId && c.principalId === scope.principalId),
       save: async value => { credentials = credentials.filter(c => c.id !== value.id); credentials.push(value); },
       remove: async input => { credentials = credentials.filter(c => c.id !== input.id || c.workspaceId !== input.workspaceId || c.principalId !== input.principalId); },
-      clear: async scope => { credentials = credentials.filter(c => c.workspaceId !== scope.workspaceId || c.principalId !== scope.principalId); },
     },
     webauthn: {
       registration: async () => ({ challenge: 'register-challenge' }),

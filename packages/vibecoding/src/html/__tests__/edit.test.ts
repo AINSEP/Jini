@@ -7,10 +7,10 @@ import {
   moveRegion as move,
   regionHandlesIn as handlesIn,
   replaceRegionInner as replaceInner,
-  suggestRegionHandle as suggest,
   untaggedTopLevelSections as untagged,
-  type ScannedRegion,
 } from "../index.js";
+import type { ScannedRegion } from "@jini-ai/core/contracts/site/html-region-ports";
+import { suggestRegionHandle as suggest } from "../edit.js";
 import { scanHtmlRegions } from "../node/index.js";
 
 /**

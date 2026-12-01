@@ -1,6 +1,3 @@
-// Names may resolve elsewhere; only the literal address bound by the host is admitted.
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', '::1', '[::1]']);
-
 /**
  * Returns the parsed plain-HTTP loopback URL or throws a reason-specific refusal.
  * Call immediately before sending credentials; async transports turn refusal into
@@ -20,7 +17,8 @@ export function assertLoopbackHttpUrl(
   if (parsed.protocol !== 'http:') {
     throw new Error(message({ reason: 'scheme', detail: parsed.protocol }));
   }
-  if (!LOOPBACK_HOSTS.has(parsed.hostname)) {
+  // Names may resolve elsewhere; only literal addresses are admitted. URL brackets IPv6 hosts.
+  if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== '[::1]') {
     throw new Error(message({ reason: 'host', detail: parsed.hostname }));
   }
   return parsed;
