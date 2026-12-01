@@ -14,6 +14,7 @@ import type { createToolExecutor } from '../tool-executor.js';
 import type { PrepareRunTools } from './run-tools.js';
 import type { RunToolCatalogFor } from './run-tool-catalog.js';
 import type { ReviewFederatedToolApproval } from './run-tool-approval.js';
+import type { HostToolAttemptAudit } from './tool-attempt-audit.js';
 import type { ConversationStorePort } from './conversation-store.js';
 
 export type Pad = Record<string, never>;
@@ -82,6 +83,9 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
     catalogFor?: RunToolCatalogFor<Scope>;
     executorOptions: ToolOptions;
     auditListDescription: string;
+    /** Optional durable attempt sink for execution and run-scoped discovery. The host owns
+     * storage and its lifetime; failures are reported but never change tool outcomes. */
+    attemptAudit?: HostToolAttemptAudit;
     /** Capture remote descriptors/executor for this run. A rejected preparation owns its partial cleanup. */
     prepareRun?: PrepareRunTools<Scope>;
     /** Classify captured remote tools before catalogFor. When supplied, remote approval metadata

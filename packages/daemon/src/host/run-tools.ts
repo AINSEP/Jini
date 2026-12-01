@@ -6,6 +6,7 @@ import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js'
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
 import { createRunToolCatalog, type RunToolCatalogFor } from './run-tool-catalog.js';
 import { assertFederatedApprovalReviewed, prepareFederatedApproval, type ReviewFederatedToolApproval } from './run-tool-approval.js';
+import { auditRunCatalog, auditRunExecutor, type RunToolAttemptAudit } from './tool-attempt-audit.js';
 import type { Pad } from './ports.js';
 
 export type PrepareRunTools<Scope> = (
@@ -34,6 +35,7 @@ export interface RunToolViews<Scope> {
 type Required<Scope> = {
   localRegistry: Pick<ToolRegistry, 'list' | 'has'>;
   localExecutor: ToolExecutor;
+  attemptAudit?: RunToolAttemptAudit;
   prepareRun?: PrepareRunTools<Scope>;
   catalog?: (required: { registry: Pick<ToolRegistry, 'list'> }) => ToolCatalogQuery;
   catalogFor?: RunToolCatalogFor<Scope>;
@@ -98,8 +100,10 @@ async function makeView<Scope>(
   const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
   const registry = catalogFor ? descriptorRegistry({ descriptors: Object.freeze(descriptors.filter(tool => runCatalog!.describe({ id: tool.id }) !== null)) }) : fullRegistry;
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
-  return Object.freeze({ registry, executor: scopedExecutor({ entry, routed, registry, unclassified }),
-    ...(runCatalog ? { catalog: runCatalog } : {}),
+  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified }), audit: deps.attemptAudit });
+  const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
+  return Object.freeze({ registry, executor,
+    ...(catalog ? { catalog } : {}),
   });
 }
 

@@ -55,11 +55,12 @@ export function describeInput({ input }: { readonly input: unknown }, _optional:
 
 /** Forward only the channels the caller supplied; an explicit undefined key is never forwarded. */
 function forwardedOptions(
-  { signal, emitSurface }: { readonly signal?: AbortSignal | undefined; readonly emitSurface?: SurfaceEmitter | undefined },
+  { signal, emitSurface, requireConfirmation }: { readonly signal?: AbortSignal | undefined; readonly emitSurface?: SurfaceEmitter | undefined; readonly requireConfirmation?: true | undefined },
   _optional: Record<string, never> = {},
-): { signal?: AbortSignal; emitSurface?: SurfaceEmitter } {
+): { signal?: AbortSignal; emitSurface?: SurfaceEmitter; requireConfirmation?: true } {
   return {
     ...(signal === undefined ? {} : { signal }),
+    ...(requireConfirmation === undefined ? {} : { requireConfirmation }),
     ...(emitSurface === undefined ? {} : { emitSurface }),
   };
 }
@@ -93,7 +94,7 @@ function settledDetail(
 }
 
 export interface AuditedToolExecutor {
-  execute(args: { principal: Principal; run: RunRef; toolId: string; input: unknown }, options?: { signal?: AbortSignal; emitSurface?: SurfaceEmitter }): Promise<ToolExecutionResult>;
+  execute(args: { principal: Principal; run: RunRef; toolId: string; input: unknown }, options?: { signal?: AbortSignal; emitSurface?: SurfaceEmitter; requireConfirmation?: true }): Promise<ToolExecutionResult>;
   resumeConfirmation(args: { executionId: string; decision: ConfirmationDecision }, optional?: Record<string, never>): void;
   cancel(args: { executionId: string }, optional?: Record<string, never>): void;
   getAuditRecord(args: { executionId: string }, optional?: Record<string, never>): ToolExecutionAuditRecord | null;
@@ -111,11 +112,11 @@ export function withToolAttemptAudit(
   options: ToolAuditOptions = {},
 ): AuditedToolExecutor {
   return {
-    async execute({ principal, run, toolId, input }, { signal, emitSurface } = {}) {
+    async execute({ principal, run, toolId, input }, { signal, emitSurface, requireConfirmation } = {}) {
       const base = { attemptId: deps.newAttemptId(), workspaceId: deps.workspaceId, runId: run.id, toolId, principalId: principal.id };
       await appendSafely({ ...base, executionId: null, phase: 'requested', at: deps.now(), detail: describeInput({ input }) }, deps, options);
       let result: ToolExecutionResult;
-      try { result = await deps.inner.execute({ principal, run, toolId, input }, forwardedOptions({ signal, emitSurface })); }
+      try { result = await deps.inner.execute({ principal, run, toolId, input }, forwardedOptions({ signal, emitSurface, requireConfirmation })); }
       catch (error) {
         const { phase, detail } = thrownAttempt({ error });
         await appendSafely({ ...base, executionId: null, phase, at: deps.now(), detail }, deps, options);

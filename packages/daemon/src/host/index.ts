@@ -10,6 +10,7 @@ import { bindHostClose, releaseHost } from './shutdown.js';
 import { registerToolGapList } from './tool-gaps.js';
 import { bindStartTurn, type TurnState } from './turn.js';
 
+export type { HostToolAttemptAudit } from './tool-attempt-audit.js';
 export { createRunToolViews } from './run-tools.js';
 export type { PrepareRunTools, RunToolView, RunToolViews } from './run-tools.js';
 export type { RunToolCatalogFor } from './run-tool-catalog.js';
@@ -72,6 +73,7 @@ function prepareToolServices<Scope, Signals, Message>(
     toolExecutorOptions: tools.executorOptions,
     routeToolExecutor: ({ local, registry }) => {
       state.toolViews = createRunToolViews<Scope>({ localRegistry: registry, localExecutor: local, catalog: tools.catalog,
+        ...(tools.attemptAudit ? { attemptAudit: { ...tools.attemptAudit, workspaceId: identity.auditWorkspaceId } } : {}),
         ...(tools.prepareRun ? { prepareRun: tools.prepareRun } : {}),
         ...(tools.catalogFor ? { catalogFor: tools.catalogFor } : {}),
         ...(tools.reviewFederatedApproval ? { reviewFederatedApproval: tools.reviewFederatedApproval } : {}),

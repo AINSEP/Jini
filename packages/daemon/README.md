@@ -319,3 +319,31 @@ See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/daemon/API.md) fo
 ## Wiring (tool-access-lowering)
 
 - `stopRunsForToolAccessChange` takes the host's `revoke`/`cancel`/`waitForCleanup`/`notice` ports; a host that cannot confirm the affected answers stopped throws `ToolAccessLoweringError` (from `@jini-ai/core/tool-access-change`) so its routes map it to `TOOL_ACCESS_STOP_FAILED`.
+
+### Simplified host attempt audit
+
+`createAssistantHost` from `@jini-ai/daemon/host` accepts optional
+`tools.attemptAudit: HostToolAttemptAudit`. Supply a durable `sink` implementing
+`ToolAttemptAuditSink` (also available from
+`@jini-ai/core/contracts/site/daemon-tool-audit`), `now(): string`,
+`newAttemptId(): string`, `readErrorId({ result })` and `onSinkError(error)`.
+Return `undefined` from `readErrorId` when no diagnostic ID is attached.
+The host supplies `identity.auditWorkspaceId`; run IDs and principal IDs come from
+its existing run tool views and authenticated bridge, never request identity headers.
+
+The binding uses the shared `@jini-ai/daemon/tool-audit` wrappers over the final
+scoped catalog and executor. It records search results, describe hits/misses, and
+requested/settled local and prepared remote execution attempts, including policy
+refusals. Snapshot construction does not create discovery rows. Input details
+retain keys/array sizes; search details retain query length and result IDs.
+Raw input values, queries, output and error messages are omitted. Tool IDs,
+input key names and host-provided error IDs must themselves be safe to persist.
+
+Sink failures go to the injected reporter and do not change discovery, authorization
+or execution results. This is diagnostic history, not an external effect receipt.
+Catalog writes use the shared synchronous catalog wrapper's asynchronous append;
+the host owns draining its sink before closing storage. Requests rejected before
+catalog/executor invocation (such as invalid credentials, malformed requests or
+unknown tools rejected by the HTTP route) remain transport diagnostics. Existing
+conversation tool-gap persistence remains independent. Omit the port to preserve
+existing behavior and storage requirements.
