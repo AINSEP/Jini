@@ -1,14 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FetchTimeoutError, fetchTextWithTimeout, fetchWithTimeout } from "../fetch-with-timeout.js";
-
-/** Exercise body guards through the production timeout scope with an injected response. */
-function readTimedText(
-  { response }: { response: Response },
-  options: import("@jini-ai/core/net").TextReadOptions = {},
-): Promise<string> {
-  return fetchTextWithTimeout({ url: "https://example.test", timeoutMs: 5000 }, { ...options, fetch: async () => response })
-    .then(({ text }) => text);
-}
+import { FetchTimeoutError, fetchTextWithTimeout, fetchWithTimeout, readFetchResponseText } from "../fetch-with-timeout.js";
 
 const encoder = new TextEncoder();
 function streamed(chunks: Uint8Array[], headers?: RequestInit["headers"]) {
@@ -22,17 +13,17 @@ function streamed(chunks: Uint8Array[], headers?: RequestInit["headers"]) {
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
-describe("fetchTextWithTimeout body guards", () => {
-  it("keeps unlimited replacement decoding by default", async () => {
+describe("readFetchResponseText", () => {
+  it("keeps response.text as the unlimited replacement-decoding default", async () => {
     const response = new Response(Uint8Array.of(0xff));
-    await expect(readTimedText({ response })).resolves.toBe("�");
-    expect(response.bodyUsed).toBe(true);
-    expect(response.body!.locked).toBe(false);
+    const text = vi.spyOn(response, "text");
+    await expect(readFetchResponseText({ response })).resolves.toBe("�");
+    expect(text).toHaveBeenCalledTimes(1);
   });
 
   it.each([undefined, "1", "9999"])("counts actual bytes across split UTF-8, regardless of Content-Length %s", async length => {
     const { response, body } = streamed([Uint8Array.of(0xe2), Uint8Array.of(0x82, 0xac)], length === undefined ? {} : { "content-length": length });
-    await expect(readTimedText({ response }, { maxResponseBytes: 3, strictUtf8: true })).resolves.toBe("€");
+    await expect(readFetchResponseText({ response }, { maxResponseBytes: 3, strictUtf8: true })).resolves.toBe("€");
     expect(body.locked).toBe(false);
   });
 
@@ -40,38 +31,38 @@ describe("fetchTextWithTimeout body guards", () => {
     const failure = new Error("cancel failed");
     const cancel = vi.fn(() => { throw failure; });
     const body = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(encoder.encode("abc")); c.enqueue(Uint8Array.of(0xff)); }, cancel });
-    await expect(readTimedText({ response: new Response(body) }, { maxResponseBytes: 3, strictUtf8: true })).rejects.toBeInstanceOf(RangeError);
+    await expect(readFetchResponseText({ response: new Response(body) }, { maxResponseBytes: 3, strictUtf8: true })).rejects.toBeInstanceOf(RangeError);
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(body.locked).toBe(false);
   });
 
   it.each([{ bytes: [0xff] }, { bytes: [0xe2, 0x82] }])("rejects malformed or truncated UTF-8 $bytes including at decoder flush", async ({ bytes }) => {
     const { response, body } = streamed([Uint8Array.from(bytes)]);
-    await expect(readTimedText({ response }, { strictUtf8: true })).rejects.toBeInstanceOf(TypeError);
+    await expect(readFetchResponseText({ response }, { strictUtf8: true })).rejects.toBeInstanceOf(TypeError);
     expect(body.locked).toBe(false);
   });
 
   it("keeps replacement decoding when only the cap is enabled", async () => {
     const { response } = streamed([Uint8Array.of(0xe2, 0x82)]);
-    await expect(readTimedText({ response }, { maxResponseBytes: 2 })).resolves.toBe("�");
+    await expect(readFetchResponseText({ response }, { maxResponseBytes: 2 })).resolves.toBe("�");
   });
 
   it("accepts empty bodies and an exact zero-byte cap", async () => {
-    await expect(readTimedText({ response: new Response(null) }, { maxResponseBytes: 0, strictUtf8: true })).resolves.toBe("");
-    await expect(readTimedText({ response: new Response("") }, { maxResponseBytes: 0 })).resolves.toBe("");
-    await expect(readTimedText({ response: new Response("x") }, { maxResponseBytes: 0 })).rejects.toBeInstanceOf(RangeError);
+    await expect(readFetchResponseText({ response: new Response(null) }, { maxResponseBytes: 0, strictUtf8: true })).resolves.toBe("");
+    await expect(readFetchResponseText({ response: new Response("") }, { maxResponseBytes: 0 })).resolves.toBe("");
+    await expect(readFetchResponseText({ response: new Response("x") }, { maxResponseBytes: 0 })).rejects.toBeInstanceOf(RangeError);
   });
 
   it.each([-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("refuses invalid cap %s before consumption", async maxResponseBytes => {
     const response = new Response("abc");
-    await expect(readTimedText({ response }, { maxResponseBytes })).rejects.toBeInstanceOf(RangeError);
+    await expect(readFetchResponseText({ response }, { maxResponseBytes })).rejects.toBeInstanceOf(RangeError);
     expect(response.bodyUsed).toBe(false);
   });
 
   it("preserves read errors and releases the lock", async () => {
     const failure = new Error("read failed");
     const body = new ReadableStream<Uint8Array>({ pull(c) { c.error(failure); } });
-    await expect(readTimedText({ response: new Response(body) }, { strictUtf8: true })).rejects.toBe(failure);
+    await expect(readFetchResponseText({ response: new Response(body) }, { strictUtf8: true })).rejects.toBe(failure);
     expect(body.locked).toBe(false);
   });
 
@@ -79,7 +70,7 @@ describe("fetchTextWithTimeout body guards", () => {
     const failure = new Error("read failed");
     const reader = { read: vi.fn(async () => { throw failure; }), cancel: vi.fn(async () => { throw new Error("cancel"); }), releaseLock: vi.fn(() => { throw new Error("release"); }) };
     const response = { body: { getReader: () => reader } } as unknown as Response;
-    await expect(readTimedText({ response }, { strictUtf8: true })).rejects.toBe(failure);
+    await expect(readFetchResponseText({ response }, { strictUtf8: true })).rejects.toBe(failure);
     expect(reader.cancel).toHaveBeenCalledWith(failure);
     expect(reader.releaseLock).toHaveBeenCalledTimes(1);
   });

@@ -96,6 +96,7 @@ export interface ChatPaneRuntimeAccess {
 
 export type ChatPaneActivity = 'unavailable' | 'ready' | 'queued' | 'streaming' | 'failed';
 export type ChatPaneVariant = 'workspace' | 'embed';
+export type RuntimePickerPlacement = 'up' | 'down';
 
 /**
  * Native filesystem operations used by {@link ChatPane} to implement its

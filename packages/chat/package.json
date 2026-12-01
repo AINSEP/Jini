@@ -54,7 +54,8 @@
       "./react/chat-cleanup/chat-cleanup.hooks": "browser",
       "./store/legacy": "universal",
       "./store/legacy/sqlite": "node",
-      "./react/conversation-chat-pane": "browser"
+      "./react/conversation-chat-pane": "browser",
+      "./react/chat-pane": "browser"
     },
     "neutralEntries": [
       "src/store/contracts"
@@ -287,6 +288,11 @@
       "types": "./dist/react/features/conversation-chat-pane/index.d.ts",
       "import": "./dist/react/features/conversation-chat-pane/index.js",
       "default": "./dist/react/features/conversation-chat-pane/index.js"
+    },
+    "./react/chat-pane": {
+      "types": "./dist/react/chat-pane.d.ts",
+      "import": "./dist/react/chat-pane.js",
+      "default": "./dist/react/chat-pane.js"
     }
   },
   "files": [
@@ -471,6 +477,9 @@
       ],
       "react/chat-cleanup/chat-cleanup.hooks": [
         "./dist/react/chat-cleanup/chat-cleanup.hooks.d.ts"
+      ],
+      "react/chat-pane": [
+        "./dist/react/chat-pane.d.ts"
       ]
     }
   },

@@ -275,7 +275,7 @@ export type { A2uiAgentActionOutcome, A2uiSurfaceCardProps } from './components/
  * doc) — the same `kind: 'ext'` extensibility seam as `A2uiSurfaceCard` above, just for MCP-UI
  * resources instead of A2UI surfaces.
  */
-export { McpUiSurfaceCard, mcpUiSurfaceSlotKey, MCP_UI_EXT_EVENT_NAME } from './components/McpUiSurfaceCard.js';
+export { McpUiSurfaceCard, mcpUiSurfaceSlotKey, registerMcpUiSurfaceRenderer, MCP_UI_EXT_EVENT_NAME } from './components/McpUiSurfaceCard.js';
 export type { McpUiSurfaceCardProps } from './components/McpUiSurfaceCard.js';
 /** A message sent mid-run (`ChatPane`'s `deliverMidRunMessage`), drawn as a user bubble inside the running turn. */
 export { MidRunUserMessage, midRunUserMessageSlotKey, registerMidRunUserMessageRenderer, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './components/MidRunUserMessage.js';

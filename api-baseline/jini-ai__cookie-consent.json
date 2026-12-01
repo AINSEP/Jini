@@ -150,7 +150,8 @@
    "ReceiptPorts": "interface:6c76460ffa",
    "handleReceipt": "function:eaf464eb8a",
    "headerResolver": "function:94b3c2cb03",
-   "resolveRegion": "function:6f1abffc4b"
+   "resolveRegion": "function:6f1abffc4b",
+   "readConsent": "function:bb8c8747a5"
   }
  },
  "./site/config": {
