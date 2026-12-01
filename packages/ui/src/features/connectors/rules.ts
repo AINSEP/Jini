@@ -11,7 +11,7 @@ import type {
   ConnectorStatus,
   ProviderTab,
 } from './types.js';
-import { omitKeys } from '../../utils/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 /** Removes `key` from `record`, preserving referential identity when the key
  *  was already absent — the shared shape behind the connector hooks' several
@@ -243,7 +243,7 @@ export function applyConnectorStatuses({ current, statuses }: { current: Connect
   return current.map((connector) => {
     const next = statuses[connector.id];
     if (!next) return connector;
-    return { ...omitKeys(connector, ['accountLabel', 'lastError']), ...next };
+    return { ...omitKeys({ source: connector, keys: ['accountLabel', 'lastError'] }), ...next };
   });
 }
 
@@ -283,7 +283,7 @@ export function mergeConnectorToolPreview({ current, next, append }: { current: 
     ...(featuredToolNames !== undefined ? { featuredToolNames } : {}),
   };
   if (next.toolsNextCursor !== undefined) return { ...merged, toolsNextCursor: next.toolsNextCursor };
-  return omitKeys(merged, ['toolsNextCursor']);
+  return omitKeys({ source: merged, keys: ['toolsNextCursor'] });
 }
 
 export function mergeConnectorActionResult({ current, next }: { current: Connector; next: Connector }, _optional: Record<string, never> = {}): Connector {

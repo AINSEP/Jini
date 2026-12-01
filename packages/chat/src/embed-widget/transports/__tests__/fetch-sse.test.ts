@@ -26,8 +26,8 @@ function sseFrame(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-/** A raw frame with only a `data:` line — no `event:` line at all, exercising `parseSseFrame`'s
- *  `let event = "message"` default (a server keep-alive comment would instead omit `data:` entirely;
+/** A raw frame with only a `data:` line — no `event:` line at all, exercising the injected decoder's
+ *  default "message" event (a server keep-alive comment would instead omit `data:` entirely;
  *  see `streamResponse`'s keep-alive test). "message" matches none of `startRun`'s known event
  *  branches, so this doubles as the "unrecognized event name" case. */
 function defaultEventFrame(data: unknown): string {

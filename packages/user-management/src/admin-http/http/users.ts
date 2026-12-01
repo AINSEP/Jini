@@ -1,3 +1,4 @@
+import type { AdminPolicy, AdminRole } from '@jini-ai/core/contracts/site/user-management-react';
 import type { PolicyRecord, PrincipalRecord, RoleRecord, UserRecord } from "../../core/types.js";
 
 /**
@@ -31,27 +32,8 @@ export interface AdminUserResponse {
   version: number;
 }
 
-/** Admin-facing shape of a role. */
-export interface AdminRoleResponse {
-  id: string;
-  workspaceId: string;
-  name: string;
-  isBuiltin: boolean;
-  /** Editor basis: send it back as `expectedVersion` on PATCH. */
-  version: number;
-}
-
-/** Admin-facing shape of a policy. */
-export interface AdminPolicyResponse {
-  id: string;
-  workspaceId: string;
-  name: string;
-  description?: string | undefined;
-  isBuiltin: boolean;
-  isFrozen: boolean;
-  /** Editor basis: send it back as `expectedVersion` on PATCH. */
-  version: number;
-}
+export type AdminRoleResponse = AdminRole;
+export type AdminPolicyResponse = AdminPolicy;
 
 /**
  * Serialize a `(PrincipalRecord, UserRecord)` pair plus its grant id lists to

@@ -1,5 +1,5 @@
 /** Field keys use their own namespace and camel-case normalization to avoid action collisions. */
-import { trimChars } from '../../utils/trim-chars.js';
+import { trimChars } from '@jini-ai/core/text';
 
 const HANDLE_SEPARATOR = '-';
 const FIELD_NAMESPACE = 'field';
@@ -25,7 +25,7 @@ function sanitizeHandleSegment(segment: string): string {
     .replace(/([a-z0-9])([A-Z])/g, (_match, first, second) => `${first}${HANDLE_SEPARATOR}${second}`)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, HANDLE_SEPARATOR);
-  return trimChars({ value: separated, chars: '-' });
+  return trimChars({ text: separated, chars: '-' });
 }
 
 /**

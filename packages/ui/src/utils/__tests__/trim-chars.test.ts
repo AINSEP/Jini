@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { trimTrailingWhere } from '../trim-chars.js';
 
 /**
- * @file `trimTrailingWhere`: the predicate form of `trimTrailingChars`, for a class a plain character
+ * @file `trimTrailingWhere`: the predicate form of Core’s `trimCharsEnd`, for a class a plain character
  * list cannot spell (the markdown href sanitizer passes `/[!"')}\],.;:\s]/`).
  */
 describe('trimTrailingWhere', () => {

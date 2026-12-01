@@ -2,31 +2,13 @@
  * Desktop notification + short synthesized sound-cue system for
  * "long-running task finished" style completion signals.
  *
- * Origin: `utils/notifications.ts`. Genericized in two places (see
+ * Origin: `utils/notifications.ts`. Genericized for the shared catalog (see
  * `archived UI provenance ledger`):
  *   - `labelKey: keyof Dict` (OD's fixed translation dictionary type)
  *     widened to a plain `string` — this package's i18n feature has no
  *     fixed `Dict` shape for a sound catalog to key into.
- *   - The hard-coded `'/od-notifications-sw.js'` service-worker URL and
- *     `'od-task-'` notification tag prefix are now caller-supplied
- *     options (defaulting to generic, non-product-branded values).
  */
-
-// The catalog (ids, labels, defaults) now lives in
-// `features/notifications/notifications-catalog.ts` so a settings surface
-// can name the choices without pulling in Web Audio or the Notification
-// API. Re-exported here so every existing importer of this module keeps
-// working unchanged.
 import type { SoundId } from '../features/notifications/notifications-catalog.js';
-export {
-  DEFAULT_FAILURE_SOUND_ID,
-  DEFAULT_SUCCESS_SOUND_ID,
-  FAILURE_SOUNDS,
-  type SoundId,
-  type SoundOption,
-  SUCCESS_SOUNDS,
-} from '../features/notifications/notifications-catalog.js';
-
 
 type AudioCtxCtor = typeof AudioContext;
 type NotificationOptionsWithBrowserExtensions = NotificationOptions & {
@@ -62,7 +44,7 @@ interface ToneSpec {
   type: OscillatorType;
   start: number;
   duration: number;
-  // Every real SOUND_PLAYERS entry (this type's only caller) always
+  // Every real SOUND_TONES entry (this type's only caller) always
   // supplies an explicit gain, so this is required rather than optional
   // with a fallback — an unreachable-by-any-real-caller default is dead
   // code, not real API surface (see archived UI provenance ledger).
@@ -71,7 +53,7 @@ interface ToneSpec {
   lowpass?: number;
 }
 
-function playTones(c: AudioContext, tones: ToneSpec[]): void {
+function playTones({ context: c, tones }: { context: AudioContext; tones: ToneSpec[] }): void {
   const now = c.currentTime;
   for (const tone of tones) {
     const osc = c.createOscillator();
@@ -102,62 +84,40 @@ function playTones(c: AudioContext, tones: ToneSpec[]): void {
   }
 }
 
-const SOUND_PLAYERS: Record<SoundId, (c: AudioContext) => void> = {
-  ding: (c) => {
-    playTones(c, [{ freq: 880, type: 'sine', start: 0, duration: 0.25, gain: 0.22 }]);
-  },
-  chime: (c) => {
-    playTones(c, [
-      { freq: 880, type: 'triangle', start: 0, duration: 0.4, gain: 0.18 },
-      { freq: 1320, type: 'triangle', start: 0, duration: 0.4, gain: 0.12 },
-    ]);
-  },
-  'two-tone-up': (c) => {
-    playTones(c, [
-      { freq: 660, type: 'square', start: 0, duration: 0.08, gain: 0.16 },
-      { freq: 990, type: 'square', start: 0.09, duration: 0.08, gain: 0.16 },
-    ]);
-  },
-  pluck: (c) => {
-    playTones(c, [{ freq: 220, type: 'sawtooth', start: 0, duration: 0.15, gain: 0.22, lowpass: 1200 }]);
-  },
-  buzz: (c) => {
-    playTones(c, [
-      { freq: 165, type: 'square', start: 0, duration: 0.06, gain: 0.2 },
-      { freq: 165, type: 'square', start: 0.1, duration: 0.06, gain: 0.2 },
-      { freq: 165, type: 'square', start: 0.2, duration: 0.06, gain: 0.2 },
-    ]);
-  },
-  'two-tone-down': (c) => {
-    playTones(c, [
-      { freq: 880, type: 'sine', start: 0, duration: 0.12, gain: 0.2 },
-      { freq: 440, type: 'sine', start: 0.13, duration: 0.12, gain: 0.2 },
-    ]);
-  },
-  thud: (c) => {
-    playTones(c, [{ freq: 80, type: 'sine', start: 0, duration: 0.12, gain: 0.32 }]);
-  },
+const SOUND_TONES: Record<SoundId, ToneSpec[]> = {
+  ding: [{ freq: 880, type: 'sine', start: 0, duration: 0.25, gain: 0.22 }],
+  chime: [
+    { freq: 880, type: 'triangle', start: 0, duration: 0.4, gain: 0.18 },
+    { freq: 1320, type: 'triangle', start: 0, duration: 0.4, gain: 0.12 },
+  ],
+  'two-tone-up': [
+    { freq: 660, type: 'square', start: 0, duration: 0.08, gain: 0.16 },
+    { freq: 990, type: 'square', start: 0.09, duration: 0.08, gain: 0.16 },
+  ],
+  pluck: [{ freq: 220, type: 'sawtooth', start: 0, duration: 0.15, gain: 0.22, lowpass: 1200 }],
+  buzz: [
+    { freq: 165, type: 'square', start: 0, duration: 0.06, gain: 0.2 },
+    { freq: 165, type: 'square', start: 0.1, duration: 0.06, gain: 0.2 },
+    { freq: 165, type: 'square', start: 0.2, duration: 0.06, gain: 0.2 },
+  ],
+  'two-tone-down': [
+    { freq: 880, type: 'sine', start: 0, duration: 0.12, gain: 0.2 },
+    { freq: 440, type: 'sine', start: 0.13, duration: 0.12, gain: 0.2 },
+  ],
+  thud: [{ freq: 80, type: 'sine', start: 0, duration: 0.12, gain: 0.32 }],
 };
 
 /** Plays a registered sound id. No-ops silently on any failure (never throws into UI code). */
 export function playSound({ id }: { id: SoundId }, _optional: Record<string, never> = {}): void {
   const c = getCtx();
   if (!c) return;
-  const player = SOUND_PLAYERS[id];
-  if (!player) return;
+  const tones = SOUND_TONES[id];
+  if (!tones) return;
   try {
-    player(c);
+    playTones({ context: c, tones });
   } catch {
     // A node creation/connection failure should never throw out to UI code.
   }
-}
-
-export function previewSuccess({ id }: { id: SoundId }, _optional: Record<string, never> = {}): void {
-  playSound({ id });
-}
-
-export function previewFailure({ id }: { id: SoundId }, _optional: Record<string, never> = {}): void {
-  playSound({ id });
 }
 
 export function notificationPermission(): NotificationPermission | 'unsupported' {
@@ -181,20 +141,12 @@ export interface CompletionNotificationOpts {
   status: 'succeeded' | 'failed';
   title: string;
   body: string;
-  onClick?: () => void;
-  /** Service-worker script URL to register for the `showNotification` path.
-   *  Omit to skip the service-worker path entirely and go straight to the
-   *  `Notification` constructor. */
-  serviceWorkerUrl?: string;
-  /** Prefix for the notification `tag` (`${tagPrefix}-${status}`). Defaults
-   *  to `'task'`. */
-  tagPrefix?: string;
 }
 
 export type CompletionNotificationResult = 'shown' | 'unsupported' | 'permission-denied' | 'failed';
 
 function notificationOptionsFor(opts: CompletionNotificationOpts): NotificationOptionsWithBrowserExtensions {
-  const tag = `${opts.tagPrefix ?? 'task'}-${opts.status}`;
+  const tag = `task-${opts.status}`;
   return {
     body: opts.body,
     tag,
@@ -204,22 +156,6 @@ function notificationOptionsFor(opts: CompletionNotificationOpts): NotificationO
       url: typeof window === 'undefined' ? '/' : window.location.href,
     },
   };
-}
-
-async function showViaServiceWorker(
-  opts: CompletionNotificationOpts,
-): Promise<CompletionNotificationResult | null> {
-  if (!opts.serviceWorkerUrl) return null;
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
-  try {
-    const registration = await navigator.serviceWorker.register(opts.serviceWorkerUrl);
-    const readyRegistration = await navigator.serviceWorker.ready.catch(() => registration);
-    if (!readyRegistration.showNotification) return null;
-    await readyRegistration.showNotification(opts.title, notificationOptionsFor(opts));
-    return 'shown';
-  } catch {
-    return null;
-  }
 }
 
 // `showViaConstructor`'s only caller (`showCompletionNotification`) already
@@ -244,7 +180,6 @@ function showViaConstructor(opts: CompletionNotificationOpts): CompletionNotific
       } catch {
         /* ignore */
       }
-      opts.onClick?.();
       try {
         note.close();
       } catch {
@@ -259,17 +194,13 @@ function showViaConstructor(opts: CompletionNotificationOpts): CompletionNotific
   }
 }
 
-/**
- * Shows a completion notification, preferring the service-worker path (if
- * `serviceWorkerUrl` is supplied and registration succeeds) and falling
- * back to the direct `Notification` constructor.
- *
- * @overallScore 100
- */
+/** Shows a direct completion notification after the permission check. */
 export async function showCompletionNotification(
   opts: CompletionNotificationOpts,
 ): Promise<CompletionNotificationResult> {
   if (typeof Notification === 'undefined') return 'unsupported';
   if (Notification.permission !== 'granted') return 'permission-denied';
-  return (await showViaServiceWorker(opts)) ?? showViaConstructor(opts);
+  // Preserve the asynchronous turn before constructing a direct notification.
+  await Promise.resolve();
+  return showViaConstructor(opts);
 }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { filesFromFileSystemEntry, normalizePastedFile } from '../../../utils/file-transfer.js';
 import { describe, expect, it } from 'vitest';
 import {
   basenameForRename,
@@ -10,12 +11,10 @@ import {
   fileExtensionLabel,
   filesFromClipboardData,
   filesFromDataTransfer,
-  filesFromFileSystemEntry,
   groupFilesByKind,
   humanBytes,
   isDoubleActivation,
   nextExistingAncestorDir,
-  normalizePastedFile,
   pruneMissingPaths,
   relativeTimeResult,
   resolveKindConfig,

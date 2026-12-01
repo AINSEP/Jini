@@ -2,20 +2,16 @@
  * Pure logic for the asset-tree-browser feature. No React.
  *
  * The clipboard-paste and drag-and-drop directory-expansion primitives
- * (`filesFromDataTransfer`/`filesFromFileSystemEntry`/`filesFromClipboardData`/
- * `normalizePastedFile`/`extensionForMimeType`/`shouldIgnoreClipboardFilePaste`)
+ * (`filesFromDataTransfer`/`filesFromClipboardData`/`shouldIgnoreClipboardFilePaste`)
  * were promoted (2026-07-18) to `utils/file-transfer.ts` once
  * `features/file-dropzone/` needed the identical directory-walking algorithm —
- * re-exported here unchanged so this feature's own barrel/tests don't churn.
+ * only the feature-facing upload entry points are re-exported here.
  */
 export {
   filesFromClipboardData,
-  normalizePastedFile,
   shouldIgnoreClipboardFilePaste,
   filesFromDataTransfer,
-  filesFromFileSystemEntry,
 } from '../../utils/file-transfer.js';
-export type { FileWithRelativePath } from '../../utils/file-transfer.js';
 import {
   DEFAULT_KIND_GLYPH,
   DOUBLE_ACTIVATION_WINDOW_MS,

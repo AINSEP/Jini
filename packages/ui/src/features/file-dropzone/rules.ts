@@ -4,7 +4,7 @@
  */
 import { FILE_DROPZONE_KIND_BY_EXTENSION } from './constants.js';
 import type { FileDropzoneKind } from './types.js';
-import { trimChars } from '../../utils/trim-chars.js';
+import { trimChars } from '@jini-ai/core/text';
 
 /** Lowercased extension (no dot), or `''` for an extensionless name. */
 export function fileDropzoneExtension(file: File): string {
@@ -49,7 +49,7 @@ export function fileDropzoneStagingKey(file: File): string {
 
 /** CSS-safe, collision-resistant `@font-face` family name for a staged font at `index`. */
 export function fileDropzoneFontFamilyName({ file, index }: { file: File; index: number }, _optional: Record<string, never> = {}): string {
-  const slug = trimChars({ value: file.name.replace(/[^a-z0-9]+/gi, '-'), chars: '-' }).slice(0, 24);
+  const slug = trimChars({ text: file.name.replace(/[^a-z0-9]+/gi, '-'), chars: '-' }).slice(0, 24);
   return `jini-file-dropzone-font-${index}-${slug || 'font'}`;
 }
 

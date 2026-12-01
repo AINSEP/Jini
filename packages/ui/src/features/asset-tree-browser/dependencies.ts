@@ -7,7 +7,7 @@
  * this package ships a REAL implementation for both, bound to already-
  * shipped package utilities rather than reimplemented here:
  * `copyToClipboard` from `utils/copy-to-clipboard.ts`, and
- * `subscribeOutsideClickOrEscape`/`subscribeWindowEvent`/`getViewportSize`
+ * `subscribeOutsideClickOrEscape`/`subscribeWindowEvent`
  * from `utils/dom-subscriptions.ts`. A host never needs to supply its own
  * `AssetTreeDependencies` at all; `createFakeAssetTreeDependencies` exists
  * for this feature's own hook/component tests (and any host that wants a
@@ -15,7 +15,6 @@
  */
 import { copyToClipboard } from '../../utils/copy-to-clipboard.js';
 import {
-  getViewportSize,
   subscribeOutsideClickOrEscape,
   subscribeWindowEvent,
 } from '../../utils/dom-subscriptions.js';
@@ -43,7 +42,7 @@ export function createBrowserAssetTreeDomBridgePort(): AssetTreeDomBridgePort {
       } });
     },
     getViewportHeight() {
-      return getViewportSize().height;
+      return typeof window === 'undefined' ? 0 : window.innerHeight;
     },
   };
 }

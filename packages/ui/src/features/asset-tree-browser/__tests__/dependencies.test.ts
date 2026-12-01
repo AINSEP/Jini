@@ -23,6 +23,15 @@ describe('createBrowserAssetTreeClipboardPort', () => {
 });
 
 describe('createBrowserAssetTreeDomBridgePort', () => {
+  it('getViewportHeight returns zero without a window', () => {
+    vi.stubGlobal('window', undefined);
+    try {
+      expect(createBrowserAssetTreeDomBridgePort().getViewportHeight()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('getViewportHeight reads the real window height', () => {
     const dom = createBrowserAssetTreeDomBridgePort();
     expect(dom.getViewportHeight()).toBe(window.innerHeight);

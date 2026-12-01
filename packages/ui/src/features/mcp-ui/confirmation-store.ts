@@ -1,4 +1,4 @@
-import { trimTrailingChars } from '../../utils/trim-chars.js';
+import { trimCharsEnd } from '@jini-ai/core/text';
 /**
  * @module features/mcp-ui/confirmation-store
  *
@@ -148,7 +148,7 @@ function defaultRandomToken(): string {
   const bytes = source.getRandomValues(new Uint8Array(TOKEN_BYTES));
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return trimTrailingChars({ value: btoa(binary).replace(/\+/g, '-').replace(/\//g, '_'), chars: '=' });
+  return trimCharsEnd({ text: btoa(binary).replace(/\+/g, '-').replace(/\//g, '_'), chars: '=' });
 }
 
 /**
