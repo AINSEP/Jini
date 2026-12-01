@@ -52,7 +52,7 @@ export class RedirectHitSinkImpl implements RedirectHitSink {
   }
 }
 
-export interface RegisterRedirectHitOutboxHandlerDeps {
+interface RegisterRedirectHitOutboxHandlerDeps {
   bus: EventBusPort;
   hitSink: RedirectHitSink;
 }

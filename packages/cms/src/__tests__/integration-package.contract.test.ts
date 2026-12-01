@@ -63,7 +63,6 @@ it('keeps the folded domain entries and optional adapter peers explicit', () => 
   expect(manifest.jini.entries["./redirects/sql"]).toBe("node");
   expect(manifest.jini.entries["./redirects/spa"]).toBe("universal");
   expect(manifest.jini.entries["./redirects/host-config"]).toBe("universal");
-  expect(manifest.jini.entries["./redirects/express"]).toBe("node");
   assert.ok(manifest.exports["./redirects"]);
   expect(manifest.exports["./redirects"].types).toBe("./dist/redirects/index.d.ts");
   assert.ok(manifest.exports["./redirects/sql"]);
@@ -72,8 +71,6 @@ it('keeps the folded domain entries and optional adapter peers explicit', () => 
   expect(manifest.exports["./redirects/spa"].types).toBe("./dist/redirects/spa/index.d.ts");
   assert.ok(manifest.exports["./redirects/host-config"]);
   expect(manifest.exports["./redirects/host-config"].types).toBe("./dist/redirects/host-config/index.d.ts");
-  assert.ok(manifest.exports["./redirects/express"]);
-  expect(manifest.exports["./redirects/express"].types).toBe("./dist/redirects/express/index.d.ts");
   expect(manifest.jini.isolation.domains.redirects).toEqual(["src/redirects"]);
   expect(manifest.jini.entries['./seo']).toBe('universal');
   expect(manifest.jini.entries['./seo/dom']).toBe('browser');

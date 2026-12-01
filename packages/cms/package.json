@@ -142,7 +142,6 @@
       "./content-types/sql": "node",
       "./entries/sql": "node",
       "./trash/sql": "node",
-      "./redirects/express": "node",
       "./redirects/spa": "universal",
       "./redirects/host-config": "universal",
       "./seo": "universal",
@@ -2120,11 +2119,6 @@
       "types": "./dist/trash/sql/index.d.ts",
       "import": "./dist/trash/sql/index.js",
       "default": "./dist/trash/sql/index.js"
-    },
-    "./redirects/express": {
-      "types": "./dist/redirects/express/index.d.ts",
-      "import": "./dist/redirects/express/index.js",
-      "default": "./dist/redirects/express/index.js"
     },
     "./redirects/spa": {
       "types": "./dist/redirects/spa/index.d.ts",

@@ -39,7 +39,7 @@ export function usePublishPeers(required: ReturnType<typeof usePublishLifecycle>
 
   const [connecting, setConnecting] = useState(false);
 
-  return { peers, setPeers, peersLoaded, selectedPeerId, setSelectedPeerId, peersError, destination, destinationLoaded, destinationError, setDestinationError, connectOffer, connecting, setConnecting };
+  return { peers, setPeers, selectedPeerId, setSelectedPeerId, peersError, destinationError, setDestinationError, connectOffer, connecting, setConnecting };
 }
 
 export function usePublishConnect(required: ReturnType<typeof usePublishLifecycle> & ReturnType<typeof usePublishPeers> & ReturnType<typeof usePublishPlanState> & ReturnType<typeof usePublishPlan>, _optional = {}) {

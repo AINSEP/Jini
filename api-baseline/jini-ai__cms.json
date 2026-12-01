@@ -7215,7 +7215,6 @@
  "./react/posts/hooks/post-editor-messages": {
   "types": "./dist/react/posts/hooks/post-editor-messages.d.ts",
   "symbols": {
-   "POST_LOAD_FAILED": "variable:ac8a9650cf",
    "POST_NOT_LOADED_SAVE_REFUSED": "variable:fa986b304d",
    "SaveStatusOverride": "type:ca13559225",
    "formatOutsideChangeMessage": "function:87d75a2934",
@@ -7229,7 +7228,6 @@
   "symbols": {
    "PostSaveWorkingCopy": "interface:f9526639b8",
    "PostUpdatePatch": "type:2d3e3e4bbd",
-   "SavedPostFields": "interface:33322a2da4",
    "authorFieldsPatch": "function:a16a29d4f1",
    "buildPostUpdatePatch": "function:f7c4979818",
    "keepNewerEdit": "function:d0cb4e3f83",
@@ -7241,8 +7239,6 @@
  "./react/posts/hooks/post-editor-state.rules": {
   "types": "./dist/react/posts/hooks/post-editor-state.rules.d.ts",
   "symbols": {
-   "ActivePostTheme": "interface:e4f1c3936f",
-   "LoadedPostHandles": "interface:4157a0aa7c",
    "PostFormState": "interface:c232193354",
    "loadedPostForm": "function:9813ffecaf",
    "loadedPostHandles": "function:35bc0a0ff0",
@@ -7318,7 +7314,6 @@
   "types": "./dist/react/widgets/EmbedInsertControl/EmbedInsertControl.hooks.d.ts",
   "symbols": {
    "EmbedEditor": "interface:2bc1bcadcc",
-   "UseWidgetAddControlHook": "type:35b172ee9d",
    "WidgetAddControlState": "interface:755f7cb6b1",
    "WidgetShortcutType": "type:1d9244a090",
    "createEmbedInsertControlTranslator": "function:36ea981204",
@@ -7392,8 +7387,6 @@
    "RedirectResolverWithRefusals": "interface:769fedab82",
    "RedirectRevision": "interface:66adeca48d",
    "RedirectSlugChangeCapture": "class:0d952d0843",
-   "RedirectSlugChangeCaptureDeps": "interface:c1d76c0341",
-   "RedirectSlugChangeCaptureReadDeps": "interface:e465aacd48",
    "RedirectSource": "type:4a22c8bbfd",
    "RedirectStatus": "type:ffc7fe88a1",
    "RedirectStatusCode": "type:28cebc2308",
@@ -7402,7 +7395,6 @@
    "RedirectValidationError": "class:a86e219d9c",
    "RedirectsPackageToolDeps": "interface:9d504b74bc",
    "RedirectsWriteDeps": "interface:ca75f2cea3",
-   "RegisterRedirectHitOutboxHandlerDeps": "interface:1feb4a4859",
    "RemoveRedirectFn": "type:1d8387a4a9",
    "RouteResolveContext": "interface:69289cdaa2",
    "RouteResolvePhaseOutcome": "type:93bb21c6ea",
@@ -7439,15 +7431,6 @@
    "tombstoneRedirect": "function:1b530e187f",
    "updateRedirect": "function:fa0ee2e7ea",
    "validatePattern": "function:b1b75e2990"
-  }
- },
- "./redirects/express": {
-  "types": "./dist/redirects/express/index.d.ts",
-  "symbols": {
-   "RedirectMiddleware": "type:95a518358d",
-   "RedirectMiddlewareContextError": "class:97105358f2",
-   "RedirectMiddlewareResult": "type:8f44124ba2",
-   "createRedirectMiddleware": "function:eb81900a29"
   }
  },
  "./redirects/host-config": {

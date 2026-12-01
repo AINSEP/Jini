@@ -1,6 +1,6 @@
 
 /** One row-menu entry (structurally the host `RowMenu` component's own item type). */
-export interface PostRowMenuItem {
+interface PostRowMenuItem {
   key: string;
   label: string;
   onSelect: () => void;
@@ -9,7 +9,7 @@ export interface PostRowMenuItem {
 }
 
 /** The admin post-row fields the row menu reads. */
-export interface PostRowMenuPost {
+interface PostRowMenuPost {
   id: string;
   status: "draft" | "published";
 }
@@ -41,7 +41,7 @@ export const POSTS_RESOURCE = "posts";
 
 /** The callbacks a row menu needs. Passed in rather than imported so this module stays free of
  *  state and navigation, and so a test can assert exactly which one a given row wires up. */
-export interface PostRowMenuHandlers<P extends PostRowMenuPost = PostRowMenuPost> {
+interface PostRowMenuHandlers<P extends PostRowMenuPost = PostRowMenuPost> {
   onEdit: (required: { post: P }, optional?: Record<string, never>) => void;
   onTogglePublish: (post: P) => void;
   onDelete: (post: P) => void;
@@ -74,9 +74,9 @@ export function postRowMenuItems<P extends PostRowMenuPost>({ post, handlers, lo
   const t = ({ key }: { key: string }, _options: Record<string, never> = {}): string => translate({ locale, key });
   const items: PostRowMenuItem[] = [{ key: "edit", label: t({ key: "Edit" }), onSelect: () => handlers.onEdit({ post }) }];
   items.push(
-    post.status === "published"
-      ? { key: "unpublish", label: t({ key: "Unpublish" }), onSelect: () => handlers.onTogglePublish(post) }
-      : { key: "publish", label: t({ key: "Publish" }), onSelect: () => handlers.onTogglePublish(post) }
+    { key: post.status === "published" ? "unpublish" : "publish",
+      label: t({ key: post.status === "published" ? "Unpublish" : "Publish" }),
+      onSelect: () => handlers.onTogglePublish(post) }
   );
   items.push({ key: "delete", label: t({ key: "Delete" }), destructive: true, onSelect: () => handlers.onDelete(post) });
   return items;

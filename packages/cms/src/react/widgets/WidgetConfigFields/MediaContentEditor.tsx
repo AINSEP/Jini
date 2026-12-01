@@ -1,5 +1,5 @@
 import { useId, type AriaAttributes, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
-import { agentHandle } from "@jini-ai/core/agent-handles";
+import { agentHandleProps } from "@jini-ai/core/agent-handles";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { interpolate, type Translate } from "@jini-ai/core/text";
 import type { useMediaContentEditor, MediaContentEditorController, MediaItemRow } from "./MediaContentEditor.hooks.js";
@@ -30,10 +30,6 @@ import type { MediaPickerPort } from "../../media/MediaPickerDialog/MediaPickerD
  */
 
 const TABS: ReadonlyArray<{ id: MediaContentMode; label: string }> = [{ id: "media", label: "Media" }, { id: "html", label: "Raw HTML" }];
-
-function handle({ base, suffix, role, label }: { base: string | undefined; suffix: string; role: "field" | "button"; label: string }, _options: Record<string, never> = {}) {
-  return base ? agentHandle({ handle: `${base}-${suffix}` }, { role, label }) : {};
-}
 
 /** Literal keys (not `t(variable)`) so the i18n parity test can resolve every one statically. */
 function layoutLabel(layout: MediaLayout, t: Translate): string {
@@ -108,7 +104,7 @@ function EditorTabs({ vm, t, base, panelId, hooks, deps, kit }: { vm: MediaConte
             className={vm.mode === tab.id ? "is-active" : undefined}
             tabIndex={deps.resolveTabBarTabIndex({ tabs: TABS, activeId: vm.mode, tab })}
             onClick={() => vm.setMode({ mode: tab.id })}
-            {...handle({ base, suffix: `tab-${tab.id}`, role: "button", label: `Switch to the ${tab.label} tab` })}>
+            {...agentHandleProps({}, { base: base || undefined, action: `tab-${tab.id}`, role: "button", label: `Switch to the ${tab.label} tab` })}>
             {tab.id === "media" ? t("Media") : t("Raw HTML")}
           </button>
         ))}
@@ -157,7 +153,7 @@ function MediaTab({ vm, t, base, kit }: { vm: MediaContentEditorController; t: T
             {vm.layouts.map((layout) => (
               <button key={layout} type="button" role="radio" aria-checked={vm.media.layout === layout}
                 className={vm.media.layout === layout ? "is-active" : undefined} onClick={() => vm.setLayout({ layout })}
-                {...handle({ base, suffix: `layout-${layout}`, role: "button", label: `Use the ${layout} layout` })}>
+                {...agentHandleProps({}, { base: base || undefined, action: `layout-${layout}`, role: "button", label: `Use the ${layout} layout` })}>
                 {layoutLabel(layout, t)}
               </button>
             ))}
@@ -167,14 +163,14 @@ function MediaTab({ vm, t, base, kit }: { vm: MediaContentEditorController; t: T
           <label className="media-content-editor__field">
             {t("Columns")}
             <input type="number" min={1} max={6} className="media-content-editor__number" value={vm.media.columns ?? 3}
-              onChange={(event) => vm.setColumns({ value: event.target.value })} {...handle({ base, suffix: "columns", role: "field", label: "Number of columns" })} />
+              onChange={(event) => vm.setColumns({ value: event.target.value })} {...agentHandleProps({}, { base: base || undefined, action: "columns", role: "field", label: "Number of columns" })} />
           </label>
         ) : null}
         <span className="media-content-editor__field">
           <label>
             {t("Aspect ratio")}
             <input className="field-mono media-content-editor__ratio" placeholder="4/3" value={vm.media.aspectRatio ?? ""}
-              onChange={(event) => vm.setAspectRatio({ aspectRatio: event.target.value })} {...handle({ base, suffix: "aspect-ratio", role: "field", label: "Aspect ratio, e.g. 16/9" })} />
+              onChange={(event) => vm.setAspectRatio({ aspectRatio: event.target.value })} {...agentHandleProps({}, { base: base || undefined, action: "aspect-ratio", role: "field", label: "Aspect ratio, e.g. 16/9" })} />
           </label>
           <InfoTip label={t("e.g. 1, 4/3, 16/9")} />
         </span>
@@ -266,7 +262,7 @@ function AddMediaRow({ vm, t, base, kit }: { vm: MediaContentEditorController; t
     <>
       <div className="media-content-editor__add">
         <button type="button" className="btn-secondary media-content-editor__compact" disabled={full} onClick={() => vm.openPicker({ target: "items" })}
-          {...handle({ base, suffix: "choose", role: "button", label: "Choose media from the library" })}>
+          {...agentHandleProps({}, { base: base || undefined, action: "choose", role: "button", label: "Choose media from the library" })}>
           <Icon name="image" size={14} aria-hidden="true" />
           {t("Choose from library")}
         </button>
@@ -275,9 +271,9 @@ function AddMediaRow({ vm, t, base, kit }: { vm: MediaContentEditorController; t
             spellCheck={false} autoComplete="off" disabled={full} aria-invalid={vm.slugProblem ? true : undefined}
             onChange={(event) => vm.setSlugDraft({ value: event.target.value })}
             onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); vm.addSlug(); } }}
-            {...handle({ base, suffix: "slug", role: "field", label: "Media slug to add" })} />
+            {...agentHandleProps({}, { base: base || undefined, action: "slug", role: "field", label: "Media slug to add" })} />
           <button type="button" className="btn-ghost media-content-editor__compact" disabled={full} onClick={vm.addSlug}
-            {...handle({ base, suffix: "slug-add", role: "button", label: "Add the typed media slug" })}>
+            {...agentHandleProps({}, { base: base || undefined, action: "slug-add", role: "button", label: "Add the typed media slug" })}>
             <Icon name="plus" size={14} aria-hidden="true" />
             {t("Add")}
           </button>
@@ -300,7 +296,7 @@ function AttributesSection({ vm, t, base, kit }: { vm: MediaContentEditorControl
         <label className="media-content-editor__field">
           {t("CSS class")}
           <input className="field-mono media-content-editor__class" value={vm.media.cssClass ?? ""} spellCheck={false}
-            onChange={(event) => vm.setCssClass({ cssClass: event.target.value })} {...handle({ base, suffix: "css-class", role: "field", label: "CSS class on the layout root" })} />
+            onChange={(event) => vm.setCssClass({ cssClass: event.target.value })} {...agentHandleProps({}, { base: base || undefined, action: "css-class", role: "field", label: "CSS class on the layout root" })} />
         </label>
         <span className="media-content-editor__field">
           {t("HTML attributes")}
@@ -318,7 +314,7 @@ function HtmlTab({ vm, t, base, kit }: { vm: MediaContentEditorController; t: Tr
     <>
       <div className="media-content-editor__toolbar">
         <button type="button" className="btn-secondary media-content-editor__compact" onClick={() => vm.openPicker({ target: "html" })}
-          {...handle({ base, suffix: "insert-media", role: "button", label: "Insert library media at the cursor" })}>
+          {...agentHandleProps({}, { base: base || undefined, action: "insert-media", role: "button", label: "Insert library media at the cursor" })}>
           <Icon name="image" size={14} aria-hidden="true" />
           {t("Insert media…")}
         </button>
@@ -334,7 +330,7 @@ function HtmlTab({ vm, t, base, kit }: { vm: MediaContentEditorController; t: Tr
         <textarea ref={vm.htmlRef} className="media-content-editor__source" value={vm.html} wrap="off" spellCheck={false}
           aria-label={t("HTML source")} aria-invalid={vm.htmlTooLong ? true : undefined} placeholder={'<img data-media-slug="…" alt="…">'}
           onChange={(event) => vm.setHtml({ html: event.target.value })} onScroll={vm.onHtmlScroll}
-          {...handle({ base, suffix: "html", role: "field", label: "Raw HTML for this media content" })} />
+          {...agentHandleProps({}, { base: base || undefined, action: "html", role: "field", label: "Raw HTML for this media content" })} />
       </div>
       {vm.htmlTooLong ? (
         <p className="field-error" role="alert">
@@ -375,7 +371,7 @@ function LibraryPicker({ vm, t, base, kit }: { vm: MediaContentEditorController;
         <span className="editor-actions">
           <button data-jini-autofocus="" type="button" className="btn-secondary" onClick={vm.cancelPicker}>{t("Cancel")}</button>
           <button type="button" className="btn-primary" disabled={vm.picked.length === 0} onClick={vm.confirmPicker}
-            {...handle({ base, suffix: "picker-add", role: "button", label: "Add the checked media" })}>
+            {...agentHandleProps({}, { base: base || undefined, action: "picker-add", role: "button", label: "Add the checked media" })}>
             {t("Add selected")}
           </button>
         </span>

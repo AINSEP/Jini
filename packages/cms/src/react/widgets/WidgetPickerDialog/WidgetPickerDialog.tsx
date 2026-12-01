@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react";
-import { agentHandle, type AgentElementRole } from "@jini-ai/core/agent-handles";
+import { agentHandle, agentHandleProps } from "@jini-ai/core/agent-handles";
 import type { WidgetTypeKey as AdminWidgetType } from "../../../widgets/types.js";
 import type { useWidgetAddControl, useWidgetPickerDialog } from "./WidgetPickerDialog.hooks.js";
 import { interpolate, type Translate } from "@jini-ai/core/text";
@@ -46,18 +46,9 @@ type SelectOption = { value: string; label: string };
  * retain their own automatic handles.
  */
 
-/** `{...(base ? agentHandle(\`${base}-<suffix>\`, opts) : {})}` as a named helper — same
- *  complexity-budget rationale as `Select.tsx`'s `resolveSelectTriggerHandleProps`: this dialog
- *  spreads a conditional agent-handle six times, and each was its own branch in
- *  `WidgetPickerDialog`'s own cyclomatic count. `{}` (no markup) when `base` is unset, same as
- *  every inline occurrence it replaces. */
-function handleSpread({ base, suffix, opts }: { base: string | undefined; suffix: string; opts: { role: AgentElementRole; label: string } }, _options: Record<string, never> = {}): Record<string, unknown> {
-  return base ? agentHandle({ handle: `${base}-${suffix}` }, opts) : {};
-}
-
 /** `base ? \`${base}-<suffix>\` : undefined` as a named helper — the sub-handle string handed to a
  *  composed component (`Select`/`WidgetConfigFields`) rather than spread as `data-agent-*`
- *  attributes directly. Same rationale as {@link handleSpread}. */
+ *  attributes directly. The string stays optional when the host publishes no base. */
 function subHandle({ base, suffix }: { base: string | undefined; suffix: string }, _options: Record<string, never> = {}): string | undefined {
   return base ? `${base}-${suffix}` : undefined;
 }
@@ -141,7 +132,7 @@ function renderWidgetPickerFooter(
           className="btn-secondary"
           data-jini-autofocus=""
           onClick={props.onCancel}
-          {...handleSpread({ base, suffix: "cancel", opts: { role: "button", label: "Close without placing a widget" } })}
+          {...agentHandleProps({}, { base: base || undefined, action: "cancel", role: "button", label: "Close without placing a widget" })}
         >
           {t("Cancel")}
         </button>
@@ -169,7 +160,7 @@ function renderNewWidgetForm(
           ref={newTitleInputRef}
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
-          {...handleSpread({ base, suffix: "new-title", opts: { role: "field", label: "The new widget's title" } })}
+          {...agentHandleProps({}, { base: base || undefined, action: "new-title", role: "field", label: "The new widget's title" })}
         />
       </div>
       <WidgetConfigFields
@@ -179,7 +170,7 @@ function renderNewWidgetForm(
         agentHandle={subHandle({ base, suffix: "new-config" })}
         t={t}
       />
-      <button type="submit" {...handleSpread({ base, suffix: "new-submit", opts: { role: "button", label: "Create and place this widget" } })}>
+      <button type="submit" {...agentHandleProps({}, { base: base || undefined, action: "new-submit", role: "button", label: "Create and place this widget" })}>
         {t("Create and place")}
       </button>
     </form>
@@ -212,7 +203,7 @@ function renderExistingWidgetForm(
           t={t}
         />
       </div>
-      <button type="submit" {...handleSpread({ base, suffix: "existing-submit", opts: { role: "button", label: "Use this widget" } })}>
+      <button type="submit" {...agentHandleProps({}, { base: base || undefined, action: "existing-submit", role: "button", label: "Use this widget" })}>
         {t("Use this widget")}
       </button>
     </form>
