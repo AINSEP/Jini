@@ -1,11 +1,11 @@
 /**
  * @file The Node adapter against the `Server` contract, over a real socket. These cases moved here
- * from core when the contract became types only: matching and dispatch are the adapter's code.
+ * from core; the shared table now supplies matching while this adapter supplies socket dispatch.
  */
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { Server, ServerRoute } from '@jini-ai/core/contracts/server';
-import { createNodeServer, matchServerPath, type NodeServer } from './node-server.ts';
+import { createRouteTable, type Server, type ServerRoute } from '@jini-ai/core/contracts/server';
+import { createNodeServer, type NodeServer } from './node-server.ts';
 
 /** Route code in the shape packages use: it takes `{ app }`, never a concrete server. */
 function registerNoteRoutes({ app }: { readonly app: Server }): void {
@@ -139,26 +139,29 @@ describe('node-server route precedence', () => {
   });
 });
 
-describe('matchServerPath', () => {
+/** Exercise the strict matcher through its canonical registration API. */
+function matchPathInTable({ pattern, pathname }: { pattern: string; pathname: string }): Readonly<Record<string, string>> | null {
+  const table = createRouteTable();
+  table.route({ method: 'GET', path: pattern, handler: () => new Response(null) });
+  const found = table.match({ method: 'GET', pathname });
+  return found.kind === 'route' ? found.params : null;
+}
+
+describe('matchPathInTable', () => {
   it('returns params for :name segments and an empty object for a literal match', () => {
-    assert.deepEqual(matchServerPath({ pattern: '/a/:x/b/:y', pathname: '/a/1/b/two' }), { x: '1', y: 'two' });
-    assert.deepEqual(matchServerPath({ pattern: '/health', pathname: '/health' }), {});
+    assert.deepEqual(matchPathInTable({ pattern: '/a/:x/b/:y', pathname: '/a/1/b/two' }), { x: '1', y: 'two' });
+    assert.deepEqual(matchPathInTable({ pattern: '/health', pathname: '/health' }), {});
   });
 
   it('rejects differing literals, segment counts, trailing slashes and empty params', () => {
-    assert.equal(matchServerPath({ pattern: '/notes/:id', pathname: '/posts/1' }), null);
-    assert.equal(matchServerPath({ pattern: '/notes/:id', pathname: '/notes/1/extra' }), null);
-    assert.equal(matchServerPath({ pattern: '/notes', pathname: '/notes/' }), null);
-    assert.equal(matchServerPath({ pattern: '/notes/:id', pathname: '/notes/' }), null);
+    assert.equal(matchPathInTable({ pattern: '/notes/:id', pathname: '/posts/1' }), null);
+    assert.equal(matchPathInTable({ pattern: '/notes/:id', pathname: '/notes/1/extra' }), null);
+    assert.equal(matchPathInTable({ pattern: '/notes', pathname: '/notes/' }), null);
+    assert.equal(matchPathInTable({ pattern: '/notes/:id', pathname: '/notes/' }), null);
   });
 
   it('does not match a param whose percent-encoding is malformed', () => {
-    assert.equal(matchServerPath({ pattern: '/notes/:id', pathname: '/notes/%E0%A4%A' }), null);
-  });
-
-  it('takes named required args, not positional ones', () => {
-    // @ts-expect-error Pattern and pathname are named required args.
-    assert.throws(() => matchServerPath('/notes/:id', '/notes/1'));
+    assert.equal(matchPathInTable({ pattern: '/notes/:id', pathname: '/notes/%E0%A4%A' }), null);
   });
 });
 

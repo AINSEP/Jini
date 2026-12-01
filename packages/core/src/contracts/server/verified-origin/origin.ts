@@ -24,7 +24,7 @@ export function hasForbiddenRawUrlCharacter({ raw }: { raw: string }): boolean {
   return FORBIDDEN_RAW_CHARS.test(raw);
 }
 
-function parseCandidateUrl(rawUrl: string): URL | null {
+export function parseCandidateUrl({ rawUrl }: { rawUrl: string }): URL | null {
   if (typeof rawUrl !== "string" || rawUrl.length === 0) return null;
   if (hasForbiddenRawUrlCharacter({ raw: rawUrl })) return null;
   try {
@@ -59,7 +59,7 @@ function resolvePort(parsed: URL, scheme: "https" | "http"): number | null {
  * @example normalizeOriginCandidate({ rawUrl: "https://Example.com./path" });
  */
 export function normalizeOriginCandidate({ rawUrl }: { rawUrl: string }): NormalizedTarget | null {
-  const parsed = parseCandidateUrl(rawUrl);
+  const parsed = parseCandidateUrl({ rawUrl });
   if (!parsed) return null;
 
   const scheme = schemeOf(parsed);
@@ -67,7 +67,7 @@ export function normalizeOriginCandidate({ rawUrl }: { rawUrl: string }): Normal
 
   if (parsed.username !== "" || parsed.password !== "") return null;
 
-  const host = stripTrailingDot(parsed.hostname.toLowerCase());
+  const host = normalizeHostname({ hostname: parsed.hostname });
   if (!host) return null;
 
   const port = resolvePort(parsed, scheme);
@@ -76,7 +76,9 @@ export function normalizeOriginCandidate({ rawUrl }: { rawUrl: string }): Normal
   return { scheme, host, port };
 }
 
-function stripTrailingDot(host: string): string {
+// Candidate, configured and stored hosts must remove exactly one trailing DNS dot.
+export function normalizeHostname({ hostname }: { hostname: string }): string {
+  const host = hostname.toLowerCase();
   return host.endsWith(".") ? host.slice(0, -1) : host;
 }
 
@@ -105,7 +107,7 @@ function effectivePort(origin: Pick<VerifiedOrigin, "scheme" | "port">): number 
  */
 export function isSameOrigin({ target, canonical }: { target: NormalizedTarget; canonical: VerifiedOrigin }): boolean {
   if (canonical.scheme !== target.scheme) return false;
-  if (stripTrailingDot(canonical.host.toLowerCase()) !== target.host) return false;
+  if (normalizeHostname({ hostname: canonical.host }) !== target.host) return false;
   return effectivePort(canonical) === target.port;
 }
 

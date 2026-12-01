@@ -8,16 +8,7 @@
  * browser protection, not proof against a client that forges every header; such a client
  * still needs the session cookie.
  */
-
-/** The host of a bare http(s) origin string, or null for anything else (including "null"). */
-function originHost({ origin }: { origin: string }, _optional: Record<string, never> = {}): string | null {
-  try {
-    const url = new URL(origin);
-    return (url.protocol === "http:" || url.protocol === "https:") && url.origin === origin ? url.host : null;
-  } catch {
-    return null;
-  }
-}
+import { parseExactOrigin } from '../../http-url.js';
 
 /** True only for a browser request whose `Origin` is exactly this server's host.
  * @complexity O(1). */
@@ -28,5 +19,5 @@ export function isSameOriginBrowserWrite(
   const { origin, host, fetchSite } = required;
   if (!origin || !host) return false;
   if (fetchSite !== undefined && fetchSite !== "same-origin") return false;
-  return originHost({ origin }) === host;
+  return parseExactOrigin({ value: origin })?.host === host;
 }

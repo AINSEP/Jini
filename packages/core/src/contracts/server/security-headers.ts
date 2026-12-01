@@ -1,6 +1,7 @@
 /**
  * @file Pure declared-host extensions for a page's report-only security policy.
  */
+import { parseExactOrigin } from '../../http-url.js';
 
 export const CSP_REPORT_ONLY_HEADER = 'Content-Security-Policy-Report-Only';
 export type SecurityHeaderSet = Readonly<Record<string, string>>;
@@ -36,8 +37,5 @@ export function withDeclaredHosts({ headers, hosts }: { headers: SecurityHeaderS
 
 /** An exact HTTP(S) origin string (no path, no policy syntax). */
 export function isDeclaredOrigin({ value }: { value: string }, _optional: Record<string, never> = {}): boolean {
-  try {
-    const url = new URL(value);
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value;
-  } catch { return false; }
+  return parseExactOrigin({ value }) !== undefined;
 }

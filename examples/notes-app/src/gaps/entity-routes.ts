@@ -5,7 +5,7 @@
  * A port signals a client mistake by throwing an error carrying `code` VALIDATION, NOT_FOUND or CONFLICT;
  * any other error is not hidden: it propagates to the adapter, which reports it and answers 500.
  */
-import { apiErrorBody, readJsonBody, statusForError, type Server, type ServerApiError } from '@jini-ai/core/contracts/server';
+import { readJsonBody, statusForError, type Server, type ServerApiError } from '@jini-ai/core/contracts/server';
 import type { AdminEntityListQuery, AdminErasedEntityPort } from '@jini-ai/admin/core';
 
 const PORT_CODES = new Set(['VALIDATION', 'NOT_FOUND', 'CONFLICT']);
@@ -13,7 +13,7 @@ const STATUS: Record<string, number> = { VALIDATION: 400, NOT_FOUND: 404, CONFLI
 const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
 
 const reply = ({ status, value }: { status: number; value: unknown }): Response => Response.json(value, { status });
-const failure = ({ error }: { error: ServerApiError }): Response => reply({ status: statusForError({ error }), value: apiErrorBody({ error }) });
+const failure = ({ error }: { error: ServerApiError }): Response => reply({ status: statusForError({ error }), value: { error } });
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Runs `work`, turning a port's coded error into its HTTP answer; anything else is rethrown. */
@@ -23,7 +23,7 @@ async function answering({ work }: { work: () => Promise<Response> }): Promise<R
   } catch (error) {
     const code = error instanceof Error ? (error as { code?: unknown }).code : undefined;
     if (typeof code !== 'string' || !PORT_CODES.has(code)) throw error;
-    return reply({ status: STATUS[code] ?? 400, value: apiErrorBody({ error: { code, message: (error as Error).message } }) });
+    return reply({ status: STATUS[code] ?? 400, value: { error: { code, message: (error as Error).message } } });
   }
 }
 

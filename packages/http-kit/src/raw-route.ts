@@ -4,6 +4,7 @@
  * through the node bridge's writer. Mounted with `app[method](path, handler)`, never `app.use`, so a
  * host's route-table inventory sees exactly one route per spec, as it does for a JSON spec.
  */
+import { isAbortError } from '@jini-ai/core/text';
 import type { Express, Request, Response } from 'express';
 import type { OperationAttributes } from '@jini-ai/core/contracts/observability';
 import { httpFallbackCopy, type RouteErrorPorts, type RouteHostContext } from '@jini-ai/core/contracts/server';
@@ -190,17 +191,13 @@ function answeredVerdict({ status, aborted }: { readonly status: number; readonl
   return { outcome, failed: outcome === 'failed', attributes: { 'http.status_code': status } };
 }
 
-function isAbortLike({ signal, error }: { readonly signal: AbortSignal; readonly error: unknown }): boolean {
-  return error === signal.reason || (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError');
-}
-
 /**
  * Cancellation only when the client is gone (the response's `close` aborted `signal`) AND the throw
  * is that abort: the handler stopped because nobody is listening. Any other throw after a disconnect
  * is a real failure and is recorded.
  */
 function disconnectVerdict({ signal, error }: { readonly signal: AbortSignal; readonly error: unknown }): OperationVerdict | undefined {
-  return signal.aborted && isAbortLike({ signal, error }) ? CANCELLED : undefined;
+  return signal.aborted && (error === signal.reason || isAbortError({ error })) ? CANCELLED : undefined;
 }
 
 /** The reporter's answer, written after the operation ended; a head already sent means the connection is cut instead. */

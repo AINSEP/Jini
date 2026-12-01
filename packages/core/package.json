@@ -32,7 +32,6 @@
       "./contracts/server/verified-origin": "universal",
       "./contracts/server/security-headers": "universal",
       "./contracts/server/testing": "universal",
-      "./contracts/server/conformance": "universal",
       "./naming": "universal",
       "./extension-capability-vocabulary": "universal",
       "./records": "universal",
@@ -482,11 +481,6 @@
       "types": "./dist/contracts/server/testing.d.ts",
       "import": "./dist/contracts/server/testing.js",
       "default": "./dist/contracts/server/testing.js"
-    },
-    "./contracts/server/conformance": {
-      "types": "./dist/contracts/server/conformance.d.ts",
-      "import": "./dist/contracts/server/conformance.js",
-      "default": "./dist/contracts/server/conformance.js"
     },
     "./naming": {
       "types": "./dist/naming.d.ts",

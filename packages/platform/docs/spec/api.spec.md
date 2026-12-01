@@ -121,20 +121,19 @@ Resource-root options contain `configured?` and `safeBases?`; plugin-preview opt
 
 ```ts
 interface TerminalService {
-  create(options: CreateTerminalOptions): Promise<TerminalSession>;
-  get(id: string): TerminalSession | null;
-  list(filter?: { projectId?: string | null }): TerminalSession[];
+  create(options: CreateTerminalOptions): Promise<TerminalSessionState>;
+  get(id: string): TerminalSessionState | null;
+  list(): TerminalSessionState[];
   write(id: string, input: string): boolean;
   resize(id: string, cols: number, rows: number): boolean;
   kill(id: string, signal?: string): boolean;
   attach(id: string, lastEventId: number, sink: TerminalSseSink): 'attached' | 'ended' | 'not-found';
   detach(id: string, sink: TerminalSseSink): void;
   shutdownActive(options?: { graceMs?: number }): Promise<void>;
-  isTerminal(status: string): boolean;
 }
 ```
 
-`CreateTerminalOptions` requires `cwd`, with optional projectId/cols/rows/shell. A `TerminalSession` is a metadata snapshot with ID, nullable projectId, cwd/shell, dimensions, running/exited status, createdAt/updatedAt, nullable exitCode/signal. `TerminalSseSink.send(event, data, id): void` and `end(): void` receive data/exit records. `TerminalEventRecord` has ID/event/data/timestamp/byteLength; `TerminalEventData` is `{ data: string } | { code: number | null, signal: string | null }`.
+`CreateTerminalOptions` requires `cwd`, with optional cols/rows/shell. A `TerminalSessionState` is a metadata snapshot with ID, cwd/shell, dimensions, running/exited status, createdAt/updatedAt, nullable exitCode/signal. `TerminalSseSink.send(event, data, id): void` and `end(): void` receive data/exit records. `TerminalEventRecord` has ID/event/data/timestamp/byteLength; `TerminalEventData` is `{ data: string } | { code: number | null, signal: string | null }`.
 
 `PtySpawn(shell, args, options: PtySpawnOptions): PtyProcess` receives name/dimensions/cwd/env. The process provides onData/onExit/write/resize/kill. All named terminal types are root exports.
 

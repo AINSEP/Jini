@@ -276,24 +276,22 @@ describe('@jini-ai/platform — terminal — createTerminalService lifecycle', (
     expect(loadSpawnPty).toHaveBeenCalledTimes(1);
   });
 
-  it('clamps cols/rows and threads through an explicit projectId and shell', async () => {
+  it('clamps cols/rows and threads through an explicit shell', async () => {
     const { service } = makeService();
-    const session = await service.create({ cwd: '/work', cols: -5, rows: 5000, projectId: 'proj-1', shell: 'zsh' });
+    const session = await service.create({ cwd: '/work', cols: -5, rows: 5000, shell: 'zsh' });
     expect(session.cols).toBe(1);
     expect(session.rows).toBe(1000);
-    expect(session.projectId).toBe('proj-1');
     expect(session.shell).toBe('zsh');
   });
 
-  it('get/list find sessions by id and filter by projectId', async () => {
+  it('get/list find sessions by id', async () => {
     const { service } = makeService();
-    const a = await service.create({ cwd: '/work', projectId: 'p1' });
-    const b = await service.create({ cwd: '/work', projectId: 'p2' });
+    const a = await service.create({ cwd: '/work' });
+    const b = await service.create({ cwd: '/work' });
 
     expect(service.get(a.id)?.id).toBe(a.id);
     expect(service.get('missing')).toBeNull();
     expect(service.list().map((s) => s.id).sort()).toEqual([a.id, b.id].sort());
-    expect(service.list({ projectId: 'p1' }).map((s) => s.id)).toEqual([a.id]);
   });
 
   it('writes to a running session and reports failure for a missing one', async () => {
@@ -348,12 +346,6 @@ describe('@jini-ai/platform — terminal — createTerminalService lifecycle', (
     expect(service.kill(session.id, 'SIGKILL')).toBe(false);
     expect(service.get(session.id)?.status).toBe('exited');
     expect(service.get(session.id)?.signal).toBe('SIGKILL');
-  });
-
-  it('isTerminal reflects the exited-status set', () => {
-    const { service } = makeService();
-    expect(service.isTerminal('exited')).toBe(true);
-    expect(service.isTerminal('running')).toBe(false);
   });
 
   it('attach reports not-found for an unknown id', async () => {
