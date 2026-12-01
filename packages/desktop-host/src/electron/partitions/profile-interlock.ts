@@ -1,3 +1,4 @@
+import { partitionErrorCode } from './partition-errors.js';
 import path from 'node:path';
 import { readClaimsStrict } from './claim-sources.js';
 import type { ClaimsRead, PartitionClaimSources, StrictRead } from './claim-sources.js';
@@ -30,7 +31,6 @@ export interface PartitionWriterContext {
   readClaims(): Promise<ClaimsRead>;
   resolveRoot(): Promise<PartitionRootRead>;
 }
-export type OpenMaintenance = 'ran' | 'already-held' | 'skipped-other-holder' | 'skipped-unknown-holders' | 'failed';
 
 export interface PartitionInterlockRequired<Session> {
   paths: { interlockDir: string; sessionDataDir: string };
@@ -59,7 +59,6 @@ export class PartitionNotHeldError extends Error {
 const POLL_MS = 50;
 const WRITER_TIMEOUT_MS = 2000;
 type Fence = { state: 'clear' } | { state: 'busy'; seq: number | undefined };
-const code = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 /** Electron names a persistent partition `persist:<dir>`; claims and files use the directory name. */
 export const partitionDirName = ({ partition }: { partition: string }, _optional: Record<string, never> = {}): string => partition.replace(/^persist:/, '');
 
@@ -83,7 +82,7 @@ async function readFence(
 ): Promise<Fence> {
   let text: string;
   try { text = await ctx.fs.readFile({ path: ctx.targetPath }); }
-  catch (error) { return code(error) === 'ENOENT' ? { state: 'clear' } : { state: 'busy', seq: undefined }; }
+  catch (error) { return partitionErrorCode({ error }) === 'ENOENT' ? { state: 'clear' } : { state: 'busy', seq: undefined }; }
   const target = parseTarget(text);
   if (!target) return { state: 'busy', seq: undefined };
   if (target.target !== '*' && target.target !== name) return { state: 'clear' };
@@ -103,7 +102,7 @@ interface InterlockContext<Session> {
   abandonMs: number;
   readHolders(): Promise<StrictRead<HolderRecord[]>>;
 }
-const describe = (error: unknown) => String(code(error) ?? error);
+const describe = (error: unknown) => String(partitionErrorCode({ error }) ?? error);
 const refuse = (message: string, cause?: unknown) => new PartitionOpenRefusedError(message, { cause });
 
 async function publishIntent(ctx: InterlockContext<unknown>, name: string): Promise<void> {
@@ -143,16 +142,16 @@ async function waitForFence(ctx: InterlockContext<unknown>, name: string): Promi
 }
 
 /** Step 2.5: maintenance only when no other live holder lists the partition; doubt skips maintenance, not the open. */
-async function runOpenMaintenance(ctx: InterlockContext<unknown>, name: string, subjectDir: string): Promise<OpenMaintenance> {
+async function runOpenMaintenance({ ctx, name, subjectDir }: { ctx: InterlockContext<unknown>; name: string; subjectDir: string }): Promise<void> {
   const holders = await ctx.readHolders();
   if (holders.state === 'unknown') {
     ctx.required.log({ event: 'maintenance-skipped', partition: name, detail: holders.reason });
-    return 'skipped-unknown-holders';
+    return;
   }
   const other = holders.value.some(h => h.token !== ctx.registry.token && (h.intents.includes(name) || h.held.includes(name)));
-  if (other) return 'skipped-other-holder';
-  try { await ctx.required.openMaintenance({ partition: name, subjectDir }); return 'ran'; }
-  catch (error) { ctx.required.log({ event: 'maintenance-failed', partition: name, detail: describe(error) }); return 'failed'; }
+  if (other) return;
+  try { await ctx.required.openMaintenance({ partition: name, subjectDir }); }
+  catch (error) { ctx.required.log({ event: 'maintenance-failed', partition: name, detail: describe(error) }); }
 }
 
 async function markHeld(ctx: InterlockContext<unknown>, name: string): Promise<void> {
@@ -167,19 +166,19 @@ async function markHeld(ctx: InterlockContext<unknown>, name: string): Promise<v
  * read first, a writer could publish its target and read claims in the gap, see no intent, and
  * mutate the partition this process is about to open. Held is sticky and set before any session use.
  */
-async function acquireOnce(ctx: InterlockContext<unknown>, name: string, subjectDir: string): Promise<SiteSessionAcquired> {
-  if (ctx.registry.held.has(name)) return { state: 'held', partition: name, maintenance: 'already-held' };
+async function acquireOnce({ ctx, name, subjectDir }: { ctx: InterlockContext<unknown>; name: string; subjectDir: string }): Promise<SiteSessionAcquired> {
+  if (ctx.registry.held.has(name)) return { state: 'held', partition: name };
   await publishIntent(ctx, name);
   try {
     try { await ctx.required.invalidateRetirement({ partition: name, subjectDir, reason: 'reacquired' }); }
     catch (error) { throw refuse(ctx.required.messages.refused, error); }
     await waitForFence(ctx, name);
   } catch (error) { await withdrawIntent(ctx, name); throw error; }
-  const maintenance = await runOpenMaintenance(ctx, name, subjectDir);
+  await runOpenMaintenance({ ctx, name, subjectDir });
   await markHeld(ctx, name);
-  return { state: 'held', partition: name, maintenance };
+  return { state: 'held', partition: name };
 }
-export interface SiteSessionAcquired { state: 'held'; partition: string; maintenance: OpenMaintenance }
+export interface SiteSessionAcquired { state: 'held'; partition: string }
 
 async function runFenced<T>(ctx: InterlockContext<unknown>, held: HeldWriterLock, run: (context: PartitionWriterContext) => Promise<T>): Promise<T> {
   const { fs, process, paths, claimSources, log } = ctx.required;
@@ -244,7 +243,7 @@ function acquireSerialized(ctx: InterlockContext<unknown>, inflight: Map<string,
   const name = partitionDirName({ partition });
   if (!ctx.registry.registered) return Promise.reject(refuse(ctx.required.messages.unregistered({ directory: ctx.required.paths.interlockDir })));
   if (!ctx.required.isManaged(name)) return Promise.reject(refuse(ctx.required.messages.refused));
-  const next = (inflight.get(name) ?? Promise.resolve()).catch(() => {}).then(() => acquireOnce(ctx, name, subjectDir));
+  const next = (inflight.get(name) ?? Promise.resolve()).catch(() => {}).then(() => acquireOnce({ ctx, name, subjectDir }));
   inflight.set(name, next);
   void next.finally(() => { if (inflight.get(name) === next) inflight.delete(name); }).catch(() => {});
   return next;

@@ -1,11 +1,11 @@
 /** Tauri `dirExists`'s never-throws contract and the exported fake window's close-request ordering. */
 import { expect, it } from 'vitest';
 import { createTauriShellPort } from '../tauri-shell.js';
-import { createFakeTauriDialogApi, createFakeTauriShellApi, createFakeTauriWindowFactory } from '../testing.js';
+import { createFakeTauriDialogApi, createFakeTauriWindowFactory } from '../testing.js';
 
 it('dirExists resolves false when the fs plugin itself rejects (permission error)', async () => {
   const port = createTauriShellPort({
-    shell: createFakeTauriShellApi({}), dialog: createFakeTauriDialogApi({}),
+    dialog: createFakeTauriDialogApi({}),
     fs: { exists: async () => { throw new Error('forbidden path'); }, stat: async () => { throw new Error('unreached'); } },
   });
   await expect(port.dirExists({ path: '/private' })).resolves.toBe(false);

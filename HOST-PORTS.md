@@ -633,7 +633,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 
 | Name | Category | Kind | Where |
 |---|---|---|---|
-| `createElectronProtocolHandlerPort` | port | function | `packages/desktop-host/src/electron/electron-protocol.ts:4` |
 | `createElectronShellPort` | port | function | `packages/desktop-host/src/electron/electron-shell.ts:11` |
 | `createElectronSingleInstanceLockPort` | port | function | `packages/desktop-host/src/electron/electron-single-instance.ts:4` |
 | `ElectronUrlCapturePoolPort` | port | interface | `packages/desktop-host/src/electron/electron-url-capture.ts:12` |
@@ -649,7 +648,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `DisplayPort` | port | interface | `packages/desktop-host/src/electron/usability/window-bounds-store.ts:6` |
 | `BoundsStorePort` | port | interface | `packages/desktop-host/src/electron/usability/window-bounds-store.ts:7` |
 | `ToolchainFilesystemPort` | port | interface | `packages/desktop-host/src/node-toolchain/index.ts:2` |
-| `ProtocolHandlerPort` | port | interface | `packages/desktop-host/src/protocol.ts:63` |
 | `ShellPort` | port | interface | `packages/desktop-host/src/shell.ts:36` |
 | `SidecarLauncherPort` | port | interface | `packages/desktop-host/src/sidecar.ts:56` |
 | `SingleInstanceLockPort` | port | interface | `packages/desktop-host/src/single-instance.ts:15` |
@@ -661,7 +659,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `ResolveTranscriptionPortDeps` | deps | interface | `packages/desktop-host/src/speech/transcription-port.ts:16` |
 | `unavailablePort` | port | function | `packages/desktop-host/src/speech/transcription-port.ts:20` |
 | `resolveTranscriptionPort` | port | function | `packages/desktop-host/src/speech/transcription-port.ts:27` |
-| `createTauriProtocolHandlerPort` | port | function | `packages/desktop-host/src/tauri/tauri-protocol.ts:15` |
 | `createTauriShellPort` | port | function | `packages/desktop-host/src/tauri/tauri-shell.ts:15` |
 | `createTauriSingleInstanceLockPort` | port | function | `packages/desktop-host/src/tauri/tauri-single-instance.ts:11` |
 | `createTauriWindowLifecyclePort` | port | function | `packages/desktop-host/src/tauri/tauri-window-lifecycle.ts:38` |

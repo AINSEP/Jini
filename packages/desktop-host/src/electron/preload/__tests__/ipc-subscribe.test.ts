@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createPreloadSubscriber, type PreloadIpcListenerPort, type PreloadIpcHandler } from "../index.js";
+import { createPreloadSubscriber, type PreloadIpcListenerPort, type PreloadIpcHandler } from "../ipc-subscribe.js";
 
 /** A fake `ipcRenderer` keyed by channel, with identity-based removal like Electron's EventEmitter. */
 function fakeIpcRenderer(): PreloadIpcListenerPort & { listeners: Map<string, Set<PreloadIpcHandler>> } {

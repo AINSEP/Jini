@@ -443,7 +443,6 @@
       "entry": [
         "src/render-bridge.ts",
         "src/index.ts",
-        "src/bridge-testing.ts",
         "src/electron/index.ts",
         "src/tauri/index.ts",
         "src/shutdown/index.ts",

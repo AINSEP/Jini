@@ -1,3 +1,4 @@
+import { partitionErrorCode } from './partition-errors.js';
 import path from 'node:path';
 import type { StrictRead } from './claim-sources.js';
 
@@ -36,7 +37,6 @@ export interface HolderRecord {
 
 const HOLDER_NAME = /^(\d+)-([0-9a-f]+)\.json$/;
 const RETRY_MS = 20;
-const code = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 
 export interface HolderRegistryInput {
   interlockDir: string; fs: PartitionFsPort; process: PartitionProcessPort; clock: { now(): number };
@@ -116,8 +116,8 @@ async function readOne(file: string, match: RegExpExecArray, fs: PartitionFsPort
     return record ? { state: 'record', record } : { state: 'bad', reason: `holder ${path.basename(file)} malformed` };
   } catch (error) {
     // Only the owner unlinks its record (on quit), so a vanished file is proof the holder left.
-    if (code(error) === 'ENOENT') return { state: 'gone' };
-    return { state: 'bad', reason: `holder ${path.basename(file)} unreadable (${code(error) ?? 'error'})` };
+    if (partitionErrorCode({ error }) === 'ENOENT') return { state: 'gone' };
+    return { state: 'bad', reason: `holder ${path.basename(file)} unreadable (${partitionErrorCode({ error }) ?? 'error'})` };
   }
 }
 
@@ -125,8 +125,8 @@ async function listHolderNames(dir: string, fs: PartitionFsPort): Promise<Strict
   try { return { state: 'ok', value: await fs.readdir({ path: dir }) }; }
   catch (error) {
     // No holders directory means no process of this profile ever registered: genuinely empty.
-    if (code(error) === 'ENOENT') return { state: 'ok', value: [] };
-    return { state: 'unknown', reason: `holders directory unreadable (${code(error) ?? 'error'})` };
+    if (partitionErrorCode({ error }) === 'ENOENT') return { state: 'ok', value: [] };
+    return { state: 'unknown', reason: `holders directory unreadable (${partitionErrorCode({ error }) ?? 'error'})` };
   }
 }
 

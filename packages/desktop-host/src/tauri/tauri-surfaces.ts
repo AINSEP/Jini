@@ -43,11 +43,6 @@ export interface TauriWindowCreateOptions {
 
 export type TauriWindowFactory = (requiredArgs: Pick<TauriWindowCreateOptions, 'label' | 'url'>, optionalArgs?: Omit<TauriWindowCreateOptions, 'label' | 'url'>) => Promise<TauriWindowLike>;
 
-export interface TauriShellApi {
-  openUrl({ url }: { url: string }): Promise<void>;
-  openPath({ path }: { path: string }): Promise<void>;
-}
-
 /** A `@tauri-apps/plugin-fs` `FileInfo`'s relevant subset — `isDirectory` is a plain boolean property on the real plugin's returned struct (a JSON-esque value crossing the Rust/JS boundary), not a method the way Node's `fs.Stats.isDirectory()` is. */
 export interface TauriFileInfo {
   readonly isDirectory: boolean;

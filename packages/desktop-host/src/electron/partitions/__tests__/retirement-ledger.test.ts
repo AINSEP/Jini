@@ -1,11 +1,10 @@
-/** ST-2b.J retirement ledger: bound proofs, CAS transitions, terminal states, corruption, pruning. */
+/** ST-2b.J retirement ledger: bound proofs, CAS transitions, terminal states, corruption. */
 import { describe, expect, it } from 'vitest';
 import { createRetirementLedger } from '../index.js';
 import type { ErasedRetirementCandidate, RetirementState } from '../index.js';
 import { MemoryDurableJson } from './pass-fakes.js';
 
 const PROFILE = '/profile';
-const DAY = 86_400_000;
 
 function candidate(overrides: Partial<ErasedRetirementCandidate> = {}): ErasedRetirementCandidate {
   return {
@@ -119,20 +118,5 @@ describe('retirement ledger', () => {
     }
   });
 
-  it('prunes old terminal records except those whose aside folder is still on disk', () => {
-    const { ledger: l, clock } = ledger();
-    const a = l.append({ candidate: candidate({ partition: 'site-a' }) }, {});
-    const b = l.append({ candidate: candidate({ partition: 'site-b' }) }, {});
-    const c = l.append({ candidate: candidate({ partition: 'site-c' }) }, {});
-    for (const [rec, aside] of [[a, 'site-a.1'], [b, 'site-b.1']] as const) {
-      l.transition({ id: rec.id, from: 'pending', to: 'pending', asideIdentity: aside }, {});
-      l.transition({ id: rec.id, from: 'pending', to: 'removed', asideIdentity: aside }, {});
-    }
-    clock.ms += 89 * DAY;
-    expect(l.pruneTerminal({ unresolvedAsideIds: [] }, {})).toEqual({ pruned: 0 });
-    clock.ms += 2 * DAY;
-    expect(l.pruneTerminal({ unresolvedAsideIds: ['site-b.1'] }, {})).toEqual({ pruned: 1 });
-    const read = l.readStrict({}, {});
-    expect(read.state === 'ok' && read.records.map(r => r.id)).toEqual([b.id, c.id]);
-  });
+
 });
