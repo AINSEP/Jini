@@ -32,7 +32,7 @@ export interface WidgetInstanceEditorController {
 import { useEffect, useRef } from 'react';
 import { useDirtyGuard } from '../../../react/kit.js';
 import { useWidgetsController } from './WidgetsPorts.hooks.js';
-import { createWidgetInstanceEditorController } from '../../controllers/instance-editor.controller.js';
+import { createWidgetInstanceEditorController, createWidgetEditorState } from '../../controllers/instance-editor.controller.js';
 import type { AdminWidgetsPort } from '../../ports.js';
 import type { WidgetEditorParams, WidgetSlugRedirectPath } from '../../models.js';
 import { widgetsEnglish } from '../../messages.en.js';
@@ -56,7 +56,7 @@ export function useWidgetInstanceEditor(
     if (paramsRef.current.widgetId === params.widgetId && paramsRef.current.widgetType === params.widgetType) return;
     paramsRef.current = params; controller?.setParams({ params });
   }, [controller, params.widgetId, params.widgetType]);
-  const state = snapshot ?? { isNew: params.widgetId === null, widget: null, whereUsed: { count: 0, references: [] }, title: '', config: params.widgetId === null ? defaultConfig(params.widgetType ?? 'text') : {}, message: null, error: null, fieldErrors: [], loading: params.widgetId !== null, saving: false, widgetType: params.widgetId === null ? params.widgetType : undefined };
+  const state = snapshot ?? createWidgetEditorState({ params, defaultConfig });
   // New unsaved widgets have no original to compare with and leave without a prompt.
   const { confirmLeave } = useDirtyGuard({ current: { title: state.title, config: state.config }, original: state.widget ? { title: state.widget.title, config: state.widget.config } : null }, { host: window, translate: t });
   return { ...state, widgetType: state.widgetType as AdminWidgetType | null, setTitle: title => controller?.setTitle({ title }), setConfig: config => controller?.setConfig({ config }), save: async () => { await controller?.save(); }, confirmLeave, t };
