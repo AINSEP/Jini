@@ -1,10 +1,11 @@
+import { formatHtmlAttributes } from '../media-attributes.js';
 import { escapeHtml } from '@jini-ai/core/text';
 import type { JsonObject } from '@jini-ai/core/primitives';
 import { parseEmbedHtmlAttributes } from '../markers/html-attributes.js';
 import { parseGalleryConfig, type GalleryConfig, type GalleryImage } from '../markers/gallery.js';
 
 /** Layout-only baseline; host themes override jini classes/custom properties without palette coupling. */
-export const GALLERY_STYLE = `<style data-jini-gallery-style>
+const GALLERY_STYLE = `<style data-jini-gallery-style>
 .jini-gallery{gap:var(--jini-gallery-gap,1rem)}
 .jini-gallery-item{margin:0;min-width:0;break-inside:avoid}
 .jini-gallery audio{display:block;width:100%}
@@ -69,7 +70,7 @@ function wrapperAttributes(gallery: GalleryConfig): { extra: string; extraClass:
   // Layout styles remain the base; authored safe style declarations override them in order.
   const authoredStyle = attributes.style;
   delete attributes.style;
-  const extra = Object.entries(attributes).map(([name, value]) => ` ${name}="${escapeHtml({ text: value })}"`).join('');
+  const extra = formatHtmlAttributes({ attributes });
   return { extra, extraClass, authoredStyle };
 }
 

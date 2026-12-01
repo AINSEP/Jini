@@ -22,7 +22,7 @@
  * INTERFACES ONLY. No feature logic lives here.
  */
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
-import type { WidgetRegionBindingRow, WidgetRegionDescriptor, WidgetRegionKey } from "./types.js";
+import type { WidgetRegionBindingRow, WidgetRegionKey } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // Port: the derived region-binding index (rule-of-two: in-memory + SQLite)
@@ -59,9 +59,6 @@ export interface WidgetRegionBindingRepoPort {
     updatedAt: ISODateTime;
   }): Promise<WidgetRegionBindingRow>;
 
-  /** Mark a region binding inactive (theme switch orphaned the region key — REQ-14). Never deletes the underlying `widget_area` entry. */
-  markInactive(required: { workspaceId: UUID; regionKey: WidgetRegionKey }): Promise<void>;
-
   /**
    * Rebuild the whole workspace's index from the authoritative `widget_area`
    * entries. The index is derived + rebuildable, so this is always safe.
@@ -70,16 +67,6 @@ export interface WidgetRegionBindingRepoPort {
     workspaceId: UUID;
     bindings: readonly WidgetRegionBindingRow[];
   }): Promise<void>;
-}
-
-// ---------------------------------------------------------------------------
-// Read-only registry of theme/plugin-declared regions
-// ---------------------------------------------------------------------------
-
-/** Registry of theme/plugin-declared widget regions. */
-export interface WidgetRegionRegistry {
-  list(required: { workspaceId: UUID }): WidgetRegionDescriptor[];
-  get(required: { workspaceId: UUID; key: WidgetRegionKey }): WidgetRegionDescriptor | null;
 }
 
 // ---------------------------------------------------------------------------

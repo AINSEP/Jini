@@ -235,7 +235,7 @@ function renderDocMention({ node, deps }: DocNodeHandlerRequired, _optional = {}
  * `malformed` syntax, which still empties the whole map (see `html-attributes.ts`'s own header).
  * `htmlAttributes`' own `class` token, if present, is appended after `cssClass` rather than emitted
  * as a second `class` attribute — the same fold {@link renderImageTag}/{@link renderVideoTag} apply
- * via {@link foldHtmlAttributesClass}, just built from `cssClass` directly here since a widget node
+ * via {@link mergeMediaClassAttr}, just built from `cssClass` directly here since a widget node
  * has no separate marker-class source to layer under it.
  *
  * @complexity O(n) in `attrs.htmlAttributes`'s length (one allowlist parse), O(k) in its resulting
@@ -267,7 +267,7 @@ function renderDocWidgetEmbed({ node, deps }: DocNodeHandlerRequired, _optional 
 /**
  * Builds the widget wrapper's `class` attribute from the fixed `widget-embed` base plus the node's
  * own `cssClass` and, appended last, any `class` token inside its parsed `htmlAttributes` — the
- * SAME ordering {@link foldHtmlAttributesClass} applies for media (base/asset value first,
+ * SAME ordering {@link mergeMediaClassAttr} applies for media (base/asset value first,
  * `htmlAttributes`' own `class` layered on top last). Always non-empty (the `widget-embed` base is
  * unconditional), unlike {@link mergeMediaClassAttr}, which returns `""` when there is nothing at
  * all to add.

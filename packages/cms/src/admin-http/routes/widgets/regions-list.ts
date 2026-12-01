@@ -18,11 +18,9 @@ export interface WidgetRegionsListResponse { regions: Array<WidgetRegionBindingR
 
 /**
  * GET every currently-bound widget region (SPEC-043 REQ-11/12), `widgets.read`-gated — backs
- * `ui.spec.md`'s `WidgetRegionsScreen`. Only ACTIVELY-bound regions are listed:
- * `widgetBindingRepo.listByWorkspace` only ever holds live bindings (REQ-14's orphaned-on-theme-
- * switch case removes the BINDING row, retaining the underlying `widget_area` entry — see
- * `repo.memory.ts`'s `markInactive`) — a separate "list every widget_area entry including
- * currently-unbound ones" view is not built in this pass, disclosed rather than silently omitted.
+ * `ui.spec.md`'s `WidgetRegionsScreen`. Only currently indexed bindings are listed;
+ * saved `widget_area` entries can exist without a binding. A separate view of every
+ * saved area, including currently unbound ones, is not built in this pass.
  */
 export const widgetRegionsListRoute = defineJsonRoute<Record<string, never>, WidgetRegionsListResponse, WidgetRegionsListRouteDeps, WidgetRoutePrincipal>({
   method: "get",
