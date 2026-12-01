@@ -9,15 +9,15 @@ import {
 export const SITE_CREDENTIAL_VALIDATION_CODE = "SITE_CREDENTIAL_VALIDATION_ERROR";
 
 /** The PUT fields, each optional: `undefined` means "leave alone". */
-export interface SiteCredentialWriteInput {
+interface SiteCredentialWriteInput {
   workspaceId: string; apiKey?: string | undefined; provider?: string | undefined; baseUrl?: string | undefined; model?: string | undefined;
 }
 
 /** Seals and stores the patch, answering the same safe view GET returns (never the key). Injected: the sealed store is the host's. */
-export type SiteCredentialWriteFn = (required: SiteCredentialWriteInput) => Promise<unknown>;
+type SiteCredentialWriteFn = (required: SiteCredentialWriteInput) => Promise<unknown>;
 
 /** The deps this route reads. */
-export interface AssistantPutSiteCredentialRouteDeps {
+interface AssistantPutSiteCredentialRouteDeps {
   workspaceId: string;
   managePermission: string;
   writeSiteCredential: SiteCredentialWriteFn;

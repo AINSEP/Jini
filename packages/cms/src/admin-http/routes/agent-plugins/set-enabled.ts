@@ -9,11 +9,10 @@ import {
 } from "./shared.js";
 
 /** The host's shared lifecycle owner: verifies the id is installed here, then writes the activation record. */
-export type SetAgentPluginEnabledFn = (required: { pluginId: string; enabled: boolean; actor: string }) => Promise<{ readonly enabled: boolean; readonly warnings?: readonly string[] | undefined }>;
+type SetAgentPluginEnabledFn = (required: { pluginId: string; enabled: boolean; actor: string }) => Promise<{ readonly enabled: boolean; readonly warnings?: readonly string[] | undefined }>;
 
 /** The deps this route reads. Every host collaborator is injected and bound by the registrar. */
-export interface AgentPluginSetEnabledRouteDeps {
-  workspaceId: string;
+interface AgentPluginSetEnabledRouteDeps {
   loadCandidates: AgentPluginCandidatesLoader;
   setEnabled: SetAgentPluginEnabledFn;
   /** Best-effort provisioning of the plugin's auto-admitted MCP servers; the host logs, never throws. */
@@ -27,7 +26,7 @@ export interface AgentPluginSetEnabledRouteDeps {
 }
 
 /** The PATCH input: the path id and the validated switch. */
-export interface AgentPluginSetEnabledInput { pluginId: string; enabled: boolean }
+interface AgentPluginSetEnabledInput { pluginId: string; enabled: boolean }
 
 /**
  * `AGENT_PLUGIN_SET_ENABLED` — `PATCH /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId`

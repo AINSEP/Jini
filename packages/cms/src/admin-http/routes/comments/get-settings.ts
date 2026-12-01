@@ -5,7 +5,7 @@ import { authorizeComments, type CommentsRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. The settings ledger read is the host's (it owns the layered settings
  *  store), injected as one function already bound to that store. */
-export interface CommentsGetSettingsRouteDeps {
+interface CommentsGetSettingsRouteDeps {
   workspaceId: string;
   /** Awaited before touching the settings ledger (mirrors `seoReady`'s identical convention). */
   commentsSettingsReady: Promise<unknown>;

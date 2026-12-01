@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { assistantTestConnectionRoute } from "../test-connection.js";
-import type { ProbeCredentialResolution } from "../execution-shared.js";
+import type { ProbeCredentialResolution } from "../stored-credential-probe.js";
 import { PERMISSION, PRINCIPAL, raw, recordingAuthorize, recordingCredential, refusalOf, WORKSPACE_ID } from "./execution-helpers.js";
 
 type Result = { ok: boolean; kind: string; detail?: string };
@@ -55,7 +55,7 @@ describe("assistantTestConnectionRoute", () => {
   });
 
   it("answers the credential chokepoint's refusal as its flat 400 body and never probes", async () => {
-    const failure = { error: "no saved endpoint", code: "STORED_CREDENTIAL_ENDPOINT_UNSET" };
+    const failure: Extract<ProbeCredentialResolution, { ok: false }>["failure"] = { error: "no saved endpoint", code: "STORED_CREDENTIAL_ENDPOINT_UNSET" };
     const { deps: d, sent } = deps(undefined, { ok: false, failure });
     expect(await refusalOf(() => run(input({ typedKey: "", useStoredCredential: true }), d))).toEqual({ status: 400, body: failure });
     expect(sent).toEqual([]);

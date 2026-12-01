@@ -5,11 +5,10 @@ import { agentPluginRowFields, type AgentPluginRowCandidate } from "../../http/a
 import { authorizeAgentPlugins, type AgentPluginCandidatesLoader, type AgentPluginRoutePrincipal } from "./shared.js";
 
 /** The host's per-plugin connection status read (external-MCP rows, credential cards, API connections). */
-export type AgentPluginConnectionStatusesLoader = (required?: Record<string, never>, optional?: Record<string, never>) => Promise<ReadonlyMap<string, unknown>>;
+type AgentPluginConnectionStatusesLoader = (required?: Record<string, never>, optional?: Record<string, never>) => Promise<ReadonlyMap<string, unknown>>;
 
-/** The deps this route reads: the workspace plus the host's two reads. */
-export interface AgentPluginsListRouteDeps {
-  workspaceId: string;
+/** The deps this route reads: the host's two reads. */
+interface AgentPluginsListRouteDeps {
   loadCandidates: AgentPluginCandidatesLoader;
   loadConnectionStatuses: AgentPluginConnectionStatusesLoader;
 }

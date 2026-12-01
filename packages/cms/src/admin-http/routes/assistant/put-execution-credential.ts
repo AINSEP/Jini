@@ -9,7 +9,7 @@ import {
 export const EXECUTION_CREDENTIAL_VALIDATION_CODE = "EXECUTION_CREDENTIAL_VALIDATION_ERROR";
 
 /** The PUT fields, each optional: `undefined` means "leave alone"; `providerId: null` clears it. */
-export interface ExecutionCredentialWriteInput {
+interface ExecutionCredentialWriteInput {
   workspaceId: string;
   principalId: string;
   apiKey?: string | undefined;
@@ -21,10 +21,10 @@ export interface ExecutionCredentialWriteInput {
 }
 
 /** Seals and stores the caller's patch, answering the same safe view GET returns (never the key). Injected: the store is the host's. */
-export type ExecutionCredentialWriteFn = (required: ExecutionCredentialWriteInput) => Promise<unknown>;
+type ExecutionCredentialWriteFn = (required: ExecutionCredentialWriteInput) => Promise<unknown>;
 
 /** The deps this route reads. */
-export interface AssistantPutExecutionCredentialRouteDeps {
+interface AssistantPutExecutionCredentialRouteDeps {
   workspaceId: string;
   writeExecutionCredential: ExecutionCredentialWriteFn;
   /** The host's refusals for its store errors, in order: 400 validation, then 503 unconfigured store with the host's operator copy. */

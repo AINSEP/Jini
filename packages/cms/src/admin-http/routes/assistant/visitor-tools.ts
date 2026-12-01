@@ -20,12 +20,8 @@ export interface VisitorToolsConfigureRoutePort {
   apply(required: { callerPrincipalId: string; prepared: unknown }): Promise<unknown>;
 }
 
-/** The whole service a host holds; it satisfies both routes' ports. */
-export interface VisitorToolsManagementRoutePort extends VisitorToolsListRoutePort, VisitorToolsConfigureRoutePort {}
-
 /** The deps the GET route reads. */
 export interface VisitorToolsListRouteDeps {
-  workspaceId: string;
   /** Resolved per request: a host without the service answers the redacted 500, as before. */
   visitorToolsManagement: () => VisitorToolsListRoutePort | undefined;
   /** The host's ladder for its typed service errors: 409 revision conflict (`reload`), 403, 400 validation. */
@@ -34,7 +30,6 @@ export interface VisitorToolsListRouteDeps {
 
 /** The deps the PUT route reads: the same, with only the write half of the service. */
 export interface VisitorToolsConfigureRouteDeps {
-  workspaceId: string;
   /** Resolved per request: a host without the service answers the redacted 500, as before. */
   visitorToolsManagement: () => VisitorToolsConfigureRoutePort | undefined;
   /** The host's ladder for its typed service errors: 409 revision conflict (`reload`), 403, 400 validation. */
@@ -42,8 +37,7 @@ export interface VisitorToolsConfigureRouteDeps {
 }
 
 /** The service for this request, or the failure the host answers as its redacted 500. @complexity O(1). */
-function visitorToolsService<Port>({ resolve }: { resolve: () => Port | undefined }, _optional: Record<string, never> = {}): Port {
-  const service = resolve();
+function visitorToolsService<Port>({ service }: { service: Port | undefined }, _optional: Record<string, never> = {}): Port {
   if (!service) throw new Error("Visitor tools service unavailable.");
   return service;
 }
@@ -59,7 +53,7 @@ export const assistantVisitorToolsListRoute = defineJsonRoute<Record<string, nev
   handle: async ({ deps, context }) => {
     // Single workspace/session boundary; auth and fresh revision checks remain service-owned.
     try {
-      const service = visitorToolsService({ resolve: () => deps.visitorToolsManagement() });
+      const service = visitorToolsService({ service: deps.visitorToolsManagement() });
       return ok({ value: { data: await service.list({ callerPrincipalId: assistantActorId({ context }) }) } });
     } catch (err) {
       return rejectAssistantError({ err, mappings: deps.errorMappings });
@@ -77,7 +71,7 @@ export const assistantVisitorToolsConfigureRoute = defineJsonRoute<{ body: unkno
   parse: (raw) => ok({ value: { body: raw.body } }),
   handle: async ({ input, deps, context }) => {
     try {
-      const service = visitorToolsService({ resolve: () => deps.visitorToolsManagement() });
+      const service = visitorToolsService({ service: deps.visitorToolsManagement() });
       const callerPrincipalId = assistantActorId({ context });
       const prepared = await service.prepare({ callerPrincipalId, input: input.body });
       return ok({ value: { data: await service.apply({ callerPrincipalId, prepared }) } });

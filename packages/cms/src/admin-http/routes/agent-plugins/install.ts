@@ -42,14 +42,14 @@ export interface AgentPluginUpdateTarget {
 }
 
 /** A checked upload: the zip bytes, the digest the client computed, and whether to replace. */
-export interface AgentPluginZipUpload {
+interface AgentPluginZipUpload {
   readonly archive: Uint8Array;
   readonly expectedSha256: string;
   readonly replace: boolean;
 }
 
 /** What the host's installer reports: the installed id, whether the bytes were already there, any warnings. */
-export interface AgentPluginInstallOutcome {
+interface AgentPluginInstallOutcome {
   readonly pluginId: string;
   readonly alreadyInstalled: boolean;
   readonly warnings?: readonly string[];
@@ -72,12 +72,12 @@ export interface AgentPluginInstallRouteDeps {
 }
 
 /** The raw spec shape (structurally an http-kit `RawRouteSpec`); no server-framework type. */
-export interface AgentPluginInstallRawRoute<Deps extends AgentPluginInstallRouteDeps = AgentPluginInstallRouteDeps> {
+export interface AgentPluginInstallRawRoute {
   readonly method: "post";
   readonly path: string;
   readonly bufferedReply: true;
   handle(
-    required: { readonly raw: RawRouteInputContext; readonly deps: Deps; readonly context: AgentPluginRoutePrincipal | undefined; readonly authorize: JsonRouteAuthorize },
+    required: { readonly raw: RawRouteInputContext; readonly deps: AgentPluginInstallRouteDeps; readonly context: AgentPluginRoutePrincipal | undefined; readonly authorize: JsonRouteAuthorize },
     optional: { readonly signal: AbortSignal },
   ): Promise<Response>;
 }
@@ -131,7 +131,12 @@ function readUpdateTarget({ raw, deps }: { raw: RawRouteInputContext; deps: Agen
 }
 
 /** Target, body, install and the answer; a known installer error is its refusal, anything else is thrown. */
-async function installOrRefuse({ raw, deps, actor }: { raw: RawRouteInputContext; deps: AgentPluginInstallRouteDeps; actor: string }): Promise<Response> {
+async function handleInstall(
+  { raw, deps, context, authorize }: Parameters<AgentPluginInstallRawRoute["handle"]>[0],
+  _optional: { readonly signal: AbortSignal },
+): Promise<Response> {
+  const actor = agentPluginActorId({ context });
+  await authorize({ permission: "admin.plugins.enable" });
   try {
     const target = readUpdateTarget({ raw, deps });
     if (isRefusal(target)) return jsonReply(target);
@@ -151,22 +156,12 @@ async function installOrRefuse({ raw, deps, actor }: { raw: RawRouteInputContext
   }
 }
 
-/**
- * The shared handler: permission first (before any input check), then `installOrRefuse`.
- * @complexity O(b) in body bytes plus the injected installer.
- */
-async function handleInstall({ raw, deps, context, authorize }: Parameters<AgentPluginInstallRawRoute["handle"]>[0]): Promise<Response> {
-  const actor = agentPluginActorId({ context });
-  await authorize({ permission: "admin.plugins.enable" });
-  return installOrRefuse({ raw, deps, actor });
-}
-
 /** `AGENT_PLUGIN_INSTALL_ZIP`. */
 export const agentPluginInstallZipRoute: AgentPluginInstallRawRoute = {
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/agent-plugins/install/zip",
   bufferedReply: true,
-  handle: (required) => handleInstall(required),
+  handle: handleInstall,
 };
 
 /** `AGENT_PLUGIN_UPDATE_ZIP` — the same handler; the `:pluginId` segment makes it an update. */
@@ -174,5 +169,5 @@ export const agentPluginUpdateZipRoute: AgentPluginInstallRawRoute = {
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/update/zip",
   bufferedReply: true,
-  handle: (required) => handleInstall(required),
+  handle: handleInstall,
 };

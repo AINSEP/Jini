@@ -5,7 +5,7 @@ import { authorizeChangeSet, type ChangeSetRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. `toChangeSetHeader` is the host's change-set header DTO (it is shared with
  *  the host's agent tool, so it stays host-side and is injected). */
-export interface ChangeSetListRouteDeps {
+interface ChangeSetListRouteDeps {
   workspaceId: string;
   changeSets: Pick<ChangeSetRepoPort, "listByWorkspace">;
   toChangeSetHeader: (required: { changeSet: ChangeSetRecord }) => object;

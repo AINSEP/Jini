@@ -3,10 +3,10 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { assistantActorId, type AssistantRoutePrincipal } from "./shared.js";
 
 /** Clears the caller's own stored execution key and answers the safe view. Injected: the store is the host's. */
-export type ExecutionCredentialClearFn = (required: { workspaceId: string; principalId: string }) => Promise<unknown>;
+type ExecutionCredentialClearFn = (required: { workspaceId: string; principalId: string }) => Promise<unknown>;
 
 /** The deps this route reads. */
-export interface AssistantDeleteExecutionCredentialRouteDeps {
+interface AssistantDeleteExecutionCredentialRouteDeps {
   workspaceId: string;
   clearExecutionCredential: ExecutionCredentialClearFn;
 }

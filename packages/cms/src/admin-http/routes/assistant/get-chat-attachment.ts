@@ -1,4 +1,4 @@
-import type { ServerRoute } from "@jini-ai/core/contracts/server";
+import { jsonResponse, type ServerRoute } from "@jini-ai/core/contracts/server";
 
 /**
  * @file `GET /api/attachments/:ref` — serves one staged chat attachment's bytes back to the
@@ -90,15 +90,10 @@ export interface ChatAttachmentReadRouteDeps {
  *  probe for which one applies. Mirrors `AttachmentStore.resolveForRun`'s own non-disclosure
  *  contract. The ref is deliberately not echoed back: it is caller-controlled, and there is nothing
  *  to confirm about it. */
-const ATTACHMENT_NOT_FOUND_TEXT = JSON.stringify({ error: "attachment was not found", code: "NOT_FOUND" });
-
-/** The 404 every refusal answers, with its length stated as a finished body. */
 function notFoundResponse(): Response {
-  return new Response(ATTACHMENT_NOT_FOUND_TEXT, { status: 404, headers: {
-    "cache-control": "private, no-store",
-    "content-type": "application/json; charset=utf-8",
-    "content-length": String(new TextEncoder().encode(ATTACHMENT_NOT_FOUND_TEXT).byteLength),
-  } });
+  return jsonResponse({ status: 404, body: { error: "attachment was not found", code: "NOT_FOUND" } }, {
+    headers: { "cache-control": "private, no-store" },
+  });
 }
 
 /**

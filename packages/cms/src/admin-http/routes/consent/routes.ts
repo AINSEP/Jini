@@ -20,7 +20,7 @@ const BASE = "/api/admin/v1/workspaces/:workspaceId/consent";
 export const CONSENT_RESPONSE_HEADERS: Readonly<Record<string, string>> = Object.freeze({ "Cache-Control": "no-store" });
 
 /** The host's consent service, reduced to the five calls the routes make. */
-export interface ConsentRouteService {
+interface ConsentRouteService {
   read(required: { principalId: string }): Promise<unknown>;
   readiness(required: { principalId: string; path?: string | undefined; config?: unknown }): Promise<unknown>;
   preview(required: { principalId: string; path?: string | undefined; config?: unknown }): Promise<unknown>;
@@ -41,7 +41,7 @@ export interface ConsentRouteDeps {
 }
 
 /** Whatever the host's session resolves to; the routes read only its id. */
-export interface ConsentRoutePrincipal { id: string }
+interface ConsentRoutePrincipal { id: string }
 
 type ConsentRun = (required: { raw: RouteInputContext; deps: ConsentRouteDeps; principalId: string }) => Promise<unknown>;
 type ConsentRouteSpec = JsonRouteSpec<RouteInputContext, unknown, ConsentRouteDeps, ConsentRoutePrincipal> & { responseHeaders: Readonly<Record<string, string>> };

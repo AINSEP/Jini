@@ -112,7 +112,7 @@ export function knownInstallRefusal(
 }
 
 /** The installed plugin's row, as the list route reports it. */
-export type InstalledAgentPluginRow<C extends AgentPluginRowCandidate> = AgentPluginRowFields<C> & {
+type InstalledAgentPluginRow<C extends AgentPluginRowCandidate> = AgentPluginRowFields<C> & {
   readonly enabled: boolean;
 };
 

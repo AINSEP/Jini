@@ -14,7 +14,7 @@ import { authorizeComments, type CommentsRoutePrincipal } from "./shared.js";
  */
 
 /** The deps this route reads. */
-export interface CommentsModerationQueueRouteDeps {
+interface CommentsModerationQueueRouteDeps {
   workspaceId: string;
   /** Words a classified error for the caller (see {@link OutwardErrorMessage}). */
   outwardErrorMessage: OutwardErrorMessage;
@@ -22,7 +22,7 @@ export interface CommentsModerationQueueRouteDeps {
 }
 
 /** The raw query string; read only after authorization, so a denied caller sees the 403 first. */
-export interface CommentsModerationQueueInput { query: Record<string, unknown> }
+interface CommentsModerationQueueInput { query: Record<string, unknown> }
 
 /** Reads the query string through the same Jini checks the `comments_list_moderation_queue` tool
  *  uses, so an off-enum `status` or a malformed `limit` is a 400 rather than a silent `pending` page
