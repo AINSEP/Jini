@@ -381,3 +381,83 @@ it('uses the injected plugin error translator and preserves an unexpected non-Er
   await expect(f.handler('publish_content_plan_pull')(ctx({ peerId: 'explicit' }))).rejects.toBe('opaque failure');
   expect(f.gateway.plan).not.toHaveBeenCalled();
 });
+
+it.each([true, false])('readiness uses saved destination labels and avoids candidate discovery (connected: %s)', async connected => {
+  const f = fixture();
+  if (!connected) f.rows.splice(0, 1);
+  const findPublishCandidate = vi.fn(async () => 'https://should-not-be-read.example');
+  const publishesTo = vi.fn(({ siteLabels }: { siteLabels: readonly string[] }) => `Ready for ${siteLabels.join(', ')}`);
+  f.deps.findPublishCandidate = findPublishCandidate;
+  f.deps.readinessCopy = { ...f.deps.readinessCopy, publishesTo };
+  const registrations = buildPublishContentRegistrations({ routeDeps: f.deps, surfaces: { surfaceExchanges: {} as never } });
+  const status = registrations.find(registration => registration.descriptor.id === 'publish_content_status')!.handler;
+  expect(await status(ctx({}))).toEqual({ ready: true, verdict: 'ready', summary: connected ? 'Ready for Live' : 'Ready for Other', missing: null, nextStep: null });
+  expect(publishesTo.mock.calls).toEqual([[{ siteLabels: [connected ? 'Live' : 'Other'] }]]);
+  expect(findPublishCandidate).not.toHaveBeenCalled();
+});
+
+it('pull approval lists only written retirements and retains their human labels', async () => {
+  const dialogs: HumanConfirmSpec[] = [];
+  const f = fixture(dialog => dialogs.push(dialog));
+  const applied = { ...forcedPage, outcome: 'applied' as const, retires: { ...forcedPage.retires!, entityLabel: 'Old home' } };
+  const created = { ...forcedPage, entityId: 'new', outcome: 'created' as const, retires: null };
+  const blocked = { ...forcedPage, entityId: 'blocked', outcome: 'blocked' as const, writes: false };
+  f.gateway.plan.mockResolvedValueOnce({ details: { refused: false, refusalReason: null, rows: [applied, created, blocked] }, planId: 'plan', planHash: 'hash' });
+  await expect(f.handler('publish_content_execute_pull')(ctx({ bundleId: 'bundle' }))).rejects.toThrow(
+    'The local content changed after the dialog was shown. Run publish_content_execute_pull again to review a fresh plan.',
+  );
+  expect(dialogs[0]?.details).toEqual([
+    { label: 'Live site', value: 'Live' }, { label: 'Create', value: '1' }, { label: 'Update', value: '1' },
+    { label: 'Unchanged', value: '0' }, { label: 'Blocked', value: '1' },
+    { label: 'Overwrite local item', value: 'Incoming page' }, { label: 'Move to Trash', value: 'Old home' },
+  ]);
+  expect(f.gateway.execute).not.toHaveBeenCalled();
+});
+
+it.each([true, false])('pull hooks preserve the host projection or assemble explicit ports (projection: %s)', async projection => {
+  const f = fixture();
+  const outbox: NonNullable<PublishContentToolDeps['outbox']> = { enqueue: async () => {}, claimPending: async () => [],
+    markDelivered: async () => {}, markFailed: async () => {} };
+  const ports = { custom: { label: 'host port' } };
+  const getSeedHash = vi.fn<NonNullable<PublishContentToolDeps['publishContentSeedHash']>>(async () => 'seed-hash');
+  const contentDeps = { workspaceId: 'projected', clock: f.deps.clock, idGen: f.deps.idGen, ports, outbox };
+  f.deps.outbox = outbox;
+  f.deps.publishContentPorts = ports;
+  f.deps.publishContentSeedHash = getSeedHash;
+  if (projection) f.deps.makePublishContentDeps = () => contentDeps;
+  await f.handler('publish_content_plan_pull')(ctx({ peerId: 'explicit' }));
+  expect(f.deps.buildPublishContentImportHooks).toHaveBeenCalledExactlyOnceWith({
+    workspaceId: 'w', bundleId: 'bundle', actorId: 'agent', actor: { id: 'agent', kind: 'agent' }, clock: f.deps.clock, idGen: f.deps.idGen,
+    planHashOf: f.deps.planHashOf, resolveActorClassIdentity: f.deps.resolveActorClassIdentity, catalog: { build: f.deps.buildPublishContentCatalog },
+    publishContentDeps: projection ? { ...contentDeps, authorize: f.deps.authorize } : {
+      workspaceId: 'w', clock: f.deps.clock, idGen: f.deps.idGen,
+      ports: { custom: ports.custom, hooks: { beforeSave: f.deps.pluginBeforeSaveHook } }, outbox, authorize: f.deps.authorize,
+    },
+    bundleRepo: f.deps.publishContentBundleRepo, baselineRepo: f.deps.publishContentBaselineRepo, blobStore: f.deps.blobStore,
+    dbOps: f.deps.dbOps, restorePointsRepo: f.deps.restorePointsRepo, applyPort: f.deps.publishContentApplyPort, getSeedHash,
+  });
+});
+
+it('translates a bundle removed during pull planning into an expired-plan refusal', async () => {
+  const f = fixture();
+  f.gateway.plan.mockRejectedValueOnce(new PublishContentBundleNotFoundError({ message: 'private bundle detail' }));
+  await expect(f.handler('publish_content_plan_pull')(ctx({ peerId: 'explicit' }))).rejects.toThrow(new ToolInputError({
+    message: 'This pull plan was not found or has expired. Run publish_content_plan_pull again.',
+  }));
+  expect(f.deps.publishContentRunRepo.save).not.toHaveBeenCalled();
+  expect(f.gateway.confirm).not.toHaveBeenCalled();
+});
+
+it('backstop gaps default to an empty list without a contributed content projection', async () => {
+  const f = fixture();
+  expect(await f.handler('publish_backstop_gaps')(ctx(undefined))).toEqual({ gaps: [] });
+});
+
+it('the default contributor uses the supplied content dependencies for pull planning', async () => {
+  const f = fixture();
+  const registrations = contributePublishContentTools().build(f.deps, { surfaceExchanges: {} as never });
+  const plan = registrations.find(registration => registration.descriptor.id === 'publish_content_plan_pull')!.handler;
+  expect(await plan(ctx({ peerId: 'explicit' }))).toEqual({ bundleId: 'bundle', expiresAt: 'later', peerLabel: 'Live',
+    counts: { create: 0, update: 0, unchanged: 0, blocked: 0 }, conflicts: [], blobsUnavailable: [], blobsDeferred: [] });
+  expect(f.pullAndStageFromPeer).toHaveBeenCalledExactlyOnceWith({ deps: f.deps, input: { peerId: 'explicit', principalId: 'agent' } });
+});

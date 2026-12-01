@@ -459,3 +459,165 @@ it('keeps all disk files without a provider limit and represents a database-free
   expect(manifest.database).toBeNull();
   expect(manifest.scopes).toEqual({ database: { included: false }, media: { included: false }, themes: { included: false }, plugins: { included: false }, settings: { included: false } });
 });
+
+it('applies share exclusions to direct settings files before reading their metadata', async () => {
+  const site = tmp();
+  write(path.join(site, 'config.json'), 'private');
+  write(path.join(site, '.site-meta.json'), 'public');
+  const inspect = vi.fn<SiteBackupWalkFileSystem['lstat']>(({ file }) => lstat(file));
+  const deps = makeDeps({ sharePolicy: { ...makeDeps().sharePolicy,
+    excludedSharePath: ({ path: file }) => file === 'settings/config.json' } });
+  const result = await collectSiteBackupFiles({ sources: makeSources(site), include: { ...NONE, settings: true }, deps }, {
+    profile: 'share', fileSystem: { lstat: inspect, lstatBigInt: ({ file }) => lstat(file, { bigint: true }), readdir: ({ dir }) => readdir(dir, { withFileTypes: true }) },
+  });
+  expect(result.files.map(file => file.path)).toEqual(['settings/.site-meta.json']);
+  expect(inspect.mock.calls).toEqual([[{ file: path.join(site, '.site-meta.json') }]]);
+});
+
+it('does not enter a share directory excluded by the host policy', async () => {
+  const site = tmp();
+  write(path.join(site, 'themes/private.css'), 'private');
+  const deps = makeDeps({ sharePolicy: { ...makeDeps().sharePolicy,
+    excludedSharePath: ({ path: file }) => file === 'themes' } });
+  const read = vi.fn<SiteBackupWalkFileSystem['readdir']>(({ dir }) => readdir(dir, { withFileTypes: true }));
+  const result = await collectSiteBackupFiles({ sources: makeSources(site), include: { ...NONE, themes: true }, deps }, {
+    profile: 'share', fileSystem: { readdir: read, lstat: ({ file }) => lstat(file), lstatBigInt: ({ file }) => lstat(file, { bigint: true }) },
+  });
+  expect(result).toEqual({ files: [], skipped: [], scopeNotes: {}, notices: [] });
+  expect(read).not.toHaveBeenCalled();
+});
+
+it.each(['file', 'link', 'denied'] as const)('refuses a share theme root that is a %s instead of silently omitting it', async kind => {
+  const site = tmp();
+  const themes = path.join(site, 'themes');
+  const fault = Object.assign(new Error('theme root unreadable'), { code: 'EACCES' });
+  if (kind === 'file') write(themes, 'not a directory');
+  else { mkdirSync(path.join(site, 'real-themes')); symlinkSync(path.join(site, 'real-themes'), themes); }
+  const fileSystem: SiteBackupWalkFileSystem = { readdir: ({ dir }) => readdir(dir, { withFileTypes: true }),
+    lstatBigInt: ({ file }) => lstat(file, { bigint: true }),
+    lstat: async ({ file }) => { if (kind === 'denied' && file === themes) throw fault; return lstat(file); } };
+  const work = collectSiteBackupFiles({ sources: makeSources(site), include: { ...NONE, themes: true }, deps: makeDeps() }, { profile: 'share', fileSystem });
+  if (kind === 'denied') await expect(work).rejects.toBe(fault);
+  else await expect(work).rejects.toMatchObject({ code: 'UNSAFE_FILE', message: "Share refuses linked or special directory 'themes'." });
+});
+
+it.each([false, true])('retains nested storage credentials only in a share while still omitting git metadata (share: %s)', async share => {
+  const site = realpathSync(tmp());
+  write(path.join(site, 'themes/keep.css'), 'keep');
+  write(path.join(site, 'themes/.storage-secret.json'), 'nested credential');
+  write(path.join(site, 'themes/.git/config'), 'git internals');
+  const result = await collectSiteBackupFiles({ sources: makeSources(site), include: { ...NONE, themes: true }, deps: makeDeps() }, share ? { profile: 'share' } : {});
+  expect(result.files.map(file => file.path)).toEqual(share ? ['themes/.storage-secret.json', 'themes/keep.css'] : ['themes/keep.css']);
+});
+
+it.each(['file', 'link', 'denied'] as const)('refuses an unsafe or unreadable agent-plugin root (%s)', async kind => {
+  const site = tmp();
+  const sources = makeSources(site);
+  const root = sources.agentPlugins.root;
+  const fault = Object.assign(new Error('plugin root unreadable'), { code: 'EACCES' });
+  if (kind === 'file') write(root, 'not a folder');
+  else { mkdirSync(path.join(site, 'other')); symlinkSync(path.join(site, 'other'), root); }
+  const fileSystem: SiteBackupWalkFileSystem = { readdir: ({ dir }) => readdir(dir, { withFileTypes: true }),
+    lstatBigInt: ({ file }) => lstat(file, { bigint: true }),
+    lstat: async ({ file }) => { if (kind === 'denied' && file === root) throw fault; return lstat(file); } };
+  const work = collectSiteBackupFiles({ sources, include: { ...NONE, plugins: true }, deps: makeDeps() }, { profile: 'share', fileSystem });
+  if (kind === 'denied') await expect(work).rejects.toBe(fault);
+  else await expect(work).rejects.toMatchObject({ code: 'UNSAFE_FILE', message: 'Share refuses a linked plugin root.' });
+});
+
+it('propagates failures while checking installer-owned directories instead of dropping plugin content', async () => {
+  const site = tmp();
+  const sources = makeSources(site);
+  const root = path.join(sources.agentPlugins.workspacesDir, 'normal');
+  const packages = path.join(root, 'packages', 'sha256');
+  write(path.join(packages, 'main.js'), 'plugin bytes');
+  const agentPlugins = { ...sources.agentPlugins, forWorkspace: () => ({ root, packages: path.dirname(packages) }) } as unknown as AgentPluginLayout;
+  const fault = Object.assign(new Error('package root unreadable'), { code: 'EACCES' });
+  const inspect = vi.fn<SiteBackupWalkFileSystem['lstat']>(async ({ file }) => { if (file === path.dirname(packages)) throw fault; return lstat(file); });
+  await expect(collectSiteBackupFiles({ sources: { ...sources, agentPlugins }, include: { ...NONE, plugins: true }, deps: makeDeps() }, {
+    fileSystem: { lstat: inspect, lstatBigInt: ({ file }) => lstat(file, { bigint: true }), readdir: ({ dir }) => readdir(dir, { withFileTypes: true }) },
+  })).rejects.toBe(fault);
+  expect(inspect).toHaveBeenCalledWith({ file: path.dirname(packages) });
+});
+
+it('ignores staging folders and reports undiscovered plugin folders when no discovery port is bound', async () => {
+  const site = tmp();
+  write(path.join(site, 'plugins/.drafts/private.json'), 'staging');
+  write(path.join(site, 'plugins/uninstalled/package/main.js'), 'uninstalled');
+  const list = vi.fn<SiteBackupSourceDeps['listSitePluginPackage']>();
+  const result = await collectSiteBackupFiles({ sources: makeSources(site), include: { ...NONE, plugins: true }, deps: makeDeps({ listSitePluginPackage: list }) }, { profile: 'share' });
+  expect(result).toEqual({ files: [], skipped: [], notices: [], scopeNotes: {
+    plugins: "Left out because they aren't valid installed plugins (damaged manifest, version not installed, or changed files): 'uninstalled'.",
+  } });
+  expect(list).not.toHaveBeenCalled();
+});
+
+it.each(['missing', 'refused', 'unhashed', 'unexpected-listing-error'] as const)('ships no unchecked plugin bytes after %s', async scenario => {
+  const site = realpathSync(tmp());
+  const installDir = path.join(site, 'plugins');
+  const rootDir = path.join(installDir, 'good', 'pkg');
+  mkdirSync(rootDir, { recursive: true });
+  if (scenario !== 'missing') write(path.join(rootDir, 'plugin.json'), '{}');
+  const record = { source: 'site', id: 'good', version: '1', status: 'valid' } as unknown as PluginDiscoveryRecord;
+  const fault = new Error('listing unavailable');
+  const logger = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const listSitePluginPackage: SiteBackupSourceDeps['listSitePluginPackage'] = async () => {
+    if (scenario === 'unexpected-listing-error') throw fault;
+    return { rootDir, files: [{ relativePath: 'plugin.json', sha256: scenario === 'unhashed' ? null : sha('{}') }] };
+  };
+  const deps = makeDeps({ listSitePluginPackage, readReviewedFile: async () => scenario === 'refused' ? null : Buffer.from('{}') });
+  const result = await collectSiteBackupFiles({ sources: makeSources(site, { sitePlugins: async () => ({ installDir, records: [record] }) }),
+    include: { ...NONE, plugins: true }, deps }, { profile: 'share' });
+  expect(result.files.map(file => [file.path, file.sha256])).toEqual(scenario === 'unhashed' ? [['plugins/good/package/plugin.json', sha('{}')]] : []);
+  expect(result.scopeNotes).toEqual(scenario === 'unhashed' ? {} : {
+    plugins: "Left out because they aren't valid installed plugins (damaged manifest, version not installed, or changed files): 'good'.",
+  });
+  expect(logger.mock.calls).toEqual(scenario === 'unexpected-listing-error'
+    ? [['[site-backup] Could not inspect an installed plugin', 'Error']] : []);
+});
+
+it('reports a snapshot cleanup failure separately from the safe readback refusal', async () => {
+  const artifactRef = tmp();
+  const logger = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const dbOps = { getCapabilities: async () => ({ restorePoint: { costClass: 'cheap', kind: 'file-snapshot' } }),
+    captureRestorePoint: async () => ({ artifactRef, watermarkAtCapture: 4 }) } as unknown as DbOpsPort;
+  const result = await captureDatabaseSnapshot({ dbOps, scopeId: 's', snapshotDirPrefix: 'unused-' });
+  expect(result).toMatchObject({ ok: false, message: 'the database snapshot could not be read back; nothing was backed up' });
+  expect(logger).toHaveBeenCalledExactlyOnceWith('[site-backup] Could not remove the snapshot', expect.stringMatching(/EISDIR|EPERM/));
+  expect(existsSync(artifactRef)).toBe(true);
+});
+
+it('logs an unexpected pinned-path resolution failure and refuses before reading any bytes', async () => {
+  const root = realpathSync(tmp());
+  const file: PlannedDiskFile = { path: 'themes/long', root, absPath: path.join(root, 'x'.repeat(300)),
+    scope: 'themes', bytes: 1, mtimeMs: 1, nlink: 1, identity: null, sha256: sha('x') };
+  const readReviewedFile = vi.fn<SiteBackupSourceDeps['readReviewedFile']>();
+  const logger = vi.spyOn(console, 'error').mockImplementation(() => {});
+  expect(await readPlannedFile(file, { deps: makeDeps({ readReviewedFile }) })).toEqual({
+    ok: false, message: "'themes/long' changed since the plan was made. Call site_backup_plan again.",
+  });
+  expect(logger).toHaveBeenCalledExactlyOnceWith('[site-backup] Could not resolve the planned file', expect.stringContaining('ENAMETOOLONG'));
+  expect(readReviewedFile).not.toHaveBeenCalled();
+});
+
+it.each(['ENOTDIR', 'ELOOP'] as const)('treats a pinned path made stale by %s as an ordinary refusal without logging', async code => {
+  const root = realpathSync(tmp());
+  let absPath: string;
+  if (code === 'ENOTDIR') {
+    write(path.join(root, 'parent'), 'replaced directory');
+    absPath = path.join(root, 'parent', 'style.css');
+  } else {
+    symlinkSync(path.join(root, 'b'), path.join(root, 'a'));
+    symlinkSync(path.join(root, 'a'), path.join(root, 'b'));
+    absPath = path.join(root, 'a');
+  }
+  const file: PlannedDiskFile = { path: 'themes/style.css', root, absPath, scope: 'themes', bytes: 1,
+    mtimeMs: 1, nlink: 1, identity: null, sha256: sha('x') };
+  const readReviewedFile = vi.fn<SiteBackupSourceDeps['readReviewedFile']>();
+  const logger = vi.spyOn(console, 'error').mockImplementation(() => {});
+  expect(await readPlannedFile(file, { deps: makeDeps({ readReviewedFile }) })).toEqual({
+    ok: false, message: "'themes/style.css' changed since the plan was made. Call site_backup_plan again.",
+  });
+  expect(readReviewedFile).not.toHaveBeenCalled();
+  expect(logger).not.toHaveBeenCalled();
+});

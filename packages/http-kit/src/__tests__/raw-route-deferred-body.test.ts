@@ -8,6 +8,7 @@ import type { Request } from 'express';
 import { describe, expect, it } from 'vitest';
 import type { RouteBodyRead, RouteBodyReadOptions } from '@jini-ai/core/contracts/server';
 import { defineRawRoute, mountRawRoute } from '../raw-route.js';
+import { deferredBodyReader } from '../deferred-body.js';
 import type { JsonRoutePorts } from '../types.js';
 import { listen } from './route-test-host.js';
 
@@ -57,6 +58,26 @@ const echo = (read: RouteBodyRead<unknown>) => read.ok
 const post = (url: string, body: Uint8Array | string, headers: Record<string, string>) => fetch(`${url}/upload`, { method: 'POST', headers, body });
 
 describe('mountRawRoute: deferred body (raw.readBody)', () => {
+  it.each([
+    { failure: new Error('upstream read failed'), refusal: { reason: 'unreadable' } },
+    { failure: Object.assign(new Error('opaque read failed'), { type: 17 }), refusal: { reason: 'unreadable' } },
+    { failure: Object.assign(new Error('unknown parser category'), { type: 'upstream.failure' }), refusal: { reason: 'unreadable' } },
+    { failure: Object.assign(new Error('upstream size refusal'), { type: 'entity.too.large', limit: 'not-a-number' }), refusal: { reason: 'too-large', limit: LIMIT } },
+  ])('classifies a real request-stream error without leaking its diagnostic ($failure.message)', async ({ failure, refusal }) => {
+    const app = express();
+    app.post('/stream-error', (req, res, next) => {
+      const reading = deferredBodyReader({ req, res })({ type: 'raw', mediaType: 'application/zip', limit: LIMIT });
+      // The parser is already subscribed; fail the actual stream before its queued body data flows.
+      req.emit('error', failure);
+      void reading.then(outcome => res.json(outcome), next);
+    });
+    const response = await fetch(`${await listen({ app })}/stream-error`, {
+      method: 'POST', headers: { 'content-type': 'application/zip' }, body: new Uint8Array([1, 2]),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: false, refusal });
+  });
+
   it('an unauthenticated oversized upload is refused by the gate; the body is never read', async () => {
     const { app, seen } = uploadApp(echo);
     const response = await post(await listen({ app }), new Uint8Array(LIMIT * 4), { 'content-type': 'application/zip' });
