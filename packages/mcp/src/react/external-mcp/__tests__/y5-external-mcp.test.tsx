@@ -317,7 +317,7 @@ test("the panel tests and submits its visible draft and passes errors to the add
   expect(form.getByRole("status").textContent).toBe("Save before probing.");
   expect(screen.getByText("Could not refresh sources.").getAttribute("role")).toBe("alert");
   fireEvent.click(form.getByRole("button", { name: "Test draft" }));
-  expect(list.test).toHaveBeenCalledExactlyOnceWith(undefined, draft);
+  expect(list.test).toHaveBeenCalledExactlyOnceWith(undefined);
   fireEvent.click(form.getByRole("button", { name: "Submit draft" }));
   expect(submit).toHaveBeenCalledExactlyOnceWith();
   fireEvent.click(form.getByRole("button", { name: "Cancel draft" }));

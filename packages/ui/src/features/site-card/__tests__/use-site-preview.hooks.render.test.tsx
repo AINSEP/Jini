@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 /**
  * @file `useSitePreview` rendered from its real module under jsdom, with the bridge injected through
- * its `getBridge` port. The plan/next-url decisions have direct tests in
- * `use-site-preview.hooks.unit.test.ts`; this file asserts the effect: fetch per version, clear on a
- * null version, keep nothing on failure, and never let a stale reply clobber a newer one.
+ * its `getBridge` port. Covers fetching per version, clearing on a null version, and ignoring
+ * late replies after the effect has been replaced.
  */
 import assert from "node:assert/strict";
 import { act, renderHook as render } from "@testing-library/react";
@@ -50,13 +49,43 @@ test("a version fetches its capture once; a null version clears what was shown",
   hook.rerender();
   await settle();
   assert.equal(hook.current(), null);
+  assert.deepEqual(fake.asked, ["/sites/a"], "a null version wins even with a bridge");
 });
 
-test("a failed fetch renders no image", async () => {
+test.each(["missing", "failed"] as const)("a %s capture clears the previous image", async (outcome) => {
   const fake = previewBridge();
-  const hook = renderHook(() => useSitePreview({ id: "/sites/a", previewVersion: 3, getBridge: fake.getBridge }));
-  fake.next().reject(new Error("capture unreadable"));
+  let version = 3;
+  const hook = renderHook(() => useSitePreview({ id: "/sites/a", previewVersion: version, getBridge: fake.getBridge }));
+  fake.next().resolve("file:///previews/a-3.png");
   await settle();
+  assert.equal(hook.current(), "file:///previews/a-3.png");
+
+  version = 0;
+  hook.rerender();
+  assert.deepEqual(fake.asked, ["/sites/a", "/sites/a"], "a decreasing version, including zero, fetches again");
+  const request = fake.next();
+  if (outcome === "missing") request.resolve(null);
+  else request.reject(new Error("capture unreadable"));
+  await settle();
+  assert.equal(hook.current(), null);
+});
+
+test("a missing bridge keeps the displayed image until the version is cleared", async () => {
+  const fake = previewBridge();
+  let bridge: SitePreviewBridge | undefined = fake.getBridge();
+  let version: number | null = 1;
+  const getBridge = () => bridge;
+  const hook = renderHook(() => useSitePreview({ id: "/sites/a", previewVersion: version, getBridge }));
+  fake.next().resolve("file:///previews/a-1.png");
+  await settle();
+
+  bridge = undefined;
+  version = 2;
+  hook.rerender();
+  assert.equal(hook.current(), "file:///previews/a-1.png");
+
+  version = null;
+  hook.rerender();
   assert.equal(hook.current(), null);
 });
 

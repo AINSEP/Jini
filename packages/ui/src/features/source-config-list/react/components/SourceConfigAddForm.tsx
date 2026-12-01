@@ -1,14 +1,12 @@
 import { agentHandleProps, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
-import { sourceConfigFieldHandle } from '../../agent-handles.js';
-import { issueForField } from '../../rules.js';
 import type {
   SourceDraftValidation,
   SourceFieldSpec,
   SourceFieldValues,
   SourceTestResult,
 } from '../../types.js';
-import { SourceConfigField } from './SourceConfigField.js';
+import { renderSourceConfigDraftFields } from './SourceConfigField.js';
 import { SourceConfigTestControl } from './SourceConfigTestControl.js';
 
 /** Inputs and actions for the source form. */
@@ -91,35 +89,34 @@ export function SourceConfigAddForm({ useTHook = useT, ...props }: SourceConfigA
         onSubmit();
       }}
     >
-      <AddFormFields {...props} />
-      <AddFormTestControl {...props} />
-      {submitError ? (
-        <div className="jini-source-config-add-form-error" role="alert">
-          {t(submitError)}
-        </div>
-      ) : null}
-      <AddFormActions {...props} submitLabel={submitLabel} />
+      <AddFormContent {...props} submitLabel={submitLabel} submitErrorText={submitError ? t(submitError) : undefined} />
     </form>
   );
 }
 
-/** One `SourceConfigField` per spec; a field's error only shows once a submit has been attempted. */
-function AddFormFields({ fieldSpecs, values, validation, submitAttempted, submitting, onFieldChange, agentHandle, useTHook = useT }: SourceConfigAddFormProps & { useTHook?: typeof useT }) {
+/** Field errors and action copy use the provider. The form's injected translator owns the submit label and error. */
+function AddFormContent({ useTHook = useT, ...props }: SourceConfigAddFormProps & {
+  submitLabel: string;
+  submitErrorText: string | undefined;
+  useTHook?: typeof useT;
+}) {
+  const { fieldSpecs, values, validation, submitAttempted, submitting, onFieldChange, agentHandle, submitErrorText } = props;
   const t = useTHook();
-  return fieldSpecs.map((spec) => {
-    const issue = submitAttempted ? issueForField({ validation, fieldKey: spec.key }) : undefined;
-    return (
-      <SourceConfigField
-        key={spec.key}
-        spec={spec}
-        value={values[spec.key] ?? ''}
-        disabled={submitting}
-        onChange={(value) => onFieldChange(spec.key, value)}
-        {...(issue ? { error: t(issue.message, { label: t(spec.label) }) } : {})}
-        {...(agentHandle ? { agentHandle: sourceConfigFieldHandle({ base: agentHandle, fieldKey: spec.key }) } : {})}
-      />
-    );
-  });
+  return (
+    <>
+      {renderSourceConfigDraftFields(
+        { fieldSpecs, values, validation: submitAttempted ? validation : undefined, agentHandle, onFieldChange, t },
+        { disabled: submitting },
+      )}
+      <AddFormTestControl {...props} />
+      {submitErrorText !== undefined ? (
+        <div className="jini-source-config-add-form-error" role="alert">
+          {submitErrorText}
+        </div>
+      ) : null}
+      <AddFormActions {...props} t={t} />
+    </>
+  );
 }
 
 /** Test-before-save: only when the host can test (`canTest`) and wired `onTest`; disabled while the draft is invalid. */
@@ -137,8 +134,7 @@ function AddFormTestControl({ canTest = false, onTest, testing = false, submitti
 }
 
 /** The submit button alone, or wrapped beside a Cancel button when `onCancel` is given. */
-function AddFormActions({ submitting, agentHandle, onCancel, submitLabel, useTHook = useT }: SourceConfigAddFormProps & { submitLabel: string } & { useTHook?: typeof useT }) {
-  const t = useTHook();
+function AddFormActions({ submitting, agentHandle, onCancel, submitLabel, t }: SourceConfigAddFormProps & { submitLabel: string; t: ReturnType<typeof useT> }) {
   const submitButton = (
     <button
       type="submit"
