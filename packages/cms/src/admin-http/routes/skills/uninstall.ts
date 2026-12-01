@@ -3,7 +3,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { authorizeSkills, rejectSkillInputError, skillToolIdParam, type SkillInputErrorTest, type SkillRoutePrincipal } from "./shared.js";
 
 /** Removes one installed skill. Injected: removal deletes its folder from the host's skill layout. */
-export type SkillUninstallFn = (required: { workspaceId: string; toolId: string }) => Promise<void>;
+type SkillUninstallFn = (required: { workspaceId: string; toolId: string }) => Promise<void>;
 
 /** The deps this route reads. */
 export interface SkillUninstallRouteDeps {

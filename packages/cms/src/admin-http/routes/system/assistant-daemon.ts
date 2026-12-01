@@ -1,4 +1,4 @@
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
+import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
 /**
@@ -31,7 +31,7 @@ import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
  */
 
 /** What the host's daemon supervisor answers a manual restart with; `reason` is present only when `ok` is `false`. */
-export interface RestartAssistantDaemonResult { ok: boolean; reason?: string | undefined }
+interface RestartAssistantDaemonResult { ok: boolean; reason?: string | undefined }
 
 /** The one collaborator this route reads; workspace and authorization come from the host ports. */
 export interface AdminAssistantDaemonDeps {
@@ -45,13 +45,7 @@ export interface AdminAssistantDaemonDeps {
 }
 
 /** The fields of the authenticated principal this route's host ports read. */
-export interface AssistantDaemonPrincipal { id: string }
-
-/** The handler's own authorizer; a spec mounted without one fails closed. */
-function requireAuthorize(authorize: JsonRouteAuthorize | undefined): JsonRouteAuthorize {
-  if (!authorize) throw new Error('assistant-daemon restart route has no authorizer');
-  return authorize;
-}
+interface AssistantDaemonPrincipal { id: string }
 
 /** `POST .../system/assistant-daemon/restart`: authorize, then relay the supervisor's answer.
  * @complexity O(1) plus the injected restart.
@@ -61,7 +55,8 @@ export const assistantDaemonRestartRoute = defineJsonRoute<Record<string, never>
   path: '/api/admin/v1/workspaces/:workspaceId/system/assistant-daemon/restart',
   parse: () => ok({ value: {} }),
   handle: async ({ deps, authorize }) => {
-    await requireAuthorize(authorize)({ permission: 'system.write', entityType: 'assistant-daemon' });
+    if (!authorize) throw new Error('assistant-daemon restart route has no authorizer');
+    await authorize({ permission: 'system.write', entityType: 'assistant-daemon' });
     const result = deps.restartAssistantDaemon();
     if (!result.ok) {
       // 409, not 500: this is an ordinary "cannot do that right now" business-rule refusal (the

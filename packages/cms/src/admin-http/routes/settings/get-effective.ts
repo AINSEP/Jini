@@ -4,12 +4,12 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { EffectiveSettingRow, SettingsService } from "@jini-ai/core/settings";
 
 import {
-  rejectCrossPrincipalRead, runSettingsRoute, settingsRouteInput,
+  resolveSettingsReadTarget, runSettingsRoute, settingsRouteInput,
   type SettingsReadTargetFn, type SettingsRouteBaseDeps, type SettingsRouteInput, type SettingsRoutePrincipal,
 } from "./shared.js";
 
 /** The deps this route reads: readiness, the host's settings service, and the cross-principal read policy. */
-export interface SettingsGetEffectiveRouteDeps extends SettingsRouteBaseDeps {
+interface SettingsGetEffectiveRouteDeps extends SettingsRouteBaseDeps {
   settingsService: () => Pick<SettingsService, "effective">;
   resolveReadTarget: SettingsReadTargetFn;
   crossPrincipalReadPermission: string;
@@ -80,15 +80,12 @@ export const settingsGetEffectiveRoute = defineJsonRoute<SettingsRouteInput, Adm
     // own default-to-self (`input.principalId ?? input.callerPrincipalId`)
     // for the exact same "no explicit principal named" input shape.
     const requested = input.query.principalId ? String(input.query.principalId) : principal.id;
-    const readTarget = await deps.resolveReadTarget({ requestedPrincipalId: requested, callerPrincipalId: principal.id });
-    if (!readTarget.allowed) {
-      rejectCrossPrincipalRead({ principalId: principal.id, reason: readTarget.reason, permission: deps.crossPrincipalReadPermission });
-    }
+    const principalId = await resolveSettingsReadTarget({ deps, principalId: principal.id, requestedPrincipalId: requested });
     // `authorize()` above was checked against `deps.workspaceId` and `principal.id` — never let
     // the actual read target a different workspace or principal than what was authorized.
     // The `:workspaceId` path param is already pinned to `deps.workspaceId` above; a
     // `workspaceId` query param is ignored rather than trusted (ADR-007).
-    const data = await deps.settingsService().effective({ namespace, workspaceId: deps.workspaceId, principalId: readTarget.principalId });
+    const data = await deps.settingsService().effective({ namespace, workspaceId: deps.workspaceId, principalId });
     return { data };
   } }) }),
 });

@@ -13,13 +13,13 @@ const REDIRECT_UPDATE_ERROR_MAPPINGS: readonly RedirectErrorMapping[] = [
 ];
 
 /** The deps this route reads. */
-export interface RedirectUpdateRouteDeps {
+interface RedirectUpdateRouteDeps {
   workspaceId: string;
   redirectsWriteDeps: RedirectsWriteDeps;
 }
 
 /** The rule id plus the untyped PATCH body; the chokepoint validates each field it is handed. */
-export interface RedirectUpdateInput { id: string; body: Record<string, unknown> }
+interface RedirectUpdateInput { id: string; body: Record<string, unknown> }
 
 /**
  * The PATCH body's fields as the chokepoint input; `override`/`priority` are kept only when they

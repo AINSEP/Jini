@@ -1,21 +1,14 @@
+import type { AdminPluginFileLimitsDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { authorizeSkills, rejectSkillNotFound, skillToolIdParam, type SkillRoutePrincipal, type SkillToolSourcesLoadFn } from "./shared.js";
 
 /** One file of a skill package, in the plugin files response shape. */
-export interface SkillPackageFile {
+interface SkillPackageFile {
   readonly relativePath: string;
   readonly sizeBytes: number;
   readonly content: string | null;
   readonly omitted: string | null;
-}
-
-/** The shared package reader's caps, echoed so the client can explain a truncated listing. */
-export interface SkillPackageFileLimits {
-  readonly maxFiles: number;
-  readonly maxEntries: number;
-  readonly maxFileBytes: number;
-  readonly maxTotalBytes: number;
 }
 
 /**
@@ -23,24 +16,24 @@ export interface SkillPackageFileLimits {
  * Injected: the host's Node package reader enforces realpath containment, no symlink following and
  * the same count/byte caps as Plugins.
  */
-export type SkillFilesReadFn = (required: { directory: string }) => Promise<{ files: readonly SkillPackageFile[]; truncated: boolean }>;
+type SkillFilesReadFn = (required: { directory: string }) => Promise<{ files: readonly SkillPackageFile[]; truncated: boolean }>;
 
 /** The deps this route reads. */
 export interface SkillFilesRouteDeps {
   workspaceId: string;
   loadSkillSources: SkillToolSourcesLoadFn;
   readSkillFiles: SkillFilesReadFn;
-  fileLimits: SkillPackageFileLimits;
+  fileLimits: AdminPluginFileLimitsDto;
   /** The host's per-skill install record file name, hidden from the listing. */
   installRecordFileName: string;
 }
 
 /** The files envelope, the same shape the plugin files route answers. */
-export interface SkillFilesEnvelope {
+interface SkillFilesEnvelope {
   toolId: string;
   files: SkillPackageFile[];
   truncated: boolean;
-  limits: SkillPackageFileLimits;
+  limits: AdminPluginFileLimitsDto;
 }
 
 /** The last path segment of a reader-relative path (posix, never a trailing slash). @complexity O(n). */

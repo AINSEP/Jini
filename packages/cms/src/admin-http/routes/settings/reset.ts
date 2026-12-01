@@ -1,20 +1,22 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminSettingsResetDto } from "@jini-ai/core/contracts/site/cms-settings";
+import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit-settings";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
-import { ForbiddenError, resolveTargetWorkspaceId, type SettingScope, type SettingsService } from "@jini-ai/core/settings";
+import type { SettingScope, SettingsService } from "@jini-ai/core/settings";
 
 import {
-  SETTING_SCOPES, runSettingsRoute, settingsRouteInput,
-  type SettingsErrorRung, type SettingsRouteInput, type SettingsRoutePrincipal, type SettingsWriteRouteBaseDeps,
+  FORBIDDEN,
+  SETTING_SCOPES, settingsWriteWorkspace, runSettingsRoute, settingsRouteInput,
+  type SettingsRouteInput, type SettingsRoutePrincipal, type SettingsWriteRouteBaseDeps,
 } from "./shared.js";
 
 /** The deps this route reads: the write base (readiness, ledger, fence) and the host's settings service. */
-export interface SettingsResetRouteDeps extends SettingsWriteRouteBaseDeps {
+interface SettingsResetRouteDeps extends SettingsWriteRouteBaseDeps {
   settingsService: () => Pick<SettingsService, "reset">;
 }
 
 /** The `catch` ladder `POST /settings/reset` always had: only the service's inner 403. */
-export const RESET_ERROR_MAPPINGS: readonly SettingsErrorRung[] = [{ matches: (error) => error instanceof ForbiddenError, status: 403, code: "FORBIDDEN" }];
+const RESET_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [FORBIDDEN];
 
 /**
  * This route's required fields, off an untyped body: `namespace` and a `SETTING_SCOPES` member.
@@ -67,13 +69,12 @@ export const settingsResetRoute = defineJsonRoute<SettingsRouteInput, AdminSetti
     // See `resolveTargetWorkspaceId` (`@jini-ai/core/settings`). This was the worst of the three: it took the
     // target workspace from the body while authorizing against `deps.workspaceId` below, so one
     // request could wipe an entire namespace in another tenant.
-    const targetWorkspace = resolveTargetWorkspaceId({ workspaceId: deps.workspaceId, input: { bodyWorkspaceId, scope } });
-    if (!targetWorkspace.ok) rejectRoute({ status: 400, error: targetWorkspace.error, code: "VALIDATION_ERROR" });
+    const targetWorkspaceId = settingsWriteWorkspace({ workspaceId: deps.workspaceId, bodyWorkspaceId, scope });
     await auth({ permission: `settings.reset.${scope}`, entityType: "setting-namespace" });
     // See `set.ts`'s identical comment: always the ambient `deps.workspaceId`,
     // never a fallback to the caller's own principal id.
     const result = await deps.settingsService().reset({
-      namespace, scope, workspaceId: targetWorkspace.workspaceId, callerPrincipalId: principal.id, authWorkspaceId: deps.workspaceId,
+      namespace, scope, workspaceId: targetWorkspaceId, callerPrincipalId: principal.id, authWorkspaceId: deps.workspaceId,
     });
     return { namespace, clearedCount: result.clearedCount, revisionSeqs: result.revisionSeqs };
   } }, { write: { body: input.body }, mappings: RESET_ERROR_MAPPINGS }) }),

@@ -36,10 +36,10 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
  */
 
 /** The principal fields this route reads: only the id every section is authorized as. */
-export interface SiteProfileRoutePrincipal { id: string }
+interface SiteProfileRoutePrincipal { id: string }
 
 /** What the caller scoped: which sections (`undefined` = all) and how many page rows (`undefined` = the builder's default). */
-export interface SiteProfileOptions {
+interface SiteProfileOptions {
   sections?: readonly string[] | undefined;
   pageLimit?: number | undefined;
 }
@@ -54,7 +54,7 @@ export type SiteProfileBuildFn = (required: { principalId: string }, optional?: 
  * The deps this route reads. The section vocabulary and the page cap are the builder's own
  * constants, injected so the route validates against exactly what the builder understands.
  */
-export interface SiteProfileRouteDeps {
+interface SiteProfileRouteDeps {
   workspaceId: string;
   /** The closed section vocabulary the builder accepts. */
   sectionNames: readonly string[];
@@ -64,7 +64,7 @@ export interface SiteProfileRouteDeps {
 }
 
 /** The two raw query values, exactly as the server framework produced them (a string, an array when repeated, or an object when nested). */
-export interface SiteProfileQueryInput { sections: unknown; pageLimit: unknown }
+interface SiteProfileQueryInput { sections: unknown; pageLimit: unknown }
 
 /** A malformed query answers 400 with the offending rule named, never a silently coerced default. @complexity O(1). */
 function refuseQuery(error: string): never {

@@ -5,14 +5,14 @@ import { toAdminRedirectListResponse, type AdminRedirectListResponse } from "../
 import { authorizeRedirectsManage, type RedirectRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. */
-export interface RedirectListRouteDeps {
+interface RedirectListRouteDeps {
   workspaceId: string;
   redirectRepo: Pick<RedirectRepoPort, "list">;
   redirectsWriteDeps: Pick<RedirectsWriteDeps, "isInTrash">;
 }
 
 /** The optional list filters, as the query carries them (unchecked, same as before the move). */
-export type RedirectListQuery = Omit<ListRedirectsFilter, "workspaceId">;
+type RedirectListQuery = Omit<ListRedirectsFilter, "workspaceId">;
 
 const queryString = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
@@ -35,7 +35,7 @@ export const redirectListRoute = defineJsonRoute<RedirectListQuery, AdminRedirec
     // Rules in the Trash are left out (Bug B): removal moves a rule to the Trash, which is the
     // only screen that shows it until it is restored.
     const rules = await listRedirects({
-      deps: { repo: deps.redirectRepo as RedirectRepoPort, isInTrash: deps.redirectsWriteDeps.isInTrash },
+      deps: { repo: deps.redirectRepo, isInTrash: deps.redirectsWriteDeps.isInTrash },
       filter: { workspaceId: deps.workspaceId, status: input.status, source: input.source, matchType: input.matchType },
     });
     return ok({ value: toAdminRedirectListResponse({ records: rules }) });

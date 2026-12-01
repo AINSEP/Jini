@@ -3,12 +3,12 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { RawSetting, SettingsService } from "@jini-ai/core/settings";
 
 import {
-  rejectCrossPrincipalRead, runSettingsRoute, settingsRouteInput,
+  resolveSettingsReadTarget, runSettingsRoute, settingsRouteInput,
   type SettingsReadTargetFn, type SettingsRouteBaseDeps, type SettingsRouteInput, type SettingsRoutePrincipal,
 } from "./shared.js";
 
 /** The deps this route reads: readiness, the host's settings service, and the cross-principal read policy. */
-export interface SettingsGetRawRouteDeps extends SettingsRouteBaseDeps {
+interface SettingsGetRawRouteDeps extends SettingsRouteBaseDeps {
   /** Host-composed settings service (built per request, as the hand-written route did). */
   settingsService: () => Pick<SettingsService, "raw">;
   /** Second, non-throwing grant check for reading another principal's user layer. */
@@ -74,11 +74,8 @@ export const settingsGetRawRoute = defineJsonRoute<SettingsRouteInput, RawSettin
     // The `:workspaceId` path param is already pinned to `deps.workspaceId` above; a
     // `workspaceId` query param is ignored rather than trusted (ADR-007).
     const workspaceId = deps.workspaceId;
-    const readTarget = await deps.resolveReadTarget({ requestedPrincipalId: parsedQuery.principalId, callerPrincipalId: principal.id });
-    if (!readTarget.allowed) {
-      rejectCrossPrincipalRead({ principalId: principal.id, reason: readTarget.reason, permission: deps.crossPrincipalReadPermission });
-    }
-    const value = await deps.settingsService().raw({ namespace, key, workspaceId, principalId: readTarget.principalId });
+    const principalId = await resolveSettingsReadTarget({ deps, principalId: principal.id, requestedPrincipalId: parsedQuery.principalId });
+    const value = await deps.settingsService().raw({ namespace, key, workspaceId, principalId });
     if (!value) {
       rejectRoute({ status: 404, error: `definition '${namespace}.${key}' was not found`, code: "DEFINITION_NOT_FOUND" });
     }

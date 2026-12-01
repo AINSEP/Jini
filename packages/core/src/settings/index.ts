@@ -147,5 +147,5 @@ export type {
   EffectiveSettingRow, RawSetting, DefinitionResult, TargetWorkspaceResolution, UserLayerReadTarget,
 } from "./route-policy.js";
 export { resolveTargetWorkspaceId, resolveUserLayerReadTarget, settingsWritePermission } from "./route-policy.js";
-export { createCmsSettingsService, createCmsSettingsChangeFeed } from "./cms-adapter.js";
+export { applyDefinitions, createCmsSettingsService, createCmsSettingsChangeFeed } from "./cms-adapter.js";
 export { type FailClosedReadOptions, readEffectiveFailClosed, readUserLayerObject } from "./guarded-reads.js";
