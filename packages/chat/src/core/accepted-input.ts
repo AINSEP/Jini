@@ -230,19 +230,16 @@ function reconcileAcceptedInput(
   const pending = matchOptimisticInput({ input, optimistic, seen });
   for (const id of ids) seen.add(id);
   if (!pending) return;
-  advanceOptimisticInput({ input, optimistic });
+  // collectOptimisticInputs stores only truthy tool ids in byQuestion; text queues are separate.
+  if (input.data.toolUseId) optimistic.byQuestion.delete(input.data.toolUseId);
+  else {
+    const candidates = optimistic.byText.get(input.data.text);
+    if (candidates) candidates.index += 1;
+  }
   for (const id of [pending.data.id, ...(pending.data.aliases ?? [])]) seen.add(id);
-  optimistic.byQuestion.delete(input.data.toolUseId ?? '');
   // Acceptance can arrive after the reply it triggered. Keep the position where the person sent it.
   replaced.add(event);
   replacements.set(pending, mergeAcceptedReceipt({ input, pending }));
-}
-
-function advanceOptimisticInput(
-  { input, optimistic }: { input: UserMessageEvent; optimistic: OptimisticInputs }, _options = {},
-): void {
-  const candidates = optimistic.byText.get(input.data.text);
-  if (candidates && !input.data.toolUseId) candidates.index += 1;
 }
 
 /** Fold state updates into the original bubble, preserving its position, local id and aliases.
