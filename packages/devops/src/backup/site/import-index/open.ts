@@ -31,10 +31,6 @@ function damaged(_required: Record<string, never>, _optional: Record<string, nev
   return new ImportHistoryUnavailable({ code: 'IMPORT_HISTORY_DAMAGED', status: 503, message: SQLITE_MESSAGES.damaged });
 }
 
-function userVersion({ db }: { db: SqliteSyncClient }, _optional: Record<string, never> = {}): number {
-  return Number(db.pragma('user_version', { simple: true }));
-}
-
 function configureConnection({ db, readonly }: { db: SqliteSyncClient; readonly: boolean }, _optional: Record<string, never> = {}): void {
   if (!readonly) {
     db.pragma('journal_mode = WAL');
@@ -46,7 +42,7 @@ function configureConnection({ db, readonly }: { db: SqliteSyncClient; readonly:
 
 function prepareDatabase({ db, clock, readonly, mustExist }: { db: SqliteSyncClient; clock: { nowMs(): number }; readonly: boolean; mustExist: boolean }, _optional: Record<string, never> = {}): void {
   configureConnection({ db, readonly });
-  if ((readonly || mustExist) && userVersion({ db }) === 0) throw damaged({});
+  if ((readonly || mustExist) && Number(db.pragma('user_version', { simple: true })) === 0) throw damaged({});
   if (readonly) assertReadableSchema({ db });
   else migrateImportIndex({ db, clock });
 }
