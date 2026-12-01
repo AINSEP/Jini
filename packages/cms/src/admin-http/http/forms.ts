@@ -15,10 +15,7 @@ import type {
 /** The domain owns the field contract, including choices/defaults/upload constraints. */
 export type AdminFormFieldDto = FormDefinitionRecord["fields"][number];
 
-export interface AdminFormNotifyDto {
-  enabled: boolean;
-  recipients: string[];
-}
+export type AdminFormNotifyDto = FormDefinitionRecord["notify"];
 
 export interface AdminFormDefinitionDto {
   id: string;
