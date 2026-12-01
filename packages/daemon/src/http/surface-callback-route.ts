@@ -81,20 +81,16 @@ function deliverTypedAnswer({ call }: { readonly call: CallbackCall }): Promise<
   return deliverIntoExchange({ call, exchangeId });
 }
 
-/** Shape 2: legacy two-call redemption through the same `ToolExecutor.execute` a model-issued call uses. */
-async function redeem({ call }: { readonly call: CallbackCall }): Promise<Response> {
+async function routeCallback({ call, callback, body }: { readonly call: CallbackCall; readonly callback: SurfaceCallbackRequest; readonly body: unknown }): Promise<Response> {
+  if (callback.exchangeId !== undefined) {
+    return deliverIntoExchange({ call, exchangeId: callback.exchangeId }, { restoreOnly: (body as { restore?: unknown }).restore === true, restoreOnMiss: true });
+  }
+  // Checked before legacy redemption, which executes the tool afresh.
+  if (isTypedSurfaceAnswer({ params: callback.params })) return deliverTypedAnswer({ call });
   const reply = await executeSurfaceRedemption({
     toolExecutor: call.deps.toolExecutor, idGenerator: call.deps.idGenerator, toolName: call.toolName, params: call.params, principalId: call.principalId,
   });
   return surfaceReplyResponse({ reply });
-}
-
-function routeCallback({ call, callback, body }: { readonly call: CallbackCall; readonly callback: SurfaceCallbackRequest; readonly body: unknown }): Promise<Response> {
-  if (callback.exchangeId !== undefined) {
-    return deliverIntoExchange({ call, exchangeId: callback.exchangeId }, { restoreOnly: (body as { restore?: unknown }).restore === true, restoreOnMiss: true });
-  }
-  // Checked before Shape 2 because Shape 2 would execute the tool afresh.
-  return isTypedSurfaceAnswer({ params: callback.params }) ? deliverTypedAnswer({ call }) : redeem({ call });
 }
 
 /**

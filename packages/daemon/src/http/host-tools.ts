@@ -88,7 +88,7 @@ export interface HostToolProbeEnv {
   readonly platform: Platform;
 }
 
-export function defaultProbeEnv(_required: Record<string, never>, _optional: Record<string, never> = {}): HostToolProbeEnv {
+function defaultProbeEnv(_required: Record<string, never>, _optional: Record<string, never> = {}): HostToolProbeEnv {
   return { access: ({ path, mode }) => fsAccess(path, mode), env: process.env, platform: currentPlatform({}) };
 }
 
@@ -291,20 +291,20 @@ export async function listAvailableEditors(_required: Record<string, never>, { p
 /** `GET /api/editors` — lists the host-tool catalogue applicable to this platform with live availability. */
 export const hostEditorsRoute = defineJsonRoute<void, HostEditorsResponse, Record<string, never>>({ method: 'get', path: '/api/editors', parse: () => ok({ value: undefined }), handle: async () => ok({ value: await listAvailableEditors({}) }) });
 
-export interface OpenResourceInEditorRequest {
+interface OpenResourceInEditorRequest {
   readonly resourceRef: string;
   readonly editorId: string;
   readonly detail?: string;
 }
 
-export interface OpenResourceInEditorResponse {
+interface OpenResourceInEditorResponse {
   readonly ok: true;
   readonly editorId: string;
   readonly path: string;
 }
 
 /** Everything `POST /api/resources/:resourceRef/open-in` needs from the host. */
-export interface HostToolsOpenInDeps {
+interface HostToolsOpenInDeps {
   /** Resolves a resource reference to a filesystem working directory. Defaults to {@link denyAllWorkspaceRoots} — a host that never wires a real resolver gets a 404 on every call, never a guessed path (see `workspace-root.ts`). */
   readonly resolveRoot?: WorkspaceRootResolver;
   readonly probeEnv?: HostToolProbeEnv;

@@ -104,13 +104,12 @@ function nonEmptyString(value: unknown): value is string {
 }
 
 /** Validates the wire body; `null` → 400. The principal object is kept whole for the host's gate. */
-function parseExecutionRequest(body: unknown): ToolExecutionWireRequest | null {
+function parseExecutionRequest(body: unknown): Omit<ToolExecutionWireRequest, 'executionId'> | null {
   const bodyRecord = { value: body };
   if (!isNonArrayRecord(bodyRecord) || !nonEmptyString(bodyRecord.value.executionId) || !nonEmptyString(bodyRecord.value.toolId)) return null;
   if (!hasStringId(bodyRecord.value.principal) || !hasStringId(bodyRecord.value.run)) return null;
   const run = bodyRecord.value.run as { id: string };
   return {
-    executionId: bodyRecord.value.executionId,
     principal: bodyRecord.value.principal as unknown as Principal,
     run: { id: run.id },
     toolId: bodyRecord.value.toolId,

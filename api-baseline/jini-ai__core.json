@@ -1239,11 +1239,13 @@
    "defineJsonRoute": "function:07eaa5203e",
    "err": "variable:6de429f2fe",
    "guardSameOrigin": "function:b55bf8bcb5",
+   "hostedJsonRoute": "function:dcf62f1d04",
    "httpFallbackCopy": "function:2d6fb80806",
    "internalErrorMessage": "function:694c159e13",
    "isDeclaredOrigin": "function:b77c95555a",
    "isRouteReply": "function:6a722adea7",
    "isSameOriginBrowserWrite": "function:415db11483",
+   "jsonErrorResponse": "function:cbdb42968d",
    "jsonResponse": "function:5d3407a71d",
    "jsonRoute": "function:16d919bc33",
    "lastEventCursor": "function:9a566bf4b2",
@@ -1257,6 +1259,7 @@
    "statusForError": "function:8e02de6bc4",
    "validationError": "function:0eb88316c3",
    "withDeclaredHosts": "function:5c5f2958e5",
+   "withHostReporter": "function:6299d78270",
    "withRouteMiddleware": "function:0dfab2b00b",
    "withServerMiddleware": "function:a2d6ffd1ce"
   }

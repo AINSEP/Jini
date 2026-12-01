@@ -1,3 +1,4 @@
+import { readOptionalBoolean } from './optional-fields.js';
 /**
  * Host-configurable routine CRUD and run-history route builders.
  * Hosts supply trusted creator identity, localized errors, scheduling, storage and route paths.
@@ -167,14 +168,6 @@ function parseContextSelection(value: unknown): Result<RoutineContextSelection> 
   return ok({ value: context });
 }
 
-function parseOptionalBoolean(body: Record<string, unknown>, field: string): Result<boolean | undefined> {
-  const value = body[field];
-  if (value !== undefined && typeof value !== 'boolean') {
-    return err({ error: validationError({ message: `${field} must be a boolean when provided` }) });
-  }
-  return ok({ value });
-}
-
 /** Table order is the validation order shared by create and update: the first failing field is the one a caller sees. */
 const ROUTINE_FIELD_PARSERS: ReadonlyArray<readonly [keyof RoutineCreateInput, (body: Record<string, unknown>) => Result<unknown>]> = [
   ['name', (body) => parseNonEmptyString(body.name, 'name')],
@@ -186,7 +179,7 @@ const ROUTINE_FIELD_PARSERS: ReadonlyArray<readonly [keyof RoutineCreateInput, (
   ['model', (body) => { const parsed = parseOptionalNullableString(body, 'model');
     return parsed.ok && parsed.value && parsed.value.length > 200 ? err({ error: validationError({ message: 'model must be at most 200 characters' }) }) : parsed; }],
   ['context', (body) => parseContextSelection(body.context)],
-  ['enabled', (body) => parseOptionalBoolean(body, 'enabled')],
+  ['enabled', (body) => readOptionalBoolean({ body, key: 'enabled' })],
 ];
 
 /**

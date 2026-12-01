@@ -1,3 +1,4 @@
+import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isWellFormedBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 /**
@@ -48,6 +49,7 @@ import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-ki
  */
 import { createApiError } from '@jini-ai/protocol';
 import {
+  withHostReporter,
   ClientFacingError,
   defineJsonRoute,
   validationError,
@@ -59,7 +61,7 @@ import {
   type RouteInputContext,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 /** Validation message for a request body that is not a JSON object. */
 const BODY_NOT_OBJECT_MESSAGE = 'body must be a JSON object';
