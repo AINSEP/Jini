@@ -7,10 +7,12 @@ description: Configure and deploy existing Render server services, inspect statu
 
 ## Reuse a key first
 
+<!-- owner decision 2026-11-30: reuse keys first through host-provided capabilities so this plugin stays portable. -->
+
 When a task needs a saved key and no key is saved for this site, call
-`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
-and includes **Enter a new key**. Call `credential_save` directly only if
-`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+the host-provided saved-key reuse picker FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Open the secure connection card directly only if
+the host-provided saved-key reuse picker is unavailable. Never tell the person to create a new token before
 they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
 or if the picker tool is unavailable. The new-key card instructions below apply only then.
 Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
@@ -33,7 +35,7 @@ Writing `render.yaml` needs **no key**. Do not open a key card for that task.
 Choose the card yourself from its `usedFor` list. Reuse a saved key or working
 sign-in for that task. Never offer a replacement unless the person asks.
 List saved credential labels and check for a saved key first.
-Otherwise call `credential_copy_from_project` FIRST. Only after **Enter a new key** (or if the picker tool is unavailable), open the secure **Connect Render** connection card; it saves as `Render API`.
+Otherwise call the host-provided saved-key reuse picker FIRST. Only after **Enter a new key** (or if the picker tool is unavailable), open the secure **Connect Render** connection card; it saves as `Render API`.
 The person creates the key under Account Settings → API Keys. A deploy hook URL
 is not a key.
 Saving a key deploys nothing. Untested: this connection has not been tried end to end.

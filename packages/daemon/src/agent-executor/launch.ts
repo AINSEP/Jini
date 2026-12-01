@@ -1,6 +1,7 @@
 import { createLaunchRunner, type RunRequired, type RunOptions } from './launch-run.js';
 import { prepareHttpMcpForRun, type PreparedHttpMcp } from './http-mcp.js';
 import { buildAgentEnv } from './agent-env.js';
+import { redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import { supportsMessageRelay, type RunMessageRelay } from './message-relay.js';
 import type { MessageAttachmentImage } from '../attachment-content.js';
@@ -1056,7 +1057,7 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
     overlay: systemPromptOverlay, prompt, resumeSessionId: preStagingRuntimeContext?.resumeSessionId,
   }, { capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }) });
   const overlayDelivery = deliverOverlay(imageDelivery.prompt);
-  if (overlayDelivery.warning) console.warn(overlayDelivery.warning);
+  if (overlayDelivery.warning) console.warn(redactSecrets({ input: overlayDelivery.warning }));
 
   return { systemPromptOverlay, overlayDelivery, composePrompt: createArgvPromptComposer({ def, imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs, deliverOverlay }) };
 }

@@ -35,11 +35,12 @@ async function captureSpawnEnv(
 }
 
 describe('Claude background task wait ceiling', () => {
-  it('disables the ceiling in Claude spawn env while preserving existing defaults', async () => {
+  // owner decision 2026-11-30: allow native tool search by leaving ENABLE_TOOL_SEARCH unset.
+  it('disables the ceiling in Claude spawn env while preserving native tool search', async () => {
     // 2026-10-10: two plannie theme subagents were stopped ten minutes after the reply ended.
     const env = await captureSpawnEnv({ agentId: 'claude' });
     expect(env[CEILING_ENV]).toBe('0');
-    expect(env.ENABLE_TOOL_SEARCH).toBe('false');
+    expect(env).not.toHaveProperty('ENABLE_TOOL_SEARCH');
   });
 
   it.each(['1200000', '0'])('lets a host explicitly override the default with %s', async (value) => {
@@ -47,7 +48,7 @@ describe('Claude background task wait ceiling', () => {
     expect((await captureSpawnEnv({ agentId: 'claude' }))[CEILING_ENV]).toBe('0');
     const env = await captureSpawnEnv({ agentId: 'claude' }, { env: { [CEILING_ENV]: value } });
     expect(env[CEILING_ENV]).toBe(value);
-    expect(env.ENABLE_TOOL_SEARCH).toBe('false');
+    expect(env).not.toHaveProperty('ENABLE_TOOL_SEARCH');
   });
 
   it.each(['codex', 'opencode', 'qwen'])('keeps the default exclusive to Claude when spawning %s', async (agentId) => {

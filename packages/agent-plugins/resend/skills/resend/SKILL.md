@@ -7,10 +7,12 @@ description: Send the site's email through Resend, and manage the Resend account
 
 ## Reuse a key first
 
+<!-- owner decision 2026-11-30: reuse keys first through host-provided capabilities so this plugin stays portable. -->
+
 When a task needs a saved key and no key is saved for this site, call
-`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
-and includes **Enter a new key**. Call `credential_save` directly only if
-`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+the host-provided saved-key reuse picker FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Open the secure connection card directly only if
+the host-provided saved-key reuse picker is unavailable. Never tell the person to create a new token before
 they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
 or if the picker tool is unavailable. The new-key card instructions below apply only then.
 Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
@@ -86,7 +88,7 @@ Never ask for the key in chat, and never put it in any tool argument.
 
 ## Set up the site's email
 
-1. **Choose a sending key first.** Call `credential_copy_from_project`. Only after **Enter a new key** (or if the picker tool is unavailable), get a new key if needed. The person signs in at [resend.com/api-keys](https://resend.com/api-keys)
+1. **Choose a sending key first.** Call the host-provided saved-key reuse picker. Only after **Enter a new key** (or if the picker tool is unavailable), get a new key if needed. The person signs in at [resend.com/api-keys](https://resend.com/api-keys)
    and creates a key with **Sending access** (only sending; the site needs nothing more). This is a
    different key from the Full access one above.
 2. **Save it through the Connect Resend card:** open the secure connection card.
@@ -103,7 +105,7 @@ Never ask for the key in chat, and never put it in any tool argument.
 ## What a failure means
 
 - `validation_error`: a bad address or an unverified sending domain. Fix the address or verify the domain.
-- `missing_api_key`: call `credential_copy_from_project` FIRST; call `credential_save` directly only if the picker tool is unavailable.
+- `missing_api_key`: call the host-provided saved-key reuse picker FIRST; open the secure connection card directly only if the picker tool is unavailable.
 - `invalid_api_key`, `restricted_api_key`: the saved key is wrong or lacks sending
   access. Explain the failure and needed access. Only after an
   explicit replacement request, open the secure connection card.

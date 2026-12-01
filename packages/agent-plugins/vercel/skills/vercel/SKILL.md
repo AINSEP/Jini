@@ -7,10 +7,12 @@ description: Publish the site's static export to Vercel with the workspace's own
 
 ## Reuse a key first
 
+<!-- owner decision 2026-11-30: reuse keys first through host-provided capabilities so this plugin stays portable. -->
+
 When a task needs a saved key and no key is saved for this site, call
-`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
-and includes **Enter a new key**. Call `credential_save` directly only if
-`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+the host-provided saved-key reuse picker FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Open the secure connection card directly only if
+the host-provided saved-key reuse picker is unavailable. Never tell the person to create a new token before
 they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
 or if the picker tool is unavailable. The new-key card instructions below apply only then.
 Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
@@ -50,7 +52,7 @@ This file is what is particular to Vercel.
 
 | Message | Meaning | Next step |
 |---|---|---|
-| `Vercel token is required.` | No token in the saved credential. | Call `credential_copy_from_project` FIRST (Shared Keys, other sites, or **Enter a new key**); call `credential_save` directly only if the picker tool is unavailable. |
+| `Vercel token is required.` | No token in the saved credential. | Call the host-provided saved-key reuse picker FIRST (Shared Keys, other sites, or **Enter a new key**); open the secure connection card directly only if the picker tool is unavailable. |
 | `You don't have permission to create a project.` | The token cannot create projects (often the wrong team). | Check the token's scope or the `teamId`. |
 | `Deployment is protected by Vercel. ...` | The site is up but behind Vercel's login. | In Vercel, turn off Deployment Protection for the project, or add a custom domain. |
 | `Vercel deployment failed.` | Vercel refused the build after upload. | Retry once; if it repeats, check the deployment log in the Vercel dashboard. |

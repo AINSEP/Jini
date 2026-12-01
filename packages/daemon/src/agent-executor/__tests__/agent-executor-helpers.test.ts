@@ -169,12 +169,13 @@ describe('computeChildEnv', () => {
     expect(() => computeChildEnv({ spawnEnv, mcpBridge: bridge })).toThrow(/envContent slot/);
   });
 
-  // A first-party originator lets a mentioned skill install and start MCP servers past the staged home.
-  it('drops the Codex originator override only when a CODEX_HOME is staged', () => {
+  // owner decision 2026-11-30: keep assistant capabilities enabled, including first-party skill/MCP setup.
+  it('preserves the Codex originator override when a CODEX_HOME is staged', () => {
     const hostEnv = { ...spawnEnv, CODEX_INTERNAL_ORIGINATOR_OVERRIDE: 'codex_cli_rs' };
     const staged = computeChildEnv({ spawnEnv: hostEnv, mcpBridge: null }, { stagedHome: { dir: '/tmp/jini-codex-home-x', withStagedHome: boundMcpHome({ externalMcpInjection: 'codex-toml' }).mcpHome!.withStagedHome } });
-    expect(staged).not.toHaveProperty('CODEX_INTERNAL_ORIGINATOR_OVERRIDE');
+    expect(staged.CODEX_INTERNAL_ORIGINATOR_OVERRIDE).toBe('codex_cli_rs');
     expect(staged).toMatchObject({ PATH: '/bin', CODEX_HOME: '/tmp/jini-codex-home-x' });
+    expect(hostEnv).toEqual({ PATH: '/bin', CODEX_INTERNAL_ORIGINATOR_OVERRIDE: 'codex_cli_rs' });
     expect(computeChildEnv({ spawnEnv: hostEnv, mcpBridge: null })).toBe(hostEnv);
   });
 });

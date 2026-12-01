@@ -7,10 +7,12 @@ description: Publish the site's static export to GitHub Pages with the workspace
 
 ## Reuse a key first
 
+<!-- owner decision 2026-11-30: reuse keys first through host-provided capabilities so this plugin stays portable. -->
+
 When a task needs a saved key and no key is saved for this site, call
-`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
-and includes **Enter a new key**. Call `credential_save` directly only if
-`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+the host-provided saved-key reuse picker FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Open the secure connection card directly only if
+the host-provided saved-key reuse picker is unavailable. Never tell the person to create a new token before
 they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
 or if the picker tool is unavailable. The new-key card instructions below apply only then.
 Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
@@ -45,7 +47,7 @@ This file is what is particular to GitHub Pages.
 
 | Message | Meaning | Next step |
 |---|---|---|
-| `GitHub token is required.` | No token in the saved credential. | Call `credential_copy_from_project` FIRST (Shared Keys, other sites, or **Enter a new key**); call `credential_save` directly only if the picker tool is unavailable. |
+| `GitHub token is required.` | No token in the saved credential. | Call the host-provided saved-key reuse picker FIRST (Shared Keys, other sites, or **Enter a new key**); open the secure connection card directly only if the picker tool is unavailable. |
 | `invalid GitHub owner '...'` / `invalid GitHub repo '...'` / `invalid branch name '...'` | A config field has a typo or bad characters. | Correct the owner, repo, or branch name. |
 | `Bad credentials` / `Resource not accessible by personal access token` (401/403) | The token is wrong, expired, or lacks the permissions above. | Check this repo's Contents and Pages access; replace the token only if asked. |
 | `Not Found` (404) | The repo does not exist, or the token cannot see it. | Check the owner and repo names and the token's repository access. |

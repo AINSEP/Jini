@@ -245,8 +245,9 @@ it("approval rechecks consent and reserves one scoped publish job before backgro
       uri: "ui://test.host/deployment-execute-static-publish/job-7", mimeType: "text/html", text: "Publish failed",
     } } },
   });
+  // owner decision 2026-11-30: failed credential resolution also explains reuse before creating a key.
   expect(publishJobs.get({ scopeId: "site", requestId: "execution-7" })).toMatchObject({
-    jobId: "job-7", status: "errored", result: { ok: false, code: "NO_CREDENTIALS_CONFIGURED", message: "Selected key was removed after review" },
+    jobId: "job-7", status: "errored", result: { ok: false, code: "NO_CREDENTIALS_CONFIGURED", message: "Selected key was removed after review If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker." },
   });
   expect(exportSiteBound).not.toHaveBeenCalled();
   expect(grants).toEqual(Array.from({ length: 6 }, () => ({ ...readGrant, permission: "deployments.publish" })));

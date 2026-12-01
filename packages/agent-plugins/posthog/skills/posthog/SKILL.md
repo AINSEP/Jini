@@ -7,10 +7,12 @@ description: Connect the site to PostHog product analytics. Use when the person 
 
 ## Reuse a key first
 
+<!-- owner decision 2026-11-30: reuse keys first through host-provided capabilities so this plugin stays portable. -->
+
 When a task needs a saved key and no key is saved for this site, call
-`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
-and includes **Enter a new key**. Call `credential_save` directly only if
-`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+the host-provided saved-key reuse picker FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Open the secure connection card directly only if
+the host-provided saved-key reuse picker is unavailable. Never tell the person to create a new token before
 they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
 or if the picker tool is unavailable. The new-key card instructions below apply only then.
 Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
@@ -30,7 +32,7 @@ It is part of `analytics-posthog` and turns on and off with it: there is no sepa
      Yes → apply the saved project key to this site with `{keyId, use:true}`. To use a different key, open the card;
      it saves for this site only when other sites use the project key.
    - `configured: true`: say it is already connected. Open the card again only if they ask to change it.
-2. If no key is saved for this site, call `credential_copy_from_project` FIRST. Only after
+2. If no key is saved for this site, call the host-provided saved-key reuse picker FIRST. Only after
    **Enter a new key** (or if the picker tool is unavailable), say what the card is for, then open it:
    open the secure connection card.
    The card asks for the region (US Cloud is the default, EU Cloud, or Custom for a self-hosted

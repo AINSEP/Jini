@@ -7,10 +7,12 @@ description: Deploy existing Railway services, inspect status and logs, stage va
 
 ## Reuse a key first
 
+<!-- owner decision 2026-11-30: reuse keys first through host-provided capabilities so this plugin stays portable. -->
+
 When a task needs a saved key and no key is saved for this site, call
-`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
-and includes **Enter a new key**. Call `credential_save` directly only if
-`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+the host-provided saved-key reuse picker FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Open the secure connection card directly only if
+the host-provided saved-key reuse picker is unavailable. Never tell the person to create a new token before
 they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
 or if the picker tool is unavailable. The new-key card instructions below apply only then.
 Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
@@ -25,7 +27,7 @@ Choose the card yourself from its `usedFor` list. Reuse a saved key or working s
 task. Never offer a replacement unless the person asks. Saving a token deploys nothing.
 
 First list saved credential labels and check for a saved token and reuse it.
-Otherwise call `credential_copy_from_project` FIRST. Only after **Enter a new key** (or if the picker tool is unavailable), open the secure **Connect Railway** connection card; it saves as `Railway API`.
+Otherwise call the host-provided saved-key reuse picker FIRST. Only after **Enter a new key** (or if the picker tool is unavailable), open the secure **Connect Railway** connection card; it saves as `Railway API`.
 The person creates the token under Account Settings → Tokens and selects the site's workspace.
 A project token from a project's settings will not work here.
 Never ask for a token in chat. Never offer to replace a working token unless asked.
