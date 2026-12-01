@@ -229,11 +229,6 @@ function columnSql(kernel: PluginKernel, col: ColumnDecl): string {
   return ddl;
 }
 
-/** Runs one DDL statement this module built from validated identifiers. */
-async function executeDdl(kernel: PluginKernel, ddl: string): Promise<void> {
-  await kernel.execute(sql.raw(ddl));
-}
-
 function indexSql(fqTableName: string, idx: IndexDecl): { indexName: string; sql: string } {
   const indexName = pluginIndexName({ table: fqTableName, index: idx.name });
   const unique = idx.unique ? "UNIQUE " : "";
@@ -264,11 +259,9 @@ async function existingTables(kernel: PluginKernel, names: string[]): Promise<Se
  * indexes missing live to add, and declared indexes whose live shape no longer matches to drop
  * and recreate (see this file's header comment, INDEX-LEVEL RECONCILIATION).
  */
-interface TableAlterationPlan {
+interface TableAlterationPlan extends IndexReconciliationPlan {
   readonly fqTableName: string;
   readonly columnsToAdd: readonly ColumnDecl[];
-  readonly indexesToAdd: readonly IndexDecl[];
-  readonly indexesToRecreate: readonly IndexDecl[];
 }
 
 interface ReconciliationPlan {
@@ -460,15 +453,20 @@ async function planReconciliation(
   return { toCreate, toAlter };
 }
 
-/** Records one applied DDL statement in the site-wide migration timeline (dedupes what was 3 inline call sites). */
-async function recordMigration(
-  kernel: PluginKernel,
-  pluginId: string,
-  objectName: string,
-  ddl: string,
-  snapshotPath: string | null,
-  at: number
+/** Fixed metadata shared by every DDL statement in one migration transaction. */
+interface MigrationContext {
+  readonly kernel: PluginKernel;
+  readonly pluginId: string;
+  readonly snapshotPath: string | null;
+  readonly at: number;
+}
+
+/** Executes validated DDL, then records it in the same transaction; either failure rolls both back. */
+async function applyMigrationDdl(
+  { kernel, pluginId, snapshotPath, at, objectName, ddl }: MigrationContext & { objectName: string; ddl: string },
+  _optional = {},
 ): Promise<void> {
+  await kernel.execute(sql.raw(ddl));
   await kernel.run((db) =>
     db
       .insertInto("_plugin_migrations")
@@ -565,30 +563,13 @@ async function advancePhaseIfJournaled(kernel: PluginKernel, journalId: number |
   await advanceJournalPhase({ db: kernel, id: journalId, phase });
 }
 
-/**
- * No-ops when there is no journal entry to advance (in-memory `dbPath` case, matching
- * `advancePhaseIfJournaled`'s own guard) — but writes WITHOUT checkpointing, for use strictly
- * inside an already-open kernel transaction on the same connection (see `migration-journal.ts`'s
- * `stageJournalPhase` and this file's header comment, POST-COMMIT DATA-LOSS WINDOW, for why a
- * checkpoint cannot run there).
- */
-async function stagePhaseIfJournaled(kernel: PluginKernel, journalId: number | null, phase: JournalPhase): Promise<void> {
-  if (journalId === null) return;
-  await stageJournalPhase({ db: kernel, id: journalId, phase });
-}
-
 /** Runs one `CREATE INDEX` and records it. Shared by the create-table path and the add-index alter path. */
 async function applyIndexAdd(
-  kernel: PluginKernel,
-  pluginId: string,
-  fqTableName: string,
-  idx: IndexDecl,
-  snapshotPath: string | null,
-  at: number
+  { migration, fqTableName, idx }: { migration: MigrationContext; fqTableName: string; idx: IndexDecl },
+  _optional = {},
 ): Promise<void> {
   const { indexName, sql: createDdl } = indexSql(fqTableName, idx);
-  await executeDdl(kernel, createDdl);
-  await recordMigration(kernel, pluginId, indexName, createDdl, snapshotPath, at);
+  await applyMigrationDdl({ ...migration, objectName: indexName, ddl: createDdl });
 }
 
 /**
@@ -597,46 +578,37 @@ async function applyIndexAdd(
  * caller's single transaction so either one failing rolls both back together with everything else.
  */
 async function applyIndexRecreate(
-  kernel: PluginKernel,
-  pluginId: string,
-  fqTableName: string,
-  idx: IndexDecl,
-  snapshotPath: string | null,
-  at: number
+  { migration, fqTableName, idx }: { migration: MigrationContext; fqTableName: string; idx: IndexDecl },
+  _optional = {},
 ): Promise<void> {
   const indexName = pluginIndexName({ table: fqTableName, index: idx.name });
   const dropDdl = `DROP INDEX "${indexName}"`;
-  await executeDdl(kernel, dropDdl);
-  await recordMigration(kernel, pluginId, indexName, dropDdl, snapshotPath, at);
-  await applyIndexAdd(kernel, pluginId, fqTableName, idx, snapshotPath, at);
+  await applyMigrationDdl({ ...migration, objectName: indexName, ddl: dropDdl });
+  await applyIndexAdd({ migration, fqTableName, idx });
 }
 
 /** Creates one brand-new table and its declared indexes, inside the caller's transaction. Returns the fully-qualified name created. */
-async function applyTableCreate(kernel: PluginKernel, pluginId: string, table: TableDecl, snapshotPath: string | null, at: number): Promise<string> {
+async function applyTableCreate({ migration, table }: { migration: MigrationContext; table: TableDecl }, _optional = {}): Promise<string> {
+  const { kernel, pluginId } = migration;
   const name = fqName(pluginId, table.name);
   // No IF NOT EXISTS: a within-call duplicate is a malformed manifest → fail → roll back.
   const ddl = `CREATE TABLE "${name}" (${table.columns.map((col) => columnSql(kernel, col)).join(", ")})`;
-  await executeDdl(kernel, ddl);
-  await recordMigration(kernel, pluginId, name, ddl, snapshotPath, at);
-  for (const idx of table.indexes ?? []) await applyIndexAdd(kernel, pluginId, name, idx, snapshotPath, at);
+  await applyMigrationDdl({ ...migration, objectName: name, ddl });
+  for (const idx of table.indexes ?? []) await applyIndexAdd({ migration, fqTableName: name, idx });
   return name;
 }
 
 /** Applies one already-existing table's queued column additions and index add/recreate, inside the caller's transaction. */
 async function applyTableAlteration(
-  kernel: PluginKernel,
-  pluginId: string,
-  alteration: TableAlterationPlan,
-  snapshotPath: string | null,
-  at: number
+  { migration, alteration }: { migration: MigrationContext; alteration: TableAlterationPlan },
+  _optional = {},
 ): Promise<void> {
   for (const col of alteration.columnsToAdd) {
-    const ddl = `ALTER TABLE "${alteration.fqTableName}" ADD COLUMN ${columnSql(kernel, col)}`;
-    await executeDdl(kernel, ddl);
-    await recordMigration(kernel, pluginId, alteration.fqTableName, ddl, snapshotPath, at);
+    const ddl = `ALTER TABLE "${alteration.fqTableName}" ADD COLUMN ${columnSql(migration.kernel, col)}`;
+    await applyMigrationDdl({ ...migration, objectName: alteration.fqTableName, ddl });
   }
-  for (const idx of alteration.indexesToRecreate) await applyIndexRecreate(kernel, pluginId, alteration.fqTableName, idx, snapshotPath, at);
-  for (const idx of alteration.indexesToAdd) await applyIndexAdd(kernel, pluginId, alteration.fqTableName, idx, snapshotPath, at);
+  for (const idx of alteration.indexesToRecreate) await applyIndexRecreate({ migration, fqTableName: alteration.fqTableName, idx });
+  for (const idx of alteration.indexesToAdd) await applyIndexAdd({ migration, fqTableName: alteration.fqTableName, idx });
 }
 
 /** Completes housekeeping after the DDL and its COMMITTED journal marker are durable. */
@@ -648,7 +620,7 @@ async function finishCommittedMigration(
   // atomically and durably (SQLite's own WAL commit) — recovery already reads this attempt
   // correctly even if nothing below this line ever runs. What follows is housekeeping only:
   // `advancePhaseIfJournaled` re-writes the (already correct) row purely to force the WAL→main-file
-  // checkpoint `stagePhaseIfJournaled` could not request from inside the open transaction (see
+  // checkpoint `stageJournalPhase` could not request from inside the open transaction (see
   // migration-journal.ts); `discardCommittedSnapshot` deletes a snapshot the never-brick
   // guarantee no longer needs (see the inline comment on `discardCommittedSnapshot`). Neither can
   // undo a result that is already correct, so neither failing here is reported as a migration
@@ -697,43 +669,32 @@ async function applyPlanAtomically(
   { kernel, decl, plan, journalId, snapshotPath, logger }: {
     kernel: ReturnType<typeof pluginKernel>; decl: DataModuleDecl; plan: ReconciliationPlan;
     journalId: Awaited<ReturnType<typeof openJournalIfFileBacked>>; snapshotPath: string | null; logger: Pick<Logger, "error">;
-  },
+  }, _optional = {},
 ): Promise<DeclareResult> {
   const created: string[] = [];
   const altered: string[] = [];
   try {
     await advancePhaseIfJournaled(kernel, journalId, "DDL_IN_PROGRESS");
-    // One transaction for ALL DDL — new tables, column additions, and index add/recreate on
-    // existing tables — PLUS the post-DDL verification AND the journal's own COMMITTED write (this
-    // file's header comment, POST-COMMIT DATA-LOSS WINDOW). Folding all four into one atomic unit
-    // is what makes "the DDL committed" and "the journal says COMMITTED" the same fact: either this
-    // whole callback returns and every one of those things is durably true together, or it throws
-    // and the kernel rolls every one of them back together (§9).
+    // DDL, verification and COMMITTED land together; a crash cannot leave committed DDL
+    // with a recoverable pending marker (see POST-COMMIT DATA-LOSS WINDOW above).
     await kernel.transaction(async () => {
       await ensureJournal(kernel);
-      const at = Date.now();
-      for (const table of plan.toCreate) created.push(await applyTableCreate(kernel, decl.pluginId, table, snapshotPath, at));
+      const migration: MigrationContext = { kernel, pluginId: decl.pluginId, snapshotPath, at: Date.now() };
+      for (const table of plan.toCreate) created.push(await applyTableCreate({ migration, table }));
       for (const alteration of plan.toAlter) {
-        await applyTableAlteration(kernel, decl.pluginId, alteration, snapshotPath, at);
+        await applyTableAlteration({ migration, alteration });
         altered.push(alteration.fqTableName);
       }
       const problems = await verifyPostDdl(kernel, decl, plan);
       if (problems.length > 0) {
         throw new Error(`post-DDL verification failed: ${problems.join(", ")} not found after DDL`);
       }
-      await stagePhaseIfJournaled(kernel, journalId, "COMMITTED");
+      // Stage without checkpointing: this connection still holds the DDL write transaction.
+      if (journalId !== null) await stageJournalPhase({ db: kernel, id: journalId, phase: "COMMITTED" });
     });
   } catch (err) {
-    // `kernel.transaction()` above threw — DDL, verification, and the in-transaction "COMMITTED" write
-    // are now one atomic unit, so the transaction's own rollback really did undo ALL of them; the
-    // live db is unchanged and working (same-process, catchable-failure case — no restore needed,
-    // restore only ever runs at next-boot recovery for a CRASH, see migration-recovery.ts).
-    // `ROLLED_BACK` is therefore always truthful here now (this file's header comment, POST-COMMIT
-    // DATA-LOSS WINDOW) — there is no remaining case where this catch fires with the DDL actually
-    // live. The snapshot remains as the named recovery point (§9) for operator forensics; for an
-    // in-memory db, `snapshotPath`/`journalId` are both null (see above) — the same-process
-    // rollback just performed IS the full recovery, no crash-recovery boot path can ever exist for
-    // `:memory:` to need one.
+    // The transaction rolled back DDL and its marker together. Retain the snapshot for forensics;
+    // never restore a live file here. In-memory databases need only this transaction rollback.
     await advancePhaseIfJournaled(kernel, journalId, "ROLLED_BACK");
     // The native DDL error goes to the reporter only; the result names the plugin and the rollback.
     const error = reportedFailure({ code: "DDL_FAILED", message: `The tables for plugin ${decl.pluginId} could not be created or altered; the change was rolled back.`, err, logger });
