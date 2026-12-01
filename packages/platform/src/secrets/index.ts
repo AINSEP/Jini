@@ -21,7 +21,7 @@ export type { RootKeyStatus as SiteKeyStatus } from "./keyring.env.js"; // site-
 export type { RootKeyReveal as SiteKeyReveal } from "./keyring.env.js"; // site-key-legacy: implementation binding; remove on/after 2026-11-01
 export type { GeneratedFileRootKey as GeneratedFileSiteKey } from "./keyring.env.js"; // site-key-legacy: implementation binding; remove on/after 2026-11-01
 
-// Published Tovu consumers still import this spelling.
+// Published host consumers still import this spelling.
 export { FixedRootKeyKeyring } from "./keyring.env.js";
 export { formatAad } from "./aad.js";
 export { defaultPlatformMessages } from "../messages.js";

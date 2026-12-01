@@ -5,7 +5,18 @@ import type { ResolveHtmlPageEmbedsResult } from "../../../widgets/html/index.js
 import type { WidgetRenderIR } from "../../../widgets/index.js";
 import type { MediaAssetRenderMeta } from "@jini-ai/core/contracts/site/cms-media";
 import type { BodyRenderPorts } from "./render/body-render-ports.js";
-import { EMPTY_INLINE_RESOLVED, EMPTY_MEDIA_TRANSFORM_VERSIONS, EMPTY_MEDIA_ASSET_METADATA } from "./render/doc/doc-nodes.js";
+// Local defaults keep bare rendering independent of the document-renderer runtime.
+/** {@link renderBareEntryDocument}'s own empty default for `widgetInlineResolved` — mirrors
+ *  `render.ts`'s private `EMPTY_INLINE_RESOLVED`, which this module cannot import (not exported). */
+const EMPTY_INLINE_RESOLVED: ReadonlyMap<string, WidgetRenderIR> = new Map();
+/** {@link renderBareEntryDocument}'s own empty default for `mediaTransformVersions` — see
+ *  {@link EMPTY_INLINE_RESOLVED}'s doc for why this is a local copy, not an import. */
+const EMPTY_MEDIA_TRANSFORM_VERSIONS: ReadonlyMap<string, number> = new Map();
+/** {@link renderBareEntryDocument}'s own empty default for `mediaAssetMetadata` — see
+ *  {@link EMPTY_INLINE_RESOLVED}'s doc for why this is a local copy, not an import. */
+const EMPTY_MEDIA_ASSET_METADATA: ReadonlyMap<string, MediaAssetRenderMeta> = new Map();
+
+
 
 /**
  * @file Bare-page document renderer (owner ruling 2026-09-23, `no-template-bare-plan-2026-09-23.md`

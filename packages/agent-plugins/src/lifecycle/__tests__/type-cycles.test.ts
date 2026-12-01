@@ -57,7 +57,7 @@ describe('shared contracts have no implementation import cycles', () => {
 
   // REGRESSION: fails if ClientRegistrationCache.get uses import('./registration.js').RegisteredOAuthClient again.
   it('keeps OAuth ports acyclic', () => {
-    expect(findCycle({ entry: resolve(packagesRoot, 'oauth/src/ports.ts') })).toEqual([]);
+    expect(findCycle({ entry: resolve(packagesRoot, 'core/src/contracts/oauth.ts') })).toEqual([]);
   });
 
   // MOVE: Both transport and argument contracts must stay below their consuming server/dispatcher.

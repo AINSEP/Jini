@@ -48,7 +48,7 @@ function listFiles(dir: string): string[] {
 describe('@jini-ai/devops names no hosting vendor', () => {
   it('scans a non-empty source tree (the guard cannot pass vacuously)', () => {
     const files = listFiles(SRC_ROOT);
-    expect(files.some((file) => file.endsWith(join('deploy', 'tool.ts')))).toBe(true);
+    expect(files.some((file) => file.endsWith(join('deploy', 'ops-tools.ts')))).toBe(true);
     expect(files).toContain(SELF);
   });
 

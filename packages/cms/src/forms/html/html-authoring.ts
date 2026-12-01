@@ -1,5 +1,4 @@
-import { elements } from "./form-tree.js";
-import { attribute } from "../../html/site/source-edits.js";
+import { elements, attribute } from "./form-tree.js";
 /** HTML authoring adapter. Unsanitized, admin/owner trusted markup, like HTML Pages.
  * parse5 supplies real HTML semantics (comments/scripts are never mistaken for inputs).
  * Prototype belongs in @jini-ai/cms/forms later; its published release lacks HTML authoring. */

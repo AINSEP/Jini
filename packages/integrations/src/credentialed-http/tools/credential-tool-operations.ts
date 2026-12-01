@@ -227,4 +227,4 @@ export interface CredentialToolOperations {
  * Only the shared exchange store is consumed by these handlers.
  */
 /** @agent-note This must be the SAME exchange store instance used by the answer and callback routes. */
-export type CredentialToolSurfaces = AssistantSurfaceDeps;
+export interface CredentialToolSurfaces extends AssistantSurfaceDeps {}
