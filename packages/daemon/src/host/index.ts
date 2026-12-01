@@ -12,6 +12,7 @@ import { bindStartTurn, type TurnState } from './turn.js';
 
 export { createRunToolViews } from './run-tools.js';
 export type { PrepareRunTools, RunToolView, RunToolViews } from './run-tools.js';
+export type { RunToolCatalogFor } from './run-tool-catalog.js';
 export type { PreparedToolView } from '../tool-view.js';
 export type { ConversationStorePort, ConversationSummary } from './conversation-store.js';
 export type { ApprovedAttachments, AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, ScopeLookup, TurnInput, TurnOptions, TurnPlan } from './ports.js';
@@ -69,6 +70,7 @@ function prepareToolServices<Scope, Signals, Message>(
     routeToolExecutor: ({ local, registry }) => {
       state.toolViews = createRunToolViews<Scope>({ localRegistry: registry, localExecutor: local, catalog: tools.catalog,
         ...(tools.prepareRun ? { prepareRun: tools.prepareRun } : {}),
+        ...(tools.catalogFor ? { catalogFor: tools.catalogFor } : {}),
       });
       return state.toolViews.executor;
     },

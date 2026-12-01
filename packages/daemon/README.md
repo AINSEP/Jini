@@ -110,6 +110,27 @@ types its bindings without importing daemon). Each has a DI fake under `src/port
 Node-only.
 ESM only — ships `"type": "module"` with no CommonJS `require` build.
 
+## Assistant host tool visibility
+
+`createAssistantHost` from `@jini-ai/daemon/host` accepts optional
+`tools.catalogFor({ runId, principal, scope, registry }, optionalArgs)`. The exported
+`RunToolCatalogFor<Scope>` port returns a `ToolCatalogQuery` or a promise for one. It runs once
+during run preparation, before agent dispatch, using the host's trusted run identity and captured
+scope. Its registry contains immutable local descriptors plus any descriptors supplied by
+`tools.prepareRun`.
+
+When supplied, `catalogFor` replaces `tools.catalog` for that run. Return `null` from `describe`
+to omit a tool: search, describe, MCP concrete publication, and the run's execution view all
+respect the omission. A returned catalog cannot add tools outside the captured registry. Guidance
+entries are exposed only when all their targets are visible. A rejected catalog preparation fails
+the turn closed and releases prepared tools; it never falls back to the default catalog.
+
+Without `catalogFor`, the existing `tools.catalog` enrichment behavior remains, including
+descriptor fallback for prepared remote tools. Visibility is captured for the lifetime of the run;
+ongoing authorization remains the owning executor's responsibility. Discovering a tool never
+grants permission to execute it. The bridge resolves both discovery routes from the live run
+bearer and releases the shared view when the run ends or the host closes.
+
 ## Provenance
 
 See the archived provenance ledger for per-file provenance and scope decisions. Apache-2.0.

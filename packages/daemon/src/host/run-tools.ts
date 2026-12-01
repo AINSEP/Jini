@@ -4,7 +4,7 @@ import { createRoutingToolExecutor } from '../routing-tool-executor.js';
 import type { ToolExecutor } from '../tool-executor-types.js';
 import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
-import { createRunToolCatalog } from './run-tool-catalog.js';
+import { createRunToolCatalog, type RunToolCatalogFor } from './run-tool-catalog.js';
 import type { Pad } from './ports.js';
 
 export type PrepareRunTools<Scope> = (
@@ -35,6 +35,7 @@ type Required<Scope> = {
   localExecutor: ToolExecutor;
   prepareRun?: PrepareRunTools<Scope>;
   catalog?: (required: { registry: Pick<ToolRegistry, 'list'> }) => ToolCatalogQuery;
+  catalogFor?: RunToolCatalogFor<Scope>;
 };
 
 function scopedExecutor(
@@ -58,17 +59,41 @@ function scopedExecutor(
   };
 }
 
-function makeView(
-  { entry, local, prepared, localExecutor, catalog }: { entry: Entry; local: ReturnType<typeof snapshotToolDescriptors>; prepared: PreparedToolView | undefined; localExecutor: ToolExecutor; catalog: Required<unknown>['catalog'] },
+function descriptorRegistry(
+  { descriptors }: { descriptors: ReturnType<typeof snapshotToolDescriptors> }, _optional: Pad = {},
+): RunToolView['registry'] {
+  return Object.freeze({ list: (_required: Pad) => descriptors, has: ({ toolId }: { toolId: string }) => descriptors.some(tool => tool.id === toolId) });
+}
+
+async function prepareCatalog<Scope>(
+  { args, registry, deps }: {
+    args: Parameters<RunToolViews<Scope>['prepare']>[0]; registry: RunToolView['registry']; deps: Required<Scope>;
+  }, _optional: Pad = {},
+): Promise<ToolCatalogQuery | undefined> {
+  if (deps.catalogFor) {
+    const catalog = await deps.catalogFor({ ...args, registry });
+    return createRunToolCatalog({ registry, catalog }, { authoritative: true });
+  }
+  return deps.catalog ? createRunToolCatalog({ registry, catalog: deps.catalog({ registry }) }) : undefined;
+}
+
+async function makeView<Scope>(
+  { entry, local, prepared, args, deps }: {
+    entry: Entry; local: ReturnType<typeof snapshotToolDescriptors>; prepared: PreparedToolView | undefined;
+    args: Parameters<RunToolViews<Scope>['prepare']>[0]; deps: Required<Scope>;
+  },
   _optional: Pad = {},
-): RunToolView {
+): Promise<RunToolView> {
+  const { localExecutor, catalogFor } = deps;
   // Reject all collisions instead of allowing a remote site to shadow desktop authority.
   const descriptors = snapshotToolDescriptors({ descriptors: [...local, ...(prepared?.descriptors ?? [])] });
   const localIds = new Set(local.map(tool => tool.id));
-  const registry = Object.freeze({ list: (_required: Pad) => descriptors, has: ({ toolId }: { toolId: string }) => descriptors.some(tool => tool.id === toolId) });
+  const fullRegistry = descriptorRegistry({ descriptors });
+  const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
+  const registry = catalogFor ? descriptorRegistry({ descriptors: Object.freeze(descriptors.filter(tool => runCatalog!.describe({ id: tool.id }) !== null)) }) : fullRegistry;
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
   return Object.freeze({ registry, executor: scopedExecutor({ entry, routed, registry }),
-    ...(catalog ? { catalog: createRunToolCatalog({ registry, catalog: catalog({ registry }) }) } : {}),
+    ...(runCatalog ? { catalog: runCatalog } : {}),
   });
 }
 
@@ -101,7 +126,7 @@ async function prepareView<Scope>(
     release: RunToolViews<Scope>['release']; deps: Required<Scope>;
   }, _optional: Pad = {},
 ): Promise<void> {
-  const { localRegistry, localExecutor, prepareRun, catalog } = deps;
+  const { localRegistry, prepareRun } = deps;
   try {
     const local = snapshotToolDescriptors({ descriptors: localRegistry.list({}) });
     const prepared = await prepareRun?.(args, { signal: entry.controller.signal });
@@ -110,7 +135,9 @@ async function prepareView<Scope>(
       throw new Error('run tool preparation was released');
     }
     entry.release = prepared?.release;
-    entry.view = makeView({ entry, local, prepared, localExecutor, catalog });
+    const view = await makeView({ entry, local, prepared, args, deps });
+    if (entry.controller.signal.aborted) throw new Error('run tool preparation was released');
+    entry.view = view;
   } catch (error) {
     if (entries.get(args.runId) === entry) await release({ runId: args.runId });
     throw error;
@@ -119,7 +146,7 @@ async function prepareView<Scope>(
 
 /** One immutable discovery/execution pair per run, never keyed by a shared operator principal. */
 export function createRunToolViews<Scope>(
-  { localRegistry, localExecutor, prepareRun, catalog }: Required<Scope>, _optional: Pad = {},
+  deps: Required<Scope>, _optional: Pad = {},
 ): RunToolViews<Scope> {
   const entries = new Map<string, Entry>();
   const releasing = new Set<Promise<void>>();
@@ -148,9 +175,7 @@ export function createRunToolViews<Scope>(
       if (closed || entries.has(args.runId)) throw new Error('run tool view is closed or already prepared');
       const entry: Entry = { controller: new AbortController(), principalId: args.principal.id, runId: args.runId, release: undefined };
       entries.set(args.runId, entry);
-      await prepareView({ args, entry, entries, release, deps: { localRegistry, localExecutor,
-        ...(prepareRun ? { prepareRun } : {}), ...(catalog ? { catalog } : {}),
-      } });
+      await prepareView({ args, entry, entries, release, deps });
     },
   };
 }

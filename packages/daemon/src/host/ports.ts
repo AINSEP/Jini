@@ -11,6 +11,7 @@ import type { BridgeAuthDecision, CredentialCryptoPort } from '../run-credential
 import type { RunLifecycle, createRunLifecycle } from '../run-lifecycle.js';
 import type { createToolExecutor } from '../tool-executor.js';
 import type { PrepareRunTools } from './run-tools.js';
+import type { RunToolCatalogFor } from './run-tool-catalog.js';
 import type { ConversationStorePort } from './conversation-store.js';
 
 export type Pad = Record<string, never>;
@@ -70,6 +71,10 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
   tools: {
     build(required: { scopeOf: ScopeLookup<Scope> }, optional?: Pad): readonly ToolRegistration[];
     catalog(required: { registry: Pick<ToolRegistry, 'list'> }, optional?: Pad): ToolCatalogQuery;
+    /** Authoritative per-run visibility over local and prepared tools. Null describe hides a tool
+     * from discovery and the run view; execution still requires its owning executor's policy.
+     * Replaces catalog for this run. A rejection fails preparation closed, without fallback. */
+    catalogFor?: RunToolCatalogFor<Scope>;
     executorOptions: ToolOptions;
     auditListDescription: string;
     /** Capture remote descriptors/executor for this run. A rejected preparation owns its partial cleanup. */

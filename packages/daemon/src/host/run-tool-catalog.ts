@@ -1,17 +1,52 @@
-import type { ToolRegistry } from '@jini-ai/core';
+import type { Principal, ToolDescriptor, ToolRegistry } from '@jini-ai/core';
 import type { ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
 import type { Pad } from './ports.js';
 
+/** Resolved once per run from trusted host identity and the captured scope, before agent dispatch. */
+export type RunToolCatalogFor<Scope> = (
+  required: { runId: string; principal: Principal; scope: Scope | null; registry: Pick<ToolRegistry, 'list'> },
+  optional?: Pad,
+) => ToolCatalogQuery | Promise<ToolCatalogQuery>;
+
+function descriptorEntry(
+  { tool, original }: { tool: ToolDescriptor; original: ToolCatalogEntry | null }, _optional: Pad = {},
+): ToolCatalogEntry {
+  return Object.freeze({ ...original, ...tool, description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run' });
+}
+
+/** Fill gaps in the adapter's ranked search using only descriptors admitted to this run. */
+function appendDescriptorMatches(
+  { query, entries, found }: { query: string; entries: Iterable<ToolCatalogEntry>; found: Map<string, ToolCatalogSearchHit> },
+  _optional: Pad = {},
+): void {
+  const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  for (const entry of entries) {
+    const text = `${entry.id} ${entry.description}`.toLocaleLowerCase();
+    if (!found.has(entry.id) && terms.every(term => text.includes(term))) {
+      found.set(entry.id, { id: entry.id, description: entry.description, source: entry.source, score: 0,
+        ...(entry.readOnly === undefined ? {} : { readOnly: entry.readOnly }),
+        ...(entry.sideEffects === undefined ? {} : { sideEffects: entry.sideEffects }),
+      });
+    }
+  }
+}
+
 /** Pin concrete entries to the run's descriptors; an adapter catalog cannot reveal another site's ids. */
 export function createRunToolCatalog(
-  { registry, catalog }: { registry: Pick<ToolRegistry, 'list'>; catalog: ToolCatalogQuery }, _optional: Pad = {},
+  { registry, catalog }: { registry: Pick<ToolRegistry, 'list'>; catalog: ToolCatalogQuery },
+  { authoritative = false }: { authoritative?: boolean } = {},
 ): ToolCatalogQuery {
   const entries = new Map<string, ToolCatalogEntry>();
-  for (const tool of registry.list({})) {
+  const tools = registry.list({});
+  const registeredIds = new Set(tools.map(tool => tool.id));
+  for (const tool of tools) {
     const original = catalog.describe({ id: tool.id });
-    entries.set(tool.id, Object.freeze({ ...original, ...tool, description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run' }));
+    // Scoped omissions are policy decisions. Never synthesize a hidden local or remote tool.
+    if (authoritative && !original) continue;
+    entries.set(tool.id, descriptorEntry({ tool, original }));
   }
   const guidance = ({ id }: { id: string }): ToolCatalogEntry | null => {
+    if (registeredIds.has(id)) return null;
     const entry = catalog.describe({ id }, { visibleToolIds: new Set(entries.keys()) });
     // Guidance may name several tools. Only expose it when all targets belong to this run.
     if (!entry?.targetToolIds?.length || !entry.targetToolIds.every(target => entries.has(target))) return null;
@@ -25,16 +60,7 @@ export function createRunToolCatalog(
         const entry = entries.get(hit.id) ?? guidance({ id: hit.id });
         if (entry) found.set(hit.id, { ...hit, description: entry.description });
       }
-      const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-      for (const entry of entries.values()) {
-        const text = `${entry.id} ${entry.description}`.toLocaleLowerCase();
-        if (!found.has(entry.id) && terms.every(term => text.includes(term))) {
-          found.set(entry.id, { id: entry.id, description: entry.description, source: entry.source, score: 0,
-            ...(entry.readOnly === undefined ? {} : { readOnly: entry.readOnly }),
-            ...(entry.sideEffects === undefined ? {} : { sideEffects: entry.sideEffects }),
-          });
-        }
-      }
+      appendDescriptorMatches({ query, entries: entries.values(), found });
       return [...found.values()].slice(0, limit);
     },
   };
