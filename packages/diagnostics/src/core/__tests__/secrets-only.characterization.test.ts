@@ -8,6 +8,13 @@ const oauth = "ya" + "29." + "a".repeat(24);
 const sendgrid = "S" + "G." + "a".repeat(16) + "." + "b".repeat(16);
 const codePolicy: RedactionPolicy = { codeAware: true };
 
+test('redacts every Digest credential parameter while preserving the scheme and trailing diagnostics', () => {
+  const text = 'Authorization: Digest username="alice", realm="internal", nonce="nonce123", response="proof456"; connect ECONNREFUSED 10.0.4.7:443';
+  const expected = 'Authorization: Digest [REDACTED:auth_header]; connect ECONNREFUSED 10.0.4.7:443';
+  expect(redactSecretShapes({ text, policy: {} })).toEqual({ text: expected, redactions: 1 });
+  expect(redactSecretShapes({ text: expected, policy: {} })).toEqual({ text: expected, redactions: 0 });
+});
+
 test.each([
   ["short", opaque.slice(0, 19)],
   ["whitespace", "ab12 cd34 ef56 gh78 ij90"],

@@ -95,6 +95,29 @@ function deps(port: RolesPort = fakePort()): RolesDependencies {
 }
 
 describe("useRoles (injected collaborators)", () => {
+  it("creates the named role, reloads the list, and clears the submitted name", async () => {
+    const created: AdminRole = { ...ROLE, id: "reviewer", name: "Reviewer" };
+    const roles = [ROLE];
+    const port = fakePort({
+      listRoles: vi.fn(async () => ({ roles: [...roles] })),
+      createRole: vi.fn(async ({ name }: { name: string }) => {
+        expect(name).toBe("Reviewer");
+        roles.push(created);
+        return { role: created };
+      }),
+    });
+    const { result } = renderHook(() => useRoles(deps(port)), { wrapper });
+    await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+    act(() => result.current.setRoleName("Reviewer"));
+    const preventDefault = vi.fn();
+    await act(async () => { await result.current.onCreateRole({ preventDefault } as FormEvent); });
+    expect(preventDefault).toHaveBeenCalledExactlyOnceWith();
+    expect(port.createRole).toHaveBeenCalledExactlyOnceWith({ name: "Reviewer" });
+    expect(result.current.roleName).toBe("");
+    expect(result.current.roleError).toBeNull();
+    await waitFor(() => expect(result.current.roles).toEqual([ROLE, created]));
+  });
+
   it("loads roles and policies through the injected port and binds t/locale from the injected locale hook", async () => {
     const { result } = renderHook(() => useRoles(deps()), { wrapper });
     await waitFor(() => expect(result.current.roles).toEqual([ROLE]));

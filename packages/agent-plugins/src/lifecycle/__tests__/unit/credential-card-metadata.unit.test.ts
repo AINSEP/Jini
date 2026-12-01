@@ -5,6 +5,42 @@ import { parsePluginCredentialCards, parseCredentialCardUsedFor } from '../../cr
 const card = { target: 'example', label: 'Example key', category: 'hosting', baseUrl: 'https://api.example.com', title: 'Connect Example', intro: 'Publish this site.', keyHint: 'Grant deployment access.' };
 const raw = (credentialCards: unknown, namespace = 'jini') => JSON.stringify({ extensions: { [namespace]: { credentialCards } } });
 
+it.each([
+  { fields: null },
+  { fields: {} },
+  { fields: Array.from({ length: 17 }, () => ({ name: 'username', label: 'Account' })) },
+])('refuses malformed or oversized public-field collections %j', patch => {
+  expect(parsePluginCredentialCards({ raw: raw([{ ...card, ...patch }]) }))
+    .toEqual({ ok: false, reason: 'fields must be an array of at most 16 non-secret fields' });
+});
+
+it.each([null, [], 'card', 42].map(invalid => ({ invalid })))('refuses a non-object card without dropping valid siblings: %j', ({ invalid }) => {
+  expect(parsePluginCredentialCards({ raw: raw([card, invalid]) }))
+    .toEqual({ ok: false, reason: 'credential card must be an object' });
+});
+
+it.each([null, 'https://extra.example', Array.from({ length: 9 }, (_, i) => `https://extra${i}.example`)].map(additionalHosts => ({ additionalHosts })))(
+  'refuses malformed or oversized additional-origin collections %j', ({ additionalHosts }) => {
+    expect(parsePluginCredentialCards({ raw: raw([{ ...card, additionalHosts }]) }))
+      .toEqual({ ok: false, reason: 'additionalHosts must be at most eight HTTPS origins' });
+  },
+);
+
+it.each(['../escape', 'Uppercase', 'bad target', 'a'.repeat(101)])('refuses an invalid card target %s', target => {
+  expect(parsePluginCredentialCards({ raw: raw([{ ...card, target }]) }))
+    .toEqual({ ok: false, reason: 'invalid card target' });
+});
+
+it('accepts eight declared origins and the longest permitted target without truncation', () => {
+  const target = 'a'.repeat(100);
+  const additionalHosts = Array.from({ length: 8 }, (_, i) => `https://extra${i}.example`);
+  expect(parsePluginCredentialCards({ raw: raw([{ ...card, target, additionalHosts }]) })).toEqual({
+    ok: true, descriptors: [{ providerId: target, category: 'hosting', baseUrl: 'https://api.example.com',
+      label: 'Example key', title: 'Connect Example', intro: 'Publish this site.',
+      keyHint: 'Grant deployment access.', additionalHosts }],
+  });
+});
+
 describe('portable credential card metadata', () => {
   it('normalizes portable declarations and preserves reviewed destinations and bounded copy', () => {
     const result = parsePluginCredentialCards({ raw: raw([{ ...card, ownedApiLabel: card.label, usedFor: [' Publish '], fields: [{ name: 'username', label: 'Account', required: true }], additionalHosts: ['https://other.example.com'], probeUrl: 'https://api.example.com/check' }]) });

@@ -9,6 +9,35 @@ const first = { ownerKey: 'owner', scopeKey: 'scope-a', threadId: 'thread', pare
 const input = { threadId: 'thread', parentRunId: 'parent', runId: 'fresh', state: null, tools: [], messages: [], context: [], forwardedProps: {},
   resume: [{ interruptId: 'interrupt', status: 'resolved', payload: 'allow' }] };
 
+it('releases the returned timer when the scheduler expires the pause before returning', () => {
+  let now = 0;
+  const cancel = vi.fn();
+  const onAbandon = vi.fn();
+  const schedule = vi.fn<Parameters<typeof createAgUiResumeRegistry>[0]['schedule']>(({ callback }) => {
+    now = 20;
+    callback();
+    return cancel;
+  });
+  const registry = createAgUiResumeRegistry({ caps: { global: 1, perScope: 1 }, nowMs: () => now, schedule, onAbandon });
+  expect(registry.park(first)).toBe(true);
+  expect(schedule).toHaveBeenCalledExactlyOnceWith({ delayMs: 20, callback: expect.any(Function) }, {});
+  expect(onAbandon).toHaveBeenCalledExactlyOnceWith({ entry: first, reason: 'expired' }, {});
+  expect(cancel).toHaveBeenCalledExactlyOnceWith();
+  expect(registry.claim({ input, ownerKey: 'owner' })).toBeUndefined();
+  registry.shutdown({});
+  expect(onAbandon).toHaveBeenCalledTimes(1);
+  expect(cancel).toHaveBeenCalledTimes(1);
+});
+
+it.each([undefined, null, {}, 'confirm,cancel'])('leaves a card with non-array actions ordinary: %j', actions => {
+  expect(readAgUiApprovalCard({
+    event: { type: EventType.CUSTOM, name: 'ext.mcp-ui', value: { resource: { _meta: {
+      [SURFACE_EXCHANGE_META]: { exchangeId: 'exchange', toolId: 'tool' },
+      [MCP_UI_ACTION_PLAN_META_KEY]: { title: 'Proceed?', actions },
+    } } } }, extensionPrefix: 'ext.', fallbackMessage: 'Approve?',
+  })).toBeUndefined();
+});
+
 function fixture() {
   let now = 0;
   const work: (() => void)[] = [];
