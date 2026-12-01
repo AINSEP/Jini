@@ -123,13 +123,12 @@ async function precheckRawRow<P>({ env, entity }: { env: RawRowEnv<P>; entity: P
   return checkContent({ policy: env.cfg.policy, entity });
 }
 
-/** Reads the selected row. Only a typed refusal becomes a reason; any other port failure propagates. */
+/** Reads through the port checked by packRawRows. Only typed refusals become public reasons. */
 async function readSelectedRow(
-  { port, selected }: { port: RawRowPort | undefined; selected: { table: string; pk: Readonly<Record<string, RawValue>> } },
+  { port, selected }: { port: RawRowPort; selected: { table: string; pk: Readonly<Record<string, RawValue>> } },
   _optional = {}
 ): Promise<{ row: RawRowSnapshot | null; readReason: string | null }> {
   try {
-    if (!port) throw new Error("Send by hand has no row reader");
     return { row: await port.read(selected), readReason: null };
   } catch (error) {
     if (!(error instanceof BackstopRefusal)) throw error;
@@ -138,12 +137,12 @@ async function readSelectedRow(
 }
 
 async function packSelectedRow<P>(
-  { env, selected }: { env: RawRowEnv<P>; selected: { table: string; pk: Readonly<Record<string, RawValue>> } },
+  { env, port, selected }: { env: RawRowEnv<P>; port: RawRowPort; selected: { table: string; pk: Readonly<Record<string, RawValue>> } },
   _optional = {}
 ) {
   const id = rawRowId(selected);
   const early = env.cfg.policy.checkRawTable({ table: selected.table, columns: Object.keys(selected.pk) }) ?? blockedTable({ env, table: selected.table });
-  const { row, readReason } = early ? { row: null, readReason: null } : await readSelectedRow({ port: env.port, selected });
+  const { row, readReason } = early ? { row: null, readReason: null } : await readSelectedRow({ port, selected });
   const entity: PackedEntity | null = row ? {
     entityType: "raw-row", id, schemaVersion: 1,
     hashVersion: CONTENT_HASH_VERSION, contentHash: rowHash(row), requiredBlobs: [], state: rowState(row)
@@ -158,7 +157,7 @@ async function* packRawRows<P>({ env }: { env: RawRowEnv<P> }, _optional = {}): 
   const selection = env.deps.backstop?.selection?.rows ?? [];
   if (selection.length > env.cfg.limits.rows) throw new Error(env.cfg.copy.tooManyRows);
   for (const selected of selection) {
-    const { id, entity, reason } = await packSelectedRow({ env, selected });
+    const { id, entity, reason } = await packSelectedRow({ env, port: env.port, selected });
     if (reason) env.skipped.push({ entityType: "raw-row", id, label: id, reason });
     else {
       if (entity) yield entity;
