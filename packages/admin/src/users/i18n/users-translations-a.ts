@@ -7,15 +7,11 @@ import { translationEntry } from "../../shell/lib/translation-entry.js";
 export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   es: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "No puedes otorgar un permiso que no posees.",
-    "You do not have permission to do that.": "No tienes permiso para hacer eso.",
     "That username is already in use.": "Ese nombre de usuario ya está en uso.",
     "The workspace must keep at least one active owner.": "El espacio de trabajo debe conservar al menos un propietario activo.",
   "You cannot delete your own account.": "No puedes eliminar tu propia cuenta.",
   "This user is in the Trash; restore them first.": "Este usuario está en la Papelera; restáuralo primero.",
   "A user with this username is in the Trash; restore or delete them permanently first.": "Ya hay un usuario con ese nombre en la Papelera; restáuralo o elimínalo permanentemente primero.",
-    "Please correct the highlighted fields.": "Corrige los campos resaltados.",
-  People: "Personas",
   Users: "Usuarios",
   "Operator accounts with access to this admin — assign roles and policies, or disable access.":
     "Cuentas de operador con acceso a este panel de administración: asigna roles y políticas, o desactiva el acceso.",
@@ -42,8 +38,6 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
 
   "No users yet.": "Aún no hay usuarios.",
   "Create your first operator account to get started.": "Crea tu primera cuenta de operador para comenzar.",
-  Roles: "Roles",
-  Policies: "Políticas",
 
   "Disable this user?": "¿Desactivar este usuario?",
   "They will not be able to sign in until re-enabled.": "No podrán iniciar sesión hasta que se reactive su cuenta.",
@@ -76,15 +70,11 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   id: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "Anda tidak dapat memberikan izin yang tidak Anda miliki.",
-    "You do not have permission to do that.": "Anda tidak memiliki izin untuk melakukan itu.",
     "That username is already in use.": "Nama pengguna itu sudah digunakan.",
     "The workspace must keep at least one active owner.": "Ruang kerja harus mempertahankan setidaknya satu pemilik aktif.",
     "You cannot delete your own account.": "Anda tidak dapat menghapus akun Anda sendiri.",
     "This user is in the Trash; restore them first.": "Pengguna ini ada di Sampah; pulihkan terlebih dahulu.",
     "A user with this username is in the Trash; restore or delete them permanently first.": "Sudah ada pengguna dengan nama ini di Sampah; pulihkan atau hapus permanen terlebih dahulu.",
-    "Please correct the highlighted fields.": "Perbaiki kolom yang ditandai.",
-    People: "Orang",
     Users: "Pengguna",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "Akun operator dengan akses ke panel admin ini — tetapkan peran dan kebijakan, atau nonaktifkan akses.",
@@ -111,8 +101,6 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
 
     "No users yet.": "Belum ada pengguna.",
     "Create your first operator account to get started.": "Buat akun operator pertama Anda untuk memulai.",
-    Roles: "Peran",
-    Policies: "Kebijakan",
 
     "Disable this user?": "Nonaktifkan pengguna ini?",
     "They will not be able to sign in until re-enabled.": "Mereka tidak akan bisa masuk sampai diaktifkan kembali.",
@@ -142,15 +130,11 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   de: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "Sie können keine Berechtigung erteilen, die Sie selbst nicht besitzen.",
-    "You do not have permission to do that.": "Sie haben keine Berechtigung dafür.",
     "That username is already in use.": "Dieser Benutzername wird bereits verwendet.",
     "The workspace must keep at least one active owner.": "Der Arbeitsbereich muss mindestens einen aktiven Inhaber behalten.",
     "You cannot delete your own account.": "Sie können Ihr eigenes Konto nicht löschen.",
     "This user is in the Trash; restore them first.": "Dieser Benutzer befindet sich im Papierkorb; stellen Sie ihn zuerst wieder her.",
     "A user with this username is in the Trash; restore or delete them permanently first.": "Ein Benutzer mit diesem Namen befindet sich bereits im Papierkorb; stellen Sie ihn wieder her oder löschen Sie ihn zuerst endgültig.",
-    "Please correct the highlighted fields.": "Bitte korrigieren Sie die markierten Felder.",
-    People: "Personen",
     Users: "Benutzer",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "Bedienerkonten mit Zugriff auf dieses Admin-Panel — Rollen und Richtlinien zuweisen oder den Zugriff deaktivieren.",
@@ -177,8 +161,6 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
 
     "No users yet.": "Noch keine Benutzer.",
     "Create your first operator account to get started.": "Erstellen Sie Ihr erstes Bedienerkonto, um loszulegen.",
-    Roles: "Rollen",
-    Policies: "Richtlinien",
 
     "Disable this user?": "Diesen Benutzer deaktivieren?",
     "They will not be able to sign in until re-enabled.": "Er kann sich erst wieder anmelden, wenn das Konto reaktiviert wird.",
@@ -208,15 +190,11 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   "zh-CN": {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "您不能授予您自己都不具备的权限。",
-    "You do not have permission to do that.": "您没有执行此操作的权限。",
     "That username is already in use.": "该用户名已被使用。",
     "The workspace must keep at least one active owner.": "工作区必须保留至少一位活跃所有者。",
     "You cannot delete your own account.": "您不能删除自己的账户。",
     "This user is in the Trash; restore them first.": "该用户在回收站中；请先恢复。",
     "A user with this username is in the Trash; restore or delete them permanently first.": "已有同名用户在回收站中；请先恢复或永久删除。",
-    "Please correct the highlighted fields.": "请更正高亮显示的字段。",
-    People: "人员",
     Users: "用户",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "拥有此管理后台访问权限的操作员账户 — 分配角色和策略，或禁用访问权限。",
@@ -243,8 +221,6 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
 
     "No users yet.": "暂无用户。",
     "Create your first operator account to get started.": "创建您的第一个操作员账户以开始使用。",
-    Roles: "角色",
-    Policies: "策略",
 
     "Disable this user?": "禁用此用户？",
     "They will not be able to sign in until re-enabled.": "在重新启用之前，该用户将无法登录。",
@@ -274,15 +250,11 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   "zh-TW": {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "您不能授予您自己都不具備的權限。",
-    "You do not have permission to do that.": "您沒有執行此操作的權限。",
     "That username is already in use.": "該使用者名稱已被使用。",
     "The workspace must keep at least one active owner.": "工作區必須保留至少一位活躍擁有者。",
     "You cannot delete your own account.": "您不能刪除自己的帳戶。",
     "This user is in the Trash; restore them first.": "該使用者在垃圾桶中；請先還原。",
     "A user with this username is in the Trash; restore or delete them permanently first.": "已有相同名稱的使用者在垃圾桶中；請先還原或永久刪除。",
-    "Please correct the highlighted fields.": "請更正醒目提示的欄位。",
-    People: "人員",
     Users: "使用者",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "擁有此管理後台存取權限的操作員帳戶 — 指派角色與政策，或停用存取權限。",
@@ -309,8 +281,6 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
 
     "No users yet.": "尚無使用者。",
     "Create your first operator account to get started.": "建立您的第一個操作員帳戶以開始使用。",
-    Roles: "角色",
-    Policies: "政策",
 
     "Disable this user?": "停用此使用者？",
     "They will not be able to sign in until re-enabled.": "在重新啟用之前，該使用者將無法登入。",
@@ -340,15 +310,11 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   "pt-BR": {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "Você não pode conceder uma permissão que você mesmo não possui.",
-    "You do not have permission to do that.": "Você não tem permissão para fazer isso.",
     "That username is already in use.": "Esse nome de usuário já está em uso.",
     "The workspace must keep at least one active owner.": "O workspace deve manter pelo menos um proprietário ativo.",
     "You cannot delete your own account.": "Você não pode excluir sua própria conta.",
     "This user is in the Trash; restore them first.": "Este usuário está na Lixeira; restaure-o primeiro.",
     "A user with this username is in the Trash; restore or delete them permanently first.": "Já existe um usuário com este nome de usuário na Lixeira; restaure-o ou exclua-o permanentemente primeiro.",
-    "Please correct the highlighted fields.": "Corrija os campos destacados.",
-    People: "Pessoas",
     Users: "Usuários",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "Contas de operador com acesso a este painel de administração — atribua funções e políticas, ou desative o acesso.",
@@ -375,8 +341,6 @@ export const USERS_TRANSLATIONS_A: Record<string, Record<string, string>> = {
 
     "No users yet.": "Ainda não há usuários.",
     "Create your first operator account to get started.": "Crie sua primeira conta de operador para começar.",
-    Roles: "Funções",
-    Policies: "Políticas",
 
     "Disable this user?": "Desativar este usuário?",
     "They will not be able to sign in until re-enabled.": "Ele não poderá entrar até que a conta seja reativada.",

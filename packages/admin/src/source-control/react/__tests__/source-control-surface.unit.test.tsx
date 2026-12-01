@@ -3,7 +3,9 @@ import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, renderHook, screen } from '../../../__tests__/fetch-query-support.js';
 import { createAdmin } from '../../../core/module/index.js';
-import * as sourceControlCore from '../../index.js';
+import { sourceControlModule } from '../../source-control.module.js';
+import { sourceControlApiToken } from '../../ports.js';
+import { sourceControlMessagesEn } from '../../messages.en.js';
 import { createHttpSourceControlApi } from '../../adapters/http.js';
 import { createMemorySourceControlApi } from '../../adapters/memory.js';
 import { sourceControlErrorMessage } from '../../rules.js';
@@ -42,10 +44,10 @@ describe('source-control adapters', () => {
     expect(sourceControlErrorMessage({ error: null })).toBe('Unable to save connection');
   });
 
-  it('exposes the module wired to its API token through the public barrel', () => {
-    expect(sourceControlCore.sourceControlApiToken).toEqual({ id: 'admin.source-control.api', version: 1, cardinality: 'one' });
-    expect(sourceControlCore.sourceControlModule.requires.sourceControlApi).toBe(sourceControlCore.sourceControlApiToken);
-    expect(sourceControlCore.sourceControlModule.messages).toBe(sourceControlCore.sourceControlMessagesEn);
+  it('wires the module to its API token and messages', () => {
+    expect(sourceControlApiToken).toEqual({ id: 'admin.source-control.api', version: 1, cardinality: 'one' });
+    expect(sourceControlModule.requires.sourceControlApi).toBe(sourceControlApiToken);
+    expect(sourceControlModule.messages).toBe(sourceControlMessagesEn);
   });
 });
 
