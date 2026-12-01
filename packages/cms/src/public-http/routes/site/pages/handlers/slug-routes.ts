@@ -26,25 +26,6 @@ export async function serveNestedPage(required: Parameters<typeof nestedPageRout
   return undefined;
 }
 
-// Same ADR-030 §4 listing filter the `GET /` handler applies — this list feeds the generic
-// post page's "more dispatches"/related regions, which print titles and links exactly like
-// the home grid does.
-
-// Same `=== null` vs. sentinel split as the `GET /` handler above — see its comment.
-
-// Resolved once per request (not just for the marketing-page branch below) — the requested
-// path is the correct `currentPath` for `isCurrent` regardless of whether this request ends up
-// rendering a marketing page, a post-template page, or the themed 404 below; all three share
-// this one resolve rather than re-querying the same two locations per branch.
-
-// Post/Redirect/Get result for a form widget on THIS route (2026-08-31 fix, generalized the
-// same day) — resolved once and applied uniformly across all three branches below, the same
-// "compute once, thread to every branch" shape `siteAssistantEnabled` already uses on this
-// handler (ADR-054). A request with none of the `form_*` params (the ordinary case) decodes to
-// `undefined`, and `injectFormSubmissionResultIntoHtml` is a no-op for that. Also reads (and
-// clears) the validation flash cookie, if any, and decides this response's `Cache-Control` —
-// including the member-session arm, which matters here because `visiblePosts` above made this
-// body cookie-dependent. See `resolvePerVisitorResponse`'s own doc.
 export async function serveSlugPage<TTheme extends object, TMenu, TResolver, TContext, TVisitor>(required: {
   withListingBatch: () => void; resolveRequestedSlug: () => string | undefined; preRedirect: () => Promise<boolean>;
   context: Parameters<typeof preparePageRouteContext<TResolver, TContext>>[0]["ports"];
@@ -68,10 +49,12 @@ export async function serveSlugPage<TTheme extends object, TMenu, TResolver, TCo
   try {
     if (await required.preRedirect()) return;
     const context = await preparePageRouteContext({ ports: required.context, home: false });
+    // The no-theme sentinel renders unstyled; only a missing installation is an error.
     const resolved = resolvePageRouteTheme({ resolved: required.resolveActiveTheme({ activeThemeId: context.activeThemeId }), noThemeId: required.noThemeId });
     if (resolved.kind === 'missing') { required.sendNoThemesInstalled(); return; }
     theme = resolved.theme;
     staticMenus = await required.resolveStaticMenusForRender({ theme, currentPath: required.currentPath });
+    // Resolve cookie-dependent cache and form feedback once for all render branches.
     const perVisitor = required.resolvePerVisitorResponse();
     await renderSlugPage({ ports: required, slug, theme, staticMenus, perVisitor, context });
   } catch (err) { await required.handleSlugRouteError({ err, theme, staticMenus, slug }); }
@@ -89,17 +72,7 @@ async function renderSlugPage<TTheme extends object, TMenu, TResolver, TContext,
     return;
   }
   const post = await ports.resolvePostAfterMarketingCheck({ slug, marketingResolution });
-  // ADR-030 §4 — the single-post gate. Kept as the whole `MemberAccessDecision`, not a boolean:
-  // `decision.reason` (`sign_in_required` vs `upgrade_required`) and `decision.teaser` are the
-  // named seam a future teaser / sign-in-prompt render reads, and collapsing them here would
-  // force that follow-up to re-derive the decision a second time. Today every `!allowed` outcome
-  // renders one thing — the SAME plain 404 a slug with no post at all gets, produced by the same
-  // `handlePostNotFoundOnSlugRoute` rather than a second hand-rolled 404, so a gated post is
-  // indistinguishable from a nonexistent one and the response leaks no existence signal.
-  //
-  // Placed BEFORE `renderTemplateBranchIfEligible` deliberately: that branch is a complete second
-  // render path (`renderViaTemplate` -> `renderStaticPage`) that would otherwise serve the gated
-  // body straight past a gate that only guarded the generic path below.
+  // Gate before either render path; denied posts must be indistinguishable from missing ones.
   const decision = ports.decidePostMemberAccess({ resolver: memberAccessResolver, post, context: memberContext });
   if (!decision.allowed) { await ports.handlePostNotFoundOnSlugRoute({ theme, staticMenus }); return; }
   const templateHtml = await ports.renderTemplateBranchIfEligible({ theme, post, staticMenus, siteAssistantEnabled }, { postPreviewsAccess: access });

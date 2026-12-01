@@ -233,7 +233,7 @@ it("OIDC preflight commits headers and observation before checking and returns t
     check: () => { order.push("check"); return true; },
     run: () => { order.push("run"); return result; },
   };
-  expect(runMemberOidcPreflight(callbacks)).toBe(result);
+  expect(runMemberOidcPreflight({ request: undefined, callbacks, run: callbacks.run })).toBe(result);
   expect(order).toEqual(["headers", "observe", "check", "run"]);
 });
 

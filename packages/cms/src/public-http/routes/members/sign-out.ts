@@ -9,7 +9,7 @@ import { refuseMemberAuthError, type MemberAuthRefusalFor, type PublicMemberRawR
  */
 
 /** The member sessions this route reads and revokes (the host's member-session repository). */
-export interface MemberSignOutSessions {
+interface MemberSignOutSessions {
   findByTokenHash(required: { workspaceId: string; tokenHash: string }): Promise<{ readonly id: string; readonly revokedAt?: string | null } | null>;
   revoke(required: { workspaceId: string; id: string; revokedAt: string }): Promise<void>;
 }

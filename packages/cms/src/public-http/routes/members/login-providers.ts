@@ -1,4 +1,4 @@
-import { defineJsonRoute, ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
+import { ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 import { refuseMemberAuthError, type MemberAuthRefusalFor } from "./shared.js";
 
 /**
@@ -19,18 +19,16 @@ export interface MemberLoginProvidersRouteDeps {
  * @complexity O(p*c), p admitted providers, c credential metadata rows; bounded bundled catalog.
  */
 export const memberLoginProvidersRoute: JsonRouteSpec<undefined, unknown, MemberLoginProvidersRouteDeps> & { readonly responseHeaders: Readonly<Record<string, string>> } = {
-  ...defineJsonRoute<undefined, unknown, MemberLoginProvidersRouteDeps>({
-    method: "get",
-    path: "/api/members/v1/workspaces/:workspaceId/login-providers",
-    parse: () => ok({ value: undefined }),
-    handle: async ({ deps }) => {
-      try {
-        const providers = await deps.listProviders({ workspaceId: deps.workspaceId });
-        return ok({ value: { providers: providers.map(provider => ({ id: provider.id, label: provider.label })) } });
-      } catch (error) {
-        return refuseMemberAuthError({ error, refusalFor: deps.refusalFor });
-      }
-    },
-  }),
+  method: "get",
+  path: "/api/members/v1/workspaces/:workspaceId/login-providers",
+  parse: () => ok({ value: undefined }),
+  handle: async ({ deps }) => {
+    try {
+      const providers = await deps.listProviders({ workspaceId: deps.workspaceId });
+      return ok({ value: { providers: providers.map(provider => ({ id: provider.id, label: provider.label })) } });
+    } catch (error) {
+      return refuseMemberAuthError({ error, refusalFor: deps.refusalFor });
+    }
+  },
   responseHeaders: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
 };

@@ -1,17 +1,9 @@
-import { computeIndexableEntries, type SeoSitemapDeps } from "../../../seo/sitemap.js";
+import { computeIndexableEntries } from "../../../seo/sitemap.js";
 import { renderLlmsTxt } from "../../../seo/sitemap-documents.js";
-import { textDocument, withServingOrigin, type PublicSeoRawRoute } from "./seo-route-shared.js";
+import { textDocument, withServingOrigin, type PublicSeoRawRoute, type SeoDocumentRouteDeps } from "./seo-route-shared.js";
 
 /** What the host injects. */
-export interface LlmsTxtRouteDeps {
-  readonly workspaceId: string;
-  /** Resolves once the SEO ports are ready to read. */
-  readonly seoReady: Promise<void>;
-  /** The `Cache-Control` value of a successful answer. */
-  readonly cacheControl: string;
-  readonly seoDeps: SeoSitemapDeps;
-  readonly resolveSiteTitle: (required: { workspaceId: string }) => Promise<string>;
-}
+export type LlmsTxtRouteDeps = SeoDocumentRouteDeps;
 
 /**
  * `GET /llms.txt` — public, unauthenticated machine-readable index (llmstxt.org): an H1 title, a one-line

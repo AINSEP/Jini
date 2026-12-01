@@ -1,7 +1,8 @@
+import type { MemberSignInResult } from "../shared.js";
 import { describe, expect, it } from "vitest";
 import { ok, routeReply, type RateLimitResult, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
-import { memberPasswordSignInRoute, type MemberPasswordSignInRouteDeps, type MemberPasswordSignInResult } from "../password-sign-in.js";
+import { memberPasswordSignInRoute, type MemberPasswordSignInRouteDeps } from "../password-sign-in.js";
 
 /** @file The public member password sign-in spec: string-only body (400 before any counter), the IP-first
  * limit ladder (an IP-denied request charges no email counter and reaches no service), the unchanged
@@ -22,7 +23,7 @@ const tooMany = (retryAfterSeconds: number) => ok({ value: routeReply({ status: 
 const raw = (body: unknown, facts: { clientAddress: string; userAgent?: string } = FACTS): RouteInputContext =>
   ({ body, query: {}, params: { workspaceId: "ws-1" }, facts }) as RouteInputContext;
 
-const RESULT: MemberPasswordSignInResult = { rawSessionToken: "raw-token", session: { expiresAt: "2030-01-01T00:00:00.000Z" }, member: { id: "m-1", secret: "x" } };
+const RESULT: MemberSignInResult = { rawSessionToken: "raw-token", session: { expiresAt: "2030-01-01T00:00:00.000Z" }, member: { id: "m-1", secret: "x" } };
 
 function harness(over: Partial<MemberPasswordSignInRouteDeps> = {}) {
   const calls: string[] = [];

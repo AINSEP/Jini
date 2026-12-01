@@ -1,5 +1,5 @@
 import type { RouteReply } from "@jini-ai/core/contracts/server";
-import type { MemberRequestLimiter } from "./shared.js";
+import { memberJsonResponse, type MemberRequestLimiter } from "./shared.js";
 
 /**
  * @file What the PUBLIC member OIDC start and callback specs share. Both are top-level browser pages, not
@@ -36,9 +36,7 @@ export function memberOidcRedirect({ location, cookies }: { location: string; co
 /** A limiter refusal as Express's `res.json` wrote it after the cookies set so far: the same content type,
  *  serialized bytes and `Retry-After`. O(n) body. */
 export function memberOidcLimitResponse({ limited, cookies }: { limited: RouteReply; cookies: readonly string[] }, _optional: Record<string, never> = {}): Response {
-  const headers = new Headers({ ...(limited.headers ?? {}), "content-type": "application/json; charset=utf-8" });
-  for (const cookie of cookies) headers.append("set-cookie", cookie);
-  return new Response(JSON.stringify(limited.body), { status: limited.status, headers });
+  return memberJsonResponse({ status: limited.status, body: limited.body, headers: limited.headers ?? {}, cookies });
 }
 
 /** The fixed error redirect, keeping every cookie already set (the callback's binding clear above all). O(c). */
@@ -47,11 +45,14 @@ export function memberOidcFailure({ deps, error, cookies }: { deps: MemberOidcRe
   return memberOidcRedirect({ location: deps.errorLocation({ error }), cookies });
 }
 
-export function runMemberOidcPreflight(required: {
-  writeHeaders: () => void; observe: () => void; check: () => boolean; run: () => unknown;
+export function runMemberOidcPreflight<TRequest>(required: {
+  request: TRequest;
+  callbacks: { writeHeaders: (request: TRequest) => void; observe: (request: TRequest) => void; check: (request: TRequest) => boolean };
+  run: () => unknown;
 }, _optional = {}): unknown {
-  required.writeHeaders();
-  required.observe();
-  if (!required.check()) return;
+  const { callbacks, request } = required;
+  callbacks.writeHeaders(request);
+  callbacks.observe(request);
+  if (!callbacks.check(request)) return;
   return required.run();
 }

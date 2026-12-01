@@ -1,3 +1,4 @@
+import { withPageShellChoice } from "./post.js";
 import type { PublicPostRecord as PostRecord } from "../../../../../posts/post.js";
 import type { RenderSiteRequired } from "../../../../http/site/render-site.js";
 import type { StaticMenuContent } from "../render-context/static-menus.js";
@@ -38,9 +39,8 @@ export async function renderVirtualPage<TMenu = StaticMenuContent>({ post, curre
   const theme = resolved === deps.NO_THEME_ID ? null : resolved;
   const branch = theme ? deps.resolveTemplateBranchChoice({ theme, post }) : { kind: "ineligible" as const };
   const perVisitor = deps.resolvePerVisitorResponse();
-  const previewPost = branch.kind === "page-shell" ? { ...post, templateChoice: branch.templateChoice } : post;
   const html = theme && branch.kind !== "ineligible"
-    ? await deps.renderViaTemplate({ theme, post: previewPost, staticMenus: await deps.resolveStaticMenusForRender({ theme, currentPath: currentPath() }) }, { pendingBodyJson: undefined, pendingBodyHtml: post.bodyHtml ?? "", extraHead: undefined, siteAssistantEnabled })
+    ? await deps.renderViaTemplate({ theme, post: withPageShellChoice({ post, branch }), staticMenus: await deps.resolveStaticMenusForRender({ theme, currentPath: currentPath() }) }, { pendingBodyJson: undefined, pendingBodyHtml: post.bodyHtml ?? "", extraHead: undefined, siteAssistantEnabled })
     : await deps.renderGenericPostPage({ theme, post, posts: [], siteAssistantEnabled });
   await deps.sendPublicPage({ html, perVisitor });
   return undefined;
