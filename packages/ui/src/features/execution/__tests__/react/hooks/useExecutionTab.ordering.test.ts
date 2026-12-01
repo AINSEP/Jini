@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ByokConfig, ExecutionCardAgent, ExecutionPort } from '@jini-ai/core/contracts/execution';
 import { useExecutionTab } from '../../../react/hooks/useExecutionTab.js';
 
@@ -81,6 +81,14 @@ describe('useExecutionTab rescan', () => {
 });
 
 describe('useExecutionTab connection test', () => {
+  it.each(['Provider rejected this credential', ''])('retains the provider message %j for a resolved connection refusal', async message => {
+    const fake = createDeferredPort();
+    const { result } = renderHook(() => useExecutionTab({ port: fake.port, autoDetect: false }));
+    act(() => { result.current.testConnection(byok); });
+    expect(result.current.connectionTest).toEqual({ status: 'testing' });
+    await act(async () => { fake.connection[0]!.resolve({ ok: false, message }); });
+    expect(result.current.connectionTest).toEqual({ status: 'error', message });
+  });
   it('falls back to a generic message for a failure without one', async () => {
     const fake = createDeferredPort();
     const { result } = renderHook(() => useExecutionTab({ port: fake.port, autoDetect: false }));
@@ -135,6 +143,22 @@ describe('useExecutionTab agent test', () => {
 });
 
 describe('useExecutionTab model discovery', () => {
+  it('does not report model-discovery errors to the host after unmount', async () => {
+    const fake = createDeferredPort();
+    const describeProbeError = vi.fn(() => 'Host description');
+    const { result, unmount } = renderHook(() => useExecutionTab({ port: fake.port, autoDetect: false, describeProbeError }));
+    const activeError = new Error('active failure');
+    act(() => { result.current.loadModels(byok); });
+    await act(async () => { fake.models[0]!.reject(activeError); });
+    expect(result.current.modelDiscovery).toEqual({ status: 'error', message: 'Host description' });
+    expect(describeProbeError.mock.calls).toEqual([[activeError]]);
+    act(() => { result.current.loadModels(byok); });
+    expect(result.current.modelDiscovery).toEqual({ status: 'loading' });
+    unmount();
+    await act(async () => { fake.models[1]!.reject(new Error('late failure')); });
+    expect(describeProbeError.mock.calls).toEqual([[activeError]]);
+  });
+
   it('ignores a superseded discovery rejection', async () => {
     const fake = createDeferredPort();
     const { result } = renderHook(() => useExecutionTab({ port: fake.port, autoDetect: false }));

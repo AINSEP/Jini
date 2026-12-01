@@ -1039,3 +1039,16 @@ it('an injected logger receives the history failure without changing deployment 
   expect(warn).toHaveBeenCalledExactlyOnceWith({ message: '[deploy-ops] destination history write failed after accepted deploy' }, { error: failure });
   expect(f.events).toEqual(['dispatch', 'http']);
 });
+
+it('preserves a secret when cancellation arrives during removal confirmation', async () => {
+  const f = secretHost({ entries: [{ name: 'RELEASE_KEY', value: 'old-value', digest: 'old-digest' }] });
+  const controller = new AbortController();
+  const confirm = vi.fn<SecretConfirm>(async () => { controller.abort(); return { confirmed: true }; });
+  const pending = runUnsetSecret({ deps: f.deps, input: secretTarget }, { signal: controller.signal, confirm });
+  await expect(pending).rejects.toBeInstanceOf(ToolInputError);
+  await expect(pending).rejects.toThrow('Deployment ops wait was aborted.');
+  expect(confirm.mock.calls).toEqual([[{ action: 'remove', ...secretTarget, appliesOn: 'next-deploy' }]]);
+  expect(f.listSecrets.mock.calls.map(([, args]) => args)).toEqual([{ target: 'catalog' }]);
+  expect(f.unsetSecret).not.toHaveBeenCalled();
+  expect(f.inventory.get('RELEASE_KEY')).toEqual({ value: 'old-value', digest: 'old-digest' });
+});

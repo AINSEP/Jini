@@ -5,6 +5,17 @@ import type { DocNodeHost } from "../doc/doc-render-contract.js";
 import type { WidgetRenderHost } from "../widgets/widget-render-contract.js";
 import type { SiteRenderContext } from "../../render-context.js";
 
+it.each([undefined, { id: "not-an-array" }])("renders an empty taxonomy when terms are %j", terms => {
+  const renderer = createContentHtmlRenderer({
+    docHost: {} as DocNodeHost, widgetHost: {} as WidgetRenderHost,
+    taxonomyAttributes: { section: "data-taxonomy", list: "data-list", term: "data-term", label: "data-label" },
+    newMarkerToken: () => { throw new Error("unexpected marker allocation"); },
+  });
+  expect(renderer.renderWidgetIr({ ir: { componentId: "taxonomy-list", props: {
+    id: "topics", name: "Topics", ...(terms === undefined ? {} : { terms }),
+  } } })).toBe('<section data-taxonomy="topics" aria-label="Topics"></section>');
+});
+
 it("shares one injected widget renderer with doc nodes and returns an empty region unchanged", () => {
   const renderImageTag = vi.fn(() => "<host-image/>");
   const renderer = createContentHtmlRenderer({

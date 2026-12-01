@@ -49,6 +49,64 @@ function fixture() {
 }
 
 describe("files copy execution", () => {
+  it("returns an empty Library copy when its glob matches no documents", async () => {
+    const { deps, handler, ctx, askHuman } = fixture();
+    deps.source.list.mockReturnValue({ files: ["photo.png"], truncated: false });
+    expect(await handler(ctx({ sources: [{ root: "site", path: ".", glob: "*.txt" }], destination: { kind: "library" } })))
+      .toEqual({ applied: false, written: [], skipped: [] });
+    expect(deps.source.readFile.mock.calls).toEqual([]);
+    expect(deps.documents.validate.mock.calls).toEqual([]);
+    expect(deps.destination.library.saveDocument.mock.calls).toEqual([]);
+    expect(askHuman.mock.calls).toEqual([]);
+  });
+
+  it("preflights and saves every flattened Library document with the document byte limit", async () => {
+    const { deps, handler, ctx, askHuman } = fixture();
+    const bytes = [Buffer.from("first"), Buffer.from("second"), Buffer.from("third")];
+    deps.source.list.mockReturnValue({ files: ["nested/one.txt", "nested/two.txt", "nested/three.txt"], truncated: false });
+    for (const content of bytes) deps.source.readFile.mockResolvedValueOnce(content);
+    const documents = [{ id: "doc-1" }, { id: "doc-2" }, { id: "doc-3" }];
+    for (const document of documents) deps.destination.library.saveDocument.mockResolvedValueOnce({ document });
+    const sources = [{ root: "site", path: ".", glob: "**/*.txt" }];
+    const execution = ctx({ sources, destination: { kind: "library" } });
+    expect(await handler(execution)).toEqual({ applied: true, written: ["one.txt", "two.txt", "three.txt"], skipped: [], documents });
+    expect(deps.source.readAsset.mock.calls).toEqual([]);
+    expect(deps.source.readFile.mock.calls).toEqual(["nested/one.txt", "nested/two.txt", "nested/three.txt"].map(relativePath => [
+      { rootPath: "/site", relativePath, maxBytes: deps.documents.maxBytes }, {},
+    ]));
+    expect(deps.documents.validate.mock.calls).toEqual([
+      [{ filename: "one.txt", bytes: bytes[0] }, { archiveReader: deps.documentArchiveReader }],
+      [{ filename: "two.txt", bytes: bytes[1] }, { archiveReader: deps.documentArchiveReader }],
+      [{ filename: "three.txt", bytes: bytes[2] }, { archiveReader: deps.documentArchiveReader }],
+    ]);
+    expect(deps.destination.library.saveDocument.mock.calls).toEqual([
+      [{ bytes: bytes[0], name: "one.txt", principalId: "agent" }, {}],
+      [{ bytes: bytes[1], name: "two.txt", principalId: "agent" }, {}],
+      [{ bytes: bytes[2], name: "three.txt", principalId: "agent" }, {}],
+    ]);
+    expect(askHuman.mock.calls).toEqual([]);
+  });
+
+  it("uses the ordinary per-file cap for multiple Media sources", async () => {
+    const { deps, handler, ctx } = fixture();
+    const sources = ["one.png", "two.png"].map(path => ({ root: "site", path }));
+    for (const source of sources) deps.source.readAsset.mockResolvedValueOnce({ path: source.path, bytes: Buffer.from(source.path) });
+    const media = { id: "image", createdBy: "agent", slug: "image", title: "Image", alt: "", caption: "", credit: "", sha256: "hash", status: "active", version: 1, publicUrl: "/image.png", sourceUrl: "" };
+    deps.destination.media.persist.mockResolvedValue({ media });
+    const execution = ctx({ sources, destination: { kind: "media" } });
+    expect(await handler(execution)).toEqual({ applied: true, written: ["one.png", "two.png"], skipped: [], media: [media, media] });
+    expect(deps.source.readAsset.mock.calls).toEqual(sources.map(input => [{ ctx: execution, input, maxBytes: 10_000_000 }, {}]));
+    expect(deps.destination.media.persist.mock.calls.map(([required]) => required.input.filename)).toEqual(["one.png", "two.png"]);
+  });
+
+  it("honors an explicit overwrite policy for an occupied site path", async () => {
+    const { deps, handler, ctx, askHuman } = fixture();
+    deps.destination.fs.inspect.mockReturnValue({ overwrite: true });
+    expect(await handler(ctx({ sources: [{ root: "site", path: "source.txt" }], destination: { kind: "site" }, overwrite: "overwrite" })))
+      .toEqual({ applied: true, written: ["source.txt"], skipped: [], notWritten: [] });
+    expect(deps.destination.fs.writePrepared.mock.calls).toEqual([[{ folder: "/site", writes: [{ path: "source.txt", bytes: Buffer.from("approved bytes"), overwrite: false }] }, {}]]);
+    expect(askHuman).toHaveBeenCalledOnce();
+  });
   it("keeps a failed description capture beside the successfully copied media", async () => {
     const { deps, handler, ctx, askHuman } = fixture();
     const media = { id: "photo", createdBy: "agent", slug: "photo", title: "photo", alt: "", caption: "", credit: "", sha256: "hash", status: "active", version: 1, publicUrl: "/photo.png", sourceUrl: "" };
