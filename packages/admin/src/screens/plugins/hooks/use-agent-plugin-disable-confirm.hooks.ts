@@ -22,7 +22,7 @@ import { type Translate } from '@jini-ai/core/text';
  * primitive (`ebcda9aae`) here, not in the component body.
  */
 
-export interface AgentPluginDisableConfirmController {
+interface AgentPluginDisableConfirmController {
   copy: AgentPluginDisableConfirmCopy;
   /** Attach to the `role="dialog"` div — see this file's header. */
   dialogRef: RefObject<HTMLDivElement | null>;
