@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** change-sets registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   // Undo for post/page edits and deletes (F7b option A, S6).
   "change_sets_list": {

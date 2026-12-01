@@ -1,9 +1,7 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** redirects registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
-  // --- redirects ---------------------------------------------------------------------------
   "redirects_create": {
     search: {
       keywords: "url urls link links redirect forward point moved old new address route vanity short redirect blog url path forward 301 302 moved",

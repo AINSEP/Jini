@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** newsletter registration declarations; shared placement rationale is in ./index.ts. */
 export const toolMetadata = {
   "newsletter_archive_list": {
     search: {
@@ -121,7 +120,6 @@ export const toolMetadata = {
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-  // --- newsletter ----------------------------------------------------------------------------
   "newsletter_list_subscriptions": {
     search: {
       keywords: "signed up subscriber subscribers mailing list audience joined email list who",

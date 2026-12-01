@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** content-types registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   "collections_content_type_define": {
     search: {
@@ -82,9 +81,7 @@ export const toolMetadata = {
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
-  // --- content types (custom fields / schema) -----------------------------------------------------------
-    // Deliberately UNWIRED (never agent-callable, token-gated destructive removal — see file header);
-    // entries added for consistency, same reasoning as backup_execute_restore above.
+  // Token-gated cleanup is excluded from the assistant catalog.
   "collections_plan_cleanup": {
     search: {
       keywords: "content type content types cleanup clean up purge wipe delete permanently preview plan check what would happen before dry run eligible eligibility tombstoned old unused",

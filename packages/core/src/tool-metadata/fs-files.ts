@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** fs-files registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   // Folder-content questions must discover filesystem tools (SPEC-053).
   "fs_list_files": {

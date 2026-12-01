@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** entries registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
 
   "collections_entry_create": {

@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** image-transform registration declarations; shared placement rationale lives in the host aggregator. */
 export const toolMetadata = {
   // Theme/media writes are undoable edits; the handler's own card asks for arbitrary site/picked-folder batches,
   // so 'policy' (exchange-only card answers) with an 'edit' class that never adds a second card.

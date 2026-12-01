@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** navigation registration declarations; shared placement rationale lives in the host aggregator. */
 export const toolMetadata = {
   "menus_assign_location": {
     search: {
@@ -55,7 +54,6 @@ export const toolMetadata = {
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-  // --- menus / navigation ----------------------------------------------------------------------
   "menus_update_menu_tree": {
     search: {
       keywords: "navigation nav menu header top link links add item items reorder site structure html markup custom style",
