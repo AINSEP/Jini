@@ -24,15 +24,7 @@ interface ChildTransitions {
  * @complexity O(1) to construct.
  */
 function createChildTransitions(_required: Record<string, never>, _optional: Record<string, never> = {}): ChildTransitions {
-  /**
-   * Site dir -> the marker object for the transition currently running on it.
-   *
-   * The stored value is a fresh object per call rather than the bare string so {@link during}'s
-   * `finally` can check IDENTITY before clearing — the same rule, and for the same reason, as
-   * `child-entries.ts`'s `handleExit`. the host lifecycle handler serializes start and stop per site dir,
-   * so overlapping transitions on one site should not happen; "should not happen" is not a reason
-   * for a later transition's mark to be cleared by an earlier one's unwind if it ever does.
-   */
+  // Fresh markers let an older unwind preserve a newer transition on the same key.
   const active = new Map<string, { transition: ChildTransition }>();
 
   return {
