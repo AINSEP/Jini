@@ -115,3 +115,14 @@ it("expires each copy acknowledgement at 1500 ms without clearing a later acknow
     vi.useRealTimers();
   }
 });
+
+it("persists a nonblank description without trimming the operator's meaningful text", async () => {
+  const { result, port, item, updateMedia, onSaved, onCancel } = await setupPanel();
+  act(() => result.current.setDescription("  Map of the north trail  "));
+  await act(() => result.current.save());
+  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { description: "  Map of the north trail  " }]]);
+  expect((await port.listMedia()).media).toEqual([{ ...item, description: "  Map of the north trail  " }]);
+  expect(result.current.description).toBe("  Map of the north trail  ");
+  expect(onSaved.mock.calls).toEqual([[]]);
+  expect(onCancel.mock.calls).toEqual([]);
+});

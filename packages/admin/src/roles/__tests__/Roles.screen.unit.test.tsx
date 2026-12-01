@@ -408,3 +408,204 @@ it("orders permission loads by the currently open policy and surfaces only the r
   expect(result.current).toMatchObject({ permissionPolicyId: "p2", permissionRows: [], rowError: "Connection timed out", permissionsLoading: false });
   expect(listPolicyPermissions.mock.calls).toEqual([[{ policyId: "p1" }], [{ policyId: "p2" }]]);
 });
+
+it("creates a role and a policy with no optional description, then clears their drafts", async () => {
+  const port = fakePort();
+  const dependencies = deps(port);
+  const { result } = renderHook(() => useRoles(dependencies), { wrapper });
+  await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+  act(() => { result.current.setRoleName("Reviewer"); result.current.setPolicyName("Review access"); });
+  const preventDefault = vi.fn();
+  await act(async () => { await result.current.onCreateRole({ preventDefault } as FormEvent); });
+  await act(async () => { await result.current.onCreatePolicy({ preventDefault } as FormEvent); });
+  expect(port.createRole).toHaveBeenCalledExactlyOnceWith({ name: "Reviewer" });
+  expect(port.createPolicy).toHaveBeenCalledExactlyOnceWith({ name: "Review access" }, { description: undefined });
+  expect(result.current.roleName).toBe("");
+  expect(result.current.policyName).toBe("");
+  expect(result.current.policyDescription).toBe("");
+  expect(preventDefault.mock.calls).toEqual([[], []]);
+});
+
+it.each(["role", "policy"] as const)("keeps the newer %s editor and busy indicator when an earlier save completes", async kind => {
+  const first = deferred<void>();
+  const second = deferred<void>();
+  const updateRole = vi.fn<RolesPort["updateRole"]>(async ({ roleId, name }) => {
+    await (roleId === "r1" ? first.promise : second.promise);
+    return { role: { ...ROLE, id: roleId, name } };
+  });
+  const updatePolicy = vi.fn<RolesPort["updatePolicy"]>(async ({ policyId }) => {
+    await (policyId === "p1" ? first.promise : second.promise);
+    return { policy: { ...POLICY, id: policyId } };
+  });
+  const dependencies = deps(fakePort({ updateRole, updatePolicy }));
+  const { result } = renderHook(() => useRoles(dependencies), { wrapper });
+  await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+  act(() => kind === "role" ? result.current.startEditRole(ROLE) : result.current.startEditPolicy(POLICY));
+  let older!: Promise<void>;
+  act(() => { older = kind === "role" ? result.current.onSaveRole({ roleId: "r1" }) : result.current.onSavePolicy({ policyId: "p1" }); });
+  act(() => kind === "role" ? result.current.startEditRole({ ...ROLE, id: "r2", name: "New role", version: 8 })
+    : result.current.startEditPolicy({ ...POLICY, id: "p2", name: "New policy", description: undefined, version: 9 }));
+  if (kind === "policy") expect(result.current.editingPolicyDescription).toBe("");
+  let newerSave!: Promise<void>;
+  act(() => { newerSave = kind === "role" ? result.current.onSaveRole({ roleId: "r2" }) : result.current.onSavePolicy({ policyId: "p2" }); });
+  await act(async () => { first.resolve(); await older; });
+  expect(kind === "role" ? result.current.editingRoleId : result.current.editingPolicyId).toBe(kind === "role" ? "r2" : "p2");
+  expect(result.current.rowSavingId).toBe(kind === "role" ? "r2" : "p2");
+  await act(async () => { second.resolve(); await newerSave; });
+  expect(kind === "role" ? result.current.editingRoleId : result.current.editingPolicyId).toBeNull();
+  expect(result.current.rowSavingId).toBeNull();
+  if (kind === "role") expect(updateRole.mock.calls).toEqual([
+    [{ roleId: "r1", name: "Editor", expectedVersion: 1 }], [{ roleId: "r2", name: "New role", expectedVersion: 8 }],
+  ]);
+  else expect(updatePolicy.mock.calls).toEqual([
+    [{ policyId: "p1" }, { name: "Content", description: "d", expectedVersion: 1 }],
+    [{ policyId: "p2" }, { name: "New policy", description: "", expectedVersion: 9 }],
+  ]);
+});
+
+it.each(["role", "policy"] as const)("preserves a newer %s delete confirmation when the earlier deletion fails", async kind => {
+  const gate = deferred<void>();
+  const deletion = vi.fn(async () => { await gate.promise; throw new FakeApiError("Delete refused", "VALIDATION_ERROR"); });
+  const dependencies = deps(fakePort({ deleteRole: deletion, deletePolicy: deletion }));
+  const { result } = renderHook(() => useRoles(dependencies), { wrapper });
+  await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+  await act(async () => { await result.current.onDeleteRole(); await result.current.onDeletePolicy(); });
+  expect(deletion.mock.calls).toEqual([]);
+  act(() => kind === "role" ? result.current.setPendingRoleDelete(ROLE) : result.current.setPendingPolicyDelete(POLICY));
+  let deleting!: Promise<void>;
+  act(() => { deleting = kind === "role" ? result.current.onDeleteRole() : result.current.onDeletePolicy(); });
+  const nextRole = { ...ROLE, id: "r2" };
+  const nextPolicy = { ...POLICY, id: "p2" };
+  act(() => kind === "role" ? result.current.setPendingRoleDelete(nextRole) : result.current.setPendingPolicyDelete(nextPolicy));
+  await act(async () => { gate.resolve(); await deleting; });
+  expect(result.current.rowError).toBe("Delete refused");
+  expect(result.current.rowSavingId).toBeNull();
+  expect(kind === "role" ? result.current.pendingRoleDelete : result.current.pendingPolicyDelete).toEqual(kind === "role" ? nextRole : nextPolicy);
+  expect(deletion.mock.calls).toEqual([[kind === "role" ? { roleId: "r1" } : { policyId: "p1" }]]);
+});
+
+it.each(["role", "policy"] as const)("keeps a later row busy when an earlier %s deletion settles after its confirmation was cancelled", async kind => {
+  const gate = deferred<void>();
+  const saving = deferred<void>();
+  const deletion = vi.fn(async () => { await gate.promise; });
+  const updatePolicy = vi.fn<RolesPort["updatePolicy"]>(async () => { await saving.promise; return { policy: POLICY }; });
+  const dependencies = deps(fakePort({ deleteRole: deletion, deletePolicy: deletion, updatePolicy }));
+  const { result } = renderHook(() => useRoles(dependencies), { wrapper });
+  await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+  act(() => kind === "role" ? result.current.setPendingRoleDelete(ROLE) : result.current.setPendingPolicyDelete(POLICY));
+  let deleting!: Promise<void>;
+  act(() => { deleting = kind === "role" ? result.current.onDeleteRole() : result.current.onDeletePolicy(); });
+  act(() => { result.current.setPendingRoleDelete(null); result.current.setPendingPolicyDelete(null); result.current.startEditPolicy({ ...POLICY, id: "p2" }); });
+  let writing!: Promise<void>;
+  act(() => { writing = result.current.onSavePolicy({ policyId: "p2" }); });
+  await act(async () => { gate.resolve(); await deleting; });
+  expect(result.current.rowSavingId).toBe("p2");
+  expect(result.current.pendingRoleDelete).toBeNull();
+  await act(async () => { saving.resolve(); await writing; });
+  expect(result.current.rowSavingId).toBeNull();
+  expect(result.current.pendingPolicyDelete).toBeNull();
+  expect(deletion.mock.calls).toEqual([[kind === "role" ? { roleId: "r1" } : { policyId: "p1" }]]);
+});
+
+it("does not clear a newer policy write's busy state when an earlier permission write finishes", async () => {
+  const oldWrite = deferred<void>();
+  const newWrite = deferred<void>();
+  const writePolicyPermission = vi.fn<RolesPort["writePolicyPermission"]>(async ({ policyId }) => {
+    await (policyId === "p1" ? oldWrite.promise : newWrite.promise);
+    return { policyPermission: { ...PERMISSION, policyId } };
+  });
+  const dependencies = deps(fakePort({ writePolicyPermission }));
+  const { result } = renderHook(() => useRoles(dependencies), { wrapper });
+  await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+  await act(async () => { result.current.togglePermissionForm({ policyId: "p1" }); });
+  act(() => result.current.setPermissionInput("content.write"));
+  let older!: Promise<void>;
+  act(() => { older = result.current.onWritePermission({ policyId: "p1" }); });
+  await act(async () => { result.current.togglePermissionForm({ policyId: "p2" }); });
+  act(() => result.current.setPermissionInput("content.read"));
+  let newerWrite!: Promise<void>;
+  act(() => { newerWrite = result.current.onWritePermission({ policyId: "p2" }); });
+  await act(async () => { oldWrite.resolve(); await older; });
+  expect(result.current.rowSavingId).toBe("p2");
+  expect(result.current.permissionInput).toBe("content.read");
+  await act(async () => { newWrite.resolve(); await newerWrite; });
+  expect(result.current.rowSavingId).toBeNull();
+  expect(result.current.permissionInput).toBe("");
+  expect(writePolicyPermission.mock.calls).toEqual([
+    [{ policyId: "p1", permission: "content.write" }, { resourceType: undefined }],
+    [{ policyId: "p2", permission: "content.read" }, { resourceType: undefined }],
+  ]);
+});
+
+it("keeps a newer permission confirmation and removal busy state when a previous policy's removal finishes", async () => {
+  const oldRemoval = deferred<void>();
+  const newRemoval = deferred<void>();
+  const other = { ...PERMISSION, id: "grant-8", policyId: "p2" };
+  const removePolicyPermission = vi.fn<RolesPort["removePolicyPermission"]>(async ({ policyPermissionId }) => {
+    await (policyPermissionId === "grant-7" ? oldRemoval.promise : newRemoval.promise);
+  });
+  const listPolicyPermissions = vi.fn<RolesPort["listPolicyPermissions"]>(async () => ({ policyPermissions: [] }));
+  const dependencies = deps(fakePort({ removePolicyPermission, listPolicyPermissions }));
+  const { result } = renderHook(() => useRoles(dependencies), { wrapper });
+  await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+  await act(() => result.current.onConfirmRemovePermission());
+  expect(removePolicyPermission.mock.calls).toEqual([]);
+  await act(async () => { result.current.togglePermissionForm({ policyId: "p1" }); });
+  act(() => result.current.setPendingPermissionRemove({ policyId: "p1", row: PERMISSION }));
+  let older!: Promise<void>;
+  act(() => { older = result.current.onConfirmRemovePermission(); });
+  await act(async () => { result.current.togglePermissionForm({ policyId: "p2" }); });
+  act(() => result.current.setPendingPermissionRemove({ policyId: "p2", row: other }));
+  let newerRemoval!: Promise<void>;
+  act(() => { newerRemoval = result.current.onConfirmRemovePermission(); });
+  await act(async () => { oldRemoval.resolve(); await older; });
+  expect(result.current.removingPermissionId).toBe("grant-8");
+  expect(result.current.pendingPermissionRemove).toEqual({ policyId: "p2", row: other });
+  expect(listPolicyPermissions.mock.calls).toEqual([[{ policyId: "p1" }], [{ policyId: "p2" }]]);
+  await act(async () => { newRemoval.resolve(); await newerRemoval; });
+  expect(result.current.removingPermissionId).toBeNull();
+  expect(result.current.pendingPermissionRemove).toBeNull();
+  expect(listPolicyPermissions.mock.calls).toEqual([[{ policyId: "p1" }], [{ policyId: "p2" }], [{ policyId: "p2" }]]);
+  expect(removePolicyPermission.mock.calls).toEqual([
+    [{ policyId: "p1", policyPermissionId: "grant-7" }], [{ policyId: "p2", policyPermissionId: "grant-8" }],
+  ]);
+});
+
+it("ignores an old permission read failure while the new policy is still loading", async () => {
+  const older = deferred<void>();
+  const newerRead = deferred<{ policyPermissions: AdminPolicyPermission[] }>();
+  const listPolicyPermissions = vi.fn<RolesPort["listPolicyPermissions"]>(async ({ policyId }) => {
+    if (policyId === "p1") { await older.promise; throw new FakeApiError("stale failure", "VALIDATION_ERROR"); }
+    return newerRead.promise;
+  });
+  const dependencies = deps(fakePort({ listPolicyPermissions }));
+  const { result } = renderHook(() => useRoles(dependencies), { wrapper });
+  await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+  act(() => result.current.togglePermissionForm({ policyId: "p1" }));
+  act(() => result.current.togglePermissionForm({ policyId: "p2" }));
+  await act(async () => { older.resolve(); await older.promise; });
+  expect(result.current.rowError).toBeNull();
+  expect(result.current.permissionsLoading).toBe(true);
+  expect(result.current.permissionRows).toEqual([]);
+  const current = { ...PERMISSION, policyId: "p2" };
+  await act(async () => { newerRead.resolve({ policyPermissions: [current] }); await newerRead.promise; });
+  expect(result.current.permissionRows).toEqual([current]);
+  expect(result.current.permissionsLoading).toBe(false);
+});
+
+it("settles a permission removal after its confirmation has already been dismissed", async () => {
+  const gate = deferred<void>();
+  const removePolicyPermission = vi.fn<RolesPort["removePolicyPermission"]>(async () => { await gate.promise; });
+  const dependencies = deps(fakePort({ removePolicyPermission }));
+  const { result } = renderHook(() => useRoles(dependencies), { wrapper });
+  await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
+  act(() => result.current.setPendingPermissionRemove({ policyId: "p1", row: PERMISSION }));
+  let removing!: Promise<void>;
+  act(() => { removing = result.current.onConfirmRemovePermission(); });
+  act(() => result.current.setPendingPermissionRemove(null));
+  await act(async () => { gate.resolve(); await removing; });
+  expect(result.current.pendingPermissionRemove).toBeNull();
+  expect(result.current.removingPermissionId).toBeNull();
+  expect(result.current.rowError).toBeNull();
+  expect(removePolicyPermission.mock.calls).toEqual([[{ policyId: "p1", policyPermissionId: "grant-7" }]]);
+});

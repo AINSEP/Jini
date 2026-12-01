@@ -7,7 +7,7 @@ import { renderWithAdminKit } from "../../../react/__tests__/render-with-admin-k
 import { EmailActivityTab } from "../EmailActivityTab.js";
 import type { EmailApi, MailActivityItem, MailActivityPage, MailSuppressionEntry } from "../email-api.types.js";
 import { useLoad } from "../hooks/email-load.hooks.js";
-import { useCaptureClearFlow, useEmailActivity } from "../hooks/use-email-activity.hooks.js";
+import { type EmailActivityController, useCaptureClearFlow, useEmailActivity } from "../hooks/use-email-activity.hooks.js";
 
 class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
@@ -276,4 +276,60 @@ it("shows an empty detail as no feedback and a permission refusal as a distinct 
   expect(await second.findByText("You don't have permission to see this.")).toBeInTheDocument();
   expect(second.queryByText("None received yet")).not.toBeInTheDocument();
   expect(getActivity.mock.calls).toEqual([[{ id: "send-9" }], [{ id: "send-10" }]]);
+});
+
+it("shows a coded delivery failure without inventing an absent error message", async () => {
+  const user = userEvent.setup();
+  setup({ listActivity: async () => activity([failed]), getActivity: async () => ({ activity: { ...failed, message: null }, feedback: [] }) }, "sends");
+  await screen.findByText("relay@example.test");
+  const row = rowFor("relay@example.test");
+  await user.click(row.getByRole("button", { name: "Details" }));
+  expect(await row.findByText("RECIPIENT_REFUSED")).toBeInTheDocument();
+  expect(row.queryByText("Address rejected")).not.toBeInTheDocument();
+  expect(row.getByText("None received yet")).toBeInTheDocument();
+});
+
+it("keeps a failed unblock confirmation open with its reason and error", async () => {
+  const user = userEvent.setup();
+  const plan = { address: blocked.address, scope: blocked.scope, reason: "Verified bounce", suppressionReason: blocked.reason,
+    suppressedAt: stamp, revision: "plan-8", warnings: ["Delivery can resume."] };
+  const removeSuppression = vi.fn<EmailApi["removeSuppression"]>()
+    .mockResolvedValueOnce({ removed: false, confirmationRequired: true, plan })
+    .mockRejectedValueOnce(new ApiError(409, "Block changed; review again."));
+  setup({ listSuppressions: async () => ({ items: [blocked], nextCursor: null, empty: null }), removeSuppression }, "blocked");
+  await screen.findByText("blocked@example.test");
+  await user.click(rowFor("blocked@example.test").getByRole("button", { name: "Unblock" }));
+  const reason = within(screen.getByRole("dialog", { name: "Unblock an address" }));
+  await user.type(reason.getByRole("textbox", { name: "Reason (kept in the record)" }), "Verified bounce");
+  await user.click(reason.getByRole("button", { name: "Continue" }));
+  const confirm = within(await screen.findByRole("dialog", { name: "Unblock this address?" }));
+  await user.click(confirm.getByRole("button", { name: "Unblock" }));
+  expect(await confirm.findByRole("alert")).toHaveTextContent("Block changed; review again.");
+  expect(confirm.getByText("Reason: Verified bounce")).toBeInTheDocument();
+  expect(confirm.getByRole("button", { name: "Unblock" })).toBeEnabled();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(removeSuppression.mock.calls).toEqual([
+    [{ address: "blocked@example.test", scope: "bulk", reason: "Verified bounce" }],
+    [{ address: "blocked@example.test", scope: "bulk", reason: "Verified bounce" }, { confirm: { revision: "plan-8" } }],
+  ]);
+});
+
+it("keeps a paging error readable when the list no longer has a next cursor", () => {
+  const loadMore = vi.fn(async () => {});
+  const controller: EmailActivityController = {
+    filter: {}, setFilter: vi.fn(), openId: null, detail: null, toggleDetail: vi.fn(),
+    activity: { view: { kind: "loaded", data: { items: [], nextCursor: null, empty: "none_recorded" } },
+      loadingMore: false, moreError: "Page could not be loaded.", loadMore, reload: vi.fn() },
+    search: "", setSearch: vi.fn(),
+    suppressions: { view: { kind: "loading" }, loadingMore: false, moreError: null, loadMore: vi.fn(), reload: vi.fn() },
+    removal: null, startRemoval: vi.fn(), setRemovalReason: vi.fn(), continueRemoval: vi.fn(), cancelRemoval: vi.fn(), removedNotice: null,
+    feedback: { kind: "loading" },
+    capture: { canClear: false, state: { kind: "idle" }, start: vi.fn(), confirm: vi.fn(), cancel: vi.fn() },
+  };
+  renderWithAdminKit(<EmailActivityTab controller={controller} locale="en" part="sends" />);
+  const sends = within(screen.getByRole("region", { name: "Recent sends" }));
+  expect(sends.getByText("Page could not be loaded.")).toHaveClass("jini-field-error");
+  expect(sends.getByText("No sends recorded yet.")).toBeInTheDocument();
+  expect(sends.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+  expect(loadMore.mock.calls).toEqual([]);
 });
