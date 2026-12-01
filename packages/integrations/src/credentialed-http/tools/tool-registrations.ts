@@ -67,27 +67,6 @@ async function makeModelFacingCredentialedRequest({ port, input, catalog, toolId
   }
 }
 
-/**
- * The same classification for `custom_credential_write_files`, which validates its whole input
- * (`validateWriteFilesInput`) BEFORE the credential is even resolved. Every rejection from there is
- * `CustomCredentialValidationError`, and every one of them names a rule a different call would
- * satisfy: a bad owner/repo/branch/commitMessage, a path that is absolute, escapes the repository
- * root, nests under `.git`, or duplicates another entry, a file over the per-file cap, or a batch
- * over the file-count or aggregate-byte cap.
- *
- * That class extends plain `Error`, so an undecorated throw reaches `@jini-ai/daemon`'s
- * `ToolExecutor` as `errorKind: 'internal'` and `@jini-ai/http-kit`'s `delegatedToolExecuteRoute`
- * SEC-005-redacts it into a bare `INTERNAL_ERROR` — a model told only "something broke" about a
- * refusal it could have fixed by moving one file out of `.git/`. Deliberately narrow: this predicate
- * runs only around the validation call, so it never reclassifies the resolve/plan/commit failures
- * that follow it.
- *
- * @complexity O(1) — one `instanceof` check.
- */
-function isWriteFilesShapeRejection(error: unknown): boolean {
-  return error instanceof CustomCredentialValidationError;
-}
-
 /** `custom_credential_write_files`'s ENTIRE agent-facing result shape — boolean-plus-reason on every
  *  non-success branch, the same discriminated shape {@link SetTokenResult}/{@link CreateCredentialResult}
  *  use below for the identical reason: nothing here could ever be widened to carry the token, and a
@@ -323,15 +302,10 @@ function readRawCreateCredentialFields(params: Record<string, unknown>): RawCrea
 /** {@link deriveCreateCredentialSubmission}'s output — the fully-defaulted shape the rest of
  *  {@link saveCreateCard} actually acts on.
  */
-interface CreateCredentialSubmission {
+interface CreateCredentialSubmission extends Omit<RawCreateCredentialFields, "username"> {
   readonly additionalHosts?: readonly string[];
   readonly pluginCard?: PluginCredentialCard | undefined;
-  readonly worksFor: unknown;
-  readonly label: string;
-  readonly baseUrl: string;
-  readonly category: string;
   readonly username: string | undefined;
-  readonly token: string;
   /** A blank `label` still needs a human-readable name for the outcome surface's own "Label" detail
    *  row — `../sets/store.ts`'s own validation error (surfaced via {@link mapCreateCredentialError}) is what
    *  actually refuses the submission; this is display-only. */
@@ -347,12 +321,9 @@ function safeCredentialLabel({ label, operations }: { label: string; operations:
  * The store validates real fields; the display label is safe presentation metadata only. */
 function deriveCreateCredentialSubmission({ raw, operations }: { raw: RawCreateCredentialFields; operations: CredentialToolOperations }, _optional = {}): CreateCredentialSubmission {
   return {
-    worksFor: raw.worksFor,
-    label: raw.label,
-    baseUrl: raw.baseUrl,
+    ...raw,
     category: raw.category.trim() === "" ? operations.policy.defaultCategory : raw.category,
     username: raw.username.trim() === "" ? undefined : raw.username,
-    token: raw.token,
     displayLabel: safeCredentialLabel({ label: raw.label, operations }),
   };
 }
@@ -722,7 +693,8 @@ async function writeCredentialFiles(tc: CredentialToolArgs, ctx: ToolHandlerCtx)
   const { sourceControlWrite } = tc.ports;
   const input = requireInputRecord({ input: ctx.input });
   const label = requireString({ input, key: "label" });
-  const shapeRejection = { toolId: operations.ids.writeFiles, catalog: host.vocabulary.catalog, isShapeRejection: ({ error }: { error: unknown }) => isWriteFilesShapeRejection(error) };
+  // Decorate validation refusals only; resolve/plan/commit failures keep their own classification.
+  const shapeRejection = { toolId: operations.ids.writeFiles, catalog: host.vocabulary.catalog, isShapeRejection: ({ error }: { error: unknown }) => error instanceof CustomCredentialValidationError };
   const request = await withSchemaOnRejection({ ...shapeRejection, fn: async () =>
     operations.policy.validateWriteFiles({ branch: input.branch, commitMessage: input.commitMessage, files: input.files })
   });
