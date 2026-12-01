@@ -13,7 +13,7 @@ import type { Logger } from '@jini-ai/core/primitives';
 import type { McpTransportLike } from './ports.js';
 export type { McpTransportLike } from './ports.js';
 import { defaultCreateServer, defaultCreateTransport, bindSdkToolHandlers, bindSdkResourceHandlers, type McpServerLike, type SdkServerInfo, type SdkServerOptions } from './adapters/sdk-server.js';
-import type { CallToolResult, ListResourcesResult, ListToolsResult, ReadResourceResult } from './adapters/sdk-wire.js';
+import { parseMcpToolInputSchema } from './adapters/sdk-wire.js';
 import { createMcpIdleExitController } from '../client/client.js';
 import { startCallProgress, type CallProgressExtra, type CallProgressScheduler } from './call-progress.js';
 import { buildResourceIndex, handleResourceRead, resourcesToList, type McpResourceDef } from './resource-protocol.js';
@@ -220,7 +220,7 @@ function createToolPublisher({ index, server, options }: {
     ...(options.maxSchemaBytes === undefined ? {} : { maxSchemaBytes: options.maxSchemaBytes }),
   });
   // Validate before promotion: malformed descriptors must not consume a pinned name or budget.
-  const validate = (descriptor: ToolDescriptor) => createTypedDelegatedToolTool({ runId: options.runId, tool: { wireName: descriptor.id, descriptor } }, options);
+  const validate = ({ id, inputSchema }: ToolDescriptor) => parseMcpToolInputSchema({ inputSchema, toolId: id });
   for (const descriptor of descriptors) validate(descriptor);
   const initial = exposure.promote({ toolIds: descriptors.map(descriptor => descriptor.id) });
   for (const tool of initial.snapshot.tools) index.set(tool.wireName, createTypedDelegatedToolTool({ runId: options.runId, tool }, options));

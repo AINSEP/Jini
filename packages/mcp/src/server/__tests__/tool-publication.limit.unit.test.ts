@@ -48,6 +48,19 @@ const closers: Array<() => Promise<void>> = [];
 afterEach(async () => { while (closers.length > 0) await closers.pop()!(); });
 
 describe('describe_tool and the published tool set (characterization: a skipped publication is not listed and sends no notification)', () => {
+  it('refuses an invalid input schema before it consumes a publication slot', async () => {
+    const invalid = tool('invalid', { inputSchema: { type: 'string' } });
+    const valid = tool('valid');
+    const h = await host({ catalog: [invalid, valid], delegatedTools: { runId: 'run', maxTools: 1 } });
+
+    const refused = await h.describe(invalid.id);
+    expect(refused.result.isError).toBe(true);
+    expect(refused.text).toContain('invalid.inputSchema:');
+    expect(h.notified).not.toHaveBeenCalled();
+    expect((await h.describe(valid.id)).parsed).toMatchObject({ callAs: 'direct', call: valid.id });
+    expect((await h.capture.list()).tools.map(entry => entry.name)).not.toContain(invalid.id);
+  });
+
   it('a third tool past maxTools describes normally, is not published, sends no tools/list_changed and its result says to use the gateway', async () => {
     const third = tool('third_tool');
     const h = await host({ catalog: [third], delegatedTools: { runId: 'run', maxTools: 2, initialTools: [tool('first_tool'), tool('second_tool')] } });

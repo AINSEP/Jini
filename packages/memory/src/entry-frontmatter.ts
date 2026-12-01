@@ -1,7 +1,6 @@
-import { splitLabeledLine } from './text-scan.js';
-
 /** The frontmatter keys an entry carries. */
 const FRONTMATTER_KEY = /^(?:name|description|type)$/;
+const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
 /**
  * @module entry-frontmatter
  *
@@ -45,9 +44,12 @@ export function parseEntryFrontmatter({ raw }: { raw: string }, _optional: Recor
   const body = match[2]!;
   const data: EntryFrontmatter = { name: '', description: '', type: '' };
   for (const line of yaml.split(/\r?\n/)) {
-    const kv = splitLabeledLine({ line, label: FRONTMATTER_KEY });
-    if (!kv) continue;
-    data[kv.label as keyof EntryFrontmatter] = kv.value.trim();
+    const colon = line.indexOf(':');
+    if (colon === -1) continue;
+    const key = line.slice(0, colon);
+    // Use a first-colon scan to keep long metadata lines linear.
+    const value = line.slice(colon + 1).trimStart();
+    if (FRONTMATTER_KEY.test(key) && !LINE_TERMINATOR.test(value)) data[key as keyof EntryFrontmatter] = value.trim();
   }
   return { data, body };
 }

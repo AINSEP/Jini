@@ -5,13 +5,7 @@
  * remain authoritative. See daemonCallOptions for shared auth and cancellation propagation.
  */
 import { getDaemonJson, postDaemonJson } from '../daemon-client.js';
-import { daemonCallOptions, requireString, type McpToolDef } from '../tool-protocol.js';
-
-const READ_ANNOTATIONS = {
-  readOnlyHint: true,
-  idempotentHint: true,
-  openWorldHint: false,
-} as const;
+import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolDef } from '../tool-protocol.js';
 
 const WRITE_ANNOTATIONS = {
   readOnlyHint: false,
@@ -72,7 +66,7 @@ export const getRunTool: McpToolDef = {
     required: ['runId'],
     additionalProperties: false,
   },
-  annotations: { ...READ_ANNOTATIONS, title: 'Check a run' },
+  annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Check a run' },
   handler: async ({ args, ctx }) => {
     const runId = requireString({ value: args.runId, name: 'runId' });
     return getDaemonJson({ baseUrl: ctx.baseUrl, route: `/api/runs/${encodeURIComponent(runId)}` }, daemonCallOptions({ ctx }));
@@ -131,7 +125,7 @@ export const getActiveContextTool: McpToolDef = {
   description:
     'The resource (resourceRef) plus optional detail the caller last recorded as its current focus via POST /api/active — a generic, product-neutral pointer (this kernel has no "project" or "file" noun; a host maps resourceRef to whatever domain object it manages). Returns {active:false} once the pointer has aged past its TTL (5 minutes, see ACTIVE_CONTEXT_TTL_MS in packages/http/src/active-context.ts) or was never set. On a host that does not support active context at all, the call fails with an explicit "not supported by this host" error instead — that means nothing is tracked here, not that the pointer expired.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  annotations: { ...READ_ANNOTATIONS, title: 'What is the caller focused on?' },
+  annotations: { ...READ_ONLY_ANNOTATIONS, title: 'What is the caller focused on?' },
   handler: async ({ ctx }) => {
     const data = await fetchActiveContext(ctx);
     if (data.active !== true) {
@@ -149,7 +143,7 @@ export const listAgentsTool: McpToolDef = {
   name: 'list_agents',
   description: 'List every agent def registered with this host\'s @jini-ai/agent-runtime — {id, name} pairs suitable for start_run\'s optional agentId argument. Static registration data only: this does not probe which agent binaries are actually installed on the host machine.',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-  annotations: { ...READ_ANNOTATIONS, title: 'List registered agents' },
+  annotations: { ...READ_ONLY_ANNOTATIONS, title: 'List registered agents' },
   handler: async ({ ctx }) => getDaemonJson({ baseUrl: ctx.baseUrl, route: '/api/agents' }, daemonCallOptions({ ctx })),
 };
 

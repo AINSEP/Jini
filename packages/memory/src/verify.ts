@@ -15,7 +15,8 @@
  * record log — is generic.
  */
 import { randomUUID } from 'node:crypto';
-import { EventEmitter } from 'node:events';
+import type { EventEmitter } from 'node:events';
+import { createLogBuffer } from './log-buffer.js';
 
 export interface ActiveRuleForVerify {
   name: string;
@@ -233,8 +234,6 @@ export interface VerifyLog {
   clear(): number;
 }
 
-const MAX_RECORDS = 20;
-
 /**
  * Construct a bounded verify-outcome log with its own event emitter.
  * `skipped` outcomes are never persisted — this is a UX surface for
@@ -245,20 +244,7 @@ const MAX_RECORDS = 20;
 export function createVerifyLog(_required: Record<string, never>, optional: { now?: () => number; ids?: () => string; defer?: (required: { callback: () => void }) => void } = {}): VerifyLog {
   const nowMs = optional.now ?? Date.now;
   const nextId = optional.ids ?? randomUUID;
-  const defer = optional.defer ?? (({ callback }: { callback: () => void }) => { setImmediate(callback); });
-  const records: VerifyRecord[] = [];
-  const events = new EventEmitter();
-  events.setMaxListeners(64);
-
-  function emit(record: VerifyRecord | { id: string; status: string; at: number }): void {
-    defer({ callback: () => {
-      try {
-        events.emit('verify', { ...record });
-      } catch {
-        // A listener throwing is not this module's problem.
-      }
-    } });
-  }
+  const { records, events, emit, pushNewest } = createLogBuffer<VerifyRecord, VerifyRecord | { id: string; status: string; at: number }>({ eventName: 'verify' }, optional);
 
   function record({ result }: { result: VerifyResult }, meta: { runId?: string; contextId?: string | null } = {}): VerifyRecord | null {
     if (result.status === 'skipped') return null;
@@ -269,8 +255,7 @@ export function createVerifyLog(_required: Record<string, never>, optional: { no
       ...(meta.runId ? { runId: meta.runId } : {}),
       ...(meta.contextId !== undefined ? { contextId: meta.contextId } : {}),
     };
-    records.unshift(rec);
-    if (records.length > MAX_RECORDS) records.length = MAX_RECORDS;
+    pushNewest(rec);
     emit(rec);
     return rec;
   }
