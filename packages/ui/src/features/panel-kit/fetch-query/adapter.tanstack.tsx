@@ -137,7 +137,9 @@ function useFetchQuery<T>({ key, fetch }: Pick<FetchQueryOptions<T>, 'key' | 'fe
   const { refetch: refresh } = query;
   const refetch = useCallback(() => {
     if (scope.environment.isOnline()) {
-      supersedeInitialRead({ scope, key });
+      // A manual refresh postdates an initial GET too. Cancel its cache ownership first,
+      // or TanStack would join that pre-write snapshot when no data has arrived yet.
+      void scope.client.cancelQueries({ queryKey: key, exact: true, predicate: query => query.isActive() && query.state.data === undefined && query.state.fetchStatus === 'fetching' });
       void refresh();
       return;
     }
@@ -188,18 +190,15 @@ function useFetchMutation<TInput, TOutput>({ run }: Pick<FetchMutationOptions<TI
   return { mutate, status: mutation.status, error: mutation.status === 'error' ? toQueryError({ value: mutation.error }) : null, reset };
 }
 
-/** The query template a loader's reads start from (see `useCachedLoader`'s own comment on it). */
-interface LoaderQueryTemplate { queryKey: QueryKey; structuralSharing: (previous: unknown, incoming: unknown) => unknown; staleTime: number; gcTime: number }
-
 /**
  * One loader read of `required.key`, unwrapped to its value. Lifted out of `useCachedLoader`'s `load`
  * verbatim so the missing-fetch guard (`withCachedLoaderFetch`) wrapping it does not push its
  * callbacks past the function-nesting limit.
  */
-function loadLoaderQuery<T>({ scope, options, required, staleTime }: {
-  scope: Scope; options: LoaderQueryTemplate; required: Pick<CachedLoaderOptions<T>, 'key' | 'fetch'>; staleTime: number;
+function loadLoaderQuery<T>({ scope, gcTime, required, staleTime }: {
+  scope: Scope; gcTime: number; required: Pick<CachedLoaderOptions<T>, 'key' | 'fetch'>; staleTime: number;
 }): Promise<T> {
-  const selected = { ...options, ...publicationOptions<T>({ scope, key: required.key, staleTime }, { gcTime: options.gcTime }),
+  const selected = { ...publicationOptions<T>({ scope, key: required.key, staleTime }, { gcTime }),
     queryFn: () => read({ scope, key: required.key, fetch: required.fetch }) };
   return scope.client.fetchQuery(selected).catch(error => {
     // A forced refresh can supersede a loader's request without aborting its transport.
@@ -236,7 +235,7 @@ function useCachedLoader<T>({ key, fetch }: CachedLoaderDefaults<T>, { staleTime
       // `fetch` is the loader's optional default; `withCachedLoaderFetch` rejects an argument-less read
       // that has none before any query is built (see `CachedLoaderDefaults`).
       load: (requested: CachedLoaderDefaults<T> = { key, fetch }, { staleTime: readStaleTime = staleTime }: { staleTime?: number } = {}) =>
-        withCachedLoaderFetch({ ...requested, read: required => loadLoaderQuery({ scope, options, required, staleTime: readStaleTime }) }),
+        withCachedLoaderFetch({ ...requested, read: required => loadLoaderQuery({ scope, gcTime: options.gcTime, required, staleTime: readStaleTime }) }),
       replace: ({ value }: { value: T }) => {
         const query = scope.client.getQueryCache().build(scope.client, options);
         const history = historyFor({ scope, query });
@@ -246,13 +245,6 @@ function useCachedLoader<T>({ key, fetch }: CachedLoaderDefaults<T>, { staleTime
       },
     };
   }, [scope, key, fetch, staleTime]);
-}
-
-/** A host write/refresh postdates the initial GET as well as a background GET. TanStack
- * normally joins an initial fetch with no data, which would let that pre-write snapshot win.
- * Cancel its cache ownership before requesting the replacement; transports need no abort API. */
-function supersedeInitialRead({ scope, key }: { scope: Scope; key: QueryKey }, _optional: Record<string, never> = {}): void {
-  void scope.client.cancelQueries({ queryKey: key, exact: true, predicate: query => query.isActive() && query.state.data === undefined && query.state.fetchStatus === 'fetching' });
 }
 
 /** One invalidation path serves both imperative refreshes and accepted writes. */

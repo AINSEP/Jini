@@ -44,8 +44,8 @@ import { useSettingsSliceRefresh as useSettingsSliceRefreshDefault, useSettingsS
  * re-measure against the new bar.**
  *
  * Same shape as `use-assistant-chats.hooks.ts`'s `useAssistantChats` exemption — see that one for
- * the full reasoning. `commitQueuedSave` (first pass) and `canAcceptRefresh` (this pass, pulled out
- * of `refresh`'s two duplicated guard checks — see its own doc) are the two pieces of this hook's
+ * the full reasoning. `commitQueuedSave` and `canAcceptRefresh` (the post-await refresh guard —
+ * see its own doc) are the two pieces of this hook's
  * logic that genuinely fit a top-level pure-function shape (0–4 plain params, no ref reads);
  * `refresh` itself dropped from 9/5 to 5/4 as a result, its own per-function score real progress,
  * not exempted. What remains (`runSave`/`onChange`/the unmount cleanup/the rest of `refresh`) each
