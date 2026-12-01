@@ -1,4 +1,3 @@
-import { useCallback as useQueryFetchCallback } from "react";
 import { useFetchQuery, useFetchMutation, useInvalidate } from "../../../react/kit.js";
 import { useCallback, useState } from "react";
 import type { AdminMenu } from "../api/menus-api.types.js";
@@ -30,7 +29,7 @@ import { type Translate } from '@jini-ai/core/text';
  * the widgets library hook's `requestTrash`/`confirmTrash`/`cancelTrash` shape exactly.
  */
 
-export interface MenusDependencies {
+interface MenusDependencies {
   port: MenusPort;
   t: Translate;
   /** The host's request-error predicate — see `menus-host-kit.ts`. */
@@ -79,7 +78,7 @@ function describeMenuTrashError(
 }
 
 export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<string, never> = {}): MenusController {
-  const queryFetch = useQueryFetchCallback(async () => {
+  const queryFetch = useCallback(async () => {
     try { return (await port.listMenus()).menus; }
     catch (error) { if (error instanceof Error) throw error; throw new Error("failed to load menus", { cause: error }); }
   }, [port]);
@@ -91,12 +90,6 @@ export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<
   const error = actionError ?? query.error?.message ?? null;
   const [pendingTrash, setPendingTrash] = useState<AdminMenu | null>(null);
   const [trashingId, setTrashingId] = useState<string | null>(null);
-
-  // Latest-wins for `load()`: the mount read and each trash re-read can be in flight together with
-  // no ordering guarantee. Without it, trashing A then B lets A's older read settle last and put B
-  // back to `active`. Same guard `use-widgets-library.hooks.ts` uses for the same shape.
-  // The cache now owns the latest-wins reads described above.
-  const load = useCallback(() => invalidate({ key: ["menus"] }), [invalidate]);
 
   /** Opens the "Move to trash?" confirm for `menu` — no network call happens until
    *  {@link confirmTrash}. */
@@ -120,7 +113,7 @@ export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<
     } catch (e) {
       const { alreadyGone, message } = describeMenuTrashError({ e: e, fallback: "delete failed", translate: t, kit });
       if (alreadyGone) {
-        load();
+        invalidate({ key: ["menus"] });
       } else {
         setError(message);
       }
@@ -130,14 +123,6 @@ export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<
     }
   }
 
-  return {
-    menus,
-    error,
-    pendingTrash,
-    trashing: pendingTrash !== null && trashingId === pendingTrash.id,
-    requestTrash,
-    confirmTrash,
-    cancelTrash,
-    t,
-  };
+  return { menus, error, pendingTrash, trashing: pendingTrash !== null && trashingId === pendingTrash.id,
+    requestTrash, confirmTrash, cancelTrash, t };
 }

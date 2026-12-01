@@ -3872,7 +3872,6 @@
   "types": "./dist/screens/menus/api/menus-api.d.ts",
   "symbols": {
    "MenusApi": "type:b40fa948cf",
-   "MenusRequestFn": "type:26f4775a3d",
    "createMenusApi": "function:cb99c6205c"
   }
  },
@@ -3890,16 +3889,9 @@
  "./screens/menus/hooks/menus-dependencies.hooks": {
   "types": "./dist/screens/menus/hooks/menus-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeMenusPortOptions": "interface:f21521f277",
    "MenusTrashClient": "interface:9e9b93a84e",
    "createFakeMenusPort": "function:a90cecbc7c",
    "createMenusPort": "function:eebe6ecf3e"
-  }
- },
- "./screens/menus/hooks/menus-port.hooks": {
-  "types": "./dist/screens/menus/hooks/menus-port.hooks.d.ts",
-  "symbols": {
-   "MenusPort": "interface:6aa12d28d6"
   }
  },
  "./screens/menus/hooks/use-menu-editor-state.hooks": {
@@ -3925,7 +3917,6 @@
   "types": "./dist/screens/menus/hooks/use-menu-editor.hooks.d.ts",
   "symbols": {
    "MenuEditorController": "interface:105e91e921",
-   "MenuEditorDependencies": "interface:8684f0be3f",
    "useMenuEditor": "function:ef7bcb4308"
   }
  },
@@ -3933,7 +3924,6 @@
   "types": "./dist/screens/menus/hooks/use-menus.hooks.d.ts",
   "symbols": {
    "MenusController": "interface:a054879b14",
-   "MenusDependencies": "interface:5fc3cbb48d",
    "useMenus": "function:ab99c46793"
   }
  },
@@ -3948,8 +3938,7 @@
  "./screens/menus/MenuEditor": {
   "types": "./dist/screens/menus/MenuEditor.d.ts",
   "symbols": {
-   "MenuEditor": "function:0a13bcc68d",
-   "MenuEditorProps": "interface:00ebfa6b31"
+   "MenuEditor": "function:0a13bcc68d"
   }
  },
  "./screens/menus/MenuEditor.hooks": {
@@ -3974,15 +3963,13 @@
  "./screens/menus/Menus": {
   "types": "./dist/screens/menus/Menus.d.ts",
   "symbols": {
-   "Menus": "function:14eb4b4a0d",
-   "MenusProps": "interface:9ca9692427"
+   "Menus": "function:14eb4b4a0d"
   }
  },
  "./screens/menus/menus-host-kit": {
   "types": "./dist/screens/menus/menus-host-kit.d.ts",
   "symbols": {
    "MenusApiErrorLike": "interface:f735ded7c7",
-   "MenusFailureReporter": "interface:d1c14c7f9a",
    "MenusHostKit": "interface:5d03b0b57c"
   }
  },
@@ -3992,42 +3979,11 @@
    "createMenusDictionary": "function:516f157ee3"
   }
  },
- "./screens/menus/menus-i18n/menus-editor-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-editor-i18n.d.ts",
-  "symbols": {
-   "MENUS_EDITOR_I18N": "variable:112090885c"
-  }
- },
- "./screens/menus/menus-i18n/menus-item-advanced-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.d.ts",
-  "symbols": {
-   "MENUS_ITEM_ADVANCED_I18N": "variable:15e5dd4e8c"
-  }
- },
- "./screens/menus/menus-i18n/menus-item-fields-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.d.ts",
-  "symbols": {
-   "MENUS_ITEM_FIELDS_I18N": "variable:8ecd782eb8"
-  }
- },
- "./screens/menus/menus-i18n/menus-list-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-list-i18n.d.ts",
-  "symbols": {
-   "MENUS_LIST_I18N": "variable:c4ed9193a1"
-  }
- },
- "./screens/menus/menus-i18n/menus-page-link-i18n": {
-  "types": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.d.ts",
-  "symbols": {
-   "MENUS_PAGE_LINK_I18N": "variable:d383c52958"
-  }
- },
  "./screens/menus/page-link-rules": {
   "types": "./dist/screens/menus/page-link-rules.d.ts",
   "symbols": {
    "MenuPageChoice": "interface:c2ea0d8111",
    "MenuTargetEditorKind": "type:2c2424e5dc",
-   "PageMenuTarget": "type:ad36d3c4c4",
    "hasPageLinks": "function:6ccff332a9",
    "menuTargetEditorKind": "function:e06da9d558",
    "pageItemsForSave": "function:6c81a85bc0",
@@ -4039,9 +3995,7 @@
  "./screens/observability/api/observability-api": {
   "types": "./dist/screens/observability/api/observability-api.d.ts",
   "symbols": {
-   "ObservabilityAdminRequest": "type:b732caee0f",
    "ObservabilityApi": "type:c2a66d2bcb",
-   "ObservabilityApiDependencies": "interface:7cfab4de17",
    "createObservabilityApi": "function:6ecd03c51a"
   }
  },
@@ -4049,36 +4003,21 @@
   "types": "./dist/screens/observability/api/observability-api.types.d.ts",
   "symbols": {
    "AdminObservabilityStatus": "interface:16d4be881f",
-   "AdminTelemetryDeliveryStatus": "interface:22c84135d0",
    "AdminTelemetryTestResult": "interface:241a08f9c0"
   }
  },
  "./screens/observability/hooks/observability-status-dependencies.hooks": {
   "types": "./dist/screens/observability/hooks/observability-status-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeObservabilityStatusPortOptions": "interface:72492bb69c",
    "createFakeObservabilityStatusPort": "function:6e588fa42d",
    "createObservabilityStatusPort": "function:05e389cecd"
-  }
- },
- "./screens/observability/hooks/observability-status-port.hooks": {
-  "types": "./dist/screens/observability/hooks/observability-status-port.hooks.d.ts",
-  "symbols": {
-   "ObservabilityStatusPort": "interface:5179712fcd"
   }
  },
  "./screens/observability/hooks/recent-server-errors-dependencies.hooks": {
   "types": "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeRecentServerErrorsPortOptions": "interface:881a54a459",
    "createFakeRecentServerErrorsPort": "function:6acef18f71",
    "createRecentServerErrorsPort": "function:dfd43d90dc"
-  }
- },
- "./screens/observability/hooks/recent-server-errors-port.hooks": {
-  "types": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.d.ts",
-  "symbols": {
-   "RecentServerErrorsPort": "interface:7bc53eca38"
   }
  },
  "./screens/observability/hooks/use-observability-status.hooks": {
@@ -4086,7 +4025,6 @@
   "symbols": {
    "ObservabilityErrorDescriber": "type:6656650859",
    "ObservabilityStatusController": "interface:b31b7c3640",
-   "ObservabilityStatusDependencies": "interface:daaac1b5b5",
    "useObservabilityStatus": "function:7d62dc9266"
   }
  },
@@ -4094,7 +4032,6 @@
   "types": "./dist/screens/observability/hooks/use-observability-tab.hooks.d.ts",
   "symbols": {
    "ObservabilityTabArgs": "interface:ad407822cb",
-   "ObservabilityTabNavigate": "type:700db471a7",
    "useObservabilityTab": "function:7099cc3779"
   }
  },
@@ -4127,11 +4064,7 @@
   "types": "./dist/screens/observability/Observability.d.ts",
   "symbols": {
    "Observability": "function:f335da2da0",
-   "ObservabilityKitValuesHook": "type:55fd4769b5",
-   "ObservabilityLayoutClassNames": "interface:08b83c65ce",
-   "ObservabilityProps": "interface:7bc056acb0",
-   "ObservabilityTabHook": "type:2ad19c0272",
-   "ObservabilityThemeBoundaryHook": "type:280cd74ad7"
+   "ObservabilityProps": "interface:7bc056acb0"
   }
  },
  "./screens/observability/observability-i18n": {

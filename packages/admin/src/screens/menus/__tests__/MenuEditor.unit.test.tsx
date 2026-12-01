@@ -43,10 +43,8 @@ const MENU_WITH_NESTED_CHILD: { menu: { id: string; title: string; slug: string;
 };
 
 /**
- * `targetForKind` — pulled apart from the four `?? ""` fallbacks that used to be inline
- * (2026-08-06, complexity pass, fourth pass; see `orEmpty`'s own doc in the source file). The
- * `item-row fields` describe block above only ever renders a "url" target through the full
- * `MenuEditor`; these tests exercise all four kinds directly, no fetch/render involved.
+ * `targetForKind` preserves carried values and empty defaults for each link kind.
+ * These tests exercise the reshaping rules directly, without a render or fetch.
  */
 describe("targetForKind", () => {
   it("switches to url, carrying over an existing href", () => {

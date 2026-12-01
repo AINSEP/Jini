@@ -18,7 +18,7 @@ export function MenuPageLinkFields({ item, path, pages, onChange, t, useMenuPage
   return <>
     <label className="jini-menu-page-link-label">
       <span className="jini-menu-page-link-visually-hidden">{t("Page")}</span>
-      <select aria-label={t("Page")} value={state.value}
+      <select value={state.value}
         onChange={state.selectPage}>
         {state.choices.map((page) => <option key={page.id} value={page.id}>{page.title}</option>)}
       </select>

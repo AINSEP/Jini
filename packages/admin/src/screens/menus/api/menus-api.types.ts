@@ -5,6 +5,8 @@ import type {
 export interface AdminMenuTarget {
   kind: "entryRef" | "termRef" | "url" | "route";
   entryId?: string;
+  entryType?: string;
+  lastKnownHref?: string;
   termId?: string;
   taxonomy?: string;
   href?: string;

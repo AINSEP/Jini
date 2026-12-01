@@ -34,7 +34,7 @@ export function createMenusPort(
 }
 
 /** Seed state for {@link createFakeMenusPort}. */
-export interface FakeMenusPortOptions {
+interface FakeMenusPortOptions {
   menus?: AdminMenu[];
 }
 

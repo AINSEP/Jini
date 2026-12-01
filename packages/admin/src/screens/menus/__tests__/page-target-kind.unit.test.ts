@@ -1,5 +1,6 @@
+import type { AdminMenuTarget } from "../api/menus-api.types.js";
 import { expect, it } from "vitest";
-import { hasPageLinks, menuTargetEditorKind, pageItemsForSave, pageLinkState, pageTargetForChoice, targetForKind, type PageMenuTarget } from "../page-link-rules.js";
+import { hasPageLinks, menuTargetEditorKind, pageItemsForSave, pageLinkState, pageTargetForChoice, targetForKind } from "../page-link-rules.js";
 
 it("distinguishes Page from existing generic Entry links without changing the public ref discriminator", () => {
   const entry = { kind: "entryRef" as const, entryId: "post-1" };
@@ -35,8 +36,8 @@ it("respects an explicit non-page content type even when its id appears in the p
 });
 
 it("finds a nested page reference under an explicitly non-page parent", () => {
-  const parent: PageMenuTarget = { kind: "entryRef", entryId: "recipe-1", entryType: "recipe" };
-  const child: PageMenuTarget = { kind: "entryRef", entryId: "page-1", entryType: "page" };
+  const parent: AdminMenuTarget = { kind: "entryRef", entryId: "recipe-1", entryType: "recipe" };
+  const child: AdminMenuTarget = { kind: "entryRef", entryId: "page-1", entryType: "page" };
   expect(hasPageLinks({ items: [{
     id: "recipe", target: parent,
     children: [{ id: "about", target: child }],
@@ -50,7 +51,7 @@ it("preserves an existing page path snapshot ahead of an old generic URL", () =>
 });
 
 it("saves an unfinished Page choice with an empty id and no guessed URL", () => {
-  const target: PageMenuTarget = { kind: "entryRef", entryType: "page" };
+  const target: AdminMenuTarget = { kind: "entryRef", entryType: "page" };
   expect(pageItemsForSave({ items: [{ id: "unfinished", target }] })).toEqual([
     { id: "unfinished", target: { kind: "entryRef", entryId: "", entryType: "page" } },
   ]);
@@ -89,8 +90,8 @@ it.each([
 });
 
 it("updates a nested legacy selection with the current public path, leaving an explicitly non-page sibling alone", () => {
-  const legacy: PageMenuTarget = { kind: "entryRef", entryId: "about", lastKnownHref: "/old" };
-  const article: PageMenuTarget = { kind: "entryRef", entryId: "about", entryType: "post" };
+  const legacy: AdminMenuTarget = { kind: "entryRef", entryId: "about", lastKnownHref: "/old" };
+  const article: AdminMenuTarget = { kind: "entryRef", entryId: "about", entryType: "post" };
   const children = [{ id: "page", target: legacy }, { id: "post", target: article }];
   const root = { id: "root", target: { kind: "url" as const, href: "/" }, children };
   expect(pageItemsForSave({ items: [root], pages: [{ id: "about", title: "About", status: "published", publicPath: "/new" }] }))

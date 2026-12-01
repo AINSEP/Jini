@@ -1,17 +1,12 @@
+import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
 import type { ToolGapEntry } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import type { ServerLogFilters, ServerLogsResult } from "@jini-ai/core/contracts/site/platform-server-logs";
 import type { AdminObservabilityStatus, AdminTelemetryTestResult } from "./observability-api.types.js";
 
-/**
- * The host's authenticated admin request (its session, CSRF and error mapping). This client never
- * builds its own transport: every call goes through the one the host already authorizes.
- */
-export type ObservabilityAdminRequest = <T>(required: { path: string }, optional?: { init?: RequestInit }) => Promise<T>;
-
-export interface ObservabilityApiDependencies {
+interface ObservabilityApiDependencies {
   /** The host's authenticated admin request. */
-  request: ObservabilityAdminRequest;
+  request: AdminRequestFn;
   /** The workspace every `system/*` route is scoped under. */
   workspaceId: string;
 }

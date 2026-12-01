@@ -11,7 +11,7 @@ export interface AdminObservabilityStatus {
   providers?: { providerId: string; exportEnabled?: boolean; lastExport: AdminTelemetryDeliveryStatus | null; lastShutdown: AdminTelemetryDeliveryStatus | null }[];
 }
 /** Sanitized delivery DTO from the server; status carries no destination path or credential. */
-export interface AdminTelemetryDeliveryStatus {
+interface AdminTelemetryDeliveryStatus {
   phase: "export" | "shutdown";
   outcome: "ok" | "failed";
   host: string;

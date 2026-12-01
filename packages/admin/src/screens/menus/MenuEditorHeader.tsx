@@ -6,7 +6,7 @@ import type { MenuEditorController } from "./hooks/use-menu-editor.hooks.js";
  * authoring modes. The back link's target is the host's list route, passed as `menusHref`.
  */
 
-export type MenuEditorHeaderState = Pick<MenuEditorController, "isNew" | "menu" | "copyHtmlEmbed" | "copyFeedback" | "message" | "save" | "saving" | "confirmLeave" | "t" | "leaveGuardOwner">;
+type MenuEditorHeaderState = Pick<MenuEditorController, "isNew" | "menu" | "copyHtmlEmbed" | "copyFeedback" | "message" | "save" | "saving" | "confirmLeave" | "t" | "leaveGuardOwner">;
 
 /** The back link, guarded by the dirty check. */
 function MenuEditorBackLink({ menusHref, confirmLeave, t, leaveGuardOwner }: { menusHref: string } & Pick<MenuEditorHeaderState, "confirmLeave" | "t" | "leaveGuardOwner">) {

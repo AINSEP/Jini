@@ -367,7 +367,6 @@
       "./deployment/host/hooks/publish-credentials-port.hooks": "universal",
       "./screens/menus/page-link-rules": "universal",
       "./screens/menus/html-rules": "universal",
-      "./screens/menus/hooks/menus-port.hooks": "universal",
       "./screens/menus/MenuEditor.hooks": "browser",
       "./screens/menus/MenuPageLinkFields.hooks": "browser",
       "./screens/menus/MenuPageLinkFields": "browser",
@@ -541,8 +540,6 @@
       "./screens/observability/api/observability-api.types": "universal",
       "./screens/observability/hooks/observability-status-dependencies.hooks": "universal",
       "./screens/observability/hooks/recent-server-errors-dependencies.hooks": "universal",
-      "./screens/observability/hooks/observability-status-port.hooks": "universal",
-      "./screens/observability/hooks/recent-server-errors-port.hooks": "universal",
       "./screens/observability/hooks/use-observability-status.hooks": "browser",
       "./screens/observability/hooks/use-recent-server-errors.hooks": "browser",
       "./screens/observability/hooks/use-queries-tab.hooks": "browser",
@@ -683,11 +680,6 @@
       "./screens/media/hooks/use-media-grid-size.hooks": "browser",
       "./screens/media/hooks/use-media-card-details.hooks": "browser",
       "./screens/menus/menus-i18n/create-menus-dictionary": "universal",
-      "./screens/menus/menus-i18n/menus-editor-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-item-advanced-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-item-fields-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-list-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-page-link-i18n": "universal",
       "./screens/collections/collections-i18n/collections-audit-embed-i18n": "universal",
       "./screens/collections/collections-i18n/collections-dialogs-i18n": "universal",
       "./screens/collections/collections-i18n/collections-entries-i18n": "universal",
@@ -1106,9 +1098,7 @@
         "./screens/observability/api/observability-api": "browser",
         "./screens/observability/api/observability-api.types": "browser",
         "./screens/observability/hooks/observability-status-dependencies.hooks": "browser",
-        "./screens/observability/hooks/observability-status-port.hooks": "browser",
         "./screens/observability/hooks/recent-server-errors-dependencies.hooks": "browser",
-        "./screens/observability/hooks/recent-server-errors-port.hooks": "browser",
         "./screens/observability/hooks/use-observability-status.hooks": "browser",
         "./screens/observability/hooks/use-queries-tab.hooks": "browser",
         "./screens/observability/hooks/use-observability-tab.hooks": "browser",
@@ -2923,11 +2913,6 @@
       "import": "./dist/screens/menus/html-rules.js",
       "default": "./dist/screens/menus/html-rules.js"
     },
-    "./screens/menus/hooks/menus-port.hooks": {
-      "types": "./dist/screens/menus/hooks/menus-port.hooks.d.ts",
-      "import": "./dist/screens/menus/hooks/menus-port.hooks.js",
-      "default": "./dist/screens/menus/hooks/menus-port.hooks.js"
-    },
     "./screens/menus/MenuEditor.hooks": {
       "types": "./dist/screens/menus/MenuEditor.hooks.d.ts",
       "import": "./dist/screens/menus/MenuEditor.hooks.js",
@@ -3773,16 +3758,6 @@
       "import": "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.js",
       "default": "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.js"
     },
-    "./screens/observability/hooks/observability-status-port.hooks": {
-      "types": "./dist/screens/observability/hooks/observability-status-port.hooks.d.ts",
-      "import": "./dist/screens/observability/hooks/observability-status-port.hooks.js",
-      "default": "./dist/screens/observability/hooks/observability-status-port.hooks.js"
-    },
-    "./screens/observability/hooks/recent-server-errors-port.hooks": {
-      "types": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.d.ts",
-      "import": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.js",
-      "default": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.js"
-    },
     "./screens/observability/hooks/use-observability-status.hooks": {
       "types": "./dist/screens/observability/hooks/use-observability-status.hooks.d.ts",
       "import": "./dist/screens/observability/hooks/use-observability-status.hooks.js",
@@ -4466,31 +4441,6 @@
       "types": "./dist/screens/menus/menus-i18n/create-menus-dictionary.d.ts",
       "import": "./dist/screens/menus/menus-i18n/create-menus-dictionary.js",
       "default": "./dist/screens/menus/menus-i18n/create-menus-dictionary.js"
-    },
-    "./screens/menus/menus-i18n/menus-editor-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-editor-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-item-advanced-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-item-fields-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-list-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-list-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-list-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-list-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-page-link-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js"
     },
     "./screens/collections/collections-i18n/collections-audit-embed-i18n": {
       "types": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.d.ts",
@@ -5382,12 +5332,6 @@
       ],
       "screens/observability/hooks/recent-server-errors-dependencies.hooks": [
         "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.d.ts"
-      ],
-      "screens/observability/hooks/observability-status-port.hooks": [
-        "./dist/screens/observability/hooks/observability-status-port.hooks.d.ts"
-      ],
-      "screens/observability/hooks/recent-server-errors-port.hooks": [
-        "./dist/screens/observability/hooks/recent-server-errors-port.hooks.d.ts"
       ],
       "screens/observability/hooks/use-observability-status.hooks": [
         "./dist/screens/observability/hooks/use-observability-status.hooks.d.ts"
