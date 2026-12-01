@@ -11,6 +11,5 @@ describe('agent-protocol/index root barrel', () => {
     expect(typeof agentProtocolBarrel.noopAccountFailureClassifier).toBe('object');
     expect(typeof agentProtocolBarrel.mapPiRpcEvent).toBe('function');
     expect(typeof agentProtocolBarrel.attachPiRpcSession).toBe('function');
-    expect(typeof agentProtocolBarrel.parsePiModels).toBe('function');
   });
 });

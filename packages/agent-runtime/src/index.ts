@@ -20,13 +20,10 @@ export * from './paths.js';
 export * from './models.js';
 export * from './capabilities.js';
 export * from './invocation.js';
-export * from './mmd-routes.js';
 export * from './metadata.js';
-export * from './mcp.js';
 export * from './executables.js';
 export * from './role-marker-guard.js';
 export * from './auth.js';
-export * from './opencode-log.js';
 export * from './env.js';
 export * from './launch.js';
 export * from './resolution.js';
@@ -42,19 +39,6 @@ export * from './model-catalog-cache.js';
 // Registry + defs.
 export * from './registry.js';
 export * from './defs/index.js';
-// `model-registry.ts`: the provider/model/agent-picker vocabulary
-// (`AgentDefinition`, `CredentialStatus`, `ModelProvider`,
-// `ModelCatalogOption`, `AgentModelChoice`) + pure helpers a chat/model
-// picker UI needs — distinct from `registry.ts`'s `BASE_AGENT_DEFS` CLI
-// adapter catalog above (same word, different concept; kept as a separate
-// module and file to avoid colliding on the `registry` name). Reuses this
-// package's own `AgentDiagnostic`/`AgentDiagnosticSeverity`/`AgentFixIntent`
-// from `./types.js` rather than redefining a second, looser copy; its own
-// `ModelOption` is exported here as `ModelCatalogOption` since the plain
-// `ModelOption` name is already owned by `agent-protocol/acp/models.ts`'s
-// narrower ACP-probe shape re-exported below.
-export * from './model-registry.js';
-
 // Stream parsers expose their event unions so consumers cannot guess nonexistent payload fields.
 // json-event-stream remains a generic ParserKind-dispatched parser with Record<string, unknown>;
 // an accurate union across its many CLI formats requires a separate contract decision.
@@ -71,10 +55,6 @@ export {
   setAcpModelProbe,
   detectAcpModels as probeAcpModels,
 } from './acp-model-probe.js';
-// Runtime defs use `parsePiModels`; the protocol parser is exported as `parsePiRpcModels`
-// below to avoid a public-name collision while preserving both consumers' contracts.
-export * from './pi-models.js';
-export * from './prompt-augmenter.js';
 export * from './runtime-def-binding.js';
 export * from './runtime-port-bindings.js';
 export * from './defs/codex/options.js';
@@ -105,7 +85,6 @@ export {
   noopAccountFailureClassifier,
   mapPiRpcEvent,
   attachPiRpcSession,
-  parsePiModels as parsePiRpcModels,
   type PiRpcSession,
   type PiRpcSessionOptions,
 } from './agent-protocol/index.js';

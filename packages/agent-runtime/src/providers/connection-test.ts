@@ -1,3 +1,4 @@
+import { providerProbeErrorDetail, providerProbeNetworkErrorKind } from './response-text.js';
 import { redactSecrets } from '@jini-ai/core';
 /**
  * @module providers/connection-test
@@ -96,12 +97,6 @@ function isSmokeOkReply(text: unknown): boolean {
   return typeof text === 'string' && text.trim().toLowerCase() === 'ok';
 }
 
-function firstCandidateFinishReason(
-  { candidates }: { candidates: Array<{ finishReason?: unknown }> | undefined }, _options = {},
-): unknown {
-  return candidates?.[0]?.finishReason;
-}
-
 /**
  * The provider's own reason for stopping, when a 2xx carried no usable text.
  *
@@ -120,7 +115,7 @@ function extractFinishReason(data: unknown): string {
     stop_reason?: unknown;
   };
   const raw =
-    firstCandidateFinishReason({ candidates: root?.candidates }) ?? root?.choices?.[0]?.finish_reason ?? root?.stop_reason;
+    root?.candidates?.[0]?.finishReason ?? root?.choices?.[0]?.finish_reason ?? root?.stop_reason;
   return typeof raw === 'string' && raw.trim() ? raw.trim() : '';
 }
 
@@ -137,7 +132,7 @@ function isLikelyModelErrorText(text: string): boolean {
   );
 }
 
-function statusToKind(status: number, detailText = ''): ConnectionTestKind {
+function statusToKind(status: number, detailText: string): ConnectionTestKind {
   if (status === 401 || (status === 400 && isLikelyAuthErrorText(detailText))) return 'auth_failed';
   if (status === 403) return isLikelyAuthErrorText(detailText) ? 'auth_failed' : 'forbidden';
   if (status === 404) return isLikelyModelErrorText(detailText) ? 'not_found_model' : 'invalid_base_url';
@@ -147,38 +142,6 @@ function statusToKind(status: number, detailText = ''): ConnectionTestKind {
 function fallbackStatusKind({ status }: { status: number }, _options = {}): ConnectionTestKind {
   if (status === 429) return 'rate_limited';
   return status >= 500 ? 'upstream_unavailable' : 'unknown';
-}
-
-function networkErrorToKind(err: unknown): ConnectionTestKind {
-  if (err instanceof Error) {
-    if (err.name === 'AbortError') return 'timeout';
-    const cause = (err as { cause?: { code?: string } }).cause;
-    const code = cause?.code;
-    if ([
-      'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT',
-      'EHOSTUNREACH', 'ENETUNREACH', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-    ].includes(code ?? '')) {
-      return 'invalid_base_url';
-    }
-  }
-  return 'unknown';
-}
-
-function providerErrorMessage({ error }: { error: unknown }, _options = {}): string {
-  if (!error || typeof error !== 'object') return '';
-  const message = (error as { message?: unknown }).message;
-  return typeof message === 'string' && message.trim() ? message : '';
-}
-
-function extractProviderErrorDetail(data: unknown, rawText: string): string {
-  const obj = data && typeof data === 'object' ? data : null;
-  const error = obj ? (obj as { error?: unknown }).error : null;
-  if (typeof error === 'string') return error;
-  const nestedMessage = providerErrorMessage({ error });
-  if (nestedMessage) return nestedMessage;
-  const message = obj ? (obj as { message?: unknown }).message : null;
-  if (typeof message === 'string' && message.trim()) return message;
-  return rawText.trim().slice(0, 240);
 }
 
 interface ProviderCallShape {
@@ -343,7 +306,7 @@ function inspectProviderResponse(
   }, _options = {},
 ): ConnectionTestResponse {
   if (!response.ok) {
-    const redactedDetail = redactSecrets({ input: extractProviderErrorDetail(data, rawText).slice(0, 240) }, { exactSecrets: [input.apiKey] });
+    const redactedDetail = redactSecrets({ input: providerProbeErrorDetail({ data, rawText }).slice(0, 240) }, { exactSecrets: [input.apiKey] });
     return {
       ok: false,
       kind: statusToKind(response.status, redactedDetail),
@@ -488,7 +451,7 @@ async function performProviderCall(
   } catch (err) {
     result = {
       ok: false,
-      kind: networkErrorToKind(err),
+      kind: providerProbeNetworkErrorKind({ error: err }),
       latencyMs: Date.now() - start,
       model,
       detail: providerFailureDetail({ err, apiKey: input.apiKey }),

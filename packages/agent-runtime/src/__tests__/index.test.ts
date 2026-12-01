@@ -22,7 +22,7 @@ describe('@jini-ai/agent-runtime root barrel', () => {
     expect(typeof pkgBarrel.createQoderStreamHandler).toBe('function');
   });
 
-  it('resolves the two barrel-merge name collisions to distinct, real implementations', () => {
+  it('resolves the ACP barrel-merge name collision to distinct, real implementations', () => {
     // `detectAcpModels` (the real ACP transport, from agent-protocol/) and
     // `probeAcpModels` (acp-model-probe.ts's injectable no-op-by-default
     // seam, used internally by defs/shared.ts) are two different functions
@@ -31,17 +31,5 @@ describe('@jini-ai/agent-runtime root barrel', () => {
     expect(pkgBarrel.detectAcpModels).not.toBe(pkgBarrel.probeAcpModels);
     expect(typeof pkgBarrel.probeAcpModels).toBe('function');
 
-    // `parsePiRpcModels` is the agent-protocol/pi-rpc name for the SAME function as `parsePiModels`
-    // (pi-models.ts): the two ported copies were deduplicated into one implementation, so the
-    // alias must stay the single implementation rather than drift into a second copy.
-    expect(typeof pkgBarrel.parsePiModels).toBe('function');
-    expect(typeof pkgBarrel.parsePiRpcModels).toBe('function');
-    expect(pkgBarrel.parsePiRpcModels).toBe(pkgBarrel.parsePiModels);
-    const stdout = 'provider model\nopenai gpt-5\nanthropic claude\n';
-    expect(pkgBarrel.parsePiRpcModels({ stdout })).toEqual([
-      { id: 'default', label: 'Default (CLI config)' },
-      { id: 'openai/gpt-5', label: 'openai/gpt-5' },
-      { id: 'anthropic/claude', label: 'anthropic/claude' },
-    ]);
   });
 });

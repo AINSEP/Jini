@@ -3,7 +3,6 @@ import {
   buildClaudeMcpConfigArgs,
   parseLineSeparatedModels,
   detectAcpModels,
-  parsePiModels,
   execAgentFile,
   DEFAULT_MODEL_OPTION,
 } from '../shared.js';
@@ -13,7 +12,6 @@ import { codebuddyAgentDef } from '../codebuddy/index.js';
 describe('shared re-exports', () => {
   it('re-exports the injected ports and helpers unchanged', () => {
     expect(typeof detectAcpModels).toBe('function');
-    expect(typeof parsePiModels).toBe('function');
     expect(typeof execAgentFile).toBe('function');
     expect(DEFAULT_MODEL_OPTION).toEqual({ id: 'default', label: 'Default (CLI config)' });
   });

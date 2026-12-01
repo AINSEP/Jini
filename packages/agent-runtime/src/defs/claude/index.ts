@@ -11,9 +11,6 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  */
 import { addDirArgs, nonDefaultFlag, permissionModeArgs, resolveCapabilities, sessionArgs } from '../claude-compatible-args.js';
 import { buildClaudeMcpConfigArgs, DEFAULT_MODEL_OPTION } from '../shared.js';
-import { loadMmdRouteModels } from '../../mmd-routes.js';
-import { loadAnthropicLiveModels, mergeLiveModels } from '../../anthropic-live-models.js';
-import { loadClaudeCodeModels } from '../../claude-code-models.js';
 import type {
   RuntimeAgentDef,
   RuntimeBuildOptions,
@@ -211,16 +208,6 @@ export const claudeAgentDef = {
     // `~/.claude.json`'s server-fetched `additionalModelOptionsCache`. See
     // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
     fallbackModelsAssertedAt: '2026-10-07',
-    fetchModels: async ({ resolvedBin, env }) => {
-      const routed = await loadMmdRouteModels({ env: env, fallbackModels: [] });
-      if (routed) return routed;
-      const [fromCli, fromApi] = await Promise.all([
-        loadClaudeCodeModels(resolvedBin, env, CLAUDE_FALLBACK_MODELS),
-        loadAnthropicLiveModels({ env, fallbackModels: CLAUDE_FALLBACK_MODELS }),
-      ]);
-      if (!fromCli) return fromApi;
-      return fromApi ? mergeLiveModels({ fallback: fromCli, live: fromApi }) : fromCli;
-    },
     // `claude --effort <level>`. The set differs from codex's on both ends — it
     // has `max` and has no `none`/`minimal` — so it is spelled out rather than
     // shared, and `CLAUDE_EFFORT_LEVELS` below is what `buildArgs` validates

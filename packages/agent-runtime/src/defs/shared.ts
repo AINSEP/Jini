@@ -3,13 +3,11 @@
  *
  * Small helpers shared across the per-CLI def literals: re-exports of
  * `execAgentFile`/`DEFAULT_MODEL_OPTION` for convenience, the injected
- * `detectAcpModels`/`parsePiModels` (see `../acp-model-probe.ts` /
- * `../pi-models.ts` for why these are ports, not direct lifts), and the
+ * `detectAcpModels` port (see `../acp-model-probe.ts`), and the
  * small generic parser `parseLineSeparatedModels`.
  *
  */
 import { detectAcpModels } from '../acp-model-probe.js';
-import { parsePiModels } from '../pi-models.js';
 import { execAgentFile } from '../invocation.js';
 import { DEFAULT_MODEL_OPTION } from '../models.js';
 import type {
@@ -18,7 +16,7 @@ import type {
   RuntimeModelOption,
 } from '@jini-ai/core/contracts/agents';
 
-export { detectAcpModels, parsePiModels, execAgentFile, DEFAULT_MODEL_OPTION };
+export { detectAcpModels, execAgentFile, DEFAULT_MODEL_OPTION };
 
 /** Probe an ACP CLI session for its model options, with the default option first. */
 export function acpModelFetcher({ args }: { args: readonly string[] }, { timeoutMs = 15_000 }: { timeoutMs?: number } = {}): NonNullable<RuntimeAgentDef['fetchModels']> {

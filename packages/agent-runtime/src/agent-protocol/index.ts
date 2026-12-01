@@ -23,7 +23,6 @@ export {
 export {
   mapPiRpcEvent,
   attachPiRpcSession,
-  parsePiModels,
   type PiRpcSession,
   type PiRpcSessionOptions,
 } from './pi-rpc/index.js';

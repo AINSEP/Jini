@@ -1,3 +1,4 @@
+import { providerProbeErrorDetail, providerProbeNetworkErrorKind } from './response-text.js';
 import { redactSecrets } from '@jini-ai/core';
 /**
  * @module providers/model-catalog
@@ -15,7 +16,7 @@ import { redactSecrets } from '@jini-ai/core';
  * no OD-branded strings).
  */
 
-import type { ConnectionTestKind, ConnectionTestProtocol, DnsLookupFn, ProviderModelOption, ProviderModelsQuery, ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
+import type { ConnectionTestKind, ConnectionTestProtocol, ProviderModelOption, ProviderModelsQuery, ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrl, validateBaseUrlResolved } from './connection-guard.js';
 import { aihubmixCatalogUrl, aihubmixHeaders, parseAIHubMixCatalog } from './aihubmix.js';
 import { appendVersionedApiPath } from './provider-url.js';
@@ -62,36 +63,6 @@ function statusToKind(status: number): ConnectionTestKind {
   if (status === 404) return 'invalid_base_url';
   if (status === 429) return 'rate_limited';
   if (status >= 500) return 'upstream_unavailable';
-  return 'unknown';
-}
-
-function nonBlankErrorMessage({ value }: { value: unknown }, _options = {}): string | undefined {
-  return typeof value === 'string' && value.trim() ? value : undefined;
-}
-
-function extractProviderErrorDetail(data: unknown, rawText: string): string {
-  const obj = data && typeof data === 'object' ? data as { error?: unknown; message?: unknown } : null;
-  const error = obj ? obj.error : null;
-  if (typeof error === 'string') return error;
-  if (error && typeof error === 'object') {
-    const message = nonBlankErrorMessage({ value: (error as { message?: unknown }).message });
-    if (message !== undefined) return message;
-  }
-  const message = nonBlankErrorMessage({ value: obj ? obj.message : null });
-  return message ?? rawText.trim().slice(0, 240);
-}
-
-const INVALID_BASE_URL_NETWORK_CODES: ReadonlySet<string | undefined> = new Set<string | undefined>(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE']);
-
-function networkErrorToKind(err: unknown): ConnectionTestKind {
-  if (err instanceof Error) {
-    if (err.name === 'AbortError') return 'timeout';
-    const cause = (err as { cause?: { code?: string } }).cause;
-    const code = cause?.code;
-    if (INVALID_BASE_URL_NETWORK_CODES.has(code)) {
-      return 'invalid_base_url';
-    }
-  }
   return 'unknown';
 }
 
@@ -252,7 +223,7 @@ function extractModels(protocol: ModelListProtocol, data: unknown): ProviderMode
   // model whose `types` merely contains `llm`, so dual-tagged image models
   // (e.g. gpt-image-2 -> "image_generation,llm") would otherwise leak in. Those
   // belong to the dedicated image/video/audio pickers.
-  if (protocol === 'aihubmix') return parseAIHubMixCatalog({ data: data }, { chatOnly: true });
+  if (protocol === 'aihubmix') return parseAIHubMixCatalog({ data: data });
   if (protocol === 'openai' || protocol === 'senseaudio') return extractOpenAiModels(data);
   if (protocol === 'anthropic') return extractAnthropicModels(data);
   return extractGoogleModels(data);
@@ -316,7 +287,7 @@ export async function listProviderModels(requiredArgs: Pick<ProviderModelsInput,
     return await collectModelPages({ input, start, url, signal: controller.signal });
   } catch (err) {
     const latencyMs = Date.now() - start;
-    const kind = networkErrorToKind(err);
+    const kind = providerProbeNetworkErrorKind({ error: err });
     const message = err instanceof Error ? err.message : String(err);
     result = {
       ok: false,
@@ -412,7 +383,7 @@ async function fetchCatalogPage(
   if (!response.ok) {
     const detail = parseError
       ? rawText.trim().slice(0, 240) || parseError
-      : extractProviderErrorDetail(data, rawText);
+      : providerProbeErrorDetail({ data, rawText });
     return { failure: {
       ok: false,
       kind: statusToKind(response.status),

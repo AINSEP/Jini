@@ -160,7 +160,7 @@ function frontendBindingFields(input: StartRunInput): Record<string, unknown> {
  * {@link frontendBindingFields} above, and the same "omit when absent" convention. Forwarded as an
  * opaque string — `agent-daemon-server.ts` forwards it the same way, and `AgentExecutor.run()`'s
  * def-level `buildArgs` is what decides what an absent or `'default'` value means for a given CLI
- * (`@jini-ai/agent-runtime`'s `models.ts`/`resolveModelForAgent`).
+ * (the runtime's per-agent argument builders).
  */
 function modelField(input: StartRunInput): Record<string, unknown> {
   const model = input.context?.["model"];

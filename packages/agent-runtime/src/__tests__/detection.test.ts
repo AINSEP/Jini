@@ -39,7 +39,6 @@ import { MODEL_CATALOG_TTL_MS, MODEL_NEGATIVE_TTL_MS } from '../model-discovery.
 import { createAgentRuntimeState } from '../runtime-state.js';
 import type { ModelDiscoveryDeps, AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import { agentCapabilities } from '../capabilities.js';
-import { getRememberedLiveModels, rememberLiveModels } from '../models.js';
 import type { AmrProfileResolver } from '../amr-profile-resolver.js';
 import { AGENT_DEFS } from '../registry.js';
 
@@ -326,15 +325,15 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     }
   });
 
-  it('remembers live models so a later isKnownModel/getRememberedLiveModels lookup can see them', async () => {
+  it('surfaces live models in the scoped catalog', async () => {
     const bin = path.join(dir, 'cursor-agent');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '1.2.3\n' });
     mockState.responses.set(JSON.stringify(['--help']), { stdout: '' });
     mockState.responses.set(JSON.stringify(['models']), { stdout: 'gpt-5 - GPT-5\n' });
     mockState.responses.set(JSON.stringify(['status']), { stdout: 'authenticated' });
-    await detectAgents({  }, { configuredEnvByAgent: scopedEnv(bin) });
-    expect(getRememberedLiveModels({ agentId: 'cursor-agent' }).some((m) => m.id === 'gpt-5')).toBe(true);
+    const results = await detectAgents({  }, { configuredEnvByAgent: scopedEnv(bin) });
+    expect(results.find(agent => agent.id === 'cursor-agent')?.modelCatalog?.models.some(model => model.id === 'gpt-5')).toBe(true);
   });
 
   it('a def with a fetchModels function (devin, via ACP) surfaces live models from the injected AcpModelProbe', async () => {
@@ -388,7 +387,7 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     }
   });
 
-  it('amr: unscoped remembered models are never relabelled as a live catalog on failure', async () => {
+  it('amr: a failed scoped probe never relabels fallback rows as live', async () => {
     const bin = path.join(dir, 'vela');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '0.9.0\n' });
@@ -398,16 +397,14 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
       error: new Error('malformed response'),
     });
     const stubResolver: AmrProfileResolver = { resolveProfile: () => 'profile-a' };
-    rememberLiveModels({ agentId: 'amr', models: [{ id: 'remembered-model', label: 'Remembered' }] }, { scope: 'profile-a' });
     const results = await detectAgents({  }, { configuredEnvByAgent: { amr: { VELA_BIN: bin } }, amrProfileResolver: stubResolver });
     const amr = results.find((a) => a.id === 'amr')!;
     expect(amr.modelsSource).toBe('fallback');
-    // getRememberedLiveModels synthesizes label = id (see models.ts); it has no freshness.
     expect(amr.models).toEqual([]);
     expect(amr.modelCatalog?.freshness).toBe('offline-fallback');
   });
 
-  it('amr: withRememberedAmrModels returns the (empty) fallback unchanged when nothing was remembered for that scope', async () => {
+  it('amr: a failed probe returns the empty fallback for a fresh scope', async () => {
     const bin = path.join(dir, 'vela');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '0.9.0\n' });
@@ -689,7 +686,7 @@ describe('probeAgentModels — the model half of detection, for hosts with their
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('returns the live list (without a --version probe) and remembers it for model validation', async () => {
+  it('returns the live list (without a --version probe) in the scoped catalog', async () => {
     const bin = path.join(dir, 'cursor-agent');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['models']), { stdout: 'gpt-probe-live - GPT Probe\n' });
@@ -698,7 +695,7 @@ describe('probeAgentModels — the model half of detection, for hosts with their
 
     expect(result.source).toBe('live');
     expect(result.models.some((m) => m.id === 'gpt-probe-live')).toBe(true);
-    expect(getRememberedLiveModels({ agentId: 'cursor-agent' }).some((m) => m.id === 'gpt-probe-live')).toBe(true);
+    expect(result.catalog?.models.some((m) => m.id === 'gpt-probe-live')).toBe(true);
   });
 
   it('returns fallbackModels when the binary cannot be found', async () => {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEnvCredentialPort, defaultModelDiscoveryDeps, modelProbeTimeoutMs, parseClaudeInitializeMetadata, parsePiRpcMetadata, probeAgentCatalog, probeClaudeInitialize, probeCliCache, probeCliSubcommand, probeProviderApi } from '../model-discovery-adapters.js';
-import { ModelProbeError } from '../model-discovery-shared.js';
+import { ModelProbeError } from '../core/model-discovery-shared.js';
 import type { AgentDiscoveryConfiguration } from '../model-discovery-types.js';
 import type {
   ModelDiscoveryContext,

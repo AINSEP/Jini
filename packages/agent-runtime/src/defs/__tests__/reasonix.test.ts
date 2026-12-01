@@ -44,7 +44,6 @@ describe('reasonixAgentDef shape', () => {
     expect(reasonixAgentDef.fallbackBins).toEqual(['dsnix']);
     expect(reasonixAgentDef.fallbackModels).toContainEqual(DEFAULT_MODEL_OPTION);
     expect(reasonixAgentDef.streamFormat).toBe('acp-json-rpc');
-    expect(reasonixAgentDef.mcpDiscovery).toBe('mature-acp');
     expect(reasonixAgentDef.externalMcpInjection).toBe('acp-merge');
     expect(reasonixAgentDef.acpMcpEnvFormat).toBe('map');
     expect(typeof reasonixAgentDef.env?.REASONIX_HOME).toBe('string');

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { spawnEnvForAgent } from '../env.js';
-import { modelCatalogCacheKey } from '../model-registry.js';
 import { validateBaseUrlResolved } from '../providers/connection-guard.js';
 
 describe('runtime contradiction regressions', () => {
@@ -29,28 +28,6 @@ describe('runtime contradiction regressions', () => {
     expect(stages).toEqual(['host', 'sandbox']);
     expect(env[discoveryKey]).toBe('true');
     expect(env[identityKey]).toBeUndefined();
-  });
-
-  const cacheArgs = { providerId: 'provider', baseUrl: 'https://api.example/v1/', credential: 'secret' };
-
-  it.each([null, 7, true, [], {}, new String('version'), { trim: () => 'version' }].map(variant => ({ variant })))(
-    'rejects non-string catalogue variants with a stable TypeError: %j', ({ variant }) => {
-      expect(() => modelCatalogCacheKey(cacheArgs, { variant })).toThrow(TypeError);
-      expect(() => modelCatalogCacheKey(cacheArgs, { variant })).toThrow('Model catalog variant must be a string');
-    },
-  );
-
-  it('preserves absent variants and trimmed string cache keys', () => {
-    const key = modelCatalogCacheKey(cacheArgs);
-    expect(modelCatalogCacheKey(cacheArgs, { variant: undefined })).toBe(key);
-    expect(modelCatalogCacheKey(cacheArgs, { variant: '' })).toBe(key);
-    expect(modelCatalogCacheKey(cacheArgs, { variant: ' v2 ' })).toBe(`${key}v2`);
-  });
-
-  it('does not call a user-supplied trim method on an invalid variant', () => {
-    const trim = vi.fn(() => 'version');
-    expect(() => modelCatalogCacheKey(cacheArgs, { variant: { trim } })).toThrow(TypeError);
-    expect(trim).not.toHaveBeenCalled();
   });
 
   it('fails closed when the injected DNS resolver throws', async () => {

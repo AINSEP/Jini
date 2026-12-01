@@ -103,7 +103,7 @@ const CUSTOM_INSTRUCTIONS_OVERLAY_HEADER =
 /**
  * Formats a raw `core.instructions.custom` value as a `PromptAugmenter.systemOverlay()` block, or
  * `null` for empty/whitespace-only text — matching that seam's own "if non-null" contract
- * (`@jini-ai/agent-runtime`'s `prompt-augmenter.ts`) so an operator who has never set instructions
+ * (`@jini-ai/core/contracts/agents`'s `PromptAugmenter`) so an operator who has never set instructions
  * (or has cleared them back to the tab's empty-textarea default) gets byte-identical behavior to
  * before this file existed.
  *

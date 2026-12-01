@@ -12,7 +12,6 @@ import { prepareClaudeHttpMcpConfig } from './defs/claude/mcp-config.js';
 import { buildClaudeMcpDelivery, writeMcpJsonForRun } from './defs/claude/mcp-delivery.js';
 import { prepareClaudeSubagentStartSettings } from './defs/claude/subagent-start.js';
 import { AMR_OPENCODE_BIN_ENV } from './defs/amr/executable-env.js';
-import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 import { OPENCODE_CONFIG_ENV } from './defs/opencode/constants.js';
 import { openCodeToolCallReceipt } from './defs/opencode/tool-calls.js';
 import { MIMO_CONFIG_ENV } from './defs/mimo/constants.js';
@@ -45,7 +44,6 @@ type ToolCallReceipt = (required: { event: Record<string, unknown> }) => Record<
 /** Keyed by the stream dialect (`RuntimeAgentDef.eventParser`) that `json-event-stream.ts` already dispatches on. A
  * dialect is not a CLI: any definition declaring it gets the receipt. */
 const RECEIPT_BY_DIALECT: ReadonlyMap<string, ToolCallReceipt> = new Map([
-  ['legacy-google-stream-json', geminiToolCallReceipt],
   ['opencode', openCodeToolCallReceipt],
 ]);
 

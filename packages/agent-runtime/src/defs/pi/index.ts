@@ -1,6 +1,6 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import path from 'node:path';
-import { DEFAULT_MODEL_OPTION, execAgentFile, parsePiModels } from '../shared.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import type {
   RuntimeAgentDef,
   RuntimeBuildOptions,
@@ -42,21 +42,6 @@ export const piAgentDef = {
     // every spawn). The default 3s version-probe timeout is too tight; raise it
     // so detection doesn't silently abort before reaching fetchModels.
     versionProbeTimeoutMs: 15_000,
-    // `pi --list-models` prints a whitespace table to stdout (verified installed version);
-    // older versions wrote stderr, so retain that compatibility path.
-    fetchModels: async ({ resolvedBin, env }) => {
-      try {
-        const { stdout, stderr } = await execAgentFile({ command: resolvedBin, args: ['--list-models'] }, { options: {
-          env,
-          timeout: 60_000, // Windows: 20s exceeded under parallel detection load
-          maxBuffer: 8 * 1024 * 1024,
-        } });
-        const parsed = parsePiModels({ stdout: stdout || stderr });
-        return parsed?.length ? parsed : null;
-      } catch {
-        return null;
-      }
-    },
     // Fallback models — the most commonly used providers/models when
     // `pi --list-models` fails or times out.
     fallbackModels: [

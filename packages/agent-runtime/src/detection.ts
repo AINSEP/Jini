@@ -28,7 +28,6 @@ import type {
   RuntimeModelOption,
   RuntimeReasoningOption,
 } from '@jini-ai/core/contracts/agents';
-import { rememberLiveModels } from './models.js';
 import { installMetaForAgent } from './metadata.js';
 import { AGENT_DEFS } from './registry.js';
 import { applyAgentLaunchEnv, resolveAgentLaunch } from './launch.js';
@@ -288,9 +287,6 @@ async function probeModels(
     if (!launch.launchPath) return unavailableModels(def);
     const probeEnv = probeEnvForLaunch({ def, configuredEnv, launch, state, env });
     const fetched = await fetchModels({ def, resolvedBin: launch.launchPath, env: probeEnv, deps: deps ?? getRuntimeModelDiscoveryDeps({ state }) }, { context, version, force });
-    // The old remembered AMR list had no age/launch fingerprint. Scoped snapshots now own
-    // last-good recovery; never present unscoped remembered rows as live.
-    rememberDetectedModelList({ def, configuredEnv, models: fetched.models, amrProfileResolver }, { state, env });
     return fetched;
   } catch {
     return unavailableModels(def);
@@ -477,18 +473,6 @@ async function executeSafeProbe(
     // probes — must not collapse the whole agent picker.
     return unavailableAgent(def);
   }
-}
-
-function rememberDetectedModelList(
-  { def, configuredEnv, models, amrProfileResolver }: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; models: RuntimeModelOption[]; amrProfileResolver: AmrProfileResolver },
-  { state, env }: { state: AgentRuntimeState; env: NodeJS.ProcessEnv },
-): void {
-  if (def.id === 'amr' && models.length === 0) return;
-  const scope =
-    def.id === 'amr'
-      ? amrProfileResolver.resolveProfile({ env: { ...env, ...(def.env || {}), ...configuredEnv } })
-      : null;
-  rememberLiveModels({ agentId: def.id, models: models.filter((row) => row.identityKind !== 'routing-mode') }, { scope: scope, state });
 }
 
 export interface AgentDetectionModelOptions { context?: ModelDiscoveryContext; deps?: ModelDiscoveryDeps; force?: boolean; state?: AgentRuntimeState; env?: NodeJS.ProcessEnv;

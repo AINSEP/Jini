@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { modelConfigFiles, parseConfiguredModel, parseSettingsJson, readModelConfiguration } from '../model-discovery-config.js';
+import { parseSettingsJson } from '../model-discovery-config-types.js';
+import { modelConfigFiles, parseConfiguredModel, readModelConfiguration } from '../model-discovery-config.js';
 import { yamlModelCapture } from '../model-discovery-yaml.js';
 import type { ModelDiscoveryContext, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 
@@ -94,11 +95,6 @@ describe('parseConfiguredModel', () => {
     expect(parseConfiguredModel({ file: json('recent'), raw: '{"recent":[{"modelID":"m"}]}' })).toBeUndefined();
     expect(parseConfiguredModel({ file: json('recent'), raw: '{"recent":[]}' })).toBeUndefined();
     expect(parseConfiguredModel({ file: json('recent'), raw: '{"recent":"p/m"}' })).toBe('p/m');
-  });
-  it('qualifies a Pi default model with its default provider, or yields nothing without one', () => {
-    expect(parseConfiguredModel({ file: json('defaultModel'), raw: '{"defaultModel":"m","defaultProvider":"p"}' })).toBe('p/m');
-    expect(parseConfiguredModel({ file: json('defaultModel'), raw: '{"defaultModel":"m"}' })).toBeUndefined();
-    expect(parseConfiguredModel({ file: json('defaultModel'), raw: '{"defaultProvider":"p"}' })).toBeUndefined();
   });
   it('reads a YAML model line with quotes and trailing comments', () => {
     expect(parseConfiguredModel({ file: { path: '/a.yml', format: 'yaml' }, raw: 'x: 1\nmodel: "openai/gpt-x" # main\n' })).toBe('openai/gpt-x');

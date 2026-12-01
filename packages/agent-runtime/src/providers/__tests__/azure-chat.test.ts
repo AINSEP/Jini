@@ -1,9 +1,7 @@
+import { openAiLoopExitReason } from '../openai-chat.js';
+import { executeOpenAiToolCalls, buildOpenAiToolExchangeMessages } from '../openai-chat-tool-results.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  azureLoopExitReason,
-  buildAzureAssistantToolCalls,
-  buildAzureToolExchangeMessages,
-  executeAzureToolCalls,
   runAzureToolTurn,
   type AzureContentPart,
   type AzureMessageParam,
@@ -479,43 +477,32 @@ describe('runAzureToolTurn', () => {
   });
 });
 
-describe('unit: azureLoopExitReason', () => {
+describe('unit: openAiLoopExitReason', () => {
   it('returns "stop" when finishReason is not "tool_calls"', () => {
-    expect(azureLoopExitReason({ outcome: { finishReason: 'stop', toolCalls: [], text: '' }, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(openAiLoopExitReason({ outcome: { finishReason: 'stop', toolCalls: [], text: '' }, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "stop" when finishReason is "tool_calls" but toolCalls is empty', () => {
-    expect(azureLoopExitReason({ outcome: { finishReason: 'tool_calls', toolCalls: [], text: '' }, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
+    expect(openAiLoopExitReason({ outcome: { finishReason: 'tool_calls', toolCalls: [], text: '' }, toolTurns: 0, maxToolTurns: 8 })).toBe('stop');
   });
 
   it('returns "max_tool_turns" once toolTurns reaches the ceiling', () => {
     const outcome = { finishReason: 'tool_calls', toolCalls: [{ id: '1', name: 'f', input: {} }], text: '' };
-    expect(azureLoopExitReason({ outcome: outcome, toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
+    expect(openAiLoopExitReason({ outcome: outcome, toolTurns: 8, maxToolTurns: 8 })).toBe('max_tool_turns');
   });
 
   it('returns null (continue the loop) when there are pending tool calls under the ceiling', () => {
     const outcome = { finishReason: 'tool_calls', toolCalls: [{ id: '1', name: 'f', input: {} }], text: '' };
-    expect(azureLoopExitReason({ outcome: outcome, toolTurns: 2, maxToolTurns: 8 })).toBeNull();
+    expect(openAiLoopExitReason({ outcome: outcome, toolTurns: 2, maxToolTurns: 8 })).toBeNull();
   });
 });
 
-describe('unit: buildAzureAssistantToolCalls', () => {
-  it('builds one { id, type: "function", function: { name, arguments } } entry per call, JSON-stringifying input', () => {
-    const calls: AzureToolCall[] = [{ id: 'c1', name: 'f1', input: { a: 1 } }];
-    expect(buildAzureAssistantToolCalls({ toolCalls: calls })).toEqual([{ id: 'c1', type: 'function', function: { name: 'f1', arguments: '{"a":1}' } }]);
-  });
-
-  it('returns an empty array for no calls', () => {
-    expect(buildAzureAssistantToolCalls({ toolCalls: [] })).toEqual([]);
-  });
-});
-
-describe('unit: executeAzureToolCalls', () => {
+describe('unit: executeOpenAiToolCalls (Azure)', () => {
   it('runs each call and reduces a string result into a text-only tool message with no follow-up', async () => {
     const executeTool = vi.fn().mockResolvedValue({ content: 'ok' });
     const calls: AzureToolCall[] = [{ id: 'c1', name: 'f1', input: {} }];
     const events: AzureTurnEvent[] = [];
-    const outcome = await executeAzureToolCalls({ executeTool: executeTool, calls: calls, onEvent: (e) => events.push(e) });
+    const outcome = await executeOpenAiToolCalls({ executeTool: executeTool, calls: calls, onEvent: (e) => events.push(e) }, { provider: 'azure' });
     expect(outcome.toolResultMessages).toEqual([{ role: 'tool', content: 'ok', tool_call_id: 'c1' }]);
     expect(outcome.followUpParts).toEqual([]);
     expect(events).toEqual([{ type: 'tool_result', toolUseId: 'c1', content: 'ok', isError: false }]);
@@ -525,7 +512,7 @@ describe('unit: executeAzureToolCalls', () => {
     const imagePart: AzureContentPart = { type: 'image_url', image_url: { url: 'data:image/png;base64,YQ==' } };
     const executeTool = vi.fn().mockResolvedValue({ content: [imagePart] });
     const calls: AzureToolCall[] = [{ id: 'c1', name: 'shot', input: {} }];
-    const outcome = await executeAzureToolCalls({ executeTool: executeTool, calls: calls, onEvent: () => {} });
+    const outcome = await executeOpenAiToolCalls({ executeTool: executeTool, calls: calls, onEvent: () => {} }, { provider: 'azure' });
     expect(outcome.toolResultMessages[0]).toMatchObject({ role: 'tool', tool_call_id: 'c1' });
     expect(outcome.followUpParts[0]).toEqual({ type: 'text', text: 'Image output from tool `shot` (tool_call_id: c1):' });
     expect(outcome.followUpParts[1]).toEqual(imagePart);
@@ -536,7 +523,7 @@ describe('unit: executeAzureToolCalls', () => {
     const executeTool = vi.fn().mockResolvedValue({ content: [badPart] });
     const events: AzureTurnEvent[] = [];
     const calls: AzureToolCall[] = [{ id: 'c1', name: 'shot', input: {} }];
-    const outcome = await executeAzureToolCalls({ executeTool: executeTool, calls: calls, onEvent: (e) => events.push(e) });
+    const outcome = await executeOpenAiToolCalls({ executeTool: executeTool, calls: calls, onEvent: (e) => events.push(e) }, { provider: 'azure' });
     expect(events[0]).toMatchObject({ isError: true });
     expect(outcome.toolResultMessages[0]).toMatchObject({ role: 'tool' });
   });
@@ -545,7 +532,7 @@ describe('unit: executeAzureToolCalls', () => {
     const urlPart: AzureContentPart = { type: 'image_url', image_url: { url: 'https://example.test/shot.png' } };
     const executeTool = vi.fn().mockResolvedValue({ content: [urlPart] });
     const events: AzureTurnEvent[] = [];
-    const outcome = await executeAzureToolCalls({ executeTool, calls: [{ id: 'c1', name: 'shot', input: {} }], onEvent: (e) => events.push(e) });
+    const outcome = await executeOpenAiToolCalls({ executeTool, calls: [{ id: 'c1', name: 'shot', input: {} }], onEvent: (e) => events.push(e) }, { provider: 'azure' });
     expect(events[0]).toMatchObject({ toolUseId: 'c1', isError: false });
     expect(outcome.followUpParts[1]).toEqual(urlPart);
   });
@@ -554,7 +541,7 @@ describe('unit: executeAzureToolCalls', () => {
     const oversized = 'A'.repeat(20 * 1024 * 1024 * 4 / 3 + 8);
     const executeTool = vi.fn().mockResolvedValue({ content: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${oversized}` } }] });
     const events: AzureTurnEvent[] = [];
-    const outcome = await executeAzureToolCalls({ executeTool, calls: [{ id: 'c1', name: 'shot', input: {} }], onEvent: (e) => events.push(e) });
+    const outcome = await executeOpenAiToolCalls({ executeTool, calls: [{ id: 'c1', name: 'shot', input: {} }], onEvent: (e) => events.push(e) }, { provider: 'azure' });
     expect(events[0]).toMatchObject({ isError: true });
     expect((events[0] as { content: string }).content).toContain("image exceeds this adapter's 20 MB base64 size guard");
     expect(outcome.followUpParts).toEqual([]);
@@ -564,7 +551,7 @@ describe('unit: executeAzureToolCalls', () => {
     const parts: AzureContentPart[] = Array.from({ length: 1501 }, () => ({ type: 'text', text: 'x' }));
     const executeTool = vi.fn().mockResolvedValue({ content: parts });
     const events: AzureTurnEvent[] = [];
-    await executeAzureToolCalls({ executeTool, calls: [{ id: 'c1', name: 'many', input: {} }], onEvent: (e) => events.push(e) });
+    await executeOpenAiToolCalls({ executeTool, calls: [{ id: 'c1', name: 'many', input: {} }], onEvent: (e) => events.push(e) }, { provider: 'azure' });
     expect(events[0]).toEqual({ type: 'tool_result', toolUseId: 'c1', content: 'tool result rejected: exceeds the 1500-image-per-request guard (1501 parts)', isError: true });
   });
 
@@ -575,16 +562,16 @@ describe('unit: executeAzureToolCalls', () => {
       { id: 'c1', name: 'f1', input: {} },
       { id: 'c2', name: 'f2', input: {} },
     ];
-    const outcome = await executeAzureToolCalls({ executeTool: executeTool, calls: calls, onEvent: () => {} });
+    const outcome = await executeOpenAiToolCalls({ executeTool: executeTool, calls: calls, onEvent: () => {} }, { provider: 'azure' });
     expect(outcome.toolResultMessages).toHaveLength(2);
     expect(outcome.followUpParts).toHaveLength(2); // label + image, only for c2
   });
 });
 
-describe('unit: buildAzureToolExchangeMessages', () => {
+describe('unit: buildOpenAiToolExchangeMessages', () => {
   it('appends no follow-up message when followUpParts is empty', () => {
     const toolMessages: AzureMessageParam[] = [{ role: 'tool', content: 'ok', tool_call_id: 'c1' }];
-    expect(buildAzureToolExchangeMessages({ toolResultMessages: toolMessages, followUpParts: [] })).toEqual(toolMessages);
+    expect(buildOpenAiToolExchangeMessages({ toolResultMessages: toolMessages, followUpParts: [] })).toEqual(toolMessages);
   });
 
   it('appends exactly one user-role follow-up message carrying every followUpParts entry when non-empty', () => {
@@ -593,7 +580,7 @@ describe('unit: buildAzureToolExchangeMessages', () => {
       { type: 'text', text: 'label' },
       { type: 'image_url', image_url: { url: 'data:image/png;base64,YQ==' } },
     ];
-    const result = buildAzureToolExchangeMessages({ toolResultMessages: toolMessages, followUpParts: followUpParts });
+    const result = buildOpenAiToolExchangeMessages({ toolResultMessages: toolMessages, followUpParts: followUpParts });
     expect(result).toEqual([...toolMessages, { role: 'user', content: followUpParts }]);
   });
 });
