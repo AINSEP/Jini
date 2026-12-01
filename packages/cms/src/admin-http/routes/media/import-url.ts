@@ -6,7 +6,7 @@ import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { buildImportFilename, MediaImportValidationError, type FetchedImage } from "../../../media/import/fetch-image.js";
 import { parseOptionalStringField } from "../../../media/metadata-fields.js";
 import { MediaValidationError, type MediaRecord } from "../../../media/types.js";
-import { authorizeMediaOrForbid, principalOf, type MediaRoutePrincipal } from "./shared.js";
+import { authorizeMediaOrForbid, mediaActorId, type MediaRoutePrincipal } from "./shared.js";
 
 /** The upload a URL import hands to the host's upload pipeline (its repos, blob store and size policy bound in). */
 export interface MediaImportUpload {
@@ -77,14 +77,14 @@ export const mediaImportUrlRoute = defineJsonRoute<{ body: unknown }, MediaUploa
       authorize, permission: "media.upload",
       forbidden: ({ details }) => ({ error: "not authorized for media.upload", code: "FORBIDDEN", details }),
     });
-    const principal = principalOf({ context });
+    const actorId = mediaActorId({ context });
     try {
       const request = parseImportInput({ body: input.body });
       const fetched = await deps.fetchImage({ url: request.url });
       const result = await deps.uploadMedia({
         workspaceId: deps.workspaceId, bytes: fetched.bytes, contentType: fetched.contentType,
         filename: buildImportFilename({ url: fetched.url, contentType: fetched.contentType }, request.filename === undefined ? {} : { override: request.filename }),
-        alt: request.alt, caption: request.caption, credit: request.credit, createdByPrincipal: principal.id,
+        alt: request.alt, caption: request.caption, credit: request.credit, createdByPrincipal: actorId,
       });
       const { media } = result;
       // As with the assistant import and human upload, a failure here must not report success:

@@ -67,8 +67,7 @@ function single({ value }: { value: unknown }, _optional: Record<string, never> 
 
 /** A member of `allowed`, or a plain 400 with `error`. @complexity O(k) in the small allowed list. */
 function oneOf<T extends string>({ value, allowed, error }: { value: unknown; allowed: readonly T[]; error: string }, _optional: Record<string, never> = {}): T {
-  const text = single({ value });
-  const match = allowed.find((candidate) => candidate === text);
+  const match = allowed.find((candidate) => candidate === value);
   return match ?? rejectRoute({ status: 400, error });
 }
 
@@ -124,7 +123,7 @@ function readMode({ query }: { query: Record<string, unknown> }, _optional: Reco
  * decoded cursor or an exact `itemId`. Anything malformed is a plain 400 before any storage call.
  * @complexity O(n) in the bounded cursor length.
  */
-export function parseMediaGridInput({ query }: { query: Record<string, unknown> }, _optional: Record<string, never> = {}): MediaGridInput {
+function parseMediaGridInput({ query }: { query: Record<string, unknown> }, _optional: Record<string, never> = {}): MediaGridInput {
   const tab = oneOf({ value: query.tab, allowed: TABS, error: "tab must be all, images, videos or trash" });
   const orderBy = oneOf({ value: query.orderBy, allowed: ORDERS, error: "orderBy must be created or alphabetical" });
   return { tab, orderBy, limit: readLimit({ value: query.limit }), ...readMode({ query }) };

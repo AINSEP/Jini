@@ -4,7 +4,7 @@ import type { IsoClock } from "@jini-ai/core/primitives";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { MediaRepoPort } from "../../../media/ports.js";
-import { authorizeMedia, describeMediaAsset, mediaActorId, mediaIdParam, type MediaAssetLookups, type MediaRoutePrincipal } from "./shared.js";
+import { authorizeMedia, describeMediaAsset, mediaActorId, mediaIdParam, rejectMediaNotFound, type MediaAssetLookups, type MediaRoutePrincipal } from "./shared.js";
 
 /**
  * Flips one asset's trash marker and writes its Trash index row in one transaction. Injected
@@ -25,11 +25,6 @@ export interface MediaTrashRouteDeps extends MediaAssetLookups {
   mediaRepo: Pick<MediaRepoPort, "findById">;
   clock: IsoClock;
   removeMedia: MediaRemoveFn;
-}
-
-/** The media routes' `404 media '<id>' was not found` refusal. @complexity O(1). */
-function rejectMediaNotFound({ mediaId }: { mediaId: string }, _optional: Record<string, never> = {}): never {
-  return rejectRoute({ status: 404, error: `media '${mediaId}' was not found` });
 }
 
 /** Maps a refused marker flip to its refusal. @complexity O(1). */

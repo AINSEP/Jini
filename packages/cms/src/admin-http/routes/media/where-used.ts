@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { MediaRecord } from "../../../media/types.js";
-import { authorizeMediaOrForbid, type MediaRoutePrincipal } from "./shared.js";
+import { authorizeMediaOrForbid, mediaIdParam, type MediaRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. The host binds its usage scan (reference index plus current post bodies) into `findWhereUsed`. */
 export interface MediaWhereUsedRouteDeps {
@@ -23,7 +23,7 @@ export interface MediaWhereUsedRouteDeps {
 export const mediaWhereUsedRoute = defineJsonRoute<{ mediaId: string }, { mediaId: string; whereUsed: object }, MediaWhereUsedRouteDeps, MediaRoutePrincipal>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/media/:mediaId/where-used",
-  parse: (raw) => ok({ value: { mediaId: String(raw.params.mediaId ?? "") } }),
+  parse: (raw) => ok({ value: { mediaId: mediaIdParam({ params: raw.params }) } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeMediaOrForbid({ authorize, permission: "media.read", forbidden: () => ({ error: "media.read is required", code: "FORBIDDEN" }) });
     const media = await deps.mediaRepo.findById({ workspaceId: deps.workspaceId, id: input.mediaId });
