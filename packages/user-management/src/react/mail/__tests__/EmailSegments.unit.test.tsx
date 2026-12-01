@@ -3,10 +3,10 @@ import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import type { KitChatSettingsSegmentedProps } from "../../../react/kit.js";
+import type { EmailSegmentedProps } from "../email-view.types.js";
 import { Segments } from "../EmailSegments.js";
 
-function NativeSegments({ name, items }: KitChatSettingsSegmentedProps) {
+function NativeSegments({ name, items }: EmailSegmentedProps) {
   return <>{items.map(({ key, label, checked, change }) => (
     <label key={key}><input type="radio" name={name} checked={checked} onChange={() => change()} />{label}</label>
   ))}</>;
@@ -18,7 +18,7 @@ it("names the group, exposes the selected radio, and delivers the clicked sectio
     const [active, setActive] = useState("status");
     return <Segments name="email-overview" label="Overview section" active={active} items={[
       { key: "status", label: "Status" }, { key: "test", label: "Test send" },
-    ]} onSelect={key => { onSelect(key); setActive(key); }} kit={{ ChatSettingsSegmented: NativeSegments }} />;
+    ]} onSelect={key => { onSelect(key); setActive(key); }} Segmented={NativeSegments} />;
   }
   render(<Harness />);
   const group = within(screen.getByRole("radiogroup", { name: "Overview section" }));

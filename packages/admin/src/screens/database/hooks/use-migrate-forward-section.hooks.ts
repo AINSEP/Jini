@@ -91,7 +91,7 @@ export interface MigrateForwardSectionHost {
   describeError: (required: { e: unknown; fallback: string }) => string;
 }
 
-export interface MigrateForwardSectionDependencies {
+interface MigrateForwardSectionDependencies {
   port: MigrateForwardSectionPort;
   host: MigrateForwardSectionHost;
 }

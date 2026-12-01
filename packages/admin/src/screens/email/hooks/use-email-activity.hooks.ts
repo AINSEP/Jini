@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { EmailApi, MailActivityDetail, MailActivityFilter, MailActivityPage, MailSuppressionEntry, MailSuppressionRemovalPlan } from "../email-api.types.js";
 import { MAIL_CAPTURE_CLEAR_PERMISSION, type MailCaptureClearPlan } from "@jini-ai/core/contracts/mail";
@@ -22,14 +22,14 @@ import { errorMessage, isForbidden, type useLoad, type LoadView, type EmailLoadA
 
 /** A list that grows by "Load more"; a failed later page keeps what is shown. */
 export interface PagedList<T> {
-  view: LoadView<{ items: T[]; nextCursor: string | null; empty: "none_recorded" | "no_matches" | null; access?: "full" | "masked" }>;
+  view: LoadView<Page<T>>;
   loadingMore: boolean;
   moreError: string | null;
   loadMore: () => Promise<void>;
   reload: () => void;
 }
 
-export type RemovalStep =
+type RemovalStep =
   | { kind: "reason"; entry: MailSuppressionEntry; reason: string; error: string | null; pending: boolean }
   | { kind: "confirm"; entry: MailSuppressionEntry; plan: MailSuppressionRemovalPlan; error: string | null; pending: boolean };
 
@@ -46,7 +46,7 @@ export type CaptureClearState =
   | { kind: "error"; message: string };
 
 /** Clearing captured test emails: preview → confirm with that preview's revision. */
-export interface CaptureClearFlow {
+interface CaptureClearFlow {
   /** Whether the person holds `mail.capture.clear` and the host can clear at all. */
   canClear: boolean;
   state: CaptureClearState;
@@ -276,8 +276,8 @@ export function useEmailActivity(
   const { view: feedback } = useLoadHook({ ApiError, load: useCallback(() => api.readFeedback(), [api]) });
   const capture = useCaptureClearFlowHook({ api, permissions: optional.permissions, ApiError }, { onCleared: activity.reload });
 
-  return useMemo(() => ({
+  return {
     filter, setFilter, activity, openId, detail, toggleDetail, search, setSearch, suppressions,
     removal, startRemoval, setRemovalReason, continueRemoval, cancelRemoval, removedNotice, feedback, capture,
-  }), [filter, activity, openId, detail, toggleDetail, search, suppressions, removal, startRemoval, setRemovalReason, continueRemoval, cancelRemoval, removedNotice, feedback, capture]);
+  };
 }

@@ -1,9 +1,9 @@
 import type { MailFeedbackSetupReport } from "@jini-ai/core/contracts/site/platform-mail";
-import type { MailCaptureClearAnswer, MailCaptureClearRequest } from "@jini-ai/core/contracts/mail";
+import type { MailCaptureClearAnswer, MailCaptureClearRequest, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
 import type {
   EmailApi, EmailTemplateDetail, EmailTemplatePreview, EmailTemplateSummary, MailActivityDetail, MailActivityFilter,
   MailActivityPage, MailDnsStatus, MailProviderConfiguration, MailProviderConfigurationReport,
-  MailProviderCredentialInput, MailSuppressionPage, MailSuppressionRemovalPlan, MailSuppressionScope, MailTestSendResult,
+  MailProviderCredentialInput, MailSuppressionPage, MailSuppressionRemovalPlan, MailTestSendResult,
   MailUseRow,
 } from "./email-api.types.js";
 

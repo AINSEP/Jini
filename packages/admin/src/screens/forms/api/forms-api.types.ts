@@ -31,12 +31,3 @@ export interface AdminFormDefinition {
   mode?: "builder" | "html";
   html?: string;
 }
-
-export interface AdminFormSubmission {
-  id: string;
-  formDefinitionId: string;
-  workspaceId: string;
-  data: Record<string, string | boolean>;
-  sourceIp: string;
-  submittedAt: string;
-}

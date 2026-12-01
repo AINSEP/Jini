@@ -9,12 +9,6 @@ import { formatTimestamp } from '@jini-ai/core/text';
  * rendering one. New file: this feature had no `rules.ts` before this migration, since none of its
  * three sections had computed logic worth extracting until `KEYS` needed a shared home.
  *
- * `KEYS` (fetch-query migration, 2026-08-12): `restorePoints` and `timeline` are two independent
- * resources — the old restore-point create action never reloaded the timeline in
- * the pre-migration code either (each section owns its own load, no cross-invalidation), so they
- * get two entirely separate top-level namespaces rather than a shared grandparent, same shape
- * `@jini-ai/admin/forms` rules.ts's `KEYS` uses for `forms` vs `form-submissions`.
- *
  * `timeline(filters)` keys on the four filter fields together, not on a separate "applied" flag —
  * `use-timeline-section.hooks.ts` keeps a `kind`/`outcome`/`fromDate`/`toDate` DRAFT (bound to the
  * filter form's own inputs) separate from the `appliedFilters` state this key is built from, so
@@ -31,7 +25,6 @@ const TIMELINE_ROOT: QueryKey = ["database", "timeline"];
 
 export const KEYS = {
   schemaState: ["database", "schema-state"] as QueryKey,
-  restorePoints: ["database", "restore-points"] as QueryKey,
   /** Prefix of every `timeline(filters)` key below — Jini invalidation matches by prefix
    *  (`@jini-ai/ui/fetch-query`'s `QueryKey` doc), so invalidating this one key refreshes whichever
    *  filter set the Timeline currently has cached. Must stay a prefix of `timeline(filters)`'s
@@ -46,20 +39,9 @@ export const KEYS = {
   ],
 };
 
-/** The restore-points list's name on the host's content-refresh bus — see the taxonomy screen's
- *  `TAXONOMY_RESOURCE` for why this is a plain colocated constant rather than a shared registry.
- *  Agent-writable via `backup_create_restore_point` (the host's database agent tools),
- *  which mints a new row this section lists. `database_execute_migrate_forward`
- *  (the domain's only other durable write) is never agent-callable at all — see that catalog's own
- *  header — so it needs no resource constant here. No sibling constant for `schemaState`/`timeline`:
- *  neither has an agent-writable source (schema state only changes via a real migration run, which
- *  no agent tool can execute; the timeline is a pure read of the same ledger a restore-point create
- *  also writes to, but re-querying it on every unrelated assistant run for a filtered, paginated
- *  view a human is actively scrolling is a worse trade than leaving it on its existing reload). */
-
 /** How loudly the Database screen's drift warning presents itself. Maps onto the two `.notice`
  *  variants `styles.css` already ships (`.notice.error` / `.notice.warning`) — no new CSS. */
-export type SchemaStateWarningTone = "error" | "warning";
+type SchemaStateWarningTone = "error" | "warning";
 
 /**
  * One drift warning, as untranslated English copy. `title`/`body` are the raw dictionary KEYS

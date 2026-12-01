@@ -128,6 +128,13 @@ it("shows masked rows without detail access and sends the settled recipient/outc
   expect(await screen.findByText("Addresses are partly hidden for your role.")).toBeInTheDocument();
   expect(rowFor("m***@example.test").queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
 
+  expect(within(screen.getByRole("combobox", { name: "Outcome" })).getAllByRole("option")
+    .map(option => [(option as HTMLOptionElement).value, option.textContent])).toEqual([
+    ["", "All outcomes"], ["accepted", "Accepted"], ["delivered", "Delivered"], ["bounced", "Bounced"],
+    ["complained", "Marked as spam"], ["suppressed", "Blocked"], ["deferred", "Delayed"],
+    ["failed", "Failed"], ["unknown", "Unknown"], ["captured", "Kept locally"],
+  ]);
+
   await user.selectOptions(screen.getByRole("combobox", { name: "Outcome" }), "bounced");
   await user.type(screen.getByRole("searchbox", { name: "Recipient" }), "  qa@example.test ");
   await waitFor(() => expect(listActivity).toHaveBeenLastCalledWith({ filter: { outcome: "bounced", recipient: "qa@example.test" } }));

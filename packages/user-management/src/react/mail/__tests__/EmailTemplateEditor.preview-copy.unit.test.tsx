@@ -68,11 +68,34 @@ describe('EmailTemplateEditor save state', () => {
     expect(document.querySelector('[data-width="1200"]')).toBeTruthy();
   });
 
+  it('uses the host locale for shared toolbar copy when no locale prop is supplied', () => {
+    setup(controller());
+    expect(screen.getByText('page[admin-locale]:Preview width')).toBeTruthy();
+  });
+
   it('Ctrl+S saves, and the back link goes through adminHref', () => {
     const c = controller({ dirty: true });
     setup(c);
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     expect(c.save).toHaveBeenCalledTimes(1);
     expect(document.querySelector('a.content-editor-back')?.getAttribute('href')).toBe('/admin/email?tab=templates');
+    cleanup();
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    expect(c.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps rename, save and preview failures together without claiming a preview rendered', () => {
+    setup(controller({ renameError: 'Name taken', saveError: 'Save failed', fieldNames: [],
+      preview: { data: null, error: 'Preview failed', pending: true } }));
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      'Name taken', 'Save failed', 'Preview failed',
+    ]);
+    expect(screen.getByText('No fill-in fields. Add {{name}} to the HTML to make one.')).toBeTruthy();
+    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.queryByTitle('Email preview')).toBeNull();
+    cleanup();
+    setup(controller({ preview: { data: null, error: 'Preview failed', pending: false } }));
+    expect(screen.getByText('Write some HTML to see it here.')).toBeTruthy();
+    expect(screen.queryByTitle('Email preview')).toBeNull();
   });
 });

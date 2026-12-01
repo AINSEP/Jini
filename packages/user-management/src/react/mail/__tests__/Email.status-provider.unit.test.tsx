@@ -3,15 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithUmKit } from '../../__tests__/fake-um-kit.js';
 import { Email, type EmailProps } from '../Email.js';
 import { CAPABILITIES_PART } from '../EmailProviderTab.js';
-import type { EmailStatusControl, EmailStatusShape, EmailStatusView, EmailTabHooks, EmailTypes } from '../email-view.types.js';
+import type { EmailCopy, EmailStatusControl, EmailStatusShape, EmailStatusView, EmailTabHooks, EmailTypes } from '../email-view.types.js';
 import { fakeCopy, fakeEmailKit, fakeProviderControl, fakeRules } from './email-fakes.js';
 
 afterEach(cleanup);
 
 type T = EmailTypes & { status: EmailStatusShape; overview: { o: 1 }; sender: { s: 1 }; templates: { t: 1 }; activity: { a: 1 } };
 
-function setup(required: { view: EmailStatusView<EmailStatusShape>; tabId: EmailProps<T>['tabId']; part?: string }) {
-  const status: EmailStatusControl<EmailStatusShape> = { view: required.view, locale: 'en', retry: vi.fn() };
+function setup(required: { view: EmailStatusView<EmailStatusShape>; tabId: EmailProps<T>['tabId']; part?: string; locale?: string; copy?: EmailCopy }) {
+  const status: EmailStatusControl<EmailStatusShape> = { view: required.view, locale: required.locale ?? 'en', retry: vi.fn() };
   const tabHooks: EmailTabHooks<T> = {
     overview: vi.fn(() => ({ o: 1 as const })),
     provider: vi.fn(() => fakeProviderControl()),
@@ -27,12 +27,20 @@ function setup(required: { view: EmailStatusView<EmailStatusShape>; tabId: Email
       Activity: () => <div data-testid="part-activity" />,
       Templates: () => <div data-testid="part-templates" />,
     }}
-    kit={fakeEmailKit<EmailStatusShape>()} copy={fakeCopy} rules={fakeRules()} navigate={navigate}
+    kit={fakeEmailKit<EmailStatusShape>()} copy={required.copy ?? fakeCopy} rules={fakeRules()} navigate={navigate}
     tabId={required.tabId} {...(required.part === undefined ? {} : { part: required.part })} />);
   return { status, tabHooks, navigate };
 }
 
 describe('Email status summary', () => {
+  it('translates every tab label with the resolved host locale', () => {
+    const t: EmailCopy['t'] = ({ locale, key }) => `${locale}:${key}`;
+    setup({ view: { kind: 'loaded', status: {} }, tabId: 'overview', locale: 'es', copy: { ...fakeCopy, t } });
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+      'es:Overview', 'es:Provider', 'es:Sender & DNS', 'es:Templates', 'es:Activity',
+    ]);
+  });
+
   it('offers a retry when the status read failed', () => {
     const { status } = setup({ view: { kind: 'error' }, tabId: null });
     const alert = screen.getByRole('alert');

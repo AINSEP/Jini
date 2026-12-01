@@ -13,7 +13,7 @@ import { errorMessage, useLoad, type LoadView, type EmailLoadApiError } from "./
  * preview's sandbox); `sent` is exactly what a mail client gets — static HTML, scripts stripped.
  */
 
-export type PreviewMode = "admin" | "sent";
+type PreviewMode = "admin" | "sent";
 
 export interface EmailTemplateEditorController {
   view: LoadView<EmailTemplateDetail>;
@@ -46,11 +46,6 @@ export function templateFieldNames(required: { declared: readonly { name: string
 export function saveFailureText({ error, ApiError }: { error: unknown; ApiError: EmailLoadApiError }, _options = {}): string {
   if (error instanceof ApiError && error.status === 409) return "Someone else changed this template. Reload to get their version; copy your edits first.";
   return errorMessage({ error, ApiError });
-}
-
-/** Keeps the last good preview on screen beside the failure. */
-function previewFailed({ error }: { error: string }, _options = {}): (current: EmailTemplateEditorController["preview"]) => EmailTemplateEditorController["preview"] {
-  return (current) => ({ data: current.data, error, pending: false });
 }
 
 /**
@@ -141,7 +136,12 @@ function useEmailTemplatePreview(
     const timer = setTimeout(() => {
       api.previewTemplate({ html, values, mode }).then(
         (data) => { if (live) setPreview({ data, error: null, pending: false }); },
-        (error: unknown) => { if (live) setPreview(previewFailed({ error: errorMessage({ error, ApiError }) })); },
+        (error: unknown) => {
+          if (!live) return;
+          // Keep the last good preview beside the failure.
+          const message = errorMessage({ error, ApiError });
+          setPreview((current) => ({ data: current.data, error: message, pending: false }));
+        },
       );
     }, debounceMs);
     return () => { live = false; clearTimeout(timer); };

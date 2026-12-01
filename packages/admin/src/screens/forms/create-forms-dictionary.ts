@@ -3,10 +3,6 @@
  * attributes modal, submissions list/detail). Same `DICT[locale]?.[key] ?? key` shape
  * `SettingsUi.tsx`'s own `const t` uses.
  *
- * Deliberately does NOT cover `FieldAttributesDialog`'s long `<SeeMore>` explainer paragraph (CSS
- * classes / HTML attribute allowlist copy) — mixed prose-and-`<code>` content, lower priority than
- * this pass's field labels/buttons/headers, left English for a follow-up pass.
- *
  * Split by screen area (K4i: a dictionary file over 500 lines never blocks work, it is split by feature),
  * so the data lives in the `forms-*-i18n.ts` slices next to this file and this factory only composes
  * them. The host binds it once with its own shared-words dictionary (K4-i18n-common) and may pass

@@ -4,7 +4,7 @@ import { pickPlural } from "@jini-ai/core/text";
 
 import { t } from "./email-i18n.js";
 import type { MailActivityItem, MailSuppressionEntry } from "./email-api.types.js";
-import type { MailFeedbackProviderSetup } from "@jini-ai/core/contracts/site/platform-mail";
+import type { MailActivityOutcome, MailFeedbackProviderSetup } from "@jini-ai/core/contracts/site/platform-mail";
 import { Chip, CopyButton, Loaded, Section, when, type Tone } from "./EmailParts.js";
 import type { CaptureClearState, EmailActivityController, PagedList } from "./hooks/use-email-activity.hooks.js";
 
@@ -17,8 +17,7 @@ import type { CaptureClearState, EmailActivityController, PagedList } from "./ho
  * "Clear captured test messages" (previewed, then a confirm card with the count).
  */
 
-const OUTCOMES = ["accepted", "delivered", "bounced", "complained", "suppressed", "deferred", "failed", "unknown", "captured"] as const;
-
+// The complete map owns filter order; wire strings outside it still use the raw-label fallback.
 const OUTCOME: Record<string, { tone: Tone; label: string }> = {
   accepted: { tone: "ok", label: "Accepted" },
   delivered: { tone: "ok", label: "Delivered" },
@@ -29,7 +28,7 @@ const OUTCOME: Record<string, { tone: Tone; label: string }> = {
   failed: { tone: "error", label: "Failed" },
   unknown: { tone: "neutral", label: "Unknown" },
   captured: { tone: "neutral", label: "Kept locally" },
-};
+} satisfies Record<MailActivityOutcome, { tone: Tone; label: string }>;
 
 const USE: Record<string, string> = {
   sign_in: "Sign-in link",
@@ -177,11 +176,9 @@ function RecentSends(props: { controller: EmailActivityController; locale: strin
           onChange={(e) => controller.setFilter({ ...controller.filter, outcome: e.target.value || undefined })}
           {...agentHandle({ handle: "email-activity-outcome" }, { role: "field", label: "Filter sends by outcome" })}>
           <option value="">{t({ locale, key: "All outcomes" })}</option>
-          {OUTCOMES.map((value) => {
-            const outcome = OUTCOME[value];
-            if (!outcome) throw new Error(`email activity outcome ${value} is missing`);
-            return <option key={value} value={value}>{t({ locale, key: outcome.label })}</option>;
-          })}
+          {Object.entries(OUTCOME).map(([value, outcome]) => (
+            <option key={value} value={value}>{t({ locale, key: outcome.label })}</option>
+          ))}
         </select>
         <input className="jini-input" type="search" aria-label={t({ locale, key: "Recipient" })} placeholder={t({ locale, key: "Search by recipient" })}
           value={controller.filter.recipient ?? ""} onChange={(e) => controller.setFilter({ ...controller.filter, recipient: e.target.value })}
