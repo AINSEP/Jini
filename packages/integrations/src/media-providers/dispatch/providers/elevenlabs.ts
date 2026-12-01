@@ -41,7 +41,7 @@ import { withRequestInit } from '../openai-compatible.js';
 import { createRawBytesParser } from '../response-parsers.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 
 const ELEVENLABS_DEFAULT_BASE_URL = 'https://api.elevenlabs.io';

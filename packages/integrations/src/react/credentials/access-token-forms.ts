@@ -133,7 +133,7 @@ export function buildAccessTokenUpdatePatch(
  *  dependency on `deployment/`/`source-control/` beyond their shared, provider-agnostic `rules.ts`
  *  data tables — same boundary `ProvidersTab.tsx`'s own header draws for the identical reason (two
  *  different agents building two different features in the same session). */
-export type AccessTokenSubmitFailure = { kind: "duplicate-label" } | { kind: "validation"; detail: string } | { kind: "generic" };
+type AccessTokenSubmitFailure = { kind: "duplicate-label" } | { kind: "validation"; detail: string } | { kind: "generic" };
 
 /**
  * Classifies a rejected create/update/delete call. Reads `e.code`, falling back to `e.message`, for

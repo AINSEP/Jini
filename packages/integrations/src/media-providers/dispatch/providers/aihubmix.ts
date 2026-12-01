@@ -58,7 +58,7 @@ import { createRawBytesParser } from '../response-parsers.js';
 import { assertAndFetchExternalAsset } from '../ssrf-guard.js';
 import type { MediaSpeechFormat, ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 import { aihubmixAppCodeHeader, aihubmixGeminiImageUrl, aihubmixHeaders, AIHUBMIX_DEFAULT_BASE_URL, aihubmixWireModel, classifyAIHubMixModel } from './aihubmix-shared.js';
 

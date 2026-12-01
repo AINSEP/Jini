@@ -5,17 +5,7 @@ import { MEDIA_PROVIDERS, IMAGE_MODELS, VIDEO_MODELS, AUDIO_MODELS_BY_KIND } fro
  * @file The provider roster a "Media providers" credentials screen renders, adapted from the real
  * vendor catalogue in this package's `media-providers`.
  *
- * ## Why not `DEFAULT_MEDIA_PROVIDER_CATALOG`
- *
- * That one is a small curated starter sample, and it spells provider
- * ids differently from the engine that will eventually consume these credentials:
- * `xai-grok-imagine` vs `grok`, `nano-banana` vs `nanobanana`, `fal-ai` vs `fal`, `leonardo-ai` vs
- * `leonardo`, `custom-image-api` vs `custom-image`, `volcengine-ark` vs `volcengine`. The dispatch
- * engine and `PROVIDER_CREDENTIAL_ENV_VARS` both key off the LATTER, so a credential stored under a
- * UI-spelled id would be saved successfully and then never resolve at generation time — a silent
- * failure with no error anywhere. Keying the UI off the engine's own catalogue makes that
- * divergence unrepresentable rather than merely documented; the server rejects the UI spellings
- * too (the host's provider credential store), so both ends agree.
+ * The roster uses canonical engine ids so credentials match the dispatch and environment keys.
  *
  * ## Why the import is `/catalog` and not `/media-providers`
  *

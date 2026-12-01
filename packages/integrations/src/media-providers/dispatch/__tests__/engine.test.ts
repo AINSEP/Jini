@@ -3,7 +3,7 @@ import { partitionArgs } from '../../../args.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMediaDispatchEngine, lookupRoute } from '../engine.js';
 import { createVendorAdapterRegistry, createBuiltinVendorAdapterRegistry } from '../vendor-registry.js';
-import type { VendorAdapter } from '../vendor-adapter.js';
+import type { VendorAdapter } from '../types.js';
 import type { Renderer } from '../engine.js';
 import type { MediaGenerationRequest } from '../types.js';
 import type { HttpClientPort } from '@jini-ai/core/primitives';

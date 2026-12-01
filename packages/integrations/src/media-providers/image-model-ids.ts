@@ -2,7 +2,7 @@ import { IMAGE_MODELS, findProvider } from './providers.js';
 
 /** The two catalogue reads the image-model rule needs: structurally a `MediaModelCatalog` /
  *  `MediaProviderRegistry`, declared here so this file stays inside the dependency-free catalog graph. */
-export interface ImageModelCatalog {
+interface ImageModelCatalog {
   modelsForSurface(required: { surface: "image" }): readonly { readonly id: string; readonly provider: string }[];
   findProvider(required: { id: string }): { readonly integrated: boolean } | null;
 }

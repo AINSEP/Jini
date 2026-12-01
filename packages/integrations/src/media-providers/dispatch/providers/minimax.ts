@@ -39,7 +39,7 @@ import type { HexEnvelopeAudioMeta } from '../response-parsers.js';
 import { createHexEnvelopeAudioParser } from '../response-parsers.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 
 const MINIMAX_DEFAULT_BASE_URL = 'https://api.minimaxi.chat/v1';

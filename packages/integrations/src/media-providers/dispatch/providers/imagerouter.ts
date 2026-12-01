@@ -26,7 +26,7 @@ import {
 } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 
 // Maps (not object literals) so an inherited key such as `constructor` can never resolve as an aspect.

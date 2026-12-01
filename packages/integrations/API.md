@@ -12,7 +12,7 @@ Media dispatch and async-operation options accept `httpClient: HttpClientPort`; 
 peers and refuses redirects. Host-injected clients must enforce the same policy.
 Hostname classifiers come from `@jini-ai/platform/net`.
 
-Catalog lookups use `findProvider({ id })`. Media DI tokens use core
-`token<Port>({ id })`. `svgPlaceholder` requires the complete `RenderContext`
-required fields in argument one and accepts its optional controls in argument two.
+Catalog lookups use `findProvider({ id })`. Import `MediaModel` and `MediaProvider`
+from `@jini-ai/core/contracts/site/media-providers-catalog`.
+SQLite task storage opens with `createSqliteMediaTaskStore({ dbPath, open? })`.
 Native Node buffer writes retain their positional ABI.

@@ -14,7 +14,7 @@ export { renderOpenAIImage, renderOpenAISpeech } from './providers/openai.js';
 export { renderOpenRouterImage, openRouterAspectFor } from './providers/openrouter.js';
 export { renderSenseAudioImage, renderSenseAudioTTS } from './providers/senseaudio.js';
 export { renderVolcengineImage } from './providers/volcengine.js';
-export { renderStub, svgPlaceholder } from './stub.js';
+export { renderStub } from './stub.js';
 export { assertAndFetchExternalAsset, assertExternalAssetUrl, validateBaseUrlResolved } from './ssrf-guard.js';
 export { isBlockedExternalApiHostname, isLoopbackApiHost } from '@jini-ai/core/net';
 export type { DnsLookupAddress, DnsLookupFn } from './ssrf-guard.js';
@@ -35,7 +35,7 @@ export type {
 // `vendor-adapter.ts`'s module doc and `archived provenance ledger` for the design and
 // which vendors are registered onto it.
 export { dispatchVendorRequest, requireApiKey } from './vendor-adapter.js';
-export type { VendorAdapter, VendorCredentialGuard, VendorRequest, VendorRequestBuilder, VendorResponseParser } from './vendor-adapter.js';
+export type { VendorAdapter, VendorCredentialGuard, VendorRequest, VendorRequestBuilder, VendorResponseParser } from './types.js';
 export { createBuiltinVendorAdapterRegistry, createVendorAdapterRegistry, mediaVendorRegistry, VendorAdapterRegistry } from './vendor-registry.js';
 // Vendors as one-unit provider contributions on the shared keyed registry (2026-10-21).
 export {

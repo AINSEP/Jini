@@ -1,12 +1,9 @@
 # `@jini-ai/integrations/media-providers`
 
 A gateway for generating images, video, and audio across many vendors behind one call. You register
-model capabilities (which models exist, what sizes/durations/aspect ratios each accepts, whether it
-supports image-to-video), hand a `MediaGenerationRequest` to the dispatch engine, and get bytes back
+providers and models, hand a `MediaGenerationRequest` to the dispatch engine, and get bytes back
 — with the per-vendor request building, response parsing, size/duration snapping, and SSRF guarding
-already done. Generation costs real money, so two things default to *off*: the execution policy denies
-everything until a host opts in, and a missing renderer fails closed rather than silently returning a
-placeholder.
+already done. A missing renderer fails closed unless the host explicitly enables placeholders.
 
 ## Install
 
@@ -26,10 +23,6 @@ self-registration a bundler must not tree-shake away.
 
 ## What you get
 
-**Capability registry** — `createCapabilityRegistry({}, { seed })` → `CapabilityRegistry`
-(`get` / `register` / `all`) over `ModelCapability` entries, with `normalizeModelId` (strips a known
-aggregator prefix) and `MEDIA_CAPABILITY_SEED` as a starting set.
-
 **Vendor catalogue as reference data** — `MEDIA_PROVIDERS`, `IMAGE_MODELS`, `VIDEO_MODELS`,
 `AUDIO_MODELS_BY_KIND`, `MEDIA_ASPECTS`, `VIDEO_LENGTHS_SEC`, `AUDIO_DURATIONS_SEC`,
 `PROVIDER_CREDENTIAL_ENV_VARS`, with lookups `findMediaModel`, `findProvider`, `modelsForSurface`.
@@ -46,8 +39,7 @@ mistaken for a real result.
 `renderElevenLabsTTS`, `renderElevenLabsSfx`, `renderFishAudioTTS`,
 `renderMinimaxTTS`, `renderNanoBananaImage`, `renderOpenRouterImage`, `renderImageRouterImage`,
 `renderImageRouterVideo`, `renderSenseAudioImage`, `renderSenseAudioTTS`, `renderVolcengineImage`,
-`renderAIHubMixImage`, `renderAIHubMixTTS`, `renderCustomOpenAIImage`, plus `renderStub` /
-`svgPlaceholder` for the deterministic placeholder path. The xAI Grok image and TTS renderers are not here:
+`renderAIHubMixImage`, `renderAIHubMixTTS`, `renderCustomOpenAIImage`, plus `renderStub` for the deterministic placeholder path. The xAI Grok image and TTS renderers are not here:
 they live in `@jini-ai/provider-plugins/xai/media` and the host contributes them to the media-provider registry
 (`catalogMediaProviderContribution` attaches their catalogue rows).
 
@@ -62,61 +54,30 @@ with ready-made parsers `createRawBytesParser` and `createHexEnvelopeAudioParser
 handling (`parseOpenAICompatibleJson`, `bytesFromOpenAICompatibleData`), `OPENAI_TTS_VOICES`,
 `openaiSizeFor`, `resolveSpeechFormat`, `sniffImageExt`.
 
-**Video request building** — `buildVideoRequest`, `resolveWireModel`, `deriveVideoFamily`,
-`normalizeVideoResponse`, and the snapping helpers `snapDuration`, `snapResolutionToken`,
-`snapSizeToSupported`, `snapVeoSize` (an out-of-range request is clamped and reported in `warnings`,
-not rejected).
-
 **SSRF guard** — `assertExternalAssetUrl`, `assertAndFetchExternalAsset`, `validateBaseUrlResolved`,
 `isBlockedExternalApiHostname`, `isLoopbackApiHost`, with an injectable `DnsLookupFn`. Vendor base
 URLs and returned asset URLs are both attacker-influenced; these resolve and check them before any
 fetch. The guarded client pins vetted DNS peers; asset and vendor redirects are refused.
 Loopback/private/link-local destinations are blocked by default, including DNS aliases.
 
-**Task store port** — `MediaTaskStore` (`create` / `get` / `update` / `listByOwner` / `delete` /
-`reconcileOnBoot`), with `createInMemoryMediaTaskStore()` and the durable
-`createSqliteMediaTaskStore(dbPath)` → `SqliteMediaTaskStore` (adds `close()`). `reconcileOnBoot`
-marks tasks still `queued`/`running` after a restart as `interrupted`, since nothing can resume them.
-
-**Policy port** — `MediaPolicy` (`evaluate({ surface }, { model })` → denial or `null`),
-`createAllowlistMediaPolicy({}, policy)`, `MediaExecutionPolicy`, and
-`DEFAULT_MEDIA_EXECUTION_POLICY` — which is `{ mode: 'disabled' }`. Deny by default is deliberate: a
-host must opt in rather than getting unrestricted, real-money generation by omitting a config.
-
-**Attachment staging** — `createFsAttachmentStaging({ cwd }, options)` → `AttachmentStaging`,
-with `stage({ imagePaths }, { uploadRoot })`.
-
-**DI tokens** — `CapabilityRegistryToken`, `MediaTaskStoreToken`, `MediaPolicyToken`.
+**Task store port** — `MediaTaskStore` (`create` / `get` / `update` / `listByOwner` / `delete`),
+implemented by `createSqliteMediaTaskStore({ dbPath, open? })` → `SqliteMediaTaskStore` (adds `close()`).
+Rows survive reopening the same database; hosts own task recovery and retention.
 
 ## Usage
 
 ```ts
 import {
-  createCapabilityRegistry,
   createBuiltinVendorAdapterRegistry,
   createMediaDispatchEngine,
-  createAllowlistMediaPolicy,
-  createInMemoryMediaTaskStore,
   resolveProviderCredentialsFromEnv,
-  MEDIA_CAPABILITY_SEED,
 } from '@jini-ai/integrations/media-providers';
-import { createNodeMediaHttpClient } from '@jini-ai/integrations/media-providers/node';
-
-const registry = createCapabilityRegistry({}, { seed: MEDIA_CAPABILITY_SEED });
-
-// Deny-by-default: this must be opted into explicitly.
-const policy = createAllowlistMediaPolicy({}, {
-  mode: 'enabled',
-  allowedSurfaces: ['image'],
-  allowedModels: ['dall-e-3'],
-});
-
-const denial = policy.evaluate({ surface: 'image' }, { model: 'dall-e-3' });
-if (denial) throw new Error(`${denial.code}: ${denial.message}`);
+import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '@jini-ai/integrations/media-providers/node';
 
 const engine = createMediaDispatchEngine({
   registry: createBuiltinVendorAdapterRegistry(),
   httpClient: createNodeMediaHttpClient({}),
+  guardedFetch: nodeMediaGuardedFetch,
 }, {
   credentials: { openai: resolveProviderCredentialsFromEnv({ providerId: 'openai', env: process.env }) },
   // allowStubFallback stays false — a missing renderer must fail, not fake a result.
@@ -132,20 +93,15 @@ const result = await engine.generate({
 
 console.log(result.providerId, result.bytes.length, result.warnings);
 
-const tasks = createInMemoryMediaTaskStore();
-// This legacy task-store API awaits conversion by its current file owner.
-await tasks.reconcileOnBoot({ terminalTtlMs: 7 * 24 * 60 * 60 * 1000 });
 ```
 
-`MediaGenerationRequest`, `ModelCapability`, and `MediaTaskCreateInput` are the types to read for
+`MediaGenerationRequest` and `MediaTaskCreateInput` are the types to read for
 their full field sets — `MediaGenerationRequest` in particular carries a dozen optional dials
 (`duration`, `voice`, `audioKind`, `language`, `loop`, `imageRef`, …) beyond the four used above.
 
 ## What's swappable
 
-Three DI-token ports: `MediaTaskStore` (in-memory reference vs. the SQLite adapter vs. your own),
-`MediaPolicy` (the allowlist gate is explicitly "a reference implementation, not the only possible
-one"), and `CapabilityRegistry`. Below that, the vendor layer is injection-first: `VendorAdapter` /
+The task-store port accepts host-owned storage. The vendor layer is injection-first: `VendorAdapter` /
 `VendorRequestBuilder` / `VendorResponseParser` / `VendorCredentialGuard` let a new vendor be added
 without touching the engine, `createVendorAdapterRegistry()` gives you a private registry instead of
 the shared `mediaVendorRegistry`, `DnsLookupFn` makes the SSRF guard testable, and
@@ -197,8 +153,7 @@ never imports it: every host passes `guardedFetch` explicitly and construction f
 
 ## Runtime
 
-`jini.runtime: "node"` — `Buffer`, `undici`, `node:dns` for the SSRF guard, `node:fs` for attachment
-staging.
+`jini.runtime: "node"` — `Buffer`, `undici`, `node:dns` for the SSRF guard.
 ESM only — ships `"type": "module"` with no CommonJS `require` build.
 
 ## Provenance
