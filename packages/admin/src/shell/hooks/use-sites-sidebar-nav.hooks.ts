@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { AdminNavGroup } from "@jini-ai/core/contracts/site/nav";
-import type { SitesPort } from "@jini-ai/core/contracts/site/hooks-sites-port-hooks";
+import type { SitesPort } from "../../screens/sites/sites-port.hooks.js";
 
 /** The host's cached Sites read (its fetch-query + boot scope); only the live site name is read. */
 export type UseSitesSnapshotHook = (

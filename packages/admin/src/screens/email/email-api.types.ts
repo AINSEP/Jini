@@ -1,3 +1,5 @@
+import type { MailSuppressionEntry } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailSuppressionEntry };
 import type { ProviderDomainVerification } from "./api/mail-status-api.types.js";
 import type { MailFeedbackSetupReport } from "@jini-ai/core/contracts/site/platform-mail";
 import type { MailCaptureClearAnswer } from "@jini-ai/core/contracts/mail";
@@ -67,7 +69,6 @@ export interface MailDnsRecordView {
   note?: string;
 }
 
-
 export interface MailDnsStatus {
   state: "checked" | "no_sender" | "no_provider" | "verification_unavailable" | "requirements_unavailable" | "requirements_failed" | "check_failed";
   message?: string;
@@ -135,14 +136,6 @@ export interface MailActivityFilter {
 }
 
 export type MailSuppressionScope = "all" | "bulk";
-
-export interface MailSuppressionEntry {
-  address: string;
-  scope: MailSuppressionScope;
-  reason: "bounced" | "complained" | "manual";
-  createdAt: string;
-  revision: string;
-}
 
 export interface MailSuppressionPage {
   items: MailSuppressionEntry[];

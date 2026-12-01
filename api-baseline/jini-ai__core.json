@@ -2236,22 +2236,6 @@
    "ChatPermanentDeleteToolId": "type:2224a2aa8d"
   }
  },
- "./contracts/site/hooks-sites-port-hooks": {
-  "types": "./dist/contracts/site/hooks-sites-port-hooks.d.ts",
-  "symbols": {
-   "AdminCreatedSite": "interface:12b6c497a9",
-   "AdminCreatedSiteAgentPluginTokens": "interface:e4e5e0cc4b",
-   "AdminLocalSiteAction": "type:b9cac36d68",
-   "AdminLocalSiteState": "interface:f5b02ac86e",
-   "AdminSiteActivation": "interface:7cf0184dca",
-   "AdminSiteBinding": "interface:348f8696aa",
-   "AdminSiteListEntry": "interface:787cc8dd15",
-   "AdminSitesSnapshot": "interface:f60e0aab47",
-   "AdminTokenSignInPlugin": "interface:2b812e101a",
-   "AdminTrashedSite": "interface:c348c094c2",
-   "SitesPort": "interface:312c18b972"
-  }
- },
  "./contracts/site/host-node": {
   "types": "./dist/contracts/site/host-node.d.ts",
   "symbols": {
@@ -2354,7 +2338,6 @@
  "./contracts/site/media-provider-contribution": {
   "types": "./dist/contracts/site/media-provider-contribution.d.ts",
   "symbols": {
-   "MEDIA_PROVIDER_CONTRACT_ID": "variable:aac946ec54",
    "MediaContributionModel": "interface:70ceb0f32a",
    "MediaCredentialGuard": "type:a0b3dcc856",
    "MediaProviderContribution": "interface:3b2c356b4d",
@@ -2404,7 +2387,6 @@
  "./contracts/site/oauth-callback-page": {
   "types": "./dist/contracts/site/oauth-callback-page.d.ts",
   "symbols": {
-   "OAUTH_CALLBACK_FAILURE_REASONS": "variable:0c27baa657",
    "OAuthCallbackFailureReason": "type:cb32510fc3",
    "OAuthCallbackPageArgs": "interface:0913c957ec",
    "OAuthCallbackPageRenderer": "type:f5dc08df6d",
@@ -2488,14 +2470,6 @@
    "SiteCreationAllocation": "interface:b8d758d1dc"
   }
  },
- "./contracts/site/plugin-directory": {
-  "types": "./dist/contracts/site/plugin-directory.d.ts",
-  "symbols": {
-   "PluginIdentityCandidate": "type:de4e5b5875",
-   "PluginLookupPort": "interface:31b4019446",
-   "PluginProvider": "interface:8e73b5c511"
-  }
- },
  "./contracts/site/plugins-host": {
   "types": "./dist/contracts/site/plugins-host.d.ts",
   "symbols": {
@@ -2543,10 +2517,7 @@
  "./contracts/site/publish-ports": {
   "types": "./dist/contracts/site/publish-ports.d.ts",
   "symbols": {
-   "PublishPorts": "type:db99031ae2",
-   "PublishPortsEntityType": "type:133c9897bb",
-   "PublishPortsSlice": "type:fc28261cc8",
-   "PublishPortsSlices": "type:ba23e944d0"
+   "PublishPorts": "type:db99031ae2"
   }
  },
  "./contracts/site/recovery-operation-lock": {
@@ -2575,17 +2546,10 @@
  "./contracts/site/routines": {
   "types": "./dist/contracts/site/routines.d.ts",
   "symbols": {
-   "RoutineAvailability": "type:fa8f711766",
    "RoutineRow": "interface:b635b916d0",
    "RoutineRunSummary": "interface:1599e58ed0",
    "RoutineSchedule": "type:808e25b68d",
    "Weekday": "type:8d620176c2"
-  }
- },
- "./contracts/site/sandbox-node-worker": {
-  "types": "./dist/contracts/site/sandbox-node-worker.d.ts",
-  "symbols": {
-   "SandboxRenderResult": "type:6828203f4e"
   }
  },
  "./contracts/site/search": {
@@ -2616,7 +2580,6 @@
   "types": "./dist/contracts/site/secrets-credential-sets.d.ts",
   "symbols": {
    "SecretsVaultService": "interface:c548aa6306",
-   "VaultCopyInput": "interface:734381db36",
    "VaultPutInput": "interface:111d6be46a",
    "VaultRotateOptions": "interface:38bcf0b27a"
   }

@@ -43,7 +43,7 @@ import type { PluginActivationRecord } from "./activation.js";
 import { normalizeRoute, resolveClaimConflicts, type ClaimConflict, type ClaimMode, type ClaimOwner, type ExtensionClaim } from "./claim-conflicts.js";
 import type { PluginDiscoveryRecord } from "./discovery-types.js";
 import { CORE_OWNER_ID } from "./plugin-format.js";
-import type { PluginContributions, PluginManifest } from "./manifest-types.js";
+import type { PluginContributions, PluginManifest } from "@jini-ai/core/contracts/site/host-node";
 import type { PluginConflict } from "@jini-ai/core/contracts/site/plugins-host";
 
 /** The owner id core's claims are filed under, and how messages name it. */

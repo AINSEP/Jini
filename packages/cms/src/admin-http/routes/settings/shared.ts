@@ -1,3 +1,5 @@
+import type { SettingsErrorMapping as SettingsErrorRung } from "@jini-ai/core/contracts/site/http-kit-settings";
+export type { SettingsErrorRung };
 import { ok, type JsonRouteAuthorize, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { SettingScope, SettingsRepoPort, UserLayerReadTarget } from "@jini-ai/core/settings";
@@ -57,13 +59,6 @@ export interface SettingsWriteRouteBaseDeps extends SettingsRouteBaseDeps {
 
 /** Reads another principal's user layer only after a second, non-throwing grant check (host-bound). */
 export type SettingsReadTargetFn = (required: { requestedPrincipalId: string | undefined; callerPrincipalId: string }) => Promise<UserLayerReadTarget>;
-
-/** One `catch` rung: which thrown error class maps to which HTTP status/code pair. */
-export interface SettingsErrorRung {
-  readonly matches: (error: unknown) => boolean;
-  readonly status: number;
-  readonly code: string;
-}
 
 /**
  * Refuses with the first matching rung's status/code and the error's own message (the body the

@@ -26,8 +26,10 @@ import { collectManifestKeyErrors } from "../core/manifest-keys.js";
  * `errors[]` — it never throws. Verified against `__tests__/unit/manifest.unit.test.ts`.
  */
 
-import type { PluginTier, PluginManifest, PluginValidationError } from './manifest-types.js';
-export type { PluginTier, PluginCapability, PluginManifestFieldDecl, PluginManifest, PluginContributions, PluginValidationError } from './manifest-types.js';
+/** Capability names remain open for host admission. */
+export type PluginCapability = string;
+import type { PluginTier, PluginManifest, PluginValidationError } from '@jini-ai/core/contracts/site/host-node';
+export type { PluginTier, PluginManifestFieldDecl, PluginManifest, PluginContributions, PluginValidationError } from '@jini-ai/core/contracts/site/host-node';
 import * as semver from "semver";
 import { CORE_OWNER_ID, PLUGIN_MANIFEST_FILENAME } from "./plugin-format.js";
 export { CORE_OWNER_ID } from "./plugin-format.js";
@@ -127,7 +129,6 @@ function validateIdFormat(id: string): PluginValidationError[] {
 export function validatePluginIdFormat(required: { id: string }, _optional: Record<string, never> = {}): readonly PluginValidationError[] {
   return validateIdFormat(required.id);
 }
-
 
 /** id identity: reserved id + folder match + built-in shadowing (BR-02 step 3, DUP-01). */
 function validateIdIdentity(id: string, folderName: string, builtInIds: readonly string[], coreOwnerName: string): PluginValidationError[] {

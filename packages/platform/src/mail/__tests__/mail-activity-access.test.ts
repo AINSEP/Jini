@@ -4,7 +4,7 @@ import { test } from "vitest";
 import {
   getMailActivity, listMailActivity, MailActivityForbiddenError, maskRecipient, nextMailCursor, readMailActivityQuery, readMailCursor, readMailPageLimit, type MailActivityDeps,
 } from "../activity/activity.js";
-import type { MailActivityRecord, MailActivityRepo, MailFeedbackRecord } from "../activity/ports.js";
+import type { MailActivityRecord, MailActivityRepo, MailFeedbackRecord } from "@jini-ai/core/contracts/site/platform-mail";
 
 /** Neutral ids: the operations are given these by their host and never spell one themselves. */
 const READ = "activity.read";

@@ -1,3 +1,5 @@
+import type { Weekday, RoutineSchedule } from "@jini-ai/core/contracts/site/routines";
+export type { Weekday, RoutineSchedule };
 /**
  * Domain types for the routine scheduler ({@link ./scheduler.js}) and its HTTP-facing
  * CRUD+history counterpart, {@link RoutineStore} (`./routine-store.js`). Mirrors OD's
@@ -16,14 +18,6 @@ export type RoutineCreatorKind = 'agent' | 'person';
 export interface RoutineAgentPauseGate {
   agentWorkAllowed(required: Record<string, never>, optional?: Record<string, never>): Promise<boolean>;
 }
-
-export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-
-export type RoutineSchedule =
-  | { kind: 'hourly'; minute: number }
-  | { kind: 'daily'; time: string; timezone: string }
-  | { kind: 'weekdays'; time: string; timezone: string }
-  | { kind: 'weekly'; time: string; timezone: string; weekday: Weekday };
 
 export type RoutineProjectTarget = { mode: 'create_each_run' } | { mode: 'reuse'; projectId: string };
 

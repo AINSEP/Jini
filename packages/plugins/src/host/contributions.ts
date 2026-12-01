@@ -10,7 +10,7 @@ import {
 } from '@jini-ai/core/contracts/plugin-sdk';
 import { createContributionRegistry } from '@jini-ai/core/contribution-registry';
 import { normalizeRoute, resolveClaimConflicts, type ExtensionClaim } from './claim-conflicts.js';
-import type { PluginManifest } from './manifest-types.js';
+import type { PluginManifest } from '@jini-ai/core/contracts/site/host-node';
 import type { PluginContributionsSnapshot } from "@jini-ai/core/contracts/site/plugins-host";
 import type {
   PluginRouteContribution,

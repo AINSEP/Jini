@@ -1,3 +1,6 @@
+import type { MediaRenderResult as RenderResult, MediaVendorRequest } from "@jini-ai/core/contracts/site/media-provider-contribution";
+export type { RenderResult };
+export type VendorRequest<Meta = undefined> = MediaVendorRequest<Meta>;
 import type { RequiredArgs, OptionalArgs } from '../../args.js';
 /**
  * The media dispatch engine's public types. Generalized from Open Design's
@@ -148,13 +151,6 @@ export interface MediaDispatchEngine {
   generate(required: RequiredArgs<MediaGenerationRequest>, optional?: OptionalArgs<MediaGenerationRequest> & { signal?: AbortSignal }): Promise<MediaGenerationResult>;
 }
 
-/** Internal: the pure shape rendered by `render*` provider functions, before the engine attaches `providerId`/`usedStubFallback`/`warnings`. */
-export interface RenderResult {
-  readonly bytes: Buffer;
-  readonly providerNote: string;
-  readonly suggestedExt?: string;
-}
-
 /** Internal: per-generation context threaded into every `render*` provider function. */
 export interface RenderContext extends MediaOutboundOptions {
   readonly surface: MediaSurface;
@@ -177,17 +173,6 @@ export interface RenderContext extends MediaOutboundOptions {
 }
 
 // Vendor contracts share RenderContext without importing dispatch or builtin composition.
-/**
- * One vendor HTTP request, plus any values `buildRequest` computed that
- * `parseResponse` also needs (e.g. a resolved `wireModel`/`voiceId` for
- * building `providerNote`). Kept out of `RenderContext` because these are
- * per-adapter derived values, not universal fields every vendor shares.
- */
-export interface VendorRequest<Meta = undefined> {
-  readonly url: string;
-  readonly init: RequestInit;
-  readonly meta: Meta;
-}
 
 export type VendorRequestBuilder<Meta = undefined> = (required: { ctx: RenderContext; credentials: ProviderCredentials }) => VendorRequest<Meta>;
 

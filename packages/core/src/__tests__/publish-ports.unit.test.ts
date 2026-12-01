@@ -2,8 +2,6 @@ import { expectTypeOf, test } from "vitest";
 
 import type {
   PublishPorts,
-  PublishPortsEntityType,
-  PublishPortsSlice,
 } from "../contracts/site/publish-ports.js";
 
 /**
@@ -49,7 +47,7 @@ test("a host composes its own slices onto a capability bag by intersection", () 
   expectTypeOf<HostBag["post"]>().toEqualTypeOf<PostSlice>();
 });
 
-test("the key and slice helpers read a bag back", () => {
-  expectTypeOf<PublishPortsEntityType<Bag>>().toEqualTypeOf<"post" | "media" | "content-type">();
-  expectTypeOf<PublishPortsSlice<Bag, "media">>().toEqualTypeOf<MediaSlice>();
+test("keyof and indexed access read a bag back", () => {
+  expectTypeOf<Extract<keyof Bag, string>>().toEqualTypeOf<"post" | "media" | "content-type">();
+  expectTypeOf<Bag["media"]>().toEqualTypeOf<MediaSlice>();
 });

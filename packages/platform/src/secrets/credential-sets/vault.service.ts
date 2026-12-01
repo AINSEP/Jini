@@ -1,3 +1,5 @@
+import type { VaultPutInput, VaultRotateOptions } from "@jini-ai/core/contracts/site/secrets-credential-sets";
+export type { VaultPutInput, VaultRotateOptions };
 import type { KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";
 import { credentialTokenHint } from "../credential-token.js";
 import { buildVaultAad } from "./vault.aad.js";
@@ -32,24 +34,6 @@ export interface VaultServiceDeps {
   now: (input: VaultOptions) => string;
   newId: (input: VaultOptions) => string;
 }
-export interface VaultPutInput extends VaultContext {
-  /** Omit for creation with an injected ID. Replacement requires id and expectedRevision. */
-  id?: string;
-  expectedRevision: number | null;
-  provider: string | null;
-  label: string;
-  meta: unknown;
-  /** null clears; omitted on replacement preserves the envelope/hint without opening or sealing.
-   * Creation requires a payload (which may be null). Payloads are always sealed JSON.
-   */
-  payload?: VaultMeta | null | undefined;
-  /** Omitted preserves same-group default status; creation/provider moves let the repository
-   * apply its first-row rule. Explicit false opts out; true selects the destination default.
-   */
-  isDefault?: boolean | undefined;
-  /** A host-selected token, never a URI or serialized connection object. */
-  hintToken?: string;
-}
 export interface VaultCopyInput {
   /** This service owns the source repository, authorization and keyring-backed sealer. */
   source: SecretsVaultService;
@@ -59,13 +43,6 @@ export interface VaultCopyInput {
   overwrite: boolean;
   /** Optional selection-time guard; otherwise the revisions read by this operation are used. */
   sourceRevisions?: Readonly<Record<string, number>>;
-}
-
-export interface VaultRotateOptions {
-  /** Opens the STORED row when it was sealed under a key the service's own `sealer` cannot open any
-   * more (a key switch). It is used for that one read only: the service's `sealer` still seals the new
-   * envelope and verifies it, so `deps.sealer.open` always means "open with the current keyring". */
-  sourceOpener?: Pick<SecretSealerPort, "open">;
 }
 
 type CopyResultBody = Pick<VaultCopyResult, "status" | "last4" | "reasonCode">;

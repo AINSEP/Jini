@@ -1,3 +1,5 @@
+import type { PluginMaturity } from "@jini-ai/core/contracts/site/lifecycle-host-tools";
+export type { PluginMaturity };
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 /** Host adapter for the shared identity owner. The legacy lifecycle already indexes packageRoot;
  * rereading its manifest keeps new metadata available before compiled lifecycle code is rebuilt. */
@@ -6,9 +8,6 @@ import path from 'node:path';
 import { readPluginIdentity, type PluginIdentity } from '@jini-ai/core/plugin-directory';
 import { type AgentPluginIdentityReadOptions, readAgentPluginPortableExtension } from '../../core/identity-namespace.js';
 import type { InstalledAgentPlugin } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
-
-/** Host metadata; absence keeps the plugin's normal presentation and behavior. */
-export type PluginMaturity = 'untested' | 'soon';
 
 /** Read the selected portable extension; unknown values warn without rejecting a usable plugin.
  * @returns A supported maturity or undefined. @complexity O(1).

@@ -1,3 +1,5 @@
+import type { MediaToolSummary } from "@jini-ai/core/contracts/site/media-tool-ports";
+import { toMediaToolSummary } from "../tool-summary.js";
 import { captureMediaUploaded } from "../site/analytics.js";
 import { withChatPreview } from "../site/chat-preview.js";
 import { sniffContentType } from "../content-type-sniffer.js";
@@ -198,34 +200,10 @@ async function storeGeneratedImage(
   return { media, sniffed, ...(descriptionCapture === undefined ? {} : { descriptionCapture }) };
 }
 
-/** What `media_generate_asset` returns — the SAME shape `media_upload_asset`/`media_list_assets`
- *  return (id/title/alt/caption/credit/sha256/status/version/publicUrl), so the model can chain
- *  straight into `media_update_metadata`/`media_trash_asset` off the returned `id` with no separate
- *  lookup, and use `publicUrl` to embed the image immediately. Declared locally rather than imported:
- *  `Jini packages/cms/src/media/tool-registrations.ts`'s own equivalent view type is not part of that
- *  package's public surface (an internal projection, not a contract this domain depends on). */
-export interface GeneratedMediaView {
-  id: string;
-  createdBy: string | null;
-  /** The asset's short lookup name (2026-09-16) — a page marker can reference this instead of the
-   *  long `id`; mirrors `@jini-ai/cms/media`'s own `MediaToolView.slug` addition. */
-  slug: string;
-  title: string;
-  alt: string;
-  caption: string;
-  credit: string;
-  /** Stored description: absent means never described; an empty string is an explicit clear. */
-  description?: string | undefined;
-  /** Recorded origin, independent of the authenticated creator and editable credit. */
-  source?: MediaProvenance | undefined;
-  sha256: string;
-  status: string;
-  version: number;
+/** Generated asset details plus the public URL and explicit stub-fallback marker. */
+export interface GeneratedMediaView extends MediaToolSummary {
   publicUrl: string | null;
-  /** `true` only when the engine's own stub fallback rendered a deterministic placeholder instead of
-   *  a real image (`MediaGenerationResult.usedStubFallback`, only reachable with `allowStubFallback`
-   *  explicitly set — see `GENERATE_SCHEMA`). A placeholder must never be mistaken for a real
-   *  generation, so this travels on every response rather than being omitted on the common path. */
+  /** Always reported so a deterministic placeholder cannot be mistaken for a real generation. */
   placeholder: boolean;
 }
 
@@ -233,19 +211,8 @@ export interface GeneratedMediaView {
 function toGeneratedMediaView(required: { media: MediaRecord; publicUrl: string | null; placeholder: boolean }, _options = {}): GeneratedMediaView {
   const { media, publicUrl, placeholder } = required;
   return {
-    id: media.id,
-    createdBy: media.createdBy ?? null,
-    slug: media.slug,
-    title: media.title,
-    alt: media.alt,
-    caption: media.caption,
-    credit: media.credit,
-    // Preserve explicit clears and legacy absence; dispatch details are not stored provenance.
-    ...(media.description === undefined ? {} : { description: media.description }),
+    ...toMediaToolSummary({ record: media }),
     ...(media.source.provenance === undefined ? {} : { source: media.source.provenance }),
-    sha256: media.source.sha256,
-    status: media.status,
-    version: media.version,
     publicUrl,
     placeholder,
   };

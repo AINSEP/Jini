@@ -1,4 +1,4 @@
-import type { PluginManifest } from "../manifest-types.js";
+import type { PluginManifest } from "@jini-ai/core/contracts/site/host-node";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import type { AttachmentSource } from "../hook-registry.js";
 import { siteEntryPath } from "./discovery.js";

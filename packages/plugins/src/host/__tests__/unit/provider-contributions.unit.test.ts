@@ -5,7 +5,7 @@ import { createPluginProviderHost } from '../../provider-host.js';
 import { validateManifest } from '../../manifest.js';
 import { pluginClaimsFromManifest } from '../../plugin-claims.js';
 import { loadPlugin, type LoadPluginRequired } from '../../node/loader.js';
-import type { PluginManifest } from '../../manifest-types.js';
+import type { PluginManifest } from '@jini-ai/core/contracts/site/host-node';
 import type { PluginSdk, PluginProviderContribution, PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
 import { manifestHost, pluginSdkBinding, tierPolicy } from '../support/fixture-bindings.js';
 

@@ -1,10 +1,8 @@
 /**
  * @file The site-search provider contract and the query service's result, as types only.
  *
- * An additive copy of the declarations in `@jini-ai/search` (`contract.ts` and `api.ts`); that
- * package keeps its identical declarations, values and exports until the paired cutover. The
- * provider-key helpers (`encodeSearchKey`, `searchIndexName`, …) stay runtime code in
- * `@jini-ai/search`.
+ * Shared declaration owner for `@jini-ai/search`, which retains its established type exports.
+ * Provider-key helpers (`encodeSearchKey`, `searchIndexName`, …) stay runtime code in Search.
  */
 import type { HttpClientPort } from '../../primitives/http.js';
 import type { ProviderContext, ProviderResult } from '../../provider-registry.js';

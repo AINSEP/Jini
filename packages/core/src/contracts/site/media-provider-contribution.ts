@@ -12,9 +12,6 @@
  */
 import type { MediaModel, MediaProvider } from './media-providers-catalog.js';
 
-/** The `contract` name a media plugin registers under. */
-export const MEDIA_PROVIDER_CONTRACT_ID = 'media';
-
 /** The slice of one generation request an adapter reads. */
 export interface MediaRenderContext {
   readonly wireModel: string;
