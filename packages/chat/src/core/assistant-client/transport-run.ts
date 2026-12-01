@@ -1,9 +1,9 @@
 import { readAgentPluginChatState } from '../agent-plugin-chat-state.js';
-import { latestUserPromptFromHistory } from "../transcript.js";
+import { redactUserMessage } from "../user-text-redaction.js";
 import type { ChatMessage } from "../messages.js";
 import type { RunHandlers, StartRunInput } from "../transport.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
-import { historyForTranscript, newestUserMessage, resolveLocalCliPrompt, runPrompt } from "./transport-prompt.js";
+import { frontendBinding, historyForTranscript, newestUserMessage, resolveLocalCliPrompt, runPrompt } from "./transport-prompt.js";
 import { capturePluginUsage, consumeByokStream, subscribeToRun, type TransportCtx } from "./transport-stream.js";
 import type { AssistantExecutionConfig, AssistantTransportOptions } from "./transport.js";
 import type { LocalRunLaunch } from "./ag-ui-transport.js";
@@ -130,34 +130,9 @@ async function startByokRun(
 }
 
 /**
- * Which browser tab a Local CLI run should be allowed to drive, from `ChatPane`'s `runContext` prop
- * (`AssistantDock.tsx` supplies it from the live `FrontendSessionBridge`).
- *
- * Read by name rather than spreading the whole `input.context` blob: `contextRef` is a shared
- * envelope that the host's proxy also writes `principalId` into (the host app's `src/server/runtime/composition/modules/assistant.ts`),
- * and a spread would let any future `runContext` key silently shadow it — an identity field being
- * overwritten by a UI prop is not a failure mode worth leaving open to save one line.
- *
- * The tab id accompanies the token so the host can verify the session owner before binding.
- * @complexity O(1) time and space.
- * @overallScore 100
- * Returns `{}` (omitting the fields entirely) when absent, which is a normal state, not an error:
- * the daemon treats a run with no bind token as one with no screen to drive
- * (`agent-daemon-server.ts`).
- */
-function frontendBindingFields(input: StartRunInput): Record<string, unknown> {
-  const frontendBindToken = input.context?.["frontendBindToken"];
-  const frontendTabId = input.context?.["frontendTabId"];
-  return {
-    ...(typeof frontendBindToken === "string" && frontendBindToken.length > 0 ? { frontendBindToken } : {}),
-    ...(typeof frontendTabId === "string" && frontendTabId.length > 0 ? { frontendTabId } : {}),
-  };
-}
-
-/**
  * The Local CLI picker's live model selection, from `ChatPane`'s `runContext` prop
  * (`AssistantDock.tsx`'s `resolveRunContext`). Same "read by name, not spread" reasoning as
- * {@link frontendBindingFields} above, and the same "omit when absent" convention. Forwarded as an
+ * {@link frontendBinding} above, and the same "omit when absent" convention. Forwarded as an
  * opaque string — `agent-daemon-server.ts` forwards it the same way, and `AgentExecutor.run()`'s
  * def-level `buildArgs` is what decides what an absent or `'default'` value means for a given CLI
  * (`@jini-ai/agent-runtime`'s `models.ts`/`resolveModelForAgent`).
@@ -188,7 +163,7 @@ function reasoningField(input: StartRunInput): Record<string, unknown> {
  * re-validated paths via `AttachmentStore.claim()`. Nothing on this side of the wire is trusted; the
  * id is inert until the daemon claims it.
  *
- * Returns `{}`, same convention as {@link frontendBindingFields} above — a run with no attachments
+ * Returns `{}`, same convention as {@link frontendBinding} above — a run with no attachments
  * is the overwhelmingly common case and should not carry a key for it.
  */
 function attachmentIdsField(input: StartRunInput): Record<string, unknown> {
@@ -200,7 +175,7 @@ function attachmentIdsField(input: StartRunInput): Record<string, unknown> {
 /**
  * Opaque Agent Plugin ids (`plugin.json`'s own `name`, e.g. `"ui-ux-design"`) the operator has
  * pinned as composer chips — `AssistantDock.tsx`'s `useSelectedAgentPlugins`, threaded here via
- * `ChatPane`'s `runContext` prop the same way {@link frontendBindingFields}/{@link modelField}
+ * `ChatPane`'s `runContext` prop the same way {@link frontendBinding}/{@link modelField}
  * above already are. Same "read by name, not spread" and "omit when absent" conventions as those
  * two fields: this is not the plugin's CONTENT, only a reference to it —
  * `agent-daemon-server.ts`'s `onStarted` is where a ref gets resolved against the real installed
@@ -219,7 +194,7 @@ function pluginRefIdsField(input: StartRunInput): Record<string, unknown> {
 
 /**
  * The active conversation id, from `ChatPane`'s `runContext` prop (`AssistantDock.tsx`'s
- * `chats.activeId`, the same `useRunContext` seam {@link frontendBindingFields}/{@link modelField}/
+ * `chats.activeId`, the same `useRunContext` seam {@link frontendBinding}/{@link modelField}/
  * {@link pluginRefIdsField} above already ride). Lets `agent-daemon-server.ts`'s `onStarted` resume
  * this conversation's agent-CLI session across turns instead of spawning cold every time
  * (`server/inbound/assistant/agent-session-resume.ts`) — see that file's own doc. Returns `{}`, same
@@ -277,7 +252,7 @@ export function buildLocalCliContextRef(
     // daemon JSON boundary. Replaying an old signal reports another paste on every later turn.
     ...(newestUserMessage({ history: input.history }, {})?.secretRedaction?.secretRedacted ? { secretRedacted: true } : {}),
     assistantMessageId: (input as StartRunInput & { assistantMessageId?: string }).assistantMessageId,
-    ...frontendBindingFields(input),
+    ...frontendBinding({ input }),
     ...modelField(input),
     ...reasoningField(input),
     ...attachmentIdsField(input),
@@ -447,8 +422,8 @@ async function adoptRunIdentity(
   // assistant messages would still produce a non-empty transcript, and sending that as a
   // prompt asks the agent to reply to itself. Shared by both paths below, and reused (rather than
   // recomputed) by the Local CLI branch's own resume-capable check further down.
-  const latestUserPrompt = latestUserPromptFromHistory({ history: input.history as ChatMessage[] });
   const userMessage = newestUserMessage({ history: input.history }, {});
+  const latestUserPrompt = userMessage ? redactUserMessage({ message: userMessage }).message.content : "";
   if (!latestUserPrompt || userMessage === undefined) {
     throw new Error("no user message to send");
   }

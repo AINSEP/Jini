@@ -2,7 +2,6 @@ import { expect, test, vi } from 'vitest';
 import { EventType, type RunAgentInput } from '@ag-ui/core';
 import { createAgUiFetchAgent } from '../ag-ui-fetch-agent.js';
 import { createAgUiRunClient } from '../ag-ui-transport.js';
-import type { AgUiEvent } from '../../ag-ui/event-projection.js';
 
 const input: RunAgentInput = { threadId: 'thread', runId: 'run', state: null, messages: [], tools: [], context: [], forwardedProps: {} };
 const names = { usage: 'usage', status: 'status', extensionPrefix: 'ext.' };
@@ -109,31 +108,16 @@ test('reports a response without a body as a missing event stream, once', async 
   expect(observer.complete).not.toHaveBeenCalled();
 });
 
-test('consumes a registered live directive before transcript reduction', async () => {
-  const directive = { type: EventType.CUSTOM, name: 'ext.navigate', value: { path: '/guide' } };
-  const visit = vi.fn();
-  const onLiveEvent = vi.fn(({ event }: { event: AgUiEvent }) => { if (event.type !== EventType.CUSTOM || event.name !== 'ext.navigate') return false; visit(event.value); return true; });
+test('an event failing EventSchemas ends once without reaching the observer or transcript', async () => {
+  const observe = vi.fn(() => false);
   const client = createAgUiRunClient({ ports: { endpoint: '/agent', runIdPrefix: 'ag-', customEventNames: names,
-    mintId: () => 'id', onLiveEvent, createAgent: () => createAgUiFetchAgent({ request: async () => new Response(`data: ${JSON.stringify(directive)}\n\n`) }) } });
-  const handlers = { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() };
-  await client.startAgUiRun({ input: { history: [], conversationId: 'thread', signal: new AbortController().signal }, handlers });
-  await vi.waitFor(() => expect(handlers.onDone).toHaveBeenCalledOnce());
-  expect(handlers.onDone).toHaveBeenCalledWith([]);
-  expect(visit).toHaveBeenCalledOnce();
-  expect(visit).toHaveBeenCalledWith({ path: '/guide' });
-  expect(handlers.onEvent).not.toHaveBeenCalled();
-});
-
-test('an event failing EventSchemas ends once without reaching the live consumer or transcript', async () => {
-  const onLiveEvent = vi.fn(() => false);
-  const client = createAgUiRunClient({ ports: { endpoint: '/agent', runIdPrefix: 'ag-', customEventNames: names,
-    mintId: () => 'id', onLiveEvent, createAgent: () => createAgUiFetchAgent({ request: async () => new Response(
+    mintId: () => 'id', observe, createAgent: () => createAgUiFetchAgent({ request: async () => new Response(
       'data: {"type":"RUN_STARTED","threadId":"thread","runId":"run"}\n\ndata: {"type":"CUSTOM","value":42}\n\ndata: {"type":"TEXT_MESSAGE_CONTENT","messageId":"m","delta":"unread"}\n\n') }) } });
   const handlers = { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() };
   await client.startAgUiRun({ input: { history: [], signal: new AbortController().signal }, handlers });
   await vi.waitFor(() => expect(handlers.onError).toHaveBeenCalledOnce());
-  expect(onLiveEvent).toHaveBeenCalledTimes(1);
-  expect(onLiveEvent).toHaveBeenCalledWith({ event: { type: EventType.RUN_STARTED, threadId: 'thread', runId: 'run' } });
+  expect(observe).toHaveBeenCalledTimes(1);
+  expect(observe).toHaveBeenCalledWith({ threadId: 'id', event: { type: EventType.RUN_STARTED, threadId: 'thread', runId: 'run' }, input: expect.objectContaining({ threadId: 'id' }) }, {});
   expect(handlers.onEvent).not.toHaveBeenCalled();
   expect(handlers.onDone).toHaveBeenCalledOnce();
   expect(handlers.onDone).toHaveBeenCalledWith([]);

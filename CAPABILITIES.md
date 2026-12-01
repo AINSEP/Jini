@@ -251,8 +251,8 @@ state · [README](packages/chat/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/chat` | Framework-free chat contracts, transcript projection and streaming parsers; same owner as core. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `parseQuestionForm` | universal | none yet |
-| `@jini-ai/chat/core` | Message/transport contracts, transcripts, partial JSON, question forms and tool/artifact parsing. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `parseQuestionForm` | universal | Tovu: admin, desktop, site-chat, website |
+| `@jini-ai/chat` | Framework-free chat contracts, transcript projection and streaming parsers; same owner as core. | `ChatTransport`, `buildTranscript`, `splitOnQuestionForms` | universal | none yet |
+| `@jini-ai/chat/core` | Message/transport contracts, transcripts, question forms and tool/artifact parsing. | `ChatTransport`, `buildTranscript`, `splitOnQuestionForms` | universal | Tovu: admin, desktop, site-chat, website |
 | `@jini-ai/chat/testing` | Synthetic long transcripts for explicit local/staging checks. | `createLongTranscriptFixture` | universal | none yet |
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. | `ChatPane`, `useRunStream`, `registerToolRenderer` | browser | Tovu: admin, desktop, site-chat |
 | `@jini-ai/chat/react/chat-pane` | Focused ChatPane assembly, model/agent picker and attachment/answer adapters. | `ChatPane`, `AgentRuntimePicker`, `useChatPane` | browser | Tovu: desktop |

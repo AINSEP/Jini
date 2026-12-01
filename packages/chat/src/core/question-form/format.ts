@@ -52,11 +52,6 @@ function formOptionDisplayForValue(question: OptionHolder, value: string): strin
   return `${match.label} [value: ${match.value}]`;
 }
 
-/** Resolve a submitted answer value back to its display label, or the value itself when unmatched. */
-export function formOptionLabelForValue({ question, value }: { question: OptionHolder; value: string }): string {
-  return findOption(question, value)?.label ?? value;
-}
-
 /** Resolve a label or value to the canonical option `value`, or the input itself when unmatched. */
 export function formOptionValueForLabel({ question, labelOrValue }: { question: OptionHolder; labelOrValue: string }): string {
   return findOption(question, labelOrValue)?.value ?? labelOrValue;

@@ -1,3 +1,5 @@
+import { frontendBinding } from "./transport-prompt.js";
+import { guardTerminalOutcome } from "./terminal-outcome.js";
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 /**
  * @module assistant-transport-ag-ui
@@ -26,8 +28,6 @@ export { createAgUiBrowserDelivery } from "./ag-ui-browser-delivery.js";
 export type { AgUiBrowserDelivery, AgUiBrowserDeliveryPorts, AgUiBrowserDeliverySegment, AgUiBrowserInvocation } from "./ag-ui-browser-delivery.js";
 export { createAgUiConfirmationSession } from "./ag-ui-confirmation-session.js";
 export type { AgUiConfirmationSession, AgUiConfirmationSessionPorts, AgUiConfirmationSegment, AgUiConfirmationObservation } from "./ag-ui-confirmation-session.js";
-export { createAgUiLiveTurn } from "./ag-ui-live-turn.js";
-export type { AgUiLiveTurn, AgUiLiveTurnPorts, AgUiLiveTurnSegment, AgUiLiveTurnResult, AgUiLiveTurnFailure } from "./ag-ui-live-turn.js";
 
 export interface AgUiClient {
  readonly abortController: AbortController;
@@ -37,7 +37,6 @@ export interface AgUiClient {
 export interface AgUiClientPorts {
  /** Observe the request and raw, SDK-validated frame before durable delivery drops it. */
  readonly observe?: (required: { threadId: string; event: unknown; input: RunAgentInput }, optional: Record<string, never>) => void;
- readonly onLiveEvent?: (required: { event: AgUiEvent }) => boolean;
  readonly endpoint: string; readonly runIdPrefix: string; readonly customEventNames: CustomEventNames;
  readonly mintId: (required: Record<string, never>, optional: Record<string, never>) => string;
  readonly createAgent: (required: { url: string; threadId: string }, optional: Record<string, never>) => AgUiClient;
@@ -91,19 +90,6 @@ export interface AgUiRunClient {
   readonly durableLocalCli?: boolean;
   isAcceptedAgUiRun?(required: { runId: string }, optional?: Record<string, never>): boolean;
 }
-/** Only the originating attachment can authorize page execution. Read its token and tab for every
- * turn; caller-supplied tool definitions never authorize or execute a transcript event.
- * @complexity O(1) time and space.
- * @overallScore 100 */
-function frontendBinding({ input }: { input: StartRunInput }, _options = {}): Record<string, string> {
-  const token = input.context?.["frontendBindToken"];
-  const tabId = input.context?.["frontendTabId"];
-  return {
-    ...(typeof token === "string" && token.length > 0 ? { frontendBindToken: token } : {}),
-    ...(typeof tabId === "string" && tabId.length > 0 ? { frontendTabId: tabId } : {}),
-  };
-}
-
 /** What one in-flight turn's start, subscription and single settle share. `agents` is the owning
  *  client's registry, so forgetting a turn is one step wherever it happens. */
 interface AgUiRunTurn {
@@ -126,7 +112,6 @@ interface DurableTurn {
   readonly binding: AgUiDurableLocalCliBinding;
   readonly start: AgUiDurableStart;
   readonly acceptedRuns: Map<string, AcceptedEntry>;
-  readonly input: StartRunInput;
   readonly cancelSignal: AbortSignal | undefined;
   readonly requestStop: () => void;
   stopRequested: boolean;
@@ -142,7 +127,7 @@ interface DurableTurn {
  * forwarded to both `collected` (the final transcript `onDone` receives) and `handlers.onEvent`
  * (live rendering).
  */
-function handleAgUiEvent({ event, ctx, onLiveEvent }: { event: AgUiEvent; ctx: AgUiEventContext; onLiveEvent?: AgUiClientPorts["onLiveEvent"] }, _optional: Record<string, never> = {}): void {
+function handleAgUiEvent({ event, ctx }: { event: AgUiEvent; ctx: AgUiEventContext }, _optional: Record<string, never> = {}): void {
   if (event.type === EventType.RUN_ERROR) {
     if (event.code === "abort") {
       ctx.finish();
@@ -153,11 +138,9 @@ function handleAgUiEvent({ event, ctx, onLiveEvent }: { event: AgUiEvent; ctx: A
     return;
   }
   if (event.type === EventType.RUN_FINISHED) {
-    onLiveEvent?.({ event });
     ctx.finish();
     return;
   }
-  if (onLiveEvent?.({ event })) return;
   for (const translated of translateAgUiEventToAgentEvent({ event, state: ctx.state }, {})) {
     ctx.collected.push(translated);
     ctx.handlers.onEvent(translated);
@@ -274,19 +257,17 @@ function isDurableSegmentEnd({ event }: { event: AgUiEvent }): boolean {
 
 /** Durable mode settles start only on acceptance; returns the canonical ID once, else undefined. */
 function durableStartEvent(
-  { turn, event, runAgentInput, ports }: { turn: AgUiRunTurn; event: AgUiEvent; runAgentInput: RunAgentInput; ports: AgUiClientPorts },
+  { turn, event, runAgentInput }: { turn: AgUiRunTurn; event: AgUiEvent; runAgentInput: RunAgentInput },
   _optional: Record<string, never> = {},
 ): { accepted?: AcceptedAgUiRun; drop: boolean } {
   const durable = turn.durable;
   if (!durable) return { drop: false };
   if (durable.accepted) {
-    ports.onLiveEvent?.({ event });
     if (isDurableSegmentEnd({ event })) settleRunOnce({ turn });
     return { drop: true };
   }
   if (event.type !== EventType.RUN_STARTED) return { drop: false };
   const accepted = acceptDurableTurn({ turn, durable, event, runAgentInput });
-  if (accepted) ports.onLiveEvent?.({ event });
   return accepted ? { accepted, drop: true } : { drop: false };
 }
 
@@ -352,7 +333,7 @@ function observeFrame(
   { turn, event, runAgentInput, ports }: { turn: AgUiRunTurn; event: AgUiEvent; runAgentInput: RunAgentInput; ports: AgUiClientPorts },
 ): ReturnType<typeof durableStartEvent> {
   ports.observe?.({ threadId: runAgentInput.threadId, event, input: runAgentInput }, {});
-  return durableStartEvent({ turn, event, runAgentInput, ports });
+  return durableStartEvent({ turn, event, runAgentInput });
 }
 
 function receiveFrame(
@@ -373,7 +354,7 @@ function receiveFrame(
     if (waitsForLaunchedRunStart({ turn, frame, runAgentInput })) return;
     noteStart(turn.runId);
   }
-  handleAgUiEvent({ event: frame, onLiveEvent: ports.onLiveEvent, ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
+  handleAgUiEvent({ event: frame, ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
 }
 
 function runStreamError({ error }: { error: unknown }, _optional: Record<string, never> = {}): Error {
@@ -452,7 +433,7 @@ function durableTurn(
   { binding, start, acceptedRuns, input }: { binding: AgUiDurableLocalCliBinding; start: AgUiDurableStart; acceptedRuns: Map<string, AcceptedEntry>; input: StartRunInput },
   _optional: Record<string, never> = {},
 ): DurableTurn {
-  const durable: DurableTurn = { binding, start, acceptedRuns, input, cancelSignal: input.cancelSignal, stopRequested: false, requestStop: () => requestDurableStop({ durable }) };
+  const durable: DurableTurn = { binding, start, acceptedRuns, cancelSignal: input.cancelSignal, stopRequested: false, requestStop: () => requestDurableStop({ durable }) };
   return durable;
 }
 
@@ -492,7 +473,7 @@ function runClient(
     ...(binding ? { durableLocalCli: true } : {}),
     isAcceptedAgUiRun: ({ runId }): boolean => acceptedRuns.has(runId),
     isAgUiRunId: ({ runId }): boolean => runId.startsWith(ports.runIdPrefix),
-    handleAgUiEvent: ({ event, ctx }): void => handleAgUiEvent({ event, ctx, onLiveEvent: ports.onLiveEvent }),
+    handleAgUiEvent: ({ event, ctx }): void => handleAgUiEvent({ event, ctx }),
     startAgUiRun: ({ input, handlers, durable }): Promise<{ runId: string }> =>
       startRun({ ports, turns, input, handlers, durable, acceptedRuns }, prepareStart ? { prepare: prepareStart } : {}),
     resumeAgUiRun: ({ input, handlers, threadId, parentRunId, resume }): Promise<{ runId: string }> =>
@@ -514,36 +495,6 @@ function runClient(
 }
 
 type ApprovalCopy = AgUiApprovalRelayPorts["copy"] & { noReply: string };
-
-/** Report one error and supply the host's empty-transcript copy only after a started run. */
-export function guardTerminalOutcome(
-  { handlers, intentionalStop, copy }: { handlers: RunHandlers; intentionalStop: () => boolean; copy: { noReply: string } },
-  _optional: Record<string, never> = {},
-): RunHandlers {
-  let errored = false;
-  let sawEvent = false;
-  let finished = false;
-  const report = (error: Error): void => {
-    if (errored || finished || intentionalStop()) return;
-    errored = true;
-    handlers.onError(error);
-  };
-  return {
-    ...handlers,
-    onEvent(event): void {
-      if (finished) return;
-      sawEvent = true;
-      handlers.onEvent(event);
-    },
-    onError: report,
-    onDone(final): void {
-      if (finished) return;
-      if (!errored && !sawEvent && final.length === 0) report(new Error(copy.noReply));
-      finished = true;
-      handlers.onDone(final);
-    },
-  };
-}
 
 /** Bind the neutral run client and live confirmation relay to host ports and public copy. */
 export function createAgUiApprovalRunClient(

@@ -109,13 +109,13 @@ export interface CheckpointWatch {
 }
 
 /** Every port is required: the checkpointer owns no clock, timer, storage or projection. */
-export interface RunCheckpointerPorts<Watch extends CheckpointWatch, Saved> {
+export interface RunCheckpointerPorts<Watch extends CheckpointWatch> {
   /** Turns the watch's events into what is saved: the answer text and the event list to store.
    * The size of `events` selects the next interval. Pure; called once per write. */
-  readonly project: (required: { events: readonly AgentEvent[] }, optional?: {}) => { content: string; events: Saved };
+  readonly project: (required: { events: readonly AgentEvent[] }, optional?: {}) => { content: string; events: readonly AgentEvent[] };
   /** One write on the host's own storage. Resolves `false` for a fenced or unchanged row (no retry),
    * rejects for a storage failure (backed-off retry). The host binds its own cursor on the watch. */
-  readonly ledger: { checkpoint(required: { watch: Watch; content: string; events: Saved }, optional?: {}): Promise<boolean> };
+  readonly ledger: { checkpoint(required: { watch: Watch; content: string; events: readonly AgentEvent[] }, optional?: {}): Promise<boolean> };
   readonly now: () => number;
   /** The trailing and retry timer. It is separate from the deadline timers because the host does
    * not let it keep the process alive: a quiet run must not hold an idle site open. */
@@ -131,7 +131,7 @@ export interface RunCheckpointer<Watch extends CheckpointWatch> {
 }
 
 type Progress = ReturnType<typeof checkpointProgress>;
-type Scope<Watch extends CheckpointWatch, Saved> = { ports: RunCheckpointerPorts<Watch, Saved>; watch: Watch };
+type Scope<Watch extends CheckpointWatch> = { ports: RunCheckpointerPorts<Watch>; watch: Watch };
 
 function clearTrailing({ watch }: { watch: CheckpointWatch }, _options = {}): void {
   watch.trailing?.();
@@ -141,8 +141,8 @@ function clearTrailing({ watch }: { watch: CheckpointWatch }, _options = {}): vo
 /** One cancelable timer owns skipped frames and failed-write retries. Its callback reuses the
  * terminal, pending-write and unsaved-growth guards, including callbacks queued before cleanup.
  * @complexity O(1) time and space; replaces at most one timer per watch. */
-function scheduleCheckpoint<Watch extends CheckpointWatch, Saved>(
-  { ports, watch, delayMs }: Scope<Watch, Saved> & { delayMs: number }, _options = {},
+function scheduleCheckpoint<Watch extends CheckpointWatch>(
+  { ports, watch, delayMs }: Scope<Watch> & { delayMs: number }, _options = {},
 ): void {
   clearTrailing({ watch });
   watch.trailing = ports.checkpointTimers.schedule({ delayMs, run: () => {
@@ -154,8 +154,8 @@ function scheduleCheckpoint<Watch extends CheckpointWatch, Saved>(
 /** Failed storage writes retry during quiet tool/approval waits, at most once per interval and
  * never faster than once per second. False (fenced/unchanged) results do not retry.
  * @complexity O(events + tool identities) growth comparison; one timer per watch. */
-function retryCheckpoint<Watch extends CheckpointWatch, Saved>(
-  { ports, watch, interval }: Scope<Watch, Saved> & { interval: number }, _options = {},
+function retryCheckpoint<Watch extends CheckpointWatch>(
+  { ports, watch, interval }: Scope<Watch> & { interval: number }, _options = {},
 ): void {
   if (watch.terminal || !hasUnsavedCheckpointGrowth({ watch, progress: checkpointProgress({ events: watch.events }) })) return;
   const delayMs = Math.max(interval, 1_000);
@@ -182,7 +182,7 @@ function retryCheckpoint<Watch extends CheckpointWatch, Saved>(
  * This function decides; `writeCheckpoint` writes.
  * @complexity O(saved events) per write, with one pending write and one trailing timer per run.
  */
-async function checkpoint<Watch extends CheckpointWatch, Saved>({ ports, watch }: Scope<Watch, Saved>, _optional = {}): Promise<void> {
+async function checkpoint<Watch extends CheckpointWatch>({ ports, watch }: Scope<Watch>, _optional = {}): Promise<void> {
   if (watch.terminal || watch.checkpointPending) return;
   // Preserve injected host/test overrides while the shared pure policy owns the default cadence.
   const interval = ports.checkpointIntervalMs ?? checkpointIntervalMs({ bytes: watch.checkpointedBytes });
@@ -203,8 +203,8 @@ async function checkpoint<Watch extends CheckpointWatch, Saved>({ ports, watch }
 /** The write `checkpoint` decided on: marks it pending, records what was saved, and on completion
  * picks up progress that arrived meanwhile.
  * @complexity O(saved events) for the projection and its size. */
-async function writeCheckpoint<Watch extends CheckpointWatch, Saved>(
-  { ports, watch, interval, progress }: Scope<Watch, Saved> & { interval: number; progress: Progress },
+async function writeCheckpoint<Watch extends CheckpointWatch>(
+  { ports, watch, interval, progress }: Scope<Watch> & { interval: number; progress: Progress },
   _optional = {},
 ): Promise<void> {
   const { content, events } = ports.project({ events: watch.events });
@@ -240,8 +240,8 @@ async function writeCheckpoint<Watch extends CheckpointWatch, Saved>(
 
 /** Instance-owned: the returned checkpointer keeps no state beyond the watches it is given.
  * @complexity O(1) to build; each frame costs what `checkpoint` documents. */
-export function createRunCheckpointer<Watch extends CheckpointWatch, Saved>(
-  { ports }: { ports: RunCheckpointerPorts<Watch, Saved> }, _optional = {},
+export function createRunCheckpointer<Watch extends CheckpointWatch>(
+  { ports }: { ports: RunCheckpointerPorts<Watch> }, _optional = {},
 ): RunCheckpointer<Watch> {
   return { onFrame: ({ watch }, _options = {}) => { void checkpoint({ ports, watch }); } };
 }

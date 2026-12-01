@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, afterEach, describe, test } from 'vitest';
 import type { ChatMessage } from '../../core/messages.js';
-import type { ChatOwnerScope } from '../../core/persistence/ports.js';
+import type { ChatOwnerScope } from '@jini-ai/chat/store';
 import type { Fixture } from './fixtures.js';
 const T0 = 1_790_000_000_000;
 const ALICE = { scopeId: 'ws', ownerKind: 'user', ownerId: 'alice' } as const;
