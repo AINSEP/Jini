@@ -1,5 +1,8 @@
 import type { HttpClientPort, HttpRequest, RequestRedirect } from '@jini-ai/core/primitives';
 
+/** Untrusted wire input: dispatchers are only carried to the guard, which refuses every value. */
+export type MediaOutboundRequestInit = Omit<RequestInit, 'dispatcher'> & { dispatcher?: unknown };
+
 /** The wire options media outbound hands the injected guarded fetch. */
 export interface MediaGuardedFetchOptions {
   readonly method?: HttpRequest['method'];
@@ -47,7 +50,7 @@ export const defaultMediaOutboundMessages = {
  */
 export async function fetchMediaOutbound(
   { url, timeoutMs, httpClient, guardedFetch }: { url: string; timeoutMs: number; httpClient: HttpClientPort; guardedFetch: MediaGuardedFetch },
-  { init = {}, outboundMessages }: Omit<MediaOutboundOptions, 'httpClient' | 'guardedFetch'> & { init?: RequestInit } = {},
+  { init = {}, outboundMessages }: Omit<MediaOutboundOptions, 'httpClient' | 'guardedFetch'> & { init?: MediaOutboundRequestInit } = {},
 ): Promise<Response> {
   const messages = { ...defaultMediaOutboundMessages, ...outboundMessages };
   // Every wire refusal happens before any I/O starts.
@@ -67,7 +70,7 @@ export async function fetchMediaOutbound(
  * @throws TypeError carrying the matching (possibly host-overridden) message.
  */
 function validateMediaWireRequest(
-  { init, messages }: { init: RequestInit; messages: typeof defaultMediaOutboundMessages },
+  { init, messages }: { init: MediaOutboundRequestInit; messages: typeof defaultMediaOutboundMessages },
 ): { method: HttpRequest['method']; body: string | URLSearchParams | null | undefined } {
   if (init.dispatcher !== undefined) throw new TypeError(messages.dispatcherRefused);
   const method = (init.method ?? 'GET').toUpperCase();
