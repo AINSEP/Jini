@@ -417,3 +417,54 @@ it("a failure card keeps the configured application identity and omits absent cr
   expect(f.buildOutcomeSurface).toHaveBeenCalledExactlyOnceWith({ uri: "ui://test.host/deployment-execute-static-publish/card", title: "Publish failed", state: "failure", message: "Upload refused", app,
     details: [{ label: "Target", value: "docs" }, { label: "Project name", value: "Guide" }], preferredFrameSize: ["100%", "360px"] });
 });
+
+it("a preview without a project name stays local even when the target supports authenticated inspection", async () => {
+  const preview = vi.fn<NonNullable<LoadedDeployTarget["module"]["preview"]>>();
+  const f = fixture({ ...host, module: { ...host.module, preview } });
+  const isConfigured = vi.fn<PublishCredentialSource["isConfigured"]>(async () => ({ configured: true, basis: { kind: "env" } }));
+  const resolve = vi.fn<PublishCredentialSource["resolve"]>();
+  expect(await previewStaticPublish({ deps: f.deps, credentialSource: { isConfigured, resolve },
+    ctx: context({ target: "docs", repo: "guide" }) })).toEqual({
+    target: "docs", valid: true, basePath: "/docs/guide", credentialsConfigured: true,
+  });
+  expect(isConfigured.mock.calls).toEqual([[{ workspaceId: "site", target: "docs" }]]);
+  expect(resolve.mock.calls).toEqual([]);
+  expect(preview.mock.calls).toEqual([]);
+  expect(f.grants).toEqual([readGrant]);
+});
+
+it("a consent refusal records only bounded publish telemetry for the acting principal", async () => {
+  const f = fixture();
+  const capture = vi.fn<NonNullable<StaticPublishToolDeps["tracker"]>["capture"]>();
+  const unexpected = () => { throw new Error("Unexpected telemetry operation"); };
+  const deps: StaticPublishToolDeps = { ...f.deps, tracker: { capture, error: unexpected, trace: unexpected, metric: unexpected },
+    checkToolPublishConsent: async () => ({ code: "CONSENT_REQUIRED", hint: "Review publish policy" }) };
+  expect(await executeStaticPublish({ deps, surfaces, credentialSource: f.credentialSource, historyStore: f.historyStore,
+    inputCtx: context({ target: "docs", repo: "guide", projectName: "Guide" }), optional: {} })).toEqual({
+    published: false, cancelled: false, code: "CONSENT_REQUIRED", hint: "Review publish policy",
+  });
+  expect(capture.mock.calls).toEqual([[{ name: "site_publish_blocked", userId: "operator" },
+    { properties: { target: "docs", reasonClass: "consent", source: "assistant" } }]]);
+  expect(f.credentialSource.isConfigured).not.toHaveBeenCalled();
+  expect(f.publishJobs.latest()).toBeUndefined();
+});
+
+it("a running publish on another site blocks execution without exposing its job ID", async () => {
+  const f = fixture();
+  f.publishJobs.begin({ scopeId: "other-site", jobId: "private-job", target: "docs", startedAtIso: "2026-11-30T00:00:00Z" });
+  const source: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis: { kind: "env" } }), resolve: vi.fn() };
+  const approvalToolHandler: StaticPublishToolDeps["approvalToolHandler"] = (steps, _flags) => async (ctx, options = {}) => {
+    const prepared = await steps.prepare({ ctx }, options);
+    return steps.run({ ctx, prepared, confirmer: { id: "operator", kind: "user" } }, options);
+  };
+  const deps: StaticPublishToolDeps = { ...f.deps, approvalToolHandler, resolveOperatorLocale: async () => "en",
+    toolApprovalConfirmation: () => ({ toolId: "deployment_execute_static_publish", errorCode: "PUBLISH", title: "Publish?", details: [], confirmLabel: "Publish" }) };
+  expect(await executeStaticPublish({ deps, surfaces, credentialSource: source, historyStore: f.historyStore,
+    inputCtx: context({ target: "docs", repo: "guide", projectName: "Guide" }), optional: {} })).toEqual({
+    published: false, cancelled: false, code: "ALREADY_RUNNING", jobId: undefined,
+    message: "A publish is already running. Call deployment_get_static_publish_status with this jobId (or {} for the latest job on this site). Do not start another publish.",
+  });
+  expect(source.resolve).not.toHaveBeenCalled();
+  expect(f.publishJobs.get({ scopeId: "site" })).toBeUndefined();
+  expect(f.publishJobs.get({ scopeId: "other-site", jobId: "private-job" })).toMatchObject({ jobId: "private-job", status: "running" });
+});

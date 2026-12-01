@@ -184,3 +184,19 @@ it('reports missing runtime backends and propagates unexpected import storage er
   Object.assign(deps, { siteImportBackend: { importBackup: vi.fn(), listPage: async () => { throw error; } } });
   await expect(call({ id: 'site_import_list' })).rejects.toBe(error);
 });
+
+it('starts a new share without a poll job or an implicit format', async () => {
+  const create = vi.fn<NonNullable<SiteBackupToolDeps['siteShareBackend']>['create']>(async () => ({ jobId: 'new-share' }));
+  const deps: SiteBackupToolDeps = { workspaceId: 'site', authorize: async () => ({ allowed: true, reason: 'granted' }),
+    siteShareBackend: { create, list: vi.fn(), revoke: vi.fn() } };
+  const bound = bindSiteBackupTools({ importDescription: 'Import', commitDescription: 'Commit', shareDescription: 'Share',
+    catalogModule: 'site-backup', toolMetadata: {}, modelFacingErrors: [], resolveDeps: ({ deps }: { deps: SiteBackupToolDeps }) => deps,
+    planSiteBackup: vi.fn(), pushSiteBackup: vi.fn(), parseStaticExportInput: vi.fn(), parseSiteImportInput,
+    parseSiteImportListQuery: () => ({ ok: true, value: {} }),
+  });
+  const tool = bound.buildSiteBackupRegistrations({ deps, surfaces: {} as AssistantSurfaceDeps }).find(item => item.descriptor.id === 'site_share_create');
+  if (!tool) throw new Error('Missing share creation tool');
+  const signal = new AbortController().signal;
+  expect(await tool.handler({ executionId: 'call', run: { id: 'run' }, principal: { id: 'owner' }, input: {}, signal })).toEqual({ jobId: 'new-share' });
+  expect(create.mock.calls).toEqual([[{ principalId: 'owner', signal }]]);
+});

@@ -75,3 +75,30 @@ it('launch write and read share an allowlist without accepting authority', () =>
     .toStrictEqual({ pageContext: undefined, folders: undefined, agentPluginState: undefined });
   expect(readAgUiLaunchFields({ durable: { launch: false }, readPageContext })).toStrictEqual({});
 });
+
+it.each([undefined, null])('ignores a non-record durable launch envelope (%s)', durable => {
+  const pageReads: unknown[] = [];
+  expect(readAgUiLaunchFields({ durable, readPageContext: ({ value }) => { pageReads.push(value); return undefined; } })).toEqual({});
+  expect(pageReads).toEqual([]);
+});
+
+it('does not admit launch fields carried as properties of a function', () => {
+  const durable = Object.assign(() => {}, { launch: { model: 'smuggled-model', pageContext: { path: '/private' } } });
+  const pageReads: unknown[] = [];
+  expect(readAgUiLaunchFields({ durable, readPageContext: ({ value }) => { pageReads.push(value); return undefined; } })).toEqual({});
+  expect(pageReads).toEqual([]);
+});
+
+it.each([undefined, null])('ignores an absent launch object (%s)', launch => {
+  const pageReads: unknown[] = [];
+  expect(readAgUiLaunchFields({ durable: { launch }, readPageContext: ({ value }) => { pageReads.push(value); return undefined; } })).toEqual({});
+  expect(pageReads).toEqual([]);
+});
+
+it('omits empty or wholly invalid reference arrays and retains a bounded reasoning choice', () => {
+  expect(readAgUiLaunchFields({ durable: { launch: {
+    attachmentIds: [], pluginRefIds: ['', false, 'x'.repeat(513)], reasoning: 'r'.repeat(200),
+  } }, readPageContext: () => undefined })).toStrictEqual({
+    reasoning: 'r'.repeat(200), pageContext: undefined, folders: undefined, agentPluginState: undefined,
+  });
+});

@@ -4,7 +4,8 @@ import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import type { SecretCardForm, SurfaceCardOutcome, SurfaceCardSecretRun, SurfaceCardsPort } from "@jini-ai/core/contracts/cards";
 import type { CanonicalSourceControlKeys, SourceControlCredentialSetRecord, SourceControlCredentialSetRepoPort, SourceControlCredentialSummary } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { VaultPutRecord } from "@jini-ai/core/contracts/vault";
-import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
+import { InMemoryVaultRepo, SecretsVaultService, createVaultMetaParsers } from "@jini-ai/platform/secrets/credential-sets";
+import { CredentialSetVaultAdapter, toSourceControlCredentialRecord } from "@jini-ai/integrations/vendor-credentials/vault-adapter";
 import { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken } from "@jini-ai/platform/secrets/credential-token";
 import { credentialCreateTarget, credentialScopes } from "@jini-ai/integrations/vendor-credentials/project-scope";
 import { SourceControlCredentialDuplicateLabelError, type SourceControlProviderRegistry } from "../store.js";
@@ -341,4 +342,63 @@ it.each([false, true])("project vault writes retain the abort guard with create 
   abort.abort(reason);
   await expect(Promise.resolve().then(() => writer.vault!.put({ record: { ...row, revision: 2, label: "Must not land" }, expectedRevision: 1 }))).rejects.toBe(reason);
   expect(await vault.find({ workspaceId: "project", id: "project-row" })).toEqual(row);
+});
+
+it.each(["Provider-specific help", ""])("keeps provider help verbatim on the human form (%j)", async help => {
+  const f = cardFixture("cancelled");
+  const loaded = { ...provider, descriptor: { ...provider.descriptor,
+    credential: { ...provider.descriptor.credential!, help } } };
+  f.loadSourceControlProviders.mockResolvedValueOnce({ list: () => [loaded], get: () => loaded, refusals: [] });
+  expect(await f.run()).toMatchObject({ saved: false, cancelled: true });
+  expect(f.forms.map(form => ({ title: form.title, description: form.description }))).toEqual([
+    { title: "Connect Forge", description: `${help} Use a private repository.` },
+  ]);
+  expect(f.create).not.toHaveBeenCalled();
+});
+
+it("saves a non-default project key and probes through the supplied guarded HTTP client", async () => {
+  const f = cardFixture();
+  const projectVault = new InMemoryVaultRepo({});
+  const policy = { ownerKey: "host", acceptedKinds: ["source-control"], metaParsers: createVaultMetaParsers({}),
+    openService: (required: ConstructorParameters<typeof SecretsVaultService>[0]) => new SecretsVaultService(required) };
+  const projectRepo = new CredentialSetVaultAdapter({ vault: projectVault, kind: "source-control", policy, projectRecord: toSourceControlCredentialRecord });
+  const siteRepo = new CredentialSetVaultAdapter({ vault: f.vault, kind: "source-control", policy, projectRecord: toSourceControlCredentialRecord });
+  const sealer: SourceControlCredentialSetupDeps["siteAssistantSecretSealer"] = {
+    seal: async ({ plaintext }) => ({ keyId: "k", alg: "test", nonce: "nonce", ciphertext: plaintext }),
+    open: async ({ sealed }) => sealed.ciphertext,
+  };
+  const { canonical: _canonical, ...legacyStore } = f.store;
+  f.deps.sourceControlCredentialSetRepo = { ...legacyStore, credentialVault: siteRepo.credentialVault,
+    project: { workspaceId: "project", repo: projectRepo, sealer, keyring: f.deps.siteAssistantSecretKeyring } };
+  f.deps.siteAssistantSecretSealer = sealer;
+  f.deps.idGen = { newId: () => "project-key" };
+  const request = { url: "https://forge.example/me", method: "GET", headers: { Authorization: "Bearer fake-primary--0017" }, idleTimeoutMs: 2000 } as const;
+  const send = vi.fn<NonNullable<SourceControlCredentialSetupDeps["customCredentialsHttpClient"]>["send"]>(async () => ({ status: 200, headers: {}, bodyText: "studio" }));
+  f.deps.customCredentialsHttpClient = { send };
+  f.deps.buildSourceControlProvider = async ({ httpClient, workspaceId, providerId }) => {
+    if (!httpClient || workspaceId !== "site" || providerId !== "forge") throw new Error("Wrong identity-probe dependencies");
+    return { ok: true, provider: { readAccountLabel: async token => {
+      expect(token).toBe("fake-primary--0017");
+      return (await httpClient.send(request, { redirect: "error" })).bodyText;
+    } } };
+  };
+
+  expect(await f.run()).toMatchObject({ saved: true, credentialId: "project-key", connection: "connected" });
+  expect(send.mock.calls).toEqual([[request, { redirect: "error" }]]);
+  expect(await f.vault.list({ workspaceId: "site", kind: "source-control", ownerKey: "host", principalId: null })).toEqual([]);
+  expect(await projectVault.find({ workspaceId: "project", id: "project-key" })).toMatchObject({
+    isDefault: false, label: "Editorial copy", meta: { accountLabel: "studio" },
+    sealed: { ciphertext: '{"providerId":"forge","token":"fake-primary--0017","login":"studio","pin":"pair-pin"}' },
+  });
+  expect(f.create).not.toHaveBeenCalled();
+});
+
+it("forwards a legacy reader without inventing a vault capability", async () => {
+  const f = cardFixture();
+  const { vault: _vault, canonical: _canonical, ...store } = f.store;
+  const guarded = abortGuardedSourceControlRepo({ store, signal: new AbortController().signal, deps: f.deps.deps });
+  expect(Object.hasOwn(guarded, "vault")).toBe(false);
+  expect(Object.hasOwn(guarded, "credentialVault")).toBe(false);
+  expect(await guarded.findById({ workspaceId: "site", id: "missing" })).toBeNull();
+  expect(await guarded.listByWorkspace({ workspaceId: "site" })).toEqual([]);
 });

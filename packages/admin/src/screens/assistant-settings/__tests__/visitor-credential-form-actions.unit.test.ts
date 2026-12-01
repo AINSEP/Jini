@@ -21,3 +21,16 @@ it("keeps the connection successful when the transport has no model-list method"
   expect(setConnectionTest.mock.calls).toEqual([[{ status: "testing" }], [{ status: "ok", message: "Authenticated" }]]);
   expect(setDiscovery.mock.calls).toEqual([]);
 });
+
+it.each([{ models: [] }, { models: ["z-model", "a-model"] }])("refreshes discovery after a successful connection with models $models", async ({ models }) => {
+  const testConnection = vi.fn<NonNullable<ExecutionPort["testConnection"]>>(async () => ({ ok: true, message: "Authenticated" }));
+  const listModels = vi.fn<NonNullable<ExecutionPort["listModels"]>>(async () => models);
+  const setDiscovery = vi.fn<(state: ModelDiscoveryState) => void>();
+  const setConnectionTest = vi.fn<(state: ConnectionTestState) => void>();
+  await runVisitorTestConnection({ port: { testConnection, listModels }, config, setDiscovery, setConnectionTest,
+    describeProbeError: ({ fallback }) => fallback });
+  expect(testConnection.mock.calls).toEqual([[config]]);
+  expect(listModels.mock.calls).toEqual([[config]]);
+  expect(setDiscovery.mock.calls).toEqual([[{ status: "ok", models }]]);
+  expect(setConnectionTest.mock.calls).toEqual([[{ status: "testing" }], [{ status: "ok", message: "Authenticated" }]]);
+});

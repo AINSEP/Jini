@@ -273,3 +273,37 @@ it("conversion of a trashed statement row reports Trash before changing content"
   expect(s.row()).toMatchObject({ body_format: "doc", body_html: null, version: 1 });
   expect(s.revisions()).toEqual([]);
 });
+
+it("read of a trashed HTML row reports Trash without lending a write basis", async () => {
+  const s = setup();
+  s.setRow({ ...s.row(), deleted_at: "2026-11-20" });
+  await expect(s.store.read()).rejects.toMatchObject({
+    code: "ENTITY_IN_TRASH", entityId: "p",
+    message: "ENTITY_IN_TRASH: page 'p' is in the Trash. Restore it from the Trash before changing it.",
+  });
+  expect(s.store.capturedVersion()).toBeNull();
+  expect(s.update).not.toHaveBeenCalled();
+});
+
+it("conversion of a missing row leaves content and history untouched", async () => {
+  const s = setup("doc");
+  s.deps.statements.readForConversion = async () => undefined;
+  const conversion = s.store.ensureHtmlFormat({ seedHtml: "<p>New</p>" });
+  await expect(conversion).rejects.toBeInstanceOf(PageNotFoundError);
+  await expect(conversion).rejects.toThrow("page 'p' was not found");
+  expect(s.row()).toMatchObject({ body_format: "doc", body_html: null, version: 1 });
+  expect(s.revisions()).toEqual([]);
+  expect(s.update).not.toHaveBeenCalled();
+  expect(s.store.capturedVersion()).toBeNull();
+});
+
+it.each(["doc", "html"])("conversion refuses a stale expected version even for %s format", async format => {
+  const s = setup(format);
+  const conversion = s.store.ensureHtmlFormat({ seedHtml: "<p>New</p>", expectedVersion: 0 });
+  await expect(conversion).rejects.toBeInstanceOf(PageConcurrentEditError);
+  await expect(conversion).rejects.toThrow("page 'p' is at version 1, not the expected version 0 — re-read and retry");
+  expect(s.row()).toMatchObject({ body_format: format, version: 1, updated_at: "old" });
+  expect(s.revisions()).toEqual([]);
+  expect(s.update).not.toHaveBeenCalled();
+  expect(s.store.capturedVersion()).toBeNull();
+});

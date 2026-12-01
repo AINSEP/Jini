@@ -324,3 +324,40 @@ it('preserves filesystem policy refusals for precheck and undo without touching 
   expect(await f.bound.undoRawFile({ deps: f.deps, entity: entity!, before, afterHash: entity!.contentHash })).toBe('The path is locked.');
   expect(f.files.store.get('a.txt')?.toString()).toBe('new');
 });
+
+it.each([undefined, {}])('does not implicitly select files when hand-send selection is %j', async selection => {
+  const f = setup(allow, { 'a.txt': 'abc' }, ['a.txt']);
+  const { selection: _selection, ...backstop } = f.deps.backstop!;
+  const handler = f.bound.contributeRawFilePublish().build({ ...f.deps, backstop: {
+    ...backstop, ...(selection === undefined ? {} : { selection }),
+  } });
+  const read = vi.spyOn(f.files.port, 'read');
+  try {
+    const packed: PackedEntity[] = [];
+    for await (const entity of handler.pack()) packed.push(entity);
+    expect(packed).toEqual([]);
+    expect(await handler.listSkipped!()).toEqual([]);
+    expect(read.mock.calls).toEqual([]);
+    expect(backstop.fileBlobIndex!.get({ sha256: sha(Buffer.from('abc')) })).toBeUndefined();
+  } finally { read.mockRestore(); }
+});
+
+it.each(['changeSets', 'outbox', 'authorize'] as const)('refuses a verified file when the command gateway lacks %s', async missing => {
+  const bytes = Buffer.from('new');
+  const source = setup(allow, { 'a.txt': 'new' }, ['a.txt']);
+  const [entity] = await source.pack();
+  const blobs = new Map([[allow.blobStorageKey({ workspaceId: 'ws', sha256: sha(bytes) }), bytes]]);
+  const f = setup(allow, { 'a.txt': 'old' }, [], { blobs });
+  const { changeSets, outbox, authorize, ...base } = f.deps;
+  const handler = f.bound.contributeRawFilePublish().build({ ...base,
+    ...(missing === 'changeSets' ? {} : { changeSets: changeSets! }),
+    ...(missing === 'outbox' ? {} : { outbox: outbox! }),
+    ...(missing === 'authorize' ? {} : { authorize: authorize! }),
+  });
+  const expectedVersion = (await handler.inspect({ id: 'a.txt' }))!.version;
+  await expect(handler.apply({ entity: entity!, expectedVersion, principalId: 'u', idempotencyKey: 'unwired' }))
+    .rejects.toThrow('The raw file command gateway is not wired.');
+  expect(f.files.store.get('a.txt')?.toString()).toBe('old');
+  expect(await changeSets!.listByWorkspace({ workspaceId: 'ws' })).toEqual([]);
+  expect(f.deps.backstop!.inverses).toEqual([]);
+});
