@@ -49,24 +49,11 @@ export function newsletterActorId({ context }: { context: NewsletterRoutePrincip
 }
 
 /**
- * Refuses with the host mapper's exact status and body; anything the mapper does not own is
- * rethrown unchanged so the host's failure port answers it as an unexpected (redacted) failure.
- * A refusal the route already raised (the 403, a 404, a 400) is passed through untouched — it is
- * already the answer, and the host mapper must never get a chance to rewrite it.
- * @complexity O(1) plus the injected mapper.
- */
-function rejectNewsletterError({ err, mapError }: { err: unknown; mapError: NewsletterErrorMapper }, _optional: Record<string, never> = {}): never {
-  if (err instanceof RouteRefusalError) throw err;
-  const mapped = mapError({ err });
-  if (!mapped) throw err;
-  throw new RouteRefusalError({ status: mapped.status, body: mapped.body });
-}
-
-/**
  * Runs one route body under the newsletter `catch`. `listPaging` routes (list-campaigns,
  * list-send-log) also answered a malformed `limit`/`cursor` (`ToolInputError` from the shared
  * list-page helpers, or from a repo decoding the cursor) as their own 400; no other route did, so
  * for them it stays an unexpected failure.
+ * Existing route refusals bypass the host mapper; unmapped failures are rethrown unchanged.
  * @complexity O(1) around `run`.
  */
 export async function runNewsletterRoute<T>(
@@ -77,6 +64,9 @@ export async function runNewsletterRoute<T>(
     return await run();
   } catch (err) {
     if (listPaging && err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: "VALIDATION_ERROR" });
-    return rejectNewsletterError({ err, mapError });
+    if (err instanceof RouteRefusalError) throw err;
+    const mapped = mapError({ err });
+    if (!mapped) throw err;
+    throw new RouteRefusalError({ status: mapped.status, body: mapped.body });
   }
 }
