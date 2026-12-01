@@ -67,7 +67,6 @@ export * from './features/mention-autocomplete/index.js';
 export * from './features/memory/index.js';
 export * from './features/source-config-list/index.js';
 export * from './features/resource-dashboard/index.js';
-export * from './features/iframe-pool/index.js';
 export * from './features/tab-launcher-menu/index.js';
 export * from './features/revision-review/index.js';
 export * from './features/file-dropzone/index.js';

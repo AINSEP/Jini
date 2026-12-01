@@ -14,8 +14,6 @@ import { SuggestInput, defaultSuggestInputHooks } from '../features/admin-widget
 import { Lightbox } from '../features/admin-widgets/components/Lightbox/Lightbox.js';
 import { ArtifactView } from '../renderers/react/components/ArtifactView.js';
 import { McpUiHost } from '../react/mcp-ui/McpUiHost.js';
-import { IframeKeepAliveProvider } from '../features/iframe-pool/react/components/IframeKeepAliveProvider.js';
-import { PooledIframe } from '../features/iframe-pool/react/components/PooledIframe.js';
 import type { useErrorNotice } from '../features/panel-kit/ErrorNotice.hooks.js';
 
 /** A translator that is visibly not the key, so a test proves the injected hook (not the passthrough) ran. */
@@ -75,20 +73,6 @@ describe('I18nProvider', () => {
       </I18nProvider>,
     );
     expect(screen.getByText('fake:hello')).toBeInTheDocument();
-  });
-});
-
-describe('iframe pool', () => {
-  it('IframeKeepAliveProvider publishes the pool of the injected hook', () => {
-    const useFakeProvider = vi.fn(() => ({ pool: { marker: 'fake' }, host: null }));
-    const { container } = render(<IframeKeepAliveProvider useIframeKeepAliveProviderHook={useFakeProvider as never}><b>child</b></IframeKeepAliveProvider>);
-    expect(useFakeProvider).toHaveBeenCalledWith(expect.objectContaining({ maxMounted: expect.any(Number) }));
-    expect(container.textContent).toContain('child');
-  });
-
-  it('PooledIframe renders a plain iframe when the injected server-render hook says so', () => {
-    render(<PooledIframe cacheKey="k" src="about:blank" title="plain" useIsServerRenderHook={() => true} />);
-    expect(screen.getByTitle('plain').tagName).toBe('IFRAME');
   });
 });
 

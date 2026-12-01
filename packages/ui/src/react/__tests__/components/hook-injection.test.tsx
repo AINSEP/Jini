@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { render, screen } from '../../../__tests__/ui-kit-render-support.js';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, type TranslationDict, type useT } from '../../../features/i18n/index.js';
+import { I18nProvider, type useT } from '../../../features/i18n/index.js';
+import type { TranslationDict } from '../../../features/i18n/types.js';
 import { BrandLogo } from '../../components/BrandLogo.js';
 import { Notice } from '../../components/Notice.js';
 import { OnboardingDropdown, useOnboardingDropdown } from '../../components/OnboardingDropdown.js';
