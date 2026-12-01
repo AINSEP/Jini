@@ -125,16 +125,10 @@ export function sanitizeAntigravityWireLine({ fullText }: { fullText: string }, 
  * @complexity O(n) in the stdout length.
  */
 export function parseAgyModels({ stdout }: { stdout: string }): RuntimeModelOption[] | null {
-  const lines = String(stdout || '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  if (lines.length === 0) return null;
-
   const out = [DEFAULT_MODEL_OPTION];
   const seen = new Set<string>([DEFAULT_MODEL_OPTION.id]);
-  for (const line of lines) {
-    const row = antigravityModelRow(line);
+  for (const line of String(stdout || '').split('\n')) {
+    const row = antigravityModelRow(line.trim());
     if (!row || seen.has(row.id)) continue;
     seen.add(row.id);
     out.push(row);
@@ -150,7 +144,7 @@ export function parseAgyModels({ stdout }: { stdout: string }): RuntimeModelOpti
 // (`detection.ts#fetchModels` falls back to `fallbackModels` on timeout).
 // It runs within the outer 10s discovery budget: Antigravity has no disk
 // fallback, so `probeAgentCatalog` reserves no recovery time for it.
-const AGY_MODELS_TIMEOUT_MS = 10_000;
+const AGY_MODEL_LISTING = { args: ['models'], parse: parseAgyModels, timeoutMs: 10_000 };
 
 // Match the owner's existing Full CLI grant; never infer approval from headless mode.
 function skipPermissionsArgs({ options }: { options: RuntimeBuildOptions }): string[] {
@@ -182,17 +176,13 @@ function logFileArgs({ runtimeContext }: { runtimeContext: RuntimeContext }): st
 }
 
 export const antigravityAgentDef = {
-  ...createAgentModelDiscovery('antigravity', { fallbackModels: (): readonly RuntimeModelOption[] => antigravityAgentDef.fallbackModels, args: ['models'], parse: parseAgyModels, timeoutMs: AGY_MODELS_TIMEOUT_MS }),
+  ...createAgentModelDiscovery('antigravity', { fallbackModels: (): readonly RuntimeModelOption[] => antigravityAgentDef.fallbackModels, ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] }),
   id: 'antigravity',
   name: 'Antigravity',
   bin: 'agy',
   versionArgs: ['--version'],
-  // Budget rationale: see `AGY_MODELS_TIMEOUT_MS`.
-  listModels: {
-    args: ['models'],
-    parse: parseAgyModels,
-    timeoutMs: AGY_MODELS_TIMEOUT_MS,
-  },
+  // Keep separate mutable arrays for the public release probe and discovery.
+  listModels: { ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] },
   // Checked against agy 1.4.2 and https://antigravity.google/docs/cli/headless/.
   fallbackModelsAssertedAt: '2026-10-24',
   fallbackModels: [
@@ -368,7 +358,6 @@ export const antigravityAgentDef = {
 
 /** One `id<TAB>label` row of `agy models`, or `null` for the progress banner and tab-less lines. */
 function antigravityModelRow(line: string): { id: string; label: string } | null {
-  if (/^fetching available models\.\.\.$/i.test(line)) return null;
   const tabIndex = line.indexOf('\t');
   if (tabIndex === -1) return null;
   // `line` is already trimmed, so a tab inside it always has a non-blank character on each

@@ -56,7 +56,8 @@ export * from './model-registry.js';
 // Stream parsers expose their event unions so consumers cannot guess nonexistent payload fields.
 // json-event-stream remains a generic ParserKind-dispatched parser with Record<string, unknown>;
 // an accurate union across its many CLI formats requires a separate contract decision.
-export { createClaudeStreamHandler, type ClaudeStreamEvent } from './claude-stream.js';
+export { createClaudeStreamHandler } from './claude-stream-handler.js';
+export type { ClaudeStreamEvent } from './claude-stream.js';
 export { createJsonEventStreamHandler } from './json-event-stream.js';
 export { createQoderStreamHandler, type QoderEvent } from './qoder-stream.js';
 

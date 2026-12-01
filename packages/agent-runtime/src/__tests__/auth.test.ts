@@ -1,5 +1,5 @@
 import { reasonixAuthGuidance, isReasonixAuthFailureText } from '../defs/reasonix/auth.js';
-import { antigravityAuthGuidance, antigravityQuotaGuidance, isAntigravityAuthFailureText } from '../defs/antigravity/auth.js';
+import { antigravityAuthGuidance, isAntigravityAuthFailureText } from '../defs/antigravity/auth.js';
 import { deepseekAuthGuidance, isDeepSeekAuthFailureText } from '../defs/deepseek/auth.js';
 import { cursorAuthGuidance, isCursorAuthFailureText } from '../defs/cursor-agent/auth.js';
 import { claudeAuthGuidance, isClaudeAuthFailureText } from '../defs/claude/auth.js';
@@ -72,10 +72,6 @@ describe('auth guidance de-branding', () => {
   it('antigravityAuthGuidance threads hostName through', () => {
     const message = antigravityAuthGuidance({  }, { hostName: 'Acme Studio' });
     expect(message).toContain('both terminal and Acme Studio runs');
-  });
-
-  it('antigravityQuotaGuidance takes no hostName parameter and stays constant', () => {
-    expect(antigravityQuotaGuidance()).toContain('RESOURCE_EXHAUSTED');
   });
 
   it('reasonixAuthGuidance threads hostName through both mentions', () => {

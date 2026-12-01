@@ -1,19 +1,8 @@
-import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { agentCapabilities } from '../../runtime-state.js';
 import { claudeAgentDef } from '../claude/index.js';
 import { sanitizeCustomModel } from '../../models.js';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
-
-// Live discovery uses the real SSRF guard with an explicit, offline DNS answer.
-vi.mock('node:dns', () => ({
-  promises: {
-    lookup: async (hostname: string) => {
-      if (hostname !== 'api.anthropic.com') throw new Error(`ENOTFOUND ${hostname}`);
-      return [{ address: '8.8.8.8', family: 4 }];
-    },
-  },
-}));
 
 afterEach(() => {
   agentCapabilities.delete('claude');

@@ -1,3 +1,4 @@
+import { offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 /** Host isolation and explicit policy tests use real runtime owners with injected ACP/probe effects. */
 import { expect, it } from 'vitest';
 import { createNativeAgentRuntime } from '../native-runtime.js';
@@ -11,6 +12,21 @@ import type { DetectedAgent } from '../types.js';
 const context: ModelDiscoveryContext = { executable: '/fake/cli', cwd: '/workspace', env: { PATH: '/fake/bin' } };
 const rows = (id: string) => [{ id, label: id }];
 const arrayProbe = (id: string): AcpModelProbe => ({ detectModels: async () => rows(id) });
+it('binds every ACP definition to its own host discovery probe', async () => {
+  const a = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-a') });
+  const b = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-b') });
+  const defs = AGENT_DEFS.filter(def => def.streamFormat === 'acp-json-rpc' && def.id !== 'amr');
+  expect(defs.map(def => def.id)).toEqual(expect.arrayContaining(['kimi', 'auggie', 'cline']));
+  for (const def of defs) {
+    const depsA = { ...offlineDiscoveryDeps(), acp: getRuntimeModelDiscoveryDeps({ state: a.state }).acp };
+    const depsB = { ...offlineDiscoveryDeps(), acp: getRuntimeModelDiscoveryDeps({ state: b.state }).acp };
+    const first = await a.getAgentDef({ id: def.id })!.discoverModels({ context }, { deps: depsA });
+    const second = await b.getAgentDef({ id: def.id })!.discoverModels({ context }, { deps: depsB });
+    expect(first.models).toEqual([{ id: 'host-a', label: 'host-a', identityKind: 'concrete' }]);
+    expect(second.models).toEqual([{ id: 'host-b', label: 'host-b', identityKind: 'concrete' }]);
+  }
+  await Promise.all([a.dispose({}), b.dispose({})]);
+});
 
 it('threads the same transport through catalog discovery and preserves native default metadata', async () => {
   const requests: unknown[] = [];

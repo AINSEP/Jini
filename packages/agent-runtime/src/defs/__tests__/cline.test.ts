@@ -1,8 +1,28 @@
 import { describe, expect, it } from 'vitest';
+import { createAcpDiscoveryAdapter } from '../../model-discovery-adapters.js';
+import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
+import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { getAgentDef } from '../../registry.js';
 import { clineAgentDef } from '../cline/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
+
+describe('clineAgentDef.discoverModels', () => {
+  it('uses the ACP transport with the handshake args for the resolved binary', async () => {
+    const seen: Array<{ bin: string; args: string[] }> = [];
+    const stub: AcpModelProbe = {
+      detectModels: async (required, optional = {}) => {
+        const request = { ...optional, ...required };
+        seen.push({ bin: request.bin, args: request.args });
+        return [{ id: 'x', label: 'x' }];
+      },
+    };
+    const deps = { ...offlineDiscoveryDeps(), acp: createAcpDiscoveryAdapter({ probe: stub }) };
+    const catalog = await clineAgentDef.discoverModels({ context: { ...discoveryContext, executable: 'cline' } }, { deps });
+    expect(catalog.models).toEqual([{ id: 'x', label: 'x', identityKind: 'concrete' }]);
+    expect(seen).toEqual([{ bin: 'cline', args: ['--acp'] }]);
+  });
+});
 
 describe('clineAgentDef.buildArgs', () => {
   it('always returns the ACP argv, ignoring any input params', () => {

@@ -31,12 +31,6 @@ import type { ExecutableResolutionHelpers, ResolvedExecutableOptions } from './e
 import { packagedAmrExecutable, resolveAmrCompanion } from './defs/amr/executable-resolution.js';
 import { codexAppBundleExecutable, codexBundleCandidates } from './defs/codex/executable-resolution.js';
 
-import { amrBinEnvKey } from './defs/amr/executable.js';
-import { aiderBinEnvKey } from './defs/aider/executable.js';
-import { auggieBinEnvKey } from './defs/auggie/executable.js';
-import { claudeBinEnvKey } from './defs/claude/executable.js';
-import { clineBinEnvKey } from './defs/cline/executable.js';
-import { codebuddyBinEnvKey } from './defs/codebuddy/executable.js';
 import { codexBinEnvKey } from './defs/codex/executable.js';
 import { crushBinEnvKey } from './defs/crush/executable.js';
 import { cursorAgentBinEnvKey } from './defs/cursor-agent/executable.js';
@@ -58,12 +52,12 @@ import { traeCliBinEnvKey } from './defs/trae-cli/executable.js';
 import { vibeBinEnvKey } from './defs/vibe/executable.js';
 
 const AGENT_BIN_ENV_KEYS: ReadonlyMap<string, string> = new Map<string, string>([
-  ['amr', amrBinEnvKey],
-  ['aider', aiderBinEnvKey],
-  ['auggie', auggieBinEnvKey],
-  ['claude', claudeBinEnvKey],
-  ['cline', clineBinEnvKey],
-  ['codebuddy', codebuddyBinEnvKey],
+  ['amr', 'VELA_BIN'],
+  ['aider', 'AIDER_BIN'],
+  ['auggie', 'AUGGIE_BIN'],
+  ['claude', 'CLAUDE_BIN'],
+  ['cline', 'CLINE_BIN'],
+  ['codebuddy', 'CODEBUDDY_BIN'],
   ['codex', codexBinEnvKey],
   ['crush', crushBinEnvKey],
   ['cursor-agent', cursorAgentBinEnvKey],

@@ -85,7 +85,7 @@ import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { toolLoopVerdict } from './tool-loop-verdict.js';
-import { omitKeys } from '../core/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 export interface AnthropicTextBlockParam {
   readonly type: 'text';

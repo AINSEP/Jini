@@ -31,7 +31,12 @@ import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 // `--mode` (deep / smart / rush). We surface those modes through the model
 // picker and map the chosen id onto `--mode`, and disable the free-text
 // "Custom model" input since an arbitrary model id is meaningless here.
-const AMP_MODES: ReadonlySet<string> = new Set(['deep', 'smart', 'rush']);
+const AMP_MODE_OPTIONS = [
+  { id: 'smart', label: 'Smart (mode)' },
+  { id: 'deep', label: 'Deep (mode)' },
+  { id: 'rush', label: 'Rush (mode)' },
+];
+const AMP_MODES: ReadonlySet<string> = new Set(AMP_MODE_OPTIONS.map(option => option.id));
 
 export const ampAgentDef = {
   // UNVERIFIED live integration locally; source/category and limits are documented in model-discovery-adapters.ts.
@@ -41,12 +46,7 @@ export const ampAgentDef = {
   bin: 'amp',
   versionArgs: ['--version'],
   // The "model" picker actually selects Amp's agent mode.
-  fallbackModels: [
-    DEFAULT_MODEL_OPTION,
-    { id: 'smart', label: 'Smart (mode)' },
-    { id: 'deep', label: 'Deep (mode)' },
-    { id: 'rush', label: 'Rush (mode)' },
-  ],
+  fallbackModels: [DEFAULT_MODEL_OPTION, ...AMP_MODE_OPTIONS],
   supportsCustomModel: false,
   // Plugin-agent model IDs cannot pin the built-in agent's smart/deep/rush routing.
   supportsConcreteModelSelection: false,

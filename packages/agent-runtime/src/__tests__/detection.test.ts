@@ -393,7 +393,7 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '0.9.0\n' });
     // `vela model list --format json` fails with a non-retriable message so
-    // fetchVelaRemoteModelsWithRetry throws on the first attempt (no sleep).
+    // The live discovery probe rejects this failed CLI listing.
     mockState.responses.set(JSON.stringify(['model', 'list', '--format', 'json']), {
       error: new Error('malformed response'),
     });

@@ -40,7 +40,7 @@ import type {
   DetectedAgent,
 } from './types.js';
 import type { AgentDiagnostic } from '@jini-ai/protocol';
-import { omitKeys } from './core/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 type FetchedRuntimeModels = {
   models: RuntimeModelOption[];

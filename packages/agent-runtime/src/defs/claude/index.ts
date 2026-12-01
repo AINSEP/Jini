@@ -11,7 +11,12 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  */
 import { addDirArgs, nonDefaultFlag, permissionModeArgs, resolveCapabilities, sessionArgs } from '../claude-compatible-args.js';
 import { buildClaudeMcpConfigArgs, DEFAULT_MODEL_OPTION } from '../shared.js';
-import type { RuntimeAgentDef, RuntimeBuildOptions, RuntimeCapabilityMap, RuntimeContext } from '@jini-ai/core/contracts/agents';
+import type {
+  RuntimeAgentDef,
+  RuntimeBuildOptions,
+  RuntimeCapabilityMap,
+  RuntimeContext,
+} from '@jini-ai/core/contracts/agents';
 
 /**
  * The levels `claude --effort` accepts, as the CLI itself reports them when
@@ -20,14 +25,21 @@ import type { RuntimeAgentDef, RuntimeBuildOptions, RuntimeCapabilityMap, Runtim
  * then runs at its default, so passing one through would look like the setting
  * applied while silently doing nothing.
  */
-const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set([
-  'low', 'medium', 'high', 'xhigh', 'max',
-]);
+// Reasoning's synthetic Default keeps its own label, separate from the model default.
+const CLAUDE_REASONING_OPTIONS = [
+  { id: 'default', label: 'Default' },
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
+  { id: 'xhigh', label: 'XHigh' },
+  { id: 'max', label: 'Max' },
+];
+const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIONS.filter(option => option.id !== 'default').map(option => option.id));
 
 /**
  * The list a picker renders when nothing live is available — no `~/.config/mms/model-routes.json`,
  * the CLI's own picker catalog unreadable (see `claude-code-models.ts`), and no `ANTHROPIC_API_KEY`
- * in the agent's environment or a failed live call. Native discovery supplies the primary catalog.
+ * in the agent's environment or a failed live call. Native discovery owns the live sources.
  * Historically every live source was unioned on top of this list. Packaged hints are now
  * offline-only: successful native discovery can remove retired models.
  *
@@ -188,20 +200,10 @@ export const claudeAgentDef = {
     fallbackModelsAssertedAt: '2026-10-07',
     // `claude --effort <level>`. The set differs from codex's on both ends — it
     // has `max` and has no `none`/`minimal` — so it is spelled out rather than
-    // shared, and `CLAUDE_EFFORT_LEVELS` below is what `buildArgs` validates
+    // shared, and `CLAUDE_EFFORT_LEVELS` above is what `buildArgs` validates
     // against: a level carried over from another runtime's picker must not reach
     // the CLI, which would warn on stderr and silently fall back to the default.
-    reasoningOptions: [
-      // Spelled out rather than reusing DEFAULT_MODEL_OPTION: its label reads
-      // "Default (CLI config)". Reasoning retains its Default option; model defaults now use
-      // a pre-selected concrete entry, and never display that historical model label.
-      { id: 'default', label: 'Default' },
-      { id: 'low', label: 'Low' },
-      { id: 'medium', label: 'Medium' },
-      { id: 'high', label: 'High' },
-      { id: 'xhigh', label: 'XHigh' },
-      { id: 'max', label: 'Max' },
-    ],
+    reasoningOptions: CLAUDE_REASONING_OPTIONS,
     // Prompt delivered via stdin to avoid both Linux `spawn E2BIG`
     // (MAX_ARG_STRLEN caps a single argv entry at ~128 KB) and Windows
     // `spawn ENAMETOOLONG` (CreateProcess caps the full command line at

@@ -8,7 +8,7 @@
  * Ported from OD's `apps/daemon/src/runtimes/auth.ts` with one
  * de-branding change: the five guidance-text functions
  * (`cursorAuthGuidance`, `deepseekAuthGuidance`, `antigravityAuthGuidance`,
- * `antigravityQuotaGuidance`, `reasonixAuthGuidance`, `claudeAuthGuidance`)
+ * `reasonixAuthGuidance`, `claudeAuthGuidance`)
  * and `genericAuthGuidance` took an implicit product name baked into nine
  * literal strings (e.g. "expose CURSOR_API_KEY in the <product>'s process
  * environment" — see `archived provenance ledger` for the exact original text). Each

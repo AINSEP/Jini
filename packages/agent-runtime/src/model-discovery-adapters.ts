@@ -1,3 +1,4 @@
+import { claudeModelConfig } from './defs/claude/model-discovery.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
 import { execFile, type ExecFileOptions, type SpawnOptions } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
@@ -107,15 +108,13 @@ export function parseClaudeInitializeMetadata({ stdout }: { stdout: string }, _o
   }
   return null;
 }
-function inlineClaudeSettings(context: ModelDiscoveryContext): string | null | undefined { return context.settings?.trim().startsWith('{') ? context.settings : null; }
 /** Shared initialize category; CodeBuddy compatibility remains UNVERIFIED locally. */
 export async function probeClaudeInitialize({ context, deps, signal }: { context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal: AbortSignal }, _optional: Record<string, never> = {}): Promise<ModelProbeResult> {
   const args = [...CLAUDE_CODE_INITIALIZE_ARGS];
   if (context.settingSources) args.push('--setting-sources', context.settingSources.join(','));
   // The last settings argument must still disable hooks; the probe never executes hooks.
   // Inline JSON is used as is; anything else names a settings file to read.
-  const inlineSettings = inlineClaudeSettings(context);
-  const raw = inlineSettings ?? (context.settings ? await deps.fs.read(context.settings, { signal }) : null);
+  const raw = await claudeModelConfig.settingsRaw(context, deps, signal);
   const settings = raw ? parseSettingsJson({ raw }) : undefined;
   if (settings) args.push('--settings', JSON.stringify({ ...settings, disableAllHooks: true }));
   const result = await deps.process.run({ context, args, stdin: CLAUDE_CODE_INITIALIZE_REQUEST, signal, timeoutMs: 15_000 });
