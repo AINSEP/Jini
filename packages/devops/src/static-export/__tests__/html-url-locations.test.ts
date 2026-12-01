@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { exportUrlLocations } from '../html-url-locations.js';
+import { exportUrlLocations, htmlUrlLocations } from '../html-url-locations.js';
 
 it('locates only generated Markdown link destinations without changing labels or descriptions', () => {
   const body = '# Example\n- [Home](/): Welcome\n- [About](https://public.test/about?x=1#team): About (us)\nProse /unchanged\n';
@@ -43,4 +43,13 @@ it('visits template content and distinguishes valueless attributes from a delibe
   expect(exportUrlLocations({ body: html, contentType: 'text/html' }).map(({ start, end, kind }) => [html.slice(start, end), kind])).toEqual([
     ['/placeholder.png', 'url'], ['', 'action'],
   ]);
+});
+
+it.each(['</script>', ''])('discovers an inline asset with a closed or EOF-terminated script (%j)', ending => {
+  const html = '<script>const image = "/theme-assets/open.png";' + ending;
+  const start = html.indexOf('/theme-assets/open.png');
+  expect(htmlUrlLocations({ html }, { scriptAssets: true })).toEqual([
+    { start, end: start + '/theme-assets/open.png'.length, kind: 'url' },
+  ]);
+  expect(htmlUrlLocations({ html })).toEqual([]);
 });
