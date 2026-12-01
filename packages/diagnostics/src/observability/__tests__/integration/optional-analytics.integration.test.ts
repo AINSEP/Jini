@@ -60,7 +60,7 @@ describe("optional analytics at the observability/node boundary", () => {
   it("delivers events and properties through the supplied analytics capability", async () => {
     const { createTracker } = await import("../../node.js");
     const capture = vi.fn();
-    const tracker = createTracker({ productAnalytics: { capture, identify() {} } }, {});
+    const tracker = createTracker({ productAnalytics: { capture } }, {});
     await tracker.capture({ name: "app_started", userId: "principal-1" });
     await tracker.capture({ name: "post_created", userId: "principal-2" }, { properties: { surface: "admin", count: 2 } });
     expect(capture.mock.calls).toEqual([

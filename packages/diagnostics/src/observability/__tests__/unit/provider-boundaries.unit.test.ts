@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTelemetryDeliveryMonitor, describeTelemetryFailure } from '../../delivery.js';
 import { describeReportedError } from '../../errors.js';
 import { combineObservabilityPorts } from '../../fanout.js';
-import { createHookObservabilityPort } from '../../hooks.js';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { errorType, redactOperationAttributes } from '../../otel.js';
 import { redactedError, reportErrorOnce, runWithErrorReportScope } from '../../report-error.js';
@@ -113,8 +112,7 @@ describe('error text and incident admission', () => {
 });
 
 describe('optional provider signals', () => {
-  it('delegates every hook signal and clamps a backwards request clock', () => {
-    let at = 20;
+  it('fans out every provider signal and preserves provider admission', () => {
     const base = createNoopObservabilityPort({});
     const ids = { traceId: 'trace', spanId: 'span' };
     const tracing: ObservabilityPort = { ...base, supportsMetric: true, activeTraceIds: () => ids,
@@ -122,29 +120,27 @@ describe('optional provider signals', () => {
       trackDbQuery: vi.fn(base.trackDbQuery), trackOutboundCall: vi.fn(base.trackOutboundCall),
       trackAgentRun: vi.fn(base.trackAgentRun), trackOperation: vi.fn(base.trackOperation),
       metric: vi.fn(), reportError: vi.fn(() => true) };
-    const log = vi.fn();
-    const hooks = createHookObservabilityPort({ clock: { nowMs: () => at }, requestIdGenerator: { generate: () => 'id' } }, { tracing, logger: { log } });
-    expect(hooks.supportsMetric).toBe(true); expect(hooks.activeTraceIds!()).toBe(ids);
-    const request = hooks.trackRequest({ method: 'GET', path: '/' });
-    expect(request.run!(() => 7)).toBe(7); at = 10;
+    const port = combineObservabilityPorts({ ports: [tracing] });
+    expect(port.supportsMetric).toBe(true); expect(port.activeTraceIds!()).toBe(ids);
+    const request = port.trackRequest({ method: 'GET', path: '/' });
+    expect(request.run!(() => 7)).toBe(7);
     request.end({ statusCode: 200, routePattern: '/' });
-    expect(log).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith({ requestId: 'id', method: 'GET', durationMs: 0, statusCode: 200, routePattern: '/' });
+    expect(tracing.trackRequest).toHaveBeenCalledWith({ method: 'GET', path: '/' });
     const db = { system: 'sqlite' }, outbound = { method: 'GET', url: 'https://collector/' }, agent = { runId: 'run' }, options = { agentName: 'agent' };
-    hooks.trackDbQuery(db); hooks.trackOutboundCall(outbound); hooks.trackAgentRun(agent, options);
+    port.trackDbQuery(db); port.trackOutboundCall(outbound); port.trackAgentRun(agent, options);
     expect(tracing.trackDbQuery).toHaveBeenCalledWith(db);
     expect(tracing.trackOutboundCall).toHaveBeenCalledWith(outbound);
     expect(tracing.trackAgentRun).toHaveBeenCalledWith(agent, options);
     const metric = { name: 'work', value: 3 }, metricOptions = { kind: 'counter' as const };
-    hooks.metric(metric, metricOptions);
+    port.metric(metric, metricOptions);
     expect(tracing.metric).toHaveBeenCalledWith(metric, metricOptions);
     const operation = { name: 'work' }, report = { error: new Error('failure'), context: { operation: 'work' } };
-    hooks.trackOperation(operation);
+    port.trackOperation(operation);
     expect(tracing.trackOperation).toHaveBeenCalledWith(operation);
-    expect(hooks.reportError(report)).toBe(true);
-    expect(tracing.reportError).toHaveBeenCalledWith(report);
+    expect(port.reportError(report)).toBe(true);
+    expect(tracing.reportError).toHaveBeenCalledWith({ ...report, context: { ...report.context, trace: ids } });
     const { activeTraceIds: _activeTraceIds, ...legacySignals } = base;
-    const legacy = createHookObservabilityPort({ clock: { nowMs: () => 0 }, requestIdGenerator: { generate: () => 'id' } }, { tracing: legacySignals });
+    const legacy = combineObservabilityPorts({ ports: [legacySignals] });
     expect(legacy.activeTraceIds!()).toBeUndefined(); expect(legacy.supportsMetric).toBe(false);
   });
   it('advertises metrics only when a live destination explicitly supports them', () => {
@@ -193,7 +189,7 @@ describe('optional provider signals', () => {
 
 it('probe receipts ignore malformed inputs and incidental signals inside the diagnostic scope', async () => {
   const probe = createTelemetryTestProbe({});
-  const tracker = createTracker({ productAnalytics: { identify() {}, capture() {
+  const tracker = createTracker({ productAnalytics: { capture() {
     for (const input of [null, undefined, 0, '', 'telemetry_test']) probe.accepted({ providerId: 'invalid', method: 'capture', input });
     for (const method of ['reportError', 'trackOperation', 'metric', 'capture', 'identify']) {
       probe.accepted({ providerId: 'incidental', method, input: { name: 'other', context: { operation: 'other' } }, supportsMetric: true });

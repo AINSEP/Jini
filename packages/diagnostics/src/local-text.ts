@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import { trimCharsEnd } from "@jini-ai/core/primitives";
 import { redactText, type RedactionOptions } from "./redaction.js";
 
 /** Path-name characters: a home followed by one of these is a sibling path (`/rootfs`), not the home. */
@@ -26,9 +27,7 @@ export function redactLocalText(
   } = {},
 ): string {
   const redacted = redactText({ text }, { username: platformPath.basename(homeDir), extraPatterns });
-  let end = homeDir.length;
-  while (end > 0 && (homeDir[end - 1] === "/" || homeDir[end - 1] === "\\")) end -= 1;
-  const home = homeDir.slice(0, end);
+  const home = trimCharsEnd({ text: homeDir, chars: "/\\" });
   if (!home || platformPath.parse(homeDir).root === homeDir) return redacted;
   const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return redacted.replace(new RegExp(`${escaped}${NOT_PATH_CONTINUATION}`, "g"), "~");

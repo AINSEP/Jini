@@ -1525,11 +1525,6 @@
     "value": 1
   },
   {
-    "file": "packages/diagnostics/src/discovery-filesystem.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/diagnostics/src/observability/delivery.ts",
     "rule": "catch-reads-error",
     "value": 2

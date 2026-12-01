@@ -6,7 +6,7 @@ import {
   createNoopObservabilityPort,
   isNoopObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
-import { createHookObservabilityPort, observabilityProviderContract } from "@jini-ai/diagnostics/observability";
+import { combineObservabilityPorts, observabilityProviderContract } from "@jini-ai/diagnostics/observability";
 import type { ObservabilityConfigEnabled } from "@jini-ai/diagnostics/observability";
 import { createOtelObservabilityPort } from "../observability-opentelemetry/otel-port.js";
 
@@ -236,18 +236,18 @@ describe("disabled telemetry", () => {
   expect(isNoopObservabilityPort(createPort(CONFIG, new InMemorySpanExporter()))).toBe(false);
  });
 
- it("the hook port forwards the new signals to its tracing adapter, or to the no-op without one", () => {
+ it("fanout forwards signals to the tracing adapter, or uses the no-op without one", () => {
   const exporter = new InMemorySpanExporter();
   const tracing = createPort(CONFIG, exporter);
-  const hooks = createHookObservabilityPort({ clock: { nowMs: () => 0 }, requestIdGenerator: { generate: () => "id" } }, { tracing });
-  hooks.trackDbQuery({ system: "sqlite" }).end({ operation: "select" });
-  hooks.trackOutboundCall({ method: "GET", url: "https://h.test/" }).end({ statusCode: 200 });
-  hooks.trackAgentRun({ runId: "r" }, { conversationId: "c" }).end({ status: "succeeded" });
-  const request = hooks.trackRequest({ method: "GET", path: "/" });
+  const port = combineObservabilityPorts({ ports: [tracing] });
+  port.trackDbQuery({ system: "sqlite" }).end({ operation: "select" });
+  port.trackOutboundCall({ method: "GET", url: "https://h.test/" }).end({ statusCode: 200 });
+  port.trackAgentRun({ runId: "r" }, { conversationId: "c" }).end({ status: "succeeded" });
+  const request = port.trackRequest({ method: "GET", path: "/" });
   expect(request.run!(() => 5)).toBe(5);
   request.end({ statusCode: 200, routePattern: "/" });
   expect(exporter.getFinishedSpans().map((span) => span.name)).toEqual(["SELECT", "GET h.test", "invoke_agent", "GET /"]);
-  const bare = createHookObservabilityPort({ clock: { nowMs: () => 0 }, requestIdGenerator: { generate: () => "id" } });
+  const bare = combineObservabilityPorts({ ports: [] });
   expect(bare.trackDbQuery({ system: "sqlite" })).toBe(createNoopObservabilityPort({}).trackDbQuery({ system: "sqlite" }));
   expect(bare.trackRequest({ method: "GET", path: "/" }).run!(() => 6)).toBe(6);
  });

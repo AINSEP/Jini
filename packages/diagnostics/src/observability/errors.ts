@@ -1,6 +1,5 @@
-import { redactSecretShapes } from '../core/secrets-only.js';
 import type { ErrorDescriber } from '@jini-ai/core';
-import { errorType } from './otel.js';
+import { errorType, redactLabel } from './otel.js';
 
 export interface ReportedErrorDescription { type: string; message: string; stack?: string; }
 
@@ -10,10 +9,6 @@ export interface ReportedErrorDescription { type: string; message: string; stack
 // a handler error can embed a whole response body.
 const MAX_MESSAGE = 1024;
 const MAX_STACK_LINES = 30;
-
-function redact(text: string): string {
- return redactSecretShapes({ text, policy: {} }).text;
-}
 
 /** Vendor-neutral, redacted view of a reported error that any error-tracker adapter can send.
  * Secret shapes (tokens, keys, `password=…`) are blanked; e-mails and hostnames are NOT — callers
@@ -29,6 +24,6 @@ export function describeReportedError({ error }: { error: unknown }, { describer
  const type = errorType({ error }, describer ? { describer } : {});
  const raw = rawMessage({ error, type });
  const stack = error instanceof Error && typeof error.stack === 'string'
-  ? redact(error.stack).split('\n').slice(0, MAX_STACK_LINES).join('\n') : undefined;
- return { type, message: redact(raw).slice(0, MAX_MESSAGE), ...(stack ? { stack } : {}) };
+  ? redactLabel({ text: error.stack }).split('\n').slice(0, MAX_STACK_LINES).join('\n') : undefined;
+ return { type, message: redactLabel({ text: raw }).slice(0, MAX_MESSAGE), ...(stack ? { stack } : {}) };
 }

@@ -14,21 +14,6 @@ import { StringDecoder } from "node:string_decoder";
 type ConsoleMethod = "debug" | "log" | "info" | "warn" | "error";
 
 /**
- * A capture step that failed and was replaced by a safe fallback. The `error` may quote the text that
- * was being redacted, so a reporter must treat it like the raw output: count it or log its class,
- * never print its message to an unredacted sink.
- */
-export interface CaptureFailure {
-  readonly stage: "redact" | "format" | "append";
-  readonly error: unknown;
-}
-
-/** Receives each {@link CaptureFailure}; must not throw. Defaults to ignoring them (the output still degrades safely). */
-export type CaptureFailureReporter = (failure: CaptureFailure) => void;
-
-const ignoreFailure: CaptureFailureReporter = () => undefined;
-
-/**
  * A host-owned record of one child's latest redacted output. Every sink of that child (stdout and stderr)
  * shares the same record, so the tail keeps their real interleaving for a boot-failure message.
  */
@@ -41,7 +26,6 @@ export interface RedactedOutputSinkOptional {
   readonly maxLineLength?: number;
   /** Longest rendered line, in characters, before the newline. */
   readonly maxLength?: number;
-  readonly onFailure?: CaptureFailureReporter;
   /** Receives each emitted (already redacted and bounded) line before the parent sink does. */
   readonly retain?: RetainedOutputTail;
   /** Characters of tail kept after a trim; defaults to 16 KiB. */
@@ -64,7 +48,7 @@ function retainTail(
  * final line. Never closes the parent sink. Oversized lines are discarded whole so cutting a
  * credential before redaction cannot expose a fragment. Redactor failures emit fixed copy.
  * @param required Parent sink and redaction policy; no process globals are read.
- * @param optional Input-line and rendered-line limits, in characters; `onFailure` hears each redactor failure;
+ * @param optional Input-line and rendered-line limits, in characters;
  *   `retain` receives every emitted line (shared by all of one child's sinks), trimmed per `tailKeepChars`.
  * @returns A writable for one child stream; ending it, or its source unpiping at EOF, flushes the last line.
  * @complexity O(n) time for n input characters; O(maxLineLength) retained space.
@@ -72,7 +56,7 @@ function retainTail(
  */
 export function createRedactedOutputSink(
   { sink, redact }: { sink: Pick<Writable, "write">; redact: (required: { text: string }) => string },
-  { maxLineLength = 65_536, maxLength = 2_000, onFailure = ignoreFailure, retain, tailKeepChars = DEFAULT_TAIL_KEEP_CHARS }: RedactedOutputSinkOptional = {},
+  { maxLineLength = 65_536, maxLength = 2_000, retain, tailKeepChars = DEFAULT_TAIL_KEEP_CHARS }: RedactedOutputSinkOptional = {},
 ): Writable {
   const decoder = new StringDecoder("utf8");
   let pending = "";
@@ -80,7 +64,7 @@ export function createRedactedOutputSink(
   const emit = () => {
     let safe = "[output redaction failed]";
     try { safe = oversized ? "[oversized output line omitted]" : redact({ text: pending }); }
-    catch (error) { onFailure({ stage: "redact", error }); } // Raw child bytes must never be the fallback.
+    catch { /* Raw child bytes must never be the fallback. */ }
     if (safe) {
       const line = `${safe.slice(0, maxLength)}\n`;
       if (retain) retainTail({ retain, line }, { tailKeepChars });
@@ -141,19 +125,15 @@ export interface InstallConsoleTeeOptional {
   readonly source?: string;
   /** Applied before both copies; defaults to identity. Redactor failure never exposes raw text. */
   readonly redact?: (required: { text: string }, optional?: Record<string, never>) => string;
-  /** Hears each formatting, redaction or buffer failure; the console call is never interrupted by it. */
-  readonly onFailure?: CaptureFailureReporter;
 }
 
 function safeAppend(
   { buffer, level, source, message }: { buffer: ConsoleTeeBuffer; level: ConsoleTeeLevel; source: string; message: string },
-  { onFailure = ignoreFailure }: { onFailure?: CaptureFailureReporter } = {},
 ): void {
   try {
     buffer.append({ level, source, message });
-  } catch (error) {
+  } catch {
     // Losing one captured line is acceptable; throwing out of console.error is not.
-    onFailure({ stage: "append", error });
   }
 }
 
@@ -170,7 +150,6 @@ export function installConsoleTee(required: InstallConsoleTeeRequired, optional:
   const target = optional.target ?? (console as unknown as TeeableConsole);
   const source = optional.source ?? "server";
   const redact = optional.redact ?? (({ text }) => text);
-  const onFailure = optional.onFailure ?? ignoreFailure;
   const originals = new Map<ConsoleMethod, (...args: unknown[]) => void>();
   for (const method of Object.keys(LEVEL_BY_METHOD) as ConsoleMethod[]) {
     const original = target[method];
@@ -179,12 +158,11 @@ export function installConsoleTee(required: InstallConsoleTeeRequired, optional:
       let message = "[log redaction failed]";
       try {
         message = redact({ text: format(...args) });
-      } catch (error) {
+      } catch {
         // Formatting or redaction failure must never send the raw arguments to a log shipper.
-        onFailure({ stage: "format", error });
       }
       original.call(target, message);
-      safeAppend({ buffer: required.buffer, level: LEVEL_BY_METHOD[method], source, message }, { onFailure });
+      safeAppend({ buffer: required.buffer, level: LEVEL_BY_METHOD[method], source, message });
     };
   }
   return () => {

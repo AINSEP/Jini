@@ -174,8 +174,8 @@ export async function buildRouteManifest(
   // `buildThemePageRoutes`'s own `shadowedSlugs` already applies for a theme-owned static page.
   const homePageRouteIndex = themeAndPostRoutes.findIndex((route) => route.path === "/");
   if (homePageRouteIndex !== -1) {
-    const [homePageRoute] = themeAndPostRoutes.splice(homePageRouteIndex, 1);
-    if (homePageRoute) routes[0] = homePageRoute;
+    // findIndex matched this untouched array, so splice must return the matching route.
+    routes[0] = themeAndPostRoutes.splice(homePageRouteIndex, 1)[0]!;
   }
   routes.push(...themeAndPostRoutes);
 
