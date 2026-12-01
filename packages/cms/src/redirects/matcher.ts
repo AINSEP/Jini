@@ -26,7 +26,7 @@
  * Architectural role: INTERNAL SEAM (not a rule-of-two port, see `ports.ts`'s
  * file header) — pure functions only, no I/O.
  */
-import { compareTieBreak } from "./order.js";
+import { compareLongestFirst } from "./order.js";
 import { redirectPrefixMatches, sameRedirectPath } from "./path-key.js";
 import type { RedirectMatcher } from "./ports.js";
 import type { RedirectMatchType, RedirectRecord, RedirectRequest, RedirectResolution } from "./types.js";
@@ -85,8 +85,6 @@ interface CandidateMatch {
   rule: RedirectRecord;
   /** Fully-interpolated destination (captures/tail already applied). */
   location: string;
-  /** Higher = more specific within its own match-type band (used only for the wildcard tie-break). */
-  specificity: number;
 }
 
 // Each matcher below is reached only from `matchOne`'s switch case for its own `matchType`, so none
@@ -94,7 +92,7 @@ interface CandidateMatch {
 function matchExact(rule: RedirectRecord, path: string): CandidateMatch | null {
   // Trailing slash and percent-encoding never decide a literal match (Bug A, see path-key.ts).
   if (!sameRedirectPath({ a: rule.fromPattern, b: path }, {})) return null;
-  return { rule, location: rule.toTarget, specificity: rule.fromPattern.length };
+  return { rule, location: rule.toTarget };
 }
 
 function matchPrefix(rule: RedirectRecord, path: string): CandidateMatch | null {
@@ -102,7 +100,7 @@ function matchPrefix(rule: RedirectRecord, path: string): CandidateMatch | null 
   const isExactPrefix = path === pattern;
   if (!redirectPrefixMatches({ path, pattern })) return null;
   const tail = isExactPrefix ? "" : path.slice(pattern.length);
-  return { rule, location: `${rule.toTarget}${tail}`, specificity: pattern.length };
+  return { rule, location: `${rule.toTarget}${tail}` };
 }
 
 /** Compile a `*`-glob wildcard pattern into an anchored, non-backtracking capture regex. */
@@ -127,7 +125,6 @@ function matchWildcard(rule: RedirectRecord, path: string): CandidateMatch | nul
   return {
     rule,
     location: interpolate(rule.toTarget, captures),
-    specificity: rule.fromPattern.length,
   };
 }
 
@@ -142,12 +139,6 @@ function matchOne(rule: RedirectRecord, path: string): CandidateMatch | null {
     default:
       return null;
   }
-}
-
-/** Within a precedence band, longest/most-specific `fromPattern` wins first, then the tie-break chain. */
-function compareWithinBand(a: CandidateMatch, b: CandidateMatch): number {
-  if (a.specificity !== b.specificity) return b.specificity - a.specificity;
-  return compareTieBreak({ a: a.rule, b: b.rule });
 }
 
 export interface MatchRequired {
@@ -174,7 +165,7 @@ export const match: RedirectMatcher["match"] = (required: MatchRequired, _option
   candidates.sort((a, b) => {
     const precedenceDelta = PRECEDENCE_ORDER[a.rule.matchType] - PRECEDENCE_ORDER[b.rule.matchType];
     if (precedenceDelta !== 0) return precedenceDelta;
-    return compareWithinBand(a, b);
+    return compareLongestFirst({ a: a.rule, b: b.rule });
   });
 
   const winner = candidates[0]!;
