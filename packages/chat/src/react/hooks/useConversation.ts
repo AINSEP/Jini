@@ -69,8 +69,6 @@ export interface UseConversationResult {
   setMessages: (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => void;
   /** Called by `<MessageList>` once it has scrolled to the newest content. */
   acknowledgeScroll: () => void;
-  /** Called by `<MessageList>` when the user manually scrolls up, so the next event doesn't yank them back down. */
-  suppressScroll: () => void;
 }
 
 function defaultCreateMessageId({ random }: { random: () => number }, _options = {}): string {
@@ -147,10 +145,6 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   const activeAssistantIdRef = useRef<string | null>(null);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
-
-  const setMessages = useCallback((updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => {
-    setMessagesState((prev) => (typeof updater === 'function' ? (updater as (p: ChatMessage[]) => ChatMessage[])(prev) : updater));
-  }, []);
 
   // Map upserts preserve order in O(local + saved) time/space; cleanup fences late reads on switch/unmount/local runs.
   useEffect(() => {
@@ -330,21 +324,19 @@ export function useConversation(options: UseConversationOptions): UseConversatio
       // about a picture it could no longer see — and because the transcript still renders the
       // attachment beside the user turn, the failure reads as the model ignoring it rather than as
       // the client never having sent it.
-      await run.start({
-        assistantMessageId: resetAssistant.id,
-        history,
-        ...(resolvedAgentId !== undefined ? { agentId: resolvedAgentId } : {}),
-        conversationId,
-        ...(priorUser.folders !== undefined ? { folders: priorUser.folders } : {}),
-        ...(priorUser.attachments !== undefined ? { attachments: priorUser.attachments } : {}),
-      });
+      await run.start(runStartInput({
+        assistantMessageId: resetAssistant.id, history, conversationId,
+        sendOptions: {
+          ...(priorUser.folders !== undefined ? { folders: priorUser.folders } : {}),
+          ...(priorUser.attachments !== undefined ? { attachments: priorUser.attachments } : {}),
+        },
+      }, { agentId: resolvedAgentId }));
     },
     [agentId, conversationId, createMessageId, run, options.redactUserText, options.onSecretRedacted],
   );
 
   const cancel = useCallback(() => run.cancel(), [run]);
   const acknowledgeScroll = useCallback(() => setScrollIntent(false), []);
-  const suppressScroll = useCallback(() => setScrollIntent(false), []);
 
   return useMemo(
     () => ({
@@ -358,11 +350,10 @@ export function useConversation(options: UseConversationOptions): UseConversatio
       sendMessage,
       cancel,
       retry,
-      setMessages,
+      setMessages: setMessagesState,
       acknowledgeScroll,
-      suppressScroll,
     }),
-    [messages, conversationId, run.isStreaming, run.error, sendRefused, scrollIntent, sendMessage, cancel, retry, setMessages, acknowledgeScroll, suppressScroll],
+    [messages, conversationId, run.isStreaming, run.error, sendRefused, scrollIntent, sendMessage, cancel, retry, setMessagesState, acknowledgeScroll],
   );
 }
 

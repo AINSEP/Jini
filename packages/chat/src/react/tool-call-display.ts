@@ -35,14 +35,6 @@ export function isFailedToolRow({ row }: { row: Pick<ToolDisplayRow, 'status'> }
   return row.status === 'error';
 }
 
-/** The tool a row called: a delegated wrapper's `input.toolId`, else its own name (wrappers share one name). */
-function toolIdentity(row: ToolDisplayRow): string {
-  if (!isDelegatedWrapperToolName({ name: row.name })) return row.name;
-  const input = row.use?.input;
-  const toolId = typeof input === 'object' && input !== null ? (input as Record<string, unknown>).toolId : undefined;
-  return typeof toolId === 'string' && toolId ? toolId : row.name;
-}
-
 /** Prefer a stable id over editable slugs/paths; normalize input aliases within each kind.
  * @complexity O(target bytes), fixed field count; pure, absent coordinates return undefined.
  */
@@ -60,15 +52,17 @@ function targetCoordinate({ input }: { input: Record<string, unknown> }, _option
 }
 
 /** Target coordinates only: corrected content must not prevent a retry from matching.
- * Wrapper inputs belong to the delegated tool, whose identity toolIdentity already resolves.
+ * Wrapper identity and coordinates both come from its delegated input.
  * @complexity O(target bytes); the coordinate list is fixed. Pure, with no input mutation.
  */
 function retryIdentity({ row }: { row: ToolDisplayRow }, _options = {}): string {
   const input = row.use?.input;
   const record = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {};
-  const target = isDelegatedWrapperToolName({ name: row.name }) ? record.input : record;
+  const delegated = isDelegatedWrapperToolName({ name: row.name });
+  const name = delegated && typeof record.toolId === 'string' && record.toolId ? record.toolId : row.name;
+  const target = delegated ? record.input : record;
   const coordinates = typeof target === 'object' && target !== null ? target as Record<string, unknown> : {};
-  return JSON.stringify([toolIdentity(row), targetCoordinate({ input: coordinates })]);
+  return JSON.stringify([name, targetCoordinate({ input: coordinates })]);
 }
 
 /**

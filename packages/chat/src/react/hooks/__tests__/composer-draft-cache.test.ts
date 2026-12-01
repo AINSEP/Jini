@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __resetComposerDraftCacheForTests,
-  clearCachedDraft,
   COMPOSER_ATTACHMENTS_STORAGE_PREFIX,
   COMPOSER_DRAFT_STORAGE_PREFIX,
   MAX_CACHED_CONVERSATION_DRAFTS,
@@ -60,16 +59,6 @@ describe('composer-draft-cache', () => {
     expect(readCachedDraft({ conversationId: 'convo-1' })).toBe('draft 1');
   });
 
-  it('clearCachedDraft removes an entry explicitly', () => {
-    writeCachedDraft({ conversationId: 'convo-a', draft: 'hello there' });
-    clearCachedDraft({ conversationId: 'convo-a' });
-    expect(readCachedDraft({ conversationId: 'convo-a' })).toBeNull();
-  });
-
-  it('clearCachedDraft is a no-op for a null or undefined conversation id', () => {
-    expect(() => clearCachedDraft({ conversationId: null })).not.toThrow();
-    expect(() => clearCachedDraft({ conversationId: undefined })).not.toThrow();
-  });
 });
 
 /**
@@ -102,9 +91,9 @@ describe('composer-draft-cache durability across a reload', () => {
     expect(readCachedDraft({ conversationId: 'convo-a' })).toBeNull();
   });
 
-  it('does not resurrect an explicitly cleared draft after a reload', () => {
+  it('does not resurrect a draft cleared with an empty write after a reload', () => {
     writeCachedDraft({ conversationId: 'convo-a', draft: 'cleared by the host' });
-    clearCachedDraft({ conversationId: 'convo-a' });
+    writeCachedDraft({ conversationId: 'convo-a', draft: '' });
     __resetComposerDraftCacheForTests({ keepStorage: true });
     expect(readCachedDraft({ conversationId: 'convo-a' })).toBeNull();
   });
@@ -153,7 +142,7 @@ describe('composer-draft-cache when storage misbehaves', () => {
     stubThrowingStorage();
     expect(() => writeCachedDraft({ conversationId: 'convo-a', draft: 'typed with storage blocked' })).not.toThrow();
     expect(readCachedDraft({ conversationId: 'convo-a' })).toBe('typed with storage blocked');
-    expect(() => clearCachedDraft({ conversationId: 'convo-a' })).not.toThrow();
+    expect(() => writeCachedDraft({ conversationId: 'convo-a', draft: '' })).not.toThrow();
     expect(readCachedDraft({ conversationId: 'convo-a' })).toBeNull();
   });
 

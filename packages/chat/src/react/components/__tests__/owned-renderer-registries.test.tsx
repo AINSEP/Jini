@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isValidElement } from 'react';
 import type { ChatMessage } from '../../../core/index.js';
-import { createToolRendererRegistry, registerToolRenderer, getToolRenderer, clearToolRenderers } from '../../tool-renderer-registry.js';
+import { createToolRendererRegistry, registerToolRenderer, defaultToolRendererRegistry } from '../../tool-renderer-registry.js';
 import { createExtEventRendererRegistry, registerExtEventRenderer, getExtEventRenderer, extEventSlot, clearExtEventRenderers } from '../../ext-event-renderer-registry.js';
 import { JiniChatProvider } from '../JiniChatProvider.js';
 import { MessageRow } from '../MessageRow.js';
@@ -21,7 +21,7 @@ const events: NonNullable<ChatMessage['events']> = [
 ];
 const message: ChatMessage = { id: 'same-message', role: 'assistant', content: 'Between cards.', events, runId: 'same-run', runStatus: 'running' };
 
-afterEach(() => { clearToolRenderers({}); clearExtEventRenderers(); });
+afterEach(() => { defaultToolRendererRegistry.clear({}); clearExtEventRenderers(); });
 
 describe('owned renderer registries', () => {
   it('isolates two simultaneous trees, including nested bindings with different slot keys', () => {
@@ -110,14 +110,14 @@ describe('owned renderer registries', () => {
   it('global registration, lookup, slot grouping, rendering and cleanup remain compatible', () => {
     const unregisterTool = registerToolRenderer({ name: 'Probe', renderer: () => <span>global tool</span> });
     const unregisterExt = registerExtEventRenderer({ name: 'mcp-ui', renderer: props => <span>{`global card: ${props.events.length}`}</span> }, { slotKey: mcpUiSurfaceSlotKey });
-    expect(getToolRenderer({ name: 'Probe' })).toBeTypeOf('function');
+    expect(defaultToolRendererRegistry.get({ name: 'Probe' })).toBeTypeOf('function');
     expect(getExtEventRenderer({ name: 'mcp-ui' })).toBeTypeOf('function');
     expect(extEventSlot({ name: 'mcp-ui', data: resource('ui://first') })).toBe('mcp-ui:ui://first');
     render(<JiniChatProvider transport={transport}><MessageRow message={message} runStreaming /></JiniChatProvider>);
     expect(screen.getAllByText('global tool')).toHaveLength(2);
     expect(screen.getAllByText('global card: 1')).toHaveLength(2);
     unregisterTool(); unregisterExt();
-    expect(getToolRenderer({ name: 'Probe' })).toBeUndefined();
+    expect(defaultToolRendererRegistry.get({ name: 'Probe' })).toBeUndefined();
     expect(getExtEventRenderer({ name: 'mcp-ui' })).toBeUndefined();
   });
 });

@@ -11,8 +11,6 @@ import { deriveRunActivity, describeRunActivity } from '../../core/index.js';
 import { useT } from './context.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-/** Wall-clock source, swappable in tests. */
-export type NowFn = () => number;
 
 /**
  * @param events - The running message's events.
@@ -24,7 +22,7 @@ export type NowFn = () => number;
  */
 export function useRunActivity(
   { events, active }: { events: readonly AgentEvent[] | undefined; active: boolean },
-  { now = Date.now, isAnsweredCard }: { now?: (NowFn) | undefined; isAnsweredCard?: IsAnsweredCard | undefined } = {},
+  { now = Date.now, isAnsweredCard }: { now?: (() => number) | undefined; isAnsweredCard?: IsAnsweredCard | undefined } = {},
 ): string | null {
   const t = useT();
   const state = useMemo(() => deriveRunActivity({ events: events }, { isAnsweredCard }), [events, isAnsweredCard]);

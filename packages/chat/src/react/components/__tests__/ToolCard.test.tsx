@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, afterEach, vi } from 'vitest';
 import { ToolCard } from '../ToolCard.js';
-import { registerToolRenderer, clearToolRenderers } from '../../tool-renderer-registry.js';
+import { registerToolRenderer, defaultToolRendererRegistry } from '../../tool-renderer-registry.js';
 import { formatToolOutputForDisplay } from '../../../core/tool-output.js';
 import { I18nContext } from '../../hooks/context.js';
 
@@ -11,7 +11,7 @@ vi.mock('../../../core/tool-output.js', async (importOriginal) => {
   return { ...actual, formatToolOutputForDisplay: vi.fn(actual.formatToolOutputForDisplay) };
 });
 
-afterEach(() => clearToolRenderers({}));
+afterEach(() => defaultToolRendererRegistry.clear({}));
 
 describe('ToolCard', () => {
   it.each([

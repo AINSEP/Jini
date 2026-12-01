@@ -18,13 +18,6 @@
  *   never returns a wiped draft in place of a live one — a failed read falls back to the in-memory
  *   tier rather than reporting "no draft".
  *
- * Durability is deliberately NOT gated behind `ComposerDraftPersistence` (`useComposer`'s
- * host-supplied port). That port is a single opaque host-owned slot with no conversation key, and
- * grep across every known host finds nothing passing it — an opt-in seam nobody opted into would
- * not have fixed the reported bug (an operator lost a half-written message to a site-server
- * restart, 2026-09-18). The port still works and still takes precedence at mount for a host that
- * wires one.
- *
  * Scope limits worth knowing: `localStorage` is per-browser and per-origin, so a draft never
  * reaches the server, never follows the operator to another machine, and is visible to anything
  * else running on that origin. Two tabs open on the same conversation last-write-wins. None of
@@ -175,14 +168,6 @@ function decodeStoredDraft(parsed: unknown): string | null {
 }
 
 /**
- * Reads and validates the stored draft for `conversationId`; see {@link readStoredEnvelope}.
- * @complexity Time/space: O(n) in the stored draft's length (the JSON parse).
- */
-function readStoredDraft(conversationId: string): string | null {
-  return readStoredEnvelope(COMPOSER_DRAFT_STORAGE_PREFIX, { conversationId, decode: decodeStoredDraft });
-}
-
-/**
  * Deletes every stored draft past the cap, oldest write first, so an operator who abandons drafts
  * in many conversations cannot fill the origin's quota and silently break persistence for the
  * conversation they actually care about.
@@ -263,26 +248,6 @@ function writeStoredEnvelope(prefix: string, { conversationId, envelope }: { con
 }
 
 /**
- * Writes or removes the stored copy for `conversationId`; returns false on storage failure.
- *
- * @param draft A blank draft removes the entry; see {@link writeStoredEnvelope}.
- * @complexity Time O(n) in the draft's length; see {@link writeStoredEnvelope}.
- */
-function writeStoredDraft(conversationId: string, draft: string): boolean {
-  const envelope: StoredDraft | null = draft === '' ? null : { v: 1, t: Date.now(), d: draft };
-  return writeStoredEnvelope(COMPOSER_DRAFT_STORAGE_PREFIX, { conversationId, envelope });
-}
-
-/**
- * Records `draft` in the in-memory tier, evicting the oldest-inserted conversation first if this
- * would introduce a new entry past {@link MAX_CACHED_CONVERSATION_DRAFTS}.
- * @complexity Time/space: O(1) amortized.
- */
-function rememberInMemory(conversationId: string, draft: string): void {
-  setBounded(drafts, { key: conversationId, value: draft });
-}
-
-/**
  * Reads the cached draft for `conversationId`, in memory first and storage second.
  *
  * A storage hit is promoted into memory so the reload-survival path costs one read, not one per
@@ -297,9 +262,9 @@ export function readCachedDraft({ conversationId }: { conversationId: string | n
   if (!conversationId) return null;
   const remembered = drafts.get(conversationId);
   if (remembered !== undefined) return remembered;
-  const stored = readStoredDraft(conversationId);
+  const stored = readStoredEnvelope(COMPOSER_DRAFT_STORAGE_PREFIX, { conversationId, decode: decodeStoredDraft });
   if (stored === null) return null;
-  rememberInMemory(conversationId, stored);
+  setBounded(drafts, { key: conversationId, value: stored });
   return stored;
 }
 
@@ -311,12 +276,13 @@ export function readCachedDraft({ conversationId }: { conversationId: string | n
  * @param draft A blank (or whitespace-only) draft deletes the entry from both tiers instead of
  * storing `''`. This is what makes a successful send clear the draft for free: `useComposer.reset`
  * writes `''` here.
- * @complexity Time/space: O(n) in the draft's length; see {@link writeStoredDraft}.
+ * @complexity Time/space: O(n) in the draft's length; see {@link writeStoredEnvelope}.
  */
 export function writeCachedDraft({ conversationId, draft }: { conversationId: string | null | undefined; draft: string }, _options = {}): boolean {
   if (!conversationId) return false;
   rememberCachedDraft({ conversationId: conversationId, draft: draft });
-  return writeStoredDraft(conversationId, draft.trim() === '' ? '' : draft);
+  const envelope: StoredDraft | null = draft.trim() === '' ? null : { v: 1, t: Date.now(), d: draft };
+  return writeStoredEnvelope(COMPOSER_DRAFT_STORAGE_PREFIX, { conversationId, envelope });
 }
 
 /**
@@ -336,21 +302,7 @@ export function rememberCachedDraft({ conversationId, draft }: { conversationId:
     drafts.delete(conversationId);
     return;
   }
-  rememberInMemory(conversationId, draft);
-}
-
-/**
- * Explicitly evicts `conversationId`'s draft from both tiers, for a host that wants to free it
- * immediately (e.g. on conversation delete) rather than waiting for the cap-triggered eviction.
- * Not currently called by any host — a host's own conversation-delete flow is a candidate
- * follow-up caller, out of scope here (that flow lives outside this package).
- * @complexity Time/space: O(1).
- */
-export function clearCachedDraft({ conversationId }: { conversationId: string | null | undefined }): void {
-  if (!conversationId) return;
-  drafts.delete(conversationId);
-  writeStoredDraft(conversationId, '');
-  writeCachedAttachments({ conversationId: conversationId, attachments: [] });
+  setBounded(drafts, { key: conversationId, value: draft });
 }
 
 /**
@@ -376,22 +328,8 @@ function isOptionalNumber(value: unknown): boolean {
 }
 
 /**
- * Reads the stored attachment references (and their upload batch) for `conversationId`.
- *
- * Elements that do not validate are dropped individually rather than failing the whole entry — one
- * malformed row should cost the operator that row, not every attachment on the turn. A missing or
- * malformed batch id costs only the batch (`batchId: null`), never the references.
- *
- * @returns The stored references, or `null` when there are none, storage is unavailable, or nothing
- * in the entry validated.
- * @complexity Time/space: O(n) in the number of stored references.
- */
-function readStoredAttachments(conversationId: string): StoredStagedAttachments | null {
-  return readStoredEnvelope(COMPOSER_ATTACHMENTS_STORAGE_PREFIX, { conversationId, decode: decodeStoredAttachments });
-}
-
-/**
- * Validates a parsed attachments envelope; see {@link readStoredAttachments} for the rules.
+ * Validates stored references individually; malformed rows are dropped, never trusted.
+ * A missing or malformed batch id costs only the batch, never the valid references.
  * @complexity Time/space: O(n) in the number of stored references.
  */
 function decodeStoredAttachments(parsed: unknown): StoredStagedAttachments | null {
@@ -421,7 +359,7 @@ export function readCachedAttachments({ conversationId }: { conversationId: stri
   if (!conversationId) return null;
   const remembered = stagedAttachments.get(conversationId);
   if (remembered !== undefined) return remembered;
-  const stored = readStoredAttachments(conversationId);
+  const stored = readStoredEnvelope(COMPOSER_ATTACHMENTS_STORAGE_PREFIX, { conversationId, decode: decodeStoredAttachments });
   if (stored === null) return null;
   stagedAttachments.set(conversationId, stored.attachments);
   if (stored.batchId !== null) stagedBatchIds.set(conversationId, stored.batchId);

@@ -8,7 +8,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatAttachment } from '../../../core/index.js';
 import {
   __resetComposerDraftCacheForTests,
-  clearCachedDraft,
   COMPOSER_ATTACHMENTS_STORAGE_PREFIX,
   COMPOSER_DRAFT_STORAGE_PREFIX,
   MAX_CACHED_CONVERSATION_DRAFTS,
@@ -109,7 +108,8 @@ describe('composer-draft-cache with no localStorage at all (non-browser runtime)
 
   it('clears and resets without throwing', () => {
     writeCachedAttachments({ conversationId: 'c', attachments: [IMAGE] });
-    clearCachedDraft({ conversationId: 'c' });
+    writeCachedDraft({ conversationId: 'c', draft: '' });
+    writeCachedAttachments({ conversationId: 'c', attachments: [] });
     expect(readCachedAttachments({ conversationId: 'c' })).toBeNull();
     expect(() => __resetComposerDraftCacheForTests()).not.toThrow();
   });

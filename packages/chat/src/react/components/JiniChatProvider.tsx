@@ -1,3 +1,4 @@
+/** Binds translation, transport and owned tool/extension registries for a chat tree. */
 import type { ReactNode } from 'react';
 import type { ChatTransport } from '../../core/index.js';
 import type { I18nAdapter } from '../slots.js';

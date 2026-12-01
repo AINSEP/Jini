@@ -222,7 +222,6 @@
         "src/core/ag-ui/run-input.ts",
         "src/core/ag-ui/server.ts",
         "src/core/ag-ui/resume.ts",
-        "src/server/run-finalizer/entry.ts",
         "src/embed-widget/react/header.tsx",
         "src/core/assistant-client/ag-ui-transport.ts",
         "src/core/assistant-client/entry.ts",

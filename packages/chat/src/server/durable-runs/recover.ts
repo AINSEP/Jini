@@ -83,14 +83,8 @@ function lastDiagnosticLine({ diagnostics }: { diagnostics: string }, _optional 
   return diagnostics.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).at(-1)?.slice(0, 300);
 }
 
-function attemptFailureDetail({ run }: { run: DurableRun }, _optional = {}): string | undefined {
-  return lastDiagnosticLine({ diagnostics: attemptDiagnostics({ run }) });
-}
-
-function exclusion(run: DurableRun): string | null {
-  if (run.cancelReason) return run.cancelReason;
-  if (!run.principalId || run.engine !== "daemon") return "excluded";
-  return null;
+function exclusion({ run }: { run: DurableRun }, _options = {}): boolean {
+  return Boolean(run.cancelReason) || !run.principalId || run.engine !== "daemon";
 }
 
 /** Preflight cards precede model tools, so the normal open-tool activity scan cannot see them.
@@ -110,8 +104,9 @@ function awaitingAnswer({ run }: { run: DurableRun }, _options = {}): boolean {
   return card > consent;
 }
 
+// resolveDead returns for a pending answer before consulting this budget.
 function budgetNotice(run: DurableRun, now: number): string | null {
-  if (now - run.lastProgressAt >= RUN_STALENESS_MS) return awaitingAnswer({ run }) ? AWAITING_ANSWER_NOTICE : SAVED_WORK_NOTICE;
+  if (now - run.lastProgressAt >= RUN_STALENESS_MS) return SAVED_WORK_NOTICE;
   if (run.recoveryCount >= RECOVERY_LIMIT) return EXHAUSTED_NOTICE;
   if (run.recoveryDeadline !== null && now >= run.recoveryDeadline) return EXHAUSTED_NOTICE;
   return null;
@@ -119,7 +114,7 @@ function budgetNotice(run: DurableRun, now: number): string | null {
 
 /** The exhausted notice's detail: the attempt's last diagnostic, else which budget ended. */
 function exhaustedDetail({ run }: { run: DurableRun }, _optional = {}): string {
-  return attemptFailureDetail({ run }) ?? (run.recoveryCount >= RECOVERY_LIMIT ? `Tried ${RECOVERY_LIMIT} times` : "Recovery window ended");
+  return lastDiagnosticLine({ diagnostics: attemptDiagnostics({ run }) }) ?? (run.recoveryCount >= RECOVERY_LIMIT ? `Tried ${RECOVERY_LIMIT} times` : "Recovery window ended");
 }
 
 /** Saved work to carry into the next attempt, seeding the saved content when no text event holds it. */
@@ -262,16 +257,12 @@ async function reattach({ ports, run }: { ports: RecoveryPorts; run: DurableRun 
   return "reattached";
 }
 
-async function finalizeFailure({ ports, run, failure, diagnostics }: { ports: RecoveryPorts; run: DurableRun; failure: "permanent" | "auth-failure" | "inactivity-watchdog"; diagnostics: string }, _optional = {}): Promise<RecoveryResult> {
-  return finalize({ ports, run, ...failureNotice({ failure, diagnostics }) });
-}
-
 /** The saved row after an await, or the outcome that ends this decision. O(1) store reads. */
 async function reload({ ports, run }: { ports: RecoveryPorts; run: DurableRun }, _optional = {}): Promise<DurableRun | RecoveryResult> {
   const current = await ports.store.load({ messageId: run.messageId }, { includeTranscriptEvents: false });
   const ended = reloadOutcome({ run, current });
   if (ended) return ended;
-  if (exclusion(current!)) return finalize({ ports, run: current!, notice: STOPPED_NOTICE, canceled: true });
+  if (exclusion({ run: current! })) return finalize({ ports, run: current!, notice: STOPPED_NOTICE, canceled: true });
   return current!;
 }
 
@@ -303,12 +294,12 @@ async function decideDead({ ports, run, trigger }: { ports: RecoveryPorts; run: 
   // as "Not logged in" (luvira, 2026-10-08).
   const diagnostics = attemptDiagnostics({ run });
   const failure = attemptFailure({ diagnostics });
-  const decision = failure === "retryable" ? await resolveMissing({ ports, run, trigger }) : await finalizeFailure({ ports, run, failure, diagnostics });
+  const decision = failure === "retryable" ? await resolveMissing({ ports, run, trigger }) : await finalize({ ports, run, ...failureNotice({ failure, diagnostics }) });
   return { probe, failure, decision };
 }
 
 async function decide({ ports, run, trigger, liveRunId }: { ports: RecoveryPorts; run: DurableRun; trigger: RecoveryTrigger; liveRunId: string | undefined }, _optional = {}): Promise<Decision> {
-  if (exclusion(run)) return { decision: await finalize({ ports, run, notice: STOPPED_NOTICE, canceled: true }) };
+  if (exclusion({ run })) return { decision: await finalize({ ports, run, notice: STOPPED_NOTICE, canceled: true }) };
   const probe = await probeAttempt({ ports, run, trigger, liveRunId });
   // HTTP/storage awaits can cross cancellation, settlement, or an attempt-generation change.
   // Re-read before attaching or applying diagnostics to the probed attempt.

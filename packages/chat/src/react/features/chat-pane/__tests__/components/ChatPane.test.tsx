@@ -241,7 +241,6 @@ describe('ChatPane', () => {
         conversationId="conversation-1"
         initialDraft="Initial draft"
         workingDirectory={null}
-        composerSlots={{ mentionSources: [] }}
         className="host-position"
         style={{ minHeight: 400 }}
         disabled

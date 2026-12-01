@@ -459,7 +459,6 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     historyMessages: conversation.messages,
     historyScope: options.composerHistoryScope,
     historyStorage: options.composerHistoryStorage,
-    initialAgent: selection,
     conversationId: options.conversationId,
     validateAttachments: options.validateAttachments,
   } }));
@@ -507,7 +506,6 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   }, []);
 
   const selectionControlled = options.selection !== undefined;
-  const setComposerAgent = composer.setAgent;
   useEffect(() => {
     if (!selection.agentId) return;
     if (
@@ -516,10 +514,8 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
       && requestedSelection.reasoning === selection.reasoning
     ) return;
     if (!selectionControlled) setInternalSelection(selection);
-    setComposerAgent(selection);
     options.onSelectionChange?.(selection);
   }, [
-    setComposerAgent,
     options.onSelectionChange,
     selectionControlled,
     requestedSelection.agentId,
@@ -531,9 +527,8 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   const setSelection = useCallback((next: ChatPaneAgentSelection) => {
     const validated = resolveChatPaneSelection({ agents: options.agents, requested: next });
     setInternalSelection(validated);
-    composer.setAgent(validated);
     options.onSelectionChange?.(validated);
-  }, [composer, options.agents, options.onSelectionChange]);
+  }, [options.agents, options.onSelectionChange]);
 
   const sendBlocker = resolvePaneSendBlocker({
     model: selection.model,
@@ -702,7 +697,6 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     // A composer send emptied the composer when it started; what is there now was typed since.
     if (composerDraft === undefined && inputs === undefined && latestDraftRef.current === submittedDraft) {
       latestComposerRef.current.setDraft('');
-      latestComposerRef.current.closeMention();
     }
     // Composer/queued sends already took these references. A later pick, even of the same path,
     // belongs to the next draft and must survive this send's asynchronous acceptance.
@@ -761,7 +755,6 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     const folders = latestFoldersRef.current;
     for (const path of folders) latestComposerRef.current.removeFolder({ path });
     latestComposerRef.current.setDraft('');
-    latestComposerRef.current.closeMention();
     for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
     const redaction = guard.redact({ text: prompt.trim() }, {});
     try {

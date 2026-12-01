@@ -40,7 +40,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
   const popovers: OpenPopovers = { discoveryMenuOpen, slashOpen, workdirOpen };
 
   const handleHistoryKey = useComposerHistoryKeys({ composer, textareaRef }, {
-    popupOpen: anyPopoverOpen(popovers) || composer.mention.open,
+    popupOpen: anyPopoverOpen(popovers),
   });
 
   function restoreComposerFocus() {

@@ -19,7 +19,6 @@ describe('index barrel', () => {
     expect(typeof barrel.useConversation).toBe('function');
     expect(typeof barrel.useComposer).toBe('function');
     expect(typeof barrel.useToolTimeline).toBe('function');
-    expect(typeof barrel.usePinnedTodos).toBe('function');
   });
 
   it('re-exports the context accessor hooks', () => {
@@ -48,8 +47,6 @@ describe('index barrel', () => {
 
   it('re-exports the tool-renderer registry functions', () => {
     expect(typeof barrel.registerToolRenderer).toBe('function');
-    expect(typeof barrel.getToolRenderer).toBe('function');
-    expect(typeof barrel.clearToolRenderers).toBe('function');
   });
 
   it('does NOT re-export the model-picker feature (REF-001 Step B, 2026-08-05)', () => {

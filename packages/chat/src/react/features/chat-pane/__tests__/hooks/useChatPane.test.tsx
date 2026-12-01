@@ -36,11 +36,10 @@ describe('useChatPane', () => {
     expect(result.current.selection).toEqual({ agentId: 'claude', model: 'claude-opus-5-5[1m]' });
     const normalizedSelection = result.current.selection;
     // The controlled request still omits its model after normalization; ordinary renders must
-    // neither normalize it again nor write a fresh object into composer state indefinitely.
+    // neither normalize it again nor emit a fresh selection notification indefinitely.
     act(() => result.current.composer.setDraft('Hello again'));
     rerender();
     expect(result.current.selection).toBe(normalizedSelection);
-    expect(result.current.composer.agent).toEqual(normalizedSelection);
     expect(onSelectionChange).toHaveBeenCalledTimes(1);
     expect(onSelectionChange).toHaveBeenCalledWith(normalizedSelection);
     await act(() => result.current.send());
@@ -95,7 +94,6 @@ describe('useChatPane', () => {
 
     act(() => result.current.setSelection({ agentId: 'antigravity' }));
     expect(result.current.selection).toEqual({ agentId: 'antigravity' });
-    expect(result.current.composer.agent).toEqual({ agentId: 'antigravity' });
     expect(onSelectionChange).toHaveBeenCalledWith({ agentId: 'antigravity' });
   });
 

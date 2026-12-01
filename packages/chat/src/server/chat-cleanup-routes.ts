@@ -9,8 +9,6 @@ export interface ChatCleanupPatchDeps {
   readPatchInput: (required: { body: unknown }) => { title?: string; pinned?: boolean; source?: ChatTitleSource };
 }
 export type ChatCleanupPreviewDeps = Omit<ChatCleanupPatchDeps, 'readPatchInput'>;
-export type ChatCleanupApplyDeps = ChatCleanupPreviewDeps;
-export type ChatCleanupSelectedDeps = ChatCleanupPreviewDeps;
 
 type BulkDeletionForScope = (required: { principal: string; scope: ChatOwnerScope }) => ReturnType<typeof createChatBulkDeletion>;
 
@@ -19,7 +17,7 @@ function defineCleanupApplyRoute({ path, bulkDeletionFor, previewStore }: {
   bulkDeletionFor: BulkDeletionForScope;
   previewStore: CleanupPreviewStore;
 }) {
-  return defineJsonRoute<{ body: unknown }, object, ChatCleanupApplyDeps>({
+  return defineJsonRoute<{ body: unknown }, object, ChatCleanupPreviewDeps>({
     method: 'post', path, parse: raw => ok({ value: { body: raw.body } }),
     handle: async ({ input, deps }) => {
       const body = input.body as { previewToken?: unknown; confirm?: unknown } | null;
@@ -65,7 +63,7 @@ export function createChatCleanupRoutes(
       },
     }, { requireSameOrigin: true }),
     apply: defineCleanupApplyRoute({ path: paths.apply, bulkDeletionFor, previewStore }),
-    deleteSelected: defineJsonRoute<{ body: unknown }, object, ChatCleanupSelectedDeps>({
+    deleteSelected: defineJsonRoute<{ body: unknown }, object, ChatCleanupPreviewDeps>({
       method: 'post', path: paths.deleteSelected, parse: raw => ok({ value: { body: raw.body } }),
       handle: async ({ input, deps }) => {
         const body = input.body as { ids?: unknown; confirm?: unknown } | null;
