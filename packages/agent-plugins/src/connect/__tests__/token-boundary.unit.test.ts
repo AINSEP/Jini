@@ -1,4 +1,4 @@
-import type { ToolExecutionContext } from '@jini-ai/core';
+import { ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
 import type { SurfaceCardSecretRun, SurfaceCardSecretForm, SurfaceCardsPort } from '@jini-ai/core/contracts/cards';
 import { expect, it, vi } from 'vitest';
 import { probeToken, requireTargetRow, resolveTarget, saveAgentPluginToken, saveStaticAccessToken, type AgentPluginAccessTokenToolDeps, type AgentPluginTokenTargetDeps, type TokenAuthTarget } from '../access-token-tool.js';
@@ -133,8 +133,9 @@ it('boot says when a saved token stays off, while save errors never publish thei
   expect(log.info.mock.calls).toEqual([["[agent-plugins] copied SYNC_TOKEN onto the 'sync' plugin's connection; it stays off because an operator turned it off (Connections). The env var is no longer needed."]]);
 });
 
-function cardFlow({ values = { token: '  issued-fixture  ' } as Record<string, unknown>, runStatus }: {
+function cardFlow({ values = { token: '  issued-fixture  ' } as Record<string, unknown>, runStatus, failure = new Error('upstream details'), saveErrorKind = 'other' }: {
   values?: Record<string, unknown>; runStatus?: 'blank' | 'cancelled' | 'expired' | 'abandoned' | 'failed';
+  failure?: Error; saveErrorKind?: 'other' | 'validation' | 'unconfigured';
 } = {}) {
   const { deps, rows } = fixture();
   const outputs: unknown[] = [];
@@ -147,7 +148,7 @@ function cardFlow({ values = { token: '  issued-fixture  ' } as Record<string, u
       const prep = await required.prepare({ ctx });
       forms.push(required.form({ prep }));
       let run: SurfaceCardSecretRun<Awaited<ReturnType<typeof required.save>>>;
-      if (runStatus === 'failed') run = { status: 'failed', safeMessage: cardOptions?.safeError?.(new Error('upstream details')) ?? 'Save failed.' };
+      if (runStatus === 'failed') run = { status: 'failed', safeMessage: cardOptions?.safeError?.(failure) ?? 'Save failed.' };
       else if (runStatus !== undefined) run = { status: runStatus };
       else run = { status: 'saved', saved: await required.save({ values, prep, signal: ctx.signal }) };
       outputs.push(required.outcome({ prep, run }));
@@ -162,7 +163,7 @@ function cardFlow({ values = { token: '  issued-fixture  ' } as Record<string, u
   const apply = vi.fn<AgentPluginAccessTokenToolDeps['credentials']['apply']>(({ form }) => form);
   const malformed = new Error('malformed');
   const routeDeps = {
-    ...deps, authorize, credentials: { apply, find, probe }, preferences: { locale: async () => 'fr' },
+    ...deps, mcp: { ...deps.mcp, classifyError: () => saveErrorKind }, authorize, credentials: { apply, find, probe }, preferences: { locale: async () => 'fr' },
     messages: {
       ...deps.messages, onlyPluginId: () => 'Only pluginId belongs in tool input.',
       pluginIdRequired: () => 'Choose a plugin id.', credentialText: ({ id, locale }) => `${locale}:${id}`,
@@ -179,11 +180,12 @@ function cardFlow({ values = { token: '  issued-fixture  ' } as Record<string, u
       formMessages: { description: ({ helpUrl }) => `Get a token at ${helpUrl}.` },
     },
   } satisfies AgentPluginAccessTokenToolDeps;
+  const caller = new AbortController();
   const run = (input: unknown = { pluginId: 'sync' }) => {
-    const ctx: ToolExecutionContext = { executionId: 'exec', principal: { id: 'owner' }, run: { id: 'run' }, input, signal: new AbortController().signal };
+    const ctx: ToolExecutionContext = { executionId: 'exec', principal: { id: 'owner' }, run: { id: 'run' }, input, signal: caller.signal };
     return saveAgentPluginToken({ routeDeps, ctx, surfaces: { surfaceExchanges: { open: () => { throw new Error('unexpected extra card'); } } } }, { emitSurface: async () => {} });
   };
-  return { deps, rows, authorize, forms, outputs, probe, find, apply, run };
+  return { deps, routeDeps, caller, rows, authorize, forms, outputs, probe, find, apply, run };
 }
 
 it('rejects modeled token bytes and a missing plugin id before auth or any credential work', async () => {
@@ -235,4 +237,136 @@ it.each([
   expect(await f.run()).toEqual({ saved: false, ...expected });
   expect(f.probe.mock.calls).toEqual([]);
   expect(f.deps.mcp.saveServer.mock.calls).toEqual([]);
+});
+
+it('keeps a successfully sealed token when automatic activation fails and gives retry guidance', async () => {
+  const f = cardFlow();
+  f.deps.switchOnSavedToken.mockRejectedValueOnce(new Error('activation store unavailable'));
+  expect(await f.run()).toEqual({ saved: true, next: 'Token saved, but Sync could not be switched on automatically. Save the token again to retry.' });
+  expect(f.rows.get('main')).toMatchObject({ authMode: 'static_env', sealedOAuth: sealed });
+  expect(f.outputs).toEqual([{
+    title: 'Token saved', details: [{ label: 'Connection', value: 'Sync' }], state: 'success',
+    message: 'Token saved, but Sync could not be switched on automatically. Save the token again to retry.',
+    app: { appName: 'outcome', appVersion: '1' },
+  }]);
+});
+
+it('a token probe refusal without a declared hint has no invented card requirements', async () => {
+  const f = cardFlow();
+  f.find.mockResolvedValueOnce(undefined);
+  f.probe.mockResolvedValueOnce('refused');
+  expect(await f.run()).toEqual({ saved: false, reason: 'refused', message: 'This token was refused for this purpose.' });
+  expect(f.deps.mcp.saveServer.mock.calls).toEqual([]);
+  expect(f.deps.switchOnSavedToken.mock.calls).toEqual([]);
+});
+
+it('revalidates the trimmed token before a probe and translates a local probe refusal', async () => {
+  const f = cardFlow();
+  const assertToken = vi.fn(f.routeDeps.tokenValidator.assertToken);
+  assertToken.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw new Error('trimmed value refused'); });
+  const translateCredentialMessage = vi.fn<AgentPluginAccessTokenToolDeps['messages']['translateCredentialMessage']>(() => 'fr:server-rejected');
+  f.routeDeps.tokenValidator.assertToken = assertToken;
+  f.routeDeps.messages.translateCredentialMessage = translateCredentialMessage;
+  expect(await f.run()).toEqual({ saved: false, reason: 'invalid', message: 'fr:server-rejected' });
+  expect(assertToken.mock.calls).toEqual([[{ value: '  issued-fixture  ', field: 'token' }], [{ value: 'issued-fixture', field: 'token' }]]);
+  expect(translateCredentialMessage.mock.calls).toEqual([[{ message: 'The server rejected this token.', locale: 'fr' }]]);
+  expect(f.probe.mock.calls).toEqual([]);
+  expect(f.deps.mcp.saveServer.mock.calls).toEqual([]);
+});
+
+it('propagates unclassified validation faults without probing or sealing', async () => {
+  const f = cardFlow();
+  const fault = new Error('validator unavailable');
+  f.routeDeps.tokenValidator.assertToken = () => { throw fault; };
+  await expect(f.run()).rejects.toBe(fault);
+  expect(f.probe.mock.calls).toEqual([]);
+  expect(f.deps.mcp.saveServer.mock.calls).toEqual([]);
+});
+
+it('saves an unlabeled token row with non-array legacy grants as empty lists', async () => {
+  const { deps, rows } = fixture(row({ ...unsigned(), label: null, allowedToolNames: '{}', writeAllowedToolNames: null }));
+  await saveStaticAccessToken({ routeDeps: deps, target, principalId: 'importing-owner', token: 'fixture-token' });
+  expect(deps.mcp.saveServer.mock.calls).toEqual([[{
+    workspaceId: 'studio', serverId: 'main', principalId: 'importing-owner', url: endpoint,
+    enabled: false, transport: 'streamable_http', authMode: 'static_env', command: '', args: '',
+    accessToken: 'fixture-token', allowedToolNames: '', writeAllowedToolNames: '',
+  }]]);
+  expect(rows.get('main')).toMatchObject({ authMode: 'static_env', sealedOAuth: sealed, allowedToolNames: '[]', writeAllowedToolNames: '[]' });
+});
+
+it('an explicit import attributes a new saved credential to the supplied principal', async () => {
+  const { deps, rows } = fixture();
+  expect(await importAgentPluginAccessToken({ deps, input: { pluginId: 'sync', token: 'fixture-token', principalId: 'onboarding-owner', onlyAtUrl: endpoint } })).toBe('saved');
+  expect(deps.mcp.saveServer.mock.calls.map(([input]) => [input.principalId, input.accessToken])).toEqual([['onboarding-owner', 'fixture-token']]);
+  expect(rows.get('main')).toMatchObject({ authMode: 'static_env', sealedOAuth: sealed });
+  expect(deps.switchOnSavedToken.mock.calls).toEqual([[{ target }]]);
+});
+
+it('boot reports all set retired variables even without an import declaration or env value', async () => {
+  const { deps } = fixture();
+  const log = { info: vi.fn(), warn: vi.fn() };
+  deps.listPlugins.mockResolvedValueOnce([{ pluginId: 'sync', bundled: true, servers: { main: {
+    ...config, tokenAuth: { helpUrl: tokenAuth.helpUrl, probeUrl: tokenAuth.probeUrl, retiredEnv: ['A', 'B', 'MISSING'] },
+  } } }]);
+  await importAgentPluginAccessTokensFromEnv({ deps, env: { A: 'first', B: ' second ' }, log });
+  expect(log.info.mock.calls).toEqual([["[agent-plugins] A, B are no longer used; the 'sync' plugin's connection replaces them. You can remove them."]]);
+  expect(log.warn.mock.calls).toEqual([]);
+  expect(deps.resolveInstalledPlugin.mock.calls).toEqual([]);
+  await importAgentPluginAccessTokensFromEnv({ deps, env: {}, log });
+  expect(deps.resolveInstalledPlugin.mock.calls).toEqual([]);
+  expect(deps.mcp.saveServer.mock.calls).toEqual([]);
+});
+
+it.each([
+  { kind: 'unconfigured', failure: new Error('private storage details'), message: 'en:storage' },
+  { kind: 'validation', failure: new Error('Choose a supported token format.'), message: 'Choose a supported token format.' },
+  { kind: 'other', failure: new ToolInputError({ message: 'This connection changed. Retry.' }), message: 'This connection changed. Retry.' },
+] as const)('the card maps $kind storage errors to safe owner guidance', async ({ kind, failure, message }) => {
+  const f = cardFlow({ runStatus: 'failed', failure, saveErrorKind: kind });
+  expect(await f.run()).toEqual({ saved: false, reason: 'error', message });
+  expect(f.probe.mock.calls).toEqual([]);
+  expect(f.deps.mcp.saveServer.mock.calls).toEqual([]);
+  expect(f.outputs).toEqual([{
+    title: 'Token not saved', details: [{ label: 'Connection', value: 'Sync' }], state: 'failure', message,
+    app: { appName: 'outcome', appVersion: '1' },
+  }]);
+});
+
+it('a run ending during the token probe cannot seal credentials or switch the plugin on', async () => {
+  const f = cardFlow();
+  const ended = new Error('run cancelled during probe');
+  f.probe.mockImplementationOnce(async () => { f.caller.abort(ended); return 'ok'; });
+  await expect(f.run()).rejects.toBe(ended);
+  expect(f.deps.mcp.saveServer.mock.calls).toEqual([]);
+  expect(f.deps.switchOnSavedToken.mock.calls).toEqual([]);
+  expect(f.rows.get('main')).toMatchObject({ oauthStatus: 'disconnected', sealedOAuth: null });
+});
+
+it('an import whose row is removed after resolution refuses instead of saving into a missing connection', async () => {
+  const { deps, rows } = fixture();
+  deps.mcp.notifyRosterChanged.mockImplementationOnce(async () => { rows.delete('main'); });
+  await expect(importAgentPluginAccessToken({ deps, input: { pluginId: 'sync', token: 'fixture-token', onlyAtUrl: endpoint } }))
+    .rejects.toThrow('No provisioned row for sync.');
+  expect(deps.mcp.saveServer.mock.calls).toEqual([]);
+  expect(deps.switchOnSavedToken.mock.calls).toEqual([]);
+  expect(rows.has('main')).toBe(false);
+});
+
+it('boot ignores local, tokenless, unbundled and empty-token declarations without importing secrets', async () => {
+  const { deps } = fixture();
+  const log = { info: vi.fn(), warn: vi.fn() };
+  deps.listPlugins.mockResolvedValueOnce([
+    { pluginId: 'unbundled', servers: { main: config } },
+    { pluginId: 'sync', bundled: true, servers: {
+      local: { type: 'stdio', command: 'fixture' }, remote: { type: 'streamable-http', url: endpoint },
+      noImport: { ...config, tokenAuth: { helpUrl: tokenAuth.helpUrl, probeUrl: tokenAuth.probeUrl } },
+      empty: { ...config, tokenAuth: { helpUrl: tokenAuth.helpUrl, probeUrl: tokenAuth.probeUrl, importFromEnv: 'EMPTY' } },
+      absent: { ...config, tokenAuth: { helpUrl: tokenAuth.helpUrl, probeUrl: tokenAuth.probeUrl, importFromEnv: 'ABSENT' } },
+    } },
+  ]);
+  await importAgentPluginAccessTokensFromEnv({ deps, env: { SYNC_TOKEN: 'unbundled-secret', EMPTY: '  ' }, log });
+  expect(log.info.mock.calls).toEqual([]);
+  expect(log.warn.mock.calls).toEqual([]);
+  expect(deps.resolveInstalledPlugin.mock.calls).toEqual([]);
+  expect(deps.mcp.saveServer.mock.calls).toEqual([]);
 });

@@ -67,3 +67,10 @@ test('boot declaration listing reads the first selected copy once per id and mar
   ]);
   expect(lifecycle.readInstalledMcpServers.mock.calls).toEqual([[{ packageRoot: '/pkg/bundled' }], [{ packageRoot: '/pkg/other' }]]);
 });
+
+test('an absent installed id returns no declarations without reading another package', async () => {
+  const lifecycle = registry();
+  expect(await resolveAgentPluginMcpServers({ agentPluginLayout: strictLayout, lifecycle, workspaceId: 'ws-1', pluginId: 'absent' })).toEqual({});
+  expect(lifecycle.listInstalledPlugins.mock.calls).toEqual([[{ workspaceRoot: '/ws/ws-1' }]]);
+  expect(lifecycle.readInstalledMcpServers.mock.calls).toEqual([]);
+});

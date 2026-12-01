@@ -125,3 +125,18 @@ it('does not translate non-conflict persistence failures to successful edits', a
   await expect(settings.delete({ key: 'theme' })).rejects.toBe(error);
   expect(await store.readerFor(alpha).get({ key: 'theme' })).toBe('saved');
 });
+
+it('treats a legacy row without a value as unset and permits replacing it', async () => {
+  const { store, vault } = fixture();
+  const settings = store.forPlugin(alpha);
+  await settings.set({ key: 'theme', value: 'old' });
+  const saved = await vault.get({ ...scope, id: 'plugin-state:sheets-tools:theme' });
+  if (!saved) throw new Error('fixture row missing');
+  vault.get.mockResolvedValueOnce({ ...saved, payload: {} });
+  expect(await settings.get({ key: 'theme' })).toBeNull();
+  vault.get.mockResolvedValueOnce({ ...saved, payload: null });
+  expect(await settings.get({ key: 'theme' })).toBeNull();
+  await settings.set({ key: 'theme', value: null });
+  expect(await settings.get({ key: 'theme' })).toBeNull();
+  expect(await store.describe(alpha)).toEqual({ keys: [{ key: 'theme', revision: 2 }] });
+});

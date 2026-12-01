@@ -178,3 +178,77 @@ it('a sign-in for a plugin the operator turned off completes without enabling or
   expect(effects).toEqual([]);
   expect(await deps.repo.findByServerId({ workspaceId: 'studio', serverId: 'main' })).toEqual(row());
 });
+
+it('automatic healing skips declined, missing and foreign rows and honors explicit skip keys', async () => {
+  const { deps, rows } = fixture(row({ writeGrantsUpdatedByPrincipalId: 'studio:declined' }));
+  rows.set('foreign', row({ serverId: 'foreign', provisionedByPluginId: 'other' }));
+  rows.set('skipped', row({ serverId: 'skipped' }));
+  const onConnected = vi.fn(async () => {});
+  expect(await grantDeclaredToolsToSignedInRows({ deps: { ...deps, onConnected }, pluginId: 'sync', servers: {
+    main: declared, missing: declared, foreign: declared, skipped: declared,
+    local: { type: 'stdio', command: 'fixture' }, '???': declared,
+  } }, { skipServerKeys: ['skipped'] })).toEqual([]);
+  expect(onConnected.mock.calls).toEqual([]);
+  expect(deps.repo.findByServerId.mock.calls).toEqual(['main', 'missing', 'foreign'].map(serverId => [{ workspaceId: 'studio', serverId }]));
+  expect(deps.applyAccess.mock.calls).toEqual([]);
+});
+
+it('reports only durable changes after an injected grant, including write-only changes', async () => {
+  const { deps, rows } = fixture();
+  for (const serverId of ['unchanged', 'removed', 'allow', 'write']) rows.set(serverId, row({ serverId }));
+  const onConnected = vi.fn(async (serverId: string) => {
+    const current = rows.get(serverId);
+    if (!current) throw new Error('fixture row missing');
+    if (serverId === 'removed') rows.delete(serverId);
+    if (serverId === 'main') rows.set(serverId, { ...current, enabled: true });
+    if (serverId === 'allow') rows.set(serverId, { ...current, allowedToolNames: '["read"]' });
+    if (serverId === 'write') rows.set(serverId, { ...current, writeAllowedToolNames: '["patch"]' });
+  });
+  expect(await grantDeclaredToolsToSignedInRows({ deps: { ...deps, onConnected }, pluginId: 'sync', servers: {
+    unchanged: declared, removed: declared, main: declared, allow: declared, write: declared,
+  } })).toEqual(['main', 'allow', 'write']);
+  expect(onConnected.mock.calls).toEqual([['unchanged'], ['removed'], ['main'], ['allow'], ['write']]);
+  expect(rows.get('main')?.enabled).toBe(true);
+  expect(rows.get('allow')?.allowedToolNames).toBe('["read"]');
+  expect(rows.get('write')?.writeAllowedToolNames).toBe('["patch"]');
+});
+
+it('an explicit approved enable can grant before sign-in despite an earlier decline marker', async () => {
+  const { deps, preview } = fixture(row({ oauthStatus: 'disconnected', sealedOAuth: null, writeGrantsUpdatedByPrincipalId: 'studio:declined' }));
+  const { key } = await preview();
+  expect(await grantDeclaredToolsToSignedInRows({ deps, pluginId: 'sync', servers: { main: declared } }, {
+    approvedEnable: { principalId: 'approving-owner', accessKey: key },
+  })).toEqual(['main']);
+  expect(await deps.repo.findByServerId({ workspaceId: 'studio', serverId: 'main' })).toMatchObject({
+    enabled: true, allowedToolNames: '["read","patch"]', writeAllowedToolNames: '["patch"]',
+    sealedOAuth: null, writeGrantsUpdatedByPrincipalId: 'approving-owner',
+  });
+});
+
+it('boot forwards advisory grant failures to its log and continues with later connections', async () => {
+  const { deps, rows } = fixture();
+  rows.set('later', row({ serverId: 'later' }));
+  const onConnected = vi.fn(async (serverId: string) => {
+    if (serverId === 'main') throw new Error('storage offline');
+    rows.set(serverId, row({ serverId, enabled: true }));
+  });
+  const log = { warn: vi.fn(), info: vi.fn() };
+  await grantDeclaredToolsAtBoot({ deps: { ...deps, onConnected,
+    listPlugins: async () => [{ pluginId: 'sync', servers: { main: declared, later: declared } }],
+    readActivations: async () => ({ plugins: {} }),
+  }, log });
+  expect(onConnected.mock.calls).toEqual([['main'], ['later']]);
+  expect(log.warn.mock.calls).toEqual([["[agent-plugins] 'sync': could not turn on the 'main' connection with the tools the plugin declares — Error"]]);
+  expect(log.info.mock.calls).toEqual([["[agent-plugins] 'sync': turned on its signed-in connection(s) later with the tools the plugin declares."]]);
+  expect(deps.warn.mock.calls).toEqual([]);
+  expect(rows.get('later')?.enabled).toBe(true);
+});
+
+it('approved grant failures preserve a non-Error cause as bounded caller guidance', async () => {
+  const { deps } = fixture();
+  await expect(grantDeclaredToolsToSignedInRows({ deps: { ...deps, onConnected: async () => { throw 'storage unavailable'; } },
+    pluginId: 'sync', servers: { main: declared } }, { approvedEnable: { principalId: 'owner', accessKey: 'reviewed' } }))
+    .rejects.toThrow('Could not grant main: storage unavailable');
+  expect(deps.warn.mock.calls).toEqual([]);
+  expect(deps.applyAccess.mock.calls).toEqual([]);
+});
