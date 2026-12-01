@@ -45,11 +45,6 @@ const ACTIVITY_PARTS = ['sends', 'blocked', 'reports'] as const;
 type ActivityPart = (typeof ACTIVITY_PARTS)[number];
 const ACTIVITY_PART_LABELS: Record<ActivityPart, string> = { sends: 'Recent sends', blocked: 'Blocked addresses', reports: 'Bounce and spam reports' };
 
-/** `p` when it names one of `parts`, else the first. Pure. */
-function pickPart<T extends string>({ parts, part }: { parts: readonly [T, ...T[]]; part: string | null | undefined }, _options = {}): T {
-  return parts.find((id) => id === part) ?? parts[0];
-}
-
 /** A segmented pill over fixed parts, labelled through the dictionary. */
 function PartSegments<T extends string, S extends EmailStatusShape>(props: { name: string; label: string; labels: Record<T, string>; active: T; locale: string; onSelect: (part: string) => void; kit: EmailKit<S>; copy: EmailCopy }) {
   const items = (Object.keys(props.labels) as T[]).map((key) => ({ key, label: props.copy.t({ locale: props.locale, key: props.labels[key] }) }));
@@ -102,17 +97,17 @@ function StatusBody<S extends EmailStatusShape>(props: StatusBodyProps<S>) {
 
 type PartProps<T extends EmailTypes> = {
   hooks: EmailTabHooks<T>; locale: string; part: string | null | undefined; kit: EmailKit<T['status']>; copy: EmailCopy; parts: EmailParts<T>;
-  onPart: (required: { next: string }, optional?: Record<string, never>) => void;
+  onPart: (next: string) => void;
 };
 
 /** Overview's hook stays mounted across its segments, so the uses read and a typed test address survive a switch. */
 function OverviewTab<T extends EmailTypes>(props: PartProps<T> & { label: string; status: ReactNode }) {
   const controller = props.hooks.overview();
-  const part = pickPart({ parts: OVERVIEW_PARTS, part: props.part });
+  const part = resolveActiveTabId({ tabId: props.part, validIds: OVERVIEW_PARTS, defaultId: OVERVIEW_PARTS[0] });
   const { Overview } = props.parts;
   return (
     <>
-      <PartSegments name="email-overview-part" label={props.label} labels={OVERVIEW_PART_LABELS} active={part} locale={props.locale} onSelect={(next) => props.onPart({ next })} kit={props.kit} copy={props.copy} />
+      <PartSegments name="email-overview-part" label={props.label} labels={OVERVIEW_PART_LABELS} active={part} locale={props.locale} onSelect={props.onPart} kit={props.kit} copy={props.copy} />
       {part === 'status' ? props.status : <Overview controller={controller} locale={props.locale} part={part} />}
     </>
   );
@@ -121,16 +116,16 @@ function ProviderTab<T extends EmailTypes>(props: PartProps<T> & { status: Email
   const controller = props.hooks.provider({ onChanged: props.status.retry });
   return (
     <EmailProviderTab controller={controller} status={props.status.view.kind === 'loaded' ? props.status.view.status : null} locale={props.locale}
-      selectedId={props.part} onSelect={(next) => props.onPart({ next })} kit={props.kit} copy={props.copy} rules={props.rules} />
+      selectedId={props.part} onSelect={props.onPart} kit={props.kit} copy={props.copy} rules={props.rules} />
   );
 }
 function SenderTab<T extends EmailTypes>(props: PartProps<T> & { label: string; status: EmailStatusControl<T['status']> }) {
   const controller = props.hooks.sender({ onChanged: props.status.retry });
-  const part = pickPart({ parts: SENDER_PARTS, part: props.part });
+  const part = resolveActiveTabId({ tabId: props.part, validIds: SENDER_PARTS, defaultId: SENDER_PARTS[0] });
   const { Sender } = props.parts;
   return (
     <>
-      <PartSegments name="email-sender-part" label={props.label} labels={SENDER_PART_LABELS} active={part} locale={props.locale} onSelect={(next) => props.onPart({ next })} kit={props.kit} copy={props.copy} />
+      <PartSegments name="email-sender-part" label={props.label} labels={SENDER_PART_LABELS} active={part} locale={props.locale} onSelect={props.onPart} kit={props.kit} copy={props.copy} />
       <Sender controller={controller} warnings={props.status.view.kind === 'loaded' ? props.status.view.status.warnings ?? [] : []} locale={props.locale} part={part} />
     </>
   );
@@ -142,11 +137,11 @@ function TemplatesTab<T extends EmailTypes>(props: PartProps<T>) {
 /** Activity's hook stays mounted across its segments, so filters, searches and loaded pages survive a switch. */
 function ActivityTab<T extends EmailTypes>(props: PartProps<T> & { label: string }) {
   const controller = props.hooks.activity();
-  const part = pickPart({ parts: ACTIVITY_PARTS, part: props.part });
+  const part = resolveActiveTabId({ tabId: props.part, validIds: ACTIVITY_PARTS, defaultId: ACTIVITY_PARTS[0] });
   const { Activity } = props.parts;
   return (
     <>
-      <PartSegments name="email-activity-part" label={props.label} labels={ACTIVITY_PART_LABELS} active={part} locale={props.locale} onSelect={(next) => props.onPart({ next })} kit={props.kit} copy={props.copy} />
+      <PartSegments name="email-activity-part" label={props.label} labels={ACTIVITY_PART_LABELS} active={part} locale={props.locale} onSelect={props.onPart} kit={props.kit} copy={props.copy} />
       <Activity controller={controller} locale={props.locale} part={part} />
     </>
   );
@@ -202,7 +197,7 @@ export function Email<T extends EmailTypes>(props: EmailProps<T>): ReactElement 
   }));
   const partProps: PartProps<T> = {
     hooks: props.tabHooks, locale, part: props.part, kit, copy, parts: props.parts,
-    onPart: ({ next }, _options = {}) => props.navigate({ tabId: activeId, part: next }),
+    onPart: (next) => props.navigate({ tabId: activeId, part: next }),
   };
   const onTab = (next: string) => {
     const tabId = knownTabId({ next });

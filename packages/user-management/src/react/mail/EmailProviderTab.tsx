@@ -51,11 +51,6 @@ function Lanes<P extends EmailProviderView, Ch extends EmailProviderChoice, S ex
   );
 }
 
-/** The input type for a declared non-secret field. Pure. */
-function inputType(field: EmailProviderField): string {
-  return field.type === 'text' ? 'text' : field.type;
-}
-
 type CardProps<P extends EmailProviderView, Ch extends EmailProviderChoice, S extends EmailStatusShape> = Deps<P, Ch, S> & { provider: P; controller: EmailProviderControl<P, Ch>; locale: string };
 
 function KeyField<P extends EmailProviderView, Ch extends EmailProviderChoice, S extends EmailStatusShape>(props: CardProps<P, Ch, S> & { field: EmailProviderField }) {
@@ -83,7 +78,7 @@ function KeyField<P extends EmailProviderView, Ch extends EmailProviderChoice, S
           // sign-in into these fields (the same reason as the host's access-token input).
           <SecretInput label={field.label} autoComplete="new-password" {...inputProps} />
         ) : (
-          <input type={inputType(field)} autoComplete="off" {...inputProps} />
+          <input type={field.type} autoComplete="off" {...inputProps} />
         )}
       </div>
       {field.help ? <span className="jini-field-hint">{field.help}</span> : null}
