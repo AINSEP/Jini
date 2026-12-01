@@ -3,9 +3,7 @@ import { trimChars } from '@jini-ai/core/primitives';
  * @module components/McpUiSurfaceCard
  *
  * Renders MCP-UI Views inline in a chat transcript, fed by a message's `kind: 'ext', name: 'mcp-ui'`
- * events — the same extensibility seam `A2uiSurfaceCard.tsx` uses, and registered the same way: a
- * host calls {@link registerMcpUiSurfaceRenderer} with its owned registry (or the compatibility
- * default) and matching events in that registry's chat tree render through it.
+ * events. Register the card with the chat's extension registry and {@link mcpUiSurfaceSlotKey}.
  *
  * Each event's `data` is expected to be an MCP `EmbeddedResource` carrying UI — exactly the object a
  * tool result's `content` array holds, unwrapped. One shape, deliberately: accepting several
@@ -74,7 +72,7 @@ import {
   type McpUiToolCallHandler,
   type UIResource,
 } from '@jini-ai/protocol/mcp-ui';
-import { defaultExtEventRendererRegistry, type ExtEventRendererRegistry, type ExtEventCall, type ExtEventRenderProps } from '../ext-event-renderer-registry.js';
+import type { ExtEventCall, ExtEventRenderProps } from '../ext-event-renderer-registry.js';
 import { useT } from '../hooks/context.js';
 import { useSurfaceExpiry, type SurfaceExpiryClock } from '../hooks/useSurfaceExpiry.js';
 import { closedSurfaceLabel, reportDeliveredAnswer } from './mcp-ui-surface-state.js';
@@ -169,11 +167,6 @@ function PendingSurfaceMirror({ uri, plan, t }: { uri: string; plan: McpUiAction
   );
 }
 
-/** Keep one title/answer format for the collapsed card and standalone form's user bubble. */
-function surfaceAnswerLabel({ call, label }: { call: ExtEventCall | undefined; label: string }, _options = {}): string {
-  return questionAnswerLabel({ input: call?.input, text: label });
-}
-
 /** Prefer the question as the frame title; untitled resources retain their URI fallback.
  * @complexity O(h + c) for fallback markup and controls; metadata needs O(1), no effects.
  */
@@ -186,7 +179,7 @@ function surfaceQuestionTitle({ resource }: { resource: UIResource }, _options =
 function ClosedSurface({ call, label }: { call: ExtEventCall | undefined; label: string }) {
   return (
     <div className="mcpui-surface-card mcpui-surface-card-closed" role="status">
-      {surfaceAnswerLabel({ call, label })}
+      {questionAnswerLabel({ input: call?.input, text: label })}
     </div>
   );
 }
@@ -212,8 +205,8 @@ function surfaceInteraction(
 }
 
 /** Hooks McpUiSurfaceCard calls; defaults to the real ones, a test hands in fakes. */
-export const defaultMcpUiSurfaceCardHooks = { useT, useSurfaceRecovery, useSurfaceQuestionCall, useSurfaceExpiry };
-export type McpUiSurfaceCardHooks = typeof defaultMcpUiSurfaceCardHooks;
+const defaultMcpUiSurfaceCardHooks = { useT, useSurfaceRecovery, useSurfaceQuestionCall, useSurfaceExpiry };
+type McpUiSurfaceCardHooks = typeof defaultMcpUiSurfaceCardHooks;
 
 /** Registered against `ext-event-renderer-registry.ts`'s `'mcp-ui'` name — see module doc. */
 export function McpUiSurfaceCard({ events, sandboxProxyUrl, onToolCall, onOpenLink, maxHeight, call, runStreaming, expiryClock, answered, onAnswered, onAnswerText, answerText, answerRecorded, hooks = defaultMcpUiSurfaceCardHooks }: McpUiSurfaceCardProps & { hooks?: McpUiSurfaceCardHooks | undefined }) {
@@ -299,7 +292,7 @@ function answeredSurface({ answerRecorded, answer, closed, call, standalone, t }
   if (answerRecorded) return <ClosedSurface call={call} label={recordedAnswerLabel({ answer, closed, t })} />;
   if (answer === undefined) return undefined;
   const label = answer === 'Declined' ? t('Declined') : answer;
-  return <><ClosedSurface call={call} label={label} /><MidRunUserMessage events={[{ text: standalone ? surfaceAnswerLabel({ call, label }) : label }]} /></>;
+  return <><ClosedSurface call={call} label={label} /><MidRunUserMessage events={[{ text: standalone ? questionAnswerLabel({ input: call?.input, text: label }) : label }]} /></>;
 }
 
 /** Rendering priority stays receipt, answer, closure, then the live documents. */
@@ -349,14 +342,6 @@ function SurfaceCardContent({ resources, single, answerRecorded, answer, closed,
               html={resource.resource.text}
               sandboxProxyUrl={sandboxProxyUrl}
               toolName={resource.resource.uri}
-              // The whole document, not its LENGTH. `useMcpUiHost` already defaults `sessionKey` to
-              // `html` — exact by construction — and this override replaced that with a digest so
-              // coarse that any two documents of equal size under one URI collided: a genuine update
-              // (a re-rendered dialog with the same-length body, a swapped confirmation token) reused
-              // the previous iframe session, so the handshake never re-ran and the frame kept serving
-              // the OLD document's state. The URI stays in the key because it is real identity; the
-              // length was never a substitute for content.
-              sessionKey={`${resource.resource.uri}:${resource.resource.text}`}
               {...(toolCall === undefined ? {} : { onToolCall: toolCall })}
               {...(onOpenLink === undefined ? {} : { onOpenLink })}
               {...(height === undefined || Number.isNaN(height) ? {} : { initialHeight: height })}
@@ -378,45 +363,8 @@ function SurfaceCardContent({ resources, single, answerRecorded, answer, closed,
  * run's second card renders where it arrived instead of inside the first card's slot, while a
  * re-emitted resource with the same URI still updates its card in place. Pass it as
  * `registerExtEventRenderer({ name: MCP_UI_EXT_EVENT_NAME, renderer }, { slotKey: mcpUiSurfaceSlotKey })`
- * when registering a custom MCP-UI renderer; {@link registerMcpUiSurfaceRenderer} already does.
+ * when registering an MCP-UI renderer.
  */
 export function mcpUiSurfaceSlotKey({ data }: { data: unknown }): string | undefined {
   return parseUIResource({ value: data })?.resource.uri;
-}
-
-/**
- * Registers {@link McpUiSurfaceCard} against the ext-event registry.
- *
- * @param options.sandboxProxyUrl - See {@link McpUiSurfaceCardProps.sandboxProxyUrl}. Required for
- * the same reason it is required there — every View this registers a renderer for now mounts
- * through a real, host-served sandbox proxy page rather than inline HTML.
- * @param options.onToolCall - The tool executor every View in the transcript calls through. This is
- * the one dependency a host must supply — the card cannot know what "run this tool" means, and
- * hardcoding a transport here would make the component unusable in any host with a different one.
- * @param options.name - Override the claimed event name. Only useful for a host multiplexing two
- * independent MCP-UI streams.
- * @param options.maxHeight - See {@link McpUiSurfaceCardProps.maxHeight}. A host with a fixed-width
- * pane (a docked sidebar rather than a full-width transcript) should set this once here instead of
- * accepting the library's full-width-oriented 720px default.
- * @param options.registry - Owned registry bound to JiniChatProvider; omitted for the global default.
- * @returns An unregister handle, so a test or a hot reload can dispose cleanly.
- */
-export function registerMcpUiSurfaceRenderer(options: {
-  sandboxProxyUrl: URL;
-  onToolCall?: McpUiToolCallHandler;
-  onOpenLink?: (url: string) => void;
-  name?: string;
-  maxHeight?: number;
-  /** Register in owned state when supplied; otherwise preserve the global API. */
-  registry?: ExtEventRendererRegistry;
-}): () => void {
-  return (options.registry ?? defaultExtEventRendererRegistry).register({ name: options.name ?? MCP_UI_EXT_EVENT_NAME, renderer: (props) => (
-    <McpUiSurfaceCard
-      {...props}
-      sandboxProxyUrl={options.sandboxProxyUrl}
-      {...(options.onToolCall === undefined ? {} : { onToolCall: options.onToolCall })}
-      {...(options.onOpenLink === undefined ? {} : { onOpenLink: options.onOpenLink })}
-      maxHeight={options.maxHeight}
-    />
-  ) }, { slotKey: mcpUiSurfaceSlotKey });
 }

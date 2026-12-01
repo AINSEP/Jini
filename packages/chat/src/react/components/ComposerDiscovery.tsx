@@ -130,7 +130,7 @@ export function ComposerDiscoveryMenu(props: ComposerDiscoveryMenuProps) {
   );
 }
 
-export interface ComposerSlashMenuProps {
+interface ComposerSlashMenuProps {
   base?: string | undefined;
   matches: readonly ComposerDiscoveryMatch[];
   activeIndex: number;

@@ -211,7 +211,6 @@
         "src/testing/index.ts",
         "src/core/index.ts",
         "src/react/index.ts",
-        "src/react/chat-pane.ts",
         "src/store/index.ts",
         "src/store/sqlite/index.ts",
         "src/store/pglite/index.ts",

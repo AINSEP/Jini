@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import type { ChatTransport } from '../../core/transport.js';
-import { ChatPane } from '../../react/chat-pane.js';
-import type { ChatPaneAgent } from '../../react/chat-pane.js';
+import { ChatPane } from '../../react/features/chat-pane/index.js';
+import type { ChatPaneAgent } from '../../react/features/chat-pane/index.js';
 import { ChatSurfacesProvider, type ChatSurfaces } from '../../react/surfaces.js';
 import { ChatFab } from '../../react/components/ChatFab.js';
 import { JiniChatProvider } from '../../react/components/JiniChatProvider.js';

@@ -4,8 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { buildFormSurface } from '@jini-ai/ui/mcp-ui';
 import type { McpUiHostProps } from '../../surfaces.js';
 import type { ChatMessage } from '../../../core/index.js';
-import { clearExtEventRenderers } from '../../ext-event-renderer-registry.js';
-import { registerMcpUiSurfaceRenderer } from '../McpUiSurfaceCard.js';
+import { clearExtEventRenderers, registerExtEventRenderer } from '../../ext-event-renderer-registry.js';
+import { MCP_UI_EXT_EVENT_NAME, McpUiSurfaceCard, mcpUiSurfaceSlotKey } from '../McpUiSurfaceCard.js';
 import { fakeChatSurfaces, renderWithChatSurfaces as renderWithSurfaces } from '../../__tests__/fake-chat-surfaces.js';
 import { MessageRow } from '../MessageRow.js';
 import { surfaceQuestionInput } from '../mcp-ui-question-input.js';
@@ -28,7 +28,10 @@ afterEach(() => clearExtEventRenderers());
 
 it.each([false, true])('shows standalone option labels and title with an unrelated enclosing call: %s', async enclosingCall => {
   const execute = vi.fn().mockResolvedValue({ delivered: true });
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html'), onToolCall: execute });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} onToolCall={execute } />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const ownedEvents: AgentEvent[] = enclosingCall ? [{ kind: 'tool_use', id: 'parent', name: 'update_page', input: {} }, ...events] : events;
   const view = renderWithChatSurfaces(<MessageRow message={{ ...message, events: ownedEvents }} runStreaming />);
   expect(screen.getByText('Waiting for your answer above')).toBeInTheDocument();
@@ -54,7 +57,10 @@ it('reads native labels as inert text without running surface scripts or exposin
 });
 
 it('keeps readable receipt text and displays the updated outcome after history reload', () => {
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html') });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const savedEvents: AgentEvent[] = [
     { kind: 'tool_use', id: 'parent', name: 'update_page', input: {} }, ...events,
     { kind: 'ext', name: 'user_message', data: { id: 'receipt', toolUseId: 'parent', text: 'site-guide' } },

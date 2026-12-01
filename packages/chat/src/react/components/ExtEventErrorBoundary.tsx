@@ -16,14 +16,12 @@ import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
  *
  * React error boundaries must be class components (no Hook equivalent exists as of React 19).
  */
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ReactNode } from 'react';
 
 export interface ExtEventErrorBoundaryProps {
   report?: Pick<Logger, 'error'> | undefined;
-  /** The ext-event `name` this boundary wraps — surfaced in the fallback and passed to `onError`, so a host can tell which protocol/renderer failed. */
+  /** The ext-event `name` this boundary wraps — surfaced in the fallback and included in the log, so a host can tell which protocol/renderer failed. */
   name: string;
-  /** Called once per catch, in addition to always rendering the built-in fallback — for a host that wants to log/report beyond what this module does on its own. */
-  onError?: (error: Error, info: ErrorInfo) => void;
   children: ReactNode;
 }
 
@@ -38,13 +36,12 @@ export class ExtEventErrorBoundary extends Component<ExtEventErrorBoundaryProps,
     return { error };
   }
 
-  override componentDidCatch(error: Error, info: ErrorInfo): void {
+  override componentDidCatch(error: Error): void {
     // React already surfaces this in the dev console via its own error-boundary reporting; this
     // adds the ext-event `name` React's generic report has no way to know, and gives a host a
     // hook to route it into its own error reporting.
     const logger = this.props.report ?? createConsoleLogger({ prefix: '' });
     logger.error({ message: `[ExtEventErrorBoundary] ext event "${this.props.name}" failed to render:` }, { error });
-    this.props.onError?.(error, info);
   }
 
   override render(): ReactNode {

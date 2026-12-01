@@ -4,13 +4,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../core/messages.js';
 import type { ChatTransport } from '../../../core/transport.js';
-import type { ChatPaneProps } from '../../../react/chat-pane.js';
+import type { ChatPaneProps } from '../../../react/features/chat-pane/index.js';
 import { fakeChatSurfaces } from '../../../react/__tests__/fake-chat-surfaces.js';
 import { EmbedChatWidget, mountEmbedChat } from '../embed.js';
 import type { EmbedChatWidgetArgs } from '../embed.js';
 
 const pane = vi.hoisted(() => ({ props: null as ChatPaneProps | null, mounts: 0 }));
-vi.mock('../../../react/chat-pane.js', () => ({ ChatPane: (props: ChatPaneProps) => {
+vi.mock('../../../react/features/chat-pane/index.js', () => ({ ChatPane: (props: ChatPaneProps) => {
   pane.props = props;
   useEffect(() => { pane.mounts += 1; props.onMessagesChange?.(props.initialMessages ?? []); }, []);
   return <div data-testid="existing-pane">{props.header}</div>;

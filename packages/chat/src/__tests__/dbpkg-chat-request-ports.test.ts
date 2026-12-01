@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createMcpUiToolCaller } from '../react/features/chat-pane/create-mcp-ui-tool-caller.js';
-import { createFrontendSessionBridge } from '../react/agent-bridge/frontend-session-bridge.js';
+import { createFrontendSessionBridge } from '../embed-widget/browser/frontend-session-bridge.js';
 
 it('sends confirmed actions through the injected request port with the same wire envelope', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } }));

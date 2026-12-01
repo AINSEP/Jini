@@ -6,8 +6,8 @@ import { buildFormSurface, buildOutcomeSurface, type McpUiHostProps } from '@jin
 import { acceptedInputUserEvent } from '../../../core/accepted-input.js';
 import { SURFACE_QUESTION_META_KEY } from '../../../core/question-answer.js';
 import type { ChatMessage } from '../../../core/index.js';
-import { clearExtEventRenderers } from '../../ext-event-renderer-registry.js';
-import { McpUiSurfaceCard, registerMcpUiSurfaceRenderer } from '../McpUiSurfaceCard.js';
+import { clearExtEventRenderers, registerExtEventRenderer } from '../../ext-event-renderer-registry.js';
+import { MCP_UI_EXT_EVENT_NAME, McpUiSurfaceCard, mcpUiSurfaceSlotKey } from '../McpUiSurfaceCard.js';
 import { MessageRow } from '../MessageRow.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -49,7 +49,10 @@ afterEach(() => { clearExtEventRenderers(); vi.restoreAllMocks(); });
 
 it.each([false, true])('uses the resource question for live title/labels with an unrelated enclosing call: %s', async enclosing => {
   const execute = vi.fn().mockResolvedValue({ delivered: true });
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html'), onToolCall: execute });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} onToolCall={execute } />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const events: AgentEvent[] = enclosing ? [{ kind: 'tool_use', id: 'parent', name: 'update',
     input: { options: [{ value: 'github', label: 'Unrelated option' }] } }, card()] : [card()];
   const view = renderWithChatSurfaces(<MessageRow message={message(events)} runStreaming />);
@@ -67,7 +70,10 @@ it.each([false, true])('uses the resource question for live title/labels with an
 
 it.each(['running', 'succeeded', 'failed', 'canceled'] as const)('keeps a resource-bound answer collapsed after JSON reload and duplicate replay (%s)', runStatus => {
   const execute = vi.fn();
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html'), onToolCall: execute });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} onToolCall={execute } />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const saved: AgentEvent[] = JSON.parse(JSON.stringify([card(), receipt(), receipt()]));
   const mount = () => renderWithChatSurfaces(<MessageRow message={message(saved, runStatus)} runStreaming />);
   const first = mount();
@@ -85,7 +91,10 @@ it.each(['running', 'succeeded', 'failed', 'canceled'] as const)('keeps a resour
 });
 
 it('does not close a second surface with the same labels when the first receipt is replayed', () => {
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html') });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const view = renderWithChatSurfaces(<MessageRow message={message([card(), receipt(), card('ui://host/ask-choice/principal/two')])} runStreaming />);
   expect(bubbles(view.container)).toEqual(['Agent plugins: GitHub']);
   expect(view.container.querySelectorAll('.mcpui-surface-card-closed')).toHaveLength(1);
@@ -94,7 +103,10 @@ it('does not close a second surface with the same labels when the first receipt 
 });
 
 it.each(['earlier receipt', 'retry', 'duplicate receipt'] as const)('keeps the latest question at a reused URI open after %s', scenario => {
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html') });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const events = scenario === 'earlier receipt' ? [receipt(), card()]
     : scenario === 'retry' ? [card(), receipt(), card()] : [card(), receipt(), card(), receipt()];
   const view = renderWithChatSurfaces(<MessageRow message={message(JSON.parse(JSON.stringify(events)))} runStreaming />);
@@ -105,7 +117,10 @@ it.each(['earlier receipt', 'retry', 'duplicate receipt'] as const)('keeps the l
 });
 
 it('renders the outcome at the confirmation URI after its receipt, including JSON reload', () => {
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html') });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const outcome = buildOutcomeSurface({ uri, title: 'Saved', state: 'success', message: 'The operation completed.' });
   const events: AgentEvent[] = [card(), receipt(), { kind: 'ext', name: 'mcp-ui', data: outcome }];
   const view = renderWithChatSurfaces(<MessageRow message={message(JSON.parse(JSON.stringify(events)), 'succeeded')} />);
@@ -115,7 +130,10 @@ it('renders the outcome at the confirmation URI after its receipt, including JSO
 });
 
 it('keeps an outcome visible when the original tool result produces a later answer receipt', () => {
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html') });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const outcome = buildOutcomeSurface({ uri, title: 'Saved', state: 'success', message: 'The operation completed.' });
   const events: AgentEvent[] = [
     { kind: 'tool_use', id: 'ask', name: 'assistant_ask_choice', input: question }, card(),
@@ -129,7 +147,10 @@ it('keeps an outcome visible when the original tool result produces a later answ
 
 it('reopens a reused URI after a live answer without carrying the previous delivery state', async () => {
   const execute = vi.fn().mockResolvedValue({ delivered: true });
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html'), onToolCall: execute });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} onToolCall={execute } />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const first = card();
   const view = renderWithChatSurfaces(<MessageRow message={message([first])} runStreaming />);
   await userEvent.click(screen.getByRole('button', { name: 'Use' }));
@@ -141,8 +162,11 @@ it('reopens a reused URI after a live answer without carrying the previous deliv
 });
 
 it('labels an answer from the retried question instead of the document it replaced', async () => {
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html'),
-    onToolCall: vi.fn().mockResolvedValue({ delivered: true }) });
+  const execute = vi.fn().mockResolvedValue({ delivered: true });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} onToolCall={execute} />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const resource = buildFormSurface({ uri, title: 'Retry plugins', toolName: 'answer', submitLabel: 'Use', fields: [] });
   const retry: AgentEvent = { kind: 'ext', name: 'mcp-ui', data: { ...resource, resource: { ...resource.resource,
     _meta: { ...resource.resource._meta, [SURFACE_QUESTION_META_KEY]: {
@@ -170,7 +194,10 @@ it('keeps rendering the same document without parsing its HTML again', () => {
 });
 
 it('closes a retried question only when its own new receipt follows it', () => {
-  registerMcpUiSurfaceRenderer({ sandboxProxyUrl: new URL('https://sandbox.test/proxy.html') });
+  registerExtEventRenderer({
+    name: MCP_UI_EXT_EVENT_NAME,
+    renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={new URL('https://sandbox.test/proxy.html')} />,
+  }, { slotKey: mcpUiSurfaceSlotKey });
   const second = acceptedInputUserEvent({ input: { id: 'retry-answer', text: 'Agent plugins: Declined',
     answerText: 'Declined', surfaceUri: uri } }, { receipt: 'accepted' });
   const view = renderWithChatSurfaces(<MessageRow message={message([card(), receipt(), card(), second])} runStreaming />);

@@ -8,7 +8,7 @@ import React from 'react';
 import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
-import { runComposerHostEffect } from '../components/Composer.hooks.js';
+import { runChatHostEffect } from '../hooks/run-chat-host-effect.js';
 import { ExtEventErrorBoundary } from '../components/ExtEventErrorBoundary.js';
 import { useConversationTitleEditor } from '../components/ConversationTitleEditor.hooks.js';
 import { useRunStream } from '../hooks/useRunStream.js';
@@ -23,7 +23,7 @@ it.each(['sync', 'async'] as const)('delivers a %s host effect failure once with
   const report = { error: vi.fn(createConsoleLogger({ prefix: '' }).error) };
   const settled = vi.fn();
   const resolved = vi.fn();
-  runComposerHostEffect({ effectName: 'attachmentPicker.onFiles', effect: () => { if (mode === 'sync') throw failure(); return Promise.reject(sentinel); } }, { report, onSettled: settled, onResolved: resolved });
+  void runChatHostEffect({ message: '[@jini-ai/chat] Composer attachmentPicker.onFiles host effect failed:', effect: () => { if (mode === 'sync') throw failure(); return Promise.reject(sentinel); } }, { report, onSettled: settled, onResolved: resolved });
   await waitFor(() => expect(settled).toHaveBeenCalledTimes(1));
   expect(resolved).not.toHaveBeenCalled();
   expect(report.error).toHaveBeenCalledTimes(1);

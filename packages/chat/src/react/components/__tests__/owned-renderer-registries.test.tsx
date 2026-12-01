@@ -6,7 +6,7 @@ import { createToolRendererRegistry, registerToolRenderer, getToolRenderer, clea
 import { createExtEventRendererRegistry, registerExtEventRenderer, getExtEventRenderer, extEventSlot, clearExtEventRenderers } from '../../ext-event-renderer-registry.js';
 import { JiniChatProvider } from '../JiniChatProvider.js';
 import { MessageRow } from '../MessageRow.js';
-import { McpUiSurfaceCard, mcpUiSurfaceSlotKey, registerMcpUiSurfaceRenderer } from '../McpUiSurfaceCard.js';
+import { MCP_UI_EXT_EVENT_NAME, McpUiSurfaceCard, mcpUiSurfaceSlotKey } from '../McpUiSurfaceCard.js';
 import { createFakeChatTransport } from '../../hooks/testing/fake-transport.js';
 
 const transport = createFakeChatTransport();
@@ -91,7 +91,10 @@ describe('owned renderer registries', () => {
   it('MCP registration binds the supplied registry without changing the global default', () => {
     const extensions = createExtEventRendererRegistry({});
     const sandboxProxyUrl = new URL('https://sandbox.test/sandbox_proxy.html');
-    const unregister = registerMcpUiSurfaceRenderer({ registry: extensions, sandboxProxyUrl });
+    const unregister = extensions.register({
+      name: MCP_UI_EXT_EVENT_NAME,
+      renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={sandboxProxyUrl} />,
+    }, { slotKey: mcpUiSurfaceSlotKey });
     expect(getExtEventRenderer({ name: 'mcp-ui' })).toBeUndefined();
     expect(extensions.slot({ name: 'mcp-ui', data: resource('ui://first') })).toBe('mcp-ui:ui://first');
     expect(extensions.slot({ name: 'mcp-ui', data: resource('ui://second') })).toBe('mcp-ui:ui://second');

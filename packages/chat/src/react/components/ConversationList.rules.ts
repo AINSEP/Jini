@@ -1,5 +1,5 @@
 /** Accessible name and optional native tooltip for the conversation switcher's icon-only trigger. */
-export interface ConversationTriggerAttributes {
+interface ConversationTriggerAttributes {
   'aria-label': string;
   title?: string;
 }

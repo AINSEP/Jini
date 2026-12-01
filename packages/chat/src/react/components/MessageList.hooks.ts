@@ -10,7 +10,7 @@ import { projectAcceptedInputEvents } from '../../core/accepted-input.js';
 import type { ChatMessage } from '../../core/index.js';
 import { hasOverflow, nextStickToBottom, startsNewTurn } from './MessageList.rules.js';
 
-export interface MessageListAutoScroll {
+interface MessageListAutoScroll {
   containerRef: RefObject<HTMLDivElement | null>;
   onScroll: (event: UIEvent<HTMLElement>) => void;
   /** True while the user has scrolled up away from the newest messages. */

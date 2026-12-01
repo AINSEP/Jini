@@ -17,7 +17,6 @@ This contract describes the source behind `package.json` exports. Prefer `(requi
 |---|---|---|
 | package root, `/core` | Same framework-free vocabulary, parsers, transcript helpers, capability manifest and storage port types | No React or SQL driver |
 | `/react` | Hooks, components, renderer registries, frontend bridge, compatibility pane exports | React; optional host adapters; browser globals for bridge |
-| `/react/chat-pane` | Canonical pane composition and its helpers | React, supplied `ChatTransport` |
 | `/react/styles/reference.css` | Opt-in structural CSS asset | CSS bundler; no callable API |
 | `/store` | `ChatStoreError`, owner-scoped transcript/paging/search/maintenance types | Types and error class only |
 | `/store/sqlite` | Kernel adapter, maintenance, compatibility wrappers, schema helper/DDL | Borrowed SQLite kernel/handle; `@jini-ai/db`, Kysely peers |
@@ -191,20 +190,16 @@ React entry points additionally export the props/results/slot types named by the
 | `useExtEventGroups({ events }: { events: AgentEvent[] \| undefined }, { slotOf = (name) => name }: { slotOf?: ((name: string, data: unknown) => string) \| undefined } = {})` | `ExtEventGroup[]` |
 | `usePinnedTodos({ messages }: { messages: ReadonlyArray<ChatMessage> \| undefined })` / `useQuestionForms({ messages }: { messages: ReadonlyArray<ChatMessage> \| undefined })` | `UsePinnedTodosResult` / `UseQuestionFormsResult` |
 | `parseSubmittedAnswers({ form, userMessageContent }: { form: QuestionForm; userMessageContent: string })` | `QuestionFormAnswers \| null` |
-| `useArtifactStream({ content }: { content: string }, { registry }: { registry?: (RendererRegistry) \| undefined } = {})` | `UseArtifactStreamResult` |
 | `useChatFabDrag({ onClick }: { onClick: () => void })` / `clampChatFabToViewport(position, size: {width; height})` | `UseChatFabDragResult` / `ChatFabPosition` |
 | `useLatestOperation()` / `normalizeOperationError({ error }: { error: unknown })` | `LatestOperation` / `Error` |
-| `useT()` / `useI18n()` / `useAnalytics()` / `useProjectContext()` | translation function / `I18nAdapter` / `AnalyticsAdapter` / optional `ProjectContextValue` |
-| `useChatTransport()` / `useArtifactRegistry()` | required `ChatTransport` / optional `RendererRegistry` |
-| `useJiniChatSlots()` / `useOnFeedback()` | `JiniChatSlots` / optional `OnFeedback` |
+| `useT()` / `useI18n()` | translation function / `I18nAdapter` |
+| `useChatTransport()` | required `ChatTransport` |
 | `definedProps({ source }: { source: T })` | same object type with undefined-valued properties removed |
 | `appendComposerDiscovery({ draft, insertText }: { draft: string; insertText: string })` | `string` |
 | `interleaveMessageBlocks<Row extends {id:string}>({ events, content, rows }, { slotOf = ev => ev.name } = {})` | `MessageBlock<Row>[] \| null`; exact input in [message-blocks.ts](../../src/react/message-blocks.ts) |
 | `registerToolRenderer({ name, renderer }: { name: string; renderer: ToolRenderer })` / `getToolRenderer({ name }: { name: string })` / `clearToolRenderers()` | unregister function / renderer or undefined / void |
 | `registerExtEventRenderer({ name, renderer }, options: ExtEventRendererOptions = {})` / `getExtEventRenderer({ name })` / `clearExtEventRenderers()` | unregister / renderer or undefined / void |
 | `extEventSlot({ name, data }: { name: string; data: unknown })` / `mcpUiSurfaceSlotKey({ data }: { data: unknown })` | string / string or undefined |
-| `registerMcpUiSurfaceRenderer({sandboxProxyUrl, onToolCall?, onOpenLink?, name?, maxHeight?})` | unregister function |
-| `new RendererRegistry()` | register(renderer) → unregister; resolve(context) → match or null; list() → readonly renderers |
 
 `CHAT_FAB_DRAG_THRESHOLD_PX = 4`, `CHAT_FAB_EDGE_MARGIN_PX = 8`, `MCP_UI_EXT_EVENT_NAME = 'mcp-ui'` are public constants. `createDomPageDriver({root, pages}: DomPageDriverRequired, options: DomPageDriverOptions = {}): PageDriver` and `currentAgentPage({root}: {root: ParentNode}, optional = {}): string | undefined` are compatibility re-exports from `@jini-ai/agentic/dom`, whose driver/page vocabulary remains owned by that package.
 
@@ -225,7 +220,7 @@ React entry points additionally export the props/results/slot types named by the
 
 ```tsx
 import { JiniChatProvider } from '@jini-ai/chat/react';
-import { ChatPane } from '@jini-ai/chat/react/chat-pane';
+import { ChatPane } from '@jini-ai/chat/react';
 import '@jini-ai/chat/react/styles/reference.css';
 <JiniChatProvider transport={hostTransport}>
   <ChatPane transport={hostTransport} agents={hostAgents} />
@@ -236,7 +231,7 @@ import '@jini-ai/chat/react/styles/reference.css';
 
 Run-event, AG-UI, run finalizer, embed, fetch/SSE transport, browser session-store and page-action entries are all exported. The unexported internal model-picker and MCP-UI proof-of-concept modules were removed after confirming that only their own tests reached them; model selection remains a host-injected slot.
 
-Evidence: package exports; [core barrel](../../src/core/index.ts), [React barrel](../../src/react/index.ts), [pane barrel](../../src/react/chat-pane.ts), store adapters and their isolation/paging/transaction contract tests. Tests were read, not executed. Known source/comment mismatches are recorded in behavior and UI contracts.
+Evidence: package exports; [core barrel](../../src/core/index.ts), [React barrel](../../src/react/index.ts), store adapters and their isolation/paging/transaction contract tests. Tests were read, not executed. Known source/comment mismatches are recorded in behavior and UI contracts.
 
 ## Shared clocks and helper arguments
 
@@ -297,11 +292,10 @@ These names are also reachable through the current export map. Parameter declara
 | Additional exported names | Kind and source |
 |---|---|
 | `A2uiAgentActionOutcome`, `A2uiSurfaceCardProps` | type; [A2uiSurfaceCard.tsx](../../src/react/components/A2uiSurfaceCard.tsx) |
-| `AgentOption`, `AgentSelection`, `AnnotationAdapter`, `AttachmentTraySlot`, `ComposerDiscoveryArgument`, `ComposerDiscoveryGroup`, `ComposerDiscoveryItem`, `ComposerDiscoveryOutcome`, `ComposerDiscoverySelection`, `ComposerPlusItem`, `ComposerSlots`, `FilePreviewSlot`, `MentionResult`, `MentionSource`, `ModelAgentPickerSlot` | type; [slots.ts](../../src/react/slots.ts) |
+| `AgentOption`, `AgentSelection`, `AnnotationAdapter`, `AttachmentTraySlot`, `ComposerDiscoveryArgument`, `ComposerDiscoveryGroup`, `ComposerDiscoveryItem`, `ComposerDiscoveryOutcome`, `ComposerDiscoverySelection`, `ComposerSlots`, `FilePreviewSlot`, `MentionResult`, `MentionSource`, `ModelAgentPickerSlot` | type; [slots.ts](../../src/react/slots.ts) |
 | `AgentRuntimePickerProps`, `ByokRuntimeSummary`, `ChatPaneActivity`, `ChatPaneAgentBridgeAccess`, `ChatPaneAgentControlOptions`, `ChatPaneAgentOption`, `ChatPaneAgentToolAction`, `ChatPaneAgentToolDef`, `ChatPaneAgentToolInputSchema`, `ChatPaneAgentToolRisk`, `ChatPaneComposerHandle`, `ChatPaneProps`, `ChatPaneRunContext`, `ChatPaneRunContextInput`, `ChatPaneRuntimeAccess`, `ChatPaneVariant`, `ChatPaneWorkingDirectoryAccess`, `McpUiToolCallRequest`, `RuntimePickerPlacement`, `UseChatPaneRuntimeInventoryResult`, `UseChatPaneWorkingDirectoryOptions`, `UseChatPaneWorkingDirectoryResult` | type; [index.ts](../../src/react/features/chat-pane/index.ts) |
 | `ArtifactExportKind`, `ArtifactKind`, `ArtifactRendererId`, `ArtifactStatus` | type; [types.ts](../../src/core/util/types.ts) |
-| `ArtifactFile`, `ArtifactRenderContext`, `ArtifactRenderMatch`, `ArtifactRenderer` | type; [artifact-types.ts](../../src/react/artifact-types.ts) |
-| `ArtifactStreamItem` | type; [useArtifactStream.ts](../../src/react/hooks/useArtifactStream.ts) |
+| `ArtifactFile` | type; [artifact-types.ts](../../src/react/artifact-types.ts) |
 | `AssistantRunFinalizer`, `AssistantRunFinalizerArgs`, `AssistantRunFinalizerOptions` | interface; [entry.ts](../../src/server/run-finalizer/entry.ts) |
 | `AttachmentTrayProps` | type; [AttachmentTray.tsx](../../src/react/components/AttachmentTray.tsx) |
 | `CapabilityDef`, `CapabilityInputSchema`, `CapabilityRisk` | type; [index.ts](../../../agentic/src/index.ts) |
@@ -338,4 +332,4 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./core`, `./react`, `./react/chat-pane`, `./react/styles/reference.css`, `./store`, `./store/sqlite`, `./store/pglite`, `./store/postgres`, `./store/legacy`, `./store/legacy/sqlite`, `./core/run-events`, `./core/ag-ui`, `./core/ag-ui/reduction`, `./server/ag-ui`, `./server/ag-ui/resume`, `./server/ag-ui/run-input`, `./transports/ag-ui`, `./core/assistant-client/ag-ui-approval-relay`, `./server/run-finalizer`, `./react/embed`, `./transports/fetch-sse`, `./browser/session-store`, `./browser/page-actions`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./core`, `./react`, `./react/styles/reference.css`, `./store`, `./store/sqlite`, `./store/pglite`, `./store/postgres`, `./store/legacy`, `./store/legacy/sqlite`, `./core/run-events`, `./core/ag-ui`, `./core/ag-ui/reduction`, `./server/ag-ui`, `./server/ag-ui/resume`, `./server/ag-ui/run-input`, `./transports/ag-ui`, `./core/assistant-client/ag-ui-approval-relay`, `./server/run-finalizer`, `./react/embed`, `./transports/fetch-sse`, `./browser/session-store`, `./browser/page-actions`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

@@ -13,12 +13,18 @@ describe('FolderChips handle forwarding', () => {
     const { container, rerender } = render(<Composer agentHandle="assistant" composer={result.current} onSend={vi.fn()} />);
     const toggle = screen.getByRole('button', { name: 'Folders (2)' });
     expect(toggle).toHaveAttribute('data-agent-element', 'assistant-folders-toggle');
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
     fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('list')).toHaveAttribute('id', toggle.getAttribute('aria-controls'));
     expect(screen.getByRole('button', { name: 'Copy folder path: /first/project' }).getAttribute('data-agent-element')).toMatch(/^assistant-folder-copy-/);
     expect(screen.getByRole('button', { name: 'Remove folder: /first/project' }).getAttribute('data-agent-element')).toMatch(/^assistant-folder-remove-/);
     rerender(<Composer agentHandle={false} composer={result.current} onSend={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Copy folder path: /first/project' })).not.toHaveAttribute('data-agent-element');
     expect(container.querySelector('[data-agent-element]')).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
   it('uses exact folder paths for identity across reordering and removes the intended folder', () => {

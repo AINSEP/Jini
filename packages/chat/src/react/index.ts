@@ -22,15 +22,7 @@ export type {
   StartRunInput,
   UserTextRedaction,
 } from '../core/index.js';
-export {
-  RendererRegistry,
-} from './artifact-types.js';
-export type {
-  ArtifactFile,
-  ArtifactRenderContext,
-  ArtifactRenderMatch,
-  ArtifactRenderer,
-} from './artifact-types.js';
+export type { ArtifactFile } from './artifact-types.js';
 export type {
   AgentOption,
   AgentSelection,
@@ -42,7 +34,6 @@ export type {
   ComposerDiscoveryItem,
   ComposerDiscoveryOutcome,
   ComposerDiscoverySelection,
-  ComposerPlusItem,
   ComposerSlots,
   FilePreviewSlot,
   I18nAdapter,
@@ -94,13 +85,6 @@ export type {
 // `ModelAgentPickerSlot`, not chat's domain. A future standalone picker needs a real consumer
 // and an explicit API decision (its own subpath, most likely, following Step C's pattern)
 // instead of a standing "just in case" export nobody asked for.
-/**
- * @deprecated REF-001 Step C (2026-08-05): `ChatPane` and its companions moved to their own
- * subpath, `@jini-ai/chat/react/chat-pane` — import from there in new code. Re-exported here,
- * unchanged, so every existing `import { ChatPane } from '@jini-ai/chat/react'` keeps working.
- * This alias has no removal date scheduled yet; see `chat-pane.ts` for the canonical surface and
- * the module doc there for why the split exists.
- */
 export {
   AgentRuntimePicker,
   CHAT_PANE_AGENT_TOOLS,
@@ -116,7 +100,7 @@ export {
   useChatPaneAgentControl,
   useChatPaneRuntimeInventory,
   useChatPaneWorkingDirectory,
-} from './chat-pane.js';
+} from './features/chat-pane/index.js';
 export type {
   AgentRuntimePickerProps,
   ByokRuntimeSummary,
@@ -156,7 +140,7 @@ export type {
   UseChatPaneRuntimeInventoryResult,
   UseChatPaneWorkingDirectoryOptions,
   UseChatPaneWorkingDirectoryResult,
-} from './chat-pane.js';
+} from './features/chat-pane/index.js';
 
 export {
   useRunStream,
@@ -222,13 +206,6 @@ export type {
   UseQuestionFormsResult,
 } from './hooks/useQuestionForms.js';
 export {
-  useArtifactStream,
-} from './hooks/useArtifactStream.js';
-export type {
-  ArtifactStreamItem,
-  UseArtifactStreamResult,
-} from './hooks/useArtifactStream.js';
-export {
   CHAT_FAB_DRAG_THRESHOLD_PX,
   CHAT_FAB_EDGE_MARGIN_PX,
   clampChatFabToViewport,
@@ -241,10 +218,7 @@ export type {
 export {
   useT,
   useI18n,
-  useAnalytics,
-  useProjectContext,
   useChatTransport,
-  useArtifactRegistry,
 } from './hooks/context.js';
 
 /**
@@ -332,7 +306,7 @@ export type { A2uiAgentActionOutcome, A2uiSurfaceCardProps } from './components/
  * doc) — the same `kind: 'ext'` extensibility seam as `A2uiSurfaceCard` above, just for MCP-UI
  * resources instead of A2UI surfaces.
  */
-export { McpUiSurfaceCard, mcpUiSurfaceSlotKey, registerMcpUiSurfaceRenderer, MCP_UI_EXT_EVENT_NAME } from './components/McpUiSurfaceCard.js';
+export { McpUiSurfaceCard, mcpUiSurfaceSlotKey, MCP_UI_EXT_EVENT_NAME } from './components/McpUiSurfaceCard.js';
 export type { McpUiSurfaceCardProps } from './components/McpUiSurfaceCard.js';
 /** A message sent mid-run (`ChatPane`'s `deliverMidRunMessage`), drawn as a user bubble inside the running turn. */
 export { MidRunUserMessage, midRunUserMessageSlotKey, registerMidRunUserMessageRenderer, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './components/MidRunUserMessage.js';
@@ -357,8 +331,8 @@ export { AttachmentTray } from './components/AttachmentTray.js';
 export type { AttachmentTrayProps } from './components/AttachmentTray.js';
 export { ChatFab } from './components/ChatFab.js';
 export type { ChatFabProps } from './components/ChatFab.js';
-export { JiniChatProvider, useJiniChatSlots, useOnFeedback } from './components/JiniChatProvider.js';
-export type { JiniChatProviderProps, JiniChatSlots } from './components/JiniChatProvider.js';
+export { JiniChatProvider } from './components/JiniChatProvider.js';
+export type { JiniChatProviderProps } from './components/JiniChatProvider.js';
 
 /**
  * Agent bridge — the browser half of daemon-relayed frontend control.
@@ -368,13 +342,13 @@ export type { JiniChatProviderProps, JiniChatSlots } from './components/JiniChat
  *
  * The DOM page driver lives in `@jini-ai/agentic/dom`; hosts bind it through the bridge's `page` port.
  */
-export { createFrontendSessionBridge, createFrontendNavigationGuard } from './agent-bridge/frontend-session-bridge.js';
+export { createFrontendSessionBridge, createFrontendNavigationGuard } from '../embed-widget/browser/frontend-session-bridge.js';
 export type {
   FrontendSessionBridge,
   FrontendNavigationGuard,
   FrontendSessionBridgeArgs,
   FrontendSessionBridgeOptions,
-} from './agent-bridge/frontend-session-bridge.js';
+} from '../embed-widget/browser/frontend-session-bridge.js';
 
 export { createBrowserComposerHistoryStorage } from './hooks/composer-history-storage.js';
 export type { ComposerHistoryStoragePort } from '../core/composer-history.js';

@@ -18,7 +18,7 @@ export interface ChatPermissionsPort {
   capabilities: readonly { key: string; label: string; description: string; enabled: boolean }[];
   onChange(input: { key?: string; enabled: boolean }): void;
 }
-export type ChatSettingsTab = 'display' | 'permissions';
+type ChatSettingsTab = 'display' | 'permissions';
 
 /** Modal visibility only; display and permission state remain owned by the injected ports. */
 export function useChatSettingsDialog(_required: Record<string, never>, _optional: Record<string, never> = {}) {

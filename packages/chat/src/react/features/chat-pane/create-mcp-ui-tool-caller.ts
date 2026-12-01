@@ -5,7 +5,7 @@
  * {@link McpUiToolCallHandler} that relays a View's `tools/call` to an HTTP endpoint.
  *
  * ```tsx
- * registerMcpUiSurfaceRenderer({ onToolCall: createMcpUiToolCaller({ baseUrl: '', fetch }) });
+ * Bind createMcpUiToolCaller({ baseUrl: '', fetch }) to the card's onToolCall prop.
  * ```
  *
  * That one line completes the loop. `@jini-ai/daemon`'s `delegated-tool-bridge.ts` splits a UI

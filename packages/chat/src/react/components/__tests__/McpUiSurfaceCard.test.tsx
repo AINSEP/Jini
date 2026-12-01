@@ -19,7 +19,7 @@ import type { RecoverableMcpUiToolCaller } from '../../features/chat-pane/create
 import { renderWithChatSurfaces } from '../../__tests__/fake-chat-surfaces.js';
 import { hostChatSurfaces } from '../../__tests__/host-chat-surfaces.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MCP_UI_EXT_EVENT_NAME, McpUiSurfaceCard, mcpUiSurfaceSlotKey, registerMcpUiSurfaceRenderer } from '../McpUiSurfaceCard.js';
+import { MCP_UI_EXT_EVENT_NAME, McpUiSurfaceCard, mcpUiSurfaceSlotKey } from '../McpUiSurfaceCard.js';
 import {
   MCP_UI_ACTION_PLAN_META_KEY,
   MCP_UI_EXPIRES_AT_META_KEY,
@@ -27,7 +27,7 @@ import {
   MCP_UI_PREFERRED_FRAME_SIZE_META_KEY,
 } from '@jini-ai/protocol/mcp-ui';
 import { fakeClock } from '../../hooks/__tests__/fake-surface-expiry-clock.js';
-import { clearExtEventRenderers, extEventSlot, getExtEventRenderer } from '../../ext-event-renderer-registry.js';
+import { clearExtEventRenderers, extEventSlot, getExtEventRenderer, registerExtEventRenderer } from '../../ext-event-renderer-registry.js';
 import type { ChatMessage } from '../../../core/index.js';
 import { MessageRow } from '../MessageRow.js';
 
@@ -54,7 +54,10 @@ afterEach(() => {
 
 describe('McpUiSurfaceCard', () => {
   it('keeps the privacy-policy question and chosen label together live and on transcript replay', () => {
-    registerMcpUiSurfaceRenderer({ sandboxProxyUrl: SANDBOX_URL });
+    registerExtEventRenderer({
+      name: MCP_UI_EXT_EVENT_NAME,
+      renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={SANDBOX_URL} />,
+    }, { slotKey: mcpUiSurfaceSlotKey });
     const question = { title: 'Replace or update the privacy policy?', options: [
       { value: 'replace', label: 'Replace' }, { value: 'update', label: 'Update' },
     ] };
@@ -277,6 +280,30 @@ describe('McpUiSurfaceCard', () => {
     expect(container.querySelectorAll('[data-mcpui-host]')).toHaveLength(1);
   });
 
+  it('starts a new iframe session for equal-length HTML updates and URI changes', async () => {
+    const first = resourceEvent('ui://a/1', '<p>one</p>');
+    const update = resourceEvent('ui://a/1', '<p>two</p>');
+    const replacement = resourceEvent('ui://b/2', '<p>two</p>');
+    const view = renderWithChatSurfaces(<McpUiSurfaceCard {...BASE_PROPS} events={[first]} />, {
+      surfaces: hostChatSurfaces(),
+    });
+    await waitFor(() => expect(view.container.querySelector('iframe')).not.toBeNull());
+    const initialFrame = view.container.querySelector('iframe');
+    view.rerender(<McpUiSurfaceCard {...BASE_PROPS} events={[first, update]} />);
+    const updatedFrame = await waitFor(() => {
+      const frame = view.container.querySelector('iframe');
+      expect(frame).not.toBeNull();
+      expect(frame).not.toBe(initialFrame);
+      return frame;
+    });
+    view.rerender(<McpUiSurfaceCard {...BASE_PROPS} events={[replacement]} />);
+    await waitFor(() => {
+      const frame = view.container.querySelector('iframe');
+      expect(frame).not.toBeNull();
+      expect(frame).not.toBe(updatedFrame);
+    });
+  });
+
   it('renders distinct URIs as separate views, in first-appearance order', async () => {
     const { container } = renderWithChatSurfaces(
       <McpUiSurfaceCard
@@ -392,11 +419,14 @@ describe('McpUiSurfaceCard', () => {
   });
 });
 
-describe('registerMcpUiSurfaceRenderer', () => {
+describe('MCP-UI extension registration', () => {
   it('claims the mcp-ui ext-event name and renders through the card', async () => {
     const onToolCall = vi.fn();
     const onOpenLink = vi.fn();
-    const unregister = registerMcpUiSurfaceRenderer({ sandboxProxyUrl: SANDBOX_URL, onToolCall, onOpenLink });
+    const unregister = registerExtEventRenderer({
+      name: MCP_UI_EXT_EVENT_NAME,
+      renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={SANDBOX_URL} onToolCall={onToolCall} onOpenLink={onOpenLink} />,
+    }, { slotKey: mcpUiSurfaceSlotKey });
 
     const renderer = getExtEventRenderer({ name: MCP_UI_EXT_EVENT_NAME });
     expect(renderer).toBeTypeOf('function');
@@ -407,28 +437,20 @@ describe('registerMcpUiSurfaceRenderer', () => {
     expect(getExtEventRenderer({ name: MCP_UI_EXT_EVENT_NAME })).toBeUndefined();
   });
 
-  it('registers with only the required sandboxProxyUrl', async () => {
-    registerMcpUiSurfaceRenderer({ sandboxProxyUrl: SANDBOX_URL });
-    const renderer = getExtEventRenderer({ name: MCP_UI_EXT_EVENT_NAME })!;
-    const { container } = renderWithChatSurfaces(<>{renderer({ ...BASE_PROPS, events: [resourceEvent('ui://a/1', '<p>a</p>')] })}</>);
-    await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
-  });
-
   // host stuck-chat investigation, 2026-09-27: each MCP-UI resource is its own card, so each gets
   // its own transcript slot, keyed by URI; a non-resource payload stays in the shared slot.
   it('keys each MCP-UI resource into its own slot by URI', () => {
-    registerMcpUiSurfaceRenderer({ sandboxProxyUrl: SANDBOX_URL });
+    registerExtEventRenderer({
+      name: MCP_UI_EXT_EVENT_NAME,
+      renderer: (props) => <McpUiSurfaceCard {...props} sandboxProxyUrl={SANDBOX_URL} />,
+    }, { slotKey: mcpUiSurfaceSlotKey });
 
     expect(extEventSlot({ name: MCP_UI_EXT_EVENT_NAME, data: resourceEvent('ui://consumer/ask-choice/1', '<p>a</p>') })).toBe('mcp-ui:ui://consumer/ask-choice/1');
     expect(extEventSlot({ name: MCP_UI_EXT_EVENT_NAME, data: { not: 'a resource' } })).toBe('mcp-ui');
     expect(mcpUiSurfaceSlotKey({ data: resourceEvent('ui://x/2', '<p>b</p>') })).toBe('ui://x/2');
   });
 
-  it('can claim a different name for a host multiplexing two streams', () => {
-    registerMcpUiSurfaceRenderer({ sandboxProxyUrl: SANDBOX_URL, name: 'mcp-ui-secondary' });
-    expect(getExtEventRenderer({ name: 'mcp-ui-secondary' })).toBeTypeOf('function');
-    expect(getExtEventRenderer({ name: MCP_UI_EXT_EVENT_NAME })).toBeUndefined();
-  });
+
 });
 
 it('replaces the expired question with the restored view instead of applying the old tool result to it', async () => {

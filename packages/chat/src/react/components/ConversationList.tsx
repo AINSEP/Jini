@@ -239,8 +239,7 @@ function ConversationItemBody({ item, view, t, onRename }: {
   );
 }
 
-function ConversationRow({ item, view, t, activeConversationId, selectable, selectedIds, onSelectionChange, onTogglePin, onRename, onDelete }: {
-  item: ConversationListItem;
+interface ConversationRowProps {
   view: ConversationListView;
   t: (key: string) => string;
   activeConversationId: string | null;
@@ -250,7 +249,9 @@ function ConversationRow({ item, view, t, activeConversationId, selectable, sele
   onTogglePin: ConversationListProps['onTogglePin'];
   onRename: ConversationListProps['onRename'];
   onDelete: ConversationListProps['onDelete'];
-}) {
+}
+
+function ConversationRow({ item, view, t, activeConversationId, selectable, selectedIds, onSelectionChange, onTogglePin, onRename, onDelete }: ConversationRowProps & { item: ConversationListItem }) {
   const { editingId, startRename, requestDelete } = view;
   return (
     <div
@@ -303,18 +304,7 @@ function ConversationMenuHead({ view, t, createDisabled, creationActions }: {
 }
 
 /** The menu's scrolling rows (or its empty line), then the host's selection actions while ticking. */
-function ConversationRows({ view, t, selectionActions, ...rowProps }: {
-  view: ConversationListView;
-  t: (key: string) => string;
-  activeConversationId: string | null;
-  selectable: boolean | undefined;
-  selectedIds: readonly string[] | undefined;
-  onSelectionChange: ConversationListProps['onSelectionChange'];
-  onTogglePin: ConversationListProps['onTogglePin'];
-  onRename: ConversationListProps['onRename'];
-  onDelete: ConversationListProps['onDelete'];
-  selectionActions: ConversationListProps['selectionActions'];
-}) {
+function ConversationRows({ view, t, selectionActions, ...rowProps }: ConversationRowProps & { selectionActions: ConversationListProps['selectionActions'] }) {
   const { visible, emptyLabel } = view;
   return <>
     <div className="jini-conv-list" data-testid="conversation-list">

@@ -3,8 +3,7 @@
 React bindings for a chat/artifact frontend, built on `@jini-ai/chat-core`'s framework-free
 vocabulary: headless hooks for run streaming and conversation state, presentational components
 (message list, composer, tool/todo cards, question forms), a slot system so a host can inject its
-own project/analytics/i18n/annotation adapters, and `<JiniChatProvider>` — the one composition root
-that wires a `ChatTransport` and those slots into context.
+own adapters, and `<JiniChatProvider>` for the transport, translations and scoped renderer registries.
 
 ## Install
 
@@ -22,7 +21,7 @@ The framework-free chat vocabulary lives in this package's `./core` subpath.
   run against a `ChatTransport`) and `useConversation(options)` (history-aware: sends a message,
   tracks the in-flight run, appends the result). Supporting hooks: `useComposer` (draft text,
   attachments, mention popover), `useToolTimeline`, `useExtEventGroups`, `usePinnedTodos`,
-  `useQuestionForms`, `useArtifactStream`, `useChatFabDrag`.
+  `useQuestionForms`, `useChatFabDrag`.
 - **The `ChatTransport` port** — `ChatTransport`, `RunHandlers`, `StartRunInput`, `RunContext`,
   `FeedbackChange`, `OnFeedback` are re-exported from `@jini-ai/chat-core` (which owns them since
   2026-07-29) so existing imports from this package keep working; prefer importing them from
@@ -33,11 +32,9 @@ The framework-free chat vocabulary lives in this package's `./core` subpath.
   opens/closes a chat pane (click vs. drag disambiguated by pointer-move threshold, position
   clamped to the viewport). All ship unstyled semantic markup; a host supplies CSS (see
   [DOM structure](#dom-structure) below).
-- **Composition root** — `<JiniChatProvider transport slots project analytics i18n
-  artifactRegistry onFeedback>` plus `useJiniChatSlots()`/`useOnFeedback()` for a host's own
-  wrapper components to reach the same slots without re-threading props. Lower-level context
-  hooks: `useT`, `useI18n`, `useAnalytics`, `useProjectContext`, `useChatTransport`,
-  `useArtifactRegistry`.
+- **Composition root** — `<JiniChatProvider>` supplies transport, optional translations and optional
+  owned tool and extension-event registries. Context hooks include `useT`, `useI18n` and
+  `useChatTransport`.
 - **Slots** — the adapter interfaces a host injects for everything this package doesn't own:
   `ProjectContextValue` (file access), `ModelAgentPickerSlot`, `ComposerSlots`,
   `AttachmentTraySlot`, `AnnotationAdapter`, `FilePreviewSlot`, `AnalyticsAdapter`, `I18nAdapter`.
@@ -89,12 +86,9 @@ export function App() {
 
 ## What's swappable
 
-Everything reachable through `JiniChatProviderProps`/`JiniChatSlots` is a real seam: `transport`
-(any `ChatTransport` implementation), `project`, `analytics`, `i18n`, `artifactRegistry`, and each
-`slots` entry (`modelPicker`, `composer`, `filePreview`, `annotation`, `attachmentTray`). Tool and
-extension-event rendering are swappable per-name via `registerToolRenderer`/
-`registerExtEventRenderer`. Fixed: the headless hooks' internal state-reduction logic and the
-presentational components' DOM structure (only their CSS classes are meant to be restyled).
+Pass feature slots to the components that render them. Tool and extension-event renderers can be
+registered per name through `registerToolRenderer` and `registerExtEventRenderer`, or bound to a
+specific provider through owned registries.
 
 `ConversationChatPane` (`@jini-ai/chat/react/conversation-chat-pane`) composes `ConversationList` +
 `ChatPane` + inline delete confirm + capture-phase folder drop; the host passes

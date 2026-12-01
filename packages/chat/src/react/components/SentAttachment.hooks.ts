@@ -8,22 +8,11 @@
  * else - a non-image, a reload, the cache's eviction cap, a browser that cannot decode the format -
  * stays the filename chip, which still opens the preview modal's honest fallback.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ChatAttachment } from '../../core/index.js';
 import { getAttachmentPreviewSource } from '../hooks/attachment-preview-cache.js';
-import { canCreateObjectUrl, looksLikeImageAttachment } from './AttachmentPreviewModal.hooks.js';
-
-/** Blob-URL port, so a test (jsdom has no `URL.createObjectURL`) can supply a fake. */
-export interface ObjectUrlPort {
-  create: (file: File) => string;
-  revoke: (url: string) => void;
-}
-
-/** The platform's Blob URLs, or `undefined` where they do not exist (jsdom, non-browser hosts). */
-export function platformObjectUrls(): ObjectUrlPort | undefined {
-  if (!canCreateObjectUrl()) return undefined;
-  return { create: (file) => URL.createObjectURL(file), revoke: (url) => URL.revokeObjectURL(url) };
-}
+import { looksLikeImageAttachment } from './AttachmentPreviewModal.hooks.js';
+import { platformObjectUrls, useAttachmentObjectUrl, type ObjectUrlPort } from './attachment-object-url.hooks.js';
 
 /**
  * The cached file to draw as a thumbnail, or `undefined` when the attachment should stay a chip:
@@ -60,23 +49,12 @@ export function useSentAttachmentThumbnail(
     getSource?: (required: { path: string }) => File | undefined;
   } = {},
 ): SentAttachmentThumbnail {
-  // The default factory returns a fresh object, so keep it stable until the supplied port changes.
   const objectUrls = useMemo(() => suppliedObjectUrls ?? platformObjectUrls(), [suppliedObjectUrls]);
   const [failed, setFailed] = useState(false);
-  const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>(undefined);
   // A host `renderAttachment` owns the chip's content, so no thumbnail URL is made for it.
   const source = failed || hostRendered || !objectUrls ? undefined : sentAttachmentThumbnailSource({ attachment }, { getSource });
 
-  useEffect(() => {
-    if (!source || !objectUrls) {
-      setThumbnailUrl(undefined);
-      return undefined;
-    }
-    const url = objectUrls.create(source);
-    setThumbnailUrl(url);
-    return () => objectUrls.revoke(url);
-    // The stable port and the source file both determine the URL and its matching cleanup.
-  }, [source, objectUrls]);
+  const thumbnailUrl = useAttachmentObjectUrl({ source, objectUrls });
 
   return { thumbnailUrl, onThumbnailError: () => setFailed(true) };
 }

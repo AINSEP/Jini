@@ -15,7 +15,7 @@ export interface ConversationTitleEditorProps {
 
 /** Hooks ConversationTitleEditor calls; defaults to the real ones, a test hands in fakes. */
 export const defaultConversationTitleEditorHooks = { useT, useConversationTitleEditor };
-export type ConversationTitleEditorHooks = typeof defaultConversationTitleEditorHooks;
+type ConversationTitleEditorHooks = typeof defaultConversationTitleEditorHooks;
 
 /**
  * Shared inline rename lifecycle. Enter/blur save once; Escape, empty and unchanged drafts cancel.
