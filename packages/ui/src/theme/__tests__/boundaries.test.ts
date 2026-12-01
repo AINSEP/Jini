@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { defaultAdminTheme } from '../default.js';
-import { adminThemeColorKeys } from '../validation.js';
+import { defaultAdminTheme } from '../../core/theme/default.js';
+import { adminThemeColorKeys } from '../../core/theme/validation.js';
 
 function files(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -11,8 +11,6 @@ function files(directory: string): string[] {
     return entry.isDirectory() ? files(file) : /\.(?:ts|tsx|css)$/.test(file) ? [file] : [];
   });
 }
-
-
 
 it('keeps light/dark CSS defaults identical to the default theme data', () => {
   const css = readFileSync(path.resolve(__dirname, '../../styles/variables.css'), 'utf8');

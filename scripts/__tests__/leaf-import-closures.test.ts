@@ -34,8 +34,6 @@ function sourceClosure(entry: string) {
 describe('HTML viewer leaf imports', () => {
   it('cannot reach the renderer barrel, Markdown renderers or srcdoc assembly', () => {
     const { files } = sourceClosure('packages/ui/src/features/html-viewer/index.ts');
-    expect(files).toContain('packages/ui/src/renderers/new-tab-preview.ts');
-    expect(files).toContain('packages/ui/src/renderers/sandbox-bridge.ts');
     expect(files.filter(file => /renderers\/(?:index\.|.*(?:[Mm]arkdown|srcdoc))/.test(file))).toEqual([]);
   });
 });

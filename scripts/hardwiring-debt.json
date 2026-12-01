@@ -654,20 +654,6 @@
     },
     {
       "rule": "HW3-module-state",
-      "file": "packages/ui/src/renderers/shiki.ts",
-      "line": 8,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "5f92825aedd6375f6d0c78028845e55a5bee64317c5bbf697ea50cbf33a0c446"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/renderers/shiki.ts",
-      "line": 10,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "5e1ecee06a7fc06f305ae5c12acfe7a7f67b8ece7af76932ed3afab00c3c6921"
-    },
-    {
-      "rule": "HW3-module-state",
       "file": "packages/ui/src/utils/notifications.ts",
       "line": 36,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",

@@ -1753,7 +1753,6 @@
    "PanelPositionController": "interface:0c3214d377",
    "PreviewModalShell": "variable:95aebd96a2",
    "PreviewModalShellProps": "interface:f4370c3793",
-   "PreviewModalSidebar": "interface:4fcb56c94a",
    "PreviewModalView": "interface:1416800c34",
    "PrivacyConsentState": "interface:8a6ba5fc26",
    "ProviderPreset": "interface:e0925bc7ce",

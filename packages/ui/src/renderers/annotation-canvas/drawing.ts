@@ -1,4 +1,4 @@
-import { defaultAdminTheme } from '../../theme/default.js';
+import { defaultAdminTheme } from '../../core/theme/default.js';
 import { resolveAnnotationTheme } from './theme.js';
 /**
  * Canvas 2D drawing for the annotation-canvas engine — strokes, selection

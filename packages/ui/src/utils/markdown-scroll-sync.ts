@@ -155,7 +155,6 @@ function buildMirrorMarkup({ blockLines, text }: { blockLines: number[]; text: s
     // `lines[i]` for `i` in `[0, lines.length)` is always a defined string
     // (possibly `''`) — the `?? ''` fallback this used to have was dead
     // code for every real string input, removed rather than tested around
-    // (same pattern as `utils/auto-open-file.ts`'s `basenameOf`).
     buffer += escapeMirrorText(lines[i] as string);
     if (i < lines.length - 1) buffer += '\n';
   }

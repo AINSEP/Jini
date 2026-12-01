@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { defaultAdminTheme } from '../default.js';
-import { renderAdminThemeVariables } from '../stylesheet.js';
+import { defaultAdminTheme } from '../../core/theme/default.js';
+import { renderAdminThemeVariables } from '../../core/theme/stylesheet.js';
 import type { ColorScheme } from '../../core/theme/types.js';
 import { resolveAnnotationTheme } from '../../renderers/annotation-canvas/theme.js';
 

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider, SETTINGS_DIALOG_DICTIONARIES, type useT } from '../../../../i18n/index.js';
-import { DEFAULT_ACCENT_COLOR } from '../../../../../utils/appearance.js';
+import { DEFAULT_ACCENT_COLOR } from '../../../constants.js';
 import { AppearanceTab } from '../../../react/components/AppearanceTab.js';
 
 /** A translator that is visibly not the key, so the assertion proves the injected hook ran. */

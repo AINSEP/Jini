@@ -14,19 +14,8 @@ export {
   slideCounterLabel,
   zoomToScale,
 } from './rules.js';
-export type { FullscreenPort, HtmlViewerDependencies, NewTabPreviewPort } from './ports.js';
-export {
-  createBrowserFullscreenPort,
-  createBrowserNewTabPreviewPort,
-  createDefaultHtmlViewerDependencies,
-  defaultHtmlViewerDependencies,
-} from './dependencies.js';
-export { useDeckNavigation } from './react/hooks/useDeckNavigation.js';
-export type { DeckNavigationController } from './react/hooks/useDeckNavigation.js';
 export { useZoomControl } from './react/hooks/useZoomControl.js';
 export type { ZoomController } from './react/hooks/useZoomControl.js';
-export { usePresentMode, useWiredPresentMode } from './react/hooks/usePresentMode.js';
-export type { PresentModeController } from './react/hooks/usePresentMode.js';
 export { DeckNavigationControls } from './react/components/DeckNavigationControls.js';
 export type { DeckNavigationControlsProps } from './react/components/DeckNavigationControls.js';
 export { ZoomMenu } from './react/components/ZoomMenu.js';

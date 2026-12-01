@@ -146,8 +146,7 @@ if (typeof window !== 'undefined') {
 }
 
 // jsdom does not implement `window.matchMedia`. Several features call it
-// unconditionally as part of light/dark theme detection (this package's own
-// `renderers/shiki.ts`'s `isDarkMode`, plus `features/sketch-editor`'s
+// as part of light/dark theme detection (`features/sketch-editor`'s
 // `dom.ts`/`useSketchTheme.ts` and `utils/smooth-scroll-to-top.ts`, both of
 // which already guard the call with optional chaining or a `typeof`
 // check — this stub reports the exact same "no preference" outcome those

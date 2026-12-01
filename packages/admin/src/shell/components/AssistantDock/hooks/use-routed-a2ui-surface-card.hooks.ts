@@ -22,9 +22,7 @@ import {
  * ## Why this hook has no `*Port`/`*Dependencies` pair and no `useWiredX` wrapper
  *
  * The `useX(dependencies)` / `useWiredX()` split exists to swap a REAL external dependency (an HTTP
- * client, a browser global that's awkward to drive in a test — see `usePresentMode`'s
- * `HtmlViewerDependencies` wrapping `document.fullscreenElement`/`requestFullscreen`/`window.open`
- * in `@jini-ai/ui`) for a fake one. This hook has no such dependency: `useSyncExternalStore`'s
+ * client or browser API that's awkward to drive in a test) for a fake one. This hook has no such dependency: `useSyncExternalStore`'s
  * subscribe/getSnapshot pair reads `playground-render-target-bus.ts`, a synchronous, in-memory,
  * already-a-plain-module store that ships its own direct test seam
  * (`setPlaygroundRenderTarget`/`resetPlaygroundRenderTargetBus`) — `RoutedA2uiSurfaceCard.unit

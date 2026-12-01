@@ -72,10 +72,6 @@
         "src/features/interactive-ui/registry.ts",
         "src/features/interactive-ui/table-data.ts",
         "src/features/live-views/live-views.ts",
-        "src/theme/default.ts",
-        "src/theme/stylesheet.ts",
-        "src/theme/validation.ts",
-        "src/theme/types.ts",
         "src/theme/color-scheme.ts",
         "src/browser"
       ]
