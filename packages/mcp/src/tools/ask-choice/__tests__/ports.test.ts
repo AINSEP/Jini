@@ -338,3 +338,48 @@ test('minting sweeps expired tickets, so an expired id no longer counts as taken
   expect(pending.mint({ principalId: 'human', question })).toBe('fixed');
   expect(pending.redeem({ ticket: 'fixed', principalId: 'human', params: { choice: 'now' } })).toBe(true);
 });
+
+// Keep the shared fake strict so handler tests cannot accept misrouted answers.
+test('the exchange fixture rejects an unknown ID without delivering to a live exchange', async () => {
+  const exchanges = createSurfaceExchangeStore();
+  const exchange = exchanges.open({ toolId: 'host_question', principalId: 'human', emit: async () => undefined });
+  try {
+    expect(exchanges.deliver({ exchangeId: 'missing-exchange', toolId: 'host_question', principalId: 'human', params: { choice: 'forged' } }))
+      .toEqual({ ok: false, reason: 'unknown-or-closed' });
+    expect(exchanges.size()).toBe(1);
+    expect(exchanges.deliver({ exchangeId: exchange.id, toolId: 'host_question', principalId: 'human', params: { choice: 'now' } }))
+      .toEqual({ ok: true });
+    expect(await exchange.receive({})).toEqual({ status: 'received', params: { choice: 'now' } });
+  } finally {
+    exchange.close({});
+  }
+});
+
+test('the exchange fixture rejects delivery after close and keeps the abandoned outcome', async () => {
+  const exchanges = createSurfaceExchangeStore();
+  const exchange = exchanges.open({ toolId: 'host_question', principalId: 'human', emit: async () => undefined });
+  exchange.close({});
+  expect(await exchange.receive({})).toEqual({ status: 'abandoned' });
+  expect(exchanges.deliver({ exchangeId: exchange.id, toolId: 'host_question', principalId: 'human', params: { choice: 'late' } }))
+    .toEqual({ ok: false, reason: 'unknown-or-closed' });
+  expect(exchanges.size()).toBe(0);
+  expect(await exchange.receive({})).toEqual({ status: 'abandoned' });
+});
+
+test.each([
+  { toolId: 'other_question', principalId: 'human' },
+  { toolId: 'host_question', principalId: 'other-human' },
+])('the exchange fixture rejects a mismatched binding %j without queuing its answer', async binding => {
+  const exchanges = createSurfaceExchangeStore();
+  const exchange = exchanges.open({ toolId: 'host_question', principalId: 'human', emit: async () => undefined });
+  try {
+    expect(exchanges.deliver({ exchangeId: exchange.id, ...binding, params: { choice: 'forged' } }))
+      .toEqual({ ok: false, reason: 'binding-mismatch' });
+    expect(exchanges.size()).toBe(1);
+    expect(exchanges.deliver({ exchangeId: exchange.id, toolId: 'host_question', principalId: 'human', params: { choice: 'now' } }))
+      .toEqual({ ok: true });
+    expect(await exchange.receive({})).toEqual({ status: 'received', params: { choice: 'now' } });
+  } finally {
+    exchange.close({});
+  }
+});
