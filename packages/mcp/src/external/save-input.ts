@@ -68,7 +68,7 @@ export function buildModelSaveInput(input: Record<string, unknown>, { assertCred
 }
 
 /** The submitted form field name -> {@link SaveExternalMcpOAuthInput} field name pairs —
- *  `save-form.ts`'s `buildOAuthCoreFields`/`buildOAuthTokenEnvField`/`buildOAuthEndpointFields` own
+ *  `save-form.ts`'s `buildOAuthCoreFields`/`buildOAuthFields`/`buildOAuthEndpointFields` own
  *  the field NAMES on the rendered side; this is the one place that maps them back. */
 const OAUTH_FORM_FIELD_MAP = [
   ["oauthProviderId", "providerId"],

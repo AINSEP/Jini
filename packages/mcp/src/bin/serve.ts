@@ -40,8 +40,10 @@ import { existsSync, realpathSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { isLoopbackHostname } from '@jini-ai/core/net';
+import { errorMessageOf } from '@jini-ai/core/primitives';
+import { withoutUndefined } from '@jini-ai/core/records';
 import { createMcpToolServer as createMcpToolServerDefault } from '../server/tool-server.js';
-import { assembleRunToolHost } from '../server/run-tool-host.js';
+import { assembleRunToolHost, type RunToolHostOptions } from '../server/run-tool-host.js';
 import { createLoopbackFetch } from '../server/loopback-fetch.js';
 import type { McpMessageRelay } from '../server/message-relay.js';
 
@@ -101,18 +103,16 @@ export interface ServeDeps {
 
 /** This executable has no flags or discovery phase: its spawning host supplies the environment. */
 export interface McpDaemonUrlOptions {
-  flagUrl: null;
   env: NodeJS.ProcessEnv;
-  envVarName: string;
   warn: (required: { message: string }) => void;
 }
 
 // Keep the bin's environment-only assembly here; a general CLI resolver would introduce a
 // runtime dependency on another shell. No discovery/default URL is selected for a run child.
 async function resolveDaemonUrlDefault(_required: Record<string, never>, options: McpDaemonUrlOptions): Promise<string> {
-  const url = options.env[options.envVarName];
+  const url = options.env[DAEMON_URL_ENV_VAR];
   if (!url) {
-    throw new Error(`no daemon URL resolved: ${options.envVarName} is unset or empty; ` +
+    throw new Error(`no daemon URL resolved: ${DAEMON_URL_ENV_VAR} is unset or empty; ` +
       'the spawning Jini daemon must set it to its HTTP base URL.');
   }
   let parsed: URL;
@@ -145,7 +145,11 @@ function defaultWriteErr({ text }: { text: string }): void {
  * path below writes a message to `writeErr` and calls `exit(1)` instead.
  */
 export async function serve(_requiredArgs: Record<string, never>, deps: ServeDeps = {}): Promise<void> {
-  const { env, writeErr, exit, resolveDaemonUrlFn, createMcpToolServerFn } = withProcessDefaults(deps);
+  const env = deps.env ?? process.env;
+  const writeErr = deps.writeErr ?? defaultWriteErr;
+  const exit = deps.exit ?? (({ code }: { code: number }): never => process.exit(code));
+  const resolveDaemonUrlFn = deps.resolveDaemonUrl ?? resolveDaemonUrlDefault;
+  const createMcpToolServerFn = deps.createMcpToolServer ?? createMcpToolServerDefault;
 
   const runId = env[RUN_ID_ENV_VAR];
   if (typeof runId !== 'string' || runId.length === 0) {
@@ -154,36 +158,40 @@ export async function serve(_requiredArgs: Record<string, never>, deps: ServeDep
     return;
   }
 
-  let baseUrlResolution: Promise<string> | undefined;
-  const resolveBaseUrl = (): Promise<string> => {
-    const options: McpDaemonUrlOptions = { flagUrl: null, env, envVarName: DAEMON_URL_ENV_VAR, warn: ({ message }) => writeErr({ text: message }) };
-    // Startup discovery and subsequent execution must use the same resolved daemon.
-    baseUrlResolution ??= resolveDaemonUrlFn({}, options);
-    return baseUrlResolution;
-  };
+  const resolveBaseUrl = () => resolveDaemonUrlFn({}, { env, warn: ({ message }) => writeErr({ text: message }) });
 
   const delegatedGatewayOptions = buildDelegatedGatewayOptions({ env }, deps);
   const messageRelay = resolveMessageRelay({ env, runId, writeErr, exit });
   try {
-    const diagnosticToolIds = parseLaunchToolIds({ env, key: 'JINI_DIAGNOSTIC_TOOL_IDS' });
-    // The daemon call has no header wait of its own (global fetch gives up after 300 s); the caller's signal and each route's deadline still end it.
-    // Absent credential => no `authHeaders` at all => byte-identical request headers to before this
-    // env var existed. See DAEMON_TOKEN_ENV_VAR's doc for why an unset value is not a startup failure.
-    const assembled = await assembleRunToolHost({ runId, resolveBaseUrl }, {
-      ...delegatedGatewayOptions,
-      ...definedOnly({ credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
-        messageRelayNonce: messageRelay?.nonce }),
-      startupToolIds: parseLaunchToolIds({ env, key: STARTUP_TOOL_IDS_ENV_VAR }),
-      ...(diagnosticToolIds.length ? { diagnosticToolIds } : {}),
-    });
-    await createMcpToolServerFn(assembled.required, { ...assembled.options,
-      ...definedOnly({ stdin: deps.stdin, stdout: deps.stdout }),
-    }).run({});
+    await startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer: createMcpToolServerFn,
+      delegatedGatewayOptions, messageRelay }, deps);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessageOf({ error: err });
     writeErr({ text: `${SERVER_NAME}: ${message}\n` });
     exit({ code: 1 });
   }
+}
+
+/** Keep transport assembly separate so process defaults and the exit boundary stay readable. */
+async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer, delegatedGatewayOptions, messageRelay }: {
+  env: NodeJS.ProcessEnv; runId: string; resolveBaseUrl: () => Promise<string>;
+  createMcpToolServer: typeof createMcpToolServerDefault; delegatedGatewayOptions: DelegatedGatewayOptions;
+  messageRelay: McpMessageRelay | undefined;
+}, deps: ServeDeps = {}): Promise<void> {
+  const diagnosticToolIds = parseLaunchToolIds({ env, key: 'JINI_DIAGNOSTIC_TOOL_IDS' });
+  // The daemon call has no header wait of its own (global fetch gives up after 300 s); the caller's signal and each route's deadline still end it.
+  // Absent credential => no `authHeaders` at all => byte-identical request headers to before this
+  // env var existed. See DAEMON_TOKEN_ENV_VAR's doc for why an unset value is not a startup failure.
+  const assembled = await assembleRunToolHost({ runId, resolveBaseUrl }, {
+    ...delegatedGatewayOptions,
+    ...withoutUndefined({ source: { credential: env[DAEMON_TOKEN_ENV_VAR], fetchImpl: deps.fetchImpl ?? createLoopbackFetch(),
+      messageRelayNonce: messageRelay?.nonce } }),
+    startupToolIds: parseLaunchToolIds({ env, key: STARTUP_TOOL_IDS_ENV_VAR }),
+    ...(diagnosticToolIds.length ? { diagnosticToolIds } : {}),
+  });
+  await createMcpToolServer(assembled.required, { ...assembled.options,
+    ...withoutUndefined({ source: { stdin: deps.stdin, stdout: deps.stdout } }),
+  }).run({});
 }
 
 /** Enable both relay surfaces only for a trusted spawn flag with its per-run nonce.
@@ -201,37 +209,19 @@ function resolveMessageRelay({ env, runId, writeErr, exit }: {
   return { runId, nonce };
 }
 
-// The process-bound fallbacks for every injectable seam `serve()` itself calls.
-function withProcessDefaults(deps: ServeDeps) {
-  return {
-    env: deps.env ?? process.env,
-    writeErr: deps.writeErr ?? defaultWriteErr,
-    exit: deps.exit ?? (({ code }: { code: number }): never => process.exit(code)),
-    resolveDaemonUrlFn: deps.resolveDaemonUrl ?? resolveDaemonUrlDefault,
-    createMcpToolServerFn: deps.createMcpToolServer ?? createMcpToolServerDefault,
-  };
-}
-
-type DelegatedGatewayOptions = { generateToolUseId?: (required: Record<string, never>) => string; delegatedToolTimeoutMs?: number; delegatedResultMarkers?: boolean };
-
-// Drops `undefined` values so an absent dependency leaves no key at all — required under
-// `exactOptionalPropertyTypes`, and it keeps built option objects byte-identical to the
-// pre-injection shape when nothing is overridden.
-function definedOnly<T extends Record<string, unknown>>(entries: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
-  return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
-}
+type DelegatedGatewayOptions = Pick<RunToolHostOptions, 'generateToolUseId' | 'delegatedToolTimeoutMs' | 'delegatedResultMarkers'>;
 
 // Shared by both gateways so their run scope, correlation-id source, and deadline cannot diverge
 // — the only difference between the two defs is the read-only constraint each declares.
-function buildDelegatedGatewayOptions({ env }: { env: NodeJS.ProcessEnv }, deps: ServeDeps): DelegatedGatewayOptions {
+function buildDelegatedGatewayOptions({ env }: { env: NodeJS.ProcessEnv }, deps: ServeDeps = {}): DelegatedGatewayOptions {
   const rawTimeout = env[DELEGATED_TOOL_TIMEOUT_ENV_VAR];
-  return definedOnly({
+  return withoutUndefined({ source: {
     generateToolUseId: deps.generateToolUseId,
     delegatedResultMarkers: env.JINI_DELEGATED_RESULT_MARKERS === '1' ? true : undefined,
     // Parsed, not validated: `createExecuteDelegatedToolTool` already rejects a non-finite or
     // non-positive value back to the default, so `NaN` from a malformed env var lands there too.
     delegatedToolTimeoutMs: rawTimeout === undefined ? undefined : Number(rawTimeout),
-  });
+  } });
 }
 
 // Only the spawning host supplies registration metadata. Never learn exceptions from an

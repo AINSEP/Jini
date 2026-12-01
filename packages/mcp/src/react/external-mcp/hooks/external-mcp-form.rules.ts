@@ -1,3 +1,4 @@
+import { joinArgs } from "../../../external/args.js";
 import type { AdminExternalMcpOAuthInput, AdminExternalMcpServer, AdminExternalMcpServerInput } from "@jini-ai/core/contracts/site/cms-external-mcp";
 import type { useExternalMcp, ExternalMcpController } from "./use-external-mcp.hooks.js";
 type SourceConfigItem = Awaited<ReturnType<ExternalMcpController["dependencies"]["port"]["fetchSources"]>>[number];
@@ -33,15 +34,6 @@ type SourceConfigItem = Awaited<ReturnType<ExternalMcpController["dependencies"]
  * `oauthClientSecret` follows the identical rule, for the identical reason — no read model ever
  * returns a stored client secret either.
  */
-
-/** Joins stored argv back into the one-line field the operator edits, double-quoting any argument
- *  that contains whitespace or is empty — the one quoting form the server's `parseArgs` reads — so a
- *  re-save (e.g. toggling `enabled`) splits it back into the same arguments instead of breaking a path
- *  like `C:\\Users\\John Smith\\...` in two or dropping an empty argument. @complexity O(n) in the
- *  total arg length. */
-function joinArgs(args: readonly string[]): string {
-  return args.map((arg) => (arg === "" || /\s/.test(arg) ? `"${arg}"` : arg)).join(" ");
-}
 
 /** The OAuth half of an item's form fields. Everything but the client secret round-trips the stored view. */
 function oauthItemFields({ server }: { server: AdminExternalMcpServer }, _options: Record<string, never> = {}): Record<string, string> {
@@ -82,7 +74,7 @@ export function toItem({ server, deps }: { server: AdminExternalMcpServer; deps:
       transport: server.transport,
       command: server.command,
       url: server.url ?? "",
-      args: joinArgs(server.args),
+      args: joinArgs({ args: server.args }),
       allowedToolNames: server.allowedToolNames.join(", "),
       // The operator's second, write-authorization list — same join convention as
       // `allowedToolNames` immediately above, and round-tripped the same way (never blanked, unlike

@@ -1,55 +1,13 @@
 /**
  * @module @jini-ai/mcp
  * Import capabilities through the public barrel or declared stable subpaths; internal source
- * paths remain private so the core/client/install/hosting split can move without consumer churn.
- * Explicit named exports expose the public surface and catch collisions. Core binding, hosting,
+ * paths remain private so lifecycle, install, and hosting modules can move without consumer churn.
+ * Explicit named exports expose the public surface and catch collisions. Hosting,
  * daemon I/O and auth propagation are documented at their respective owners below.
  */
 
-// ── core: config schema + IO ────────────────────────────────────────────────
-export {
-  inferMcpAuthModeForUrl,
-  sanitizeMcpServer,
-  sanitizeMcpConfig,
-  readMcpConfig,
-  writeMcpConfig,
-  MCP_SECRET_WRITE_OPTIONS,
-  isManagedProjectCwd,
-  buildClaudeMcpJson,
-  buildAcpMcpServers,
-  buildOpenCodeMcpConfigContent,
-} from './core/index.js';
-export type {
-  McpTransport,
-  McpAuthMode,
-  McpServerConfig,
-  McpConfig,
-  AcpMcpServer,
-  OpenCodeConfigBuildOptions,
-} from './core/index.js';
-
-// ── core: token store ───────────────────────────────────────────────────────
-export {
-  sanitizeTokensFile,
-  readTokensFile,
-  getToken,
-  setToken,
-  clearToken,
-  readAllTokens,
-  isTokenExpired,
-} from './core/index.js';
-export type { StoredMcpToken, McpTokensFile } from './core/index.js';
-
-// ── core: install-info payload ──────────────────────────────────────────────
-export { buildMcpInstallPayload } from './core/index.js';
-export type { BuildMcpInstallPayloadInputs, McpInstallPayload } from './core/index.js';
-
-// ── client: product-neutral stdio-server runtime primitives ─────────────────
-export {
-  createMcpIdleExitController,
-  extractRelativeRefs,
-  isTextualMime,
-} from './client/index.js';
+// ── client: stdio-server lifecycle ──────────────────────────────────────────
+export { createMcpIdleExitController } from './client/client.js';
 
 // ── server: the generic MCP tool-hosting mechanism + kernel-run tool defs ───
 export {
@@ -113,15 +71,11 @@ export type { CreateExecuteDelegatedToolToolOptions } from './server/index.js';
 
 // ── agent-install: register an MCP server into external agents ──────────────
 export {
-  CHROME_DEVTOOLS_MCP_PRESET,
   AGENT_SLUGS,
   isAgentSlug,
   planAgentInstall,
-  verifyJsonAgentInstall,
-  installOwnedJsonAgent,
   applyJsonInstall,
-  removeJsonInstall,
-} from './agent-install/index.js';
+} from './agent-install/install.js';
 export type {
   AgentSlug,
   McpLaunchSpec,
@@ -130,12 +84,12 @@ export type {
   JsonInstallPlan,
   ManualInstallPlan,
   InstallPlan,
-  OwnedJsonInstallFiles,
-} from './agent-install/index.js';
+} from './agent-install/install.js';
+
+export { CHROME_DEVTOOLS_MCP_PRESET } from './agent-install/chrome-devtools.js';
+export { installOwnedJsonAgent, type OwnedJsonInstallFiles } from './agent-install/owned-json-install.js';
 
 // Object-argument contracts and injected ports.
-export type { McpConfigFilesPort } from './core/config.js';
-export type { BuildMcpInstallPayloadOptions } from './core/install-info.js';
 export type { McpIdleTimerPort } from './client/client.js';
 export type { McpToolServerRequiredArgs } from './server/tool-server.js';
 export type { CreateExecuteDelegatedToolToolRequiredArgs } from './server/tools/delegated-tool.js';

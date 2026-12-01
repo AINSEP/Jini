@@ -1,4 +1,3 @@
-import { verifyJsonAgentInstall } from '../install.js';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,7 +7,6 @@ import {
   isAgentSlug,
   planAgentInstall,
   applyJsonInstall,
-  removeJsonInstall,
   type AgentSlug,
   type McpLaunchSpec,
   type PlanContext,
@@ -273,7 +271,7 @@ describe('applyJsonInstall', () => {
   });
 });
 
-describe('applyJsonInstall / removeJsonInstall — prototype-pollution guard (CR-007)', () => {
+describe('applyJsonInstall — prototype-pollution guard (CR-007)', () => {
   const safeEntry = { command: 'node' };
 
   it('rejects a keyPath segment of "__proto__" instead of walking onto Object.prototype', () => {
@@ -309,57 +307,12 @@ describe('applyJsonInstall / removeJsonInstall — prototype-pollution guard (CR
     expect(() => applyJsonInstall({ existingText: null, plan })).toThrow('refusing to apply MCP install plan: "constructor" is not a safe serverKey segment (prototype-pollution guard)');
   });
 
-  it('removeJsonInstall also rejects dangerous keyPath/serverKey segments, even against an empty file', () => {
-    expect(() =>
-      removeJsonInstall({ existingText: null, plan: {
-        kind: 'json', slug: 'openclaw', configPath: '/x.json', keyPath: ['__proto__'], serverKey: 'jini', entry: {},
-      } }),
-    ).toThrow('refusing to apply MCP install plan: "__proto__" is not a safe keyPath segment (prototype-pollution guard)');
-    expect(() =>
-      removeJsonInstall({ existingText: '{}', plan: {
-        kind: 'json', slug: 'openclaw', configPath: '/x.json', keyPath: ['mcp'], serverKey: 'prototype', entry: {},
-      } }),
-    ).toThrow('refusing to apply MCP install plan: "prototype" is not a safe serverKey segment (prototype-pollution guard)');
-  });
-
   it('still accepts an ordinary safe plan — the guard is not overly broad', () => {
     const plan: JsonInstallPlan = {
       kind: 'json', slug: 'openclaw', configPath: '/x.json',
       keyPath: ['mcp', 'servers'], serverKey: 'jini', entry: safeEntry,
     };
     expect(JSON.parse(applyJsonInstall({ existingText: null, plan }))).toEqual({ mcp: { servers: { jini: safeEntry } } });
-  });
-});
-
-describe('removeJsonInstall', () => {
-  const plan: JsonInstallPlan = {
-    kind: 'json',
-    slug: 'openclaw',
-    configPath: '/cfg.json',
-    keyPath: ['mcp', 'servers'],
-    serverKey: 'jini',
-    entry: {},
-  };
-
-  it('returns null for null/whitespace text (no-op)', () => {
-    expect(removeJsonInstall({ existingText: null, plan })).toBeNull();
-    expect(removeJsonInstall({ existingText: '   ', plan })).toBeNull();
-  });
-
-  it('returns null when an intermediate key is missing or not an object', () => {
-    expect(removeJsonInstall({ existingText: JSON.stringify({ mcp: 5 }), plan })).toBeNull();
-    expect(removeJsonInstall({ existingText: JSON.stringify({}), plan })).toBeNull();
-  });
-
-  it('returns null when the server key is absent', () => {
-    expect(removeJsonInstall({ existingText: JSON.stringify({ mcp: { servers: { other: {} } } }), plan })).toBeNull();
-  });
-
-  it('deletes the server entry and returns the new text', () => {
-    const existing = JSON.stringify({ mcp: { servers: { jini: { command: 'node' }, other: {} } } });
-    const out = removeJsonInstall({ existingText: existing, plan });
-    expect(out).not.toBeNull();
-    expect(JSON.parse(out as string)).toEqual({ mcp: { servers: { other: {} } } });
   });
 });
 
@@ -507,33 +460,6 @@ describe('antigravity install against a temp HOME', () => {
   });
 });
 
-describe('launch validation of the installed JSON bridge', () => {
-  const spec = { command: '/node', args: ['/jini/serve.js'], env: {} };
-  const ctx = { home: '/home/test', platform: 'darwin' as const, serverName: 'jini' };
-  const config = (entry: unknown) => JSON.stringify({ mcpServers: { other: { command: 'keep' }, jini: entry } });
-  it('checks the installer-owned CLI registry path without writing or storing run credentials', async () => {
-    const paths: string[] = [];
-    const raw = config({ command: spec.command, args: spec.args });
-    await verifyJsonAgentInstall({ agentId: 'antigravity', spec, ctx,
-      readFile: async ({ path }) => { paths.push(path); return raw; } });
-    expect(paths).toEqual(['/home/test/.gemini/config/mcp_config.json']);
-    expect(raw).toBe(config({ command: spec.command, args: spec.args }));
-  });
-  it.each([
-    '{}', '{broken', '[]', config(null), config({ command: '/old/node', args: spec.args }),
-    config({ ...spec, disabled: true }), config({ ...spec, args: ['/missing/bridge.js'] }),
-    config({ ...spec, env: { JINI_DAEMON_TOKEN: 'stale-value' } }),
-  ])('rejects a missing, stale or broken entry with a repair command and no config values', async raw => {
-    await expect(verifyJsonAgentInstall({ agentId: 'antigravity', spec, ctx, readFile: async () => raw }))
-      .rejects.toThrow('Run "mcp install antigravity" to repair the bridge entry');
-  });
-  it('replaces unreadable-file errors with a plain repair message', async () => {
-    await expect(verifyJsonAgentInstall({ agentId: 'antigravity', spec, ctx,
-      readFile: async () => { throw new Error('sensitive filesystem detail'); } }))
-      .rejects.toThrow("The assistant's tools are not set up in antigravity. Run");
-  });
-});
-
 // Stryker L3 (2026-10-25): codex/kimi removeArgv and the copilot/cline/json entry keys could be
 // emptied without a failing test. Exact plans for the remaining installers.
 describe('planAgentInstall — exact uninstall argv and JSON entries (F3)', () => {
@@ -564,16 +490,4 @@ describe('planAgentInstall — exact uninstall argv and JSON entries (F3)', () =
     if (plan.kind !== 'json') throw new Error('expected json');
     expect(plan.entry).toMatchObject({ disabled: false, autoApprove: [] });
   });
-});
-
-it('accepts missing args and env for an empty launch and rejects a registry of the wrong shape', async () => {
-  const spec = { command: '/node', args: [], env: {} };
-  const ctx = { home: '/home/test', platform: 'darwin' as const, serverName: 'jini' };
-  const readFile = vi.fn(async () => JSON.stringify({ mcpServers: { jini: { command: '/node' } } }));
-  await expect(verifyJsonAgentInstall({ agentId: 'antigravity', spec, ctx, readFile })).resolves.toBeUndefined();
-  expect(readFile).toHaveBeenCalledExactlyOnceWith({ path: '/home/test/.gemini/config/mcp_config.json' });
-  for (const raw of ['{"mcpServers":"bad"}', '{"mcpServers":{"jini":[]}}']) {
-    await expect(verifyJsonAgentInstall({ agentId: 'antigravity', spec, ctx, readFile: async () => raw }))
-      .rejects.toThrow('Run "mcp install antigravity" to repair the bridge entry');
-  }
 });

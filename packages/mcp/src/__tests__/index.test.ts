@@ -1,22 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as mcp from '../index.js';
 
-// Exercises the public root barrel (and, transitively, the core / client /
-// agent-install sub-barrels it re-exports through).
+// Exercises the public root barrel and its owning modules.
 describe('@jini-ai/mcp public barrel', () => {
-  it('re-exports the core, client, and agent-install surface', () => {
+  it('re-exports the client, agent-install, and server surface', () => {
     const names = [
-      // core: config
-      'inferMcpAuthModeForUrl', 'sanitizeMcpServer', 'sanitizeMcpConfig', 'readMcpConfig',
-      'writeMcpConfig', 'isManagedProjectCwd', 'buildClaudeMcpJson', 'buildAcpMcpServers',
-      'buildOpenCodeMcpConfigContent',
-      // core: tokens + install-info
-      'sanitizeTokensFile', 'readTokensFile', 'getToken', 'setToken', 'clearToken',
-      'readAllTokens', 'isTokenExpired', 'buildMcpInstallPayload',
       // client
-      'createMcpIdleExitController', 'extractRelativeRefs', 'isTextualMime',
+      'createMcpIdleExitController',
       // agent-install
-      'AGENT_SLUGS', 'isAgentSlug', 'planAgentInstall', 'applyJsonInstall', 'removeJsonInstall',
+      'AGENT_SLUGS', 'isAgentSlug', 'planAgentInstall', 'applyJsonInstall', 'installOwnedJsonAgent', 'CHROME_DEVTOOLS_MCP_PRESET',
       // server: tool-hosting mechanism + kernel-run tool defs
       'createMcpToolServer', 'okResult', 'errorResult', 'requireString', 'toolsToList',
       'buildToolIndex', 'handleToolCall', 'getDaemonJson', 'postDaemonJson',
