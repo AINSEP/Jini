@@ -1,6 +1,6 @@
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import type { UUID } from "@jini-ai/core/primitives";
 import type { Kysely } from "kysely";
+import type { SiteTitlePreservationStorePort as PreservationStorePort } from "./site-title.js";
 
 /**
  * @file SPEC-050 (NC-3 = A): THE `SiteTitlePreservationStorePort` adapter over the host's
@@ -15,14 +15,7 @@ import type { Kysely } from "kysely";
  * migration, and stays pending until the pin writes or skips it. The SQL adapter reads the
  * migration's table; the in-memory composition root has no pre-existing workspaces (EC-03).
  */
-export interface SiteTitlePreservationStorePort {
-  /** Recorded workspaces whose pin has not landed yet, sorted by id. */
-  listPendingWorkspaceIds(): Promise<UUID[]>;
-  /** True only for a recorded workspace whose pin has not landed yet. */
-  isPending(required: { workspaceId: UUID }, optional?: Record<string, never>): Promise<boolean>;
-  /** Resolves one pending workspace. A no-op for an unrecorded or already resolved id. */
-  markPreserved(required: { workspaceId: UUID; preservedAt: string }): Promise<void>;
-}
+export interface SiteTitlePreservationStorePort extends PreservationStorePort {}
 
 /** Row shape the adapter reads and writes in the host's marker table. */
 export interface SiteTitlePreexistingWorkspaceRow { workspace_id: string; preserved_at: string | null }

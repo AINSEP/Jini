@@ -201,16 +201,6 @@ async function resolveShareImages(
   };
 }
 
-/** ogType/schemaType (REQ-07): override, else derived from the entry's content kind. */
-function resolveContentTypeFields(
-  post: PostRecord,
-  overrides: SeoExtFields
-): { ogType: OpenGraphType; schemaType: string } {
-  const ogType = overrides.ogType ?? (post.kind === "page" ? "website" : "article");
-  const schemaType = overrides.schemaType ?? CONTENT_TYPE_SCHEMA_MAP[post.kind];
-  return { ogType, schemaType };
-}
-
 function buildOpenGraph(
   post: PostRecord,
   overrides: SeoExtFields,
@@ -241,17 +231,6 @@ function openGraphImageFields(
     ...(ogImage?.ref === undefined ? {} : { imageRef: ogImage.ref }),
     ...(ogImage ? { imageSource: shareImageSource({ post, overrides, ogImage }) } : {}),
     ...(overrides.ogImage ? { imageOverridden: true as const } : {}),
-    ...imageOutputFields({ ogImage }),
-  };
-}
-
-/** The resolved transform's output dimensions and MIME type, each present only when known. */
-function imageOutputFields(
-  required: { ogImage: SeoImageDetails | undefined },
-  _optional: Record<string, never> = {}
-): Pick<SeoMeta["openGraph"], "imageWidth" | "imageHeight" | "imageType"> {
-  const { ogImage } = required;
-  return {
     ...(ogImage?.width === undefined ? {} : { imageWidth: ogImage.width }),
     ...(ogImage?.height === undefined ? {} : { imageHeight: ogImage.height }),
     ...(ogImage?.type === undefined ? {} : { imageType: ogImage.type }),
@@ -317,7 +296,8 @@ export async function getEntryMeta(required: { deps: GetEntryMetaDeps; input: Ge
   const canonical = await resolveCanonical(deps, post, overrides, input.workspaceId, origin);
   const { noindex, nofollow } = await resolveRobots(deps, post, overrides, settings, input.workspaceId);
   const { ogImage, twitterImage } = await resolveShareImages({ deps, post, overrides, settings, workspaceId: input.workspaceId, origin });
-  const { ogType, schemaType } = resolveContentTypeFields(post, overrides);
+  const ogType = overrides.ogType ?? (post.kind === "page" ? "website" : "article");
+  const schemaType = overrides.schemaType ?? CONTENT_TYPE_SCHEMA_MAP[post.kind];
 
   return {
     version: post.version,

@@ -18,6 +18,7 @@
  *    SEO; the fold and serializer live in `presentation/page-head.ts`.
  */
 import type { ISODateTime, JsonObject, UUID } from "@jini-ai/core/primitives";
+import type { AdminSeoOpenGraphDto } from "@jini-ai/core/contracts/site/cms-seo";
 
 /** JSON-LD is a plain JSON object graph (schema.org). */
 export type JsonLd = JsonObject;
@@ -162,24 +163,8 @@ export type SeoExtFieldsPatch = { [K in keyof SeoExtFields]?: SeoExtFields[K] | 
 // 2. Resolved per-entry meta — what the render + admin preview + analyze consume
 // ---------------------------------------------------------------------------
 
-export interface OpenGraph {
-  title: string;
-  description?: string | undefined;
-  type: OpenGraphType;
-  url: string;
-  image?: string | undefined;
-  /** Original selected source for admin diagnostics, before any share-card resize. */
-  imageRef?: string | undefined;
-  /** Effective image provenance: explicit SEO override, entry content (featured image), or site default. */
-  imageSource?: 'override' | 'content' | 'default' | undefined;
-  /** Set only when the entry stores its own image override, so the admin can tell an override that
-   *  happens to equal the site default from an image merely inherited from it. */
-  imageOverridden?: true | undefined;
-  /** Known output metadata from the selected named transform, omitted for external URLs. */
-  imageWidth?: number | undefined;
-  imageHeight?: number | undefined;
-  imageType?: string | undefined;
-}
+/** The resolved share block uses Core's shared contract, like TwitterCard and SeoSettings below. */
+export interface OpenGraph extends AdminSeoOpenGraphDto {}
 
 export type TwitterCard = import("@jini-ai/core/contracts/site/cms-seo").AdminSeoTwitterCardDto;
 
