@@ -10,7 +10,7 @@ import type { Clock } from "@jini-ai/core/primitives";
  * Authorization shape, mixed and deliberately so: `createEntry`/`updateEntry`/`publishEntry`/
  * `unpublishEntry` each call `deps.authorize({ permission: 'admin.collections.manage', ... })` as
  * their own first line (confirmed directly against `write-service.ts`), so those four handlers must
- * NOT re-check (the "one evaluator" rule). `listEntries` (`list.ts`) has no such call of its own —
+ * NOT re-check (the "one evaluator" rule). The repository list read has no such call of its own —
  * its file header says so explicitly ("no authorization of its own; the caller route checks
  * `admin.collections.read` first") — so `collections_entry_list`'s handler performs that identical
  * inline check itself, mirroring `entries/list.ts`'s admin route.
@@ -18,13 +18,13 @@ import type { Clock } from "@jini-ai/core/primitives";
 import type { AuthorizeFn, OutboxPort } from "@jini-ai/core/contracts/events";
 import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, fromResult, indexCatalogById, optionalString, requireInputRecord, requireNumber, requireString, withSchemaOnRejection } from "@jini-ai/core/registration-kit";
 import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { entriesAgentToolCatalog } from "./agent-tools.js";
 import { EntryFieldValidationError } from "./errors.js";
-import { listEntries, type EntryListPort } from "./list.js";
+import type { EntryListPort } from "./list.js";
 import type { EntryRecord, EntryStatus } from "./types.js";
 import { createEntry, publishEntry, unpublishEntry, updateEntry, type ContentTypeLookupPort, type EntryRepoPort } from "./write-service.js";
-import { toEntryOutbox } from "./repo.memory.js";
+import { toKernelOutbox } from "../core/kernel-outbox.js";
 
 const CATALOG_BY_ID = indexCatalogById({ catalog: entriesAgentToolCatalog });
 
@@ -55,7 +55,7 @@ export interface EntriesToolDeps {
  * `sideEffects` declaration.
  */
 export const entriesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
-  // -> listEntries (list.ts): entryRepo.listByWorkspace only, no write.
+  // -> entryRepo.listByWorkspace only, no write.
   ["collections_entry_list", "none"],
   // -> createEntry (write-service.ts): entryRepo.save + appendRevision in one tx.
   ["collections_entry_create", "mutates-durable-state"],
@@ -86,7 +86,7 @@ export function entriesDeps(routeDeps: EntriesToolDeps) {
     clock: routeDeps.clock,
     ids: routeDeps.idGen,
     authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
-    outbox: toEntryOutbox(routeDeps),
+    outbox: toKernelOutbox(routeDeps),
   };
 }
 
@@ -137,7 +137,7 @@ function entryStatusHandler(
     return fromEntryResult(() => transition({
       deps: entriesDeps(routeDeps),
       input: {
-        actorId: ctx.principal.id, actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND }, principalKind: AGENT_TOOL_PRINCIPAL_KIND,
+        actorId: ctx.principal.id, actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND },
         workspaceId: routeDeps.workspaceId, id: requireString({ input, key: "id" }),
         expectedVersion: requireNumber({ input, key: "expectedVersion" }),
       },
@@ -155,7 +155,6 @@ function createEntryCreationHandler(routeDeps: EntriesToolDeps): ToolHandler {
             input: {
               actorId: ctx.principal.id,
               actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND },
-              principalKind: AGENT_TOOL_PRINCIPAL_KIND,
               workspaceId: routeDeps.workspaceId,
               type: requireString({ input, key: "type" }),
               slug: requireString({ input, key: "slug" }),
@@ -174,7 +173,7 @@ export function buildEntriesRegistrations(routeDeps: EntriesToolDeps): ToolRegis
       const input = ctx.input !== undefined ? requireInputRecord({ input: ctx.input }) : {};
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.collections.read" }, { entityType: "entry" });
 
-      const { items } = await listEntries({ repo: routeDeps.entryRepo, workspaceId: routeDeps.workspaceId }, { type: optionalString({ input, key: "type" }) });
+      const items = await routeDeps.entryRepo.listByWorkspace({ workspaceId: routeDeps.workspaceId }, { type: optionalString({ input, key: "type" }) });
       return { items: items.map(toEntryToolView) };
     },
 
@@ -189,7 +188,6 @@ export function buildEntriesRegistrations(routeDeps: EntriesToolDeps): ToolRegis
             input: {
               actorId: ctx.principal.id,
               actor: { id: ctx.principal.id, kind: AGENT_TOOL_PRINCIPAL_KIND },
-              principalKind: AGENT_TOOL_PRINCIPAL_KIND,
               workspaceId: routeDeps.workspaceId,
               id: requireString({ input, key: "id" }),
               title: typeof input.title === "string" ? input.title : undefined,

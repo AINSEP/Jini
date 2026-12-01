@@ -1,6 +1,6 @@
 import { ToolInputError } from "@jini-ai/core";
 import { buildDomainRegistrations, indexCatalogById, requireNoInput, type AgentToolDefinition, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../../core/tools/args.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 
 /** n05's real gap: supported admin language codes were only discoverable by shell reads.

@@ -35,7 +35,7 @@ import type { Clock, Result } from "@jini-ai/core/primitives";
 import type { AuthorizeFn, OutboxPort } from "@jini-ai/core/contracts/events";
 import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, decorateWithSchema, fromResult, indexCatalogById, requireInputRecord, requireNoInput, requireNumber, requireString } from "@jini-ai/core/registration-kit";
 import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { contentTypesAgentToolCatalog } from "./agent-tools.js";
 import { parseContentTypeFieldDefs } from "./field-defs.js";
 import { listContentTypes, type ContentTypeListPort } from "./list.js";

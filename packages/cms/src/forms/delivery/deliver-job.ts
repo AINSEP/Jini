@@ -44,11 +44,11 @@ export async function deliverFormJob(
     deliver: (job: FormDeliveryJob) => Promise<FormDeliveryResult | void> },
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  let failure: FormDeliveryError | undefined;
   try {
-    failure = failureFromResult(await required.deliver(await hydrate(required)));
+    const failure = failureFromResult(await required.deliver(await hydrate(required)));
+    if (failure) throw failure;
   } catch (error) {
-    failure = error instanceof FormDeliveryError ? error : new FormDeliveryError({ code: "delivery-failed", retryable: true });
+    if (error instanceof FormDeliveryError) throw error;
+    throw new FormDeliveryError({ code: "delivery-failed", retryable: true });
   }
-  if (failure) throw failure;
 }

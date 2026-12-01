@@ -56,7 +56,7 @@ export interface GoLiveRow {
 export function wentLiveSinceSave(required: { post: GoLiveRow; nowIso: string }, _optional: Record<string, never> = {}): boolean {
   const { post, nowIso } = required;
   const { publishAt } = post;
-  if (post.status !== "published" || (post.deletedAt !== undefined && post.deletedAt !== null) || typeof publishAt !== "string") return false;
+  if (post.status !== "published" || post.deletedAt != null || typeof publishAt !== "string") return false;
   return publishAt > post.updatedAt && publishAt <= nowIso;
 }
 

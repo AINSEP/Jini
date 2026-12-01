@@ -4,7 +4,8 @@
  * schedule, which is longer than the in-process default), and this package stays independent of
  * whichever package owns that curve.
  */
-import { FORM_DELIVERY_LEDGER_CODES, FormDeliveryError } from "./errors.js";
+import { FORM_DELIVERY_LEDGER_CODES } from "@jini-ai/core/contracts/site/cms-forms";
+import { FormDeliveryError } from "./errors.js";
 
 /** Structurally compatible with the outbox `OutboxRetryPolicy`, declared locally so forms does
  * not depend on the infra package. */

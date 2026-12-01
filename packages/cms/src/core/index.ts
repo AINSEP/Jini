@@ -47,7 +47,8 @@
 
 export * from './commands/command.js';
 export * from './entity-liveness.js';
-export * from './tools/args.js';
+export { requireToolPermission, adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";
+export type { RequireToolPermissionRequired, RequireToolPermissionOptional } from "@jini-ai/core";
 
 export type { AuthorizationPort, AuthorizationRequired, AuthorizationOptional } from './authorization.js';
 

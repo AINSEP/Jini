@@ -1,7 +1,7 @@
 import { isUniqueViolation, type StorageKernel } from "@jini-ai/core/contracts/storage";
 import { type Kysely, type SelectQueryBuilder, sql } from "kysely";
 import type { CollectionListQuery, EntryDisplayListPort, EntryListExcludingTypesPort } from "../../widgets/resolvers/ports.js";
-import { EntrySlugConflictError, VersionConflictError } from "../errors.js";
+import { entryVersionConflictError, trashedSlugConflict } from "../errors.js";
 import type { EntryListPort } from "../list.js";
 import type { EntryPublishReadPort, TrashableEntryRecord } from "../publish-read-port.js";
 import type { EntryRecord, EntryStatus } from "../types.js";
@@ -35,12 +35,6 @@ import {
 
 type EntriesSelect = SelectQueryBuilder<EntryTableViews, string, EntryTableRow>;
 type ListParams = Parameters<EntryListPort["listByWorkspace"]>[0] & NonNullable<Parameters<EntryListPort["listByWorkspace"]>[1]>;
-
-/** A write refused by the slug index: the reads hide a trashed holder, so that is the one the
- *  chokepoint's own slug check could not have seen. */
-function trashedSlugConflict({ slug }: { slug: string }, _options = {}): EntrySlugConflictError {
-  return new EntrySlugConflictError({ message: `an entry with slug '${slug}' is in the Trash — restore it, or delete it permanently from the Trash, to reuse the slug` });
-}
 
 /**
  * What a custom field's name must look like to be used as a JSON path key. Content-type field names
@@ -163,7 +157,7 @@ export class SqlEntryRepo implements EntryRepoPort, EntryListPort, EntryDisplayL
       db.withTables<EntryTableViews>().selectFrom(this.tables.entries).select("version").where("id", "=", record.id).executeTakeFirst()
     );
     if (!holder) throw trashedSlugConflict({ slug: record.slug });
-    throw new VersionConflictError({ message: `expected no entry '${record.id}', found ${holder.version}` });
+    throw entryVersionConflictError({ id: record.id, expectedVersion: null, found: holder.version });
   }
 
   /** The conditional UPDATE behind `save`'s `expectedVersion`; on a miss, re-reads the live version for the message. */
@@ -180,8 +174,8 @@ export class SqlEntryRepo implements EntryRepoPort, EntryListPort, EntryDisplayL
         .executeTakeFirst()
     );
     if (Number(result.numUpdatedRows) > 0) return;
-    const found = (await this.findById({ workspaceId: record.workspaceId, id: record.id }))?.version ?? "none";
-    throw new VersionConflictError({ message: `expected version ${expectedVersion} for entry '${record.id}', found ${found}` });
+    const found = (await this.findById({ workspaceId: record.workspaceId, id: record.id }))?.version ?? null;
+    throw entryVersionConflictError({ id: record.id, expectedVersion, found });
   }
 
   async appendRevision(revision: EntryRevisionInput): Promise<void> {
@@ -192,8 +186,7 @@ export class SqlEntryRepo implements EntryRepoPort, EntryListPort, EntryDisplayL
     required: Parameters<EntryListPort["listByWorkspace"]>[0],
     optional: NonNullable<Parameters<EntryListPort["listByWorkspace"]>[1]> = {}
   ): Promise<EntryRecord[]> {
-    const { type } = optional;
-    return this.listLive({ params: { ...required, ...optional } }, { narrow: type ? (query) => query.where("type", "=", type) : undefined });
+    return this.listLive({ params: { ...required, ...optional } });
   }
 
   /**
@@ -212,20 +205,18 @@ export class SqlEntryRepo implements EntryRepoPort, EntryListPort, EntryDisplayL
     orderDirection?: "asc" | "desc";
     limit?: number;
   }): Promise<EntryRecord[]> {
-    return this.listLive(
-      { params },
-      { narrow: params.excludeTypes.length > 0 ? (query) => query.where("type", "not in", [...params.excludeTypes]) : undefined }
-    );
+    return this.listLive({ params }, { excludeTypes: params.excludeTypes });
   }
 
   /** The shared body of the two workspace lists: live rows, an optional type filter, status, order, limit. */
   private async listLive(
     { params }: { params: ListParams },
-    { narrow }: { narrow?: ((query: EntriesSelect) => EntriesSelect) | undefined } = {},
+    { excludeTypes = [] }: { excludeTypes?: readonly string[] } = {},
   ): Promise<EntryRecord[]> {
     const rows = await this.kernel.run((db) => {
       let query = this.scoped({ db, workspaceId: params.workspaceId });
-      if (narrow) query = narrow(query);
+      if (params.type) query = query.where("type", "=", params.type);
+      if (excludeTypes.length > 0) query = query.where("type", "not in", [...excludeTypes]);
       if (params.status) query = query.where("status", "=", params.status);
       if (params.orderBy === "updatedAt") query = query.orderBy("updated_at", params.orderDirection === "asc" ? "asc" : "desc");
       if (typeof params.limit === "number") query = query.limit(params.limit);

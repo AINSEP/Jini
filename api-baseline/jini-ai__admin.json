@@ -6748,7 +6748,7 @@
   "symbols": {
    "COLLECTION_DISPLAYABLE_FIELD_KINDS": "variable:abbd649b9b",
    "SocialLink": "interface:a0d62df875",
-   "humanizeFieldName": "function:e902d72868",
+   "humanizeFieldName": "function:2f921dfc74",
    "useFetchedOptions": "function:60fa1f8d0c",
    "useRecentEntriesConfig": "function:b8479e926b",
    "useSocialLinksConfig": "function:83f854a572"

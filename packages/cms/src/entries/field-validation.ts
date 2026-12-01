@@ -1,9 +1,8 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { ContentTypeFieldDef, ContentTypeFieldKind } from "../content-types/types.js";
 
 /**
- * @file `validateFieldsAgainstSchema`'s envelope-shape-first ordering and
- * `selectVisibleEntryFields`'s orphaned-field read tolerance ("Failure modes",
- * schema drift / dangling fields: "validation is strict on write, tolerant on read").
+ * @file Strict write validation with envelope-shape-first ordering.
  *
  * Purpose:
  * The single pure-logic implementation of "does this `fieldsJson` conform to this content type's
@@ -25,9 +24,6 @@ import type { ContentTypeFieldDef, ContentTypeFieldKind } from "../content-types
  * Since 2026-10-04 `write-service.ts` passes the OWNING TYPE's `owner` here, never a caller's: the
  * caller-chosen version let the generic entries route (which passed none) validate a widget
  * payload under `ext.site` and write a row the widgets reader can never parse.
- * `selectVisibleEntryFields` is intentionally left untouched — it has no production caller anywhere
- * in this codebase today, so widening it now would be speculative; extend it the same way once a
- * real caller needs a non-`site` read projection.
  *
  * Architectural role:
  * `features/entries` domain logic. Type-only dependency on `features/content-types/types`.
@@ -41,10 +37,6 @@ export interface FieldValidationError {
 export interface ValidateFieldsResult {
   valid: boolean;
   fieldErrors: FieldValidationError[];
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -68,7 +60,7 @@ const MAX_JSON_NODES = 10_000;
 /**
  * True only for objects that are structurally plain — prototype `Object.prototype` or `null`.
  *
- * Stricter than this module's {@link isPlainObject}, and deliberately so: a `Map`, `Set`, or class
+ * Stricter than the shallow {@link isNonArrayRecord} guard, and deliberately so: a `Map`, `Set`, or class
  * instance passes a `typeof === "object"` test and then `JSON.stringify`s to `{}`, silently
  * discarding every value it held. A `Date` survives, but as a string — its type changes at the
  * storage boundary, so a later read gets a different kind of value than the one written. Both are
@@ -220,15 +212,16 @@ export function validateFieldsAgainstSchema(required: {
 /**
  * Unwraps `fieldsJson.ext[owner]`, or returns `undefined` when any level of the
  * `{ ext: { <owner>: {...} } }` envelope is missing or not a plain object. The one envelope reader
- * shared by the strict write-side check and the tolerant read-side projection.
+ * used by the strict write-side check.
  *
  * @complexity O(1).
  */
 function readOwnerBag(required: { fieldsJson: unknown; owner: string }): Record<string, unknown> | undefined {
   const { fieldsJson, owner } = required;
-  const ext = isPlainObject(fieldsJson) ? fieldsJson.ext : undefined;
-  const ownerBag = isPlainObject(ext) ? ext[owner] : undefined;
-  return isPlainObject(ownerBag) ? ownerBag : undefined;
+  const fields = { value: fieldsJson };
+  const ext = { value: isNonArrayRecord(fields) ? fields.value.ext : undefined };
+  const ownerBag = { value: isNonArrayRecord(ext) ? ext.value[owner] : undefined };
+  return isNonArrayRecord(ownerBag) ? ownerBag.value : undefined;
 }
 
 /**
@@ -246,8 +239,6 @@ function collectSubmittedKeyErrors(required: { schema: ContentTypeFieldDef[]; ow
       fieldErrors.push({ field: key, reason: "unrecognized field: not present in the current content-type schema" });
     } else if (!conformsToKind(value, def.kind)) {
       fieldErrors.push({ field: key, reason: `value does not conform to the declared kind '${def.kind}'` });
-    } else {
-      // A recognized value that conforms to its kind adds no validation error.
     }
   }
   return fieldErrors;
@@ -263,28 +254,4 @@ function collectMissingRequiredErrors(required: { schema: ContentTypeFieldDef[];
   return required.schema
     .filter((def) => def.required && !Object.prototype.hasOwnProperty.call(required.ownerBag, def.name))
     .map((def) => ({ field: def.name, reason: "required field is missing" }));
-}
-
-/**
- * Projects an entry's `fieldsJson.ext.site` down to only the keys still present in
- * the content type's CURRENT schema, silently dropping orphaned keys left behind by a prior field
- * removal rather than erroring ("Failure modes": "validation is strict on write, tolerant
- * on read").
- *
- * @complexity O(k) in the number of keys present on the entry's stored fields bag.
- * @overallScore 100
- */
-export function selectVisibleEntryFields(required: {
-  entry: { fieldsJson: unknown };
-  contentType: { fields: ContentTypeFieldDef[] };
-}): Record<string, unknown> {
-  const site = readOwnerBag({ fieldsJson: required.entry.fieldsJson, owner: "site" });
-  const allowedNames = new Set(required.contentType.fields.map((f) => f.name));
-
-  const visible: Record<string, unknown> = {};
-  if (!site) return visible;
-  for (const [key, value] of Object.entries(site)) {
-    if (allowedNames.has(key)) visible[key] = value;
-  }
-  return visible;
 }

@@ -85,7 +85,6 @@
       "./react/posts/editor/notices/PostEditorSlugCollisionWarning": "browser",
       "./react/pages/PageExternalChangeBanner": "browser",
       "./react/media": "browser",
-      "./core/tools": "universal",
       "./trash": "universal",
       "./trash/site/adapters/plugin": "universal",
       "./trash/site/adapters/theme": "universal",
@@ -1805,11 +1804,6 @@
       "types": "./dist/presentation/index.d.ts",
       "import": "./dist/presentation/index.js",
       "default": "./dist/presentation/index.js"
-    },
-    "./core/tools": {
-      "types": "./dist/core/tools/index.d.ts",
-      "import": "./dist/core/tools/index.js",
-      "default": "./dist/core/tools/index.js"
     },
     "./media/import": {
       "types": "./dist/media/import/index.d.ts",

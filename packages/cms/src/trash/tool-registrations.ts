@@ -30,7 +30,7 @@ import {
   type ToolRegistration,
 } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { buildTrashAgentToolCatalog } from "./agent-tools.js";
 import type { TrashEntityType, TrashItem, TrashPort } from "./ports.js";
 

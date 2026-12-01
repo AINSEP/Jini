@@ -8,7 +8,7 @@ import * as forms from "../../index.js";
 
 test("exports exactly the documented runtime surface", () => {
   expect(Object.keys(delivery).sort()).toEqual([
-    "FORM_DELIVERY_EVENT", "FORM_DELIVERY_MAX_RETRY_AFTER_MS", "FORM_PULL_RECENT_MS", "FormDeliveryError",
+    "FORM_DELIVERY_EVENT", "FORM_PULL_RECENT_MS", "FormDeliveryError",
     "createFormDeliverySubscriptions", "createFormPullTrigger", "deliverFormJob", "formDeliveryRetryPolicy",
     "formDeliveryStatusFromOutbox", "planFormDeliveries", "withFormPullLease",
   ]);

@@ -3468,33 +3468,18 @@
    "revertChangeSet": "function:6f069c4ca2"
   }
  },
- "./core/tools": {
-  "types": "./dist/core/tools/index.d.ts",
-  "symbols": {
-   "AuthorizationOptional": "interface:818667366e",
-   "AuthorizationPort": "type:54a5239d6d",
-   "AuthorizationRequired": "interface:c0cf76962c",
-   "RequireToolPermissionOptional": "interface:9debdb6bb9",
-   "RequireToolPermissionRequired": "interface:9f8bee49fa",
-   "adaptLegacyAuthorize": "function:daa83f3d53",
-   "requireToolPermission": "function:4a1a650143"
-  }
- },
  "./entries": {
   "types": "./dist/entries/index.d.ts",
   "symbols": {
-   "ActorIdentityInput": "interface:d5a3ea72ec",
+   "ActorIdentityInput": "interface:07772df45d",
    "AuthorizeFn": "type:54a5239d6d",
    "ContentTypeLookupPort": "interface:03c2fa5e4a",
    "ContentTypeNotActiveError": "class:5f85666f81",
    "ContentTypeNotFoundError": "class:a512ddaa3a",
    "CreateEntryRequired": "interface:2ca70d02dc",
    "ENTRY_LIFECYCLE_OPS": "variable:8f4b932e08",
-   "ENTRY_LIFECYCLE_OP_NAMES": "variable:402287ec12",
    "EntriesToolDeps": "interface:936b284027",
    "EntryFieldValidationError": "class:c170dbf3f3",
-   "EntryFieldsJson": "interface:6321772501",
-   "EntryLifecycleHandler": "type:aefe202dfa",
    "EntryLifecycleOp": "type:d6f04ed80e",
    "EntryListPort": "interface:698480b814",
    "EntryNotFoundError": "class:fc0d657098",
@@ -3523,30 +3508,24 @@
    "WatermarkPort": "interface:aa6b11fc28",
    "announceDueGoLives": "function:eee79baf30",
    "announcePendingGoLive": "function:0eedddd6b6",
-   "buildEntriesRegistrations": "function:34691b3cba",
    "createEntry": "function:eecc2f893e",
    "entriesAgentToolCatalog": "variable:af07a4aae8",
    "entriesDeps": "function:f03c361283",
-   "entriesDerivedRisk": "variable:2e4bbde8c0",
    "entryVersionConflictError": "function:a495f764e7",
    "entryWriteErrorStatus": "function:2764f4e6e4",
-   "goLiveEvent": "function:f935e3eec1",
    "importEntry": "function:c823f76341",
-   "listEntries": "function:903a6f8e4e",
    "parseEntryLifecycleOp": "function:7ff08c99d9",
    "publishEntry": "function:ce51bb13d3",
-   "selectVisibleEntryFields": "function:09ab8d935c",
-   "toEntryOutbox": "function:e566a51911",
+   "toEntryOutbox": "function:08700cf347",
    "unpublishEntry": "function:7c7e151790",
    "updateEntry": "function:b181b80aa9",
-   "validateFieldsAgainstSchema": "function:3a0788f658",
-   "wentLiveSinceSave": "function:fae0ffe273"
+   "validateFieldsAgainstSchema": "function:3a0788f658"
   }
  },
  "./entries/publish-ports": {
   "types": "./dist/entries/publish-ports.d.ts",
   "symbols": {
-   "EntryPublishPorts": "interface:02f9c53fe9"
+   "EntryPublishPorts": "interface:0f53216eb0"
   }
  },
  "./entries/site/contracts": {
@@ -3563,24 +3542,12 @@
  "./entries/site/public-list": {
   "types": "./dist/entries/site/public-list.d.ts",
   "symbols": {
-   "COLLECTION_LIST_FAQ_PAGE": "variable:b4b7d9d5a0",
-   "COLLECTION_LIST_LAYOUTS": "variable:a11a6de711",
    "CollectionListDisplay": "interface:ce7aaaf22a",
-   "CollectionListLayout": "type:bd6a8f2ea2",
-   "CollectionListQuery": "interface:21352e3d14",
-   "CollectionListStructuredData": "type:7c79757ef2",
-   "CollectionSortBy": "type:4a1590af82",
-   "CollectionWhereClause": "interface:1ec6793c7b",
-   "DEFAULT_COLLECTION_LIST_COLUMNS": "variable:133a26e7d4",
-   "DEFAULT_COLLECTION_LIST_LAYOUT": "variable:c223d2cd9f",
-   "DEFAULT_COLLECTION_LIST_LIMIT": "variable:4393cdb0ab",
-   "DEFAULT_COLLECTION_LIST_SORT": "variable:53bf8095c9",
-   "EntryDisplayListPort": "interface:bef95f9004",
+   "CollectionListQuery": "interface:def61696fe",
+   "CollectionSortBy": "type:37337e72d9",
+   "CollectionWhereClause": "type:e3c24ccc33",
+   "EntryDisplayListPort": "interface:97ddc58303",
    "EntryListExcludingTypesPort": "interface:78d3595d1b",
-   "MAX_COLLECTION_LIST_COLUMNS": "variable:cbf341e854",
-   "MAX_COLLECTION_LIST_LIMIT": "variable:af57200381",
-   "MIN_COLLECTION_LIST_COLUMNS": "variable:a2197da138",
-   "MIN_COLLECTION_LIST_LIMIT": "variable:ab34812cee",
    "ParseCollectionListConfigOptions": "interface:e4cdc7ac66",
    "ParseCollectionListConfigResult": "type:8866546d83",
    "entryPublicHref": "function:40a50314b8",
@@ -3600,9 +3567,7 @@
   "types": "./dist/entries/site/tool-registrations.d.ts",
   "symbols": {
    "EntriesToolDeps": "interface:936b284027",
-   "buildEntriesRegistrations": "function:34691b3cba",
-   "contributeEntriesTools": "function:08c8e70e77",
-   "entriesDerivedRisk": "variable:2e4bbde8c0"
+   "contributeEntriesTools": "function:08c8e70e77"
   }
  },
  "./entries/site/unreadable-owner-entries-repair": {
@@ -3619,11 +3584,6 @@
  "./entries/sql": {
   "types": "./dist/entries/sql/index.d.ts",
   "symbols": {
-   "EntryJsonDialectPort": "interface:78367dd50c",
-   "EntryRevisionTableRow": "interface:b4701720a4",
-   "EntrySqlRequired": "interface:b432dfca48",
-   "EntryTableRow": "interface:b35900f80d",
-   "EntryTables": "interface:8474ce470e",
    "SqlEntryRepo": "class:c7263f4112"
   }
  },
@@ -3647,7 +3607,6 @@
    "FORM_ATTEMPT_FIELD": "variable:39880d38ab",
    "FORM_ATTEMPT_MAX_AGE_MS": "variable:7f53a7bd81",
    "FORM_DELIVERY_EVENT": "variable:fb44c07315",
-   "FORM_DELIVERY_MAX_RETRY_AFTER_MS": "variable:8dfd8c15fb",
    "FORM_LONG_TEXT_MAX_CHARS": "variable:861a7f0724",
    "FORM_NOTIFY_DELIVERY_EVENT": "variable:91d97c86e8",
    "FORM_PULL_RECENT_MS": "variable:910fea98bb",
@@ -3681,7 +3640,7 @@
    "FormDeliveryBinding": "interface:ebce7cdd99",
    "FormDeliveryConnectionPort": "type:d9b3e14ea6",
    "FormDeliveryError": "class:49f58c1754",
-   "FormDeliveryErrorCode": "type:7a8e9e5ca1",
+   "FormDeliveryErrorCode": "type:63c2edd6c0",
    "FormDeliveryField": "interface:dcd1435c0e",
    "FormDeliveryForm": "interface:7eff90e2cc",
    "FormDeliveryJob": "interface:8d8c9c5f3e",
@@ -9180,7 +9139,7 @@
   "types": "./dist/widgets/resolvers/index.d.ts",
   "symbols": {
    "CORE_RESOLVERS": "variable:6662e97de7",
-   "CollectionListLayout": "type:b042da3b90",
+   "CollectionListLayout": "type:bd6a8f2ea2",
    "CollectionListPort": "interface:2173e14a9b",
    "CollectionListQuery": "interface:def61696fe",
    "CoreResolverDeps": "interface:46524b04a3",

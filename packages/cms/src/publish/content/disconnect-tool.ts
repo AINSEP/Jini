@@ -1,6 +1,6 @@
 import { buildDomainRegistrations, indexCatalogById, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
-import { adaptLegacyAuthorize, requireToolPermission } from "../../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { disconnectAndForgetDestination, type GrantReverseResult } from "./connect-destination.js";
 import type { PublishContentPeerRepoPort } from "./peer-registry.js";
 import { toolMetadata } from "./tool-metadata.js";

@@ -5,7 +5,8 @@ import type { resolveMenuDoc } from "../../navigation/index.js";
 /** The host's navigation resolver, retained as its owning function's type. */
 export interface MenusPort { resolveMenuDoc: typeof resolveMenuDoc; }
 
-export type CollectionListLayout = "cards" | "list" | "accordion" | "carousel";
+import type { CollectionListLayout } from "../../entries/site/contracts.js";
+export type { CollectionListLayout } from "../../entries/site/contracts.js";
 export interface CollectionListQuery {
   readonly type: string;
   readonly where: readonly { readonly field: string; readonly value: string | number | boolean }[];

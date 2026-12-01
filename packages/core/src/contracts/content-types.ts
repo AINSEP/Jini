@@ -1,4 +1,4 @@
-/** @agent-note Types only. The runtime parts come from the host; this area usually from `@jini-ai/cms`. */
+/** Content-type vocabulary and pure display policy shared by authoring and public rendering. */
 
 
 
@@ -39,4 +39,38 @@ export interface ContentTypeRecord {
    * pass it.
    */
   owner?: string;
+}
+
+/** Field kinds a card/list item may display by default. `relation` and `json` are excluded from
+ * the default set (D-plan "relation/json never shown by default") — they still render when named
+ * explicitly in an authored `fields` list, since that is a deliberate owner choice, not a default. */
+export const COLLECTION_DISPLAYABLE_FIELD_KINDS: ReadonlySet<ContentTypeFieldKind> = new Set([
+  "text",
+  "integer",
+  "real",
+  "boolean",
+  "datetime",
+]);
+
+/**
+ * Converts a declared field name into a display label: splits on `_`/`-`/camelCase boundaries,
+ * lowercases every word, and capitalizes only the first letter of the result (`"docs_page"` ->
+ * `"Docs page"`). Matches this repo's existing field-name-to-label convention rather than
+ * introducing a second one.
+ *
+ * @complexity O(n) in the field name's length.
+ */
+export function humanizeFieldName({ name }: { name: string }, _options = {}): string {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[_\-\s]+/)
+    .filter((word) => word.length > 0)
+    .map((word) => word.toLowerCase());
+
+  const [first, ...rest] = words;
+  if (first === undefined) {
+    return "";
+  }
+  const capitalizedFirst = first.charAt(0).toUpperCase() + first.slice(1);
+  return rest.length > 0 ? `${capitalizedFirst} ${rest.join(" ")}` : capitalizedFirst;
 }

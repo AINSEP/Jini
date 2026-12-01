@@ -16,11 +16,6 @@ import type { ContentTypeFieldDef, ContentTypeStatus } from "../content-types/ty
 
 export type EntryStatus = "draft" | "published" | "unpublished";
 
-/** The validated, namespaced field-extension envelope: `{ ext: { site: {...} } }`. */
-export interface EntryFieldsJson {
-  ext: { site: Record<string, unknown> };
-}
-
 export interface EntryRecord {
   id: string;
   workspaceId: string;
@@ -48,7 +43,6 @@ export interface OwningContentType {
 
 export interface ActorIdentityInput {
   actorId: string;
-  principalKind?: "user" | "agent" | "api_key";
   /** Trusted attribution for this write's outbox event, supplied by the caller's execution channel.
    *  Its `id` must equal `actorId`. Required (FIX 19 / H2): every writer names the trusted origin it
    *  writes for — a principal with no caller (boot, migration, sweeper) passes an explicit `system`

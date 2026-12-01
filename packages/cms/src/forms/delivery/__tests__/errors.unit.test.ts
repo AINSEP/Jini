@@ -3,7 +3,8 @@
  * only an allowlisted code, a bounded retry hint and a known outcome survive into the outbox.
  */
 import { describe, expect, test } from "vitest";
-import { FORM_DELIVERY_MAX_RETRY_AFTER_MS, FormDeliveryError, type FormDeliveryErrorCode } from "../index.js";
+import { FormDeliveryError, type FormDeliveryErrorCode } from "../index.js";
+import { FORM_DELIVERY_MAX_RETRY_AFTER_MS } from "../errors.js";
 import { safeFormDeliveryErrorCode } from "../errors.js";
 
 const CODES: FormDeliveryErrorCode[] = [

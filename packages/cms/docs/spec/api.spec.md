@@ -20,7 +20,7 @@ The intended convention is `(required, optional = {})`. Signatures below describ
 | Entry | Consumer-supplied ports and policy |
 | --- | --- |
 | `.` / `./core` | Commands: clock, ID generator, change-set store; optional outbox wiring; permission and authorize supplied together. Mutations supply inverse capture/execute and optional rollback/version capture. Tool registration supplies catalog, handlers and independent derived-risk map; confirmation supplies prepare/askHuman/run closures. |
-| `./core/tools` | Same tool-registration contracts with two-object wrappers; authorization is `AuthorizationPort(required, optional)` rather than the legacy single-object `AuthorizeFn`. `adaptLegacyAuthorize` bridges them. |
+| `@jini-ai/core/tool-permissions` | Shared permission checks and the legacy authorization adapter. |
 | `./navigation` | Menu repository; clock/IDs/outbox for writes; binding repository for locations/delete/read model; target-href resolver for non-URL resolution; optional tree limits. No authorization port on domain writers. |
 | `./media` | Upload: clock/IDs/media/blob/rendition repositories and blob store; optional MIME/size policy. Metadata/trash: media repo + clock. Purge/rollback: row stores + optional clock. GC: media/blob/journal stores, clock/IDs as required; unlink also needs blob store. Transform registry: clock/IDs/transform repo. Rendition: all row stores, blob store, transformer, clock/IDs. |
 | `./media/import` | HTTP client, outbound execution guard, byte ceiling, MIME allowlist and content sniffer; optional timeout. No repositories or persistence. |
@@ -353,9 +353,7 @@ const created = await createWorkspace({ deps: { repo: workspaceRepo, clock, idGe
 Source: [types.ts](../../src/entries/types.ts), [list.ts](../../src/entries/list.ts), [field-validation.ts](../../src/entries/field-validation.ts), [lifecycle-dispatch.ts](../../src/entries/lifecycle-dispatch.ts), [write-service.ts](../../src/entries/write-service.ts), [write-error-status.ts](../../src/entries/write-error-status.ts), [repo.memory.ts](../../src/entries/repo.memory.ts), [agent-tools.ts](../../src/entries/agent-tools.ts), [tool-registrations.ts](../../src/entries/tool-registrations.ts).
 
 ```ts
-declare function listEntries( required: { repo: EntryListPort; workspaceId: string }, optional: { type?: string | undefined } = {} ): Promise<{ items: EntryRecord[] }>;
 declare function validateFieldsAgainstSchema(required: { schema: ContentTypeFieldDef[]; fieldsJson: unknown; }, optional: { owner?: string | undefined; } = {}): ValidateFieldsResult;
-declare function selectVisibleEntryFields(required: { entry: { fieldsJson: unknown }; contentType: { fields: ContentTypeFieldDef[] }; }): Record<string, unknown>;
 declare function parseEntryLifecycleOp(requiredArgs: { op: unknown }, optionalArgs: Record<string, never> = {}): EntryLifecycleOp | null;
 declare function createEntry(required: CreateEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>>;
 declare function updateEntry(required: UpdateEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>>;
@@ -363,15 +361,14 @@ declare function importEntry(required: ImportEntryRequired): Promise<Result<{ en
 declare function publishEntry(required: PublishUnpublishEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>>;
 declare function unpublishEntry(required: PublishUnpublishEntryRequired): Promise<Result<{ entry: EntryRecord }, Error>>;
 declare function toEntryOutbox(deps: { outbox: { enqueue(event: { id: string; workspaceId: string; name: string; occurredAt: string; payload: Record<string, unknown>; }): Promise<void>; }; clock: Clock; idGen: { newId(): string }; workspaceId: string; }): OutboxPort;
-declare function buildEntriesRegistrations(routeDeps: EntriesToolDeps): ToolRegistration[];
 declare function entryWriteErrorStatus(required: { error: Error }, optional: Record<string, never> = {}): { status: number; code: string };
 declare function entriesDeps(routeDeps: EntriesToolDeps): { entryRepo; contentTypeRepo; clock; ids; authorize; outbox };
 ```
 
-Types/data: `EntryStatus`, `EntryFieldsJson`, `EntryRecord`, `OwningContentType`, `ActorIdentityInput`, `Result`, `EntryListPort`, `FieldValidationError`, `ValidateFieldsResult`, `EntryLifecycleOp`, `EntryLifecycleHandler`, `ENTRY_LIFECYCLE_OP_NAMES`, `ENTRY_LIFECYCLE_OPS`, `EntryRevisionInput`, `EntryRepoPort`, `ContentTypeLookupPort`, `OutboxPort`, `WatermarkPort`, `CreateEntryRequired`, `UpdateEntryRequired`, `ImportEntryRequired`, `PublishUnpublishEntryRequired`, `EntriesAgentToolSideEffect`, `EntriesAgentToolDefinition`, `entriesAgentToolCatalog`, `EntriesToolDeps`, `entriesDerivedRisk`.
+Types/data: `EntryStatus`, `EntryRecord`, `OwningContentType`, `ActorIdentityInput`, `Result`, `EntryListPort`, `FieldValidationError`, `ValidateFieldsResult`, `EntryLifecycleOp`, `ENTRY_LIFECYCLE_OPS`, `EntryRevisionInput`, `EntryRepoPort`, `ContentTypeLookupPort`, `OutboxPort`, `WatermarkPort`, `CreateEntryRequired`, `UpdateEntryRequired`, `ImportEntryRequired`, `PublishUnpublishEntryRequired`, `EntriesAgentToolSideEffect`, `EntriesAgentToolDefinition`, `entriesAgentToolCatalog`, `EntriesToolDeps`.
 
 ```ts
-interface ActorIdentityInput { actorId: string; principalKind?: "user" | "agent" | "api_key"; delegatedByWorkspaceId?: string | null; delegatedById?: string | null; }
+interface ActorIdentityInput { actorId: string; actor: MutationActor; delegatedByWorkspaceId?: string | null; delegatedById?: string | null; }
 interface EntryRevisionInput { entryId: string; workspaceId: string; op: "create" | "update" | "publish" | "unpublish"; stateJson: EntryRecord; actorId: string; delegatedByWorkspaceId: string | null; delegatedById: string | null; recordedAt: string; }
 interface CreateEntryRequired { deps: { entryRepo: EntryRepoPort; contentTypeRepo: ContentTypeLookupPort; clock: Clock; ids: { newId: () => string }; authorize: AuthorizeFn; outbox: OutboxPort; watermark?: WatermarkPort; onWritten?: (entry: EntryRecord) => Promise<void>; }; input: ActorIdentityInput & { workspaceId: string; type: string; slug: string; title: string; fieldsJson: unknown; bodyJson?: unknown; owner?: string | undefined; }; }
 interface UpdateEntryRequired { deps: ExistingEntryTransitionDeps; input: ActorIdentityInput & { workspaceId: string; id: string; title?: string | undefined; fieldsJson?: unknown; bodyJson?: unknown; expectedVersion: number; owner?: string | undefined; }; }
@@ -545,32 +542,6 @@ const result = await setActiveTheme({ deps: { repo: presentationRepo, clock, ava
   input: { workspaceId, activeThemeId: discoveredThemeId } }, {});
 ```
 
-### `./core/tools`
-
-Source: [args.ts](../../src/core/tools/args.ts).
-
-```ts
-declare function requireToolPermission(required: RequireToolPermissionRequired, optional: RequireToolPermissionOptional = {}): Promise<void>;
-declare function adaptLegacyAuthorize(required: { authorize: AuthorizeFn }, _optional: Record<string, never> = {}): AuthorizationPort;
-```
-
-Types/data: `RequireToolPermissionRequired`, `RequireToolPermissionOptional`, `WithSchemaOnRejectionRequired`, `BuildDomainRegistrationsRequired`, `BuildDomainRegistrationsOptional`.
-
-```ts
-interface RequireToolPermissionRequired { authorize: AuthorizationPort; workspaceId: string; principalId: string; permission: string; }
-interface RequireToolPermissionOptional { entityType?: string | undefined; entityId?: string | undefined; }
-interface WithSchemaOnRejectionRequired<T> { toolId: string; catalog: ReadonlyMap<string, legacy.WirableToolDefinition>; isShapeRejection: (required: { error: unknown }) => boolean; fn: () => Promise<T>; }
-interface BuildDomainRegistrationsOptional { unwiredToolIds?: ReadonlySet<string>; }
-```
-
-Wiring (adapters/context are host-provided):
-
-```ts
-import { requireToolPermission, adaptLegacyAuthorize } from "@jini-ai/cms/core/tools";
-await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize }),
-  workspaceId, principalId, permission }, { entityType, entityId });
-```
-
 ### `./media/import`
 
 Source: [ports.ts](../../src/media/import/ports.ts), [fetch-image.ts](../../src/media/import/fetch-image.ts).
@@ -704,4 +675,4 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./core`, `./navigation`, `./media`, `./settings`, `./workspace`, `./entries`, `./content-types`, `./taxonomy`, `./presentation`, `./core/tools`, `./media/import`, `./http/settings`, `./trash`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./core`, `./navigation`, `./media`, `./settings`, `./workspace`, `./entries`, `./content-types`, `./taxonomy`, `./presentation`, `./media/import`, `./http/settings`, `./trash`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

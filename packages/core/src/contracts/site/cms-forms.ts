@@ -3,7 +3,7 @@
  * delivery binding, its job status and safe error codes, the destination form/credential shapes, the
  * connection port and the publish-side receiver port. Moved from `@jini-ai/cms/forms`
  * (`delivery/types.ts`, `delivery/status.ts`, `destination-contracts.ts`), which re-exports them.
- * Types only (XP4).
+ * Also owns the runtime allowlist for ledger-safe delivery failures.
  *
  * Also carries the form-definition persistence shapes (`FormDefinitionRecord`,
  * `FormDefinitionRepoPort` and their closure), an additive copy of cms's `forms/types.ts` and
@@ -29,16 +29,11 @@ export interface FormDeliveryBinding {
 }
 
 /** The only error codes that may reach the outbox ledger or a status read. */
-export type FormDeliveryErrorCode =
-  | "authorization-required"
-  | "rate-limited"
-  | "configuration-invalid"
-  | "mapping-invalid"
-  | "resource-not-granted"
-  | "destination-limit"
-  | "outcome-unknown"
-  | "adapter-unavailable"
-  | "delivery-failed";
+export const FORM_DELIVERY_LEDGER_CODES = [
+  "authorization-required", "rate-limited", "configuration-invalid", "mapping-invalid", "resource-not-granted",
+  "destination-limit", "outcome-unknown", "adapter-unavailable", "delivery-failed",
+] as const;
+export type FormDeliveryErrorCode = (typeof FORM_DELIVERY_LEDGER_CODES)[number];
 
 export type FormDeliveryState = "pending" | "retrying" | "completed" | "failed";
 export interface FormDeliveryJobStatus {
