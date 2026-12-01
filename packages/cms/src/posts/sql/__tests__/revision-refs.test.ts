@@ -323,3 +323,21 @@ it("Postgres decoded JSON inverse payloads protect the referenced version withou
     expect(await restoreRefs({ scope: { ...scope, workspaceId: "foreign" }, revision })).toBe(false);
   } finally { await kernel.close(); }
 });
+
+it.each(['null', '{"version":null}', '[]'])("a readable inverse without a version (%s) does not retain an unrelated revision", async payload => {
+  const kernel = sqliteKernel<unknown>({ source: new Database(":memory:") });
+  try {
+    await kernel.execute(sql`CREATE TABLE posts (workspace_id TEXT,id TEXT,status TEXT,version INTEGER)`);
+    await kernel.execute(sql`CREATE TABLE change_sets (id TEXT,workspace_id TEXT,status TEXT)`);
+    await kernel.execute(sql`CREATE TABLE change_set_items (id TEXT,change_set_id TEXT,entity_id TEXT,before_revision_id TEXT,after_revision_id TEXT,inverse_payload_json TEXT)`);
+    await kernel.execute(sql`INSERT INTO change_sets VALUES ('pending','w','applied')`);
+    await kernel.execute(sql`INSERT INTO change_set_items VALUES ('item','pending','p',NULL,NULL,${payload})`);
+    const { restoreRefs } = postRevisionRefProbes({ kernel });
+    const scope = { workspaceId: "w", postId: "p", kind: "post" };
+    const revision = { id: "old", seq: 2, recordedAt: "2026-01-01", restoredFrom: null };
+    expect(await restoreRefs({ scope, revision })).toBe(false);
+    await kernel.execute(sql`UPDATE change_set_items SET inverse_payload_json='{"version":2}' WHERE id='item'`);
+    expect(await restoreRefs({ scope, revision })).toBe(true);
+    expect(await restoreRefs({ scope, revision: { ...revision, seq: 3 } })).toBe(false);
+  } finally { await kernel.close(); }
+});

@@ -145,3 +145,27 @@ it("names both failures if the new entity cannot be created and the retired enti
   expect(f.recordContentApplied).not.toHaveBeenCalled();
   expect(await f.baselineRepo.findOne(f.baselineKey)).toBeNull();
 });
+
+it.each(["missing snapshot", "missing destination", "changed hash", "changed version"] as const)(
+  "preserves the previous sync baseline after a non-writing refresh sees a %s", async change => {
+    const f = rowFixture();
+    await f.setBaseline("previous-agreement", CONTENT_HASH_VERSION);
+    const before = await f.baselineRepo.findOne(f.baselineKey);
+    const snapshot = change === "missing snapshot" ? null : f.current;
+    f.inspect.mockResolvedValueOnce(change === "missing destination" ? null : {
+      ...f.current,
+      hash: change === "changed hash" ? "concurrent-hash" : f.current.hash,
+      version: change === "changed version" ? f.current.version + 1 : f.current.version,
+    });
+    const row = { ...f.row, outcome: "unchanged" as const, writes: false };
+
+    expect(await refreshNonWritingRow({ row, ctx: f.ctx, destinationSnapshot: snapshot })).toEqual({
+      row: { ...row, outcome: "conflict", writes: false, reason: "The destination changed before its sync baseline was saved." },
+      changeSetId: null, retiredChangeSetId: null,
+    });
+    expect(f.inspect.mock.calls).toEqual([[{ id: "photo-7" }]]);
+    expect(await f.baselineRepo.findOne(f.baselineKey)).toEqual(before);
+    expect(f.apply).not.toHaveBeenCalled();
+    expect(f.recordContentApplied).not.toHaveBeenCalled();
+  },
+);
