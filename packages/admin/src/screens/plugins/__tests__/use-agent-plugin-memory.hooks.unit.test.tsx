@@ -169,3 +169,55 @@ it("keeps the editor disabled and exposes a status if a successful read has malf
     log.mockRestore();
   }
 });
+
+it("ignores an older plugin read that resolves after the current note is edited", async () => {
+  const oldRead = deferred<PluginMemoryListing>();
+  const currentRead = deferred<PluginMemoryListing>();
+  const read = vi.fn<AgentPluginMemoryPort["read"]>(({ pluginId }) => {
+    if (pluginId === "planner") return oldRead.promise;
+    if (pluginId === "calendar") return currentRead.promise;
+    throw new Error(`unexpected plugin: ${pluginId}`);
+  });
+  const saveNote = vi.fn<AgentPluginMemoryPort["saveNote"]>();
+  const { result, rerender } = mount({ read, saveNote });
+  await waitFor(() => expect(read.mock.calls).toEqual([[{ pluginId: "planner" }]]));
+  rerender({ id: "calendar" });
+  await waitFor(() => expect(read.mock.calls).toEqual([[{ pluginId: "planner" }], [{ pluginId: "calendar" }]]));
+  const current = listing("calendar", [{ relativePath: "calendar.md", text: "Calendar saved" }]);
+  await act(async () => { currentRead.resolve(current); });
+  await waitFor(() => expect(result.current.text).toBe("Calendar saved"));
+  act(() => result.current.setText({ text: "Calendar draft" }));
+  await act(async () => { oldRead.resolve(listing("planner", [{ relativePath: "project.md", text: "Old planner" }])); });
+  expect(result.current.listing).toEqual(current);
+  expect(result.current.entryPath).toBe("calendar.md");
+  expect(result.current.text).toBe("Calendar draft");
+  expect(result.current.editorDisabled).toBe(false);
+  expect(result.current.status).toBeNull();
+  expect(saveNote.mock.calls).toEqual([]);
+});
+
+it("refreshes the listing after a locale change without hydrating over an edited note", async () => {
+  const initial = listing("planner", [{ relativePath: "project.md", text: "Initial saved note" }]);
+  const refreshed = listing("planner", [{ relativePath: "project.md", text: "Remote revision" }]);
+  const pending = deferred<PluginMemoryListing>();
+  let reads = 0;
+  const read = vi.fn<AgentPluginMemoryPort["read"]>(({ pluginId }) => {
+    if (pluginId !== "planner") throw new Error(`unexpected plugin: ${pluginId}`);
+    reads += 1;
+    return reads === 1 ? Promise.resolve(initial) : pending.promise;
+  });
+  const port = { read, saveNote: vi.fn<AgentPluginMemoryPort["saveNote"]>() };
+  const { result, rerender } = renderHook(({ t }) => useAgentPluginMemory({ pluginId: "planner", port, t, describeApiError }), {
+    initialProps: { t: english }, wrapper: PluginQueryHarness,
+  });
+  await waitFor(() => expect(result.current.text).toBe("Initial saved note"));
+  act(() => result.current.setText({ text: "Unsaved local revision" }));
+  rerender({ t: key => `fr:${key}` });
+  await waitFor(() => expect(read.mock.calls).toEqual([[{ pluginId: "planner" }], [{ pluginId: "planner" }]]));
+  await act(async () => { pending.resolve(refreshed); });
+  await waitFor(() => expect(result.current.listing).toEqual(refreshed));
+  expect(result.current.entryPath).toBe("project.md");
+  expect(result.current.text).toBe("Unsaved local revision");
+  expect(result.current.editorDisabled).toBe(false);
+  expect(result.current.status).toBeNull();
+});

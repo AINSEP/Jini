@@ -164,6 +164,22 @@ it("provides accessible fallbacks without substituting title for authored alt", 
   expect(mediaAltText({ item: asset("one", { title: "" }), untitledAsset: "Untitled" })).toBe("Untitled");
 });
 
+it("orders an oldest-first response newest first without changing the fetched list", () => {
+  const media = [
+    asset("z", { createdAt: "2026-09-01T00:00:00Z" }),
+    asset("a", { createdAt: "2026-10-01T00:00:00Z" }),
+    asset("m", { createdAt: "2026-11-01T00:00:00Z" }),
+  ];
+  expect(sortMediaByOrder({ media, orderBy: "created" }).map(({ id }) => id)).toEqual(["m", "a", "z"]);
+  expect(media.map(({ id }) => id)).toEqual(["z", "a", "m"]);
+});
+
+it("orders matching titles by ascending ID even when the input IDs already ascend", () => {
+  const media = [asset("a", { title: "Apple" }), asset("b", { title: " apple " }), asset("c", { title: "APPLE" })];
+  expect(sortMediaByOrder({ media, orderBy: "alphabetical" }).map(({ id }) => id)).toEqual(["a", "b", "c"]);
+  expect(sortMediaByOrder({ media: [...media].reverse(), orderBy: "alphabetical" }).map(({ id }) => id)).toEqual(["a", "b", "c"]);
+});
+
 it.each([
   ["images", "Upload image"], ["videos", "Upload video"],
   ["all", "Upload image or video"], ["trash", "Upload image or video"],
