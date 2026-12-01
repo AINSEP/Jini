@@ -4966,10 +4966,7 @@
  "./screens/sites/use-sites-config.hooks": {
   "types": "./dist/screens/sites/use-sites-config.hooks.d.ts",
   "symbols": {
-   "SitesConfigAsyncAction": "interface:e04423bf32",
    "SitesConfigController": "type:1745a3477a",
-   "SitesConfigDeps": "interface:47c395a02e",
-   "SitesConfigPort": "interface:c1ee5c08be",
    "useSitesConfig": "function:99fae00fa2"
   }
  },
@@ -4989,7 +4986,6 @@
  "./screens/skills/skill-failure": {
   "types": "./dist/screens/skills/skill-failure.d.ts",
   "symbols": {
-   "SkillFailureApiError": "type:2b4d64c590",
    "skillFailure": "function:ae3039ee65"
   }
  },
@@ -5032,24 +5028,16 @@
  "./screens/skills/skills-screen.types": {
   "types": "./dist/screens/skills/skills-screen.types.d.ts",
   "symbols": {
-   "SkillConfirmationView": "interface:8c7fe35317",
    "SkillDialogClassNames": "interface:dc6165f808",
    "SkillFailureHost": "type:7f1d51562b",
    "SkillInstallConfirmationHooks": "interface:9372f151b0",
    "SkillInstallView": "interface:dd777b3d0d",
    "SkillRowClassNames": "interface:3401fb914e",
    "SkillRowView": "interface:1fda0f9230",
-   "SkillsInstallFieldRowProps": "interface:3dbb3d4715",
    "SkillsScreenClassNames": "interface:e503bc2af0",
    "SkillsScreenComponents": "interface:04cc809e15",
    "SkillsScreenController": "interface:55c0b3778a",
    "SkillsScreenHooks": "interface:509322306d"
-  }
- },
- "./screens/skills/skills-visuals": {
-  "types": "./dist/screens/skills/skills-visuals.d.ts",
-  "symbols": {
-   "SkillChevronIcon": "function:1b82074763"
   }
  },
  "./screens/skills/skills.css": {
@@ -5085,7 +5073,6 @@
   "types": "./dist/screens/taxonomy/api/taxonomy-api.d.ts",
   "symbols": {
    "TaxonomyApi": "type:3301656947",
-   "TaxonomyRequestFn": "type:8463ff8cc4",
    "createTaxonomyApi": "function:763b4e8f25"
   }
  },
@@ -5101,7 +5088,6 @@
  "./screens/taxonomy/hooks/merge-term-section-dependencies.hooks": {
   "types": "./dist/screens/taxonomy/hooks/merge-term-section-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeMergeTermSectionPortOptions": "interface:62a7875b29",
    "createFakeMergeTermSectionPort": "function:5c1537697e",
    "createMergeTermSectionPort": "function:41acc2f2fa"
   }
@@ -5115,7 +5101,6 @@
  "./screens/taxonomy/hooks/new-taxonomy-form-dependencies.hooks": {
   "types": "./dist/screens/taxonomy/hooks/new-taxonomy-form-dependencies.hooks.d.ts",
   "symbols": {
-   "FakeNewTaxonomyFormPortOptions": "interface:4579699b3f",
    "createFakeNewTaxonomyFormPort": "function:d9275911f2",
    "createNewTaxonomyFormPort": "function:59cff1b4ca"
   }
@@ -5130,7 +5115,6 @@
   "types": "./dist/screens/taxonomy/hooks/new-term-form-dependencies.hooks.d.ts",
   "symbols": {
    "AdminTermCreateCall": "interface:c660ac9bf5",
-   "FakeNewTermFormPortOptions": "interface:d9a0fdbd66",
    "createFakeNewTermFormPort": "function:c4f97efdc0",
    "createNewTermFormPort": "function:b34cc9d687"
   }
@@ -5269,7 +5253,6 @@
  "./screens/taxonomy/Taxonomy": {
   "types": "./dist/screens/taxonomy/Taxonomy.d.ts",
   "symbols": {
-   "NewTaxonomyFormProps": "interface:e5a58c159e",
    "Taxonomy": "function:4b2f2d7acd",
    "TaxonomyProps": "interface:a4d3856d76"
   }
@@ -5325,8 +5308,7 @@
  "./screens/taxonomy/TaxonomyRowMenu": {
   "types": "./dist/screens/taxonomy/TaxonomyRowMenu.d.ts",
   "symbols": {
-   "TaxonomyRowMenu": "function:30785b7b3b",
-   "TaxonomyRowMenuProps": "type:4dca7767a9"
+   "TaxonomyRowMenu": "function:30785b7b3b"
   }
  },
  "./screens/taxonomy/TaxonomyRowMenu.hooks": {
@@ -5340,8 +5322,7 @@
   "symbols": {
    "TermPicker": "function:b2fb97a4b3",
    "TermPickerProps": "interface:4e02d07f58",
-   "TermPickerSuggestInputProps": "interface:eb8d5ad638",
-   "UseTermPickerHook": "type:bf1eae5944"
+   "TermPickerSuggestInputProps": "interface:eb8d5ad638"
   }
  },
  "./screens/trash/api/trash-api": {

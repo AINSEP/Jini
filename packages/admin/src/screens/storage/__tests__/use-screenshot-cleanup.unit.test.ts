@@ -23,7 +23,7 @@ describe("useScreenshotCleanup", () => {
 
 });
 
-it("reports a refused apply, discards its grant and resets to idle", async () => {
+it("reports a refused apply, discards its grant and retries with a fresh preview", async () => {
   const refusal = new Error("Preview expired");
   const client: ScreenshotCleanupClient = { preview: vi.fn(async () => PREVIEW), apply: vi.fn().mockRejectedValue(refusal) };
   const describeError = vi.fn(({ error }: { error: unknown }) => error === refusal ? "Preview expired" : "Unexpected failure");
@@ -36,6 +36,12 @@ it("reports a refused apply, discards its grant and resets to idle", async () =>
   expect(result.current.state).toEqual({ status: "error", message: "Preview expired" });
   await act(async () => { await result.current.confirm(); });
   expect(client.apply).toHaveBeenCalledTimes(1);
-  act(() => result.current.reset());
-  expect(result.current.state).toEqual({ status: "idle" });
+  const fresh = { ...PREVIEW, previewToken: "t2" };
+  vi.mocked(client.preview).mockResolvedValueOnce(fresh);
+  await act(async () => { await result.current.preview({ before: 90 }); });
+  expect(client.preview).toHaveBeenLastCalledWith({ before: 90 });
+  expect(result.current.state).toEqual({ status: "shown", preview: fresh });
+  await act(async () => { await result.current.confirm(); });
+  expect(client.apply).toHaveBeenCalledTimes(2);
+  expect(client.apply).toHaveBeenLastCalledWith({ previewToken: "t2" });
 });

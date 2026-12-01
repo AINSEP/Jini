@@ -1,4 +1,5 @@
 import type { DragEvent } from "react";
+import { MAX_SKILL_BYTES, MAX_SKILL_FILES, SKILL_UPLOAD_LIMIT_MESSAGE } from "./skill-upload-limits.js";
 
 interface DropEntry {
   name: string; fullPath: string; isFile: boolean; isDirectory: boolean;
@@ -19,7 +20,7 @@ async function collect(entries: readonly DropEntry[]) {
     if (!readFile) throw new Error(`skill file ${entry.name} cannot be read`);
     const file = await new Promise<File>((resolve, reject) => readFile.call(entry, resolve, reject));
     total += file.size;
-    if (files.length >= 256 || total > 8 * 1024 * 1024) throw limit({ message: "Choose up to 256 files, 8 MiB total." });
+    if (files.length >= MAX_SKILL_FILES || total > MAX_SKILL_BYTES) throw limit({ message: SKILL_UPLOAD_LIMIT_MESSAGE });
     files.push(file); paths.push(entry.fullPath.replace(/^\/+/, ""));
   }
   function countVisit({ depth }: { depth: number }, _optional = {}): void {

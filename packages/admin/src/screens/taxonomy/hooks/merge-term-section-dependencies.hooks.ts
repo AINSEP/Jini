@@ -17,7 +17,7 @@ export function createMergeTermSectionPort({ api }: { api: TaxonomyApi }, _optio
 }
 
 /** Seed state for {@link createFakeMergeTermSectionPort}. */
-export interface FakeMergeTermSectionPortOptions {
+interface FakeMergeTermSectionPortOptions {
   /** `overlappingContentCount` the fake's `planMergeTerm` reports — defaults to 0 (no overlap). */
   overlappingContentCount?: number;
   /** When set, `planMergeTerm` rejects with this message instead of succeeding. */

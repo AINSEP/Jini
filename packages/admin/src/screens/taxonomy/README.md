@@ -8,7 +8,7 @@ per-hook ports, the taxonomy API client and the live/fake port implementations.
 The host injects everything this folder needs; nothing here reaches a host module.
 
 - `api/taxonomy-api.ts` — `createTaxonomyApi({ request })`. `request` is the host's authenticated
-  admin request (`TaxonomyRequestFn`): it owns the base URL, auth, retries and error decoding.
+  admin request (`AdminRequestFn` from `contracts/admin-request`): it owns the base URL, auth, retries and error decoding.
 - `hooks/*-dependencies.hooks.ts` — `createMergeTermSectionPort({ api })`,
   `createNewTaxonomyFormPort({ api })`, `createNewTermFormPort({ api })` and
   `createTermPickerPort({ api, me })`, where `me` is the host auth client's current-user call. The

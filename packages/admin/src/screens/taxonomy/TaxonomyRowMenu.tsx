@@ -7,7 +7,7 @@ import type { useTaxonomyRowMenu } from "./TaxonomyRowMenu.hooks.js";
 
 type MenuState = ReturnType<typeof useTaxonomyRowMenu>;
 
-export type TaxonomyRowMenuProps = Pick<RowMenuProps, "items" | "triggerLabel" | "agentHandle"> & {
+type TaxonomyRowMenuProps = Pick<RowMenuProps, "items" | "triggerLabel" | "agentHandle"> & {
   /** Mounted page root, outside the row scroller and inside the scoped agent driver. */
   portalContainer: HTMLElement | null;
   /** The menu state hook; the host injects `useTaxonomyRowMenu` (or a test double). */

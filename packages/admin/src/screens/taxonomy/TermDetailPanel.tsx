@@ -9,7 +9,7 @@ import type { TaxonomyScreenHooks, TaxonomyScreenParts, Translate } from "./taxo
  * selected): status/parent/version, the rename form and the three-step merge wizard.
  */
 
-export interface MergeTermSectionProps {
+interface MergeTermSectionProps {
   taxonomy: AdminTaxonomyWithTerms;
   term: AdminTerm;
   onMerged: () => void;
@@ -167,7 +167,7 @@ function MergeTermSection(props: MergeTermSectionProps): JSX.Element | null {
   );
 }
 
-export interface TermDetailPanelProps {
+interface TermDetailPanelProps {
   taxonomy: AdminTaxonomyWithTerms;
   term: AdminTerm;
   onRenamed: () => void;

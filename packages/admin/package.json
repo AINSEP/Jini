@@ -296,7 +296,6 @@
       "./screens/skills/Skills": "browser",
       "./screens/skills/skills-i18n": "universal",
       "./screens/skills/skills-screen.types": "universal",
-      "./screens/skills/skills-visuals": "browser",
       "./screens/skills/Skills.hooks": "browser",
       "./screens/skills/use-skill-confirmation.hooks": "browser",
       "./screens/skills/skill-drop": "browser",
@@ -2559,11 +2558,6 @@
       "types": "./dist/screens/skills/skills-screen.types.d.ts",
       "import": "./dist/screens/skills/skills-screen.types.js",
       "default": "./dist/screens/skills/skills-screen.types.js"
-    },
-    "./screens/skills/skills-visuals": {
-      "types": "./dist/screens/skills/skills-visuals.d.ts",
-      "import": "./dist/screens/skills/skills-visuals.js",
-      "default": "./dist/screens/skills/skills-visuals.js"
     },
     "./screens/skills/Skills.hooks": {
       "types": "./dist/screens/skills/Skills.hooks.d.ts",
