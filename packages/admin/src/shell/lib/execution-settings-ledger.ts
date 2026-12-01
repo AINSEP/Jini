@@ -38,13 +38,9 @@ const KEYS = {
  *  treats 0 as meaningless. */
 const MAX_TOKENS_UNSET_SENTINEL = 0;
 
-/** Scope for the ledger values. Workspace-scoped so one operator's endpoint
- *  choice doesn't silently become every workspace's. */
-const SCOPE: SettingScope = "workspace";
-
 /** Composer selections belong to the person; the workspace value remains their inherited default. */
 function executionSettingScope({ key }: { key: string }, _optional: Record<string, never> = {}): SettingScope {
-  return key.startsWith("localCli.") ? "user" : SCOPE;
+  return key.startsWith("localCli.") ? "user" : "workspace";
 }
 
 /** A key exists — either just typed in this form, or already stored on the server. Both make the
