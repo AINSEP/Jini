@@ -4,7 +4,7 @@ import { FORM_SCHEMA_HASH_FIELD, matchesFormSchemaHash, resolvePortableFormField
 import { submissionEvidenceSchema } from './submission-evidence.js';
 import type { FieldDescriptor, FormDefinitionRecord } from './types.js';
 
-export type FormRetryAnswer = string | boolean | number | string[];
+type FormRetryAnswer = string | boolean | number | string[];
 export interface FormRetryDraft { answers: Record<string, FormRetryAnswer>; truncated: boolean; truncatedFields: string[] }
 const RESERVED: ReadonlySet<string> = new Set([FORM_SCHEMA_HASH_FIELD, '_hp', '_attempt']);
 // Leave room for names repeated in the copy-only list; the entire draft stays below 64 KiB.

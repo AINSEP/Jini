@@ -1,7 +1,6 @@
-import { deleteMapRecord } from "@jini-ai/core/records";
+import { deleteMapRecord, omitKeys } from "@jini-ai/core/records";
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
 // The local trash fork was removed; @jini-ai/cms/trash owns the shared adapter/hooks.
-import { encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
 import type { UUID } from "@jini-ai/core/primitives";
 import { FormSlugConflictError } from "./errors.js";
 import type { FormDefinitionRepoPort, FormSubmissionRepoPort } from "./ports.js";
@@ -39,9 +38,7 @@ function cloneStored(row: StoredFormDefinition): StoredFormDefinition {
 
 /** Strips the internal-only `deletedAt` before a row crosses `FormDefinitionRepoPort`'s boundary. */
 function toPublicRecord(row: StoredFormDefinition): FormDefinitionRecord {
-  const record = cloneStored(row);
-  Reflect.deleteProperty(record, "deletedAt");
-  return record;
+  return omitKeys({ source: cloneStored(row), keys: ["deletedAt"] });
 }
 
 export class InMemoryFormDefinitionRepo implements FormDefinitionRepoPort {
@@ -151,10 +148,7 @@ function cloneSubmission(row: StoredFormSubmission): StoredFormSubmission {
 
 /** The port's view of a stored row: the Trash columns stay inside this adapter. */
 function toSubmissionRecord(row: StoredFormSubmission): FormSubmissionRecord {
-  const record = { ...row };
-  Reflect.deleteProperty(record, "deletedAt");
-  Reflect.deleteProperty(record, "version");
-  return { ...record, data: structuredClone(record.data), ...(record.evidence ? { evidence: structuredClone(record.evidence) } : {}) };
+  return omitKeys({ source: cloneSubmission(row), keys: ["deletedAt", "version"] });
 }
 
 export class InMemoryFormSubmissionRepo implements FormSubmissionRepoPort {
@@ -169,7 +163,7 @@ export class InMemoryFormSubmissionRepo implements FormSubmissionRepoPort {
   }
 
   async create(record: FormSubmissionRecord): Promise<void> {
-    this.rows.set(record.id, { ...record, data: structuredClone(record.data), ...(record.evidence ? { evidence: structuredClone(record.evidence) } : {}), deletedAt: null, version: 1 });
+    this.rows.set(record.id, cloneSubmission({ ...record, deletedAt: null, version: 1 }));
   }
 
   /** Rolls this repo's rows back when `work` throws, as the SQL adapter's transaction does. Calls
@@ -209,12 +203,9 @@ export class InMemoryFormSubmissionRepo implements FormSubmissionRepoPort {
         return b.id.localeCompare(a.id);
       });
 
-    // Keep the published id cursor (unknown ids restart at the first page). Internally the
-    // shared keyset owner identifies a position by its timestamp and id, without another codec.
-    const cursorRow = optional.cursor ? all.find((row) => row.id === optional.cursor) : undefined;
-    const position = cursorRow ? encodeKeysetCursor({ createdAt: cursorRow.submittedAt, id: cursorRow.id }) : undefined;
-    const startIndex = position
-      ? all.findIndex((row) => encodeKeysetCursor({ createdAt: row.submittedAt, id: row.id }) === position) + 1
+    // The published cursor is a row id; missing or unknown ids restart at the first page.
+    const startIndex = optional.cursor
+      ? all.findIndex((row) => row.id === optional.cursor) + 1
       : 0;
     const page = all.slice(startIndex, startIndex + required.limit);
     const nextCursor =

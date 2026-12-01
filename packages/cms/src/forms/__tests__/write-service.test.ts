@@ -9,7 +9,7 @@ import {
   FormDefinitionNotFoundError,
 } from "../errors.js";
 import { InMemoryFormDefinitionRepo } from "./repo.fixture.js";
-import { createFormCollectionRegistry } from "../provider.js";
+import { createFormCollectionRegistry } from "../../core/form-collection.js";
 import type { HtmlFormDefinitionRecord } from "../fields-json.js";
 import type { NotifyConfig } from "../types.js";
 import {

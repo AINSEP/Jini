@@ -2,6 +2,7 @@
 import type { sniffContentType as SniffContentType, uploadMedia as UploadMedia, trashMedia as TrashMedia, UploadMediaDeps } from "../../media/index.js";
 import type { purgeMedia as PurgeMedia } from "../../media/site/purge-media.js";
 import type { MediaContentTypeStorePort } from "../../media/site/content-type-store.js";
+import type { FormFileStoragePort } from "../types.js";
 /** The media domain's operations, bound by the host so the forms domain never reaches media at runtime. */
 export interface FormFileMediaOps {
   sniffContentType: typeof SniffContentType;
@@ -9,10 +10,8 @@ export interface FormFileMediaOps {
   trashMedia: typeof TrashMedia;
   purgeMedia: typeof PurgeMedia;
 }
-/** Structural until the updated Jini forms declarations are built; no new runtime package imports. */
-export interface FormFileStorage {
-  detectContentType(required: { bytes: Uint8Array }, optional?: Record<string, never>): string;
-  store(required: { workspaceId: string; submissionId: string; fieldId: string; file: { filename: string; contentType: string; bytes: Uint8Array } }, optional?: Record<string, never>): Promise<{ mediaId: string; filename: string; contentType: string; byteSize: number }>;
+/** Upload input/results follow the canonical port; compensation needs only the media id. */
+export interface FormFileStorage extends Pick<FormFileStoragePort, "detectContentType" | "store"> {
   discard(required: { workspaceId: string; reference: { mediaId: string } }, optional?: Record<string, never>): Promise<void>;
 }
 /** Binds existing storage ports. PDF signature support stays local until Jini's media sniffer gains it.

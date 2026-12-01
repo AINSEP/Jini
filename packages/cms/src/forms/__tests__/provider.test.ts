@@ -1,6 +1,6 @@
 import { webcrypto } from "node:crypto";
 import { test, expect } from 'vitest';
-import { createFormCollectionRegistry, resolveFormCollectionPlan, describeFormCollectionProviders } from '../provider.js';
+import { createFormCollectionRegistry, resolveFormCollectionPlan, describeFormCollectionProviders } from '../../core/form-collection.js';
 import { encodeFormFields, decodeFormFields } from '../fields-json.js';
 
 

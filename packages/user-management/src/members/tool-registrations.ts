@@ -340,8 +340,8 @@ function memberSignInHandlers(deps: MembersToolDeps): Record<string, ToolHandler
         // precisely the reason a model needs in order to back off instead of hammering the same
         // call. Thrown directly rather than routed through `MEMBERS_MODEL_FACING_ERRORS` because
         // this is THIS wiring layer's own check against an injected limiter, not a domain error
-        // class `write-service.ts` raises — the same shape `features/forms/tool-registrations.ts`'s
-        // `requireSubmissionsLimit` uses for its own ad-hoc check.
+        // class `write-service.ts` raises — the same shape the Forms submission tools use
+        // for their own strict limit check.
         throw new ToolInputError({ message: `MEMBERS_RATE_LIMITED: too many sign-in requests for '${email}' — retry after ${rateLimitResult.retryAfterSeconds}s` });
       }
 

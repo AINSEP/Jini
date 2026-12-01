@@ -1,5 +1,6 @@
 import type { UUID } from "@jini-ai/core/primitives";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
+import { omitKeys } from "@jini-ai/core/records";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { FormsTables, FormDefinitionDatabase, FormSubmissionDatabase } from "./tables.js";
 import { FormSlugConflictError } from "../errors.js";
@@ -9,7 +10,6 @@ import {
   toDefinitionRow,
   toSubmissionRecord,
   toSubmissionRow,
-  updatableDefinitionColumns,
 } from "./repo.rows.js";
 import type { FormDefinitionRecord, FormSubmissionPage, FormSubmissionRecord } from "../types.js";
 import type { Kysely } from "kysely";
@@ -36,27 +36,21 @@ export class SqlFormDefinitionRepo implements FormDefinitionRepoPort {
 
   /** Trash-aware: `deleted_at IS NULL` excludes a trashed row (`ports.ts`'s fail-closed-reads doc). */
   async findById(required: { workspaceId: UUID; id: UUID }): Promise<FormDefinitionRecord | null> {
-    const row = await this.kernel.run((db) =>
-      db
-        .selectFrom(this.tables.definitions)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("id", "=", required.id)
-        .where("deleted_at", "is", null)
-        .limit(1)
-        .executeTakeFirst()
-    );
-    return row ? toDefinitionRecord(row) : null;
+    return this.findDefinition({ workspaceId: required.workspaceId, column: "id", value: required.id });
   }
 
   /** Trash-aware, as {@link findById}. */
   async findBySlug(required: { workspaceId: UUID; slug: string }): Promise<FormDefinitionRecord | null> {
+    return this.findDefinition({ workspaceId: required.workspaceId, column: "slug", value: required.slug });
+  }
+
+  private async findDefinition(required: { workspaceId: UUID; column: "id" | "slug"; value: string }): Promise<FormDefinitionRecord | null> {
     const row = await this.kernel.run((db) =>
       db
         .selectFrom(this.tables.definitions)
         .selectAll()
         .where("workspace_id", "=", required.workspaceId)
-        .where("slug", "=", required.slug)
+        .where(required.column, "=", required.value)
         .where("deleted_at", "is", null)
         .limit(1)
         .executeTakeFirst()
@@ -112,32 +106,24 @@ export class SqlFormDefinitionRepo implements FormDefinitionRepoPort {
    * been trashed — a stale in-hand copy can never clear a marker it never knew was set.
    */
   async update(record: FormDefinitionRecord, optional: { expectedVersion?: number } = {}): Promise<void> {
-    const set = updatableDefinitionColumns(toDefinitionRow(record));
+    const set = omitKeys({ source: toDefinitionRow(record), keys: ["id", "workspace_id", "version"] });
     const { expectedVersion } = optional;
-    if (expectedVersion !== undefined) {
-      // One conditional UPDATE prevents two editors with the same basis from both landing.
-      const result = await this.kernel.run((db) => db.updateTable(this.tables.definitions)
+    // Add the basis to the same atomic write; neither path can update a trashed row.
+    const result = await this.kernel.run((db) => {
+      let query = db.updateTable(this.tables.definitions)
         .set({ ...set, version: record.version })
         .where("workspace_id", "=", record.workspaceId)
         .where("id", "=", record.id)
-        .where("deleted_at", "is", null)
-        .where("version", "=", expectedVersion)
-        .executeTakeFirst());
+        .where("deleted_at", "is", null);
+      if (expectedVersion !== undefined) query = query.where("version", "=", expectedVersion);
+      return query.executeTakeFirst();
+    });
+    if (expectedVersion !== undefined) {
       await assertVersionedWrite({
         changedRows: result.numUpdatedRows, recordKind: "form", recordId: record.id, expectedVersion,
         readCurrentVersion: async () => (await this.findById({ workspaceId: record.workspaceId, id: record.id }))?.version ?? null,
       });
-      return;
     }
-    await this.kernel.run((db) =>
-      db
-        .updateTable(this.tables.definitions)
-        .set({ ...set, version: record.version })
-        .where("workspace_id", "=", record.workspaceId)
-        .where("id", "=", record.id)
-        .where("deleted_at", "is", null)
-        .execute()
-    );
   }
 
   /** Trash-BLIND — see `ports.ts`'s doc for why this is the one deliberate exception. */
