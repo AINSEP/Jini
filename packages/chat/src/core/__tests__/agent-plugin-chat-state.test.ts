@@ -1,7 +1,8 @@
+import { capturePluginUsage } from '../assistant-client/transport-stream.js';
+import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AGENT_PLUGIN_STATE_CHANGED,
-  captureAgentPluginUsage,
   readAgentPluginChatState,
   writeAgentPluginChatState,
   type AgentPluginChatState,
@@ -116,62 +117,66 @@ describe('writeAgentPluginChatState', () => {
   });
 });
 
-describe('captureAgentPluginUsage', () => {
+function captureUsage({ event }: { event: unknown }): void {
+  capturePluginUsage({ handlers: { onEvent: () => {}, onError: () => {}, onDone: () => {} } }).onEvent(event as AgentEvent);
+}
+
+describe('captureUsage', () => {
   const usage = { conversationId: 'a', state: { decision: { selected: ['theme'] }, excluded: ['x'] }, plugins: [] };
 
   it('persists the state of an agent_plugins ext event', () => {
     const storage = memoryStorage();
     stubWindow(storage);
-    captureAgentPluginUsage({ event: { kind: 'ext', name: 'agent_plugins', data: usage } });
+    captureUsage({ event: { kind: 'ext', name: 'agent_plugins', data: usage } });
     expect(JSON.parse(storage.rows.get(ROW_KEY)!)).toEqual(usage.state);
   });
 
   it('ignores an event that is not ext', () => {
     const storage = memoryStorage();
     stubWindow(storage);
-    captureAgentPluginUsage({ event: { kind: 'text', name: 'agent_plugins', data: usage } });
+    captureUsage({ event: { kind: 'text', name: 'agent_plugins', data: usage } });
     expect(storage.rows.size).toBe(0);
   });
 
   it('ignores an ext event with another name', () => {
     const storage = memoryStorage();
     stubWindow(storage);
-    captureAgentPluginUsage({ event: { kind: 'ext', name: 'mcp-ui', data: usage } });
+    captureUsage({ event: { kind: 'ext', name: 'mcp-ui', data: usage } });
     expect(storage.rows.size).toBe(0);
   });
 
   it('ignores an event with no data', () => {
     const storage = memoryStorage();
     stubWindow(storage);
-    captureAgentPluginUsage({ event: { kind: 'ext', name: 'agent_plugins' } });
+    captureUsage({ event: { kind: 'ext', name: 'agent_plugins' } });
     expect(storage.rows.size).toBe(0);
   });
 
   it('ignores data with a non-string conversationId', () => {
     const storage = memoryStorage();
     stubWindow(storage);
-    captureAgentPluginUsage({ event: { kind: 'ext', name: 'agent_plugins', data: { ...usage, conversationId: 7 } } });
+    captureUsage({ event: { kind: 'ext', name: 'agent_plugins', data: { ...usage, conversationId: 7 } } });
     expect(storage.rows.size).toBe(0);
   });
 
   it('ignores data with no state', () => {
     const storage = memoryStorage();
     stubWindow(storage);
-    captureAgentPluginUsage({ event: { kind: 'ext', name: 'agent_plugins', data: { conversationId: 'a' } } });
+    captureUsage({ event: { kind: 'ext', name: 'agent_plugins', data: { conversationId: 'a' } } });
     expect(storage.rows.size).toBe(0);
   });
 
   it('ignores data whose state.excluded is not an array', () => {
     const storage = memoryStorage();
     stubWindow(storage);
-    captureAgentPluginUsage({ event: { kind: 'ext', name: 'agent_plugins', data: { conversationId: 'a', state: { decision: null, excluded: 'x' } } } });
+    captureUsage({ event: { kind: 'ext', name: 'agent_plugins', data: { conversationId: 'a', state: { decision: null, excluded: 'x' } } } });
     expect(storage.rows.size).toBe(0);
   });
 
   it('stores a state with no decision key, which the next read then discards with its exclusions (reported, not fixed)', () => {
     const storage = memoryStorage();
     stubWindow(storage);
-    captureAgentPluginUsage({ event: { kind: 'ext', name: 'agent_plugins', data: { conversationId: 'a', state: { excluded: ['x'] } } } });
+    captureUsage({ event: { kind: 'ext', name: 'agent_plugins', data: { conversationId: 'a', state: { excluded: ['x'] } } } });
     expect(storage.rows.get(ROW_KEY)).toBe(JSON.stringify({ excluded: ['x'] }));
     expect(readAgentPluginChatState({ conversationId: 'a' })).toEqual(EMPTY);
   });

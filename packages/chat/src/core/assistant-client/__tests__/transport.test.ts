@@ -5,14 +5,15 @@ import type { RunHandlers, StartRunInput } from '../../transport.js';
 import { notices } from '../../run-events/__tests__/fixture.js';
 import type { AgUiRunClient } from '../ag-ui-transport.js';
 import { createAssistantTransportClient, type AssistantExecutionConfig, type AssistantTransportOptions, type AssistantTransportPorts } from '../transport.js';
+import type { AgentPluginChatState } from '../../agent-plugin-chat-state.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 const pluginState = vi.hoisted(() => ({
-  capture: vi.fn<(required: { event: { kind: string; name?: string; data?: unknown } }) => void>(),
+  capture: vi.fn<(required: { conversationId: string; state: AgentPluginChatState }) => void>(),
   read: vi.fn(() => ({ decision: { selected: ['saved-plugin'] }, excluded: [] as string[] })),
 }));
 vi.mock('../../agent-plugin-chat-state.js', () => ({
-  captureAgentPluginUsage: pluginState.capture,
+  writeAgentPluginChatState: pluginState.capture,
   readAgentPluginChatState: pluginState.read,
 }));
 
@@ -576,7 +577,7 @@ describe('plugin usage capture', () => {
     const latest = pluginEvent('c', ['new']);
     const message = assistant('saved', { events: [pluginEvent('c', ['old']), { kind: 'text', text: 't' }, { kind: 'ext', name: 'agent_plugins', data: { conversationId: 'c' } }, latest] });
     wrapped.onCheckpoint?.(message);
-    expect([pluginState.capture.mock.calls.map(([required]) => required.event), checkpoints]).toEqual([[latest], [message]]);
+    expect([pluginState.capture.mock.calls.map(([required]) => required), checkpoints]).toEqual([[{ conversationId: 'c', state: { decision: null, excluded: ['new'] } }], [message]]);
   });
 
   it('delivers a checkpoint that carries no events', async () => {

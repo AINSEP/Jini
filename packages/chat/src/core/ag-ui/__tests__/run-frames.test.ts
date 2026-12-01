@@ -1,5 +1,6 @@
+import { createAgUiResumeRegistry } from '../resume.js';
 import { expect, test } from 'vitest';
-import { createAgUiTranslationState, drainRunFramesToAgUi, readConfirmationResume, type AgUiEvent } from '../event-projection.js';
+import { createAgUiTranslationState, drainRunFramesToAgUi, type AgUiEvent } from '../event-projection.js';
 import { notices } from '../../run-events/__tests__/fixture.js';
 
 const translation = {
@@ -186,22 +187,31 @@ const pausedRun = { threadId: 'thread', runId: 'original', interruptId: 'approva
 const resumeInput = { threadId: 'thread', runId: 'fresh', parentRunId: 'original', state: null, messages: [], tools: [], context: [], forwardedProps: {},
   resume: [{ interruptId: 'approval', status: 'resolved', payload: 'allow' }] };
 
+function claimPaused({ input }: { input: unknown }) {
+  const registry = createAgUiResumeRegistry({ caps: { global: 1, perScope: 1 }, nowMs: () => 0,
+    schedule: () => () => {}, onAbandon: () => {} });
+  registry.park({ ownerKey: 'owner', scopeKey: 'scope', threadId: pausedRun.threadId,
+    parentRunId: pausedRun.runId, interruptId: pausedRun.interruptId, expiresAtMs: 100, state: null });
+  const claimed = registry.claim({ input, ownerKey: 'owner' });
+  return claimed ? { decision: claimed.decision } : undefined;
+}
+
 test('a resume that names the paused thread, parent run and interrupt is decoded (G19 control)', () => {
-  expect(readConfirmationResume({ input: resumeInput, ...pausedRun })).toEqual({ decision: 'allow' });
+  expect(claimPaused({ input: resumeInput })).toEqual({ decision: 'allow' });
 });
 
 test('a resume for a different thread is refused (G19)', () => {
-  expect(readConfirmationResume({ input: { ...resumeInput, threadId: 'foreign' }, ...pausedRun })).toBeUndefined();
+  expect(claimPaused({ input: { ...resumeInput, threadId: 'foreign' } })).toBeUndefined();
 });
 
 test('a resume whose parent run is not the paused run is refused, even with a matching thread and interrupt (G19)', () => {
-  expect(readConfirmationResume({ input: { ...resumeInput, parentRunId: 'foreign' }, ...pausedRun })).toBeUndefined();
+  expect(claimPaused({ input: { ...resumeInput, parentRunId: 'foreign' } })).toBeUndefined();
   const { parentRunId: _omitted, ...withoutParent } = resumeInput;
-  expect(readConfirmationResume({ input: withoutParent, ...pausedRun })).toBeUndefined();
+  expect(claimPaused({ input: withoutParent })).toBeUndefined();
 });
 
 test('a resume answering a different interrupt is refused, even when it allows (G19)', () => {
-  expect(readConfirmationResume({ input: { ...resumeInput, resume: [{ interruptId: 'other', status: 'resolved', payload: 'allow' }] }, ...pausedRun })).toBeUndefined();
+  expect(claimPaused({ input: { ...resumeInput, resume: [{ interruptId: 'other', status: 'resolved', payload: 'allow' }] } })).toBeUndefined();
 });
 
 test('an end naming no reason finishes with stop, and the daemon stream still open behind it is cancelled', async () => {

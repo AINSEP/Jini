@@ -15,10 +15,9 @@ export interface AgUiApprovalPoster {
 }
 
 export interface AgUiApprovalRelay extends AgUiApprovalPoster {
-  beginTurn(required: { threadId: string; handlers: RunHandlers; signal: AbortSignal },
-    optional?: { segmentRunId?: string; onStop?: () => void; cancelSignal?: AbortSignal; stopResume?: (runId: string) => void }): RunHandlers;
+  beginTurn(required: { threadId: string; handlers: RunHandlers; signal: AbortSignal; segmentRunId: string },
+    optional?: { onStop?: () => void; cancelSignal?: AbortSignal; stopResume?: (runId: string) => void }): RunHandlers;
   observe(required: { threadId: string; event: unknown; input: RunAgentInput }, optional?: Empty): void;
-  bindRun(required: { threadId: string; runId: string }, optional?: Empty): void;
   /** Revoke live answer rights and return the resume segment that also needs to stop. */
   release(required: { runId: string }, optional?: Empty): string | undefined;
 }
@@ -127,7 +126,7 @@ interface LogicalTurn {
   readonly cleanup: () => void;
   readonly onStop: () => void;
   canonicalRunId?: string;
-  segmentRunId?: string | undefined;
+  segmentRunId: string;
   pending?: ParkedInterrupt | undefined;
   heldDone: boolean;
   resumeRunId?: string;
@@ -235,14 +234,6 @@ function rememberRun(state: RelayState, turn: LogicalTurn, runId: string): void 
   state.runs.set(runId, turn);
 }
 
-function noteCanonicalRun(state: RelayState, turn: LogicalTurn, event: unknown, input: RunAgentInput): void {
-  if (input.parentRunId || turn.segmentRunId !== undefined) return;
-  const start = event as { type?: unknown; runId?: unknown } | null;
-  if (start?.type !== EventType.RUN_STARTED || typeof start.runId !== "string") return;
-  turn.canonicalRunId ??= start.runId;
-  rememberRun(state, turn, turn.canonicalRunId);
-}
-
 function observedInterrupt(turn: LogicalTurn, event: unknown, input: RunAgentInput):
   (AgUiConfirmationInterrupt & { exchangeId: string }) | undefined {
   const interrupt = readAgUiConfirmationInterrupt({ event }, { requireExchange: true });
@@ -252,8 +243,7 @@ function observedInterrupt(turn: LogicalTurn, event: unknown, input: RunAgentInp
 }
 
 function observeTurn(state: RelayState, turn: LogicalTurn, event: unknown, input: RunAgentInput): void {
-  if (turn.segmentRunId !== undefined && (turn.segmentRunId !== input.runId || !turn.canonicalRunId)) return;
-  noteCanonicalRun(state, turn, event, input);
+  if (turn.segmentRunId !== input.runId || !turn.canonicalRunId) return;
   const pending = turn.pending;
   if (pending?.claimed && input.parentRunId === pending.parentRunId) turn.pending = undefined;
   const interrupt = observedInterrupt(turn, event, input);
@@ -272,8 +262,8 @@ function parkInterrupt(
 }
 
 function beginTurn(
-  state: RelayState, { threadId, signal, handlers }: Parameters<AgUiApprovalRelay["beginTurn"]>[0],
-  { segmentRunId, onStop = () => {}, cancelSignal, stopResume }: NonNullable<Parameters<AgUiApprovalRelay["beginTurn"]>[1]>,
+  { state, threadId, signal, handlers, segmentRunId }: Parameters<AgUiApprovalRelay["beginTurn"]>[0] & { state: RelayState },
+  { onStop = () => {}, cancelSignal, stopResume }: NonNullable<Parameters<AgUiApprovalRelay["beginTurn"]>[1]>,
 ): RunHandlers {
   const old = state.turns.get(threadId);
   if (old) { old.settled = true; old.stopped = true; forgetTurn(state, old); }
@@ -289,7 +279,7 @@ function beginTurn(
   const turn: LogicalTurn = { threadId, signal, handlers, segmentRunId, onStop, carried: [], runIds: new Set(), exchangeIds: new Set(),
     cleanup, settled: false, stopped: false, heldDone: false, refused: false };
   state.turns.set(threadId, turn);
-  if (segmentRunId !== undefined) rememberRun(state, turn, segmentRunId);
+  rememberRun(state, turn, segmentRunId);
   signal.addEventListener("abort", detach, { once: true });
   cancelSignal?.addEventListener("abort", cancel, { once: true });
   if (signal.aborted) detach();
@@ -303,7 +293,7 @@ export function createAgUiApprovalRelay(
 ): ApprovalRelayLifecycle {
   const state: RelayState = { ports, turns: new Map(), runs: new Map(), exchanges: new Map() };
   return {
-    beginTurn(required, optional = {}): RunHandlers { return beginTurn(state, required, optional); },
+    beginTurn(required, optional = {}): RunHandlers { return beginTurn({ state, ...required }, optional); },
     answersExchange({ exchangeId }, _optional = {}): boolean { return state.exchanges.has(exchangeId); },
     answer({ exchangeId, allow }, _optional = {}): Promise<boolean> {
       return state.exchanges.get(exchangeId)?.parked.answer.answer({ choice: allow }) ?? Promise.resolve(false);
@@ -311,10 +301,6 @@ export function createAgUiApprovalRelay(
     observe({ threadId, event, input }, _optional = {}): void {
       const turn = state.turns.get(threadId);
       if (turn) observeTurn(state, turn, event, input);
-    },
-    bindRun({ threadId, runId }, _optional = {}): void {
-      const turn = state.turns.get(threadId);
-      if (turn) rememberRun(state, turn, runId);
     },
     confirmStart({ segmentRunId, runId }, _optional = {}): void {
       const turn = state.runs.get(segmentRunId);

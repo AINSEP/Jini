@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/capability-providers",
   "version": "0.7.4",
-  "description": "Swappable capability-provider ports (auth, storage, payments, db, realtime) as interfaces and DI tokens only; concrete adapters live behind ./adapters/* subpaths.",
+  "description": "Site-scoped comments provider registry and validated provider metadata.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -13,68 +13,16 @@
     "kind": "provider-adapters",
     "runtime": "universal",
     "entries": {
-      ".": "universal",
-      "./visitor-auth": "universal",
-      "./unsafe-reference": "universal",
-      "./adapters/ws": "node",
-      "./adapters/sqlite": "node",
-      "./adapters/blob-storage": "node",
-      "./adapters/jwt-auth": "node",
       "./comments": "universal"
     },
-    "isolation": {
-      "entries": {
-        "./adapters/ws": "realtime",
-        "./adapters/sqlite": "db",
-        "./adapters/blob-storage": "storage",
-        "./adapters/jwt-auth": "auth"
-      }
-    },
     "optionalPeers": {
-      "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
-      "ws": "opt-in: websocket realtime adapter; import @jini-ai/capability-providers/adapters/ws — WebSocket realtime adapter could not load ws. Install ws to enable this feature, or check its installed version and native binaries."
+      "better-sqlite3": "opt-in: legacy sqlite peer retained during adapter retirement — SQLite storage could not load better-sqlite3. Install better-sqlite3 only for a separately owned adapter.",
+      "ws": "opt-in: legacy websocket peer retained during adapter retirement — WebSocket realtime adapter could not load ws. Install ws only for a separately owned adapter."
     }
   },
   "type": "module",
   "sideEffects": false,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
-    },
-    "./visitor-auth": {
-      "types": "./dist/visitor-auth/index.d.ts",
-      "import": "./dist/visitor-auth/index.js",
-      "default": "./dist/visitor-auth/index.js"
-    },
-    "./unsafe-reference": {
-      "types": "./dist/unsafe-reference/index.d.ts",
-      "import": "./dist/unsafe-reference/index.js",
-      "default": "./dist/unsafe-reference/index.js"
-    },
-    "./adapters/ws": {
-      "types": "./dist/adapters/ws/index.d.ts",
-      "import": "./dist/adapters/ws/index.js",
-      "default": "./dist/adapters/ws/index.js"
-    },
-    "./adapters/sqlite": {
-      "types": "./dist/adapters/sqlite/index.d.ts",
-      "import": "./dist/adapters/sqlite/index.js",
-      "default": "./dist/adapters/sqlite/index.js"
-    },
-    "./adapters/blob-storage": {
-      "types": "./dist/adapters/blob-storage/index.d.ts",
-      "import": "./dist/adapters/blob-storage/index.js",
-      "default": "./dist/adapters/blob-storage/index.js"
-    },
-    "./adapters/jwt-auth": {
-      "types": "./dist/adapters/jwt-auth/index.d.ts",
-      "import": "./dist/adapters/jwt-auth/index.js",
-      "default": "./dist/adapters/jwt-auth/index.js"
-    },
     "./comments": {
       "types": "./dist/comments/index.d.ts",
       "import": "./dist/comments/index.js",

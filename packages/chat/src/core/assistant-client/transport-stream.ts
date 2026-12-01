@@ -1,4 +1,4 @@
-import { captureAgentPluginUsage, type AgentPluginUsage } from '../agent-plugin-chat-state.js';
+import { writeAgentPluginChatState, type AgentPluginUsage } from '../agent-plugin-chat-state.js';
 import type { ChatMessage } from "../messages.js";
 import type { RunHandlers } from "../transport.js";
 import * as runEvents from "../run-events/entry.js";
@@ -53,7 +53,7 @@ export function capturePluginUsage({ handlers }: { handlers: RunHandlers }, _opt
     const state = JSON.stringify(usage.state);
     if (captured.get(usage.conversationId) === state) return;
     captured.set(usage.conversationId, state);
-    captureAgentPluginUsage({ event });
+    writeAgentPluginChatState({ conversationId: usage.conversationId, state: usage.state });
   };
   return {
     ...handlers,

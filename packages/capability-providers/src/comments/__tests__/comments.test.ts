@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { bindings } from '@jini-ai/core';
 import type { CommentsProviderDefinition, CommentsProviderAdapter, CommentsSelection, CommentsSelectionStorePort } from '@jini-ai/core/contracts/site/comments-providers';
-import { createCommentsProviderRegistry, freezeCommentsDefinition, CommentsProviderRegistryToken, CommentThreadRendererToken,
-  CommentModerationToken, CommentSubmissionToken, CommentsSelectionStoreToken } from '../index.js';
+import { createCommentsProviderRegistry } from '../index.js';
+import { freezeCommentsDefinition } from '../definitions.js';
 
 const definition: CommentsProviderDefinition = { id: 'local', label: 'Local', kind: 'stored', consentCategory: 'functional',
   implementation: 'adapter', csp: { scriptSrc: [], styleSrc: [], frameSrc: [], connectSrc: [] },
@@ -66,14 +65,5 @@ describe('comments provider contract', () => {
     expect((await registry.active({ siteId: 'a' })).adapter).toBeUndefined();
     const empty = createCommentsProviderRegistry({ selections: harness().selections }, {});
     expect(empty.list({})).toEqual([]);
-  });
-  it('exports independent typed DI tokens that bind through core', () => {
-    const { registry, selections } = harness();
-    const tokens = [CommentsProviderRegistryToken, CommentThreadRendererToken, CommentModerationToken, CommentSubmissionToken, CommentsSelectionStoreToken];
-    expect(new Set(tokens.map(token => token.id)).size).toBe(5);
-    const bound = bindings({}).bind({ token: CommentsProviderRegistryToken, impl: registry })
-      .bind({ token: CommentsSelectionStoreToken, impl: selections }).bind({ token: CommentThreadRendererToken, impl: adapter.renderer });
-    expect(bound.resolveOne({ token: CommentsProviderRegistryToken })).toBe(registry);
-    expect(bound.resolveOne({ token: CommentThreadRendererToken })).toBe(adapter.renderer);
   });
 });
