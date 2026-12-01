@@ -72,10 +72,6 @@ const STDERR_DRAIN_MS = 250;
  *  destroy it, and a value that short is not a credential. */
 const MIN_REDACTED_VALUE_LENGTH = 4;
 
-/** Commands that fetch a package by name and run it — `npx -y some-mcp@latest`, the shape most
- *  published MCP servers document. Matched on the basename, without a Windows `.cmd`/`.exe`. */
-const PACKAGE_RUNNER_COMMANDS: ReadonlySet<string> = new Set(["npx"]);
-
 /**
  * The working directory one stdio child is spawned in.
  *
@@ -102,7 +98,7 @@ export function resolveStdioChildCwd({ resolved }: { resolved: ResolvedStdioLaun
   const pathModule = /[\\]/.test(command) || /^[a-z]:/i.test(command) ? path.win32 : path.posix;
   if (!pathModule.isAbsolute(command) && /[\\/]/.test(command)) return undefined;
   const name = pathModule.basename(command).replace(/\.(cmd|exe)$/i, "").toLowerCase();
-  return PACKAGE_RUNNER_COMMANDS.has(name) ? neutralDir : undefined;
+  return name === "npx" ? neutralDir : undefined;
 }
 
 /**

@@ -9,6 +9,7 @@
  * an external MCP OAuth endpoint; public-URL SSRF validation is therefore outside this contract.
  */
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
+import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 
 /** Request deadline. Generous enough for a slow tool call, short enough that a stalled daemon doesn't hang a stdio server turn forever. */
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -56,15 +57,6 @@ interface DaemonErrorEnvelope {
   error?: { code?: unknown; message?: unknown };
 }
 
-function parseJsonLoose(text: string): unknown {
-  if (text.length === 0) return {};
-  try {
-    return JSON.parse(text);
-  } catch {
-    return {};
-  }
-}
-
 /** Rejects up front when a declared `content-length` already exceeds the cap; a missing or non-numeric header defers to the byte-counted read. */
 function assertDeclaredLengthWithinLimit(resp: Response, maxBytes: number): void {
   // `headers?.get?.` tolerates response-like doubles; a missing header becomes NaN (Number(null) would be 0).
@@ -106,13 +98,15 @@ async function readTextWithLimit(resp: Response, maxBytes: number): Promise<stri
  * that isn't valid JSON resolves to `{}` rather than throwing — a malformed daemon response should
  * surface as a normal non-2xx/shape mismatch to the caller, not an opaque parse exception.
  */
-async function readJsonWithLimit(resp: Response, maxBytes: number): Promise<unknown> {
+async function readJsonWithLimit({ resp, maxBytes }: { resp: Response; maxBytes: number }, _options = {}): Promise<unknown> {
   assertDeclaredLengthWithinLimit(resp, maxBytes);
   const body = resp.body;
   const text = body != null && typeof body.getReader === 'function'
     ? await readStreamWithLimit(body.getReader(), maxBytes)
     : await readTextWithLimit(resp, maxBytes);
-  return parseJsonLoose(text);
+  const parsed: unknown = parseJsonOrUndef({ s: text });
+  // JSON null is data; only an absent or malformed document falls back to an empty object.
+  return parsed === undefined ? {} : parsed;
 }
 
 /** Formats a `fetch()` rejection (network-unreachable) into a message safe to surface as an MCP tool error. */
@@ -206,7 +200,7 @@ function buildFetchInit(init: DaemonRequestInit, { headers, signal }: { headers:
 /** Reads the body under the byte cap, converting a cap overrun into a redacted `Error`; any other read failure propagates unchanged. */
 async function readBodyOrExplain({ resp, url, maxResponseBytes }: { resp: Response; url: string; maxResponseBytes: number }, options: DaemonRequestOptions): Promise<unknown> {
   try {
-    return await readJsonWithLimit(resp, maxResponseBytes);
+    return await readJsonWithLimit({ resp, maxBytes: maxResponseBytes });
   } catch (err) {
     if (err instanceof DaemonResponseTooLargeError) {
       throw new Error(safeDiagnostic({ text: `response from ${url} exceeded the ${err.limitBytes}-byte limit` }, options));
