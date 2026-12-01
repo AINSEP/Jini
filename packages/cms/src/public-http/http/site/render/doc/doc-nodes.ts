@@ -92,12 +92,6 @@ function renderChildNodes({ content, deps }: { content: JsonValue[] | undefined;
   return renderNodes({ nodes: content, inlineResolved: deps.inlineResolved, mediaTransformVersions: deps.mediaTransformVersions, mediaAssetMetadata: deps.mediaAssetMetadata, depth: deps.depth + 1, renderWidget: deps.renderWidget, host: deps.host });
 }
 
-function renderDocDocNode({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  // Dedupe at the doc boundary — see `dedupeHeadingIds` for why this is a pass over the finished
-  // string rather than state threaded through the recursion.
-  return dedupeHeadingIds({ html: renderChildNodes({ content, deps }) });
-}
-
 function renderDocParagraph({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
   return `<p${alignStyleAttr({ node })}>${renderChildNodes({ content, deps })}</p>`;
 }
@@ -117,16 +111,6 @@ function renderDocText({ node }: DocNodeHandlerRequired, _optional = {}): string
   return renderMarks({ text: typeof node.text === "string" ? node.text : "", marks: Array.isArray(node.marks) ? node.marks : undefined, toAllowedHref });
 }
 
-function renderDocBulletList({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<ul>${renderChildNodes({ content, deps })}</ul>`;
-}
-function renderDocOrderedList({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<ol>${renderChildNodes({ content, deps })}</ol>`;
-}
-function renderDocListItem({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<li>${renderChildNodes({ content, deps })}</li>`;
-}
-
 // Task list (`@tiptap/extension-list`'s `./task-list`/`./task-item` subpaths, 2026-08-11) — DOM
 // shape confirmed against each installed extension's own `renderHTML`, not assumed:
 // `<ul data-type="taskList">` wrapping `<li data-type="taskItem"><label><input
@@ -138,9 +122,6 @@ function renderDocListItem({ content, deps }: DocNodeHandlerRequired, _optional 
 // do nothing, which is worse than a checkbox that's honestly inert. The editor's default
 // `nested: false` (confirmed against the installed dist) means `content` here is a single
 // paragraph, not a nested list — sub-tasks are out of scope until that option is turned on.
-function renderDocTaskList({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<ul data-type="taskList">${renderChildNodes({ content, deps })}</ul>`;
-}
 function renderDocTaskItem({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
   const attrs = isObject(node.attrs) ? node.attrs : {};
   const checked = attrs.checked === true;
@@ -156,12 +137,6 @@ function renderDocTaskItem({ node, content, deps }: DocNodeHandlerRequired, _opt
 // oversight: widening this to resizable columns would need `colwidth` threaded through both the
 // editor config and this renderer's own `<colgroup>` emission, and nothing in this task asked
 // for resizable tables specifically.
-function renderDocTable({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<table>${renderChildNodes({ content, deps })}</table>`;
-}
-function renderDocTableRow({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<tr>${renderChildNodes({ content, deps })}</tr>`;
-}
 function renderDocTableCell({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
   const attrs = isObject(node.attrs) ? node.attrs : {};
   return `<td${tableSpanAttrs({ attrs })}${tableCellAlignAttr({ node })}>${renderChildNodes({ content, deps })}</td>`;
@@ -169,10 +144,6 @@ function renderDocTableCell({ node, content, deps }: DocNodeHandlerRequired, _op
 function renderDocTableHeader({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
   const attrs = isObject(node.attrs) ? node.attrs : {};
   return `<th${tableSpanAttrs({ attrs })}${tableCellAlignAttr({ node })}>${renderChildNodes({ content, deps })}</th>`;
-}
-
-function renderDocBlockquote({ content, deps }: DocNodeHandlerRequired, _optional = {}): string {
-  return `<blockquote>${renderChildNodes({ content, deps })}</blockquote>`;
 }
 
 function renderDocCodeBlock({ node, content, deps }: DocNodeHandlerRequired, _optional = {}): string {
@@ -309,22 +280,23 @@ function resolveDocNodeHandler(node: JsonObject): DocNodeHandler | undefined {
  * by {@link renderDocNode} inside this module; no dispatch behavior changes.
  */
 export const DOC_NODE_HANDLERS: Record<string, DocNodeHandler> = {
-  doc: renderDocDocNode,
+  // Dedupe only at the document boundary, after rendering its children.
+  doc: ({ content, deps }) => dedupeHeadingIds({ html: renderChildNodes({ content, deps }) }),
   paragraph: renderDocParagraph,
   heading: renderDocHeading,
   // The post header renders the authored title separately; suppress its children here.
   title: () => "",
   text: renderDocText,
-  bulletList: renderDocBulletList,
-  orderedList: renderDocOrderedList,
-  listItem: renderDocListItem,
-  taskList: renderDocTaskList,
+  bulletList: ({ content, deps }) => `<ul>${renderChildNodes({ content, deps })}</ul>`,
+  orderedList: ({ content, deps }) => `<ol>${renderChildNodes({ content, deps })}</ol>`,
+  listItem: ({ content, deps }) => `<li>${renderChildNodes({ content, deps })}</li>`,
+  taskList: ({ content, deps }) => `<ul data-type="taskList">${renderChildNodes({ content, deps })}</ul>`,
   taskItem: renderDocTaskItem,
-  table: renderDocTable,
-  tableRow: renderDocTableRow,
+  table: ({ content, deps }) => `<table>${renderChildNodes({ content, deps })}</table>`,
+  tableRow: ({ content, deps }) => `<tr>${renderChildNodes({ content, deps })}</tr>`,
   tableCell: renderDocTableCell,
   tableHeader: renderDocTableHeader,
-  blockquote: renderDocBlockquote,
+  blockquote: ({ content, deps }) => `<blockquote>${renderChildNodes({ content, deps })}</blockquote>`,
   codeBlock: renderDocCodeBlock,
   horizontalRule: () => "<hr/>",
   // StarterKit emits a childless hard break for Shift-Enter; preserve it in public HTML.

@@ -152,11 +152,10 @@ function renderGalleryImage({ image, media, docRendering, host }: Parameters<Gal
 /** Gallery compatibility and generic media share one renderer. HTML uses the page-body policy. */
 export function renderMediaWidget({ ir, docRendering, host }: { ir: WidgetRenderIR; docRendering: WidgetDocRendering; host: WidgetMediaHost }, _optional: Record<string, never> = {}): string {
   const renderImage: GalleryImageRenderer = ({ image, media }) => renderGalleryImage({ image, media, docRendering, host });
-  const renderOptions = {
+  return host.renderGallery({
     config: ir.props.config, media: ir.props.media, renderImage,
     renderRawHtml: ({ html, media }: { html: string; media: Record<string, JsonObject> }) => host.renderMediaRawHtml({
       html, media, renderMedia: ({ props }) => renderWidgetMediaImage({ props, host }),
     }, { report: host.report }),
-  };
-  return host.renderGallery(renderOptions);
+  });
 }

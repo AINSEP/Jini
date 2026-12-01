@@ -73,10 +73,6 @@ function renderComponentBlock({ node, ctx, ports }: BlockHandlerInput, _optional
   return renderNamedComponent({ id, ctx, ports, readProps: () => isObject(node.props) ? node.props : {} });
 }
 
-function renderSlotBlock({ node, ctx, ports }: BlockHandlerInput, _optional = {}): string {
-  return renderSlot({ name: typeof node.name === "string" ? node.name : "", ctx, ports });
-}
-
 /** SPEC-043/ADR-047 W-004: `{"type":"region","key":"footer"}` — a theme-authored reference to a
  *  theme-declared widget region (REQ-13/`ThemeManifest.regions`), resolved server-side ahead of the
  *  block walk (`resolvePageWidgets`, threaded in via `ctx.widgetRegions`). Dispatched by `node.type`
@@ -99,7 +95,7 @@ function renderDocTypeBlock({ node, ctx, ports }: BlockHandlerInput, _optional =
  *  `"constructor"` is never mistaken for a handler. */
 const BLOCK_TYPE_HANDLERS: ReadonlyMap<string, (input: BlockHandlerInput) => string> = new Map([
   ["component", renderComponentBlock],
-  ["slot", renderSlotBlock],
+  ["slot", ({ node, ctx, ports }: BlockHandlerInput) => renderSlot({ name: typeof node.name === "string" ? node.name : "", ctx, ports })],
   ["region", renderRegionBlock],
   ["doc", renderDocTypeBlock],
 ]);

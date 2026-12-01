@@ -1,8 +1,8 @@
 import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
+import { attribute } from "../../../html/site/source-edits.js";
 
 type Node = DefaultTreeAdapterMap["childNode"];
 type Element = DefaultTreeAdapterMap["element"];
-function attribute({ node, name }: { node: Element; name: string }, _optional = {}) { return node.attrs.find((attr) => attr.name === name)?.value; }
 function traversableChildren({ node }: { node: Node }, _optional = {}): Node[] {
   if (!("tagName" in node) || ["input", "textarea", "select", "script", "style", "template"].includes(node.tagName)) return [];
   return [...node.childNodes].reverse();
