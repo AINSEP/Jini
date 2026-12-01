@@ -195,12 +195,12 @@ host · [README](packages/desktop-host/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/desktop-host` | Desktop shell ports, paths, logging, single instance and sidecar launch. | `DesktopHostPorts`, `createNodeSidecarLauncher` | node (desktop) | none yet |
-| `@jini-ai/desktop-host/electron` | Assemble injected Electron window and folder ports; capture URLs with a direct service. | `createElectronDesktopHost`, `createElectronRenderService` | node (desktop) | none yet |
-| `@jini-ai/desktop-host/tauri` | Assemble injected Tauri instance, window, sidecar and folder ports. | `createTauriDesktopHost` | node (desktop) | none yet |
+| `@jini-ai/desktop-host` | Desktop shell ports, single instance and standalone sidecar launch. | `DesktopHostPorts`, `createNodeSidecarLauncher` | node (desktop) | none yet |
+| `@jini-ai/desktop-host/electron` | Assemble injected Electron lock/window/directory ports; capture URLs independently. | `createElectronDesktopHost`, `createElectronRenderService` | node (desktop) | none yet |
+| `@jini-ai/desktop-host/tauri` | Assemble injected Tauri lock/window/directory ports. | `createTauriDesktopHost` | node (desktop) | none yet |
 | `@jini-ai/desktop-host/shutdown` | Track pending teardown, drain/quit decisions and shutdown signal routing. | `createShutdownTracker`, `decideBeforeQuit`, `routeQuitSignals` | node | Tovu: desktop |
 | `@jini-ai/desktop-host/electron/navigation-policy` | Admit navigation/popups only within the configured shell/guest origin policy. | `isSameOrigin`, `isExternalBrowserUrl`, `installAppWindowNavigationPolicy` | node (desktop) | Tovu: desktop |
-| `@jini-ai/desktop-host/electron/updates` | Coordinate updater checks, restart decisions and multi-instance presence. | `createElectronUpdaterAdapter`, `createNodeUpdateTimers` | node (desktop) | Tovu: desktop |
+| `@jini-ai/desktop-host/electron/updates` | Coordinate updater checks, restart decisions and multi-instance presence. | `createAutoUpdateController`, `createNodeUpdateTimers` | node (desktop) | Tovu: desktop |
 | `@jini-ai/desktop-host/node-toolchain` | Build/write portable Node/npm/npx shims and host-named environments. | `assertCmdQuotable`, `buildNodeToolchainShims`, `writeNodeToolchain` | node | Tovu: desktop |
 | `@jini-ai/desktop-host/electron/usability` | Find-in-page, zoom, spelling menus and remembered window bounds. | `registerFindInPageIpc`, `relayFindResults`, `sendFindToggle` | node (desktop) | Tovu: desktop |
 | `@jini-ai/desktop-host/speech` | Transcription contracts, PCM/WAV encoding and validated IPC/preload bridging. | `unavailablePort`, `resolveTranscriptionPort`, `encodeMonoWav` | node (desktop) | Tovu: desktop |

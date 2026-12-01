@@ -4,7 +4,6 @@ import { orFallbackSync } from '@jini-ai/core/errors/idioms';
  * Validate meaningful overlap against the current display list on every launch, not the saved one. */
 export interface WindowBounds { x: number; y: number; width: number; height: number }
 export interface DisplayLike { bounds: WindowBounds }
-export interface DisplayPort { getAllDisplays(): readonly DisplayLike[] }
 export interface BoundsStorePort {
   read(args: { key: string }): unknown;
   write(args: { key: string; bounds: WindowBounds }): void;
@@ -33,28 +32,23 @@ export function readWindowBounds({ store, key }: { store: BoundsStorePort; key: 
 export function writeWindowBounds({ store, key, bounds }: { store: BoundsStorePort; key: string; bounds: WindowBounds }): void {
   store.write({ key, bounds });
 }
+const MIN_ONSCREEN_PX = 100;
+
 /** Require a meaningful overlap with at least one current display. */
-export function boundsOnScreen({ bounds, displays }: { bounds: WindowBounds; displays: readonly DisplayLike[] }, { minOnscreenPx = 100 }: { minOnscreenPx?: number } = {}): boolean {
+export function boundsOnScreen({ bounds, displays }: { bounds: WindowBounds; displays: readonly DisplayLike[] }, _options = {}): boolean {
   // The 100px default rejects a stray visible sliver yet permits a window partly dragged off-screen.
   // Both dimensions must overlap enough for the remembered rectangle to be useful.
   return displays.some((display) => {
     const width = Math.min(bounds.x + bounds.width, display.bounds.x + display.bounds.width) - Math.max(bounds.x, display.bounds.x);
     const height = Math.min(bounds.y + bounds.height, display.bounds.y + display.bounds.height) - Math.max(bounds.y, display.bounds.y);
-    return width >= minOnscreenPx && height >= minOnscreenPx;
+    return width >= MIN_ONSCREEN_PX && height >= MIN_ONSCREEN_PX;
   });
 }
 export interface ResolveWindowBoundsInput {
   stored: WindowBounds | null; displays: readonly DisplayLike[]; fallback: { width: number; height: number };
 }
 /** Restore visible geometry; omit position so the shell centers the safe fallback. */
-export function resolveWindowBounds(input: ResolveWindowBoundsInput, options: { minOnscreenPx?: number } = {}): Partial<WindowBounds> {
-  if (input.stored && boundsOnScreen({ bounds: input.stored, displays: input.displays }, options)) return input.stored;
+export function resolveWindowBounds(input: ResolveWindowBoundsInput, _options = {}): Partial<WindowBounds> {
+  if (input.stored && boundsOnScreen({ bounds: input.stored, displays: input.displays })) return input.stored;
   return { width: input.fallback.width, height: input.fallback.height };
-}
-
-/** Read stored geometry and current displays through the host's ports. */
-export function restoreWindowBounds({ store, display, key, fallback }: {
-  store: BoundsStorePort; display: DisplayPort; key: string; fallback: { width: number; height: number };
-}, options: { minOnscreenPx?: number } = {}): Partial<WindowBounds> {
-  return resolveWindowBounds({ stored: readWindowBounds({ store, key }), displays: display.getAllDisplays(), fallback }, options);
 }

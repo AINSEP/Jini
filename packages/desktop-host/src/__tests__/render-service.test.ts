@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RenderServiceError, withRenderTimeout } from '../render-service.js';
 
-
 describe('withRenderTimeout', () => {
   it('rejects immediately if the signal is already aborted before starting', async () => {
     const controller = new AbortController();

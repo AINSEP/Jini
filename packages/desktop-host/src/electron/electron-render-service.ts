@@ -1,5 +1,6 @@
-import type { ElectronBrowserWindowFactory } from './electron-surfaces.js';
+/** Bounded URL capture through the host's native window factory and shared session pool. */
 import { captureElectronUrl, type ElectronUrlCaptureOptions, type ElectronUrlCapturePoolPort } from './electron-url-capture.js';
+import type { ElectronBrowserWindowFactory } from './electron-surfaces.js';
 import type { UrlCaptureRequest, UrlCaptureResult } from '../url-capture.js';
 
 /** Bind bounded URL capture to an injected native window factory.
@@ -10,7 +11,7 @@ export function createElectronRenderService({ createBrowserWindow, capturePool }
   captureUrl(request: UrlCaptureRequest, options?: ElectronUrlCaptureOptions): Promise<UrlCaptureResult>;
 } {
   return {
-    captureUrl(request: UrlCaptureRequest, options: ElectronUrlCaptureOptions = {}): Promise<UrlCaptureResult> {
+    captureUrl(request, options = {}) {
       return captureElectronUrl({ createBrowserWindow, capturePool, request }, options);
     },
   };

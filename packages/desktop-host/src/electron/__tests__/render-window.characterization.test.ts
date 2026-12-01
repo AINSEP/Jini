@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { withRenderWindow } from '../render-window.js';
-import { createFakeBrowserWindowFactory } from '../testing.js';
+import { createFakeBrowserWindowFactory } from './fixtures.js';
 import type { ElectronBrowserWindowFactory, ElectronBrowserWindowOptions } from '../electron-surfaces.js';
 import type { RenderOptions } from '../../render-service.js';
 
 describe('hidden-window allocation and lifetime before extraction', () => {
   it.each([
     [{}, { show: false, width: 1024, height: 768, webPreferences: { javascript: true } }],
-    [{ viewport: { width: 0, height: 0 }, resourcePolicy: { javascript: false } },
-      { show: false, width: 0, height: 0, webPreferences: { javascript: false } }],
-    [{ viewport: { width: 375, height: 812 }, resourcePolicy: { javascript: true } },
+    [{ viewport: { width: 0, height: 0 } },
+      { show: false, width: 0, height: 0, webPreferences: { javascript: true } }],
+    [{ viewport: { width: 375, height: 812 } },
       { show: false, width: 375, height: 812, webPreferences: { javascript: true } }],
   ] satisfies Array<[RenderOptions, ElectronBrowserWindowOptions]>)('preserves native allocation options %j', async (options, expected) => {
     const fake = createFakeBrowserWindowFactory({});
@@ -18,7 +18,7 @@ describe('hidden-window allocation and lifetime before extraction', () => {
       seen.push([required, optional]);
       return fake.factory(required, optional);
     };
-    expect(await withRenderWindow({ createBrowserWindow: factory, url: 'https://site.example/', options, run: async () => 'rendered' })).toBe('rendered');
+    expect(await withRenderWindow({ createBrowserWindow: factory, url: 'https://example.test/', options, run: async () => 'rendered' })).toBe('rendered');
     expect(seen).toEqual([[{}, expected]]);
     expect(fake.windows[0]!.isDestroyed()).toBe(true);
   });
@@ -27,7 +27,7 @@ describe('hidden-window allocation and lifetime before extraction', () => {
     const fake = createFakeBrowserWindowFactory({});
     const controller = new AbortController();
     controller.abort();
-    await expect(withRenderWindow({ createBrowserWindow: fake.factory, url: 'https://site.example/', options: { signal: controller.signal }, run: async () => 'unused' }))
+    await expect(withRenderWindow({ createBrowserWindow: fake.factory, url: 'https://example.test/', options: { signal: controller.signal }, run: async () => 'unused' }))
       .rejects.toMatchObject({ code: 'aborted', message: 'render aborted before starting' });
     expect(fake.windows).toEqual([]);
   });
@@ -35,7 +35,7 @@ describe('hidden-window allocation and lifetime before extraction', () => {
   it('destroys the window after preparation fails and preserves the error', async () => {
     const fake = createFakeBrowserWindowFactory({});
     const error = new Error('preparation failed');
-    await expect(withRenderWindow({ createBrowserWindow: fake.factory, url: 'https://site.example/', options: {},
+    await expect(withRenderWindow({ createBrowserWindow: fake.factory, url: 'https://example.test/', options: {},
       prepare: async () => { throw error; }, run: async () => 'unused' })).rejects.toBe(error);
     expect(fake.windows[0]!.isDestroyed()).toBe(true);
   });
@@ -49,7 +49,7 @@ describe('hidden-window allocation and lifetime before extraction', () => {
       win.destroy = () => { destroys++; destroy(); };
       return win;
     };
-    await expect(withRenderWindow({ createBrowserWindow: factory, url: 'https://site.example/', options: {},
+    await expect(withRenderWindow({ createBrowserWindow: factory, url: 'https://example.test/', options: {},
       prepare: async win => { win.destroy(); }, run: async () => 'unused' })).rejects.toMatchObject({
       code: 'aborted', message: 'render aborted during preparation',
     });

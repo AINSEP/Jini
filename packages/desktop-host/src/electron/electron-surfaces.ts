@@ -43,7 +43,7 @@ export interface ElectronWebContentsLike {
   on({ event, listener }: { event: 'will-navigate'; listener: (args: { event: ElectronNavigationEvent; url: string }) => void }): void;
   printToPDF(options: Record<string, unknown>): Promise<Buffer>;
   capturePage(requiredArgs: Record<string, never>, optionalArgs?: { rect?: { x: number; y: number; width: number; height: number } | undefined }): Promise<{ toPNG(): Buffer }>;
-  /** Optional URL-capture capabilities; HTML-only hosts need not supply these. */
+  /** Optional capabilities required by URL capture, unused by ordinary host windows. */
   getURL?(): string;
   getTitle?(): string;
   executeJavaScript?(expression: string): Promise<unknown>;

@@ -6,7 +6,7 @@ import {
   createFakeBrowserWindowFactory,
   createFakeElectronApp,
   createFakeElectronDialog,
-} from '../testing.js';
+} from './fixtures.js';
 
 function fakeSurfaces() {
   const { factory } = createFakeBrowserWindowFactory({});
@@ -21,26 +21,20 @@ describe('createElectronDesktopHost', () => {
   it('composes all DesktopHostPorts from fake Electron surfaces', () => {
     const host = createElectronDesktopHost(fakeSurfaces());
 
-    expect(host.backend).toBe('electron');
     expect(host.ports.singleInstance.claim).toBeTypeOf('function');
     expect(host.ports.windowLifecycle.createWindow).toBeTypeOf('function');
-    expect(host.ports.sidecarLauncher.launch).toBeTypeOf('function');
     expect(host.ports.shell.dirExists).toBeTypeOf('function');
     expect(host.ports.shell.recentDirs).toBeTypeOf('function');
     expect(host.ports.shell.openFolderDialog).toBeTypeOf('function');
   });
 
   it('accepts port overrides', () => {
-    const customSidecarLauncher = {
-      launch: async () => {
-        throw new Error('unused');
-      },
-    };
-    const host = createElectronDesktopHost(fakeSurfaces(), { sidecarLauncher: customSidecarLauncher });
-    expect(host.ports.sidecarLauncher).toBe(customSidecarLauncher);
+    const shell = createElectronDesktopHost(fakeSurfaces()).ports.shell;
+    const host = createElectronDesktopHost(fakeSurfaces(), { shell });
+    expect(host.ports.shell).toBe(shell);
   });
 
-  it('shares the supplied FIFO across direct services before creating a capture window', async () => {
+  it('shares the supplied FIFO across services before creating a capture window', async () => {
     const capturePool = createElectronUrlCapturePool({});
     const deadline = Date.now() + 60_000;
     const slots = [await capturePool.acquire({ deadline }), await capturePool.acquire({ deadline })];

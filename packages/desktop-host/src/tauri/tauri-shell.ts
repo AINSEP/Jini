@@ -28,7 +28,7 @@ export function createTauriShellPort(surfaces: TauriShellSurfaces): ShellPort {
     // documented in `tauri-surfaces.ts` applies here too, for a different reason: the
     // `tauri-plugin-fs`/`tauri-plugin-dialog` surfaces this adapter is built against have no
     // recent-documents concept at all (unlike Electron's `app.getRecentDocuments()`) — this is a
-    // genuine platform gap, not a missing wiring; report it explicitly.
+    // genuine platform gap: fail explicitly rather than returning a misleading empty list.
     async recentDirs(): Promise<string[]> {
       return notImplemented('recentDirs');
     },

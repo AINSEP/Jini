@@ -1445,11 +1445,6 @@
     "value": 1
   },
   {
-    "file": "packages/desktop-host/src/logging.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/desktop-host/src/node-toolchain/index.ts",
     "rule": "catch-reads-error",
     "value": 1

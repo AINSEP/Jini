@@ -1,7 +1,7 @@
-/** Folder-dialog edge results and the exported Electron test doubles' own documented behaviour. */
+/** Folder-dialog edge results and the private Electron test doubles' own documented behaviour. */
 import { expect, it } from 'vitest';
 import { createElectronShellPort } from '../electron-shell.js';
-import { createFakeElectronApp, createFakeElectronDialog } from '../testing.js';
+import { createFakeElectronApp, createFakeElectronDialog } from './fixtures.js';
 
 const port = (dialog: ReturnType<typeof createFakeElectronDialog>) =>
   createElectronShellPort({ app: createFakeElectronApp({}), dialog });

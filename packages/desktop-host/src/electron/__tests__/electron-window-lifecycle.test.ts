@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createElectronWindowLifecyclePort } from '../electron-window-lifecycle.js';
-import { createFakeBrowserWindowFactory } from '../testing.js';
+import { createFakeBrowserWindowFactory } from './fixtures.js';
 
 describe('createElectronWindowLifecyclePort', () => {
   it('creates a window, loads the url, and tracks it as the main window', async () => {

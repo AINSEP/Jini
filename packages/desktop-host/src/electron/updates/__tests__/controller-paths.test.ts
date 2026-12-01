@@ -1,7 +1,7 @@
-/** Default copy for failure logs, the `now` clock form, post-quit inertness, and the Node/Electron adapters. */
+/** Default copy for failure logs, the injected clock, post-quit inertness, and the Node/Electron adapters. */
 import { EventEmitter } from 'node:events';
 import { expect, it } from 'vitest';
-import { createAutoUpdateController, createElectronUpdaterAdapter, createNodeUpdateTimers } from '../index.js';
+import { createAutoUpdateController, createNodeUpdateTimers } from '../index.js';
 import type { ElectronUpdater } from '../index.js';
 
 function nativeUpdater(check: () => Promise<null> = async () => null) {
@@ -21,7 +21,7 @@ function host(updater: ElectronUpdater, overrides: { write?: () => void; prompt?
   const events: string[] = [];
   const records: unknown[] = [];
   const controller = createAutoUpdateController({
-    updater, platform: 'darwin', pid: 1, now: () => 5,
+    updater, platform: 'darwin', pid: 1, clock: { nowMs: () => 5 },
     presence: {
       readLive: () => [{ pid: 1, startedAt: 0, heartbeatAt: 5 }],
       write: overrides.write ?? (({ record }) => { records.push(record); }),
@@ -34,7 +34,7 @@ function host(updater: ElectronUpdater, overrides: { write?: () => void; prompt?
   return { controller, logs, events, records };
 }
 
-it('stamps presence from a plain `now` function when no clock object is given', () => {
+it('stamps presence from the injected clock', () => {
   const h = host(nativeUpdater().updater);
   h.controller.start();
   expect(h.records).toEqual([{ pid: 1, startedAt: 5, heartbeatAt: 5 }]);
@@ -83,21 +83,4 @@ it('the Node timers adapter ignores a handle it did not create and keeps its own
   timers.clear({ timer: {} });
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(fired).toBe(1);
-});
-
-it('the Electron adapter forwards every mutable flag both ways and error listeners with their payload', () => {
-  const native = nativeUpdater();
-  const adapted = createElectronUpdaterAdapter({ updater: native.updater });
-  native.updater.autoDownload = true;
-  expect(adapted.autoDownload).toBe(true);
-  adapted.autoInstallOnAppQuit = false;
-  expect(native.updater.autoInstallOnAppQuit).toBe(false);
-  native.updater.autoInstallOnAppQuit = true;
-  expect(adapted.autoInstallOnAppQuit).toBe(true);
-  adapted.autoRunAppAfterInstall = false;
-  expect(native.updater.autoRunAppAfterInstall).toBe(false);
-  const errors: string[] = [];
-  adapted.on('error', error => { errors.push(error.message); });
-  native.emitter.emit('error', new Error('signature mismatch'));
-  expect(errors).toEqual(['signature mismatch']);
 });

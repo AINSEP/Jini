@@ -1,4 +1,4 @@
-/** Native URL capture window lifetime. */
+/** Native URL capture window lifetime; the caller installs navigation and network policy. */
 import { RenderServiceError, withRenderTimeout, type RenderOptions } from '../render-service.js';
 import type { ElectronBrowserWindowFactory, ElectronBrowserWindowLike } from './electron-surfaces.js';
 
@@ -10,7 +10,7 @@ function createHiddenWindow({ createBrowserWindow, options }: {
     show: false,
     width: options.viewport?.width ?? 1024,
     height: options.viewport?.height ?? 768,
-    webPreferences: { javascript: options.resourcePolicy?.javascript ?? true },
+    webPreferences: { javascript: true },
   });
 }
 

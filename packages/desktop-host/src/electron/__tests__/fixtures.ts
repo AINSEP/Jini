@@ -7,7 +7,7 @@ import type {
   ElectronDialogLike,
   ElectronOpenDialogResult,
   ElectronWebContentsLike,
-} from './electron-surfaces.js';
+} from '../electron-surfaces.js';
 
 export function createFakeElectronApp(_requiredArgs: Record<string, never>, options: { lockGranted?: boolean; recentDocuments?: string[] } = {}): ElectronAppLike & {
   quitCalled: boolean;
@@ -39,7 +39,7 @@ export function createFakeElectronDialog(_requiredArgs: Record<string, never>, s
 } {
   const fake = {
     lastShowOpenDialogOptions: undefined as unknown,
-    async showOpenDialog(_requiredArgs: Record<string, never>, options: import('./electron-surfaces.js').ElectronOpenDialogOptions = {}) {
+    async showOpenDialog(_requiredArgs: Record<string, never>, options: import('../electron-surfaces.js').ElectronOpenDialogOptions = {}) {
       fake.lastShowOpenDialogOptions = options;
       return script.openDialogResult ?? { canceled: true, filePaths: [] };
     },

@@ -14,8 +14,6 @@ function fakeSurfaces(overrides: {
 }
 
 describe('createTauriShellPort', () => {
-
-
   describe('dirExists', () => {
     it('resolves true when fs.exists is true and fs.stat reports a directory', async () => {
       const surfaces = fakeSurfaces({ fs: createFakeTauriFsApi({}, { directories: ['/a/dir'] }) });

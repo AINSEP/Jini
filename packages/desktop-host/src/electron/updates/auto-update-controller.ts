@@ -16,20 +16,6 @@ export interface ElectronUpdater {
   on(event: 'error', listener: (error: Error) => void): unknown;
 }
 
-/** Existing object-shaped updater ABI retained until hosts delete their compatibility glue. */
-export interface LegacyUpdaterLike {
-  autoDownload: boolean;
-  autoInstallOnAppQuit: boolean;
-  autoRunAppAfterInstall: boolean;
-  checkForUpdates(): Promise<{ downloadPromise?: Promise<unknown> | null } | null>;
-  quitAndInstall(requiredArgs: Record<string, never>, optionalArgs?: { isSilent?: boolean; isForceRunAfter?: boolean }): void;
-  on(required: { event: 'update-downloaded'; listener: (args: { payload: { version: string } }) => void }): unknown;
-  on(required: { event: 'error'; listener: (args: { payload: unknown }) => void }): unknown;
-}
-export type UpdaterLike = ElectronUpdater | LegacyUpdaterLike;
-type UpdaterRegistration =
-  | [event: 'update-downloaded', listener: (info: { version: string }) => void]
-  | [event: 'error', listener: (error: Error) => void];
 export interface UpdateTimer { unref?: () => void }
 export interface UpdateTimersPort {
   setTimeout({ callback, ms }: { callback: () => void; ms: number }): UpdateTimer;
@@ -52,24 +38,16 @@ export interface UpdateMessages {
   presenceWriteFailed: (args: { message: string }) => string;
 }
 export interface AutoUpdateControllerEffects {
-  updater: UpdaterLike;
+  updater: ElectronUpdater;
   platform: NodeJS.Platform;
   pid: number;
   presence: InstancePresencePort;
-  /** Compatibility placement; new hosts supply these overrides in parameter two. */
-  timers?: UpdateTimersPort;
-  timing?: UpdateTiming;
-  messages?: UpdateMessages;
   promptUpdateReady: (args: { version: string }) => Promise<boolean>;
   explainOthersOpen: (args: { count: number }) => void;
   quit: () => void;
   log: (args: { message: string }) => void;
 }
-/** New hosts share a core Clock. The old callback is accepted until compatibility glue is removed. */
-export type AutoUpdateControllerDeps = AutoUpdateControllerEffects & (
-  | { clock: Clock; now?: never }
-  | { now: () => number; clock?: never }
-);
+export interface AutoUpdateControllerDeps extends AutoUpdateControllerEffects { clock: Clock }
 export interface AutoUpdateControllerOptions {
   timers?: UpdateTimersPort;
   timing?: Partial<UpdateTiming>;
@@ -111,32 +89,6 @@ export function createNodeUpdateTimers(): UpdateTimersPort {
       clearTimeout(handle); handles.delete(timer);
     },
   };
-}
-
-/** Forward native methods and mutable configuration without importing electron-updater.
- * Both native event listener overloads retain their payload types and the updater receiver.
- */
-export function createElectronUpdaterAdapter({ updater }: { updater: ElectronUpdater }): ElectronUpdater {
-  return {
-    get autoDownload() { return updater.autoDownload; },
-    set autoDownload(value) { updater.autoDownload = value; },
-    get autoInstallOnAppQuit() { return updater.autoInstallOnAppQuit; },
-    set autoInstallOnAppQuit(value) { updater.autoInstallOnAppQuit = value; },
-    get autoRunAppAfterInstall() { return updater.autoRunAppAfterInstall; },
-    set autoRunAppAfterInstall(value) { updater.autoRunAppAfterInstall = value; },
-    checkForUpdates: () => updater.checkForUpdates(),
-    quitAndInstall: (isSilent, isForceRunAfter) => updater.quitAndInstall(isSilent, isForceRunAfter),
-    on(...args: UpdaterRegistration) {
-      if (args[0] === 'update-downloaded') return updater.on(args[0], args[1]);
-      return updater.on(args[0], args[1]);
-    },
-  };
-}
-
-// EventEmitter.on has two parameters (or a rest tuple); the legacy object registration has one.
-// This compatibility distinction can disappear after hosts remove the one-object ABI.
-function isNativeUpdater(updater: UpdaterLike): updater is ElectronUpdater {
-  return updater.on.length !== 1;
 }
 
 export interface AutoUpdateController {
@@ -192,7 +144,7 @@ function requestRestart(ctx: UpdateCtx): void {
   state.restartRequested = true; deps.quit();
 }
 
-function onDownloaded(ctx: UpdateCtx, info: { version: string }): void {
+function onDownloaded({ ctx, info }: { ctx: UpdateCtx; info: { version: string } }): void {
   const { state, deps, messages } = ctx;
   if (state.stopped) return;
   state.readyVersion = info.version;
@@ -215,13 +167,8 @@ function onUpdaterError({ ctx, error }: { ctx: UpdateCtx; error: unknown }): voi
 
 function registerUpdaterListeners(ctx: UpdateCtx): void {
   const { updater } = ctx.deps;
-  if (isNativeUpdater(updater)) {
-    updater.on('update-downloaded', (info: { version: string }) => onDownloaded(ctx, info));
-    updater.on('error', (error: unknown) => onUpdaterError({ ctx, error }));
-  } else {
-    updater.on({ event: 'update-downloaded', listener: ({ payload }) => onDownloaded(ctx, payload) });
-    updater.on({ event: 'error', listener: ({ payload }) => onUpdaterError({ ctx, error: payload }) });
-  }
+  updater.on('update-downloaded', (info: { version: string }) => onDownloaded({ ctx, info }));
+  updater.on('error', (error: unknown) => onUpdaterError({ ctx, error }));
 }
 
 function otherInstances({ deps }: UpdateCtx): number { return deps.presence.readLive().filter(record => record.pid !== deps.pid).length; }
@@ -233,7 +180,7 @@ function heartbeat(ctx: UpdateCtx): void {
 function check(ctx: UpdateCtx): void {
   const { state } = ctx;
   state.lastCheckAt = ctx.now(); state.checking = true;
-  let result: ReturnType<UpdaterLike['checkForUpdates']>;
+  let result: ReturnType<ElectronUpdater['checkForUpdates']>;
   try { result = ctx.deps.updater.checkForUpdates(); }
   catch (error) { state.checking = false; logError({ ctx, build: ctx.messages.checkFailed, error }); return; }
   result.then(value => value?.downloadPromise ?? null)
@@ -251,7 +198,7 @@ function tick(ctx: UpdateCtx): void {
 /** Hand off installation with native flags; false lets the current quit proceed on a sync failure.
  * Logs failures and cancels their fallback; successful handoffs retain it. @complexity O(1).
  */
-function startInstall(ctx: UpdateCtx, { silent, relaunch }: { silent: boolean; relaunch: boolean }): boolean {
+function startInstall({ ctx, silent, relaunch }: { ctx: UpdateCtx; silent: boolean; relaunch: boolean }): boolean {
   const { deps, handles, timers } = ctx;
   const { updater } = deps;
   ctx.state.installStarted = true;
@@ -260,8 +207,7 @@ function startInstall(ctx: UpdateCtx, { silent, relaunch }: { silent: boolean; r
   const fallback = timers.setTimeout({ callback: () => { if (!ctx.state.stopped) deps.quit(); }, ms: ctx.timing.stageTimeoutMs });
   fallback.unref?.(); handles.push(fallback);
   try {
-    if (isNativeUpdater(updater)) updater.quitAndInstall(silent, relaunch);
-    else updater.quitAndInstall({}, { isSilent: silent, isForceRunAfter: relaunch });
+    updater.quitAndInstall(silent, relaunch);
   }
   catch (error) {
     timers.clear({ timer: fallback });
@@ -287,8 +233,8 @@ function beforeFinalQuit(ctx: UpdateCtx): boolean {
     otherInstances: state.readyVersion !== null && !state.installStarted ? otherInstances(ctx) : 0,
     restartRequested: state.restartRequested, installStarted: state.installStarted });
   if (deps.platform === 'win32' && !state.installStarted) deps.updater.autoInstallOnAppQuit = action === 'install-on-quit';
-  if (action === 'stage-then-quit') return startInstall(ctx, { silent: false, relaunch: false });
-  if (action === 'install-and-relaunch') return startInstall(ctx, { silent: true, relaunch: true });
+  if (action === 'stage-then-quit') return startInstall({ ctx, silent: false, relaunch: false });
+  if (action === 'install-and-relaunch') return startInstall({ ctx, silent: true, relaunch: true });
   return false;
 }
 function willQuit(ctx: UpdateCtx): void {
@@ -303,13 +249,13 @@ function willQuit(ctx: UpdateCtx): void {
  * @complexity O(1) construction; O(n) live records per tick or final quit.
  */
 export function createAutoUpdateController(deps: AutoUpdateControllerDeps, options: AutoUpdateControllerOptions = {}): AutoUpdateController {
-  const clock: Clock = deps.clock !== undefined ? deps.clock : { nowMs: deps.now };
+  const { clock } = deps;
   const now = () => clock.nowMs();
   const ctx: UpdateCtx = {
     deps, now,
-    timers: options.timers ?? deps.timers ?? createNodeUpdateTimers(),
-    timing: { ...defaultUpdateTiming, ...deps.timing, ...options.timing },
-    messages: options.messages ?? deps.messages ?? defaultUpdateMessages,
+    timers: options.timers ?? createNodeUpdateTimers(),
+    timing: { ...defaultUpdateTiming, ...options.timing },
+    messages: options.messages ?? defaultUpdateMessages,
     startedAt: now(),
     handles: [],
     state: { started: false, stopped: false, lastCheckAt: null, checking: false, readyVersion: null, promptedVersion: null, restartRequested: false, installStarted: false },

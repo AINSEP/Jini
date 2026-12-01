@@ -1,7 +1,7 @@
 Spec ID: SPEC-JINI-DESKTOP-HOST-STATE
-Version: 2.0.0
-Last Edited: 2026-10-03T04:10:53Z
-Hash: sha256:251e084f8b4b196e18df8dc41d5e702f273afdb3a82d6b655d1e48f3c69121ab
+Version: 3.0.0
+Last Edited: 2026-12-01T00:00:00Z
+Hash: sha256:a7fc65f1fc6f519463441bee017e21758af7454fcdfdfc63d14997178e186e97
 spec_mode: reverse_spec
 
 
@@ -11,7 +11,10 @@ spec_mode: reverse_spec
 
 Main-window tracking is per port instance and in memory. A successful creation replaces the main reference without closing the preceding window. A matching close callback clears that reference. Tauri uses the optional confirmed `onClosed` binding when supplied; legacy bindings are observed through `isClosed()` every 50 ms with an unreferenced timer until closure. Cancelable close requests never clear tracking. Its generated labels use a module-wide counter, not durable identity.
 
-Electron render invocation owns a hidden window and destroys it in `finally`. The request policy belongs to the supplied session and has no restoration/disposal step; consumers should provide an isolated render session. Render timeout settles the promise without canceling the underlying work independently; adapter window destruction supplies cleanup.
+Electron URL capture owns a hidden window and destroys it in `finally`. One host-created pool leases
+two private memory-only sessions across every capture service. Session reset and cleanup gate reuse;
+the request filter is removed during cleanup. Render timeout settles the promise while adapter window
+destruction stops navigation. A timed-out initial reset must finish before the lease can be returned.
 
 Mock bridge installation snapshots direct global properties on the supplied scope and distinct object-valued window, installs one mock, and returns a restoration function. Restore reinstates values/existence, not original property descriptors. Nested installs require consumer-controlled restoration order; it is not a concurrent ownership registry.
 

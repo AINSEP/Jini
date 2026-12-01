@@ -10,14 +10,11 @@ describe('@jini-ai/desktop-host root barrel', () => {
     const expectedNames = [
       'claimSingleInstanceLock', // single-instance.ts
       'withMainWindowTracking', // window-lifecycle.ts
-      'resolveDesktopHostPathRoots', // paths.ts
-      'DesktopHostPathError', // paths.ts
       'syncWindowsUninstallDisplayVersion', // windows-registry.ts
       'RenderServiceError', // render-service.ts
       'withRenderTimeout', // render-service.ts
       'SingleInstanceLockToken', // tokens.ts
       'WindowLifecycleToken', // tokens.ts
-      'SidecarLauncherToken', // tokens.ts
       'ShellToken', // tokens.ts
     ] as const;
 
