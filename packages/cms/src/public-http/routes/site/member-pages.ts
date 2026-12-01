@@ -1,6 +1,6 @@
 import type { PublicPostRecord } from '../../../posts/post.js';
 
-export type MemberPageReply = { kind: 'missing' } | { kind: 'redirect'; status: 303; location: string } | { kind: 'page'; post: PublicPostRecord };
+type MemberPageReply = { kind: 'missing' } | { kind: 'redirect'; status: 303; location: string } | { kind: 'page'; post: PublicPostRecord };
 
 /** The in-memory Page {@link serveVirtualPage} renders for one member path. @complexity O(1). */
 export function makeMemberPagePost({ path, workspaceId, pages }: {
@@ -16,7 +16,6 @@ export function makeMemberPagePost({ path, workspaceId, pages }: {
 }
 
 export const memberPageRoute = {
-  method: 'get' as const,
   async handle({ path, deps }: {
     path: string;
     deps: {

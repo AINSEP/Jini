@@ -1,4 +1,4 @@
-import { defineJsonRoute, ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
+import { ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { memberClientAddress, memberRequestLimitReply, memberStringBody, refuseMemberAuthError, type MemberAuthRefusalFor, type MemberRequestLimiter } from "./shared.js";
 
@@ -45,29 +45,27 @@ interface SignInRequestInput { email: string; redirectPath: string | undefined; 
 
 /** Public member sign-in request. O(1) setup I/O; address-dependent work runs detached after the response. */
 export const memberSignInRequestRoute: JsonRouteSpec<SignInRequestInput, unknown, MemberSignInRequestRouteDeps> & { readonly requestFacts: true } = {
-  ...defineJsonRoute<SignInRequestInput, unknown, MemberSignInRequestRouteDeps>({
-    method: "post",
-    path: "/api/members/v1/workspaces/:workspaceId/sign-in",
-    parse: (raw) => {
-      const body = memberStringBody({ body: raw.body, fields: ["email"], optionalFields: ["redirectPath"] });
-      if (!body) rejectRoute({ status: 400, error: "expected email and optional redirectPath strings" });
-      // Empty emails have no valid counter key; preserve the service's validation response.
-      if (!body.email.trim()) rejectRoute({ status: 400, error: `'${body.email}' is not a valid email address` });
-      return ok({ value: { email: body.email, redirectPath: body.redirectPath, clientAddress: memberClientAddress({ raw }) } });
-    },
-    handle: async ({ input, deps }) => {
-      try {
-        const limited = await memberRequestLimitReply({ clientAddress: input.clientAddress, ipLimiter: deps.ipLimiter, email: input.email, emailLimiter: deps.emailLimiter });
-        if (limited) return ok({ value: limited });
-        const prepared = await deps.prepareSignIn({ workspaceId: deps.workspaceId, email: input.email, redirectPath: input.redirectPath });
-        deps.signInRequested();
-        // Do not await per-address I/O or reflect its outcome in this anti-enumeration response.
-        deps.deliverInBackground({ deliver: () => prepared.deliver() });
-        return ok({ value: { accepted: true, challengeId: prepared.challengeId } });
-      } catch (error) {
-        return refuseMemberAuthError({ error, refusalFor: deps.refusalFor });
-      }
-    },
-  }),
+  method: "post",
+  path: "/api/members/v1/workspaces/:workspaceId/sign-in",
+  parse: (raw) => {
+    const body = memberStringBody({ body: raw.body, fields: ["email"], optionalFields: ["redirectPath"] });
+    if (!body) rejectRoute({ status: 400, error: "expected email and optional redirectPath strings" });
+    // Empty emails have no valid counter key; preserve the service's validation response.
+    if (!body.email.trim()) rejectRoute({ status: 400, error: `'${body.email}' is not a valid email address` });
+    return ok({ value: { email: body.email, redirectPath: body.redirectPath, clientAddress: memberClientAddress({ raw }) } });
+  },
+  handle: async ({ input, deps }) => {
+    try {
+      const limited = await memberRequestLimitReply({ clientAddress: input.clientAddress, ipLimiter: deps.ipLimiter, email: input.email, emailLimiter: deps.emailLimiter });
+      if (limited) return ok({ value: limited });
+      const prepared = await deps.prepareSignIn({ workspaceId: deps.workspaceId, email: input.email, redirectPath: input.redirectPath });
+      deps.signInRequested();
+      // Do not await per-address I/O or reflect its outcome in this anti-enumeration response.
+      deps.deliverInBackground({ deliver: () => prepared.deliver() });
+      return ok({ value: { accepted: true, challengeId: prepared.challengeId } });
+    } catch (error) {
+      return refuseMemberAuthError({ error, refusalFor: deps.refusalFor });
+    }
+  },
   requestFacts: true,
 };

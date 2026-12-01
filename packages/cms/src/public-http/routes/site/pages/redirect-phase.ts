@@ -1,7 +1,7 @@
 import type { Routing } from "../../../../routing/routing.js";
 
 /** The redirect write the phase needs from the host's response (an Express `Response` satisfies it). */
-export interface RedirectPhaseResponse {
+interface RedirectPhaseResponse {
   redirect(statusCode: number, location: string): void;
 }
 

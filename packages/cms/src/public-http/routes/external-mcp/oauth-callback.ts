@@ -67,7 +67,7 @@ import { EXTERNAL_MCP_OAUTH_CALLBACK_PATH, externalMcpOAuthCallbackUrl } from ".
  */
 
 /** The slice of the host's external-MCP OAuth service this route calls. */
-export interface ExternalMcpOAuthCallbackService {
+interface ExternalMcpOAuthCallbackService {
   completeAuthorizationCallback(required: {
     readonly serverId: string; readonly redirectUri: string;
     readonly params: { readonly state: string; readonly code?: string; readonly error?: string }; readonly browserBinding: string;
@@ -137,7 +137,6 @@ function classifyCallbackFailure({ error, deps }: { error: unknown; deps: Pick<E
   if (deps.isOAuthError(error)) {
     if (error.code === "OAUTH_INVALID_STATE") return "state_expired";
     if (error.code === "OAUTH_ACCESS_DENIED") return "provider_denied";
-    return "exchange_failed";
   }
   return "exchange_failed";
 }

@@ -1,6 +1,6 @@
 import type { MemberOidcFlowCookieKind } from "./oidc-shared.js";
 import { runMemberOidcPreflight, memberOidcLimitResponse } from "./oidc-shared.js";
-import { memberClientAddress, memberRequestLimitReply, type MemberRequestLimiter, type PublicMemberRawRoute } from "./shared.js";
+import { memberJsonResponse, memberClientAddress, memberRequestLimitReply, type MemberRequestLimiter, type PublicMemberRawRoute } from "./shared.js";
 import type { MemberLoginRefusalFor } from "./unlink-identity.js";
 
 /**
@@ -46,13 +46,6 @@ export interface MemberOidcVerifyEmailRouteDeps {
 /** A verification that did not sign the member in: the host's mapping answers it with its fixed invalid outcome. */
 class MemberOidcVerifyEmailInvalid extends Error {}
 
-/** A JSON answer as Express's `res.json` wrote it after `cookies`: the same content type and serialized bytes. O(n). */
-function jsonResponse({ status, body, cookies }: { status: number; body: unknown; cookies: readonly string[] }, _optional: Record<string, never> = {}): Response {
-  const headers = new Headers({ "content-type": "application/json; charset=utf-8" });
-  for (const cookie of cookies) headers.append("set-cookie", cookie);
-  return new Response(JSON.stringify(body), { status, headers });
-}
-
 /** The proof steps in the hand-written order: counter, body, verification, proof clear, session, announcement.
  *  Every cookie decided is pushed onto `cookies`, so a later failure still answers it.
  * @complexity O(1) plus the host's sealed open and challenge/link calls.
@@ -66,7 +59,7 @@ async function verifySteps({ raw, deps, cookies }: { raw: Parameters<PublicMembe
   cookies.push(deps.flowCookie({ callbackUrl: await deps.callbackUrl(), kind: "proof" }));
   cookies.push(outcome.sessionCookie());
   outcome.announce();
-  return jsonResponse({ status: 200, body: { member: outcome.member(), returnPath: deps.signedInLocation }, cookies });
+  return memberJsonResponse({ status: 200, body: { member: outcome.member(), returnPath: deps.signedInLocation }, cookies });
 }
 
 /** Browser-bound emailed-code continuation. A wrong code retains its challenge attempt budget
@@ -87,7 +80,7 @@ export const memberOidcVerifyEmailRoute: PublicMemberRawRoute<MemberOidcVerifyEm
       return await verifySteps({ raw, deps, cookies });
     } catch (error) {
       const refusal = deps.refusalFor({ error });
-      return jsonResponse({ status: refusal.status, body: refusal.body, cookies });
+      return memberJsonResponse({ status: refusal.status, body: refusal.body, cookies });
     }
   },
 };
@@ -111,7 +104,6 @@ export function bindMemberOidcVerifyEmailRoute<TRequest>(required: {
 }, _optional = {}) {
   const boundPerRequest = (): never => { throw new Error('bound per request by requestDeps'); };
   return { spec: memberOidcVerifyEmailRoute, deps: { ...required.deps, verify: boundPerRequest, callbackUrl: boundPerRequest }, requestDeps: required.requestDeps,
-    preflight: (request: TRequest, run: () => unknown) => runMemberOidcPreflight({ writeHeaders: () => required.writeHeaders(request),
-      observe: () => required.observe(request), check: () => required.check(request), run }),
+    preflight: (request: TRequest, run: () => unknown) => runMemberOidcPreflight({ request, callbacks: required, run }),
   };
 }

@@ -25,7 +25,7 @@ import { oauthCallbackPageResponse, type OAuthCallbackFailureReason, type OAuthC
 const MAX_STATE_LENGTH = 512;
 
 /** The attempt fields this route reads to route a callback to its connection. */
-export interface ApiConnectionCallbackAttempt {
+interface ApiConnectionCallbackAttempt {
   readonly workspaceId: string;
   readonly pluginId: string;
   readonly connectionId: string;
@@ -33,13 +33,13 @@ export interface ApiConnectionCallbackAttempt {
 }
 
 /** What one completed exchange hands back: the service's attempt id and the plugin's declared callback fields. */
-export interface ApiConnectionCallbackCompletion {
+interface ApiConnectionCallbackCompletion {
   readonly attemptId: string;
   readonly callbackFields: Readonly<Record<string, string>>;
 }
 
 /** The slice of the host's API-connection runtime this route calls (Jini `@jini-ai/integrations` api-connections, bound by the host). */
-export interface ApiConnectionCallbackHost<Connection extends { readonly descriptor: { readonly connectionId: string } }> {
+interface ApiConnectionCallbackHost<Connection extends { readonly descriptor: { readonly connectionId: string } }> {
   readonly workspaceId: string;
   readonly records: { peekAttempt(required: { readonly state: string }): Promise<ApiConnectionCallbackAttempt | null> };
   listConnections(required: { readonly pluginId: string }): Promise<readonly Connection[]>;

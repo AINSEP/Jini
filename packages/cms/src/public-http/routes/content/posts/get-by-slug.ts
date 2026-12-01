@@ -12,7 +12,7 @@ import { toContentPostResponse } from "../../../http/content/posts.js";
  */
 
 /** The host's member access gate for one request: the caller's context, then the decision on one post. */
-export interface ContentPostMemberAccess<MemberContext> {
+interface ContentPostMemberAccess<MemberContext> {
   resolveContext(required: { workspaceId: string; sessionToken: string | undefined; nowIso: string }): Promise<MemberContext>;
   /** `memberAccessJson` is the post's raw column; the host parses it with its own access rules. */
   decide(required: { memberAccessJson: PublicPostRecord["memberAccessJson"]; context: MemberContext }): { allowed: boolean };

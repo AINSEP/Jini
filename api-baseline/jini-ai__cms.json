@@ -6033,10 +6033,7 @@
  "./public-http/routes/api-connections/oauth-callback": {
   "types": "./dist/public-http/routes/api-connections/oauth-callback.d.ts",
   "symbols": {
-   "ApiConnectionCallbackAttempt": "interface:5753b6229b",
-   "ApiConnectionCallbackCompletion": "interface:a6d20efe84",
    "ApiConnectionCallbackFailureFacts": "interface:9959d30747",
-   "ApiConnectionCallbackHost": "interface:e2558f8c68",
    "ApiConnectionOAuthCallbackRouteDeps": "interface:d8a3913dba",
    "OAuthCallbackLimiter": "interface:2435f306cb",
    "apiConnectionOAuthCallbackRoute": "function:6e4e3be214"
@@ -6046,7 +6043,6 @@
   "types": "./dist/public-http/routes/content/posts/get-by-slug.d.ts",
   "symbols": {
    "ContentPostGetRouteDeps": "interface:9ffbeff73c",
-   "ContentPostMemberAccess": "interface:7a70268f08",
    "contentPostGetRoute": "variable:c424e32163"
   }
  },
@@ -6054,7 +6050,6 @@
   "types": "./dist/public-http/routes/external-mcp/oauth-callback.d.ts",
   "symbols": {
    "ExternalMcpOAuthCallbackRouteDeps": "interface:5d2af0f667",
-   "ExternalMcpOAuthCallbackService": "interface:5a43e47269",
    "externalMcpOAuthCallbackRoute": "function:9da010d76c"
   }
  },
@@ -6068,9 +6063,7 @@
  "./public-http/routes/members/complete-sign-in": {
   "types": "./dist/public-http/routes/members/complete-sign-in.d.ts",
   "symbols": {
-   "MemberCompleteSignInResult": "interface:c1c83ff5a7",
    "MemberCompleteSignInRouteDeps": "interface:2e8bd88fa6",
-   "MemberCompletionCredential": "type:fb4153a0a0",
    "memberCompleteSignInRoute": "variable:0e4fd665da",
    "memberCompletionCredential": "function:91fb48265a"
   }
@@ -6093,7 +6086,6 @@
   "types": "./dist/public-http/routes/members/me.d.ts",
   "symbols": {
    "MemberMeRouteDeps": "interface:a6d0c49816",
-   "PublicMemberIdentity": "interface:15f947d7dd",
    "memberMeRoute": "variable:715290c236"
   }
  },
@@ -6108,7 +6100,6 @@
  "./public-http/routes/members/oidc-start": {
   "types": "./dist/public-http/routes/members/oidc-start.d.ts",
   "symbols": {
-   "MemberOidcStartResult": "interface:88effa6488",
    "MemberOidcStartRouteDeps": "interface:a8f33b12aa",
    "memberOidcStartRoute": "variable:0b26f922fa"
   }
@@ -6125,7 +6116,6 @@
  "./public-http/routes/members/password-sign-in": {
   "types": "./dist/public-http/routes/members/password-sign-in.d.ts",
   "symbols": {
-   "MemberPasswordSignInResult": "interface:4fcabe283a",
    "MemberPasswordSignInRouteDeps": "interface:29f93c48ce",
    "memberPasswordSignInRoute": "variable:26c210d879"
   }
@@ -6167,7 +6157,6 @@
   "types": "./dist/public-http/routes/members/sign-out.d.ts",
   "symbols": {
    "MemberSignOutRouteDeps": "interface:93ac314db2",
-   "MemberSignOutSessions": "interface:0c562d832f",
    "memberSignOutRoute": "variable:6f64b3dc9c"
   }
  },
@@ -6175,7 +6164,6 @@
   "types": "./dist/public-http/routes/members/unlink-identity.d.ts",
   "symbols": {
    "MemberLoginRefusalFor": "type:372cef5c89",
-   "MemberUnlinkIdentityResult": "interface:a2abaf0342",
    "MemberUnlinkIdentityRouteDeps": "interface:85182a4f94",
    "memberUnlinkIdentityRoute": "variable:d61faf1dc3"
   }
@@ -6183,10 +6171,6 @@
  "./public-http/routes/ops/health": {
   "types": "./dist/public-http/routes/ops/health.d.ts",
   "symbols": {
-   "HealthRouteDeps": "type:c97fccb374",
-   "HealthzRouteDeps": "type:bbd8f5980a",
-   "LivenessBody": "interface:e85db5d04e",
-   "LivenessInput": "type:4717424080",
    "healthRoute": "variable:22d7ca437d",
    "healthzRoute": "variable:82e28a0166"
   }
@@ -6194,7 +6178,6 @@
  "./public-http/routes/plugin-contributions": {
   "types": "./dist/public-http/routes/plugin-contributions.d.ts",
   "symbols": {
-   "PluginHttpReply": "type:4b357fd19a",
    "invokeLivePluginRoute": "function:60386e19b7",
    "isPluginActivated": "function:c94d31d3a1"
   }
@@ -6202,17 +6185,11 @@
  "./public-http/routes/publish-trust/handshake": {
   "types": "./dist/public-http/routes/publish-trust/handshake.d.ts",
   "symbols": {
-   "PublishTrustChallengeResponse": "interface:4525504058",
    "PublishTrustChallengeRouteDeps": "interface:19b0872728",
-   "PublishTrustGrantHandle": "interface:c5ed6601d5",
    "PublishTrustHandshakeBaseDeps": "interface:bef66ae92f",
-   "PublishTrustHandshakeBody": "interface:c3940a8617",
    "PublishTrustHandshakeCopy": "interface:d62eb980ad",
-   "PublishTrustHandshakeInput": "interface:bc0a584766",
-   "PublishTrustHandshakeLimiter": "type:0920d52e23",
    "PublishTrustIdentityRouteDeps": "interface:1438912de6",
    "PublishTrustSessionRouteDeps": "interface:ac1016eb36",
-   "PublishTrustVerifiedResponse": "interface:e3f2466929",
    "asChallengeResponse": "function:c222dceeb0",
    "publishTrustChallengeRoute": "variable:580cc689cc",
    "publishTrustIdentityRoute": "variable:d5123e3bdb",
@@ -6222,7 +6199,6 @@
  "./public-http/routes/site/comments-submit": {
   "types": "./dist/public-http/routes/site/comments-submit.d.ts",
   "symbols": {
-   "CommentIngressSubmitResult": "type:0af94a3b29",
    "commentFormReturnTo": "function:0d048ef8f2",
    "commentProviderIngress": "function:d6e73d582c",
    "isSameOriginCommentPost": "function:375164bcea"
@@ -6245,7 +6221,6 @@
  "./public-http/routes/site/member-pages": {
   "types": "./dist/public-http/routes/site/member-pages.d.ts",
   "symbols": {
-   "MemberPageReply": "type:ca3abaf2da",
    "makeMemberPagePost": "function:50e0e79692",
    "memberPageRoute": "variable:ca86e963bd"
   }
@@ -6265,7 +6240,6 @@
  "./public-http/routes/site/pages/redirect-phase": {
   "types": "./dist/public-http/routes/site/pages/redirect-phase.d.ts",
   "symbols": {
-   "RedirectPhaseResponse": "interface:24920ea6b9",
    "RedirectPhaseRouting": "type:28e1813ceb",
    "tryRedirectPhase": "function:4c807920ba"
   }

@@ -3,20 +3,12 @@ import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import type { createCommentSubmitHandler } from '../../../comments/express/index.js';
 import type { CommentsProviderRegistry } from "@jini-ai/core/contracts/site/comments-providers";
 
-import type { CommentSubmission } from "../../../comments/types.js";
-
 /**
  * @file ADR-031 §4 (SPEC-033) — the neutral admission decisions of the public, unauthenticated comment
  * submission route: which no-JS return target is trusted, whether a POST is same-origin, and which
  * provider receives a submission. The Express transport, request limiter, salt and IP hashing stay with
  * the host / `comments/express`; none of them are re-decided here.
  */
-
-/** The ingress result shape the submit handler consumes, typed structurally so this module never imports
- * the Express entry that declares the same shape. */
-export type CommentIngressSubmitResult =
-  | { ok: true; comment: { id: string; status: string } }
-  | { ok: false; reason: string };
 
 /** Only local paths can be used for the no-JS PRG response; never trust a Referer redirect. */
 export function commentFormReturnTo({ value }: { value: unknown }, _optional = {}): string {
@@ -48,7 +40,7 @@ export function isSameOriginCommentPost({ origin, isJson, servingOrigin, configu
  * an embedded one (the vendor owns its own form), is the same generic refusal as any other ingress rejection.
  * @complexity O(1) plus the provider's ingress work. */
 export function commentProviderIngress({ providers, siteId }: { providers: CommentsProviderRegistry; siteId: string }, _optional = {}): {
-  submit: (submission: CommentSubmission) => Promise<CommentIngressSubmitResult>;
+  submit: Parameters<typeof createCommentSubmitHandler>[0]['ingressPolicy']['submit'];
 } {
   return { submit: async submission => {
     const { adapter } = await providers.active({ siteId });

@@ -110,7 +110,7 @@ function collectionEntryFieldValue({ row, field }: { row: EntryRecord; field: st
  * entry pages are off) via {@link entryPublicHref}'s seam; `dateIso`/`dateLabel` prefer
  * `publishedAt`, falling back to `updatedAt` for the rare row with no `publishedAt` yet (draft rows
  * never reach here — `listPublishedForDisplay` only returns published entries — but a defensive
- * fallback costs nothing and matches `formatPostPreviewDate`'s own "degrade, don't throw" posture).
+ * fallback costs nothing and matches `formatDateLabel`'s own "degrade, don't throw" posture).
  *
  * @complexity O(f) over `fields`' length — one `collectionEntryFieldValue` lookup per displayed
  * field, f being the content type's own declared/authored field count, never user-collection-sized.
@@ -123,7 +123,6 @@ function toCollectionEntryListItem({ row, fields, timeZone, collaborators }: { r
     title: row.title,
     href: entryPublicHref({ _typeKey: row.type, _slug: row.slug }),
     dateIso,
-    // `formatPostPreviewDate` (the host's post-preview label) is exactly this call.
     dateLabel: formatDateLabel({ iso: dateIso }, { timeZone }),
     fields: fields.map(
       (field): EntryListFieldValue => ({
