@@ -147,12 +147,6 @@ async function insertRow({ ledger, step, options }: { ledger: Ledger; step: Migr
   await ledger.run((db) => db.insertInto(ledger.table).values({ id: step.id, checksum: step.checksum, applied_at: timestamp() }).execute());
 }
 
-async function recordedStep({ ledger, step, steps, options }: { ledger: Ledger; step: MigrationStep<KyselyKernel<unknown>>; steps: readonly MigrationStep<KyselyKernel<unknown>>[]; options: MigrationOptions }, _optional: {} = {}): Promise<boolean> {
-  const rows = await readLedger(ledger);
-  verifyRecorded(rows, steps, options);
-  return rows.some((row) => row.id === step.id);
-}
-
 function validateExtensions({ options, steps }: { options: MigrationOptions; steps: readonly MigrationStep<KyselyKernel<unknown>>[] }, _optional: {} = {}): void {
   if (options.legacyLedger === undefined) return;
   validateLegacyMapping({ mapping: options.legacyLedger, steps });
@@ -235,7 +229,9 @@ export async function runMigrations<DB>(
     const applied = await kernel.transaction(async () => {
       await kernel.lockKey(ledger.lockKey);
       await ensureLedger(kernel, ledger);
-      if (await recordedStep({ ledger, step, steps, options })) return false;
+      const rows = await readLedger(ledger);
+      verifyRecorded(rows, steps, options);
+      if (rows.some((row) => row.id === step.id)) return false;
       await step.up(kernel, context);
       await insertRow({ ledger, step, options });
       return true;
