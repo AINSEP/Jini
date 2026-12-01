@@ -2,7 +2,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { timingSafeTokenMatch } from '@jini-ai/core';
 import type { FrontendSessionOwner } from '../frontend-session-registry.js';
-import type { FrontendHookInput } from './frontend-hook-input.js';
+import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 
 /** Signs and reads the two credential kinds under one per-instance key: a payload and its HMAC, expiring by the instance's own clock. */
 function createCredentialCodec({ now }: { now: () => number }, _optional: Record<string, never> = {}) {

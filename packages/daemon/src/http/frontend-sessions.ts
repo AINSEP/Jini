@@ -33,7 +33,7 @@ import type { ToolApprovalDecision } from '@jini-ai/core';
 import type { FrontendSessionHandle, FrontendSessionRegistry, FrontendSessionOwner } from '../frontend-session-registry.js';
 import { FrontendSessionCapacityError } from '../frontend-session-registry.js';
 import { defineJsonRoute, jsonResponse, createSseStream, sameOriginRefusal, validationError, err, ok, type Result, type RouteInputContext, type ServerMiddleware, type SseEvent } from '@jini-ai/core/contracts/server';
-import type { FrontendHookInput } from './frontend-hook-input.js';
+import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 

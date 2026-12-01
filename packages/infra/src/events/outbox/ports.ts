@@ -1,7 +1,7 @@
 import type { OutboxRecord as CoreOutboxRecord } from "@jini-ai/core/contracts/events";
 import type { Clock, Logger } from '@jini-ai/core/primitives';
-/** The complete application envelope passes through unchanged; only name is read by the worker. */
-export interface EventEnvelope { readonly name: string }
+import type { EventEnvelope, OutboxRetryPolicyResolver } from '@jini-ai/core/contracts/site/events-outbox';
+export type { EventEnvelope, OutboxRetryPolicy, OutboxFailureCodes, OutboxRetryPolicyResolver } from '@jini-ai/core/contracts/site/events-outbox';
 /** Shared row data; worker-specific event/error types and claim receipt remain on this port.
  * Attempts are one-based and incremented atomically by claimPending. */
 export interface OutboxRecord<Event extends EventEnvelope = EventEnvelope> extends Readonly<Omit<CoreOutboxRecord, 'event' | 'lastError'>> {
@@ -77,35 +77,6 @@ export interface OutboxWorkerArgs<Event extends EventEnvelope = EventEnvelope> {
   random: () => number;
   logger: Pick<Logger, 'error'>;
 }
-/**
- * Retry policy for one event, chosen by the host per event name. Events with no policy keep the
- * default six attempts and 15s..30min equal-jitter backoff. `error` is whatever failed the attempt
- * (a publish failure, or a storage failure recording a delivery). A policy that throws, or returns an
- * invalid cap or delay, is reported and the row falls back to the default policy (see worker.ts).
- */
-export interface OutboxRetryPolicy {
-  /** Positive integer cap; a failed attempt at or past it is terminal. */
-  readonly maxAttempts: number;
-  /** Finite, nonnegative delay before the next attempt. */
-  backoffMs(required: { attempts: number; random: () => number; error: unknown }): number;
-  /** `false` makes this failure terminal at once; absent means every failure is retryable. */
-  retryable?(required: { error: unknown }): boolean;
-  /** The values this event's failures may store in `lastError`; absent means the class label only. */
-  readonly failureCodes?: OutboxFailureCodes;
-}
-/**
- * A closed list of failure codes for one event. `lastError` is a persisted field a status view
- * reads back, so the worker stores `codeOf(...)` only when the result is in `codes`: a code is
- * approved by listing, never by shape, because a thrown value's own `code` is caller text and could
- * be a secret. Anything else (no result, a result not on the list, a throw, which is reported) stores
- * the class label, exactly as an event with no list does.
- */
-export interface OutboxFailureCodes {
-  readonly codes: readonly string[];
-  codeOf(required: { error: unknown }): string | undefined;
-}
-/** The only per-event retry seam: return a policy for events that need one, `undefined` otherwise. */
-export type OutboxRetryPolicyResolver = (required: { event: EventEnvelope }) => OutboxRetryPolicy | undefined;
 export interface OutboxWorkerOptions {
   batchSize?: number;
   deliveryTimeoutMs?: number;

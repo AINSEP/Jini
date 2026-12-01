@@ -1,4 +1,5 @@
-import type { HumanConfirmer, SurfaceExchangeStore, ToolExecutionContext, ToolExecutionOptions, ToolHandler } from "@jini-ai/core";
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import type { HumanConfirmer, ToolExecutionContext, ToolExecutionOptions, ToolHandler } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import type { Clock } from "@jini-ai/core/primitives";
@@ -6,9 +7,7 @@ import type { WebhookDeliveryRepoPort, WebhookSubscriptionRepoPort } from "../po
 import type { WebhookSubscriptionRecord } from "../types.js";
 
 /** The confirmation surface store the delete's held-open dialog is raised through. */
-export interface WebhooksToolSurfaces {
-  readonly surfaceExchanges: SurfaceExchangeStore;
-}
+export type WebhooksToolSurfaces = AssistantSurfaceDeps;
 
 /** What the delete's preparation step freezes for the human to confirm. */
 export interface WebhooksDeletePrepared {

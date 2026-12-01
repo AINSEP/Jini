@@ -333,10 +333,11 @@ export {
   mediaTaskListRoute,
   mediaRoutes,
 } from './media.js';
-export type { AttachmentRejectionReason, StoredAttachment } from './attachment-types.js';
+export type { AttachmentRejectionReason } from './attachment-types.js';
+export type { StoredAttachment, PendingAttachmentSummary, FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 export type { AttachmentsHttpDeps, AttachmentsInternalErrorContext, AttachmentUploadResponse } from './attachments.js';
 export type { CreateDiskAttachmentStoreOptions } from './attachment-store-types.js';
-export type { ObservedAttachmentIdentity, PendingAttachmentSummary, RecordedAttachmentIdentity } from './attachment-records.js';
+export type { ObservedAttachmentIdentity, RecordedAttachmentIdentity } from './attachment-records.js';
 export { ATTACHMENTS_ROUTE_PATH, handleAttachmentCleanup, handleAttachmentUpload, sanitizeAttachmentName } from './attachments.js';
 export { AttachmentRejectedError } from './attachment-types.js';
 export { createDiskAttachmentStore } from './disk-attachment-store.js';
@@ -368,7 +369,6 @@ export { createRemoteAttachmentLookup } from '../remote-attachment-lookup.js';
 
 export { createTavilyResearchProvider } from './research-tavily.adapter.js';
 export { createFrontendGuestScope } from './frontend-guest-scope.js';
-export type { FrontendHookInput } from './frontend-hook-input.js';
 export { restoreSurface } from './surface-restoration.js';
 export type { SurfaceHttpResult } from './surface-restoration.js';
 export { frontendRequestRoutes } from './frontend-request-route.js';

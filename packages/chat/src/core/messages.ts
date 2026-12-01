@@ -1,3 +1,4 @@
+import type { StoredAttachment } from "@jini-ai/core/contracts/site/daemon-http";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 /** Who authored a `ChatMessage`. */
@@ -22,15 +23,8 @@ export function isTerminalRunStatus({ status }: { status: ChatRunStatus | undefi
   return status !== undefined && TERMINAL_RUN_STATUSES.has(status);
 }
 
-/** A file or image a user turn carries alongside its text. */
-export interface ChatAttachment {
-  path: string;
-  name: string;
-  kind: 'image' | 'file';
-  size?: number;
-  /** User-visible attachment order for this turn; older items may omit it. */
-  order?: number;
-}
+/** A file or image a user turn carries. `order` is user-visible; older items may omit it. */
+export type ChatAttachment = StoredAttachment;
 
 export interface SecretRedactionSignal {
   readonly secretRedacted: true;

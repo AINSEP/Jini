@@ -1,5 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises';
-import { AttachmentRejectedError, type StoredAttachment } from './attachment-types.js';
+import { AttachmentRejectedError } from './attachment-types.js';
+import type { StoredAttachment } from '@jini-ai/core/contracts/site/daemon-http';
 
 export interface AttachmentRecord {
   id: string;
@@ -23,20 +24,6 @@ export interface AttachmentRecord {
    * `ownerId` as "cannot be scoped" rather than as a wildcard match — see that method's own doc.
    */
   ownerId?: string;
-}
-
-/**
- * What `listPendingForOwner` hands back for an unclaimed or same-run claimed attachment: enough for a caller to
- * show a person what is waiting, and to name it again (`ref`) to `claim()`/`resolveForRun`.
- */
-export interface PendingAttachmentSummary {
-  /** The same opaque `attachment:<uuid>` id `register()` returned over the wire. */
-  ref: string;
-  name: string;
-  kind: StoredAttachment['kind'];
-  size: number;
-  /** `Date.now()` at registration — when the file arrived, not when it was looked up. */
-  createdAt: number;
 }
 
 /** What registration recorded about a file, as `isUnchangedAttachment` needs it. */

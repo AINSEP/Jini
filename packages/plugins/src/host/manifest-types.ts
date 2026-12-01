@@ -1,3 +1,4 @@
+import type { PluginTier } from "@jini-ai/core/contracts/site/db-data-modules";
 /** Manifest data contracts do not depend on validation or host composition. */
 import type { PluginIdentityExtension } from '@jini-ai/core/plugin-directory';
 import type { PluginProviderDeclaration } from '@jini-ai/core/contracts/plugin-sdk';
@@ -11,9 +12,7 @@ export interface BrowserProviderDeclaration {
   readonly stylesheet?: string;
 }
 
-/** Trust-tier vocabulary. Literal encoding reused verbatim from the
- * existing, approved data-module precedent (`DataModuleDecl.pluginTier`). */
-export type PluginTier = "tier-1" | "tier-2" | "tier-3";
+export type { PluginTier } from "@jini-ai/core/contracts/site/db-data-modules";
 
 /** REQ-04's exactly-three v1 capability vocabulary, as manifest-declared strings (validated
  * against this set by `validateManifest`; `@jini-ai/plugin-sdk`'s `CONTENT_READ`/`CONTENT_EXTEND`/

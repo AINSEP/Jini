@@ -1,9 +1,6 @@
 /**
- * @file The tool-attempt audit sink port and its event shapes. Types only.
- *
- * Additive copy of the declarations in `@jini-ai/daemon/tool-audit` (`core/tool-audit.ts`,
- * `core/tool-gaps.ts`) and the two `tool-executor-types.ts` unions their closure needs. The runtime
- * phase list (`TOOL_ATTEMPT_PHASES`), the audit wrapper and the gap decoders stay in the daemon.
+ * @file Shared tool-attempt audit sink and event shapes. Types only.
+ * The daemon owns the runtime phase list, audit wrapper and gap decoders.
  */
 
 export type ToolExecutionPhase =

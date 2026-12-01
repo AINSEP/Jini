@@ -1,20 +1,11 @@
+import type { MoveToTrashOutcome } from "@jini-ai/core/contracts/site/cms-trash";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { TrashActor, TrashEntityType } from "../../../trash/index.js";
 import { trashActorId, type TrashBodyInput, type TrashRoutePrincipal } from "./shared.js";
 
-/**
- * Outcome of one move. `version` is the entity's version AFTER the flip (`null` for a kind with no
- * version column) — the same success shape `TrashPort.trash` answers.
- */
-export type TrashMoveOutcome =
-  | { ok: true; version: number | null }
-  | { ok: false; reason: "unknown-type" }
-  | { ok: false; reason: "not-found" }
-  | { ok: false; reason: "forbidden"; permission: string }
-  | { ok: false; reason: "version-changed" }
-  | { ok: false; reason: "blocked"; code: string; count: number };
+export type TrashMoveOutcome = MoveToTrashOutcome;
 
 /**
  * Moves one entity of any trashable kind into the Trash. Injected because the kind registry, the

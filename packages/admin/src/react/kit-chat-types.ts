@@ -1,3 +1,4 @@
+import type { StoredAttachment } from "@jini-ai/core/contracts/site/daemon-http";
 /**
  * @file The chat library's shapes the admin kit restates (see `kit.tsx`'s file doc): messages, run
  * transport, chat-pane agents and the run posters' delivery types. Split out of `kit.tsx` only for
@@ -17,7 +18,7 @@ export interface KitPosterRequestOptions { readonly timeoutMs?: number; readonly
 export type KitTypedAnswerDelivery = 'delivered' | 'not-pending' | 'failed';
 /** Delivers composer text to the question tool the agent waits on; `toolName` is that tool's id. */
 export type KitDeliverTypedAnswer = ((input: { text: string }) => Promise<KitTypedAnswerDelivery>) & { readonly toolName: string };
-export interface KitChatAttachment { path: string; name: string; kind: 'image' | 'file'; size?: number; order?: number }
+export type KitChatAttachment = StoredAttachment;
 export type KitMidRunMessageDelivery = 'delivered' | 'unsupported' | 'not-running' | 'failed' | { readonly delivery: 'delivered'; readonly id: string };
 export type KitDeliverMidRunMessage = (input: { runId: string; text: string; attachments?: readonly KitChatAttachment[] }) => Promise<KitMidRunMessageDelivery>;
 export type KitA2uiActionDeliveryOutcome = { readonly ok: true } | { readonly ok: false; readonly reason: string };

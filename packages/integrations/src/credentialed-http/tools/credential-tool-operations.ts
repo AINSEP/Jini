@@ -1,9 +1,10 @@
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 // Mechanical extraction provenance (exact source SHA/path) is in this package's source-map.md.
 // Original bodies and why-comments are preserved; host wiring stays with the consumer.
 /**
  * @file Consumer-only ports for credential tools. Implementations belong to the composing host.
  */
-import type { ApprovalAnswer, ApprovalSteps, DerivedRiskByToolId, LegacyToolAuthorizeFn, SurfaceExchangeStore, ToolExecutionContext, ToolExecutionOptions, ToolHandler } from '@jini-ai/core';
+import type { ApprovalAnswer, ApprovalSteps, DerivedRiskByToolId, LegacyToolAuthorizeFn, ToolExecutionContext, ToolExecutionOptions, ToolHandler } from '@jini-ai/core';
 import type { SecretCardForm, SurfaceDetail, SurfaceOutcomeSpec } from '@jini-ai/core/contracts/cards';
 import type { CredentialAuthSchemeRule, CredentialSetConnectionInput, CredentialSetSummary, CredentialSetTokenHint, PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
 import type { VaultRepoPort } from '@jini-ai/core/contracts/vault';
@@ -226,6 +227,4 @@ export interface CredentialToolOperations {
  * Only the shared exchange store is consumed by these handlers.
  */
 /** @agent-note This must be the SAME exchange store instance used by the answer and callback routes. */
-export interface CredentialToolSurfaces {
-  readonly surfaceExchanges: SurfaceExchangeStore;
-}
+export type CredentialToolSurfaces = AssistantSurfaceDeps;

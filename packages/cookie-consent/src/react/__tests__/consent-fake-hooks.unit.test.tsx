@@ -3,7 +3,7 @@ import { lightColors } from './palette.fixture.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConsentBannerFields, ConsentLookFields, ConsentRulesFields, PolicyVersionInput } from '../ConsentFields.js';
 import { ConsentPreviewFrame } from '../ConsentPreviewFrame.js';
-import type { ConsentSettingsView } from '../ConsentSettingsPanel.js';
+import type { ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 import type { useConsentPreviewWidth, useConsentSettingsPanel, usePolicyVersionInput } from '../settings-panel.hooks.js';
 
 /**

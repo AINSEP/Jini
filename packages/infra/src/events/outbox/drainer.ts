@@ -1,12 +1,9 @@
+import type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
+export type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { Empty, EventEnvelope, OutboxWorkerArgs, OutboxWorkerOptions, ScheduledTask, Scheduler } from './ports.js';
 import { DEFAULT_OUTBOX_DRAIN_INTERVAL_MS, resolvePolicy } from './policy.js';
 import { processOutbox } from './worker.js';
-
-export interface OutboxDrainer {
-  /** Stops scheduling drains, then resolves once a drain already running has settled. Idempotent. */
-  stop(): Promise<void>;
-}
 
 /** An inert, independently owned serial loop. Stopping is terminal, even before the first start. */
 export interface SerialPump {

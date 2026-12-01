@@ -3,7 +3,8 @@ import { render, screen } from '@testing-library/react';
 import { lightColors } from './palette.fixture.js';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { ConsentSettingsPanel, type ConsentSettingsView } from '../ConsentSettingsPanel.js';
+import { ConsentSettingsPanel } from '../ConsentSettingsPanel.js';
+import type { ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 
 const initial: ConsentSettingsView = { enabled: false, regionMode: 'auto', policyVersion: '1', privacyPolicyUrl: '/privacy', title: 'Cookies', message: 'Choose cookies.', acceptLabel: 'Accept all', rejectLabel: 'Reject non-essential', preferencesLabel: 'Preferences' };
 

@@ -1,3 +1,5 @@
+import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+export type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { Principal, RunRef, ToolDescriptor, AuthorizationDecision, SurfaceEmitter, ToolRegistry, ToolHandler, ToolOutputValidator, ToolOutputMismatchReporter } from '@jini-ai/core';
 import type { ToolInvocationAuthorization } from '@jini-ai/core/composition';
 import type { PrepareToolGuidance } from "@jini-ai/core/contracts/site/daemon";
@@ -50,19 +52,6 @@ export interface ExecutionDelegate {
   onConfirm?(request: ToolConfirmationRequest): ConfirmationDecision | Promise<ConfirmationDecision> | void;
 }
 
-export type ToolExecutionPhase =
-  | 'requested'
-  | 'authorized'
-  | 'denied'
-  | 'confirmed'
-  | 'approval-recorded'
-  | 'confirmation-denied'
-  | 'started'
-  | 'completed'
-  | 'failed'
-  | 'timed-out'
-  | 'cancelled';
-
 export interface ToolExecutionAuditEvent {
   readonly phase: ToolExecutionPhase;
   readonly at: number;
@@ -76,14 +65,6 @@ export interface ToolExecutionAuditRecord {
   readonly runId: string;
   readonly events: readonly ToolExecutionAuditEvent[];
 }
-
-export type ToolExecutionStatus =
-  | 'completed'
-  | 'denied'
-  | 'confirmation-denied'
-  | 'timed-out'
-  | 'cancelled'
-  | 'failed';
 
 /**
  * Distinguishes a `'failed'` execution's cause, for a transport-facing status mapping that needs to

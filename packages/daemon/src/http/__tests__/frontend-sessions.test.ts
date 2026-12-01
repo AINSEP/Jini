@@ -4,7 +4,7 @@ import { fakeDaemonRouteHost, type FakeDaemonRouteHost } from './fakes/route-hos
 import { readFrames } from './fakes/sse-reader.js';
 import { createFrontendSessionRegistry, type FrontendSessionRegistry } from '../../index.js';
 import { describeRoutes } from '../route-table.js';
-import type { FrontendHookInput } from '../frontend-hook-input.js';
+import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import { createFrontendControl } from '../frontend-control.js';
 
 import {

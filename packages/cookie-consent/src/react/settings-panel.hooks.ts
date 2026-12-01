@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FocusEvent } from 'react';
-import type { ConsentAppearanceView, ConsentFieldProblem, ConsentSettingsPanelProps, ConsentSettingsView } from './ConsentSettingsPanel.js';
+import type { ConsentAppearanceView, ConsentFieldProblem, ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
+import type { ConsentSettingsPanelProps } from './ConsentSettingsPanel.js';
 
 /** Resolve host-supplied copy, falling back to the original text. */
 export function createConsentTranslator({ dictionary = {} }: { dictionary?: Readonly<Record<string, string>> | undefined }, _options = {}) {

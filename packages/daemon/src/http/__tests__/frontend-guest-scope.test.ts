@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { createFrontendGuestScope } from '../frontend-guest-scope.js';
-import type { FrontendHookInput } from '../frontend-hook-input.js';
+import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 
 /** A hook input over a fake of the one `Headers` method the scope reads (a real `Headers` refuses the non-Latin-1 text one test sends). */
 const input = ({ cookie = '', tab = '', origin = 'same' }: { cookie?: string; tab?: string; origin?: string } = {}): FrontendHookInput => ({

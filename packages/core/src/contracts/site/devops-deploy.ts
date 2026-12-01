@@ -1,9 +1,6 @@
 /**
- * @file Single-object delivery and the resolved deploy-target credential. Types only.
- *
- * Additive copy of the declarations in `@jini-ai/devops/deploy` (`core/artifact-store.ts`,
- * `deploy/host-kit.ts`). `DeployFile` (its `data` is a Node `Buffer`) and `PluginDeployHostKit`
- * (built from `typeof` the devops runtime helpers and the `DeployError` class) stay in devops.
+ * @file Shared single-object delivery and resolved deploy-target credential contracts. Types only.
+ * Devops owns the runtime kit, provider selection and deploy file representation.
  */
 
 export type SiteUpdateAvailability =
