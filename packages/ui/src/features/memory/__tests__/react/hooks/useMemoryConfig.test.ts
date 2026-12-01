@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 import { MemoryPortsProvider } from '../../../react/MemoryPorts.js';
-import { memoryConfigPort as hostConfig, memoryEntriesPort as hostEntries, memoryExtractionsPort as hostExtractions, memoryConnectorsPort as hostConnectors } from '../../../dependencies.js';
+import { memoryConfigPort as hostConfig, memoryEntriesPort as hostEntries, memoryExtractionsPort as hostExtractions, memoryConnectorsPort as hostConnectors } from '../../support/legacy-ports.js';
 // Unit tests for the config hook (master switch + the four per-hook flags).
 // The wire-body rules are already characterized in rules.test.ts; this pins
 // the hook's OWN behavior: optimistic toggle, rollback on a failed/rejected

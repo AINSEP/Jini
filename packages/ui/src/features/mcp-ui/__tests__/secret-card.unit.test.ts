@@ -360,19 +360,6 @@ describe('secret-card lifecycle', () => {
     expect(f.emissions).toEqual([]);
   });
 
-  it('reports dynamic secret names without any stored-value lookup', () => {
-    const f = fixture();
-    f.spec.form = ({ prep }) => ({ ...f.form, fields: prep.target === 'oauth'
-      ? [{ kind: 'string', name: 'clientSecret', label: 'Client secret', secret: true, allowBlank: true }]
-      : f.form.fields });
-    const tool = defineSecretCardTool(f.spec);
-    expect(tool.toolId).toBe('save_credential');
-    expect(tool.secretFieldNames({ target: 'oauth' })).toEqual(['clientSecret']);
-    expect(tool.secretFieldNames({ target: 'token' })).toEqual(['token']);
-    expect(f.prepare).not.toHaveBeenCalled();
-    expect(f.save).not.toHaveBeenCalled();
-  });
-
   it('two concurrent cards keep their field policies, results and URIs separate', async () => {
     const left = fixture({ uriHost: 'left' });
     const right = fixture({ uriHost: 'right' });

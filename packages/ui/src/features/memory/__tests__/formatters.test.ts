@@ -4,22 +4,17 @@
 // convention: the English string itself is the key) and zero React/transport.
 import { describe, expect, it } from 'vitest';
 import {
-  connectorAttemptDetail,
-  connectorAttemptName,
-  connectorAttemptTitle,
   describeConnectorReadIssue,
   describeExtractionFailure,
   describeRecord,
   extractionCardMeta,
   extractionCardTitle,
   formatAbsoluteTime,
-  formatConnectorContextBytes,
   formatDuration,
   formatRelativeTime,
   formatRelativeTimeAgo,
   memoryCountLabel,
   memoryFlashLabels,
-  memorySourceTabs,
   memoryTypeLabels,
   parseProviderError,
   providerDisplayName,
@@ -196,38 +191,6 @@ describe('describeExtractionFailure', () => {
       record({ phase: 'failed', error: 'weird unclassified error', provider: { kind: 'openai', credentialSource: 'chat-cli' } }),
     );
     expect(generic?.action).toContain('local CLI');
-  });
-});
-
-describe('formatConnectorContextBytes', () => {
-  it('covers the no-data, B, KB (both precisions), and MB thresholds', () => {
-    expect(formatConnectorContextBytes({ bytes: 0 })).toBe('No data');
-    expect(formatConnectorContextBytes({ bytes: -5 })).toBe('No data');
-    expect(formatConnectorContextBytes({ bytes: NaN })).toBe('No data');
-    expect(formatConnectorContextBytes({ bytes: 512 })).toBe('512 B');
-    expect(formatConnectorContextBytes({ bytes: 2048 })).toBe('2.0 KB');
-    expect(formatConnectorContextBytes({ bytes: 200 * 1024 })).toBe('200 KB');
-    expect(formatConnectorContextBytes({ bytes: 3 * 1024 * 1024 })).toBe('3.0 MB');
-  });
-});
-
-describe('connector attempt helpers', () => {
-  it('names by connectorName, then app label, then id', () => {
-    expect(connectorAttemptName(attempt({ connectorName: 'Figma' }))).toBe('Figma');
-    expect(connectorAttemptName(attempt({ connectorId: 'notion', connectorName: '' }))).toBe('Notion');
-    expect(connectorAttemptName(attempt({ connectorId: 'unknown', connectorName: '' }))).toBe('unknown');
-  });
-
-  it('titles by status', () => {
-    expect(connectorAttemptTitle(attempt({ status: 'succeeded' }))).toBe('Read Figma');
-    expect(connectorAttemptTitle(attempt({ status: 'failed' }))).toBe('Could not read Figma');
-    expect(connectorAttemptTitle(attempt({ status: 'skipped' }))).toBe('Skipped Figma');
-  });
-
-  it('joins present detail parts and shows the error only on failure', () => {
-    expect(connectorAttemptDetail(attempt({ status: 'failed', toolTitle: 'Files', error: 'x', summary: 's' }))).toBe('Files · x · s');
-    expect(connectorAttemptDetail(attempt({ status: 'succeeded', toolName: 'get', error: 'ignored', summary: '' }))).toBe('get');
-    expect(connectorAttemptDetail(attempt({ toolTitle: '', toolName: '', summary: '' }))).toBe('');
   });
 });
 
@@ -442,7 +405,4 @@ describe('label + tab builders', () => {
     expect(Object.keys(memoryFlashLabels({ t }))).toEqual(['created', 'saved', 'deleted', 'indexSaved', 'pathCopied']);
   });
 
-  it('builds the three source tabs in order', () => {
-    expect(memorySourceTabs({ t }).map((tab) => tab.id)).toEqual(['profile', 'manual', 'connected']);
-  });
 });

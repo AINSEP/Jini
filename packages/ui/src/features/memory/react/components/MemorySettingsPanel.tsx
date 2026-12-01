@@ -31,8 +31,7 @@ export interface MemorySettingsPanelProps {
   topTab: MemoryTopTab;
   onTopTabChange: (tab: MemoryTopTab) => void;
   /** Opens the add-memory flow. Omit to render the button disabled — same
-   *  "no handler, no affordance" convention `MemoryConnectedPanel`'s
-   *  `onOpenConnectors` already uses. */
+   *  "no handler, no affordance" convention used by `onOpenConnectors`. */
   onAdd?: () => void;
   /** Opens the Advanced (raw index editor) modal. Same omit-to-disable rule. */
   onOpenAdvanced?: () => void;

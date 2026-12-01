@@ -8,7 +8,7 @@ import type { MediaProviderCredentials, MediaProviderMap } from './types.js';
  * provider credentials and persisting the operator's local edits back to it.
  * Genuinely host-owned — the origin called its own daemon's media-provider
  * config endpoints (`fetchMediaProvidersFromDaemon`/`syncMediaProvidersToDaemon`
- * in `App.tsx`). This feature ships only a fake in `dependencies.ts`; a real
+ * in `App.tsx`). The whole-map fake in `dependencies.ts` supports consumer tests; a real
  * host supplies its own implementation (same convention as
  * `ProjectLocationsPort`/`SkillsPort`).
  */

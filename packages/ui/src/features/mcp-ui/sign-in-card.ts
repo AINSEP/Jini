@@ -2,24 +2,16 @@
  * exchange; replacing the same URI reports the actual connection without leaving a live link. */
 import {
   SURFACE_DISMISSED_PARAM, SURFACE_EXCHANGE_ID_PARAM,
-  type SurfaceExchangeConversation, type SurfaceExchangeStore,
-  type ToolExecutionContext, type ToolExecutionOptions,
+  type SurfaceExchangeConversation, type ToolExecutionOptions,
 } from '@jini-ai/core';
-import type { SurfaceCardSignInState } from '@jini-ai/core/contracts/cards';
-import { buildOutcomeSurface, type SurfaceOutcomeSpec } from './surfaces/outcome.js';
-import type { UIResource, UIResourceUri } from '@jini-ai/protocol/mcp-ui';
+import type { SurfaceCardSignInState, SurfaceCardSignInSpec, SurfaceCardSignInWait } from '@jini-ai/core/contracts/cards';
+import { buildOutcomeSurface } from './surfaces/outcome.js';
+import type { UIResource } from '@jini-ai/protocol/mcp-ui';
 
 export type SignInCardState = SurfaceCardSignInState;
 
 /** Host-owned wording and identity; no connection-provider or product types enter the engine. */
-export interface SignInCardSpec {
-  uri: UIResourceUri;
-  toolId: string;
-  app: NonNullable<SurfaceOutcomeSpec['app']>;
-  waiting: { title: string; description: string; message: string; openLinkLabel: string; cancelLabel: string };
-  connected: { title: string; message: string };
-  skipped: { title: string; message: string };
-}
+export type SignInCardSpec = SurfaceCardSignInSpec;
 
 /** Render the three states under one URI so the last emission replaces the waiting card.
  * @complexity O(h) time/space in rendered HTML. @overallScore 99; Low: copy safety is host-owned. */
@@ -42,13 +34,9 @@ export function buildSignInCard(required: SignInCardSpec & SignInCardState, _opt
  * OAuth callbacks and credential custody remain with the injected connection owner.
  * @complexity One bounded connection wait, one exchange and at most two emissions.
  * @overallScore 99; Low: connection callbacks must honor their abort signal. */
-export async function waitAtSignInCard<Result extends { status: string }>(required: {
-  surfaceExchanges: Pick<SurfaceExchangeStore, 'open'>; ctx: ToolExecutionContext; toolId: string;
-  card: (state: SignInCardState) => UIResource;
-  missingEmitterMessage: string;
-  skippedResult: () => Result;
-  connect: (input: { signal: AbortSignal; showSignIn: (input: { signInUrl: string }) => Promise<void> }) => Promise<Result>;
-}, optional: ToolExecutionOptions = {}): Promise<Result> {
+export async function waitAtSignInCard<Result extends { status: string }>(
+  required: SurfaceCardSignInWait<UIResource, Result>, optional: ToolExecutionOptions = {},
+): Promise<Result> {
   const { surfaceExchanges, ctx, toolId, card, connect } = required;
   const waiting = new AbortController();
   const signal = AbortSignal.any([ctx.signal, waiting.signal]);

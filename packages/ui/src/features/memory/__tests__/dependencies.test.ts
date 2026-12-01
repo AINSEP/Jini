@@ -13,7 +13,7 @@ import {
   memoryConnectorsPort,
   memoryEntriesPort,
   memoryExtractionsPort,
-} from '../dependencies.js';
+} from './support/legacy-ports.js';
 
 const originalFetch = globalThis.fetch;
 

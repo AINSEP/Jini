@@ -134,7 +134,11 @@ import { PROXY_LINK_FORWARDER_JS } from './sandbox-proxy-link-forwarder.js';
  * `ui/open-link` (`sandbox-proxy-link-forwarder.ts`) — registered after `document.close()` because
  * `document.open()` erases every listener registered before it.
  */
-export const SANDBOX_PROXY_HTML = `<!doctype html>
+export const SANDBOX_PROXY_HTML = renderSandboxProxyHtml({ hostOriginExpression: 'window.location.origin' });
+
+/** Both proxy documents share the handshake; only the trusted origin expression differs. */
+function renderSandboxProxyHtml({ hostOriginExpression }: { hostOriginExpression: string }): string {
+  return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -146,7 +150,7 @@ export const SANDBOX_PROXY_HTML = `<!doctype html>
 (function () {
   "use strict";
   var host = window.parent;
-  var hostOrigin = window.location.origin;
+  var hostOrigin = ${hostOriginExpression};
   if (host === window) return;
 
   function isFromHost(event) {
@@ -173,6 +177,7 @@ export const SANDBOX_PROXY_HTML = `<!doctype html>
 </script>
 </body>
 </html>`;
+}
 
 /**
  * Same script as {@link SANDBOX_PROXY_HTML}, with one load-bearing difference: `hostOrigin` is the
@@ -203,7 +208,6 @@ export const SANDBOX_PROXY_HTML = `<!doctype html>
  *   `window.location.origin`) — never a value parsed out of this proxy document's own URL.
  */
 export function buildIsolatedSandboxProxyHtml({ hostOrigin }: { hostOrigin: string }, _optional: Record<string, never> = {}): string {
-  const hostOriginLiteral = JSON.stringify(hostOrigin);
   // A `data:` document has no HTTP response of its own to carry a CSP header, so per CSP3's
   // "local scheme" inheritance rule this inline <script> runs under whatever CSP the embedder's
   // OWN document currently has (none, for the host product's admin app today — verified 2026-09-03: no
@@ -211,45 +215,7 @@ export function buildIsolatedSandboxProxyHtml({ hostOrigin }: { hostOrigin: stri
   // strict `script-src` CSP to the embedder, this inline script will need `'unsafe-inline'` (or a
   // nonce this template does not currently support) to keep running — check that before assuming
   // this proxy still renders under a new admin CSP.
-  return `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<title>MCP-UI sandbox proxy</title>
-<style>html, body { margin: 0; padding: 0; width: 100%; height: 100%; }</style>
-</head>
-<body>
-<script>
-(function () {
-  "use strict";
-  var host = window.parent;
-  var hostOrigin = ${hostOriginLiteral};
-  if (host === window) return;
-
-  function isFromHost(event) {
-    return event.source === host && event.origin === hostOrigin;
-  }
-
-  ${PROXY_LINK_FORWARDER_JS}
-
-  window.addEventListener("message", function (event) {
-    if (!isFromHost(event)) return;
-    var data = event.data;
-    if (!data || typeof data !== "object") return;
-    if (data.method !== "ui/notifications/sandbox-resource-ready") return;
-    var html = data.params && data.params.html;
-    if (typeof html !== "string") return;
-    document.open();
-    document.write(html);
-    document.close();
-    window.addEventListener("click", forwardLinkClick);
-  });
-
-  host.postMessage({ method: "ui/notifications/sandbox-proxy-ready", params: {} }, hostOrigin);
-}());
-</script>
-</body>
-</html>`;
+  return renderSandboxProxyHtml({ hostOriginExpression: JSON.stringify(hostOrigin) });
 }
 
 /**
