@@ -1,6 +1,4 @@
 import type { AgentCliEnvFieldSpec } from '@jini-ai/core/contracts/execution';
-import { claudeEnvFields } from './claude/env-fields.js';
-import { codexEnvFields } from './codex/env-fields.js';
 
 /** Sentinel model-select value meaning "let me type a model id by hand".
  *  Never a real model id (models are validated against this and rejected as
@@ -91,6 +89,56 @@ export const DEFAULT_AGENT_DESCRIPTIONS: Readonly<Record<string, string>> = {
  * the mechanism itself is generic to any agent a host tags this way.
  */
 export const DEFAULT_AGENT_CLI_ENV_FIELDS: readonly AgentCliEnvFieldSpec[] = [
-  ...claudeEnvFields,
-  ...codexEnvFields,
+  {
+    agentId: 'claude',
+    envKey: 'CLAUDE_CONFIG_DIR',
+    label: 'Config directory',
+    placeholder: '~/.claude-2',
+  },
+  {
+    agentId: 'claude',
+    envKey: 'ANTHROPIC_BASE_URL',
+    label: 'Base URL',
+    placeholder: 'https://your-proxy.example.com',
+  },
+  {
+    agentId: 'claude',
+    envKey: 'ANTHROPIC_API_KEY',
+    label: 'API key',
+    placeholder: 'Paste CLI API key',
+    secret: true,
+  },
+  {
+    agentId: 'codex',
+    envKey: 'CODEX_HOME',
+    label: 'Config directory',
+    placeholder: '~/.codex-alt',
+  },
+  {
+    agentId: 'codex',
+    envKey: 'CODEX_BIN',
+    label: 'Binary path',
+    placeholder: '/absolute/path/to/codex',
+    kind: 'binPath',
+  },
+  {
+    agentId: 'codex',
+    envKey: 'OPENAI_BASE_URL',
+    label: 'Base URL',
+    placeholder: 'https://your-proxy.example.com/v1',
+  },
+  {
+    agentId: 'codex',
+    envKey: 'CODEX_API_KEY',
+    label: 'API key (CODEX_API_KEY)',
+    placeholder: 'Paste CODEX_API_KEY',
+    secret: true,
+  },
+  {
+    agentId: 'codex',
+    envKey: 'OPENAI_API_KEY',
+    label: 'API key (OPENAI_API_KEY)',
+    placeholder: 'Paste OPENAI_API_KEY',
+    secret: true,
+  },
 ];
