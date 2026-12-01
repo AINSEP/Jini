@@ -1,5 +1,5 @@
 import { externalMcpRecordHasStaticAccessToken, resolveExternalMcpAuthMode, resolveExternalMcpOAuthStatus } from "./auth.js";
-import { parseExternalMcpJsonArray } from "./access.js";
+import { parseExternalMcpJsonArray, readExternalMcpToolGrants } from "./access.js";
 import { openExternalMcpEnv, openExternalMcpOAuthPayload } from "./vault.js";
 import type { ExternalMcpServerRecord, ExternalMcpServerView, ExternalMcpStoreDeps } from "@jini-ai/core/contracts/hosted-mcp";
 import type { UUID } from "@jini-ai/core/primitives";
@@ -82,8 +82,7 @@ export async function toView(
     command: record.command ?? "",
     url: record.url,
     args: parseExternalMcpJsonArray({ raw: record.args }),
-    allowedToolNames: parseExternalMcpJsonArray({ raw: record.allowedToolNames }),
-    writeAllowedToolNames: parseExternalMcpJsonArray({ raw: record.writeAllowedToolNames }),
+    ...readExternalMcpToolGrants(record),
     writeGrantsUpdatedByPrincipalId: record.writeGrantsUpdatedByPrincipalId,
     writeGrantsUpdatedAt: record.writeGrantsUpdatedAt,
     envNames: parseExternalMcpJsonArray({ raw: record.envNames }),

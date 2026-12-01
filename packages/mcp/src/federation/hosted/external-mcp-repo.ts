@@ -7,8 +7,8 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { UUID } from "@jini-ai/core/primitives";
 
 import { externalMcpAccessSnapshot, externalMcpVaultEnvelope, deleteExternalMcpVaultEnvelope } from "./index.js";
-import { insertRow, toRow, updateRowIfVersion, updateRuntime, type ServerKey } from "./external-mcp-repo.writes.js";
-import type { ExternalMcpAccessUpdate, ExternalMcpOAuthRuntimePatch, ExternalMcpReplacedSecrets, ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
+import { insertRow, toRow, updateRowIfVersion, updateRuntime } from "./external-mcp-repo.writes.js";
+import type { ExternalMcpServerKey, ExternalMcpAccessUpdate, ExternalMcpOAuthRuntimePatch, ExternalMcpReplacedSecrets, ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 export interface ExternalMcpServersTable {
   workspace_id: string;
@@ -175,7 +175,7 @@ export class SqlExternalMcpServerRepo implements ExternalMcpServerRepoPort {
     return this.read({ workspaceId });
   }
 
-  async findByServerId(input: ServerKey): Promise<ExternalMcpServerRecord | null> {
+  async findByServerId(input: ExternalMcpServerKey): Promise<ExternalMcpServerRecord | null> {
     return (await this.read(input))[0] ?? null;
   }
 
@@ -205,7 +205,7 @@ export class SqlExternalMcpServerRepo implements ExternalMcpServerRepoPort {
     return updateRowIfVersion({ kernel: this.kernel, vaultRepo: this.vaultRepo, tables: this.tables, vaultErrors: this.vaultErrors, ...required });
   }
 
-  async updateOAuthRuntime(required: { key: ServerKey; expectedSealedOAuth: SealedSecret | null; expectedConfig?: Pick<ExternalMcpServerRecord, "createdAt" | "version">; patch: ExternalMcpOAuthRuntimePatch }): Promise<boolean> {
+  async updateOAuthRuntime(required: { key: ExternalMcpServerKey; expectedSealedOAuth: SealedSecret | null; expectedConfig?: Pick<ExternalMcpServerRecord, "createdAt" | "version">; patch: ExternalMcpOAuthRuntimePatch }): Promise<boolean> {
     return updateRuntime({ kernel: this.kernel, vaultRepo: this.vaultRepo, tables: this.tables, vaultErrors: this.vaultErrors, ...required });
   }
 
@@ -235,7 +235,7 @@ export class SqlExternalMcpServerRepo implements ExternalMcpServerRepoPort {
     });
   }
 
-  async deleteByServerId(input: ServerKey): Promise<boolean> {
+  async deleteByServerId(input: ExternalMcpServerKey): Promise<boolean> {
     return this.kernel.transaction(async () => {
       await this.kernel.lockKey(`secrets_vault:${input.workspaceId}`);
       const previous = await this.kernel.run(db => db.withTables<Record<string, ExternalMcpServersTable>>().selectFrom(this.tables.servers)
@@ -265,7 +265,7 @@ export class SqlExternalMcpServerRepo implements ExternalMcpServerRepoPort {
    * @returns `true` when this caller now holds the lease.
    * @complexity O(1) — one indexed conditional UPDATE on the primary key.
    */
-  async tryClaimOAuthRefreshLease(input: ServerKey & { nowIso: string; leaseUntil: string }): Promise<boolean> {
+  async tryClaimOAuthRefreshLease(input: ExternalMcpServerKey & { nowIso: string; leaseUntil: string }): Promise<boolean> {
     const result = await this.kernel.run((db) =>
       db
         .withTables<Record<string, ExternalMcpServersTable>>().updateTable(this.tables.servers)
@@ -278,7 +278,7 @@ export class SqlExternalMcpServerRepo implements ExternalMcpServerRepoPort {
     return Number(result.numUpdatedRows) > 0;
   }
 
-  async releaseOAuthRefreshLease(input: ServerKey): Promise<void> {
+  async releaseOAuthRefreshLease(input: ExternalMcpServerKey): Promise<void> {
     await this.kernel.run((db) =>
       db
         .withTables<Record<string, ExternalMcpServersTable>>().updateTable(this.tables.servers)

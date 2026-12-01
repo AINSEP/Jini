@@ -2,7 +2,7 @@ import { messages as federationMessages, testPermissionGate } from "./fixtures.j
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/core";
-import { createFederatedConnectionRevocationGate } from "../approvals/index.js";
+import { hostedGate } from "./hosted-gate.fixture.js";
 import { attachFederatedMcpTools } from "../bootstrap.js";
 import { FEDERATED_CONNECTION_DEFAULTS } from "../config.js";
 import { createFederatedMcpPresetRegistry } from "../presets.js";
@@ -38,10 +38,8 @@ async function bootPreset({ writeAllowedToolNames }: { writeAllowedToolNames: st
   }) } });
   const sent: string[] = [];
   const registry = fakeRegistry();
-  const assertConnectionUsable = createFederatedConnectionRevocationGate({
-    roster: { findByServerId: async () => { throw new Error("a preset has no roster row to read"); } },
-    errorFactory: { create: ({ reason }) => new Error(`refused:${reason}`) },
-  });
+  const gate = hostedGate({ read: async () => null });
+  const assertConnectionUsable = ({ connectionId, call }: Parameters<NonNullable<import("../registrations.js").FederationDeps["assertConnectionUsable"]>>[0]) => gate(connectionId, call);
   const result = await attachFederatedMcpTools({ registry, deps: {
     messages: federationMessages, errorCode: "EXTERNAL_MCP", scope: "workspace", assertConnectionUsable,
     permissionGate: testPermissionGate({ scope: "workspace", authorize: async () => ({ allowed: true, reason: "matched" }) }),

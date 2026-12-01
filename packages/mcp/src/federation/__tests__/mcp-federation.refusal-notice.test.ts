@@ -1,3 +1,5 @@
+import { validateExternalMcpToolNames } from "../hosted/access.js";
+import { ExternalMcpValidationError } from "../hosted/validation-error.js";
 import { messages as federationMessages, clientInfo, testPermissionGate } from "./fixtures.js";
 import assert from "node:assert/strict";
 import { test, onTestFinished, vi } from "vitest";
@@ -193,19 +195,13 @@ test("every ToolRefusalReason except the default-deny one carries operator-actio
 });
 
 // ---------------------------------------------------------------------------
-// The equivalence `refusal-notice.ts`'s SAFE_REMOTE_NAME comment claims
+// Save, admission and display must agree on tool-name boundaries.
 // ---------------------------------------------------------------------------
 
 test("safeRemoteName accepts exactly the names the admission gate itself accepts — a name this file passed that the gate would reject is a prompt-injection hole", () => {
   const config: FederatedMcpConnectionConfig = {
-    connectionId: "vendor",
-    label: "Vendor",
-    allowedToolNames: [],
-    writeAllowedToolNames: [],
-    connectTimeoutMs: 1_000,
-    callTimeoutMs: 1_000,
-    maxResultBytes: 1_024,
-    maxTools: 8,
+    connectionId: "vendor", label: "Vendor", allowedToolNames: [], writeAllowedToolNames: [],
+    connectTimeoutMs: 1_000, callTimeoutMs: 1_000, maxResultBytes: 1_024, maxTools: 8,
   };
 
   const candidates = [
@@ -232,6 +228,12 @@ test("safeRemoteName accepts exactly the names the admission gate itself accepts
       }).refused.find((entry) => entry.remoteName === name)?.reason === "invalid-remote-tool-name";
 
     const thisFileWouldPrintIt = safeRemoteName({ remoteName: name, messages: federationMessages }) === name;
+    if (gateRefusedTheName) {
+      assert.throws(() => validateExternalMcpToolNames({ names: [name], field: "allowedToolNames" }), ExternalMcpValidationError);
+    } else {
+      assert.deepEqual(validateExternalMcpToolNames({ names: [name], field: "allowedToolNames" }), [name]);
+    }
+
 
     assert.equal(
       thisFileWouldPrintIt,

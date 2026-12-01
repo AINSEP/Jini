@@ -114,23 +114,20 @@ environment variables are absent. A partial toolchain configuration or missing `
 Permitted fallback includes a warning; it never silently chooses a broader execution path.
 
 Approval construction takes `createFederatedCallConfirmer({ messages, fingerprintDomain,
-errorCode, humanConfirm, surfaceExchanges }, { scope, approvals, webhooks, onPersistenceError })`;
+errorCode, humanConfirm, surfaceExchanges }, { scope, approvals, onPersistenceError })`;
 the returned function accepts `{ context, request }`. The domain and error namespace are REQUIRED
 host wire values with no defaults. Missing human channels use `${errorCode}_NO_CONFIRMATION_CHANNEL`.
 The pure fingerprint helper takes `{ identity, fingerprintDomain }`; canonical JSON and its digest
 are unchanged when the host supplies its previous domain. `buildFederatedCallConfirmSpec` requires
 `{ request, messages, errorCode }`. Remembered approval dependencies require core `Clock.nowMs()`.
 
-Revocation takes `createFederatedConnectionRevocationGate({ roster, errorFactory }, { scope,
-webhooks, onDiagnostic })`. Roster and approval repository methods receive storage scope in their
-second object. `listByWorkspaceId` becomes `listByScope({}, { scope })`. Approval records expose
-optional `scope`; no partition is inferred. Existing JSON key bytes are preserved when scope is
-supplied. Webhook required payloads keep every non-tenancy field; the second object carries opaque
-scope. In particular, `approvalRemembered` still has REQUIRED payload `scope: "chat" | "always"`
-for approval duration, independently of its optional storage scope.
-
-Compose host credential checks after the per-call roster check, including separate checks for
-presets. Stores remain injected ports.
+Revocation uses `createHostedMcpConnectionGate(ports)` from `@jini-ai/mcp/federation/hosted`.
+The host supplies the workspace, row repository, plugin activation, error factories, recovery copy,
+and diagnostics. The returned gate accepts `(connectionId, call)`; adapt that to
+`assertConnectionUsable({ connectionId, call })` when composing `FederationDeps`.
+Approval repository methods receive opaque storage scope in their second object.
+`listByScope({}, { scope })` reads that partition; approval records expose optional `scope`.
+The hosted gate keeps current-row revocation, shared authorization and credential checks in order.
 
 OAuth orchestration belongs to the independent OAuth package and the host. MCP imports
 neither an OAuth implementation nor database repositories. HTTP credentials are supplied

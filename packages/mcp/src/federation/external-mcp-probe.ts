@@ -19,7 +19,7 @@ export interface ExternalMcpProbeBaseDeps {
 
 /** What a reauthorization error built by the host exposes to the 409 body. Its stored message never crosses into the
  *  body: the outward text comes from {@link ExternalMcpProbeHost.reauthResponseText}. */
-export interface ExternalMcpProbeReauthError { readonly code: string; readonly settingsLink: string }
+interface ExternalMcpProbeReauthError { readonly code: string; readonly settingsLink: string }
 
 /** @agent-note Host-wired, bound once in the host's external MCP host-copy module. */
 export interface ExternalMcpProbeHost<Deps extends ExternalMcpProbeBaseDeps> {

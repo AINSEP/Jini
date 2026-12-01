@@ -1,3 +1,4 @@
+import { REMOTE_TOOL_NAME_PATTERN } from "./remote-tool-name.js";
 import type { FederationMessages } from "./messages.js";
 import { randomUUID } from "node:crypto";
 
@@ -149,11 +150,6 @@ const MAX_DESCRIPTION_CHARS = 600;
 
 /** `[a-z0-9-]`, so a connection id cannot smuggle a `_` and blur the namespace separator. */
 const CONNECTION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
-
-/** Conservative, and intentionally narrower than MCP's own permissiveness about tool names: a
- * remote name that is not a plain identifier is refused rather than escaped, because every escaping
- * scheme is a place to get it wrong later. */
-const REMOTE_TOOL_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 
 /** Why a remote tool was not admitted. Every refusal is reportable, never silent — the same
  * discipline as `buildDomainRegistrations`'s "silence is never the outcome". */
