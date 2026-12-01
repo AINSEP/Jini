@@ -93,3 +93,22 @@ it("memory introspection reports an in-sync version-zero site and no pending mig
   expect(await inspector.getSchemaState()).toEqual({ status: "in-sync", siteMeta: { version: 0, tag: "memory" }, runtime: { version: 0, tag: "memory" } });
   expect(await inspector.listPendingMigrations()).toEqual({ items: [] });
 });
+
+it("a zero-sized ledger page has no cursor and does not consume stored rows", async () => {
+  const row = ledgerRow("retained", "06");
+  const repo = new InMemoryDatabaseLedgerRepo({}, { initial: [row] });
+  expect(await repo.query({ limit: 0 })).toEqual({ items: [], nextCursor: null });
+  expect(await repo.query({ limit: 1 })).toEqual({ items: [row], nextCursor: null });
+});
+
+it("restore points sort newest first from shuffled insertion order", async () => {
+  const repo = new InMemoryRestorePointsRepo();
+  for (const [id, day] of [["oldest", "04"], ["newest", "06"], ["middle", "05"]] as const) {
+    await repo.save({ restorePointId: id, idempotencyKey: `key-${id}`, trigger: "manual", createdBy: "owner", createdAt: at(day) });
+  }
+  expect((await repo.list()).map(row => ({ id: row.id, createdAt: row.createdAt }))).toEqual([
+    { id: "newest", createdAt: "2026-10-06T12:00:00Z" },
+    { id: "middle", createdAt: "2026-10-05T12:00:00Z" },
+    { id: "oldest", createdAt: "2026-10-04T12:00:00Z" },
+  ]);
+});
