@@ -1,7 +1,8 @@
+import type { AdminTrashedSite } from "@jini-ai/core/contracts/site/admin-sites";
 import type { Translate } from '@jini-ai/core/text';
-import type { SitesLifecycleController, SitesScreenSnapshot, SitesScreenTrashedSite, SiteTrashPolicy } from "./sites-screen-ports.js";
+import type { SitesLifecycleController, SitesScreenSnapshot, SiteTrashPolicy } from "./sites-screen-ports.js";
 
-export interface SiteTrashTabProps {
+interface SiteTrashTabProps {
   snapshot: SitesScreenSnapshot;
   controller?: SitesLifecycleController | undefined;
   /** The host's trash card rules (subtitle, which buttons apply). */
@@ -22,7 +23,7 @@ export function SiteTrashTab({ snapshot, controller, policy, t }: SiteTrashTabPr
 }
 
 /** One trashed site. Accessible names carry the site's name, the same pattern as All sites' Start. */
-function TrashedSiteCard({ site, controller, policy, t }: { site: SitesScreenTrashedSite; controller: SitesLifecycleController; policy: SiteTrashPolicy; t: Translate }) {
+function TrashedSiteCard({ site, controller, policy, t }: { site: AdminTrashedSite; controller: SitesLifecycleController; policy: SiteTrashPolicy; t: Translate }) {
   const actions = policy.resolveTrashCardActions({ id: site.id, checked: controller.checked, busyName: controller.busyName });
   const subtitle = policy.resolveSiteSubtitle(site);
   return <div className="jini-sites-trash-card">

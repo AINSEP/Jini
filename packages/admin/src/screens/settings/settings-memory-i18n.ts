@@ -19,47 +19,10 @@ import { SETTINGS_MEMORY_LOCALES_B } from "./settings-memory-i18n.locales-b.js";
 /** All 21 locales, in the original order; locale keys are disjoint, so the spread order is the old literal order. */
 const SETTINGS_MEMORY_DICT: Record<string, Record<string, string>> = { ...SETTINGS_MEMORY_LOCALES_A, ...SETTINGS_MEMORY_LOCALES_B };
 
-export const t = createDictionaryTranslator({ featureDictionary: SETTINGS_MEMORY_DICT }, { commonDictionary: ADMIN_COMMON_I18N });
+const t = createDictionaryTranslator({ featureDictionary: SETTINGS_MEMORY_DICT }, { commonDictionary: ADMIN_COMMON_I18N });
 
-/** Every `t()` key the mounted memory panel renders, as the package spells it. */
-const MEMORY_PANEL_KEYS: readonly string[] = [
-  "Memory",
-  "Control whether saved facts, preferences, and project context are reused in future chats.",
-  "Memory view",
-  "Memories",
-  "How it works",
-  "Add memory",
-  "Advanced",
-  "On",
-  "Off",
-  "Enable memory",
-  "Saved memory",
-  "Saved facts, preferences, and project context available to future chats.",
-  "saved",
-  "All",
-  "Clear extraction history",
-  "Clear",
-  "Refresh",
-  "Refreshing",
-  "No saved memories yet",
-  "Tell the assistant a fact in chat — e.g.",
-  "I prefer dark mode",
-  "— and it will be saved here automatically.",
-  "Onboarding",
-  "Brand context",
-  "Chat signals",
-  "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.",
-  "Memory hooks",
-  "Fine-tune how memory is captured and used, without turning it off entirely.",
-  "Profile injection",
-  "Include your saved profile in the prompt.",
-  "Query rewrite",
-  "Expand short requests into a fuller task brief first.",
-  "Self-verify",
-  "Check responses against saved rules and report a scorecard.",
-  "Chat extraction",
-  "Learn new facts and preferences from chat turns.",
-];
+/** Derive the phrase order from the locale blocks; each lookup still uses the translator's fallback. */
+const MEMORY_PANEL_KEYS = [...new Set(Object.values(SETTINGS_MEMORY_DICT).flatMap((block) => Object.keys(block)))];
 
 /**
  * `I18nProvider`-ready dictionaries for the memory panel in `locale`: one entry, the active locale,

@@ -6,7 +6,6 @@ import {
   describeToolCount,
   describeToolRowBadges,
   describeToolRowLock,
-  toolPickerHandle,
   useToolPickerFilter,
   useToolRowHandles,
   type ToolPickerFilter,
@@ -319,7 +318,7 @@ export interface ExternalMcpToolPickerCollaborators {
   productVars: Readonly<{ productName: string }>;
 }
 
-export interface ExternalMcpToolPickerProps {
+interface ExternalMcpToolPickerProps extends ExternalMcpToolPickerCollaborators {
   /** The roster row's own id — the probe route's path parameter. */
   serverId: string;
   /** Whether the operator is looking at this server's Tools tab. Gates the outbound probe. */
@@ -337,13 +336,7 @@ export interface ExternalMcpToolPickerProps {
   /** This server's card handle, from `resolveExternalMcpCardHandles` — the picker derives its own
    *  namespace from it so the two never collide. */
   cardHandle: string;
-  useExternalMcpDriftCopyHook: () => Translate;
-  useTHook: typeof useT;
-  useWiredExternalMcpToolPickerHook: UseWiredExternalMcpToolPicker;
-  /** The product-name vars the lock reason's `{productName}` token interpolates (product copy stays in the host). */
-  productVars: Readonly<{ productName: string }>;
-  useToolRowHandlesHook: typeof useToolRowHandles;
-  useToolPickerFilterHook: typeof useToolPickerFilter;
+
 }
 
 export function ExternalMcpToolPicker({ useExternalMcpDriftCopyHook, useTHook, useWiredExternalMcpToolPickerHook, useToolRowHandlesHook,
@@ -352,7 +345,7 @@ export function ExternalMcpToolPicker({ useExternalMcpDriftCopyHook, useTHook, u
   const t = useExternalMcpDriftCopyHook();
   const tUi = useTHook();
   const picker = useWiredExternalMcpToolPickerHook({ serverId, active, allowedToolNames, writeAllowedToolNames, t });
-  const base = toolPickerHandle({ cardHandle });
+  const base = `${cardHandle}-tools`;
   const handles = useToolRowHandlesHook({ base, rows: picker.rows });
   const filter = useToolPickerFilterHook(picker.rows, { handles, base, setEnabled: picker.setEnabled });
   const countLabel = describeToolCount({ enabled: picker.enabledCount, total: picker.advertisedCount || picker.rows.length, t });

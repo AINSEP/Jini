@@ -69,10 +69,11 @@ function resolveNotRunningCopy(
   },
   _options = {},
 ): { readonly kind: AdmissionDriftKind; readonly messageKey: string; readonly messageVars: Readonly<Record<string, string>> } {
-  if (kind === "not-running" && saved.needsSignIn) {
+  if (kind === "disabled-but-running") return { kind, messageKey: copy.disabledButRunning, messageVars: {} };
+  if (saved.needsSignIn) {
     return { kind: "needs-sign-in", messageKey: copy.needsSignIn, messageVars: {} };
   }
-  if (kind === "not-running" && configFailureReason !== undefined) {
+  if (configFailureReason !== undefined) {
     if (isMissingLauncher({ saved, reason: configFailureReason })) {
       return { kind: "missing-launcher", messageKey: copy.launcherMissing, messageVars: {} };
     }
@@ -80,7 +81,7 @@ function resolveNotRunningCopy(
       ? { kind: "decrypt-failed", messageKey: copy.decryptFailed, messageVars: {} }
       : { kind: "failed-to-start", messageKey: copy.failedToStart, messageVars: { reason: configFailureReason } };
   }
-  return { kind, messageKey: kind === "not-running" ? copy.notRunning : copy.disabledButRunning, messageVars: {} };
+  return { kind, messageKey: copy.notRunning, messageVars: {} };
 }
 
 /**

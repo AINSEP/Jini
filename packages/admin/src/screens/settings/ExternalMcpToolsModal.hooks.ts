@@ -30,7 +30,7 @@ import type { AdminKitHooks } from "../../react/kit.js";
  * `MediaEditDialogController`'s `altRef` doc gives, so it is the focus target here instead.
  */
 
-export interface ExternalMcpToolsModalController {
+interface ExternalMcpToolsModalController {
   /** Attach to the modal's own `aria-modal` root — see this file's header. */
   dialogRef: RefObject<HTMLDivElement | null>;
   /** Attach to the modal's own Close button — see this file's header's focus-transition section. */
@@ -49,13 +49,11 @@ export function useExternalMcpToolsModalEscape({ onClose, useFocusTrapHook }: { 
 
   // Captured at mount, before focus moves onto Close below — the element that had focus then is,
   // by construction, whatever opened this modal (the row's "Tools" button). Restored on unmount.
-  const triggerRef = useRef<Element | null>(null);
-
   useEffect(() => {
-    triggerRef.current = document.activeElement;
+    const trigger = document.activeElement;
     closeRef.current?.focus();
     return () => {
-      if (triggerRef.current instanceof HTMLElement) triggerRef.current.focus();
+      if (trigger instanceof HTMLElement) trigger.focus();
     };
   }, []);
 

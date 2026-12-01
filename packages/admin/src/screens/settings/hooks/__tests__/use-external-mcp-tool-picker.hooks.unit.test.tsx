@@ -66,9 +66,10 @@ describe("MCP picker transport and draft lifecycle", () => {
     expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read, write", writeAllowedToolNames: "write" });
   });
 
-  it("edits one tool, clears its write grant on disable, and resets to saved values", async () => {
-    // F2.5/F4.5: dropping setRows from reset or wiring setMayWrite to setEnabled fails.
-    const { result } = mount({ probe: async ({ serverId: id }, _options = {}) => { if (id !== "atlas") throw new Error(id); return { tools }; } });
+  it("edits one tool, clears its write grant on disable, and reopens from saved values", async () => {
+    // Closing the modal unmounts its draft; reopening must read saved permissions again.
+    const port = { probe: async ({ serverId: id }: { serverId: string }, _options = {}) => { if (id !== "atlas") throw new Error(id); return { tools }; } };
+    const { result, unmount } = mount(port);
     await waitFor(() => expect(result.current.advertisedCount).toBe(3));
     act(() => result.current.setEnabled("write", false));
     expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read", writeAllowedToolNames: "" });
@@ -80,9 +81,11 @@ describe("MCP picker transport and draft lifecycle", () => {
     expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read, write", writeAllowedToolNames: "read, write" });
     act(() => result.current.setEnabled("erase", true));
     expect(result.current.rows.find((row) => row.remoteName === "erase")?.enabled).toBe(false);
-    act(() => result.current.reset());
-    expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read, write", writeAllowedToolNames: "write" });
-    expect(result.current.dirty).toBe(false);
+    unmount();
+    const reopened = mount(port);
+    await waitFor(() => expect(reopened.result.current.advertisedCount).toBe(3));
+    expect(reopened.result.current.fieldValues()).toEqual({ allowedToolNames: "read, write", writeAllowedToolNames: "write" });
+    expect(reopened.result.current.dirty).toBe(false);
   });
 
   it("keeps a dirty draft across an equal-surface refresh and tab close/reopen", async () => {

@@ -4,15 +4,14 @@ import { ADMIN_COMMON_I18N } from "../../../core/i18n-common.js";
 import { createSettingsCapabilitiesDictionary } from "../settings-capabilities-i18n.js";
 
 const NAMES = { productName: "Acme", referenceProductName: "Reference" };
-const SKILLS_KEY = "Acme has no skills backend yet. Skills lives in Settings here by design, unlike Reference's separate Integrations page. The control below is shown for reference and disabled until a real backend exists.";
+const ABOUT_KEY = "Acme is a server CMS — new versions ship with a deployment, not an in-app updater.";
 
 describe("createSettingsCapabilitiesDictionary", () => {
   const { t } = createSettingsCapabilitiesDictionary({ commonDictionary: ADMIN_COMMON_I18N, ...NAMES });
 
-  it("binds both product names into the English keys the host's call sites look up", () => {
-    expect(t({ locale: "de", key: SKILLS_KEY })).toContain("Acme");
-    expect(t({ locale: "de", key: SKILLS_KEY })).toContain("Reference");
-    expect(t({ locale: "de", key: SKILLS_KEY })).not.toBe(SKILLS_KEY);
+  it("binds the product name into the English keys the host's call sites look up", () => {
+    expect(t({ locale: "de", key: ABOUT_KEY })).toContain("Acme");
+    expect(t({ locale: "de", key: ABOUT_KEY })).not.toBe(ABOUT_KEY);
   });
 
   it("leaves no unbound placeholder in any key or value of any locale", () => {
@@ -23,10 +22,10 @@ describe("createSettingsCapabilitiesDictionary", () => {
     }
   });
 
-  it("carries the same seven capability notes in every locale", () => {
+  it("carries the same two capability notes in every locale", () => {
     const sizes = Object.values(t.dictionary).map((block) => Object.keys(block).length);
     expect(Object.keys(t.dictionary)).toHaveLength(21);
-    expect(new Set(sizes)).toEqual(new Set([7]));
+    expect(new Set(sizes)).toEqual(new Set([2]));
   });
 
   it("falls back to the English key on a miss", () => {

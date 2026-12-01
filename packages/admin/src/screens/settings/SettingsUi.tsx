@@ -119,14 +119,10 @@ function SettingsLocaleSync({
   return null;
 }
 
-function resolveTabId({ override }: { override: string | null | undefined }, _options = {}): string | null {
-  return override ?? null;
-}
-
 export function SettingsUi({ hooks, kit, deps, ...props }: SettingsUiProps, _optional = {}) {
   const { useAdminThemeBoundaryHook, useSettingsUiHook, useSettingsActiveTabScrollHook, useSettingsExecutionHook, useAiAgentPresentationHook, useAdminExecutionCredentialHook } = hooks;
   const themeBoundary = useAdminThemeBoundaryHook({}, {});
-  const tabId = resolveTabId({ override: props.tabId });
+  const tabId = props.tabId ?? null;
   useEffect(() => {
     if (props.tabId === "skills") deps.navigate({ routePath: deps.legacySkillsPath }, { replace: true });
     if (props.tabId === "appearance") deps.navigate({ routePath: deps.legacyAppearancePath }, { replace: true });
@@ -156,25 +152,9 @@ export function SettingsUi({ hooks, kit, deps, ...props }: SettingsUiProps, _opt
     onByokChange: (byok) => s.execution.onChange({ ...(s.execution.value as ExecutionConfig), byok }),
   });
 
-  return <SettingsUiLoaded hooks={hooks} kit={kit} deps={deps} s={s} tabId={tabId} settingsLocale={settingsLocale}
+  return <SettingsUiPage hooks={hooks} kit={kit} deps={deps} s={s} tabId={tabId} settingsLocale={settingsLocale}
     t={t} tCap={tCap} tExecution={tExecution} executionPolicy={executionPolicy} agentPresentation={agentPresentation}
     adminCredential={adminCredential} settingsRootRef={settingsRootRef} themeBoundary={themeBoundary} />;
-}
-
-function SettingsUiLoaded(props: SettingsUiView, _optional = {}) {
-  const { s, t } = props;
-  // Every slice starts `null` and settles independently. Gate on the whole set
-  // so tabs don't pop in one at a time as their namespaces resolve.
-  if (s.loading) {
-    return (
-      <div className="settings-ui-section">
-        <p className="muted">{t("Loading settings…")}</p>
-      </div>
-    );
-  }
-
-  const tabs = settingsUiTabs(props);
-  return <SettingsUiPage {...props} tabs={tabs} />;
 }
 
     /**
@@ -191,8 +171,20 @@ function SettingsUiLoaded(props: SettingsUiView, _optional = {}) {
      * its live `core.language` subscription. Keeping this nested provider
      * from writing the document avoids competing locale owners.
      */
-function SettingsUiPage(props: SettingsUiView & { tabs: SettingsDialogTab[] }, _optional = {}) {
-  const { s, tabs, tabId, t, executionPolicy, settingsRootRef, themeBoundary, hooks, kit, deps } = props;
+function SettingsUiPage(props: SettingsUiView, _optional = {}) {
+  const { s, tabId, t, executionPolicy, settingsRootRef, themeBoundary, hooks, kit, deps } = props;
+  // Every slice starts `null` and settles independently. Gate on the whole set
+  // so tabs don't pop in one at a time as their namespaces resolve.
+  if (s.loading) {
+    return (
+      <div className="settings-ui-section">
+        <p className="muted">{t("Loading settings…")}</p>
+      </div>
+    );
+  }
+
+  const tabs = settingsUiTabs(props);
+
   const { I18nProvider } = kit;
   return (
     <I18nProvider

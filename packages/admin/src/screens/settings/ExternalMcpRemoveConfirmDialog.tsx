@@ -44,12 +44,6 @@ export interface ExternalMcpRemoveConfirmFrameProps {
   confirmAgentLabel: string;
 }
 
-/** The confirm dialog's two pieces of copy. */
-export interface ExternalMcpRemoveConfirmCopy {
-  title: string;
-  body: string;
-}
-
 export interface ExternalMcpRemoveConfirmDialogProps {
   /** The server's own display name, e.g. `sourceDisplayLabel(source, fieldSpecs)` — must name
    *  the exact connection being removed, not a generic "this connection". */
@@ -70,7 +64,7 @@ export interface ExternalMcpRemoveConfirmDialogProps {
   /** The host's confirmation dialog markup (required): rendered with exactly the props above. */
   ConfirmDialog: ComponentType<ExternalMcpRemoveConfirmFrameProps>;
   /** The host's title/body copy builder (required) — the dialog renders exactly what it returns. */
-  buildCopy: ExternalMcpRemoveConfirmCopyBuilder<ExternalMcpRemoveConfirmCopy>;
+  buildCopy: ExternalMcpRemoveConfirmCopyBuilder;
   /** The host's confirmation controller hook (required); tests bind a fake. */
   useExternalMcpRemoveConfirmHook: typeof useExternalMcpRemoveConfirm;
   /** The kit's focus-trap hook (required), handed to the controller. */

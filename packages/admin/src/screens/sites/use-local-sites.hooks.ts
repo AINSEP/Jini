@@ -1,5 +1,6 @@
 /** Local lifecycle writes and confirmation live in the controller, never in card markup. */
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { IntervalTimers } from "@jini-ai/ui/visible-interval";
 import type { QueryKey } from "@jini-ai/core/fetch";
 import type { AdminLocalSiteAction, AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
 import { interpolate, type Translate } from "@jini-ai/core/text";
@@ -9,12 +10,6 @@ import type { SitesPort } from "./sites-port.hooks.js";
 const nativeConfirm = ({ message }: { message: string }, _optional = {}) => window.confirm(message);
 /** The actions that ask the operator first (Trash, permanent delete, Switch now, Stop on the serving site). */
 export type ConfirmableLocalSiteAction = Extract<AdminLocalSiteAction, "trash" | "delete" | "switch" | "stop-serving">;
-
-/** The two timer functions a visibility-aware interval uses, injectable for tests. */
-export interface LocalSitesIntervalTimers {
-  setInterval(required: { callback: () => void; ms: number }, optional?: Record<string, never>): unknown;
-  clearInterval(required: { handle: unknown }, optional?: Record<string, never>): void;
-}
 
 /** What the host injects: its list cache key, its copy keys, its write-error rules and its interval. */
 export interface LocalSitesDeps {
@@ -29,7 +24,7 @@ export interface LocalSitesDeps {
   /** The host's shared API-error fallback describer. */
   describeApiError(required: { e: unknown; fallback: string }, optional?: Record<string, never>): string;
   /** Calls `tick` every `periodMs` while the document is visible; returns the stop function. */
-  startVisibleInterval(required: { tick: () => void; periodMs: number }, optional?: { doc?: VisibilitySource | undefined; timers?: LocalSitesIntervalTimers | undefined }): () => void;
+  startVisibleInterval(required: { tick: () => void; periodMs: number }, optional?: { doc?: VisibilitySource | undefined; timers?: IntervalTimers | undefined }): () => void;
 }
 
 /** Whether an action asks the operator first (Trash, permanent delete, Switch now). */
@@ -60,11 +55,6 @@ function localActionConfirmMessage(
   return stopServing?.chatRunning ? `${named} ${t(deps.servingChatWarningKey)}` : named;
 }
 
-/** Whether the host accepted Switch now and is restarting, rather than only saving the default. */
-function restartAccepted({ result }: { result: unknown }, _optional = {}): boolean {
-  return (result as { restarting?: boolean } | undefined)?.restarting === true;
-}
-
 /** The operator-facing message for a failed lifecycle write: the host's own copy for its codes,
  *  otherwise the host's shared `describeApiError` fallback. */
 function localActionErrorMessage({ failure, t, deps }: { failure: unknown; t: Translate; deps: LocalSitesDeps }, _optional = {}): string {
@@ -89,7 +79,7 @@ export function useLocalSites(
     confirm?: (required: { message: string; action: ConfirmableLocalSiteAction }, optional?: Record<string, never>) => boolean | Promise<boolean>;
     /** Visibility and timer ports keep lifecycle polling testable without replacing modules. */
     visibility?: VisibilitySource;
-    timers?: LocalSitesIntervalTimers;
+    timers?: IntervalTimers;
   } = {},
 ) {
   const invalidate = useInvalidate();
@@ -103,9 +93,10 @@ export function useLocalSites(
   const starting = localSiteIsStarting({ enabled, snapshot });
   useLocalSitePolling({ starting, switchTarget, activeSiteName, refresh, visibility, timers, setSwitchTarget, startVisibleInterval: deps.startVisibleInterval });
   function handleSwitchResult({ name, result }: { name: string; result: unknown }, _optional = {}) {
-    const url = (result as { url?: unknown } | undefined)?.url;
+    const receipt = result as { url?: unknown; restarting?: unknown } | undefined;
+    const url = receipt?.url;
     if (typeof url === "string") port.openSite?.({ url });
-    else if (restartAccepted({ result: result })) setSwitchTarget({ name, deadline: Date.now() + 60_000 });
+    else if (receipt?.restarting === true) setSwitchTarget({ name, deadline: Date.now() + 60_000 });
     else setError(t("This host could not switch now. The default is saved for the next launch."));
   }
   const run = useCallback(async (name: string, action: AdminLocalSiteAction) => {
@@ -116,7 +107,8 @@ export function useLocalSites(
     try {
       if (isConfirmable(action, deps.confirmKeys) && !(await confirm({ message: localActionConfirmMessage({ action, name, stopServing, stopServingTarget, t, deps }), action }))) return;
       const result = await port.manageLocalSite({ name, action, confirmed: true, checked: checked[name] === true });
-      applyLocalSiteActionResult({ action, name, stopServingTarget }, result, handleSwitchResult);
+      const successor = localSiteRestartTarget({ action, name, stopServingTarget });
+      if (successor !== null) handleSwitchResult({ name: successor, result });
       refresh();
     } catch (failure) {
       setError(localActionErrorMessage({ failure: failure, t: t, deps }));
@@ -138,7 +130,7 @@ function localSiteCapabilities(snapshot: AdminSitesSnapshot | undefined) {
 
 function useLocalSitePolling({ starting, switchTarget, activeSiteName, refresh, visibility, timers, setSwitchTarget, startVisibleInterval }: {
   starting: boolean; switchTarget: { name: string; deadline: number } | null; activeSiteName: string | undefined;
-  refresh: () => void; visibility: VisibilitySource; timers: LocalSitesIntervalTimers | undefined;
+  refresh: () => void; visibility: VisibilitySource; timers: IntervalTimers | undefined;
   setSwitchTarget: (target: { name: string; deadline: number } | null) => void;
   startVisibleInterval: LocalSitesDeps["startVisibleInterval"];
 }) {
@@ -158,13 +150,10 @@ function useLocalSitePolling({ starting, switchTarget, activeSiteName, refresh, 
   }, [starting, switchTarget, activeSiteName, refresh, visibility, timers, startVisibleInterval]);
 }
 
-function applyLocalSiteActionResult(
-  { action, name, stopServingTarget }: { action: AdminLocalSiteAction; name: string; stopServingTarget: string | null },
-  result: unknown, handleSwitchResult: (required: { name: string; result: unknown }) => void,
-): void {
-  if (action === "switch") handleSwitchResult({ name: name, result: result });
-  // The server restarts onto the hand-over target, so the page waits for that site, not this one.
-  if (action === "stop-serving" && stopServingTarget !== null) handleSwitchResult({ name: stopServingTarget, result: result });
+/** Wait for the switched-to site, or the server-approved Stop hand-over target. */
+function localSiteRestartTarget({ action, name, stopServingTarget }: { action: AdminLocalSiteAction; name: string; stopServingTarget: string | null }): string | null {
+  if (action === "switch") return name;
+  return action === "stop-serving" ? stopServingTarget : null;
 }
 
 export type LocalSitesController = ReturnType<typeof useLocalSites>;

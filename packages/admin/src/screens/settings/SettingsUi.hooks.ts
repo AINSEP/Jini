@@ -6,10 +6,10 @@ import { t as tSettingsExecution } from "./settings-execution-i18n.js";
 import { t as tSettings } from "./settings-i18n.js";
 
 /** A `{ locale, key }` dictionary lookup — the shape every `createDictionaryTranslator` result has. */
-export type SettingsLocaleTranslate = (required: { locale: string; key: string }) => string;
+type SettingsLocaleTranslate = (required: { locale: string; key: string }) => string;
 
 /** What the host hands `createSettingsUiTranslators` besides the locale (K3: its own copy stays in the host). */
-export interface SettingsUiTranslatorSources {
+interface SettingsUiTranslatorSources {
   settingsLocale: string;
   /** The UI library's settings-dialog dictionaries (`SETTINGS_DIALOG_DICTIONARIES`, also on the admin kit). */
   dialogDictionaries: Partial<LocaleDictionary>;
