@@ -1,9 +1,10 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { pickDefined } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isTerminalRunState } from '@jini-ai/protocol';
 import type { AgentExecutor } from '../agent-executor/index.js';
 import type { RunScopedCredentials } from '../run-credentials.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
-import { assistantHostError, type AssistantHostRequired, type ApprovedAttachments, type Pad, type RunOptions, type TurnInput, type TurnOptions, type TurnPlan } from './ports.js';
+import { assistantHostError, type AssistantHostRequired, type Pad, type RunOptions, type TurnInput, type TurnOptions, type TurnPlan } from './ports.js';
 import { createRunAudit, type RunAudit } from './tool-gaps.js';
 
 export interface HostRun<Scope> {
@@ -113,16 +114,6 @@ async function recoverStart<Scope>(
   void retireRun({ state, run });
 }
 
-function approvedFields({ imagePaths, imageContents, extraAllowedDirs, readOnlyExtraDirs, uploadRoot }: ApprovedAttachments, _optional: Pad = {}): ApprovedAttachments {
-  return {
-    ...(imagePaths === undefined ? {} : { imagePaths }),
-    ...(imageContents === undefined ? {} : { imageContents }),
-    ...(extraAllowedDirs === undefined ? {} : { extraAllowedDirs }),
-    ...(readOnlyExtraDirs === undefined ? {} : { readOnlyExtraDirs }),
-    ...(uploadRoot === undefined ? {} : { uploadRoot }),
-  };
-}
-
 async function dispatchTurn<Scope, Signals, Message>(
   { deps, run, input, plan }: { deps: TurnDependencies<Scope, Signals, Message>; run: HostRun<Scope>; input: TurnInput; plan: TurnPlan },
   { model, reasoning, attachments = {} }: TurnOptions<Scope> = {},
@@ -131,7 +122,7 @@ async function dispatchTurn<Scope, Signals, Message>(
     ...plan.runOptions,
     ...(model === undefined ? {} : { model }),
     ...(reasoning === undefined ? {} : { reasoning }),
-    ...approvedFields(attachments),
+    ...pickDefined({ source: attachments, keys: ['imagePaths', 'imageContents', 'extraAllowedDirs', 'readOnlyExtraDirs', 'uploadRoot'] }),
   };
   try {
     await deps.executor.run({ runId: run.id, agentId: input.agentId, prompt: plan.prompt, cwd: plan.cwd }, options);
