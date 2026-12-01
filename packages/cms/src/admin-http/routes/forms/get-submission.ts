@@ -1,38 +1,22 @@
+import type { FormDeliveryStatusPort } from "@jini-ai/core/contracts/headless/form-delivery-status";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
+import { findSubmissionScopedToDefinition } from "../../../forms/submission-lookup.js";
 import type { FormSubmissionRepoPort } from "../../../forms/index.js";
 import { toAdminFormSubmissionResponse } from "../../http/forms.js";
 import { resolveFormDefinitionByIdOrSlug, type ResolveFormDefinitionDeps } from "./resolve-definition.js";
 import { authorizeForms, rejectFormDefinitionNotFound, rejectFormSubmissionNotFound, routeParam, type FormsRoutePrincipal } from "./shared.js";
 
-/** The host's notification delivery summary for one submission: counts only, never recipient
- *  addresses, answers, or provider exception text. */
-export interface FormsDeliveryStatusSummaryPort {
-  notificationSummary?(required: { workspaceId: string; submissionId: string }, optional?: Record<string, never>): Promise<{ failed: number; pending: number }>;
-}
-
 /** The deps this route reads. */
-export interface FormsGetSubmissionRouteDeps extends ResolveFormDefinitionDeps {
+interface FormsGetSubmissionRouteDeps extends ResolveFormDefinitionDeps {
   formSubmissionRepo: Pick<FormSubmissionRepoPort, "findById">;
-  formDeliveryStatus?: FormsDeliveryStatusSummaryPort | undefined;
+  formDeliveryStatus?: Pick<FormDeliveryStatusPort, "notificationSummary"> | undefined;
 }
 
 /** The `:formId` (slug or id) and `:submissionId` params. */
 export interface FormsSubmissionInput { formId: string; submissionId: string }
 
 type SubmissionResponse = ReturnType<typeof toAdminFormSubmissionResponse>;
-
-/**
- * Looks up a submission and confirms it belongs to `definitionId` — a real submission id scoped to
- * a DIFFERENT form must read as not-found here, same as an id that doesn't exist at all. Extracted
- * from the route handler below so the `||` this comparison needed collapses to a single `if` at the
- * call site (cyclomatic-complexity gate, not a behavior change — see the host's forms-submissions
- * cross-form-mismatch regression test for the behavior this preserves).
- */
-async function findSubmissionScopedToDefinition({ deps, definitionId, submissionId }: { deps: Pick<FormsGetSubmissionRouteDeps, "workspaceId" | "formSubmissionRepo">; definitionId: string; submissionId: string }, _optional = {}) {
-  const submission = await deps.formSubmissionRepo.findById({ workspaceId: deps.workspaceId, id: submissionId });
-  return submission && submission.formDefinitionId === definitionId ? submission : undefined;
-}
 
 /** Add the submission's notification delivery summary when this host reports one. */
 async function withNotificationDelivery({ deps, response, submissionId }: {

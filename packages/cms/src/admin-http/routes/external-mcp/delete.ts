@@ -5,10 +5,10 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { authorizeExternalMcp, externalMcpParam, type ExternalMcpRoutePrincipal } from "./shared.js";
 
 /** Host collaborator: removes one row. @returns Whether a row was removed. */
-export type ExternalMcpDeleteServerFn = (required: { workspaceId: string; serverId: string }) => Promise<boolean>;
+type ExternalMcpDeleteServerFn = (required: { workspaceId: string; serverId: string }) => Promise<boolean>;
 
 /** The deps this route reads: the runtime's built-in provenance check and the host's delete. */
-export interface ExternalMcpDeleteRouteDeps {
+interface ExternalMcpDeleteRouteDeps {
   workspaceId: string;
   isBuiltInServer: (required: { serverId: string }, optional?: Record<string, never>) => boolean;
   deleteServer: ExternalMcpDeleteServerFn;

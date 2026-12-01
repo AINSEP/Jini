@@ -2,6 +2,7 @@ import { ToolInputError, optionalString, requireInputRecord, requireString, type
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
 import { DELIVERY_STATUS_MAX_LIMIT } from "./delivery-status-limits.js";
 import { FormDefinitionNotFoundError, FormSubmissionNotFoundError } from "./errors.js";
+import { findSubmissionScopedToDefinition } from "./submission-lookup.js";
 import type { FormSubmissionRecord } from "./types.js";
 import type { FormsHandlerArgs, FormsToolDeliveryStatusRow } from "./tool-handlers.types.js";
 
@@ -112,8 +113,8 @@ export const formsGetSubmissionHandler = ({ deps }: FormsHandlerArgs, _optional 
       permission: "admin.forms.submissions.read",
     }, { entityType: "form_submission", entityId: submissionId });
 
-    const submission = await deps.formSubmissionRepo.findById({ workspaceId: deps.workspaceId, id: submissionId });
-    if (!submission || submission.formDefinitionId !== formId) {
+    const submission = await findSubmissionScopedToDefinition({ deps, definitionId: formId, submissionId });
+    if (!submission) {
       // Same reasoning as `forms_list_submissions` above. Note this arm deliberately answers
       // "not found" for a submission that EXISTS under a different definition — the cross-form
       // probe is refused with the same text as a genuine miss, and surfacing the real reason

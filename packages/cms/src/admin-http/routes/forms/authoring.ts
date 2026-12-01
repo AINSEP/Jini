@@ -1,22 +1,23 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 
-import type { FieldDescriptor, FormAuthoring, HtmlFormDefinitionRecord as FormDefinitionRecord, NotifyConfig } from "../../../forms/index.js";
+import type { FormAuthoring, HtmlFormDefinitionRecord as FormDefinitionRecord } from "../../../forms/index.js";
 import { toAdminFormDefinitionResponse, type AdminFormDefinitionDto } from "../../http/forms.js";
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { idempotencyKeyOf } from "../posts/shared.js";
 import { authorizeForms, formsActorId, FORMS_MANAGE, routeParam, type FormsRoutePrincipal } from "./shared.js";
 import type { FormsUpdatePatch, FormsUpdateWriteTarget } from "./update.js";
+import { buildFormPatch } from "./patch.js";
 import { rejectFormsWriteError } from "./write-error.js";
 
 /** The host's audited authoring write (its permission, reserved slugs and authoring are bound by the host). */
-export type FormsAuthoringDefinitionFn = (
+type FormsAuthoringDefinitionFn = (
   required: { input: FormsUpdateWriteTarget & { idempotencyKey: string | undefined; patch: FormsUpdatePatch } },
   optional: { expectedVersion?: number },
 ) => Promise<{ definition: FormDefinitionRecord }>;
 
 /** The deps this route reads. */
-export interface FormsAuthoringRouteDeps {
+interface FormsAuthoringRouteDeps {
   /** Words a classified error for the caller (see {@link OutwardErrorMessage}). */
   outwardErrorMessage: OutwardErrorMessage;
   workspaceId: string;
@@ -24,17 +25,14 @@ export interface FormsAuthoringRouteDeps {
 }
 
 /** The `:formId` param, the untyped PUT body and the `Idempotency-Key` header (empty = absent). */
-export interface FormsAuthoringInput { formId: string; body: Record<string, unknown>; idempotencyKey: string | undefined }
+interface FormsAuthoringInput { formId: string; body: Record<string, unknown>; idempotencyKey: string | undefined }
 
 /** The authoring keys of the PUT body that are present; anything else is ignored. @complexity O(1). */
 function authoringPatch({ body }: { body: Record<string, unknown> }, _options = {}): FormsUpdatePatch {
   return {
-    ...(typeof body.name === "string" ? { name: body.name } : {}),
-    ...(Array.isArray(body.fields) ? { fields: body.fields as FieldDescriptor[] } : {}),
-    ...(body.notify !== undefined ? { notify: body.notify as NotifyConfig } : {}),
+    ...buildFormPatch({ body }),
     ...(body.mode !== undefined ? { mode: body.mode as NonNullable<FormAuthoring["mode"]> } : {}),
     ...(body.html !== undefined ? { html: body.html as string } : {}),
-    ...(body.provider !== undefined ? { provider: body.provider as NonNullable<FormAuthoring["provider"]> } : {}),
   };
 }
 

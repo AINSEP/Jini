@@ -1,6 +1,7 @@
 import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
+import type { EntriesToolDeps } from "../../../entries/index.js";
 import type { ActorPrincipalKind } from "../../../content-types/index.js";
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 
@@ -17,6 +18,12 @@ export interface CollectionsRoutePrincipal { id: string; kind: ActorPrincipalKin
 
 /** The untyped request body, read once by `parse`; each route validates it after authorizing. */
 export interface CollectionsRouteBody { body: Record<string, unknown> }
+
+/** Shared collaborators of the three entry writes; every write still drains the outbox. */
+export interface EntryWriteRouteDeps extends EntriesToolDeps, OutboxDrainDeps, CollectionsOutwardErrorDeps {}
+
+/** The entry id and raw body used by update and lifecycle. */
+export interface EntryWriteInput extends CollectionsRouteBody { id: string }
 
 /** The success value of a write service's `Result`. */
 export type OkValue<T> = T extends { ok: true; value: infer V } ? V : never;

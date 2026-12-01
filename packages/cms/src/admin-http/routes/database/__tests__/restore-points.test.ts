@@ -4,9 +4,10 @@ import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 import {
   adminDatabaseRestorePointsCreateRoute,
   adminDatabaseRestorePointsListRoute,
-  type DatabaseRestorePointsCreateRouteDeps,
   type DatabaseRestorePointsListRouteDeps,
 } from '../restore-points.js';
+
+type DatabaseRestorePointsCreateRouteDeps = Parameters<typeof adminDatabaseRestorePointsCreateRoute.handle>[0]["deps"];
 
 class FakeUnavailableError extends Error {}
 class FakeValidationError extends Error {}

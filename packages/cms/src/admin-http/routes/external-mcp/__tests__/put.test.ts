@@ -1,12 +1,14 @@
 import { ToolInputError } from "@jini-ai/core";
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
 import { describe, expect, it } from "vitest";
-import { externalMcpPutRoute, type ExternalMcpPutRouteDeps } from "../put.js";
+import { externalMcpPutRoute } from "../put.js";
 import { parseExternalMcpPutBody } from "../put-body.js";
 import {
   describeOwnershipFor, FakeLoweringError, FakeSecretStoreError, FakeValidationError, instanceOf, isSecretStoreUnconfiguredError, isValidationError,
   PERMISSION_CALL, PRINCIPAL, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID,
 } from "./helpers.js";
+
+type ExternalMcpPutRouteDeps = Parameters<typeof externalMcpPutRoute.handle>[0]["deps"];
 
 function deps(saved: { serverId: string; enabled: boolean } | Error = { serverId: "s1", enabled: true }) {
   const saves: unknown[] = [];

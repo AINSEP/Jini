@@ -1,6 +1,7 @@
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { Clock as ClockPort, UUID } from "@jini-ai/core/primitives";
 
+import { findSubmissionScopedToDefinition } from "./submission-lookup.js";
 import type { FormSubmissionRepoPort, RemoveFormSubmissionFn } from "./ports.js";
 
 /**
@@ -34,8 +35,8 @@ export async function deleteFormSubmission(
   },
   _optional: Record<string, never> = {}
 ): Promise<DeleteFormSubmissionOutcome> {
-  const submission = await required.submissionRepo.findById({ workspaceId: required.workspaceId, id: required.submissionId });
-  if (!submission || submission.formDefinitionId !== required.form.id) return { ok: false, reason: "not-found" };
+  const submission = await findSubmissionScopedToDefinition({ deps: { workspaceId: required.workspaceId, formSubmissionRepo: required.submissionRepo }, definitionId: required.form.id, submissionId: required.submissionId });
+  if (!submission) return { ok: false, reason: "not-found" };
 
   const removed = await required.remove({
     workspaceId: required.workspaceId,

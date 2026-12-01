@@ -19,7 +19,6 @@ export interface ExternalMcpReauthRequiredError extends ExternalMcpCodedError { 
 
 /** The deps this route reads: the host OAuth service's `disconnect` and the classifiers of its OAuth error ladder. */
 export interface ExternalMcpOAuthDisconnectRouteDeps {
-  workspaceId: string;
   disconnect: (required: { serverId: string }) => Promise<unknown>;
   isApiConnectionError: ExternalMcpErrorPredicate<ExternalMcpCodedError>;
   isValidationError: ExternalMcpErrorPredicate<ExternalMcpFieldError>;

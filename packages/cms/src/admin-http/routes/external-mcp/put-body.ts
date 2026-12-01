@@ -8,7 +8,7 @@ import { parseExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
  */
 
 /** The writable fields a PUT carries; the route adds the workspace, server id and principal. */
-export type ExternalMcpPutFields = Omit<SaveExternalMcpServerInput, "workspaceId" | "serverId" | "principalId" | "provisionedByPluginId">;
+type ExternalMcpPutFields = Omit<SaveExternalMcpServerInput, "workspaceId" | "serverId" | "principalId" | "provisionedByPluginId">;
 
 /** `undefined`/non-string collapses to `""` — the ordinary (non tri-state) field default this
  *  route uses for `command`/`args`/`allowedToolNames`. @complexity O(1). */
@@ -64,6 +64,7 @@ function parseExternalMcpOAuthBody({ rawOAuth }: { rawOAuth: unknown }, _optiona
  */
 export function parseExternalMcpPutBody({ rawBody }: { rawBody: unknown }, _optional = {}): ExternalMcpPutFields {
   const body = (rawBody ?? {}) as Record<string, unknown>;
+  const expectedVersion = parseExpectedVersion({ value: body.expectedVersion });
   return {
     ...(typeof body.label === "string" ? { label: body.label } : {}),
     // Defaulted rather than required so a caller that omits it gets the transport that every row
@@ -94,12 +95,6 @@ export function parseExternalMcpPutBody({ rawBody }: { rawBody: unknown }, _opti
     ...parseExternalMcpOAuthBody({ rawOAuth: body.oauth }),
     // The version the tab loaded. Absent is still accepted (the save then compares the version read in
     // the same request); a malformed value is a 400, never read as "no basis".
-    ...expectedVersionField({ value: body.expectedVersion }),
+    ...(expectedVersion === undefined ? {} : { expectedVersion }),
   };
-}
-
-/** `{ expectedVersion }` when the caller sent one. @throws {ToolInputError} when malformed. @complexity O(1). */
-function expectedVersionField({ value }: { value: unknown }, _optional = {}): { expectedVersion?: number } {
-  const expectedVersion = parseExpectedVersion({ value });
-  return expectedVersion === undefined ? {} : { expectedVersion };
 }

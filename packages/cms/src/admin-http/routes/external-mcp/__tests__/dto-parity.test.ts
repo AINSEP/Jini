@@ -11,8 +11,10 @@ import { externalMcpListRoute } from "../list.js";
 import { externalMcpOAuthDisconnectRoute } from "../oauth-disconnect.js";
 import { externalMcpPutRoute } from "../put.js";
 import { externalMcpParam, invalidServerMapping, rejectExternalMcpError, secretStoreMapping } from "../shared.js";
-import { externalMcpToolApprovalRevokeRoute, externalMcpToolApprovalsListRoute, type ExternalMcpToolApprovalsLister } from "../tool-approvals.js";
+import { externalMcpToolApprovalRevokeRoute, externalMcpToolApprovalsListRoute } from "../tool-approvals.js";
 import { FakeSecretStoreError, FakeValidationError, isSecretStoreUnconfiguredError, isValidationError, refusalOf } from "./helpers.js";
+
+type ExternalMcpToolApprovalsLister = Parameters<typeof externalMcpToolApprovalsListRoute.handle>[0]["deps"]["listApprovals"];
 
 /**
  * @file rv1123e K1 migration: the external-MCP wire DTOs are declared once in neutral Core

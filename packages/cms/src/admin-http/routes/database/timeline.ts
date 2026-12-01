@@ -4,7 +4,7 @@ import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
 import { requireAuthorizer } from './require-authorizer.js';
 
 /** This route's six filter fields. */
-export interface DatabaseTimelineFilter {
+interface DatabaseTimelineFilter {
   kind: string | undefined;
   outcome: string | undefined;
   fromDate: string | undefined;
@@ -14,7 +14,7 @@ export interface DatabaseTimelineFilter {
 }
 
 /** One ledger row, as the Timeline renders it. */
-export interface DatabaseTimelineRow {
+interface DatabaseTimelineRow {
   id: string;
   kind: string;
   createdAt: string;
@@ -23,18 +23,18 @@ export interface DatabaseTimelineRow {
 }
 
 /** One cursor-paginated Timeline page. */
-export interface DatabaseTimelinePage {
+interface DatabaseTimelinePage {
   items: DatabaseTimelineRow[];
   nextCursor: string | null;
 }
 
 /** The ledger read port `getTimeline` queries. */
-export interface DatabaseTimelineLedger {
+interface DatabaseTimelineLedger {
   query(filter: { kind?: string | undefined; fromDate?: string | undefined; toDate?: string | undefined; outcome?: string | undefined; cursor?: string | null | undefined; limit: number }): Promise<DatabaseTimelinePage>;
 }
 
 /** The only deps this route reads; `getTimeline` is the host's Timeline read model. */
-export interface DatabaseTimelineRouteDeps {
+interface DatabaseTimelineRouteDeps {
   databaseLedgerRepo: DatabaseTimelineLedger;
   getTimeline(required: { ledger: DatabaseTimelineLedger; filter: DatabaseTimelineFilter }): Promise<DatabaseTimelinePage>;
   /** Whether `err` (thrown by `getTimeline`) is a caller mistake — a 400 `VALIDATION_ERROR` —

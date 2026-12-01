@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { externalMcpAdmissionsRoute, type ExternalMcpAdmissionsResult } from "../admissions.js";
-import { PERMISSION_CALL, PRINCIPAL, raw, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
+import { externalMcpAdmissionsRoute } from "../admissions.js";
+import { PERMISSION_CALL, PRINCIPAL, raw, recordingAuthorize, refusalOf, signal } from "./helpers.js";
+
+type ExternalMcpAdmissionsResult = Awaited<ReturnType<Parameters<typeof externalMcpAdmissionsRoute.handle>[0]["deps"]["readAdmissions"]>>;
 
 const run = (result: ExternalMcpAdmissionsResult | Error, authorize = recordingAuthorize().authorize) => {
   let reads = 0;
   const readAdmissions = async () => { reads += 1; if (result instanceof Error) throw result; return result; };
-  return { reads: () => reads, call: () => externalMcpAdmissionsRoute.handle({ input: {}, deps: { workspaceId: WORKSPACE_ID, readAdmissions }, context: PRINCIPAL, authorize }, { signal }) };
+  return { reads: () => reads, call: () => externalMcpAdmissionsRoute.handle({ input: {}, deps: { readAdmissions }, context: PRINCIPAL, authorize }, { signal }) };
 };
 
 describe("externalMcpAdmissionsRoute", () => {

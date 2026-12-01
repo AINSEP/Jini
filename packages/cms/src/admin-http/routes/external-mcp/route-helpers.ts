@@ -1,24 +1,4 @@
 import type { RateLimitResult } from '@jini-ai/core/contracts/server';
-import { externalMcpProviderRefusal } from './provider-refusal.js';
-
-/** Answers the shared limiter check, writing the 429 itself. `Retry-After` is set so a client can
- *  back off correctly instead of hammering. */
-export async function withinRateLimit({ deps }: { deps: {
-  check: () => Promise<RateLimitResult>;
-  retryAfter: (value: string) => void;
-  json: (body: unknown, status: number) => void;
-  message: string;
-} }, _optional = {}): Promise<boolean> {
-  const result = await deps.check();
-  if (result.allowed) return true;
-  deps.retryAfter(String(result.retryAfterSeconds));
-  deps.json({
-    error: deps.message,
-    code: "RATE_LIMIT_EXCEEDED",
-    details: { retryAfterSeconds: result.retryAfterSeconds },
-  }, 429);
-  return false;
-}
 
 /**
  * Maps a caught error onto an HTTP response.
@@ -47,21 +27,31 @@ export function externalMcpErrorStatus({ error, deps }: { error: unknown; deps: 
     // operator whose site key has rotated nothing about the one thing they can act on.
     return { status: 503, body: { error: error.message, code: 'SECRET_STORE_UNCONFIGURED' } };
   }
-  if (error instanceof deps.oauth) return externalMcpReplyBody(externalMcpProviderRefusal({ error: { code: error.code, message: error.message, retryable: error.retryable, operatorAction: error.operatorAction,
-    ...(error.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: error.retryAfterSeconds }),
-  } }));
+  if (error instanceof deps.oauth) return {
+    // Unreachable providers warrant retry; a provider refusal requires configuration changes.
+    status: error.code === 'OAUTH_PROVIDER_UNREACHABLE' ? 502 : 400,
+    body: { error: error.message, code: error.code, details: {
+      retryable: error.retryable, operatorAction: error.operatorAction,
+      ...(error.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: error.retryAfterSeconds }),
+    } },
+  };
   return undefined;
 }
 
-/** The `{status, body}` pair this classifier answers with; the provider refusal always carries a body. */
-function externalMcpReplyBody(reply: { readonly status: number; readonly body?: unknown }): { status: number; body: unknown } {
-  return { status: reply.status, body: reply.body };
-}
-
 export async function runWithExternalMcpRateLimit({ deps, run }: {
-  deps: Parameters<typeof withinRateLimit>[0]["deps"];
+  deps: {
+    check: () => Promise<RateLimitResult>;
+    retryAfter: (value: string) => void;
+    json: (body: unknown, status: number) => void;
+    message: string;
+  };
   run: () => Promise<void>;
 }, _optional = {}): Promise<void> {
-  if (!(await withinRateLimit({ deps }))) return;
+  const result = await deps.check();
+  if (!result.allowed) {
+    deps.retryAfter(String(result.retryAfterSeconds));
+    deps.json({ error: deps.message, code: "RATE_LIMIT_EXCEEDED", details: { retryAfterSeconds: result.retryAfterSeconds } }, 429);
+    return;
+  }
   await run();
 }

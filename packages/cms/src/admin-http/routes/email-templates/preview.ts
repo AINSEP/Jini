@@ -1,13 +1,12 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import {
-  authorizeEmailTemplates, emailTemplateBody, EMAIL_TEMPLATE_READ_PERMISSION, EMAIL_TEMPLATES_BASE, rejectEmailTemplateError,
+  authorizeEmailTemplates, emailTemplateBody, EMAIL_TEMPLATE_READ_PERMISSION, EMAIL_TEMPLATES_BASE, runEmailTemplateOperation,
   type EmailTemplateErrorDeps, type EmailTemplateRoutePrincipal,
 } from "./shared.js";
 
 /** The deps this route reads. `previewTemplate` is the host's preview operation bound to its template store. */
-export interface EmailTemplatePreviewRouteDeps extends EmailTemplateErrorDeps {
-  workspaceId: string;
+interface EmailTemplatePreviewRouteDeps extends EmailTemplateErrorDeps {
   previewTemplate: (required: { input: Record<string, unknown> }) => Promise<object>;
 }
 
@@ -22,10 +21,6 @@ export const emailTemplatePreviewRoute = defineJsonRoute<{ body: Record<string, 
   parse: (raw) => ok({ value: { body: emailTemplateBody({ raw: raw.body }) } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeEmailTemplates({ authorize, permission: EMAIL_TEMPLATE_READ_PERMISSION });
-    try {
-      return ok({ value: await deps.previewTemplate({ input: input.body }) });
-    } catch (err) {
-      return rejectEmailTemplateError({ err, deps });
-    }
+    return runEmailTemplateOperation({ deps, operation: () => deps.previewTemplate({ input: input.body }) });
   },
 });

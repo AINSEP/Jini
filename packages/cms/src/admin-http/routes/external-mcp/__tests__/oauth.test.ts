@@ -1,6 +1,6 @@
-import { externalMcpProviderRefusal } from "../provider-refusal.js";
+import { externalMcpErrorStatus } from "../route-helpers.js";
 import { expect, it, vi } from "vitest";
-import { externalMcpOAuthConnectRoute, externalMcpOAuthPollRoute, externalMcpSharedListRoute, externalMcpSharedLocalRoute, externalMcpSharedSelectRoute, createExternalMcpBrowserSignInRoute } from "../oauth.js";
+import { externalMcpOAuthConnectRoute, externalMcpOAuthPollRoute, externalMcpSharedListRoute, externalMcpSharedLocalRoute, externalMcpSharedSelectRoute, externalMcpBrowserSignInRoute } from "../oauth-specs.js";
 
 it("shared connect and saved selection cannot reach an operation before the required session", async () => {
   const beginConnect = vi.fn(); const useSharedConnection = vi.fn();
@@ -24,10 +24,13 @@ it("keeps disabled listing, family ID coercions and a single device poll", async
 
 it("refuses browser device sign-in without a cookie and projects only safe provider fields", async () => {
   const bindingCookie = vi.fn(() => "binding=secret");
-  const route = createExternalMcpBrowserSignInRoute({ path: "/host-signin" });
+  const route = externalMcpBrowserSignInRoute;
   const response = await route.handle({ raw: { params: { serverId: "s" }, query: {}, body: undefined }, context: { id: "owner" }, authorize: async () => {}, deps: { beginConnect: vi.fn(async () => ({ kind: "device_code" } as never)), makeBinding: () => "binding", callbackUrl: () => "url", bindingCookie, deviceSignInRefusal: { error: "Use device sign-in", code: "MCP_DEVICE_SIGN_IN_REQUIRED" } } });
   expect(response.status).toBe(400); expect(response.headers.has("set-cookie")).toBe(false); expect(bindingCookie).not.toHaveBeenCalled();
-  expect(externalMcpProviderRefusal({ error: { code: "OAUTH_PROVIDER_UNREACHABLE", message: "safe", retryable: true, operatorAction: "retry", retryAfterSeconds: 3 } })).toMatchObject({ status: 502, body: { error: "safe", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
+  const deps = providerErrorClasses({});
+  const error = new deps.oauth("safe");
+  error.retryAfterSeconds = 3;
+  expect(externalMcpErrorStatus({ error, deps })).toMatchObject({ status: 502, body: { error: "safe", details: { retryAfterSeconds: 3, retryable: true, operatorAction: "retry" } } });
 });
 
 it.each([
@@ -76,9 +79,10 @@ it("refuses to switch to a local connection when the host has no local switching
 });
 
 it("a provider configuration refusal is a 400 with no synthetic retry delay", () => {
-  expect(externalMcpProviderRefusal({ error: {
-    code: "INVALID_CLIENT", message: "Provider declined the client", retryable: false, operatorAction: "Check the client ID.",
-  } })).toStrictEqual({ status: 400, body: {
+  const deps = providerErrorClasses({});
+  const error = new deps.oauth("Provider declined the client");
+  error.code = "INVALID_CLIENT"; error.retryable = false; error.operatorAction = "Check the client ID.";
+  expect(externalMcpErrorStatus({ error, deps })).toStrictEqual({ status: 400, body: {
     code: "INVALID_CLIENT", error: "Provider declined the client",
     details: { retryable: false, operatorAction: "Check the client ID." },
   } });
@@ -94,3 +98,15 @@ it("a valid shared selection refuses an unwired host instead of claiming it conn
   })).rejects.toBe(unavailable);
   expect(requireSharedSession.mock.calls).toEqual([[{}]]);
 });
+
+function providerErrorClasses(_required: Record<string, never>) {
+  class ApiConnection extends Error { code = "access-denied"; }
+  class Validation extends Error { field = "url"; }
+  class Reauth extends Error { code = "REAUTH"; settingsLink = "/settings"; }
+  class SecretStore extends Error {}
+  class OAuth extends Error {
+    code = "OAUTH_PROVIDER_UNREACHABLE"; retryable = true; operatorAction = "retry";
+    retryAfterSeconds?: number;
+  }
+  return { apiConnection: ApiConnection, validation: Validation, reauth: Reauth, secretStoreUnconfigured: SecretStore, oauth: OAuth };
+}

@@ -1,5 +1,6 @@
 import { defineJsonRoute, ok, type JsonRouteSpec, type RouteInputContext } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { ceremonyPrincipal, ceremonyFields, parseCeremonyBody, preAuthorizeCeremony } from "../ceremony-shared.js";
 
 /**
  * @file SPEC-019 C-301/C-302/C-303 — `POST /api/admin/v1/recovery/restore/{plan,confirm,execute}`
@@ -80,27 +81,16 @@ function settle<T>({ result }: { result: RecoveryCeremonyResult<T> }, _optional:
   rejectRoute({ status, error: message ?? code, code });
 }
 
-/** The session principal, or the host's own missing-session failure. @complexity O(1). */
-function principalOf({ context, deps }: { context: RecoveryRestorePrincipal | undefined; deps: MissingPrincipalCopy }, _optional: Record<string, never> = {}): RecoveryRestorePrincipal {
-  if (!context) throw new Error(deps.missingPrincipalMessage);
-  return context;
-}
-
-/** A body field object; a missing or non-object body reads as `{}` (every field then fails its check). */
-const fieldsOf = (input: RecoveryRestoreInput): Record<string, unknown> => (input ?? {}) as Record<string, unknown>;
-
-const totalParse = (raw: RouteInputContext) => ok({ value: raw.body });
-
 type RestoreSpec<D> = Omit<JsonRouteSpec<RecoveryRestoreInput, unknown, D, RecoveryRestorePrincipal>, "ports">;
 
 /** `POST …/restore/plan` — no RBAC pre-check here: the gateway's plan step authorizes `backup.read`. */
 export const recoveryRestorePlanRoute: RestoreSpec<RecoveryRestorePlanRouteDeps> = defineJsonRoute<RecoveryRestoreInput, unknown, RecoveryRestorePlanRouteDeps, RecoveryRestorePrincipal>({
   method: "post",
   path: "/api/admin/v1/recovery/restore/plan",
-  parse: totalParse,
+  parse: parseCeremonyBody,
   handle: async ({ input, deps, context }) => {
-    const principal = principalOf({ context, deps });
-    const { restorePointId } = fieldsOf(input);
+    const principal = ceremonyPrincipal({ context, deps });
+    const { restorePointId } = ceremonyFields({ input });
     if (typeof restorePointId !== "string") rejectRoute({ status: 400, error: "'restorePointId' (string) is required", code: "VALIDATION_ERROR" });
     return settle({ result: await deps.planRestore({ principalId: principal.id, restorePointId }) });
   },
@@ -110,10 +100,10 @@ export const recoveryRestorePlanRoute: RestoreSpec<RecoveryRestorePlanRouteDeps>
 export const recoveryRestoreConfirmRoute: RestoreSpec<RecoveryRestoreConfirmRouteDeps> = defineJsonRoute<RecoveryRestoreInput, unknown, RecoveryRestoreConfirmRouteDeps, RecoveryRestorePrincipal>({
   method: "post",
   path: "/api/admin/v1/recovery/restore/confirm",
-  parse: totalParse,
+  parse: parseCeremonyBody,
   handle: async ({ input, deps, context }) => {
-    const principal = principalOf({ context, deps });
-    const { planId, planHash, disclosureAcknowledged } = fieldsOf(input);
+    const principal = ceremonyPrincipal({ context, deps });
+    const { planId, planHash, disclosureAcknowledged } = ceremonyFields({ input });
     if (typeof planId !== "string" || typeof planHash !== "string") {
       rejectRoute({ status: 400, error: "'planId' and 'planHash' (strings) are required", code: "VALIDATION_ERROR" });
     }
@@ -137,26 +127,16 @@ export const recoveryRestoreConfirmRoute: RestoreSpec<RecoveryRestoreConfirmRout
  * very race AUD-001 closed, one layer up.
  * @complexity O(1) plus the injected pre-check.
  */
-async function preAuthorizeExecution({ deps, principalId }: { deps: RecoveryRestoreExecuteRouteDeps; principalId: string }, _optional: Record<string, never> = {}): Promise<void> {
-  const { allowed, reason } = await deps.authorizeRestoreExecution({ principalId, permission: RESTORE_PERMISSION });
-  if (allowed) return;
-  rejectRoute({
-    status: 403,
-    error: `principal '${principalId}' is not authorized for '${RESTORE_PERMISSION}' (${reason})`,
-    code: "NOT_AUTHORIZED",
-    details: { permission: RESTORE_PERMISSION, reason },
-  });
-}
 
 /** `POST …/restore/execute` — pre-authorized (AUD-001), then the orchestrator takes the lock and executes. */
 export const recoveryRestoreExecuteRoute: RestoreSpec<RecoveryRestoreExecuteRouteDeps> = defineJsonRoute<RecoveryRestoreInput, unknown, RecoveryRestoreExecuteRouteDeps, RecoveryRestorePrincipal>({
   method: "post",
   path: "/api/admin/v1/recovery/restore/execute",
-  parse: totalParse,
+  parse: parseCeremonyBody,
   handle: async ({ input, deps, context }) => {
-    const principal = principalOf({ context, deps });
-    await preAuthorizeExecution({ deps, principalId: principal.id });
-    const { confirmationToken, restorePointId } = fieldsOf(input);
+    const principal = ceremonyPrincipal({ context, deps });
+    await preAuthorizeCeremony({ authorize: input => deps.authorizeRestoreExecution(input), principalId: principal.id, permission: RESTORE_PERMISSION, code: "NOT_AUTHORIZED" });
+    const { confirmationToken, restorePointId } = ceremonyFields({ input });
     if (typeof confirmationToken !== "string" || typeof restorePointId !== "string") {
       rejectRoute({ status: 400, error: "'confirmationToken' and 'restorePointId' (strings) are required", code: "VALIDATION_ERROR" });
     }

@@ -1,16 +1,10 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { ENTRY_LIFECYCLE_OPS, entriesDeps, entryWriteErrorStatus, parseEntryLifecycleOp, type EntriesToolDeps, type EntryLifecycleOp } from "../../../entries/index.js";
-import { authorizeCollections, collectionsBody, collectionsPrincipal, rejectValidation, rejectWriteFailure, type CollectionsOutwardErrorDeps, type CollectionsRouteBody, type CollectionsRoutePrincipal, type OkValue, type OutboxDrainDeps } from "../content-types/collections-route.js";
-
-/** The deps this route reads. */
-export interface EntryLifecycleRouteDeps extends EntriesToolDeps, OutboxDrainDeps, CollectionsOutwardErrorDeps {}
-
-/** The entry id plus the untyped POST body. */
-export interface EntryLifecycleInput extends CollectionsRouteBody { id: string }
+import { ENTRY_LIFECYCLE_OPS, entriesDeps, entryWriteErrorStatus, parseEntryLifecycleOp, type EntryLifecycleOp } from "../../../entries/index.js";
+import { authorizeCollections, collectionsBody, collectionsPrincipal, rejectValidation, rejectWriteFailure, type EntryWriteInput, type CollectionsRoutePrincipal, type OkValue, type EntryWriteRouteDeps } from "../content-types/collections-route.js";
 
 /** What a successful transition answers. */
-export type EntryLifecycleOutput = OkValue<Awaited<ReturnType<(typeof ENTRY_LIFECYCLE_OPS)[EntryLifecycleOp]>>>;
+type EntryLifecycleOutput = OkValue<Awaited<ReturnType<(typeof ENTRY_LIFECYCLE_OPS)[EntryLifecycleOp]>>>;
 
 /**
  * design-spec.md §1.5/§1.9 — `POST /api/admin/v1/entries/:id/lifecycle` (Publish/Unpublish,
@@ -19,7 +13,7 @@ export type EntryLifecycleOutput = OkValue<Awaited<ReturnType<(typeof ENTRY_LIFE
  * ADR-042 closed-union-dispatch: `op` is narrowed to `EntryLifecycleOp` before lookup —
  * mirrors `../content-types/lifecycle.ts`'s identical shape.
  */
-export const entryLifecycleRoute = defineJsonRoute<EntryLifecycleInput, EntryLifecycleOutput, EntryLifecycleRouteDeps, CollectionsRoutePrincipal>({
+export const entryLifecycleRoute = defineJsonRoute<EntryWriteInput, EntryLifecycleOutput, EntryWriteRouteDeps, CollectionsRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/entries/:id/lifecycle",
   parse: (raw) => ok({ value: { id: String(raw.params.id), body: collectionsBody({ raw }) } }),
