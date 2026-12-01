@@ -55,6 +55,97 @@ function setup({ ports = {}, confirmation = {}, signal = new AbortController().s
 
 afterEach(() => { vi.useRealTimers(); });
 
+it.each([
+  { idleTimeoutMs: 0, approvalTimeoutMs: 1 },
+  { idleTimeoutMs: -1, approvalTimeoutMs: 1 },
+  { idleTimeoutMs: 1.5, approvalTimeoutMs: 1 },
+  { idleTimeoutMs: NaN, approvalTimeoutMs: 1 },
+  { idleTimeoutMs: Infinity, approvalTimeoutMs: 1 },
+  { idleTimeoutMs: 2_147_483_648, approvalTimeoutMs: 1 },
+  { idleTimeoutMs: 1, approvalTimeoutMs: 0 },
+  { idleTimeoutMs: 1, approvalTimeoutMs: 1.5 },
+  { idleTimeoutMs: 1, approvalTimeoutMs: 2_147_483_648 },
+])('rejects unsafe live-turn timer bounds %j before acquiring headers', bounds => {
+  const headers = vi.fn(async () => ({}));
+  expect(() => setup({ ...bounds, ports: { headers } })).toThrow(
+    new RangeError('Live turn idle and approval timeouts must be positive timer-safe integer milliseconds'));
+  expect(headers).not.toHaveBeenCalled();
+});
+
+it('handles a text-only host without optional live bindings and refuses unsupported interrupts', async () => {
+  const onDone = vi.fn();
+  const onFailure = vi.fn();
+  const onEvent = vi.fn();
+  const turn = createAgUiLiveTurn({ signal: new AbortController().signal, idleTimeoutMs: 1000, approvalTimeoutMs: 1000,
+    ports: { headers: async () => ({}), request: async () => reply({ events: [start({}), text({ delta: 'Before' }), pause({})] }),
+      refusal: async () => 'refused', onEvent, onDone, onFailure, onStop: () => {} } });
+  expect(await turn.answer({ interruptId: 'absent', allow: true })).toBe(false);
+  await turn.startSegment({ input }).completed;
+  expect(onEvent).toHaveBeenCalledExactlyOnceWith({ event: { kind: 'text', text: 'Before' } }, {});
+  expect(onFailure).toHaveBeenCalledExactlyOnceWith({ failure: { kind: 'invalid-interrupt' } }, {});
+  expect(onDone).toHaveBeenCalledExactlyOnceWith({ outcome: 'failed', events: [{ kind: 'text', text: 'Before' }] }, {});
+});
+
+it('reports a resume ID failure and revokes the parked card without another POST', async () => {
+  const error = new Error('resume id unavailable');
+  const s = setup({ ports: { request: async () => reply({ events: [start({}), pause({})] }) },
+    confirmation: { mintId: () => { throw error; } } });
+  await s.turn.startSegment({ input }).completed;
+  expect(await s.turn.answer({ interruptId: 'challenge', allow: true })).toBe(false);
+  expect(s.onFailure).toHaveBeenCalledExactlyOnceWith({ failure: { kind: 'request', error } }, {});
+  expect(s.onDone).toHaveBeenCalledExactlyOnceWith({ outcome: 'failed', events: [] }, {});
+  expect(await s.turn.answer({ interruptId: 'challenge', allow: false })).toBe(false);
+  expect(s.cancel).not.toHaveBeenCalled();
+});
+
+it('honors Stop while an older card is cleared before replacement delivery starts', async () => {
+  const request = vi.fn(async () => reply({ events: [start({}), pause({})] }));
+  const s = setup({ ports: { request }, confirmation: { onConfirmation: ({ interrupt }) => {
+    if (interrupt === null) s.turn.stop({});
+  } } });
+  await s.turn.startSegment({ input }).completed;
+  const replacement = s.turn.startSegment({ input: { ...input, runId: 'replacement' } });
+  expect(await replacement.accepted).toBe(false);
+  await replacement.completed;
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(s.onDone).toHaveBeenCalledExactlyOnceWith({ outcome: 'stopped', events: [] }, {});
+  expect(s.onFailure).not.toHaveBeenCalled();
+  expect(s.onStop).toHaveBeenCalledExactlyOnceWith({}, {});
+});
+
+it('settles once when a host Stop callback synchronously fails an answer to its parked card', async () => {
+  const error = new Error('answer id unavailable');
+  let answer: Promise<boolean> | undefined;
+  const s = setup({ ports: { request: async () => reply({ events: [start({}), pause({})] }),
+    onStop: () => { answer = s.turn.answer({ interruptId: 'challenge', allow: false }); } },
+    confirmation: { mintId: () => { throw error; } } });
+  await s.turn.startSegment({ input }).completed;
+  s.turn.stop({});
+  expect(await answer).toBe(false);
+  expect(s.onFailure).toHaveBeenCalledExactlyOnceWith({ failure: { kind: 'request', error } }, {});
+  expect(s.onDone).toHaveBeenCalledExactlyOnceWith({ outcome: 'failed', events: [] }, {});
+  expect(s.cancel).not.toHaveBeenCalled();
+});
+
+it.each([0, 1, 2, 3, 4])('cancels the response when Stop lands during response handoff after %i microtasks', async steps => {
+  const pending = deferred<Response>({});
+  const called = deferred<void>({});
+  const controller = new AbortController();
+  const body = stream({});
+  const s = setup({ signal: controller.signal, ports: { request: () => { called.resolve(); return pending.promise; } } });
+  const segment = s.turn.startSegment({ input });
+  await called.promise;
+  pending.resolve(body.response);
+  for (let step = 0; step < steps; step++) await Promise.resolve();
+  controller.abort();
+  await segment.completed;
+  await vi.waitFor(() => expect(body.cancel).toHaveBeenCalledOnce());
+  expect(s.onDone).toHaveBeenCalledExactlyOnceWith({ outcome: 'stopped', events: [] }, {});
+  expect(s.onStop).toHaveBeenCalledExactlyOnceWith({}, {});
+  expect(s.onFailure).not.toHaveBeenCalled();
+  expect(s.onEvent).not.toHaveBeenCalled();
+});
+
 it('settles one text-only transcript after its matching start and consumes coalesced late frames', async () => {
   const request = async () => reply({ events: [text({ delta: 'before' }), { ...start({}), threadId: 'foreign' },
     text({ delta: 'foreign' }), start({}), text({ delta: 'Hello' }), { type: EventType.CUSTOM, name: 'usage', value: 'secret' },

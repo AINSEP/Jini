@@ -8,6 +8,19 @@ import {
 
 const SKIPPED = 'Skipped: an earlier change to this file in the same call failed.';
 
+it('the versioned store exposes committed versions and refuses missing files without creating them', () => {
+  const store = fakeVersionedStore({ 'a.css': 'before' });
+  expect(store.version({ key: 'a.css' })).toBe(0);
+  expect(store.write({ key: 'a.css', pinned: 0, append: '+after' })).toBe(1);
+  expect(store.version({ key: 'a.css' })).toBe(1);
+  store.foreignWrite({ key: 'a.css', append: '+foreign' });
+  expect(store.version({ key: 'a.css' })).toBe(2);
+  expect(store.bytes({ key: 'a.css' })).toBe('before+after+foreign');
+  expect(() => store.read({ key: 'missing.css' })).toThrow('No fake file missing.css');
+  expect(() => store.version({ key: 'missing.css' })).toThrow('No fake file missing.css');
+  expect(store.bytes({ key: 'a.css' })).toBe('before+after+foreign');
+});
+
 it('reports non-Error failures per target and still commits an independent target', async () => {
   const store = fakeVersionedStore({ 'a.css': '', 'b.css': '' });
   const handler = createChainedBatchHandler<FakePrepared, number>({

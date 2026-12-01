@@ -74,6 +74,51 @@ describe("prepareStaticReport", () => {
     prepareStaticReport({ report: report(), sourceEdits: edits });
     assert.ok(calls() > 0);
   });
+
+  it('names server dependencies by the delivered error page or an HTML asset fallback path', () => {
+    const source = report([{ path: '/internal-not-found-probe', data: '<a href="/signin">Sign in</a>' }]);
+    source.routes.succeeded[0] = { path: '/internal-not-found-probe', kind: 'not-found', outputFile: '404.html', data: '<a href="/signin">Sign in</a>' };
+    source.assets.succeeded.push({ url: '/help/', outputFile: 'help/index.html', data: Buffer.from('<a href="/signin">Sign in</a>') });
+    const prepared = prepareStaticReport({ report: source, sourceEdits: countingEdits().edits });
+    assert.deepEqual(prepared.skipped.references, [
+      { page: '/404.html', url: '/signin', attribute: 'href', reason: 'needs-server' },
+      { page: '/help', url: '/signin', attribute: 'href', reason: 'needs-server' },
+    ]);
+    assert.deepEqual(prepared.files.map(file => [file.path, file.content.toString()]), [
+      ['404.html', '<a href="/signin">Sign in</a>'], ['help/index.html', '<a href="/signin">Sign in</a>'],
+    ]);
+  });
+});
+
+it('the themed download README excludes redirect pages and explains sign-in and missing public-domain support', () => {
+  const text = readmeText({ name: 'Museum', words: 'Friday morning', metadata: {
+    exportedAt: '2026-01-02T03:04:05+00:00', theme: 'Gallery', routes: ['/', '/go/'], redirectFiles: ['go/index.html'],
+    failed: { routes: [], assets: [] }, skipped: { routes: [], assets: [], references: [
+      { page: '/', url: '/signin', attribute: 'href', reason: 'needs-server' },
+      { page: '/', url: '/signin', attribute: 'href', reason: 'needs-server' },
+    ] },
+  }, rendered: { files: ['sites/gallery/index.html', 'sites/gallery/404.html', 'sites/gallery/go/index.html'].map(path => ({ path })) } }, { downloadTheme: 'gallery' }).toString();
+  assert.equal(text, [
+    'Museum — static copy', 'Exported: Friday morning (2026-01-02T03:04:05+00:00)', 'Theme: Gallery',
+    'Contains: 1 pages and posts, 0 images, 0 videos.',
+    'To look at it: extract the ZIP, then open index.html in your browser. It lists every exported theme and page.',
+    'To publish it by hand: upload sites/gallery/ and media/ together, keeping them side by side.',
+    'Page, asset, social images and llms.txt links are relative to their containing files; external links keep their URLs.',
+    'Needs a server (does not work in this copy): Sign in on /.',
+    'No public domain is set, so sitemap.xml was left out.',
+    'The Sitemap line in robots.txt was removed and feed.xml was left out because both need absolute public URLs.',
+    'Canonical and og:url metadata and JSON-LD url/@id values were removed.', '',
+  ].join('\n'));
+});
+
+it('a plain static README counts delivered pages when no redirect inventory was supplied', () => {
+  const text = readmeText({ name: 'Museum', metadata: {
+    theme: 'Plain', routes: ['/', '/go/'], failed: { routes: [], assets: [] }, skipped: { routes: [], assets: [], references: [] },
+  }, rendered: { publicOrigin: 'https://museum.example', files: [{ path: 'index.html' }, { path: 'go/index.html' }, { path: '404.html' }] } }).toString();
+  assert.equal(text, [
+    'Museum — static copy', 'Theme: Plain', 'Contains: 2 pages and posts, 0 images, 0 videos.',
+    'Open with any static web host (links start at the site root).', '',
+  ].join('\n'));
 });
 
 describe("captureStaticSite", () => {

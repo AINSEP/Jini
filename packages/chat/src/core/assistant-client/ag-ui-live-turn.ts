@@ -173,12 +173,20 @@ async function request({ state, segment, input, signal }: {
 }, _optional: Empty = {}): Promise<Response> {
   const headers = await untilAborted({ signal, work: () => state.ports.headers({ signal }, {}) });
   signal.throwIfAborted();
-  const response = await untilAborted({ signal, work: () => {
-    const pending = state.ports.request({ input, headers, signal }, {});
-    // A fetch port ignoring cancellation may still hand back an unread socket after Stop.
-    void pending.then(late => { if (signal.aborted) cancelBody({ response: late }); }, () => {});
-    return pending;
-  } });
+  let received: Response | undefined;
+  const cancelReceived = () => { if (received) cancelBody({ response: received }); };
+  // A response may arrive before Stop but lose the cancellation race before the await
+  // hands it to the stream reader. Keep that unread body owned throughout the handoff.
+  signal.addEventListener('abort', cancelReceived, { once: true });
+  let response: Response;
+  try {
+    response = await untilAborted({ signal, work: () => {
+      const pending = state.ports.request({ input, headers, signal }, {});
+      // A fetch port ignoring cancellation may still hand back an unread socket after Stop.
+      void pending.then(late => { received = late; if (signal.aborted) cancelBody({ response: late }); }, () => {});
+      return pending;
+    } });
+  } finally { signal.removeEventListener('abort', cancelReceived); }
   if (signal.aborted) { cancelBody({ response }); signal.throwIfAborted(); }
   if (!response.ok) return refuse({ state, segment, response, signal });
   segment.streaming = true;
