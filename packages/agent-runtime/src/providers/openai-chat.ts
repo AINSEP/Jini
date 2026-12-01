@@ -69,6 +69,7 @@
 import { defaultDnsLookup, validateBaseUrlResolved } from './connection-guard.js';
 import { buildOpenAIChatTokenParam } from './token-params.js';
 import { runOpenAiCompatibleLoop } from './openai-chat-loop.js';
+export { runOpenAiCompatibleLoop as runOpenAiCompatibleToolLoop } from './openai-chat-loop.js';
 import type { ProviderSchemaFallback, ProviderProtocol } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { omitKeys } from '@jini-ai/core/records';

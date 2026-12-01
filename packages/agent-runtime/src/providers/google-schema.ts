@@ -90,44 +90,40 @@ function isGooglePropertiesKey(key: string, value: unknown): boolean {
 function isGoogleSchemaPositionKey(key: string): boolean {
   return key === "items" || key === "anyOf";
 }
-function applyGoogleSchemaTypeArray(result: Record<string, unknown>, value: readonly unknown[]): GoogleSchemaEntryEffect {
-  const collapsed = collapseGoogleTypeArray(value);
-  result.type = collapsed.type;
-  return collapsed.nullable ? { inferredNullable: true } : {};
-}
 function sanitizeGoogleSchemaValuePositionValue(value: unknown, defs: Readonly<Record<string, unknown>>, remainingRefDepth: number): unknown {
   return Array.isArray(value)
     ? value.map((member) => sanitizeGoogleSubschema(member, defs, remainingRefDepth))
     : sanitizeGoogleSubschema(value, defs, remainingRefDepth);
 }
-interface GoogleSchemaEntryEffect {
-  readonly constValue?: unknown;
-  readonly hasConst?: boolean;
-  readonly inferredNullable?: boolean;
-}
-function applyGoogleSchemaEntry(result: Record<string, unknown>, key: string, value: unknown, localDefs: Readonly<Record<string, unknown>>, remainingRefDepth: number): GoogleSchemaEntryEffect {
+function applyGoogleSchemaEntry({ build, key, value, localDefs, remainingRefDepth }: { build: GoogleSchemaBuildResult; key: string; value: unknown; localDefs: Readonly<Record<string, unknown>>; remainingRefDepth: number }, _options = {}): void {
+  const { result } = build;
   if (key === "const") {
     result.enum = [value];
-    return { hasConst: true, constValue: value };
+    build.hasConst = true;
+    build.constValue = value;
+    return;
   }
-  if (isGoogleTypeArrayKey(key, value))
-    return applyGoogleSchemaTypeArray(result, value as readonly unknown[]);
+  if (isGoogleTypeArrayKey(key, value)) {
+    const collapsed = collapseGoogleTypeArray(value as readonly unknown[]);
+    result.type = collapsed.type;
+    if (collapsed.nullable) build.inferredNullable = true;
+    return;
+  }
   if (isGoogleNullableEnumKey(key, value)) {
     applyGoogleSchemaEnum(result, value as readonly unknown[]);
-    return {};
+    return;
   }
   if (!GOOGLE_SUPPORTED_SCHEMA_KEYS.has(key))
-    return {};
+    return;
   if (isGooglePropertiesKey(key, value)) {
     result.properties = Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([name, propSchema]) => [name, sanitizeGoogleSubschema(propSchema, localDefs, remainingRefDepth)]));
-    return {};
+    return;
   }
   if (isGoogleSchemaPositionKey(key)) {
     result[key] = sanitizeGoogleSchemaValuePositionValue(value, localDefs, remainingRefDepth);
-    return {};
+    return;
   }
   result[key] = sanitizeGoogleSchemaValue(value, localDefs, remainingRefDepth);
-  return {};
 }
 function mergeGoogleOneOf(schema: Record<string, unknown>, result: Record<string, unknown>, defs: Readonly<Record<string, unknown>>, remainingRefDepth: number): unknown[] | undefined {
   if (!Array.isArray(schema.oneOf))
@@ -137,28 +133,20 @@ function mergeGoogleOneOf(schema: Record<string, unknown>, result: Record<string
 }
 interface GoogleSchemaBuildResult {
   readonly result: Record<string, unknown>;
-  readonly hasConst: boolean;
-  readonly constValue: unknown;
-  readonly inferredNullable: boolean;
+  hasConst: boolean;
+  constValue: unknown;
+  inferredNullable: boolean;
 }
-function buildGoogleSchemaResult(schema: Record<string, unknown>, localDefs: Readonly<Record<string, unknown>>, remainingRefDepth: number): GoogleSchemaBuildResult {
-  const result: Record<string, unknown> = {};
-  let constValue: unknown;
-  let hasConst = false;
-  let inferredNullable = false;
+function buildGoogleSchemaResult({ schema, localDefs, remainingRefDepth }: { schema: Record<string, unknown>; localDefs: Readonly<Record<string, unknown>>; remainingRefDepth: number }, _options = {}): GoogleSchemaBuildResult {
+  // One local accumulator preserves entry order without allocating an effect for every key.
+  const build: GoogleSchemaBuildResult = { result: {}, hasConst: false, constValue: undefined, inferredNullable: false };
   for (const [key, value] of Object.entries(schema)) {
-    const effect = applyGoogleSchemaEntry(result, key, value, localDefs, remainingRefDepth);
-    if (effect.hasConst) {
-      hasConst = true;
-      constValue = effect.constValue;
-    }
-    if (effect.inferredNullable)
-      inferredNullable = true;
+    applyGoogleSchemaEntry({ build, key, value, localDefs, remainingRefDepth });
   }
-  const mergedOneOf = mergeGoogleOneOf(schema, result, localDefs, remainingRefDepth);
+  const mergedOneOf = mergeGoogleOneOf(schema, build.result, localDefs, remainingRefDepth);
   if (mergedOneOf)
-    result.anyOf = mergedOneOf;
-  return { result, hasConst, constValue, inferredNullable };
+    build.result.anyOf = mergedOneOf;
+  return build;
 }
 function sanitizeGoogleSchemaValueRef(ref: string, localDefs: Readonly<Record<string, unknown>>, remainingRefDepth: number): unknown {
   const resolved = resolveGoogleRef(ref, localDefs);
@@ -199,7 +187,7 @@ function sanitizeGoogleSchemaValue(schema: unknown, defs: Readonly<Record<string
   const localDefs = isRecord(schema.$defs) ? { ...defs, ...schema.$defs } : defs;
   if (typeof schema.$ref === "string")
     return sanitizeGoogleSchemaValueRef(schema.$ref, localDefs, remainingRefDepth);
-  const { result, hasConst, constValue, inferredNullable } = buildGoogleSchemaResult(schema, localDefs, remainingRefDepth);
+  const { result, hasConst, constValue, inferredNullable } = buildGoogleSchemaResult({ schema, localDefs, remainingRefDepth });
   if (inferredNullable)
     result.nullable = true;
   applyGoogleConstTypeInference(result, hasConst, constValue);

@@ -11,7 +11,7 @@ type Request = (input: {
 
 /** OpenAI and Azure share continuation and tool-result ordering; each adapter owns its request/retry state. */
 export async function runOpenAiCompatibleLoop({ options, request }: {
-  options: OpenAiTurnOptions; request: Request;
+  options: Pick<OpenAiTurnOptions, 'messages' | 'executeTool' | 'onEvent' | 'maxToolTurns'>; request: Request;
 }, toolResultOptions: Parameters<typeof executeOpenAiToolCalls>[1] = {}): Promise<OpenAiTurnResult> {
   const maxToolTurns = options.maxToolTurns ?? 8;
   const executeTool = options.executeTool;
