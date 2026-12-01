@@ -1,3 +1,4 @@
+import type { AgentPluginGlyphKind } from "../../agent-plugins/rules.js";
 import { Icon } from "../../react/kit.js";
 
 /** The shared line-icon attributes (`shell/components/line-icon.ts`), restated here as
@@ -179,6 +180,4 @@ export const AGENT_PLUGIN_GLYPHS = {
   integration: PlugIcon,
   content: DocumentIcon,
   package: PackageIcon,
-} as const;
-
-export type AgentPluginGlyphKind = keyof typeof AGENT_PLUGIN_GLYPHS;
+} as const satisfies Record<AgentPluginGlyphKind, typeof ShieldCheckIcon>;

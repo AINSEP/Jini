@@ -11,7 +11,7 @@ import { type Translate } from '@jini-ai/core/text';
  * files") and then a tab past Package files and Memory (Chrome check, 2026-10-20).
  */
 
-export interface AgentPluginManageButtonProps {
+interface AgentPluginManageButtonProps {
   useAgentPluginSurfaces?: typeof useAgentPluginSurfaces;
   readonly pluginId: string;
   readonly displayName: string;

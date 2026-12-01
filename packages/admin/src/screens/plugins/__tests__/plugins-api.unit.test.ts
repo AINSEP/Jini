@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
-import { createPluginsApi, type PluginsRequestFn } from "../api/plugins-api.js";
+import { createPluginsApi } from "../api/plugins-api.js";
 
 /** The plugins list client: it returns Core's full row and absorbs a server that predates `conflicts`. */
 
@@ -10,7 +10,7 @@ const ROW: AdminPluginDto = {
 };
 
 function apiAnswering(body: unknown) {
-  const request = vi.fn(async () => body) as unknown as PluginsRequestFn;
+  const request = vi.fn(async () => body) as unknown as Parameters<typeof createPluginsApi>[0]["request"];
   return { api: createPluginsApi({ request, workspaceId: "w1" }), request };
 }
 

@@ -8,7 +8,7 @@ import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { AgentPluginListRow } from "../../../agent-plugins/models.js";
 import { AdminKitProvider } from "../../../react/kit.js";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
-import { AgentPluginRow, type AgentPluginRowProps } from "../AgentPluginRow.js";
+import { AgentPluginRow } from "../AgentPluginRow.js";
 import { AgentPluginMaturity } from "../AgentPluginMaturity.js";
 import { PluginRow } from "../PluginRow.js";
 import { PluginRulesProvider } from "../rules-context.js";
@@ -75,7 +75,7 @@ it("expands owner-facing details, preserves separate inspect and state controls,
   expect(expanded.getByRole("button", { name: "Update package" })).toBeVisible();
 });
 
-function rowProps(plugin: AgentPluginListRow): AgentPluginRowProps {
+function rowProps(plugin: AgentPluginListRow): Parameters<typeof AgentPluginRow>[0] {
   return {
     plugin, expanded: true, busy: false, t, locale: "en", agentHandleBase: "row-data-check",
     onToggleExpanded: vi.fn(), stateControl: { kind: "toggle", onToggleEnabled: vi.fn() },
