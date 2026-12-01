@@ -37,11 +37,6 @@ export interface LangfuseCall {
   readonly body: Body;
 }
 
-/** Langfuse shows `input`/`output` verbatim; metadata-only capture sends `null` plus the char count in metadata. */
-function content(captured: AiCapturedText | null): string | null {
-  return captured?.text ?? null;
-}
-
 function contentMeta(name: string, captured: AiCapturedText | null): Body {
   if (!captured) return {};
   return { [`${name}Chars`]: captured.chars, ...(captured.truncated ? { [`${name}Truncated`]: true } : {}), ...(captured.redactions ? { [`${name}Redactions`]: captured.redactions } : {}) };
@@ -65,13 +60,14 @@ function toolLevel(e: Extract<AiTraceEvent, { kind: 'tool_call' }>): 'ERROR' | '
   return e.endedAt === null ? 'WARNING' : 'DEFAULT';
 }
 
+/** Langfuse shows text verbatim; metadata-only capture sends null plus char counts in metadata. */
 const MAPPERS: { [K in AiTraceEvent['kind']]: (event: Extract<AiTraceEvent, { kind: K }>) => LangfuseCall } = {
-  run_started: (e) => ({ method: 'trace', body: { id: e.traceId, name: `agent:${e.agentId}`, sessionId: e.sessionId ?? undefined, input: content(e.input), timestamp: iso(e.at), tags: [...e.tags, ...(e.provider ? [`provider:${e.provider}`] : [])], metadata: { runId: e.runId, agentId: e.agentId, provider: e.provider, model: e.model, ...contentMeta('input', e.input) } } }),
+  run_started: (e) => ({ method: 'trace', body: { id: e.traceId, name: `agent:${e.agentId}`, sessionId: e.sessionId ?? undefined, input: e.input?.text ?? null, timestamp: iso(e.at), tags: [...e.tags, ...(e.provider ? [`provider:${e.provider}`] : [])], metadata: { runId: e.runId, agentId: e.agentId, provider: e.provider, model: e.model, ...contentMeta('input', e.input) } } }),
   model_turn: (e) => ({
     method: 'generation',
-    body: { id: e.turnId, traceId: e.traceId, name: `turn-${e.index}`, model: e.model ?? undefined, input: content(e.input), output: content(e.output), startTime: iso(e.startedAt), endTime: iso(e.endedAt), completionStartTime: iso(e.ttftMs === null ? null : e.startedAt + e.ttftMs), usageDetails: usageDetails(e.usage), costDetails: e.costUsd === null ? undefined : { total: e.costUsd }, level: e.error ? 'ERROR' : 'DEFAULT', statusMessage: e.error ?? undefined, metadata: { stopReason: e.stopReason, costSource: e.costSource, ...contentMeta('input', e.input), ...contentMeta('output', e.output), ...contentMeta('reasoning', e.reasoning), ...(e.reasoning?.text ? { reasoning: e.reasoning.text } : {}) } },
+    body: { id: e.turnId, traceId: e.traceId, name: `turn-${e.index}`, model: e.model ?? undefined, input: e.input?.text ?? null, output: e.output?.text ?? null, startTime: iso(e.startedAt), endTime: iso(e.endedAt), completionStartTime: iso(e.ttftMs === null ? null : e.startedAt + e.ttftMs), usageDetails: usageDetails(e.usage), costDetails: e.costUsd === null ? undefined : { total: e.costUsd }, level: e.error ? 'ERROR' : 'DEFAULT', statusMessage: e.error ?? undefined, metadata: { stopReason: e.stopReason, costSource: e.costSource, ...contentMeta('input', e.input), ...contentMeta('output', e.output), ...contentMeta('reasoning', e.reasoning), ...(e.reasoning?.text ? { reasoning: e.reasoning.text } : {}) } },
   }),
-  tool_call: (e) => ({ method: 'span', body: { id: `${e.traceId}:tool:${e.toolCallId}`, traceId: e.traceId, parentObservationId: e.turnId, name: `tool:${e.name}`, input: content(e.input), output: content(e.output), startTime: iso(e.startedAt), endTime: iso(e.endedAt), level: toolLevel(e), statusMessage: e.errorClass ?? (e.endedAt === null ? 'unresolved' : undefined), metadata: { toolName: e.name, toolCallId: e.toolCallId, isError: e.isError, errorClass: e.errorClass, ...contentMeta('input', e.input), ...contentMeta('output', e.output) } } }),
+  tool_call: (e) => ({ method: 'span', body: { id: `${e.traceId}:tool:${e.toolCallId}`, traceId: e.traceId, parentObservationId: e.turnId, name: `tool:${e.name}`, input: e.input?.text ?? null, output: e.output?.text ?? null, startTime: iso(e.startedAt), endTime: iso(e.endedAt), level: toolLevel(e), statusMessage: e.errorClass ?? (e.endedAt === null ? 'unresolved' : undefined), metadata: { toolName: e.name, toolCallId: e.toolCallId, isError: e.isError, errorClass: e.errorClass, ...contentMeta('input', e.input), ...contentMeta('output', e.output) } } }),
   run_finished: (e) => ({ method: 'trace', body: { id: e.traceId, output: e.error ? { error: e.error.message, code: e.error.code } : null, tags: [`outcome:${e.outcome}`], metadata: { outcome: e.outcome, ...e.totals } } }),
 };
 
