@@ -1,4 +1,5 @@
 import type { CollectionListQuery, EntryDisplayListPort, EntryListExcludingTypesPort } from "../widgets/resolvers/ports.js";
+import { siteFieldValue } from "../core/value-readers.js";
 import { entryVersionConflictError, trashedSlugConflict } from "./errors.js";
 import type { EntryListPort } from "./list.js";
 import type { TrashableEntryRecord } from "./publish-read-port.js";
@@ -17,20 +18,6 @@ type CollectionSortBy = CollectionListQuery["sort"]["by"];
  *  - `findAnyById`/`saveAny` are the trash-blind seam the Trash's record-store adapter flips the
  *    marker through (the SQLite root flips `entries.deleted_at` with the generic table adapter).
  */
-
-/**
- * Reads one custom field's value out of an entry's namespaced `fields.ext.site.<name>` bag — the
- * in-memory twin of `repo.sqlite.ts`'s `json_extract($.ext.site.<name>)`. Unlike the SQLite side,
- * no boolean-to-`1`/`0` conversion is needed here: a JS `boolean`/`number`/`string` compares
- * directly against the same JS type read back from `fieldsJson`, since neither side ever passes
- * through a JSON-in-SQLite round trip.
- *
- * @complexity O(1).
- */
-function siteFieldValue({ row, field }: { row: EntryRecord; field: string }, _options = {}): unknown {
-  const fields = row.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null | undefined;
-  return fields?.ext?.site?.[field];
-}
 
 /**
  * Resolves a {@link CollectionSortBy} into the value `listPublishedForDisplay`'s sort compares —
