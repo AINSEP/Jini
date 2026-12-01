@@ -186,6 +186,7 @@
       "./admin-http/routes/redirects/update": "universal",
       "./admin-http/routes/sites/local-sites": "universal",
       "./admin-http/routes/system/assistant-daemon": "universal",
+      "./system-status/tool-registrations": "universal",
       "./admin-http/routes/system/module-status": "universal",
       "./admin-http/http/entity-not-live": "universal",
       "./admin-http/routes/assistant/execution-request-fields": "universal",
@@ -2320,6 +2321,11 @@
       "types": "./dist/admin-http/routes/system/assistant-daemon.d.ts",
       "import": "./dist/admin-http/routes/system/assistant-daemon.js",
       "default": "./dist/admin-http/routes/system/assistant-daemon.js"
+    },
+    "./system-status/tool-registrations": {
+      "types": "./dist/system-status/tool-registrations.d.ts",
+      "import": "./dist/system-status/tool-registrations.js",
+      "default": "./dist/system-status/tool-registrations.js"
     },
     "./admin-http/routes/system/module-status": {
       "types": "./dist/admin-http/routes/system/module-status.d.ts",

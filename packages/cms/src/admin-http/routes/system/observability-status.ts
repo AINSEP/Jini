@@ -1,6 +1,5 @@
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
-import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
-import { isNoopObservabilityPort, type ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { readObservabilityStatus, type ObservabilityStatusDeps, type ObservabilityStatusBody } from '../../../system-status/observability-status.js';
 import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
 
 /**
@@ -23,43 +22,18 @@ import { rejectRoute } from '@jini-ai/core/errors/route-refusal';
 /** The fields of the authenticated principal these routes read. */
 export interface ObservabilityPrincipal { id: string }
 
-/** What the GET route reads. `authorize` is the host's raw authorizer: the optional
- * `canSendTestError` probe needs its decision as a value, not as a refusal. */
-export interface AdminObservabilityStatusRouteDeps {
-  workspaceId: string;
-  authorize: AuthorizeFn;
-  observability: ObservabilityPort;
-  /** The fixed service identity reported while a provider backs the port (the host's product id). */
-  serviceName: string;
-  observabilityEnabled?: (() => boolean) | undefined;
-  telemetryStatus?: ((required: Record<string, never>) => unknown) | undefined;
-  sendTelemetryTest?: ((required: Record<string, never>) => Promise<unknown>) | undefined;
-}
+/** What the GET route reads. */
+export interface AdminObservabilityStatusRouteDeps extends ObservabilityStatusDeps {}
+
+export type { ObservabilityStatusBody } from '../../../system-status/observability-status.js';
 
 /** What the POST test-error route reads; it answers its own 403 copy, so it authorizes directly. */
 export type AdminObservabilityTestErrorRouteDeps = Pick<AdminObservabilityStatusRouteDeps, 'workspaceId' | 'authorize' | 'sendTelemetryTest'>;
-
-/** The GET body; optional keys are absent (not `undefined`) when their collaborator is unwired. */
-export interface ObservabilityStatusBody {
-  enabled: boolean;
-  serviceName: string | null;
-  providers?: unknown;
-  canSendTestError?: boolean;
-}
 
 /** The authenticated principal; a spec mounted without an authenticate port fails closed. */
 function requirePrincipal(context: ObservabilityPrincipal | undefined): ObservabilityPrincipal {
   if (!context) throw new Error('observability route has no authenticated principal');
   return context;
-}
-
-function observabilityStatusBody(
-  { deps, enabled, testAccess }: { deps: AdminObservabilityStatusRouteDeps; enabled: boolean; testAccess: { allowed: boolean } | undefined },
-  _optional = {},
-): ObservabilityStatusBody {
-  return { enabled, serviceName: enabled ? deps.serviceName : null,
-    ...(deps.telemetryStatus ? { providers: deps.telemetryStatus({}) } : {}),
-    ...(testAccess ? { canSendTestError: testAccess.allowed } : {}) };
 }
 
 /** `GET .../system/observability-status`: `system.read`-gated provider state, never its config.
@@ -73,13 +47,7 @@ export const observabilityStatusRoute = defineJsonRoute<Record<string, never>, O
     const principal = requirePrincipal(context);
     if (!authorize) throw new Error('observability-status route has no authorizer');
     await authorize({ permission: 'system.read', entityType: 'observability' });
-    // Whether a configured provider plugin backs the port, and the fixed service identity it
-    // reports under. Never the collector endpoint, DSN or any credential: those live only in the
-    // provider plugins' sealed key cards and must not be disclosed by this status route.
-    const enabled = deps.observabilityEnabled?.() ?? !isNoopObservabilityPort(deps.observability);
-    const testAccess = deps.sendTelemetryTest ? await deps.authorize({ principalId: principal.id,
-      permission: 'system.write', workspaceId: deps.workspaceId, entityType: 'observability' }) : undefined;
-    return ok({ value: observabilityStatusBody({ deps, enabled, testAccess }) });
+    return ok({ value: await readObservabilityStatus({ deps, principalId: principal.id }) });
   },
 });
 
