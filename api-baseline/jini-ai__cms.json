@@ -6674,7 +6674,7 @@
   "types": "./dist/publish/trust/revocations.sql.d.ts",
   "symbols": {
    "PublishTrustRevocationDatabase": "interface:3c17d49632",
-   "SqlPublishTrustRevocationStore": "class:99975a490b",
+   "SqlPublishTrustRevocationStore": "class:20cca4e263",
    "publishTrustRevocationStoreFor": "function:f679e07fe8"
   }
  },
@@ -6738,7 +6738,6 @@
   "symbols": {
    "PageBodyWriteError": "class:7165fb5207",
    "PageSavePlan": "interface:ce2a382eaa",
-   "applyPartialSave": "function:7f61f5257d",
    "applySaveFailure": "function:037e0915f6",
    "applySavedPage": "function:99a9f76ec0",
    "writePage": "function:6457b7f4aa"

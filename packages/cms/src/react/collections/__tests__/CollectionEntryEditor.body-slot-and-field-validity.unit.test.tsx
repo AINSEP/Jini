@@ -94,3 +94,28 @@ it("keeps a cleared optional numeric input blank even when an older value is sto
   fireEvent.change(quantity, { target: { value: "" } });
   expect(quantity).toHaveValue(null);
 });
+
+it("remounts controls for different input kinds and reuses the text input for relations", () => {
+  const props = {
+    readStoredField: () => undefined,
+    useJsonFieldControlHook: () => { throw new Error("no JSON fields in this schema"); },
+    entry: null,
+    extFields: {},
+    onFieldChange: vi.fn(),
+    setFieldValidity: vi.fn(),
+    t: ({ key }: { key: string }) => key,
+  };
+  const field = { name: "field", required: false, queryable: false };
+  const renderField = (kind: "text" | "relation" | "datetime" | "integer" | "real") =>
+    <EntryFieldsSection {...props} fields={[{ ...field, kind }]} />;
+  const view = render(renderField("text"));
+  const text = view.getByLabelText("field");
+  view.rerender(renderField("relation"));
+  expect(view.getByLabelText("field")).toBe(text);
+  view.rerender(renderField("datetime"));
+  expect(view.getByLabelText("field")).not.toBe(text);
+  view.rerender(renderField("integer"));
+  const integer = view.getByLabelText("field");
+  view.rerender(renderField("real"));
+  expect(view.getByLabelText("field")).not.toBe(integer);
+});

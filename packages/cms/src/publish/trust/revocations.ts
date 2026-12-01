@@ -168,67 +168,29 @@ export function admitPublish(input: {
   return { allowed: true, grant };
 }
 
-// ---------------------------------------------------------------------------
-// The edits the in-memory adapter applies
-// ---------------------------------------------------------------------------
-
-/** One whole-list edit for the in-memory adapter. */
-type RevocationEdit = (current: readonly PublishTrustRevocation[]) => readonly PublishTrustRevocation[];
-
-/**
- * The revoke edit: append a record unless the computer is already listed, so a repeat disconnect
- * keeps the FIRST timestamp and note.
- *
- * @complexity O(n) in the record count.
- */
-function revokeEdit({ sourceInstallationId, nowIso, note }: Parameters<PublishTrustRevocationPort["revoke"]>[0]): RevocationEdit {
-  return (current) =>
-    isRevoked({ revocations: current, sourceInstallationId })
-      ? current
-      : [...current, { sourceInstallationId, revokedAt: nowIso, note: note ?? null }];
-}
-
-/** The restore edit: drop every record for the computer. @complexity O(n) in the record count. */
-function restoreEdit({ sourceInstallationId }: Parameters<PublishTrustRevocationPort["restore"]>[0]): RevocationEdit {
-  return (current) => current.filter((revocation) => revocation.sourceInstallationId !== sourceInstallationId);
-}
-
-/**
- * Applies `edit` to `current` under {@link MAX_REVOCATIONS}: the refusal, or the next list and
- * whether it differs from `current`. Pure — the adapter decides whether and where to persist.
- *
- * @complexity O(n) in the record count (the edit and one JSON comparison).
- */
-function planEdit({ current, edit }: {
-  current: readonly PublishTrustRevocation[];
-  edit: RevocationEdit;
-}): { ok: false; reason: string } | { ok: true; next: readonly PublishTrustRevocation[]; changed: boolean } {
-  const next = edit(current);
-  if (next.length > MAX_REVOCATIONS) {
-    return { ok: false, reason: `this site already lists ${MAX_REVOCATIONS} disconnected computers` };
-  }
-  return { ok: true, next, changed: JSON.stringify(next) !== JSON.stringify(current) };
-}
-
-/**
- * Hermetic half of the revocation-store rule of two. The running server uses the SQLite adapter;
- * this tiny process-local store lets the filesystem-free composition root keep exercising the same
- * read/write port without manufacturing a pretend database path.
- */
+/** The process-local counterpart of the SQL store, for hosts that run without a database. */
 export function createInMemoryRevocations(): PublishTrustRevocationPort {
   let current: readonly PublishTrustRevocation[] = [];
 
-  const list = async (): Promise<RevocationRead> => ({ ok: true, revocations: current });
-  const applyEdit = async (edit: RevocationEdit): Promise<RevocationWrite> => {
-    const plan = planEdit({ current, edit });
-    if (!plan.ok) return plan;
-    if (plan.changed) current = plan.next;
-    return { ok: true, revocations: current, changed: plan.changed };
-  };
-
   return {
-    list,
-    revoke: (input) => applyEdit(revokeEdit(input)),
-    restore: (input) => applyEdit(restoreEdit(input)),
+    async list() {
+      return { ok: true, revocations: current };
+    },
+    async revoke({ sourceInstallationId, nowIso, note }) {
+      if (isRevoked({ revocations: current, sourceInstallationId })) {
+        return { ok: true, revocations: current, changed: false };
+      }
+      if (current.length >= MAX_REVOCATIONS) {
+        return { ok: false, reason: `this site already lists ${MAX_REVOCATIONS} disconnected computers` };
+      }
+      current = [...current, { sourceInstallationId, revokedAt: nowIso, note: note ?? null }];
+      return { ok: true, revocations: current, changed: true };
+    },
+    async restore({ sourceInstallationId }) {
+      const remaining = current.filter((revocation) => revocation.sourceInstallationId !== sourceInstallationId);
+      const changed = remaining.length !== current.length;
+      if (changed) current = remaining;
+      return { ok: true, revocations: current, changed };
+    },
   };
 }

@@ -24,6 +24,7 @@ test("T-D4c: the session MAC is compared with timingSafeEqual on equal-length bu
   assert.match(body, /const presented = Buffer\.from\(presentedMac, "base64url"\);/);
   assert.match(body, /const expected = macOf\(\{ key, encodedPayload: encoded \}\);/);
   assert.match(source, /return createHmac\("sha256", key\)\.update\(encodedPayload\)\.digest\(\);/);
+  assert.match(source, /function macOf\([^\n]+\): Buffer \{\n\s+return createHmac\("sha256", key\)\.update\(encodedPayload\)\.digest\(\);/);
 
   const macIdentifier = String.raw`\b\w*[mM]ac\w*\b`;
   const plainCompare = new RegExp(`${macIdentifier}\\s*[!=]==?|[!=]==?\\s*${macIdentifier}`);
