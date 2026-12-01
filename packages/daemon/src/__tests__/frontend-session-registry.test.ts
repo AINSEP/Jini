@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createFrontendSessionRegistry,
+  FrontendSessionCapacityError,
   type FrontendInvocation,
   type FrontendSessionRegistry,
 } from '../frontend-session-registry.js';
@@ -651,4 +652,69 @@ it('a failed cancellation delivery still rejects the caller and retires the pend
     release();
     handle.detach({});
   }
+});
+
+it('unkeyed sessions do not consume another scope’s capacity and detach frees the keyed slot', () => {
+  const registry = createFrontendSessionRegistry({}, { maxSessionsPerKey: 1 });
+  const unkeyed = registry.attach({ descriptor: { sessionId: 'unkeyed', capabilities: [] }, deliver: () => {} });
+  const descriptor = { sessionId: 'keyed', capabilities: ['page.click'], capacityKeys: ['guest:one'] };
+  const keyed = registry.attach({ descriptor, deliver: () => {} });
+  expect(() => registry.attach({ descriptor: { ...descriptor, sessionId: 'blocked' }, deliver: () => {} }))
+    .toThrow(FrontendSessionCapacityError);
+  keyed.detach({});
+  const replacement = registry.attach({ descriptor: { ...descriptor, sessionId: 'replacement' }, deliver: () => {} });
+  registry.bindRunByToken({ runId: 'replacement-run', bindToken: replacement.bindToken });
+  expect(registry.sessionFor({ runId: 'replacement-run' })).toEqual({ ...descriptor, sessionId: 'replacement' });
+  unkeyed.detach({});
+  replacement.detach({});
+});
+
+it('detaching a waiting surface clears approval progress, removes the abort listener and refuses late answers', async () => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'detached-invocation' });
+  const surface = attachAndBind(registry, 'detached-tab', 'detached-run');
+  const controller = new AbortController();
+  const add = vi.spyOn(controller.signal, 'addEventListener');
+  const remove = vi.spyOn(controller.signal, 'removeEventListener');
+  const progress = vi.fn();
+  try {
+    const pending = registry.invoke({ runId: 'detached-run', capabilityId: 'page.click', input: { element: 'save' } }, {
+      signal: controller.signal, onApprovalStateChange: progress,
+    });
+    const rejected = expect(pending).rejects.toThrow('frontend session "detached-tab" detached before answering');
+    expect(surface.delivered).toEqual([{ invocationId: 'detached-invocation', capabilityId: 'page.click', input: { element: 'save' } }]);
+    expect(registry.progress({ sessionId: 'detached-tab', invocationId: 'detached-invocation', pending: true })).toBe(true);
+    surface.handle.detach({});
+    await rejected;
+    expect(add.mock.calls).toEqual([['abort', expect.any(Function), { once: true }]]);
+    expect(remove.mock.calls).toEqual([['abort', add.mock.calls[0]![1]]]);
+    controller.abort();
+    expect(progress.mock.calls).toEqual([[{ pending: true }], [{ pending: false }]]);
+    expect(registry.settle({ sessionId: 'detached-tab', invocationId: 'detached-invocation', outcome: { ok: true, output: 'late' } })).toBe(false);
+    expect(registry.sessionFor({ runId: 'detached-run' })).toBeUndefined();
+  } finally { surface.handle.detach({}); add.mockRestore(); remove.mockRestore(); }
+});
+
+it.each([
+  { label: 'Error', failure: new Error('delivery channel failed') },
+  { label: 'non-Error', failure: 'delivery channel failed' },
+])('a $label delivery failure clears approval progress and removes its abort listener', async ({ failure }) => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'failed-invocation' });
+  const handle = registry.attach({ descriptor: { sessionId: 'failed-tab', capabilities: ['page.click'] }, deliver: () => { throw failure; } });
+  registry.bindRunByToken({ runId: 'failed-run', bindToken: handle.bindToken });
+  const controller = new AbortController();
+  const add = vi.spyOn(controller.signal, 'addEventListener');
+  const remove = vi.spyOn(controller.signal, 'removeEventListener');
+  const progress = vi.fn();
+  try {
+    const pending = registry.invoke({ runId: 'failed-run', capabilityId: 'page.click', input: {} }, {
+      signal: controller.signal, onApprovalStateChange: progress,
+    });
+    await expect(pending).rejects.toEqual(new Error('delivery channel failed'));
+    expect(add.mock.calls).toEqual([['abort', expect.any(Function), { once: true }]]);
+    expect(remove.mock.calls).toEqual([['abort', add.mock.calls[0]![1]]]);
+    controller.abort();
+    expect(progress.mock.calls).toEqual([[{ pending: false }]]);
+    expect(registry.progress({ sessionId: 'failed-tab', invocationId: 'failed-invocation', pending: true })).toBe(false);
+    expect(registry.settle({ sessionId: 'failed-tab', invocationId: 'failed-invocation', outcome: { ok: true, output: 'late' } })).toBe(false);
+  } finally { handle.detach({}); add.mockRestore(); remove.mockRestore(); }
 });
