@@ -1,5 +1,5 @@
 import { CONTENT_TYPE_FIELD_KINDS, type ContentTypeFieldKind } from "./api/collections-api.types.js";
-import { agentHandle } from "@jini-ai/core/agent-handles";
+import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { type DraftField } from "./rules.js";
 
 
@@ -117,9 +117,8 @@ function ContentTypeFieldFieldset(props: ContentTypeFieldFieldsetProps) {
 
 type Translate = ContentTypeFieldFieldsetProps["t"];
 
-export interface ContentTypeFieldsSectionProps {
+interface ContentTypeFieldsSectionProps {
   fields: DraftField[];
-  fieldHandles: string[];
   idPrefix: string;
   handlePrefix: "new-content-type" | "edit-fields";
   showRemoveButton: boolean;
@@ -136,7 +135,8 @@ export interface ContentTypeFieldsSectionProps {
  * classes; the host styles `jini-collections-field-row` and the dialog-scoped `jini-field*`,
  * `jini-form-checkbox-field`, `jini-btn-secondary` and `jini-save-error` rules.
  */
-export function ContentTypeFieldsSection({ fields, fieldHandles, idPrefix, handlePrefix, showRemoveButton, removeButtonLabel, updateField, removeField, addField, error, t }: ContentTypeFieldsSectionProps) {
+export function ContentTypeFieldsSection({ fields, idPrefix, handlePrefix, showRemoveButton, removeButtonLabel, updateField, removeField, addField, error, t }: ContentTypeFieldsSectionProps) {
+  const fieldHandles = buildAgentListHandles({ prefix: `${handlePrefix}-field`, ids: fields.map((f) => String(f._rowId)) });
   return (
     <>
       <div>

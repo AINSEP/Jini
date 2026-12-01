@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 
 import { useFetchMutation } from "../../../react/kit.js";
-import { addDraftField, emptyField, KEYS, removeDraftField, stripDraftFieldRowIds, updateDraftField, validateNewContentTypeDraft, type DraftField } from "../rules.js";
+import { emptyField, KEYS, stripDraftFieldRowIds, validateNewContentTypeDraft } from "../rules.js";
+import { useDraftFields, type DraftFieldsEditor } from "./use-draft-fields.hooks.js";
 import type { CollectionsHostKit } from "../collections-host-kit.js";
 import type { NewContentTypeDialogPort } from "./new-content-type-dialog-port.hooks.js";
 
@@ -27,15 +28,11 @@ import type { NewContentTypeDialogPort } from "./new-content-type-dialog-port.ho
  * hand.
  */
 
-export interface NewContentTypeDialogController {
+export interface NewContentTypeDialogController extends DraftFieldsEditor {
   label: string;
   setLabel: (value: string) => void;
   key: string;
   setKey: (value: string) => void;
-  fields: DraftField[];
-  updateField: (required: { rowId: number; patch: Partial<DraftField> }, optional?: Record<string, never>) => void;
-  removeField: (required: { rowId: number }, optional?: Record<string, never>) => void;
-  addField: () => void;
   error: string | null;
   saving: boolean;
   submit: (e: React.FormEvent) => void;
@@ -63,44 +60,26 @@ export function useNewContentTypeDialog(
 ): NewContentTypeDialogController {
   const [label, setLabel] = useState("");
   const [key, setKey] = useState("");
-  const [fields, setFields] = useState<DraftField[]>(() => [emptyField({ kit })]);
+  const { fields, updateField, removeField, addField } = useDraftFields({ initialize: () => [emptyField({ kit })], kit });
   const [validationError, setValidationError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
-
   function cancel() {
     if (inFlightRef.current) return;
     props.onCancel();
   }
-
   const createMutation = useFetchMutation({
     run: ({ input }: { input: { key: string; label: string; fields: ReturnType<typeof stripDraftFieldRowIds> } }) =>
       port.createContentType(input),
-  }, {
-    invalidates: [KEYS.list],
-  });
-
-  function updateField({ rowId, patch }: { rowId: number; patch: Partial<DraftField> }, _optional = {}) {
-    setFields((current) => updateDraftField({ fields: current, rowId, patch }));
-  }
-
-  function removeField({ rowId }: { rowId: number }, _optional = {}) {
-    setFields((current) => removeDraftField({ fields: current, rowId }));
-  }
-
-  function addField() {
-    setFields((current) => addDraftField({ fields: current, kit }));
-  }
+  }, { invalidates: [KEYS.list] });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setValidationError(null);
-
     const draftError = validateNewContentTypeDraft({ draft: { key, label, fields }, kit }, { locale });
     if (draftError) {
       setValidationError(draftError);
       return;
     }
-
     inFlightRef.current = true;
     try {
       await createMutation.mutate({ input: {
@@ -115,10 +94,8 @@ export function useNewContentTypeDialog(
       inFlightRef.current = false;
     }
   }
-
   const saving = createMutation.status === "pending";
   const error = validationError ?? (createMutation.error ? kit.describeApiError({ e: createMutation.error, fallback: kit.translate({ locale: locale, key: "Failed to create content type" }) }) : null);
-
   return { label, setLabel, key, setKey, fields, updateField, removeField, addField, error, saving, submit, cancel };
 }
 

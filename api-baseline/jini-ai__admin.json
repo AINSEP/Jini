@@ -2554,44 +2554,6 @@
    "CollectionsHostKit": "interface:8fc8a95e7f"
   }
  },
- "./screens/collections/collections-i18n/collections-audit-embed-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_AUDIT_I18N": "variable:ea415ef774",
-   "COLLECTIONS_EMBED_I18N": "variable:214e6754b4"
-  }
- },
- "./screens/collections/collections-i18n/collections-dialogs-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_DIALOGS_I18N": "variable:f852a62d86"
-  }
- },
- "./screens/collections/collections-i18n/collections-entries-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-entries-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_ENTRIES_I18N": "variable:fc51b21358"
-  }
- },
- "./screens/collections/collections-i18n/collections-hooks-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_HOOKS_I18N": "variable:494df43954"
-  }
- },
- "./screens/collections/collections-i18n/collections-lifecycle-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.d.ts",
-  "symbols": {
-   "entryLifecycleFailureMessage": "function:e814e090d1",
-   "lifecycleFailureMessage": "function:765ee7c93b"
-  }
- },
- "./screens/collections/collections-i18n/collections-list-i18n": {
-  "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
-  "symbols": {
-   "COLLECTIONS_LIST_I18N": "variable:9c11d6ae88"
-  }
- },
  "./screens/collections/collections-i18n/create-collections-dictionary": {
   "types": "./dist/screens/collections/collections-i18n/create-collections-dictionary.d.ts",
   "symbols": {
@@ -2613,12 +2575,6 @@
    "createFakeCollectionEntriesPort": "function:c4e6383020"
   }
  },
- "./screens/collections/hooks/collection-entries-port.hooks": {
-  "types": "./dist/screens/collections/hooks/collection-entries-port.hooks.d.ts",
-  "symbols": {
-   "CollectionEntriesPort": "interface:5297e96040"
-  }
- },
  "./screens/collections/hooks/collection-entry-editor-dependencies.hooks": {
   "types": "./dist/screens/collections/hooks/collection-entry-editor-dependencies.hooks.d.ts",
   "symbols": {
@@ -2627,24 +2583,12 @@
    "createFakeCollectionEntryEditorPort": "function:1828d18893"
   }
  },
- "./screens/collections/hooks/collection-entry-editor-port.hooks": {
-  "types": "./dist/screens/collections/hooks/collection-entry-editor-port.hooks.d.ts",
-  "symbols": {
-   "CollectionEntryEditorPort": "interface:dd65920435"
-  }
- },
  "./screens/collections/hooks/collections-dependencies.hooks": {
   "types": "./dist/screens/collections/hooks/collections-dependencies.hooks.d.ts",
   "symbols": {
    "FakeCollectionsPortOptions": "interface:99de3c66ce",
    "createCollectionsPort": "function:ac49d75951",
    "createFakeCollectionsPort": "function:ba4ef6c2a0"
-  }
- },
- "./screens/collections/hooks/collections-port.hooks": {
-  "types": "./dist/screens/collections/hooks/collections-port.hooks.d.ts",
-  "symbols": {
-   "CollectionsPort": "interface:1186accdc2"
   }
  },
  "./screens/collections/hooks/edit-fields-dialog-dependencies.hooks": {

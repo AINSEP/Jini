@@ -263,9 +263,6 @@
       "./posts/PostPublishingFields": "browser",
       "./screens/collections/api/collections-api.types": "universal",
       "./screens/collections/hooks/use-json-field-control.hooks": "browser",
-      "./screens/collections/hooks/collection-entries-port.hooks": "universal",
-      "./screens/collections/hooks/collection-entry-editor-port.hooks": "universal",
-      "./screens/collections/hooks/collections-port.hooks": "universal",
       "./screens/collections/hooks/edit-fields-dialog-port.hooks": "universal",
       "./screens/collections/hooks/new-content-type-dialog-port.hooks": "universal",
       "./screens/plugins/add-plugin-tab-soon": "universal",
@@ -688,12 +685,6 @@
       "./screens/menus/menus-i18n/menus-item-fields-i18n": "universal",
       "./screens/menus/menus-i18n/menus-list-i18n": "universal",
       "./screens/menus/menus-i18n/menus-page-link-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-audit-embed-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-dialogs-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-entries-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-hooks-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-lifecycle-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-list-i18n": "universal",
       "./screens/collections/collections-i18n/create-collections-dictionary": "universal",
       "./screens/media/media-i18n/create-media-dictionary": "universal",
       "./screens/media/media-i18n/media-addons-i18n": "universal",
@@ -2406,21 +2397,6 @@
       "types": "./dist/screens/collections/hooks/use-json-field-control.hooks.d.ts",
       "import": "./dist/screens/collections/hooks/use-json-field-control.hooks.js",
       "default": "./dist/screens/collections/hooks/use-json-field-control.hooks.js"
-    },
-    "./screens/collections/hooks/collection-entries-port.hooks": {
-      "types": "./dist/screens/collections/hooks/collection-entries-port.hooks.d.ts",
-      "import": "./dist/screens/collections/hooks/collection-entries-port.hooks.js",
-      "default": "./dist/screens/collections/hooks/collection-entries-port.hooks.js"
-    },
-    "./screens/collections/hooks/collection-entry-editor-port.hooks": {
-      "types": "./dist/screens/collections/hooks/collection-entry-editor-port.hooks.d.ts",
-      "import": "./dist/screens/collections/hooks/collection-entry-editor-port.hooks.js",
-      "default": "./dist/screens/collections/hooks/collection-entry-editor-port.hooks.js"
-    },
-    "./screens/collections/hooks/collections-port.hooks": {
-      "types": "./dist/screens/collections/hooks/collections-port.hooks.d.ts",
-      "import": "./dist/screens/collections/hooks/collections-port.hooks.js",
-      "default": "./dist/screens/collections/hooks/collections-port.hooks.js"
     },
     "./screens/collections/hooks/edit-fields-dialog-port.hooks": {
       "types": "./dist/screens/collections/hooks/edit-fields-dialog-port.hooks.d.ts",
@@ -4491,36 +4467,6 @@
       "types": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.d.ts",
       "import": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js",
       "default": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-audit-embed-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-dialogs-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-entries-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-entries-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-entries-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-entries-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-hooks-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-lifecycle-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.js"
-    },
-    "./screens/collections/collections-i18n/collections-list-i18n": {
-      "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
-      "import": "./dist/screens/collections/collections-i18n/collections-list-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-list-i18n.js"
     },
     "./screens/collections/collections-i18n/create-collections-dictionary": {
       "types": "./dist/screens/collections/collections-i18n/create-collections-dictionary.d.ts",

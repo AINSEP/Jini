@@ -20,15 +20,12 @@ export interface CollectionsChromeParts {
   publishButton: ReactNode;
 }
 
-/** The three dialog hooks the list screen mounts; the host binds each to its live port, locale and kit. */
-export interface CollectionsDialogHooks {
+/** The list screen's remaining host collaborator: the kit-bound row-menu builder
+ *  (`bindCollectionsRules({ kit }).contentTypeMenuItems`). */
+export interface CollectionsListParts extends CollectionsChromeParts {
+  /** Dialog hooks bound by the host to their live port, locale and kit. */
   useNewContentTypeDialogHook: NewContentTypeDialogProps["useNewContentTypeDialogHook"];
   useEditFieldsDialogHook: EditFieldsDialogProps["useEditFieldsDialogHook"];
   useLifecycleConfirmDialogHook: LifecycleConfirmDialogProps["useLifecycleConfirmDialogHook"];
-}
-
-/** The list screen's remaining host collaborator: the kit-bound row-menu builder
- *  (`bindCollectionsRules({ kit }).contentTypeMenuItems`). */
-export interface CollectionsListParts extends CollectionsChromeParts, CollectionsDialogHooks {
   contentTypeMenuItems: BoundCollectionsRules["contentTypeMenuItems"];
 }

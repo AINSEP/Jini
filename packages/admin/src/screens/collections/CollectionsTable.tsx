@@ -16,7 +16,7 @@ type RowHandles = ReturnType<typeof buildAgentListHandles>;
 type RowController = Pick<CollectionsController, "t" | "copyEmbedCode" | "copiedKey" | "copyFallback" | "setEditingFieldsFor"
   | "setPendingLifecycle" | "runLifecycle" | "locale">;
 
-export type CollectionsTableProps = RowController
+type CollectionsTableProps = RowController
   & Pick<CollectionsListParts, "StatusLabel" | "contentTypeMenuItems">
   & { types: AdminContentType[]; rowHandles: RowHandles };
 
