@@ -55,8 +55,8 @@ import type { ActorIdentityInput, EntryRecord, EntryStatus, OwningContentType } 
  * tools call these functions directly, never through an HTTP route), so it must be at least as
  * expressive as the route, not merely consistent with it.
  */
-export type { AuthorizationPort as AuthorizeFn } from '../core/authorization.js';
-import type { AuthorizationPort as AuthorizeFn } from '../core/authorization.js';
+export type { AuthorizationPort as AuthorizeFn } from "@jini-ai/core/tool-permissions";
+import type { AuthorizationPort as AuthorizeFn } from "@jini-ai/core/tool-permissions";
 
 export interface EntryRevisionInput {
   entryId: string;

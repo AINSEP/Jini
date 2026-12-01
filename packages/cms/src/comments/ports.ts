@@ -58,10 +58,6 @@ export interface CommentRepoPort {
    */
   create(required: { record: CommentRecord }, optional?: { submitLog?: ModerationLogEntry }): Promise<void>;
 
-  /** The append-only audit trail for one comment, oldest-first (admin "history" view; also how
-   * OQ-3's ingress-time `submit` row is verified in tests). */
-  listModerationLog(required: { workspaceId: UUID; commentId: UUID }, optional?: Record<string, never>): Promise<ModerationLogEntry[]>;
-
   /**
    * OCC status flip + audit-log append, executed by CORE as ONE atomic unit — the multi-table,
    * both-or-neither write the envelope exists for (comment row + `moderation_log` row).

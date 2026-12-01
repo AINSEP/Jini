@@ -1,6 +1,6 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { listContentTypes, type ContentTypeListPort, type ContentTypeRecord } from "../../../content-types/index.js";
+import type { ContentTypeListPort, ContentTypeRecord } from "../../../content-types/index.js";
 import { authorizeCollections, type CollectionsRoutePrincipal } from "./collections-route.js";
 
 /** The deps this route reads. */
@@ -22,6 +22,6 @@ export const contentTypeListRoute = defineJsonRoute<Record<string, never>, { ite
   parse: () => ok({ value: {} }),
   handle: async ({ deps, authorize }) => {
     await authorizeCollections({ authorize, permission: "admin.collections.read", entityType: "content-type" });
-    return ok({ value: await listContentTypes({ repo: deps.contentTypeRepo, workspaceId: deps.workspaceId }) });
+    return ok({ value: { items: await deps.contentTypeRepo.listByWorkspace({ workspaceId: deps.workspaceId }) } });
   },
 });

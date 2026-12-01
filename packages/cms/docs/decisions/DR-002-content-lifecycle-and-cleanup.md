@@ -1,6 +1,6 @@
 # DR-002: Terminal lifecycle and gated cleanup
 
-Status: recorded from existing design; no runtime changes.
+Status: lifecycle policy retained. The unbound cleanup workflow was retired in w2-061 (2026-12-01); cleanup requirements below remain policy for any future reintroduction.
 
 ## Context
 
@@ -30,4 +30,4 @@ Cross-workspace type references, unsupported field payloads, silently moving an 
 
 Restated from inherited design and review reasoning. Historical provenance is kept outside the engine. The current behavior contract and local code establish the enforcement boundary; this record adds no runtime behavior.
 
-Evidence: [src/content-types/lifecycle.ts](../../src/content-types/lifecycle.ts), [src/content-types/cleanup.ts](../../src/content-types/cleanup.ts), [src/entries/write-service.ts](../../src/entries/write-service.ts), [src/entries/field-validation.ts](../../src/entries/field-validation.ts).
+Evidence: [src/content-types/lifecycle.ts](../../src/content-types/lifecycle.ts), [src/entries/write-service.ts](../../src/entries/write-service.ts), [src/entries/field-validation.ts](../../src/entries/field-validation.ts).

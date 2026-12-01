@@ -1,9 +1,9 @@
 import type { Clock } from "@jini-ai/core/primitives";
 import { deprecateContentType, reactivateContentType, tombstoneContentType } from "./lifecycle.js";
 import type { AuthorizeFn, ContentTypeRepoPort, OutboxPort } from "./write-service.js";
-import type { TeardownIndexProvisionerPort } from "./lifecycle.js";
+import type { LifecycleTransitionInput, TeardownIndexProvisionerPort } from "./lifecycle.js";
 import type { Result } from "@jini-ai/core/primitives";
-import type { ActorPrincipalKind, ContentTypeRecord } from "./types.js";
+import type { ContentTypeRecord } from "./types.js";
 
 /**
  * @file Content-type lifecycle `op` dispatch (the closed-union-dispatch convention,
@@ -35,17 +35,8 @@ export interface LifecycleDispatchDeps {
   indexProvisioner: TeardownIndexProvisionerPort;
 }
 
-export interface LifecycleDispatchInput {
-  workspaceId: string;
-  actorId: string;
-  key: string;
-  expectedVersion: number;
-  /** Threaded straight through to {@link LifecycleTransitionInput.principalKind} — the audit provenance stamped on the revision row. */
-  principalKind?: ActorPrincipalKind;
-}
-
 export type ContentTypeLifecycleHandler = (
-  required: { deps: LifecycleDispatchDeps; input: LifecycleDispatchInput },
+  required: { deps: LifecycleDispatchDeps; input: LifecycleTransitionInput },
   optional?: Record<string, never>
 ) => Promise<Result<{ contentType: ContentTypeRecord }, Error>>;
 

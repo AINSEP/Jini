@@ -37,7 +37,7 @@ type ContentTypePublishDeps = {
  * not pack, and a tombstoned destination type refuses: tombstone is terminal (INV-06).
  */
 export const contributeContentTypePublish = (required: ContentTypePublishDeps, _optional = {}): PublishContentContributor<ContentTypeBag> => {
-  const { seededKeys: SEEDED_KEYS, seededKeyRefusal, permission, registerContentType } = required;
+  const { seededKeys: SEEDED_KEYS, seededKeyRefusal, permission } = required;
   return required.createRepoPublishHandler<ContentTypeRecord, ContentTypeBag["content-type"], ContentTypeBag>({
     entityType: "content-type",
     coversTables: ["content_types"],
@@ -61,14 +61,15 @@ export const contributeContentTypePublish = (required: ContentTypePublishDeps, _
     },
     validate: async ({ entity, existing }) =>
       seededKeyRefusal({ key: entity.id }) ?? (existing?.status === "tombstone" ? tombstonedAtDestination({ entityType: "content-type", id: entity.id }) : null),
-    write: createContentTypeWriter({ required, seededKeyRefusal, registerContentType }),
+    write: createContentTypeWriter(required),
     errors: { conflict: [VersionConflictError, ContentTypeNotFoundError], blocked: [ToolInputError] },
   });
 };
 
 function createContentTypeWriter(
-  { required, seededKeyRefusal, registerContentType }: { required: ContentTypePublishDeps } & Pick<ContentTypePublishDeps, "seededKeyRefusal" | "registerContentType">,
+  required: ContentTypePublishDeps,
 ): RepoPublishTypeConfig<ContentTypeRecord, ContentTypeBag["content-type"], ContentTypeBag>["write"] {
+  const { seededKeyRefusal, registerContentType } = required;
   return async ({ ports, deps, workspaceId, id: key, state, existing, principalId: actorId }): Promise<{ version: number }> => {
     const seeded = seededKeyRefusal({ key });
     if (seeded) throw new PublishContentApplyRowError({ rowOutcome: "blocked", message: seeded });

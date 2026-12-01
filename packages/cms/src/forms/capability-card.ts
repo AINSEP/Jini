@@ -1,4 +1,4 @@
-import type { CapabilityCard } from "../contracts/capability-card.js";
+import type { GuideTopic as CapabilityCard } from "@jini-ai/core/contracts/site/agentic-core";
 
 /** What the host binds into the Forms card: its permission id, inspect tool name and admin screen. */
 export interface FormsCapabilityCardHost {

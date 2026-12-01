@@ -59,11 +59,10 @@ Most constructors here are `({message}, ErrorOptions = {})`. `MenuLocationBoundE
 | `ContentTypeAlreadyExistsError`, `tombstoned` | Any row already owns the registration key | Update an existing live type; choose a new key for a tombstone. |
 | `ValidationError`, code/name `VALIDATION_ERROR`, `details.reason` | Schema replacement empty (`fields_empty`) or duplicate names (`fields_duplicate_name`) | Correct the field list. |
 | `ContentTypeLifecycleError` | Invalid lifecycle edge, including active→tombstone or leaving tombstone | Deprecate first; tombstone is terminal. |
-| `CleanupNotEligibleError`, `reason` | Cleanup planning gate fails | See ordered reasons below. |
 
-Most content-type errors extend `ToolInputError` and set their names; cleanup remains plain `Error`. Constructors generally take `{message}` plus `{}`. Exceptions: shape takes the violation object; already-exists takes `{key,tombstoned}`; validation takes `{message,reason}`; cleanup takes `{reason}, {message?}`.
+Content-type errors extend `ToolInputError` and set their names. Constructors generally take `{message}` plus `{}`. Exceptions: shape takes the violation object; already-exists takes `{key,tombstoned}`; validation takes `{message,reason}`.
 
-Cleanup reasons are `forbidden`, `not_tombstoned`, `retention_window_not_elapsed`, `export_reference_missing`, `gateway_rejected`. Correct the failing condition before planning again. Execution forwards failed gateway results unchanged; the gateway owns token expiry, redemption, actor class and stale-plan error vocabulary. Index/transaction/outbox failures propagate and may follow committed state.
+Index/transaction/outbox failures propagate and may follow committed state. The unused cleanup service was retired in w2-061.
 
 ## Entries
 

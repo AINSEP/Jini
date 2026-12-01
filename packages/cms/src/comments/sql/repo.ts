@@ -2,7 +2,7 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
 import { createModerationLogEntry } from "../moderation-log.js";
 import type { CommentRepoPort } from "../ports.js";
-import { type CommentTables, type ModerationLogTables, toLogEntry, toLogRow, toRecord, toRow } from "./repo.rows.js";
+import { type CommentTables, type ModerationLogTables, toLogRow, toRecord, toRow } from "./repo.rows.js";
 import type { CommentRecord, CommentStatus, ModerationAction, ModerationLogEntry, ModerationQueuePage } from "../types.js";
 import type { Kysely } from "kysely";
 
@@ -115,21 +115,6 @@ export class SqlCommentRepo implements CommentRepoPort {
         db.withTables<ModerationLogTables>().insertInto(this.tables.moderationLog).values(toLogRow(submitLog)).execute()
       );
     });
-  }
-
-  async listModerationLog(required: { workspaceId: string; commentId: string }, _optional: Record<string, never> = {}): Promise<ModerationLogEntry[]> {
-    const rows = await this.kernel.run((db) =>
-      db
-        .withTables<ModerationLogTables>()
-        .selectFrom(this.tables.moderationLog)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("comment_id", "=", required.commentId)
-        .orderBy("at", "asc")
-        .orderBy("id", "asc")
-        .execute()
-    );
-    return rows.map((row) => toLogEntry(row));
   }
 
   async applyModeration(required: {

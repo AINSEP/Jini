@@ -41,7 +41,7 @@ Signature blocks use documentation notation, including default initializers; the
 
 ### `.` and `./core`
 
-Source: [ports.ts](../../src/core/ports.ts), [change-set.ts](../../src/core/commands/change-set.ts), [command.ts](../../src/core/commands/command.ts), [entity-liveness.ts](../../src/core/entity-liveness.ts), [authorization.ts](../../src/core/authorization.ts).
+Source: [ports.ts](../../src/core/ports.ts), [change-set.ts](../../src/core/commands/change-set.ts), [command.ts](../../src/core/commands/command.ts), [entity-liveness.ts](../../src/core/entity-liveness.ts).
 
 ```ts
 declare function executeCommand<TResult>( required: ExecuteCommandRequired<TResult>, _optional: ExecuteCommandOptional = {} ): Promise<{ result: TResult; changeSetId: UUID }>;
@@ -395,16 +395,13 @@ const result = await createEntry({
 
 ### `./content-types`
 
-Source: [types.ts](../../src/content-types/types.ts), [list.ts](../../src/content-types/list.ts), [field-defs.ts](../../src/content-types/field-defs.ts), [index-provisioning.ts](../../src/content-types/index-provisioning.ts), [write-service.ts](../../src/content-types/write-service.ts), [lifecycle.ts](../../src/content-types/lifecycle.ts), [lifecycle-dispatch.ts](../../src/content-types/lifecycle-dispatch.ts), [cleanup.ts](../../src/content-types/cleanup.ts), [repo.memory.ts](../../src/content-types/repo.memory.ts), [agent-tools.ts](../../src/content-types/agent-tools.ts), [tool-registrations.ts](../../src/content-types/tool-registrations.ts).
+Source: [types.ts](../../src/content-types/types.ts), [list.ts](../../src/content-types/list.ts), [field-defs.ts](../../src/content-types/field-defs.ts), [index-provisioning.ts](../../src/content-types/index-provisioning.ts), [write-service.ts](../../src/content-types/write-service.ts), [lifecycle.ts](../../src/content-types/lifecycle.ts), [lifecycle-dispatch.ts](../../src/content-types/lifecycle-dispatch.ts), [repo.memory.ts](../../src/content-types/repo.memory.ts), [agent-tools.ts](../../src/content-types/agent-tools.ts), [tool-registrations.ts](../../src/content-types/tool-registrations.ts).
 
 ```ts
 declare function isContentTypeFieldKind(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: ContentTypeFieldKind };
 declare function isIndexableFieldKind(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: IndexableFieldKind };
-declare function listContentTypes( required: { repo: ContentTypeListPort; workspaceId: string }, _optional: Record<string, never> = {} ): Promise<{ items: ContentTypeRecord[] }>;
 declare function parseContentTypeFieldDefs(requiredArgs: { value: unknown }, optionalArgs: Record<string, never> = {}): Result<ContentTypeFieldDef[], Error>;
 declare function validateIdentifierGrammar(requiredArgs: { value: string }, optionalArgs: Record<string, never> = {}): boolean;
-declare function mapFieldKindToCast(requiredArgs: { kind: ContentTypeFieldKind }, optionalArgs: Record<string, never> = {}): string;
-declare function buildQueryableFieldIndexName(params: { workspaceId: string; contentTypeKey: string; fieldName: string; }): string;
 declare function resolveFieldIndexTransition(params: { before: FieldIndexState; after: FieldIndexState; }): FieldIndexTransition;
 declare function registerContentType( required: RegisterContentTypeRequired ): Promise<Result<{ contentType: ContentTypeRecord }, Error>>;
 declare function updateContentTypeFields( required: UpdateContentTypeFieldsRequired ): Promise<Result<{ contentType: ContentTypeRecord }, Error>>;
@@ -412,14 +409,12 @@ declare function deprecateContentType( required: DeprecateContentTypeRequired ):
 declare function reactivateContentType( required: ReactivateContentTypeRequired ): Promise<Result<{ contentType: ContentTypeRecord }, Error>>;
 declare function tombstoneContentType( required: TombstoneContentTypeRequired ): Promise<Result<{ contentType: ContentTypeRecord }, Error>>;
 declare function parseContentTypeLifecycleOp(requiredArgs: { op: unknown }, optionalArgs: Record<string, never> = {}): ContentTypeLifecycleOp | null;
-declare function planCleanup( required: PlanCleanupRequired ): Promise<Result<{ planId: string; planHash: string }, CleanupNotEligibleError>>;
-declare function executeCleanup( required: ExecuteCleanupRequired ): Promise<Result<{ removedEntryCount: number }, unknown>>;
 declare function toContentTypeOutbox(deps: { outbox: { enqueue(event: { id: string; workspaceId: string; name: string; occurredAt: string; payload: Record<string, unknown>; }): Promise<void>; }; clock: Clock; idGen: { newId(): string }; workspaceId: string; }): OutboxPort;
 declare function buildContentTypesRegistrations(routeDeps: ContentTypesToolDeps): ToolRegistration[];
 declare function contentTypeWriteErrorStatus(required: { error: Error }, optional: Record<string, never> = {}): { status: number; code: string };
 ```
 
-Types/data: `IndexableFieldKind`, `StorageOnlyFieldKind`, `ContentTypeFieldKind`, `ContentTypeFieldDef`, `ContentTypeStatus`, `ContentTypeRecord`, `ActorPrincipalKind`, `ActorIdentityInput`, `Result`, `CONTENT_TYPE_SCALAR_KINDS`, `INDEXABLE_FIELD_KINDS`, `STORAGE_ONLY_FIELD_KINDS`, `CONTENT_TYPE_FIELD_KINDS`, `ContentTypeListPort`, `FieldIndexState`, `FieldIndexTransition`, `IDENTIFIER_GRAMMAR_PATTERN`, `ContentTypeRevisionInput`, `ContentTypeRepoPort`, `IndexProvisionerPort`, `OutboxPort`, `WatermarkPort`, `ContentTypeWriteServiceDeps`, `RegisterContentTypeRequired`, `UpdateContentTypeFieldsRequired`, `LifecycleTransitionInput`, `DeprecateContentTypeRequired`, `ReactivateContentTypeRequired`, `TeardownIndexProvisionerPort`, `TombstoneContentTypeRequired`, `ContentTypeLifecycleOp`, `LifecycleDispatchDeps`, `LifecycleDispatchInput`, `ContentTypeLifecycleHandler`, `CONTENT_TYPE_LIFECYCLE_OP_NAMES`, `CONTENT_TYPE_LIFECYCLE_OPS`, `CleanupEligibilityCheckRepoPort`, `PlanCleanupGatewayPort`, `PlanCleanupRequired`, `ExecuteCleanupGatewayPort`, `CleanupRemovalRepoPort`, `ExecuteCleanupRequired`, `ContentTypesAgentToolSideEffect`, `ContentTypesAgentToolActorClassRule`, `ContentTypesAgentToolDefinition`, `contentTypesAgentToolCatalog`, `ContentTypesToolDeps`, `contentTypesDerivedRisk`.
+Types/data: `IndexableFieldKind`, `ContentTypeFieldKind`, `ContentTypeFieldDef`, `ContentTypeStatus`, `ContentTypeRecord`, `ActorPrincipalKind`, `ActorIdentityInput`, `Result`, `CONTENT_TYPE_SCALAR_KINDS`, `INDEXABLE_FIELD_KINDS`, `STORAGE_ONLY_FIELD_KINDS`, `CONTENT_TYPE_FIELD_KINDS`, `ContentTypeListPort`, `FieldIndexState`, `FieldIndexTransition`, `IDENTIFIER_GRAMMAR_PATTERN`, `ContentTypeRevisionInput`, `ContentTypeRepoPort`, `IndexProvisionerPort`, `OutboxPort`, `WatermarkPort`, `ContentTypeWriteServiceDeps`, `RegisterContentTypeRequired`, `UpdateContentTypeFieldsRequired`, `LifecycleTransitionInput`, `DeprecateContentTypeRequired`, `ReactivateContentTypeRequired`, `TeardownIndexProvisionerPort`, `TombstoneContentTypeRequired`, `ContentTypeLifecycleOp`, `LifecycleDispatchDeps`, `ContentTypeLifecycleHandler`, `CONTENT_TYPE_LIFECYCLE_OP_NAMES`, `CONTENT_TYPE_LIFECYCLE_OPS`, `ContentTypesAgentToolSideEffect`, `ContentTypesAgentToolActorClassRule`, `ContentTypesAgentToolDefinition`, `contentTypesAgentToolCatalog`, `ContentTypesToolDeps`, `contentTypesDerivedRisk`.
 
 ```ts
 interface ActorIdentityInput { actorId: string; principalKind?: ActorPrincipalKind; delegatedByWorkspaceId?: string | null; delegatedById?: string | null; }
@@ -432,9 +427,6 @@ interface DeprecateContentTypeRequired { deps: { repo: ContentTypeRepoPort; cloc
 interface ReactivateContentTypeRequired { deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn }; input: LifecycleTransitionInput; }
 interface TombstoneContentTypeRequired { deps: { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn; outbox: OutboxPort; indexProvisioner: TeardownIndexProvisionerPort }; input: LifecycleTransitionInput; }
 interface LifecycleDispatchDeps { repo: ContentTypeRepoPort; clock: Clock; authorize: AuthorizeFn; outbox: OutboxPort; indexProvisioner: TeardownIndexProvisionerPort; }
-interface LifecycleDispatchInput { workspaceId: string; actorId: string; key: string; expectedVersion: number; principalKind?: ActorPrincipalKind; }
-interface PlanCleanupRequired { deps: { repo: CleanupEligibilityCheckRepoPort; gateway: PlanCleanupGatewayPort; clock: Clock; authorize: AuthorizeFn }; input: { workspaceId: string; actorId: string; contentTypeKey: string; exportReference: string }; }
-interface ExecuteCleanupRequired { deps: { repo: CleanupRemovalRepoPort; gateway: ExecuteCleanupGatewayPort }; input: { principalId: string; principalKind: string; confirmationToken: string; contentTypeKey: string }; }
 interface ContentTypesToolDeps { authorize: AuthorizeFn; workspaceId: string; clock: Clock; idGen: { newId(): string }; outbox: OutboxPort; contentTypeRepo: ContentTypeRepoPort & ContentTypeListPort; contentTypeIndexProvisioner: IndexProvisionerPort & TeardownIndexProvisionerPort; }
 ```
 
