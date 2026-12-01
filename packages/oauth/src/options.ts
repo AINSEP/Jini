@@ -1,5 +1,5 @@
 import { OAuthError } from './errors.js';
-import type { OAuthAppOptions } from './ports.js';
+import type { OAuthAppOptions } from '@jini-ai/core/contracts/oauth';
 /** Fail before effects when an application has not supplied its client identity. */
 export function assertOAuthAppOptions(options: OAuthAppOptions): void {
     for (const key of ['clientDisplayName', 'softwareId'] as const) {
@@ -10,13 +10,9 @@ export function assertOAuthAppOptions(options: OAuthAppOptions): void {
     if (!Array.isArray(options.redirectUris))
         throw invalidOption('redirectUris');
     for (const uri of options.redirectUris) {
-        try {
-            if (typeof uri !== 'string' || new URL(uri).hash !== '')
-                throw invalidOption('redirectUris');
-        }
-        catch {
+        // Preserve the package's Node 20 URL API while refusing parse failures without a catch.
+        if (typeof uri !== 'string' || !URL.canParse(uri) || new URL(uri).hash !== '')
             throw invalidOption('redirectUris');
-        }
     }
 }
 function invalidOption(key: string): OAuthError {

@@ -23,7 +23,7 @@ import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from './arg
  */
 import { timingSafeEqual } from "node:crypto";
 import { OAuthError } from "./errors.js";
-import type { OAuthRandomBytes } from "./ports.js";
+import type { OAuthRandomBytes } from '@jini-ai/core/contracts/oauth';
 export const STATE_BYTES = 24;
 export const DEFAULT_TTL_MS = 10 * 60 * 1000;
 export const DEFAULT_MAX_ENTRIES = 256;

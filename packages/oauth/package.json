@@ -14,7 +14,6 @@
     "runtime": "node",
     "entries": {
       ".": "node",
-      "./testing": "node",
       "./discovery-policy": "node",
       "./dns-pinned-transport": "node",
       "./callback-page": "node"
@@ -27,11 +26,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    },
-    "./testing": {
-      "types": "./dist/testing/index.d.ts",
-      "import": "./dist/testing/index.js",
-      "default": "./dist/testing/index.js"
     },
     "./discovery-policy": {
       "types": "./dist/discovery-policy.d.ts",

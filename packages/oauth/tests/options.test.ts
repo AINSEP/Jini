@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { OAuthError } from '../src/errors.js';
 import { assertOAuthAppOptions } from '../src/options.js';
-import type { OAuthAppOptions } from '../src/ports.js';
+import type { OAuthAppOptions } from '@jini-ai/core/contracts/oauth';
 
 const valid: OAuthAppOptions = { clientDisplayName: 'Example Client', softwareId: 'example.client', redirectUris: ['https://app.example.com/callback', 'http://127.0.0.1:8123/cb'] };
 

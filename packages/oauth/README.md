@@ -1,6 +1,6 @@
 # @jini-ai/oauth
 
-A standalone OAuth 2.x client for Node 20 or later, backed by `openid-client` 6.8.8. It supports RFC 8414 authorization-server discovery (including OIDC fallback paths), RFC 9728 protected-resource metadata and challenges, RFC 7591 registration, authorization code with S256 PKCE, RFC 8628 device authorization, refresh, RFC 8707 resource indicators, RFC 7009 revocation, explicit OIDC ID-token validation, and typed errors. It shares clocks and timestamp types with `@jini-ai/core`.
+A standalone OAuth 2.x client for Node 20 or later, backed by `openid-client` 6.8.8. It supports RFC 8414 authorization-server discovery (including OIDC fallback paths), RFC 9728 protected-resource metadata and challenges, RFC 7591 registration, authorization code with S256 PKCE, RFC 8628 device authorization, refresh, RFC 8707 resource indicators, explicit OIDC ID-token validation, and typed errors. It shares clocks and timestamp types with `@jini-ai/core`.
 
 ## Protocol implementation and compatibility
 
@@ -8,7 +8,7 @@ The existing exports and `(requiredArgs, optionalArgs = {})` contracts remain so
 
 | Operation | Protocol implementation | Jini and host responsibilities |
 |---|---|---|
-| Authorization URL, token grants, refresh, device initiation, revocation | `openid-client` | State/PKCE/resource binding, normalization, errors, one-attempt grants and host-owned device polling |
+| Authorization URL, token grants, refresh, device initiation | `openid-client` | State/PKCE/resource binding, normalization, errors, one-attempt grants and host-owned device polling |
 | Authorization-server discovery | `openid-client` direct-document discovery | Candidate order, explicit origin fallback, original-document issuer policy and endpoint safety |
 | Protected-resource discovery | `oauth4webapi` 3.8.8 request builder; no high-level equivalent in `openid-client` | Candidate selection, facade normalization and resource-scope policy |
 | Endpoint-only registration | `oauth4webapi` request/response operations; `openid-client` registration would add issuer discovery | Registration identity, auth-method selection and cache lifecycle |
@@ -35,7 +35,7 @@ Supply the application's identity explicitly wherever a client is registered or 
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  createOAuthUrlGuard, createOAuthClientRegistrar, discoverAuthorizationServer,
+  createOAuthUrlGuard, registerOAuthClientDynamically, discoverAuthorizationServer,
   beginAuthorizationCode, completeAuthorizationCode, createTokenRefresher, refreshAccessToken,
 } from '@jini-ai/oauth';
 
@@ -49,12 +49,11 @@ const guard = createOAuthUrlGuard({
   assertAllowed: ({ url, label }) => appOutboundPolicy.assertAllowed(url, label),
 }, { allowLoopbackHttp: false });
 const http = { guard, fetchFn: ({ url }, init) => appGuardedFetch(url, init) };
-const registrar = createOAuthClientRegistrar({ ...http, clock, options, cache: appRegistrationCache });
 const discovered = await discoverAuthorizationServer({
   ...http, resourceUrl: 'https://api.example.com/data',
 }, { wwwAuthenticate: challengeHeader });
-const registered = await registrar.getOrRegister({
-  issuer: discovered.server.issuer, registrationEndpoint: discovered.server.registrationEndpoint!,
+const registered = await registerOAuthClientDynamically({
+  ...http, options, registrationEndpoint: discovered.server.registrationEndpoint!,
   scopes: discovered.resourceScopes,
 }, { authMethodsSupported: discovered.server.tokenEndpointAuthMethodsSupported });
 const client = {
@@ -112,21 +111,9 @@ The hook follows `WWW-Authenticate`'s `resource_metadata` when present and lets 
 
 ## Persistence adapters
 
-Pending authorizations are async, owner-bound, single-use, ten-minute entries by default; memory capacity defaults to 256. A failed owner check consumes state. Exported width/TTL constants, `secureEqualsForOwnerBinding`, and `invalidPendingAuthorizationState` let durable adapters preserve the same security contract. PKCE generation and memory state issuance require an explicit cryptographic random source.
+Pending authorizations are async, owner-bound, single-use, ten-minute entries by default; memory capacity defaults to 256. A failed owner check consumes state. The exported state width, `secureEqualsForOwnerBinding`, and `invalidPendingAuthorizationState` let durable adapters preserve the same security contract. PKCE generation and memory state issuance require an explicit cryptographic random source.
 
-`@jini-ai/oauth/testing` exports `createPendingAuthorizationStore`, `createMemoryClientRegistrationCache`, and `createMemoryTokenStore`. Each creates an independent store; factories without dependencies take `{}`. Pending-store limits go in the second argument: `createPendingAuthorizationStore({ clock, randomBytesFn }, { ttlMs, maxEntries })`. Memory leases only coordinate one process; durable adapters need compare-and-set leases with expiry and ownership.
-
-The optional file cache takes a required path and a typed file I/O port:
-
-```ts
-import { createFileClientRegistrationCache, createNodeRegistrationCacheFileIO } from '@jini-ai/oauth';
-const cache = createFileClientRegistrationCache({
-  filePath: appRegistrationCachePath,
-  fileIO: createNodeRegistrationCacheFileIO({ randomBytesFn: ({ byteLength }) => randomBytes(byteLength) }),
-});
-```
-
-The Node adapter creates a 0600 temporary file exclusively, syncs it, then renames it atomically. File cache updates are serialized per instance; use a single writer or externally coordinate multiple instances/processes. Files contain plaintext client secrets: apps needing encryption should supply another cache adapter. Corrupt files fail explicitly. Registrar cache identity includes issuer, endpoint, client identity, redirect URIs, scopes and requested authentication metadata; expired secrets are registered again. Registration failures are not cached or retried automatically. The app can call `registrar.invalidate(input)` after a provider refuses an old client, then explicitly start a new connection; other cache identities are retained.
+`createPendingAuthorizationStore` is available from the root entry. Pending-store limits go in the second argument: `createPendingAuthorizationStore({ clock, randomBytesFn }, { ttlMs, maxEntries })`. Hosts own registration persistence and encrypted token storage; durable refresh adapters need compare-and-set leases with expiry and ownership.
 
 Refreshes are single-flight per refresher instance. A lease loser waits through the injected clock/sleep ports and re-reads, rather than redeeming a rotating refresh token again. Persistence completes before a fresh access token is returned; terminal grant errors mark reauthorization best-effort, while transient failures remain transient. A refresh response omitting a refresh token retains the previous one.
 
@@ -136,19 +123,12 @@ Refreshes are single-flight per refresher instance. A lease loser waits through 
 
 `beginDeviceAuthorization` returns the secret device code separately from its display code/link and clamps expiry/interval values. `pollDeviceAuthorizationOnce` checks local expiry and makes at most one request. The app owns polling cadence, increasing the interval for `slow_down`, cancellation and UI.
 
-## Revocation and OIDC validation
+## OIDC validation
 
-These are root exports; no additional subpath or upstream import is needed:
+This is a root export; no additional subpath or upstream import is needed:
 
 ```ts
-import { revokeOAuthToken, validateOidcIdToken } from '@jini-ai/oauth';
-
-// Disable this connection locally before attempting remote revocation.
-await appConnectionStore.disable({ key: connectionKey });
-await revokeOAuthToken({
-  ...http, revocationEndpoint: trustedProvider.revocationEndpoint, client,
-  token: tokens.refreshToken ?? tokens.accessToken,
-}, { tokenTypeHint: tokens.refreshToken === null ? 'access_token' : 'refresh_token' });
+import { validateOidcIdToken } from '@jini-ai/oauth';
 
 // Use the nonce recorded for this authorization attempt and trusted provider metadata.
 const claims = await validateOidcIdToken({
@@ -158,17 +138,15 @@ const claims = await validateOidcIdToken({
 }, { signingAlgorithm: 'RS256' });
 ```
 
-`revokeOAuthToken` returns `Promise<void>` and sends exactly one request using the existing client-authentication owner. `tokenTypeHint` and `timeoutMs` are optional. HTTP 200 confirms the RFC 7009 request even for an already invalid token; its body is ignored after transport bounds. Other statuses (including 204/205) are not confirmation. The host owns local disablement, secret deletion, pending/confirmed status and any explicit retry. Local disconnect alone does not invoke remote revocation.
-
 `OAuthTokenSet.idToken?: string` retains a nonempty `id_token` from token, refresh or device responses as sensitive, **unvalidated** data. OAuth-only exchange never fetches JWKS or trusts an issuer inferred from the token endpoint. Call `validateOidcIdToken` before using it for identity. Its required inputs are the HTTP ports, `clock`, `tokens`, trusted `issuer`, `jwksUri`, `clientId` and `expectedNonce`. Optional inputs are `signingAlgorithm`, `clockToleranceSeconds`, `maxAgeSeconds` and `timeoutMs`. It returns `Promise<OidcIdTokenClaims>` only after issuer, audience, time, nonce and signature checks succeed. Invalid tokens produce `OAUTH_MALFORMED_RESPONSE` without upstream causes containing tokens or claims; guarded endpoint/transport errors remain facade errors.
 
 RS256 is the configured default and clock tolerance defaults to zero; the algorithm is never chosen from the token header. Only the configured JWKS URI is fetched, never a token's `jku`/`x5u`. A nonce expectation is mandatory: send a freshly generated nonce as `extraAuthorizationParams.nonce` and bind it to the attempt in host storage, then supply it here. Jini's existing pending/sealed-state contract does not store a nonce automatically. Pass `expectedNonce: null` only when no nonce was sent; a token containing one then fails. Set `maxAgeSeconds` when the authorization request used `max_age`. Validation processes an already received token set and does not redeem a grant again or install an account.
 
-Supply trusted JWKS/revocation metadata separately: `DiscoveredAuthorizationServer` has no new endpoint fields. Existing discovery policies check their existing endpoint set; a custom host policy must explicitly validate any newly consumed metadata before adopting it. Token stores and provider-specific DTOs that select only existing fields remain compatible but omit `idToken`; preserving it across persistence requires an explicit host contract change. Treat retained ID tokens as credentials and exclude them from logs and UI. Additional root types are `RevokeOAuthTokenInput`, `OAuthTokenTypeHint`, `ValidateOidcIdTokenInput`, `OidcTrustConfiguration`, `OidcIdTokenClaims` and `OidcSigningAlgorithm`.
+Supply trusted JWKS metadata separately; discovery does not add that endpoint. Existing discovery policies check their existing endpoint set; a custom host policy must explicitly validate any newly consumed metadata before adopting it. Token stores and provider-specific DTOs that select only existing fields remain compatible but omit `idToken`; preserving it across persistence requires an explicit host contract change. Treat retained ID tokens as credentials and exclude them from logs and UI. Root claim types are `OidcIdTokenClaims` and `OidcSigningAlgorithm`; the trust configuration is owned by `@jini-ai/core/contracts/oauth`.
 
 ## Development and release
 
-Build/typecheck with `tsc -p tsconfig.json` / `tsc -p tsconfig.json --noEmit`. Run individual files with `vitest run tests/<file>.test.ts`. Suites using loopback fixtures, including `discovery.port.test.ts`, `dynamic-registration.test.ts`, `dynamic-registration.port.test.ts` and `oidc-and-revocation.test.ts`, require an environment permitted to bind loopback ports. Migration contract suites also cover string-only transport bodies, redirect/size/deadline enforcement, facade normalization, one-shot grants and refresh persistence. `npm pack --dry-run` should include each compiled public entry, README, API and CHANGELOG, without tests. Public operations take `(requiredArgs, optionalArgs)`: ports and required request fields belong in argument one; optional settings belong in argument two. Operations without inputs take `{}`. See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/oauth/API.md) for the existing signature, port and subpath reference; the additive revocation/OIDC contracts are described above.
+Build/typecheck with `tsc -p tsconfig.json` / `tsc -p tsconfig.json --noEmit`. Run individual files with `vitest run tests/<file>.test.ts`. Suites using loopback fixtures, including `discovery.port.test.ts`, `dynamic-registration.test.ts`, `dynamic-registration.port.test.ts` and `oidc-and-revocation.test.ts`, require an environment permitted to bind loopback ports. Migration contract suites also cover string-only transport bodies, redirect/size/deadline enforcement, facade normalization, one-shot grants and refresh persistence. `npm pack --dry-run` should include each compiled public entry, README, API and CHANGELOG, without tests. Public operations take `(requiredArgs, optionalArgs)`: ports and required request fields belong in argument one; optional settings belong in argument two. Operations without inputs take `{}`. See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/oauth/API.md) for the existing signature, port and subpath reference; the OIDC contracts are described above.
 
 ## Additional entries
 

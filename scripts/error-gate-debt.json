@@ -1915,11 +1915,6 @@
     "value": 1
   },
   {
-    "file": "packages/oauth/src/file-registration-cache.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/oauth/src/loopback-receiver.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -1935,18 +1930,8 @@
     "value": 1
   },
   {
-    "file": "packages/oauth/src/options.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/oauth/src/refresh.ts",
     "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/oauth/src/revocation.ts",
-    "rule": "failure-text-from-catalog",
     "value": 1
   },
   {
@@ -1956,23 +1941,8 @@
   },
   {
     "file": "packages/platform/src/asset-cache.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/platform/src/asset-cache.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
-  },
-  {
-    "file": "packages/platform/src/blob-storage.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/platform/src/blob-storage.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 4
   },
   {
     "file": "packages/platform/src/child-environment.ts",
@@ -1983,41 +1953,6 @@
     "file": "packages/platform/src/child-environment.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
-  },
-  {
-    "file": "packages/platform/src/download.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/platform/src/download-lock.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/platform/src/download-maintenance.ts",
-    "rule": "catch-reads-error",
-    "value": 7
-  },
-  {
-    "file": "packages/platform/src/download-state.ts",
-    "rule": "catch-reads-error",
-    "value": 6
-  },
-  {
-    "file": "packages/platform/src/download-state.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/download-store.ts",
-    "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "packages/platform/src/download-transfer.ts",
-    "rule": "catch-reads-error",
-    "value": 3
   },
   {
     "file": "packages/platform/src/fetch-with-timeout.ts",

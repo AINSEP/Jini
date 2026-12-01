@@ -12,28 +12,18 @@
  * - `fetch-with-timeout` — the shared `AbortSignal`-timeout wrapper every outbound `fetch()` call
  *   in this monorepo is meant to go through.
  * - `toolchain`  — user-level toolchain bin discovery.
- * - `asset-cache` — SSRF-safe same-origin cache/proxy for sandboxed content's
- *   external media references.
+ * - `asset-cache` — public URL and connection-time DNS guards.
  * - `home-expansion` — `~`/`$HOME` shorthand expansion for env-supplied paths.
  * - `sandbox-env` — sandboxed agent-execution directory tree + env overlay.
  * - `resource-paths` — daemon CLI/resource-root/data-dir path resolution.
  * - `terminal` — in-memory interactive terminal (PTY) session manager.
- * - `download`    — managed-download engine (atomic resume, checksum, lock,
- *   manifest, retention pruning).
  * - `shell`       — buffered command execution that re-enters the login
  *   shell so profile-only `PATH` entries are visible.
- * - `aws-sigv4`   — AWS Signature V4 request signing (no `@aws-sdk/*` dependency).
- * - `blob-storage` — a backend-agnostic blob storage port + local-disk and
- *   S3-compatible implementations.
  *
 
- * Blob storage uses opaque namespace scoping rather than a product's project model. Hosts supply
- * configuration/credentials explicitly instead of inheriting product-prefixed environment names.
- * Filesystem/network storage and its SigV4 signing belong here, with no kernel SQL-port dependency.
  */
 
-export { createCommandInvocation, createPackageManagerInvocation } from "./command.js";
-
+export { createCommandInvocation } from "./command.js";
 
 export type { ResolveSystemProxyEnvOptions, SystemProxyCommandRunner } from "./proxy-env.js";
 export {
@@ -90,16 +80,10 @@ export { wellKnownUserToolchainBins } from "./toolchain.js";
 export type { BufferedCommandResult } from "./shell.js";
 export { execCommandViaLoginShell, execFileBuffered } from "./shell.js";
 
-export type { AssetCache, AssetCacheOptions, AssetCacheResult } from "./asset-cache.js";
 export {
   AssetCacheError,
   assertSafePublicUrl,
-  assetCacheKey,
-  assetCacheRewriteUrl,
-  createAssetCache,
-  createAssetCacheDispatcher,
   createValidatingLookup,
-  isCacheableExternalUrl,
 } from "./asset-cache.js";
 
 export { expandHomePrefix, resolveProjectRelativePath } from "./home-expansion.js";
@@ -133,17 +117,6 @@ export {
 } from "./resource-paths.js";
 
 export { createTerminalService, ensureSpawnHelperExecutable, resolveShell, spawnHelperCandidatePaths, terminalSessionState } from "./terminal.js";
-
-export type { DownloadCopyAndClearOptions, DownloadCopyAndClearResult, ManagedDownloadChecksum, ManagedDownloadErrorCode, ManagedDownloadInspection, ManagedDownloadOptions, ManagedDownloadPayload, ManagedDownloadProgress, ManagedDownloadResult, PruneManagedDownloadsOptions, PruneManagedDownloadsResult, RemoveManagedDownloadOptions, RemoveManagedDownloadResult } from "./download-types.js";
-export { MANAGED_DOWNLOAD_ERROR_CODES, ManagedDownloadError } from "./download-types.js";
-export { downloadCopyAndClear, managedDownload } from "./download.js";
-export { inspectManagedDownload, pruneManagedDownloads, removeManagedDownload } from "./download-maintenance.js";
-
-export type { SigV4Credentials, SignSigV4Input, SignSigV4Result } from "./aws-sigv4.js";
-export { encodeS3PathSegment, signSigV4 } from "./aws-sigv4.js";
-
-export type { S3BlobStorageOptions } from "./blob-storage.js";
-export { LocalBlobStorage, S3BlobStorage } from "./blob-storage.js";
 
 // Cohesive subpaths remain available as namespaced APIs without colliding with legacy names.
 export * as filesystem from "./fs/index.js";

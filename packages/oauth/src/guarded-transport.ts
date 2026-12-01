@@ -1,7 +1,7 @@
 import type { CustomFetch, FetchBody } from 'openid-client';
 import { readBoundedOAuthText, type BoundedJsonMessages } from './bounded-json.js';
 import { OAuthError } from './errors.js';
-import type { OAuthHttpPorts } from './ports.js';
+import type { OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
 import { assertOAuthResponseNotRedirect } from './endpoint-safety.js';
 
 interface OAuthCustomFetchDeps extends OAuthHttpPorts {

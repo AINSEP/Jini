@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { test } from 'vitest';
 import {
-    createOAuthUrlGuard, OAuthError, requestOAuthToken, revokeOAuthToken, validateOidcIdToken,
+    createOAuthUrlGuard, OAuthError, requestOAuthToken, validateOidcIdToken,
     type OAuthFetch, type OAuthTokenSet,
 } from '../src/index.js';
 import { requireValidatedClaims } from '../src/oidc.js';
@@ -219,101 +219,6 @@ function baseOidcInput(fetchFn: OAuthFetch) {
         expectedNonce: 'fixture-nonce', tokens: { ...baseTokens, idToken: 'fixture-invalid-jwt' } };
 }
 
-for (const authMethod of ['none', 'client_secret_post', 'client_secret_basic'] as const) {
-    test(`RFC 7009 uses guarded transport with ${authMethod} and accepts an empty HTTP 200`, async () => {
-        const server = await startLoopbackServer((_req, res) => { res.writeHead(200); res.end(); });
-        try {
-            const client = { clientId: 'fixture client:/+', clientSecret: 'fixture secret:/+', authMethod };
-            const calls: (RequestInit | undefined)[] = [];
-            const fetchFn: OAuthFetch = (args, init) => { calls.push(init); return fixtureFetch(args, init); };
-            await revokeOAuthToken({ fetchFn, guard: fixtureGuard,
-                revocationEndpoint: `${server.origin}/revoke`, client, token: 'fixture-refresh',
-            }, { tokenTypeHint: 'refresh_token' });
-            assert.equal(server.requests.length, 1);
-            const request = server.requests[0]!;
-            const body = new URLSearchParams(request.body);
-            assert.equal(request.method, 'POST');
-            assert.equal(request.url, '/revoke');
-            assert.equal(body.get('token'), 'fixture-refresh');
-            assert.equal(body.get('token_type_hint'), 'refresh_token');
-            assert.equal(body.get('client_secret'), authMethod === 'client_secret_post' ? client.clientSecret : null);
-            assert.equal(body.get('client_id'), authMethod === 'client_secret_basic' ? null : client.clientId);
-            assert.equal(request.headers.authorization, authMethod === 'client_secret_basic'
-                ? `Basic ${Buffer.from('fixture+client%3A%2F%2B:fixture+secret%3A%2F%2B').toString('base64')}` : undefined);
-            assert.equal(calls[0]?.redirect, 'error');
-            assert.ok(calls[0]?.signal instanceof AbortSignal);
-        } finally { await server.close(); }
-    });
-}
-
-test('revocation success ignores the response body, including unknown-token responses', async () => {
-    const http = createFetchDouble([{ text: 'provider-specific-success-body' }]);
-    await revokeOAuthToken({ fetchFn: http.fetchFn, guard: fixtureGuard,
-        revocationEndpoint: 'https://issuer.example/revoke', client: TEST_CLIENT, token: 'fixture-unknown',
-    });
-    assert.equal(http.callCount(), 1);
-    assert.equal(http.requests[0]?.body.has('token_type_hint'), false);
-});
-
-for (const status of [204, 400, 503]) {
-    test(`revocation HTTP ${status} is not confirmation and never exposes provider text`, async () => {
-        const server = await startLoopbackServer((_req, res) => {
-            if (status === 204) { res.writeHead(status); res.end(); }
-            else sendJson(res, status, { error: 'unsupported_token_type', error_description: 'fixture-private-detail' });
-        });
-        try {
-            const error = await assertOAuthRejects(() => revokeOAuthToken({ fetchFn: fixtureFetch, guard: fixtureGuard,
-                revocationEndpoint: `${server.origin}/revoke`, client: TEST_CLIENT, token: 'fixture-refresh',
-            }), 'OAUTH_PROVIDER_REJECTED');
-            assert.equal(error.cause, undefined);
-            assert.equal(JSON.stringify(error).includes('fixture-private-detail'), false);
-            assert.equal(server.requests.length, 1, 'the host owns revocation retries');
-        } finally { await server.close(); }
-    });
-}
-
-test('revocation refuses redirects without following them', async () => {
-    const server = await startLoopbackServer((_req, res) => {
-        res.writeHead(302, { location: '/unexpected' }); res.end();
-    });
-    try {
-        await assertOAuthRejects(() => revokeOAuthToken({ fetchFn: fixtureFetch, guard: fixtureGuard,
-            revocationEndpoint: `${server.origin}/revoke`, client: TEST_CLIENT, token: 'fixture-refresh',
-        }), 'OAUTH_PROVIDER_UNREACHABLE');
-        assert.equal(server.requests.length, 1);
-    } finally { await server.close(); }
-});
-
-test('revocation bounds successful bodies before the library ignores them', async () => {
-    const http = createFetchDouble([{ text: 'x'.repeat(65_537) }]);
-    await assertOAuthRejects(() => revokeOAuthToken({ fetchFn: http.fetchFn, guard: fixtureGuard,
-        revocationEndpoint: 'https://issuer.example/revoke', client: TEST_CLIENT, token: 'fixture-refresh',
-    }), 'OAUTH_MALFORMED_RESPONSE');
-    assert.equal(http.callCount(), 1);
-});
-
-test('a policy denial prevents revocation and retains the facade error', async () => {
-    const refusal = new OAuthError({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'fixture-policy-refusal', operatorAction: 'Stop.' });
-    const guard = createOAuthUrlGuard({ assertAllowed() { throw refusal; } });
-    const http = createFetchDouble([]);
-    await assert.rejects(() => revokeOAuthToken({ fetchFn: http.fetchFn, guard,
-        revocationEndpoint: 'https://issuer.example/revoke', client: TEST_CLIENT, token: 'fixture-refresh',
-    }), error => error === refusal);
-    assert.equal(http.callCount(), 0);
-});
-
-test('revocation rechecks policy in customFetch and preserves an adapter refusal', async () => {
-    const http = createFetchDouble([]);
-    let checks = 0;
-    const refusal = new OAuthError({ code: 'OAUTH_UNSAFE_ENDPOINT', message: 'fixture-egress-refusal', operatorAction: 'Stop.' });
-    const guard = createOAuthUrlGuard({ assertAllowed() { if (++checks === 2) throw refusal; } });
-    await assert.rejects(() => revokeOAuthToken({ fetchFn: http.fetchFn, guard,
-        revocationEndpoint: 'https://issuer.example/revoke', client: TEST_CLIENT, token: 'fixture-refresh',
-    }), error => error === refusal);
-    assert.equal(checks, 2);
-    assert.equal(http.callCount(), 0);
-});
-
 /** A port which stalls until the adapter's deadline aborts, then releases its only listener. */
 const waitForDeadline: OAuthFetch = async (_args, init) => {
     const signal = init?.signal;
@@ -324,12 +229,6 @@ const waitForDeadline: OAuthFetch = async (_args, init) => {
     });
 };
 
-test('revocation applies the adapter deadline without retrying or returning confirmation', async () => {
-    await assertOAuthRejects(() => revokeOAuthToken({ fetchFn: waitForDeadline, guard: fixtureGuard,
-        revocationEndpoint: 'https://issuer.example/revoke', client: TEST_CLIENT, token: 'fixture-refresh',
-    }, { timeoutMs: 5 }), 'OAUTH_PROVIDER_UNREACHABLE');
-});
-
 test('JWKS retrieval applies the adapter deadline before exposing identity claims', async () => {
     const server = await oidcFixture();
     try {
@@ -337,17 +236,6 @@ test('JWKS retrieval applies the adapter deadline before exposing identity claim
             { timeoutMs: 5 }), 'OAUTH_PROVIDER_UNREACHABLE');
         assert.deepEqual(server.requests, []);
     } finally { await server.close(); }
-});
-
-test('an empty token is refused as an invalid request before anything is sent', async () => {
-    const http = createFetchDouble([]);
-    const error = await assertOAuthRejects(() => revokeOAuthToken({ fetchFn: http.fetchFn, guard: fixtureGuard,
-        revocationEndpoint: 'https://issuer.example/revoke', client: TEST_CLIENT, token: '',
-    }), 'OAUTH_INVALID_REQUEST');
-    assert.equal(error.message, 'the OAuth revocation or client configuration is invalid');
-    assert.equal(error.operatorAction, 'Check the client identity, authentication method and token.');
-    assert.equal(error.cause, undefined);
-    assert.equal(http.callCount(), 0);
 });
 
 test('OIDC claim extraction fails closed when the upstream library ever yields no validated claims', () => {

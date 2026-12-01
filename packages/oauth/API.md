@@ -5,11 +5,10 @@ All entries use the Node runtime. Public operations take a required argument obj
 | Import | Contents |
 |---|---|
 | `@jini-ai/oauth` | All protocol operations, factories, constants and port/value types below; memory stores are excluded |
-| `@jini-ai/oauth/testing` | Three independent memory store factories |
 | `@jini-ai/oauth/discovery-policy` | `createIssuerBoundDiscoveryPolicy`, `OAuthDiscoveryPolicy` |
 | `@jini-ai/oauth/dns-pinned-transport` | `createDnsPinnedOAuthTransport`, `DnsPinnedOAuthTransport`, `DnsPinnedOAuthTransportDeps` and DNS/address/dispatcher port types |
 | `@jini-ai/oauth/callback-page` | `renderOAuthCallbackPage`, `OAuthCallbackPageCopy`, `OAuthCallbackPageInput`, `OAuthCallbackPageOptions` |
-| `@jini-ai/oauth/loopback-receiver` | `startLoopbackAuthorizationReceiver`, `MAX_CALLBACK_FIELDS`, `MAX_CALLBACK_FIELD_LENGTH`, `LoopbackAuthorizationReceiver`, `LoopbackAuthorizationResult`, `LoopbackReceiverOptions`, `LoopbackReceiverTimers` |
+| `@jini-ai/oauth` (loopback receiver) | `startLoopbackAuthorizationReceiver`, `MAX_CALLBACK_FIELDS`, `MAX_CALLBACK_FIELD_LENGTH`, `LoopbackAuthorizationReceiver`, `LoopbackAuthorizationResult`, `LoopbackReceiverOptions`, `LoopbackReceiverTimers` |
 
 The direct entries and root export the same implementations. The package depends on the kernel `@jini-ai/core`; hosts supply network policy, identity and persistence.
 
@@ -35,9 +34,6 @@ The names in the argument columns are fields of their respective objects. `http`
 | `fetchAuthorizationServerMetadata` | `http, issuer` | `timeoutMs, metadataPolicy` |
 | `parseResourceMetadataUrl`, `parseWwwAuthenticateScopes` | `wwwAuthenticate` | — |
 | `registerOAuthClientDynamically` | `http, options, registrationEndpoint, scopes` | `grantTypes, responseTypes, tokenEndpointAuthMethod, authMethodsSupported, initialAccessToken, timeoutMs` |
-| `createOAuthClientRegistrar` | `http, options, cache, clock` | — |
-| `createFileClientRegistrationCache` | `filePath, fileIO` | — |
-| `createNodeRegistrationCacheFileIO` | `randomBytesFn` | — |
 | `requestOAuthToken` | `http, clock, tokenEndpoint, client, params` | `resource, timeoutMs` |
 | `beginAuthorizationCode` | `provider, pending, randomBytesFn, guard, options, ownerKey, client, redirectUri` | `resource, scopes, extraAuthorizationParams` |
 | `completeAuthorizationCode` | `http, clock, provider, pending, ownerKey, client, params` | `timeoutMs` |
@@ -61,8 +57,6 @@ The names in the argument columns are fields of their respective objects. `http`
 | `OAuthUrlGuard` | `assertSafeUrl({ raw, label })`; guard factory policy is `assertAllowed({ url, label })` |
 | `PendingAuthorizationStore` | `put({ ownerKey, providerId, codeVerifier, redirectUri, scopes }, { resource? })`, `take({ state, ownerKey })`, `size({})` |
 | `ClientRegistrationCache` | `get({ key })`, `set({ key, client })`, `delete({ key })` |
-| `OAuthClientRegistrar` | `getOrRegister({ issuer, registrationEndpoint, scopes }, registrationOptions?)`, `invalidate` with the same arguments |
-| `RegistrationCacheFilePort` | `read({ filePath })`, `writeAtomic({ filePath, content })` |
 | `OAuthTokenStore` | `load({ key })`, `persist({ key, tokens })`, `markNeedsReauth({ key, reason })`, optional `tryAcquireRefreshLease({ key })` and `releaseRefreshLease({ key })` |
 | `TokenRefreshPort` | Token store methods plus `refresh({ key, refreshToken })` |
 | `TokenRefresher` | `getAccessToken({ key })`, `inFlightCount({})` |
@@ -102,9 +96,9 @@ The lookup copies and validates every resolved address before returning any addr
 
 `buildOAuthAuthorizationUrl({ authorizationEndpoint, clientId, redirectUri, state, codeChallenge }, { scope?, resource? })` formats a fixed-issuer authorization URL. `exchangeOAuthAuthorizationCode({ fetchFn, guard, clock, tokenEndpoint, client, redirectUri, code, codeVerifier }, { resource? })` uses the same guarded, bounded token parser as `refreshAccessToken`; both return `OAuthTokenSet`, never raw token JSON. Confidential clients use the main API's RFC 6749 percent-encoded Basic credentials, and provider errors are typed without echoing body secrets.
 
-`createPendingAuthorizationStore({ clock, randomBytesFn }, { ttlMs?, maxEntries?, scheduler? })` returns the async owner-bound contract and is available at the root and `/testing`. Its synchronous payload option is `createPendingAuthorizationStore<T>({ clock }, { expiry: ({ value, ttlMs }) => epochMs, scheduler?, ttlMs?, maxEntries?, exclusiveExpiry? })`. Payload methods are `put({ state, value })`, `consume({ state })`, `size({})`, `stop({})`. Both modes share a bounded map (256 by default), single-use consumption, a ten-minute default TTL, and timer cancellation when empty. `scheduler.every({ intervalMs, run })` returns a cancellation closure. `exclusiveExpiry: true` keeps legacy callback expiry at age > TTL; owner-bound state expires at the deadline.
+`createPendingAuthorizationStore({ clock, randomBytesFn }, { ttlMs?, maxEntries?, scheduler? })` returns the async owner-bound contract and is available at the root. Its synchronous payload option is `createPendingAuthorizationStore<T>({ clock }, { expiry: ({ value, ttlMs }) => epochMs, scheduler?, ttlMs?, maxEntries?, exclusiveExpiry? })`. Payload methods are `put({ state, value })`, `consume({ state })`, `size({})`, `stop({})`. Both modes share a bounded map (256 by default), single-use consumption, a ten-minute default TTL, and timer cancellation when empty. `scheduler.every({ intervalMs, run })` returns a cancellation closure. `exclusiveExpiry: true` keeps legacy callback expiry at age > TTL; owner-bound state expires at the deadline.
 
-`defaultOAuthMessages` supplies neutral reserved-parameter and registration-recovery copy. Pass `messages` in argument two of browser authorization or registration (including cached `getOrRegister`). Protocol identity is `clientDisplayName` (`client_name`), `softwareId`, and `redirectUris`; the obsolete prose-only `productName` option is removed.
+`defaultOAuthMessages` supplies neutral reserved-parameter and registration-recovery copy. Pass `messages` in argument two of browser authorization or registration. Protocol identity is `clientDisplayName` (`client_name`), `softwareId`, and `redirectUris`; the obsolete prose-only `productName` option is removed.
 
 ## Loopback receiver
 
@@ -115,12 +109,6 @@ The lookup copies and validates every resolved address before returning any addr
 
 `timers.after({ ms, run })` returns a cancellation closure. Failures are `OAuthError`: `OAUTH_INVALID_STATE`, `OAUTH_ACCESS_DENIED`, `OAUTH_PROVIDER_REJECTED`, `OAUTH_INVALID_REQUEST`, `OAUTH_AUTHORIZATION_CANCELLED`, `OAUTH_AUTHORIZATION_EXPIRED`. See the README section for the request rules.
 
-## Memory adapters
+## Persistence
 
-Import these only from `@jini-ai/oauth/testing`:
-
-- `createPendingAuthorizationStore({ clock, randomBytesFn }, { ttlMs?, maxEntries? })`
-- `createMemoryClientRegistrationCache({})`
-- `createMemoryTokenStore({})`
-
-Every instance owns its state. Memory refresh leases coordinate one process; hosts implement durable leases with ownership/expiry. File caches require an explicit path and a file I/O port. See the README for composition and persistence details.
+`createPendingAuthorizationStore` at the root creates an independent pending store. Hosts supply token persistence and durable refresh leases with ownership and expiry. See the README for composition details.

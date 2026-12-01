@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/platform",
   "version": "0.7.4",
-  "description": "Generic OS/platform primitives: process exec and lifecycle, filesystem containment, HTTP readiness polling, toolchain discovery, blob storage, AWS signing, and an SSRF-safe asset cache.",
+  "description": "Generic OS/platform primitives: process exec and lifecycle, filesystem containment, HTTP readiness polling, toolchain discovery, and public URL and DNS guards.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -17,7 +17,6 @@
       "./secrets/root-key/reconcile": "node",
       ".": "node",
       "./fetch-with-timeout": "node",
-      "./asset-cache": "node",
       "./secrets": "node",
       "./secrets/credential-sets": "node",
       "./secrets/root-key": "node",
@@ -117,11 +116,6 @@
       "types": "./dist/fetch-with-timeout.d.ts",
       "import": "./dist/fetch-with-timeout.js",
       "default": "./dist/fetch-with-timeout.js"
-    },
-    "./asset-cache": {
-      "types": "./dist/asset-cache.d.ts",
-      "import": "./dist/asset-cache.js",
-      "default": "./dist/asset-cache.js"
     },
     "./secrets": {
       "types": "./dist/secrets/index.d.ts",

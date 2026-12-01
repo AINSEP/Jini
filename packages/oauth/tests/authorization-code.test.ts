@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test, vi } from "vitest";
 import { beginAuthorizationCode, completeAuthorizationCode } from "../src/index.js";
-import { createPendingAuthorizationStore } from "../src/testing/index.js";
-import type { OAuthProviderDescriptor } from "../src/ports.js";
+import { createPendingAuthorizationStore } from "../src/pending-authorizations.js";
+import type { OAuthProviderDescriptor } from '@jini-ai/core/contracts/oauth';
 import { assertOAuthRejects, assertOAuthThrows, createFetchDouble, createTestClock, TEST_CLIENT, TEST_PROVIDER, } from "./helpers.js";
 /**
  * @file The authorization-code + PKCE grant.
