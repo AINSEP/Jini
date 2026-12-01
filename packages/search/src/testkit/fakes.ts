@@ -6,7 +6,7 @@
 import type { HttpClientPort, HttpRequest, HttpResponse, RequestRedirect } from '@jini-ai/core/primitives';
 import { encodeSearchKey, type SearchDocumentKey } from '../contract.js';
 import type {
-  SearchAccessPort, SearchIndexStatePort, SearchIndexStateRow, SearchIndexStatus, SearchSiteTargets,
+  SearchAccessPort, SearchIndexStatePort, SearchIndexStateRow, SearchSiteTargets,
   SearchStatusCounts, SearchTarget, SearchTargetPort,
 } from '../ports.js';
 
@@ -39,8 +39,6 @@ export function createUnavailableHttpClient(_required: Record<string, never> = {
   const message = optional.message ?? 'network unavailable';
   return { send: async () => { throw new Error(message); } };
 }
-
-const STATUSES: readonly SearchIndexStatus[] = ['pending', 'indexed', 'unknown', 'failed'];
 
 const targetId = (target: SearchTarget): string => JSON.stringify([target.siteId, target.providerId, target.generation]);
 const sameTarget = (a: SearchTarget | null, b: SearchTarget): boolean => a !== null && targetId(a) === targetId(b);
@@ -75,9 +73,9 @@ function createIndexState(): SearchIndexStatePort {
       return rowsOf(target).filter(row => statuses.includes(row.status) && actionable(row)).slice(0, limit);
     },
     async counts({ target }) {
-      const counts = Object.fromEntries(STATUSES.map(status => [status, 0])) as Record<SearchIndexStatus, number>;
+      const counts = { pending: 0, indexed: 0, unknown: 0, failed: 0 } satisfies SearchStatusCounts;
       for (const row of rowsOf(target)) counts[row.status] += 1;
-      return counts as SearchStatusCounts;
+      return counts;
     },
     async getWatermark({ target, collection }) { return watermarks.get(`${targetId(target)}|${collection}`) ?? null; },
     async putWatermark({ target, collection, cursor, done }) {

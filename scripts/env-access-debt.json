@@ -381,24 +381,10 @@
     },
     {
       "rule": "HW9-env-access",
-      "file": "packages/server/src/storage/backend-config.ts",
-      "line": 103,
-      "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
-      "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
-    },
-    {
-      "rule": "HW9-env-access",
       "file": "packages/sidecar/src/bootstrap.ts",
       "line": 30,
       "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
       "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
-    },
-    {
-      "rule": "HW9-env-access",
-      "file": "packages/sidecar/src/json-ipc.ts",
-      "line": 42,
-      "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
-      "fingerprint": "4be69a2b18c33ce906a4945f4749d1c8b9b8bf2e5b56bc75a49bc93e6e44138b"
     },
     {
       "rule": "HW9-env-access",

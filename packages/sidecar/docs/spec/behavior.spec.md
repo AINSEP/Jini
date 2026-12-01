@@ -4,7 +4,6 @@ Last Edited: 2026-10-03T04:10:53Z
 Hash: sha256:4b7e5a369bdaea43575102eb9d0dee52fd684d1501468d03d9e9f9b9aa779da9
 spec_mode: reverse_spec
 
-
 # Behavior Rules: sidecar
 
 ## Precedence and defaults
@@ -13,13 +12,9 @@ WHEN resolving a namespace, the package shall choose explicit namespace, supplie
 
 WHEN resolving a base, the package shall choose explicit base, environment base, then `<projectRoot>/<projectTmpDirName>/<normalized source>`, with native absolute-path resolution. Default environment is `process.env`; default project root is `process.cwd()`.
 
-WHEN composing launch environment, the package shall copy `extraEnv` (default `process.env`) and overwrite base/IPC/namespace/source with normalized values. Bootstrap shall validate app, derived IPC and conflicting IPC/namespace/source environment entries before mutating those three entries. It shall return the resolved base without writing that base back into the environment.
-
 WHEN resolving a runtime namespace root in the caller-designated runtime mode, the package shall use the parent of `runtime.base`; otherwise it shall append the normalized namespace. Default log filename is `latest.log`; registry filename is `daemon.json`.
 
 ## Guards and I/O
-
-IF an IPC path is empty, padded, contains NUL, or is neither absolute nor a Windows pipe, THEN normalization shall throw. Windows pipes are accepted by prefix; no additional pipe-name validation is supplied.
 
 IF an app runtime filename is empty, contains NUL or a separator, THEN resolution shall throw. Dot segments and run IDs are not containment-validated; consumers own safe path segments and normalizers.
 
@@ -28,14 +23,6 @@ WHEN allocating a forced port, the package shall accept integers 1–65535, reje
 WHEN reading JSON, any read/parse failure shall become `null`; generic `T` shall not perform runtime validation. Writes shall create parents, pretty-print JSON and publish by same-directory rename. Missing-file removals shall succeed; other removal errors propagate.
 
 WHEN discovering a daemon, the package shall require nonempty URL/host/start timestamp strings, positive integer PID/port and a live PID. It shall treat signal-zero `EPERM` as alive. It does not parse URL/timestamp, cap registry ports at 65535, probe HTTP readiness, or prove PID identity beyond liveness.
-
-## IPC framing and bounds
-
-WHEN serving IPC, the package shall process only the first newline-delimited JSON frame on each connection, preserve split UTF-8 characters and ignore subsequent bytes after claiming a frame. Requests over the default 1,000,000 received-byte cap shall receive `FRAME_TOO_LARGE`; the check counts the entire arriving chunk before splitting at newline. The default 30,000 ms frame deadline shall destroy incomplete connections. Neither option is range-validated.
-
-WHEN handling a valid frame fails, the package shall return `HANDLER_ERROR` with generic message and correlation `requestId`, logging redacted detail server-side. WHEN `errors` is passed, the package shall instead run one `ipc.handle` operation (scope `ipc`) around the handler and success serialization, end it before writing, and reply with `code: 'HANDLER_ERROR'` plus either the reporter's incident words and `requestId` (the `ERR-` ID) or, for a refusal, its safe words and `reason` (its own code) with no `requestId`; it shall write no console line of its own, publish `ipc.method` only from a host label matching `/^[a-z][\w.:-]{0,63}$/i` (else `unknown`), and contain a reply written to a peer that has gone with one fixed warning and no second incident. The handler has no execution timeout. The client defaults to a 1,500 ms deadline, forwards remote code/requestId on `Error`, and has no response-size cap. Client timeout does not cancel handler work.
-
-WHEN preparing a Unix endpoint, the package shall remove only an existing socket whose connection probe returns missing/refused. Live sockets and regular files remain. Named pipes need no filesystem staging. The stale-socket probe has no configured timeout.
 
 ## Respawn and supervision
 
@@ -53,6 +40,6 @@ The Node adapter shall use caller environment, detached children, piped output a
 
 The package does not provide command schemas, capability negotiation, IPC authentication/replay protection, application readiness, launch authorization, durable retry state, or a global scheduler.
 
-Malformed request JSON receives the actual parse diagnostic via the object-argument error helper ([json-ipc.ts](../../src/json-ipc.ts)). JSON writers use unique UUID temporary names. Daemon registry cleanup detaches a file, verifies the captured owner and restores a foreign record without overwriting newer publication ([json-file.ts](../../src/json-file.ts), [daemon-registry.ts](../../src/daemon-registry.ts)). Generic namespace-pointer removal remains read-then-remove and requires external serialization.
+JSON writers use unique UUID temporary names. Daemon registry cleanup detaches a file, verifies the captured owner and restores a foreign record without overwriting newer publication ([json-file.ts](../../src/json-file.ts), [daemon-registry.ts](../../src/daemon-registry.ts)).
 
-Evidence: [IPC/path/I/O characterization](../../src/__tests__/index.test.ts), [policy](../../src/supervision/__tests__/respawn-policy.test.ts), [supervisor](../../src/supervision/__tests__/supervisor.test.ts), [registry](../../src/__tests__/daemon-registry.test.ts). Tests were read, not executed.
+Evidence: [path/I/O characterization](../../src/__tests__/index.test.ts), [policy](../../src/supervision/__tests__/respawn-policy.test.ts), [supervisor](../../src/supervision/__tests__/supervisor.test.ts), [registry](../../src/__tests__/daemon-registry.test.ts). Tests were read, not executed.

@@ -18,10 +18,7 @@ import { nodeOsPorts } from './fixtures/node-os-ports.js';
 
 /**
  * Per-feature behavior that only shows up once a feature is actually serving: the readiness probe's
- * real checks, the agent-scan cache's failure path, the tool catalog's query surface, and the four
- * families the standalone daemon has never wired (`memory`/`routines`/`media`/`frontendSessions`) —
- * which are reachable here for the first time as declared, opt-in features rather than exported
- * functions no shipped composition calls.
+ * real checks, the agent-scan cache's failure path and the tool catalog's query surface.
  *
  * Every test boots a real listener on an ephemeral port so route handlers run for real; nothing is
  * stubbed except the host-supplied dependency shapes this package deliberately has no default for.
@@ -232,80 +229,7 @@ describe('toolCatalog', () => {
   });
 });
 
-describe('the families the standalone daemon never wired', () => {
-  // `memory`/`routines`/`media`/`frontendSessions` were exported from the HTTP package but called by
-  // no shipped composition — so a developer reading the reference integration would reasonably
-  // assume they were live. They are now declared, capability-gated features: off by default in both
-  // profiles (their capabilities are in no grant set), and mountable in one line.
-  const fakeMemoryDeps = {
-    notes: {} as never,
-    extractions: {} as never,
-    verifications: {} as never,
-    dataDir: '/tmp/jini-memory',
-  };
-
-  it('memory mounts when its capability is granted and it is named', async () => {
-    const { app, kernel } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'memory:store': true },
-      features: { memory: true },
-      featureOptions: { memory: fakeMemoryDeps },
-    });
-
-    expect(kernel.activation.active.map((r) => r.id)).toContain('memory');
-    expect(app._router).toBeDefined();
-  });
-
-  it('routines mounts the same way', async () => {
-    const { kernel } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'routines:schedule': true },
-      features: { routines: true },
-      featureOptions: { routines: { store: {} as never, scheduler: {} as never } },
-    });
-    expect(kernel.activation.active.map((r) => r.id)).toContain('routines');
-  });
-
-  it('media mounts the same way', async () => {
-    const { kernel } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'media:generate': true },
-      features: { media: true },
-      featureOptions: { media: { engine: {} as never, taskStore: {} as never } },
-    });
-    expect(kernel.activation.active.map((r) => r.id)).toContain('media');
-  });
-
-  it('frontendSessions mounts the same way', async () => {
-    const { kernel } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'ui:session': true },
-      features: { frontendSessions: true },
-      featureOptions: { frontendSessions: { registry: {} as never, setTimer: () => ({ cancel: () => undefined }) } },
-    });
-    expect(kernel.activation.active.map((r) => r.id)).toContain('frontendSessions');
-  });
-
-  it('refuses to mount a family whose host-supplied dependencies are missing, naming the exact option', async () => {
-    const app = express();
-    installRouteRegistrationGuard({ app });
-    await expect(
-      composeJiniKernel({
-        security: { mode: 'host' },
-        app,
-        adapter: createTestRouteHost(), resolvedPortRef: { current: 0 },
-        osPorts: nodeOsPorts, storage: { kind: 'memory' },
-        profile: 'agent-core-v1',
-        capabilities: { 'memory:store': true },
-        features: { memory: true },
-      }),
-    ).rejects.toThrow(/feature "memory" is active but "featureOptions\.memory" was not supplied/);
-  });
-
+describe('required daemon status options', () => {
   it('refuses daemonStatus without the one option it cannot derive', async () => {
     const app = express();
     installRouteRegistrationGuard({ app });
@@ -319,48 +243,6 @@ describe('the families the standalone daemon never wired', () => {
         featureOptions: egressFeatureOptions,
       }),
     ).rejects.toThrow(/"featureOptions\.daemonStatus\.requestShutdown" was not supplied/);
-  });
-});
-
-describe('remoteRunEvents', () => {
-  it('is mountable as an explicit opt-in, and fails closed until its dedicated token is configured', async () => {
-    const { url, kernel } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'run:inject': true },
-      features: { remoteRunEvents: true },
-      env: {},
-    });
-
-    expect(kernel.activation.active.map((r) => r.id)).toContain('remoteRunEvents');
-    const response = await fetch(`${url}/api/runs/whatever/tool-use`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ toolUseId: 'tu', toolId: 'echo' }),
-    });
-    // 503, not 200: a route that injects events into someone else's run must never run
-    // unauthenticated just because a host forgot to configure its token.
-    expect(response.status).toBe(503);
-  });
-
-  it('records a real tool_use into the run\'s own log once the token is present', async () => {
-    const env = { JINI_REMOTE_TOOL_BRIDGE_TOKEN: 'secret-token' };
-    const { url, kernel } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'run:inject': true },
-      features: { remoteRunEvents: true },
-      env,
-    });
-
-    const { run } = await kernel.base.lifecycle.start({ contextRef: 'ctx-1' });
-    const response = await fetch(`${url}/api/runs/${run.id}/tool-use`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer secret-token' },
-      body: JSON.stringify({ toolUseId: 'tu-1', toolId: 'echo', input: { a: 1 } }),
-    });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ recorded: true });
   });
 });
 
@@ -615,32 +497,6 @@ describe('host-supplied option overrides reach their feature', () => {
     expect(kernel.base.registry.has({ toolId: 'daemon.db.vacuum' })).toBe(true);
   });
 
-  it('honors a custom remote-tool-bridge token env var name', async () => {
-    const { url } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'run:inject': true },
-      features: { remoteRunEvents: true },
-      featureOptions: { remoteRunEvents: { tokenConfig: { tokenEnvVar: 'PRODUCT_BRIDGE_TOKEN' } } },
-      env: { PRODUCT_BRIDGE_TOKEN: 'custom-secret' },
-    });
-
-    const rejected = await fetch(`${url}/api/runs/x/tool-use`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer wrong' },
-      body: JSON.stringify({ toolUseId: 'tu', toolId: 'echo' }),
-    });
-    expect(rejected.status).toBe(401);
-
-    const accepted = await fetch(`${url}/api/runs/unknown-run/tool-use`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer custom-secret' },
-      body: JSON.stringify({ toolUseId: 'tu', toolId: 'echo' }),
-    });
-    // Past the gate; rejected on its own merits (no such run) rather than on authentication.
-    expect(accepted.status).toBe(404);
-  });
-
   it('honors every derivable daemon-status field when a host supplies it explicitly', async () => {
     const { url } = await boot({ security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() },
@@ -838,7 +694,6 @@ describe('agents feature — AgentExecutor compatibility filtering', () => {
 
 /** Every durable fixture uses the external host's installed SQLite driver. */
 function openSqlite(file: string, settings: Database.Options = {}) { return new Database(file, settings); }
-
 
 describe('L039a agent diagnostic projection pins', () => {
   it.each([

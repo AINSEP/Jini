@@ -171,7 +171,6 @@ export function buildSearchToolRegistrations(required: SearchToolDeps, optional:
     // A reindex of the same provider is a repeatable cost decision, so a grant may be remembered per provider.
     rememberKey: providerId => `search_reindex:${providerId}`,
     summary: ({ providerId }) => `Rebuild the search index in '${providerId}' (writes every public document to it).`,
-    effect: async () => undefined,
   });
 
   const setProvider = approvalTool({
@@ -228,7 +227,7 @@ function createSearchApprovalTool(required: SearchToolDeps, optional: { readonly
     prepare(ctx: ToolExecutionContext): Promise<Prepared>;
     rememberKey(providerId: string): string | undefined;
     summary(prepared: { providerId: string; fromProviderId: string | null }): string;
-    effect(providerId: string, ctx: ToolExecutionContext): Promise<void>;
+    effect?(providerId: string, ctx: ToolExecutionContext): Promise<void>;
   }): ToolHandler => createApprovalHandler<Prepared, SearchApprovalDescription | undefined>({
     prepare: ({ ctx }) => spec.prepare(ctx),
     describe: ({ prepared }) => {
@@ -242,7 +241,7 @@ function createSearchApprovalTool(required: SearchToolDeps, optional: { readonly
     run: async ({ ctx, prepared }) => {
       if ('refusal' in prepared) return prepared.refusal;
       await allow(ctx, SEARCH_MANAGE_PERMISSION);
-      await spec.effect(prepared.providerId, ctx);
+      await spec.effect?.(prepared.providerId, ctx);
       const targets = await indexer.startRebuild({ siteId, workspaceId, providerId: prepared.providerId });
       return { started: true, providerId: prepared.providerId, generation: targets.building?.generation ?? null };
     },

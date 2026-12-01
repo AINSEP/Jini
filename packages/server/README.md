@@ -27,13 +27,6 @@ uses `{ kind: 'memory' }` and needs no SQLite driver. All acquired event/journal
 belong to the kernel base, so independently disabling daemonDb/toolCatalog keeps health's
 connection intact. Failed boot closes acquired handles; shutdown is idempotent.
 
-`./storage` exports backend configuration resolution only, retaining the existing environment
-names. It never selects or opens a driver. `./storage/legacy/sqlite` exports `openDatabase(root,
-{ dataDir?, open })`, `closeDatabase()` and `migrate(db)`. This explicit local app.sqlite bootstrap
-composes unchanged concern DDL for projects, conversations/messages and rich daemon sessions.
-`./store/projects/sqlite` retains project CRUD and legacy run/awaiting-input projections over a
-borrowed handle. No content/chat file is moved or host migration ledger applied.
-
 No permanent package imports the compatibility shim. SQLite is an optional peer supplied by the
 host; the server has no driver hard dependency or autoload behavior.
 
@@ -46,8 +39,6 @@ probe routes first; in sidecar-strict mode bearer auth precedes JSON parsing, th
 guard; in jini-local mode JSON parsing precedes bearer auth and the origin guard. API packs,
 the after-API hook and status packs follow. Hosts compose read-only attenuation innermost
 around the bare executor to intercept nested recovery dispatches.
-
-Backend config, legacy SQLite acquisition/bootstrap and project CRUD/status remain owned by `@jini-ai/server/{storage,storage/legacy/sqlite,store/projects/sqlite}`. Import these entries directly; the deprecated sqlite package no longer forwards them. Storage behavior and wire data are unchanged.
 
 ## Composition contracts
 

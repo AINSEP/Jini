@@ -710,9 +710,6 @@
     "packages/server": {
       "entry": [
         "src/index.ts",
-        "src/storage/index.ts",
-        "src/storage/legacy/sqlite.ts",
-        "src/store/projects/sqlite.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"
       ],

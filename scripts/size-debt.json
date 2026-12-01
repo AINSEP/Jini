@@ -252,13 +252,6 @@
     "value": 560
   },
   {
-    "file": "packages/sidecar/src/json-ipc.ts",
-    "function": "requestJsonIpc.<anonymous>",
-    "line": 402,
-    "rule": "max-lines-per-function",
-    "value": 124
-  },
-  {
     "file": "packages/ui/src/features/connectors/components/ConnectorDetailDrawer.tsx",
     "function": "ConnectorDetailDrawer",
     "line": 400,

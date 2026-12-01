@@ -63,8 +63,6 @@ const STORAGE_PUBLIC_IMPORTS = new Set([
   '@jini-ai/daemon/store/agent-sessions/sqlite', '@jini-ai/daemon/store/agent-sessions/pglite',
   '@jini-ai/daemon/store/agent-sessions/postgres',
   '@jini-ai/registry/tool-catalog', '@jini-ai/registry/tool-catalog/sqlite',
-  '@jini-ai/server/storage', '@jini-ai/server/storage/legacy/sqlite',
-  '@jini-ai/server/store/projects/sqlite',
 ]);
 
 const EXACT_PUBLIC_IMPORTS = new Set([

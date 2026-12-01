@@ -19,77 +19,38 @@
  * The inverse is enforced too: explicitly enabling a feature whose capability is denied is a boot
  * error, never a silent win for either side.
  */
-import type { Pack } from '@jini-ai/core';
-import type { RouteHostContext } from '@jini-ai/core/contracts/server';
+import type { AnyPack } from '@jini-ai/core/composition';
 import type { DaemonRouteHost } from '@jini-ai/daemon/http';
 
 import type { JiniKernelBase } from './kernel-base.js';
-
-/** Any pack, regardless of its dep/service types — mirrors `@jini-ai/http-kit`'s own local alias. */
-export type AnyPack = Pack<any, any, string>;
 
 /**
  * What mounting a feature grants a caller who can reach it. Deliberately coarse and closed: the
  * value of this vocabulary is that a host can answer "what did I just turn on?" by reading one
  * list, which stops being true the moment the list is long enough to skim.
  */
-export type CapabilityId =
+const CAPABILITY_ID_SET = Object.freeze({
   /** Create, observe, cancel and stream runs. The contract every consumer of this kernel needs. */
-  | 'run:transport'
-  /** Write agent events into a run this process does not own. Strictly more authority than
-   * `tool:delegated` (which at least routes through `ToolExecutor`'s policy) — never granted by
-   * any shipped profile. */
-  | 'run:inject'
-  /** Enumerate and re-probe the agent CLIs installed on this machine. */
-  | 'agent:discovery'
-  /** The agent-facing door onto the shared `ToolRegistry`. */
-  | 'tool:delegated'
-  /** Durable, searchable descriptor catalog of the registered tool set. */
-  | 'tool:catalog'
-  /** Read host state: installed editors, active resource context. */
-  | 'host:read'
-  /** Spawn a process on the host — a pty, or an external application. */
-  | 'host:exec'
-  /** Inspect, integrity-check, or rewrite a database file in place. */
-  | 'db:admin'
-  /** Outbound calls to third parties, and the credentials that go with them. */
-  | 'net:egress'
-  /** Report daemon status and request its shutdown. */
-  | 'daemon:control'
-  /** Read/write the durable memory note store. */
-  | 'memory:store'
-  /** Create and run scheduled routines. */
-  | 'routines:schedule'
-  /** Generate media through a dispatch engine. */
-  | 'media:generate'
-  /** Bridge to an attached frontend surface's own capabilities. */
-  | 'ui:session';
-
-/**
- * The runtime half of {@link CapabilityId}.
- *
- * Declared as a `Record<CapabilityId, true>` rather than a plain array so drift is a compile error
- * in **both** directions: a union member missing here fails the `Record`'s exhaustiveness, and a
- * key here that is not in the union fails the object literal's excess-property check. A validation
- * list that can silently fall behind the type it validates is worse than none, because it reads as
- * closed while quietly admitting whatever was added last.
- */
-const CAPABILITY_ID_SET: Readonly<Record<CapabilityId, true>> = Object.freeze({
   'run:transport': true,
-  'run:inject': true,
+  /** Enumerate and re-probe the agent CLIs installed on this machine. */
   'agent:discovery': true,
+  /** The agent-facing door onto the shared `ToolRegistry`. */
   'tool:delegated': true,
+  /** Durable, searchable descriptor catalog of the registered tool set. */
   'tool:catalog': true,
+  /** Read host state: installed editors, active resource context. */
   'host:read': true,
+  /** Spawn a process on the host — a pty, or an external application. */
   'host:exec': true,
+  /** Inspect, integrity-check, or rewrite a database file in place. */
   'db:admin': true,
+  /** Outbound calls to third parties, and the credentials that go with them. */
   'net:egress': true,
+  /** Report daemon status and request its shutdown. */
   'daemon:control': true,
-  'memory:store': true,
-  'routines:schedule': true,
-  'media:generate': true,
-  'ui:session': true,
 });
+
+export type CapabilityId = keyof typeof CAPABILITY_ID_SET;
 
 /** Every capability this vocabulary declares, for error messages and for exhaustive iteration. */
 export const CAPABILITY_IDS: readonly CapabilityId[] = Object.freeze(
@@ -132,16 +93,14 @@ export type FeaturePhase = 'probe' | 'api' | 'status';
 export interface FeatureBuildContext {
   /** Kernel-owned infrastructure. Features **borrow** from here; they never own or close it. */
   readonly kernel: JiniKernelBase;
-  readonly adapter: RouteHostContext;
   /**
-   * What a daemon route group that returns its routes as data is given: `adapter` plus the timers,
+   * What a daemon route group that returns its routes as data is given: the adapter plus the timers,
    * the constant-time compare, the internal-error reporter and the JSON body limit. Built once per
    * composition, so every group of one kernel shares the same policy.
    */
   readonly routeHost: DaemonRouteHost;
   /** The port the listener bound, read on every call because routes are built before the listener binds. */
   readonly resolvedPortRef: { readonly current: number };
-  readonly env: NodeJS.ProcessEnv;
 }
 
 /** What a feature contributes once it has been selected for composition. */
@@ -219,10 +178,7 @@ export const JINI_PROFILES: Readonly<Record<JiniProfileId, JiniProfile>> = Objec
   }),
   /**
    * `createLocalNodeDaemon`'s historical surface, frozen as a compatibility profile: exactly the
-   * capabilities the standalone daemon has always mounted. `run:inject`, `memory:store`,
-   * `routines:schedule`, `media:generate` and `ui:session` are **absent by design** — those route
-   * families were never wired by that preset, and granting them here would silently expand a
-   * shipped daemon's surface.
+   * capabilities the standalone daemon has always mounted.
    */
   'local-daemon-v1': Object.freeze({
     id: 'local-daemon-v1',

@@ -4,7 +4,6 @@ Last Edited: 2026-10-03T04:10:53Z
 Hash: sha256:6c3ad191439dc0f97a34aff25bf94d740229333e4c63afdc573f071887451e73
 spec_mode: reverse_spec
 
-
 # API contract: @jini-ai/server
 
 ## Entry points and calling convention
@@ -12,9 +11,6 @@ spec_mode: reverse_spec
 | Import suffix | Public surface |
 |---|---|
 | package root | Node listener preset, embedded kernel composition, base resources, features/profiles/activation, shutdown helpers, frontend-control compatibility export |
-| `/storage` | Backend selection types, resolver and error class; no database acquisition |
-| `/storage/legacy/sqlite` | `openDatabase`, `closeDatabase`, `migrate`; owned local singleton |
-| `/store/projects/sqlite` | Synchronous project CRUD/status/awaiting-input projections and `LEGACY_PROJECTS_DDL` |
 
 The desired consumer-adapter convention is `(required, optional = {})`. Current one-object/positional source signatures below remain callable; this specification does not invent overloads. Node/Express are required for the root. SQL drivers are supplied explicitly by the host, never autoloaded by this package.
 
@@ -41,7 +37,7 @@ createJiniKernelBase(options: CreateJiniKernelBaseOptions): Promise<JiniKernelBa
 | resolveWorkspaceRoot | Omitted resolver denies all resource-root lookup rather than guessing a path |
 | httpExtensions | `(app: Express, {adapter, lifecycle, dataDir}) => void`, after API features and before caller packs/status |
 | toolRegistrations | Host descriptor/handler/policy triples sharing kernel registry and executor |
-| resolveDelegatedPrincipal | Host request-to-Principal resolver; absent uses role-less anonymous identity with a wiring warning |
+| resolveDelegatedPrincipal | Host request-to-Principal resolver; absent resolution refuses the delegated call |
 | discoveryFile | `<dataDir>/daemon.json`; false disables discovery |
 | onShutdown | Host teardown callback before base handles close |
 
@@ -49,7 +45,7 @@ createJiniKernelBase(options: CreateJiniKernelBaseOptions): Promise<JiniKernelBa
 
 It returns `{base, daemon, activation, disposeFeatures(), disposeCallerPacks(), closeBase(), close()}`. Every close/dispose method returns Promise<void>. It mounts an app but opens no listener; host owns its HTTP server. Caller pack HTTP routes require explicit mounting in onAfterApiRoutes; kernel composition creates their services and registers their tools, but does not automatically mount their HTTP routes.
 
-`createJiniKernelBase` requires storage and accepts agentExecutor overrides in the same object. Return has eventLog, journalEventLog, lifecycle, agentExecutor, registry, toolExecutor, sqlite (handle/path/dataDir or null), close. The base owns acquired resources; features only borrow them.
+`createJiniKernelBase` requires storage and accepts agentExecutor overrides in the same object. Return has eventLog, lifecycle, agentExecutor, registry, toolExecutor, sqlite (handle/path/dataDir or null), close. The base owns acquired resources; features only borrow them.
 
 ```ts
 import express from 'express';
@@ -66,7 +62,7 @@ await daemon.stop();
 
 ## Features, profiles and helpers
 
-`JiniFeature = {id, provides: readonly CapabilityId[], requires?, phase?, compose(context): FeatureComposition}`. Context supplies kernel/adapter/env; composition returns `{pack, afterTools?}`. Phase defaults api and is probe/api/status. `AnyPack`, `FeatureBuildContext`, `FeatureComposition`, profile/phase/activation types and configuration/result types are exported by the root barrel.
+`JiniFeature = {id, provides: readonly CapabilityId[], requires?, phase?, compose(context): FeatureComposition}`. Context supplies kernel, routeHost and resolvedPortRef; composition returns `{pack, afterTools?}`. Phase defaults api and is probe/api/status. `FeatureBuildContext`, `FeatureComposition`, profile/phase/activation types and configuration/result types are exported by the root barrel.
 
 | Current signature / constant | Return and ports |
 |---|---|
@@ -83,55 +79,16 @@ await daemon.stop();
 | `closeHttpServer(server: http.Server, options: CloseHttpServerOptions = {})` | Promise<void>; idleCloseMs 1000, closeTimeoutMs 5000 |
 | `installGracefulShutdown(stop: () => Promise<void>, options: GracefulShutdownOptions = {})` | `{uninstall():void}`; SIGTERM/SIGINT, timeoutMs 10000, onExit defaults process.exit |
 | `CAPABILITY_IDS`, `CORE_CAPABILITIES`, `JINI_PROFILES` | Frozen capability/profile vocabulary |
-| `LOCAL_DAEMON_PRINCIPAL`, `ANONYMOUS_DELEGATED_PRINCIPAL` | Principal identities `local-daemon`, `anonymous-delegated`; no implicit permission grants |
+| `LOCAL_DAEMON_PRINCIPAL` | Principal identity `local-daemon`; no implicit permission grants |
 | `DEFAULT_DAEMON_BIND_HOST` | `'127.0.0.1'` |
 
-BuiltInFeatureOptions groups host seams for health, runs, agents, hostTools, terminal, daemonDb, delegatedToolCalls, remoteRunEvents, xai, daemonStatus, memory, routines, media and frontendSessions. Required options for a selected feature are checked while composing it. The full current group shapes are in [builtin-features.ts](../../src/builtin-features.ts); no default host memory/routine/media engine is invented.
+BuiltInFeatureOptions groups host seams for health, runs, agents, hostTools, terminal, daemonDb, delegatedToolCalls, modelProxy, research and daemonStatus. Required options for a selected feature are checked while composing it. The full current group shapes are in [builtin-features.ts](../../src/builtin-features.ts); no default host memory/routine/media engine is invented.
 
 `createFrontendControl` is **not** exported from `@jini-ai/server`: it is owned by `@jini-ai/daemon/http`, and a host imports it from there (see `@jini-ai/daemon`'s API spec for its signature, resolver, defaults and the `FrontendControl` it returns). Wire its `routes({ host })` (a route list for `mountRoutes`), `toolRegistrations` and `bindOnStarted` to the host's routes, registry and start driver; `setTimer` is required (the preset exports `nodeSessionTimer`).
 
-## Backend selection and local storage
-
-```ts
-resolveSqliteBackendConfig(required: Record<string, never>, optional: { env?: Record<string, string | undefined> } = {}): SqliteBackendConfig;
-openDatabase({ projectRoot, open }: { projectRoot: string; open: SqliteSyncOpener }, options: { dataDir?: string; filesystem?: Pick<typeof fs, 'mkdirSync'> } = {}): SqliteDb;
-closeDatabase(): void;
-migrate({ db }: { db: SqliteDb }): void;
-```
-
-`/storage` exports `SqliteBackendKind = 'sqlite' | 'postgres'`, `SqliteBackendConfig`, `SqliteBackendConfigError(message)`. Selection uses `JINI_SQLITE_BACKEND` (sqlite default), and for postgres requires `JINI_PG_HOST`, `JINI_PG_DATABASE`, `JINI_PG_USER`; port defaults 5432 and SSL mode require. It does not open PostgreSQL or implement a selectable PostgreSQL host preset.
-
-Legacy open requires options.open even if a singleton already exists. Default file is `<projectRoot>/.jini/app.sqlite`; explicit dataDir is resolved absolutely. It creates the directory, applies WAL and foreign_keys ON, runs migrate, and caches by path. migrate executes legacy project/chat/agent-session DDL; no migration ledger is maintained.
-
-```ts
-import { openDatabase, closeDatabase } from '@jini-ai/server/storage/legacy/sqlite';
-const db = openDatabase(workspaceRoot, { open: hostSqliteOpen });
-// Borrow db for authorized legacy concern calls.
-closeDatabase();
-```
-
-## Project SQLite adapter
-
-All methods below are synchronous, borrow db: SqliteDb, require host authorization, and use host-created projects/conversations/messages tables. They do not enforce user/tenant scope.
-
-| Current signature | Result |
-|---|---|
-| `listProjects({ db }: { db: SqliteDb })` / `getProject({ db, id }: { db: SqliteDb; id: string })` | normalized ProjectRow[] / ProjectRow or null |
-| `insertProject({ db, project: p }: { db: SqliteDb; project: DbRow })` / `updateProject({ db, id, patch }: { db: SqliteDb; id: string; patch: DbRow }, optional: { clock?: { now(): number } } = {})` | normalized ProjectRow or null |
-| `deleteProject({ db, id }: { db: SqliteDb; id: string })` | void; cascades are schema-dependent |
-| `listLatestProjectRunStatuses({ db }: { db: SqliteDb })` | Map keyed by project ID |
-| `listLatestConversationRunStatuses({ db }: { db: SqliteDb })` / `listFirstConversationRunStatuses({ db }: { db: SqliteDb })` | Map keyed by conversation ID |
-| `listLatestRunStatuses({ db }: { db: SqliteDb })` | Map keyed by run ID |
-| `listProjectsAwaitingInput({ db }: { db: SqliteDb })` / `listConversationsAwaitingInput({ db }: { db: SqliteDb })` | Set of matching IDs |
-| `LEGACY_PROJECTS_DDL` | Explicit idempotent table bootstrap SQL |
-
-ProjectRow contains id/name/pendingPrompt?/metadata?/customInstructions?/createdAt/updatedAt; timestamps are numbers. Status map values contain `{value, updatedAt, runId?}` in an open DbRow. Normalization maps starting→running, cancelled→canceled, unknown→not_started. Example: `db.exec(LEGACY_PROJECTS_DDL); const projects = listProjects(db);` after host authentication and remaining schema bootstrap.
-
 ## Evidence and unavailable path
 
-The package manifest exposes no `/lifecycle` path yet, despite source for staged boot/readiness. This specification covers all four existing paths; that proposed import remains unavailable. Evidence: current exported source, composition/kernel/activation/bootstrap tests and storage ownership/config tests; none were executed.
-
-defaultServerMessages is a root export containing invalidSecurityMode copy used when the supplied compose security mode is not supported. It changes display text only; capability IDs, storage keys and security-mode wire values remain unchanged.
+The package manifest exposes no `/lifecycle` path yet, despite source for staged boot/readiness. This specification covers the retained public paths; that proposed import remains unavailable. Evidence: current exported source, composition/kernel/activation/bootstrap tests; none were executed.
 
 ## Supplementary public contracts
 
@@ -148,4 +105,4 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./storage`, `./storage/legacy/sqlite`, `./store/projects/sqlite`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./adapters/node-pty`, `./owner-store`, `./shutdown`, `./shutdown/boot-work`, `./shutdown/idle-park`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
