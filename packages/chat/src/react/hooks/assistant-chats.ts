@@ -575,7 +575,7 @@ export function createAssistantChatsClient({ ports }: { ports: AssistantChatsCli
         const commit = (messages: ChatMessage[]) => {
           // A slower load for a conversation the user has since navigated away from must not land.
           if (switchSeqRef.current !== seq) return;
-          writtenRef.current.set(id, new Set(messages.map(savedMessageWriteKey)));
+          writtenRef.current.set(id, new Set(messages.map(message => messageWriteKey({ message }, {}))));
           setInitialMessages(messages);
           commitActiveId(id);
           // A user-initiated switch is exactly when remounting the pane IS the intent.
@@ -1030,10 +1030,6 @@ export function createAssistantChatsClient({ ports }: { ports: AssistantChatsCli
     resolveRememberedConversation: (required: Parameters<typeof resolveRememberedConversation>[0], _options: Record<string, never> = {}) => resolveRememberedConversation(required),
     useAssistantChats: ({ port }: { port: AssistantChatsPort }, options: { lastConversation?: LastConversationStore } = {}) => useAssistantChats(port, options),
   };
-}
-
-function savedMessageWriteKey(message: ChatMessage): string {
-  return messageWriteKey({ message }, {});
 }
 
 function renamedConversations({ current, id, title }: { current: AssistantConversation[]; id: string; title: string }): AssistantConversation[] {

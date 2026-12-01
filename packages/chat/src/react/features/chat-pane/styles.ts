@@ -358,7 +358,8 @@ export const CHAT_PANE_STYLES = `
 /* Visually hidden but present in the DOM (never display:none) so the polite live region beside
    each copy button still gets announced — same clip-rect technique this package already uses for
    its other visually-hidden-but-functional controls. */
-.jini-chat-pane .jini-message-copy-status {
+.jini-chat-pane .jini-message-copy-status,
+.jini-chat-pane .jini-md-code-copy-status {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1710,16 +1711,6 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-md-code-copy:hover { color: var(--jini-chat-muted); background: var(--jini-chat-border); }
 .jini-chat-pane .jini-md-code-copy:focus-visible { outline: 2px solid var(--jini-chat-accent); outline-offset: 1px; }
-/* Visually hidden but present in the DOM (never display:none) so this polite live region still
-   gets announced — same clip-rect technique 'jini-message-copy-status' above already uses. */
-.jini-chat-pane .jini-md-code-copy-status {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-}
 /* The small arrow after a link to the owner's own site/admin ('MarkdownLink.tsx'): the link text
    navigates this tab, the arrow opens a new one. Kept faint so it reads as an aside to the link, not
    a second link; 'currentColor' on the glyph follows it. */
@@ -1804,18 +1795,22 @@ export const CHAT_PANE_STYLES = `
   cursor: pointer;
 }
 .jini-md-table-expand:hover { color: var(--jini-chat-text-strong); }
-.jini-md-table-modal {
-  max-width: min(90vw, 900px);
-  max-height: 80vh;
-  overflow: auto;
-  padding: 20px;
+.jini-md-table-modal,
+.jini-attachment-preview-dialog {
   color: var(--jini-chat-text);
   background: var(--jini-chat-panel);
   border: 1px solid var(--jini-chat-border);
   border-radius: 12px;
   box-shadow: var(--jini-chat-popover-shadow, 0 18px 46px rgba(13, 12, 10, .15), 0 2px 8px rgba(13, 12, 10, .06));
 }
-.jini-md-table-modal::backdrop {
+.jini-md-table-modal {
+  max-width: min(90vw, 900px);
+  max-height: 80vh;
+  overflow: auto;
+  padding: 20px;
+}
+.jini-md-table-modal::backdrop,
+.jini-attachment-preview-dialog::backdrop {
   background: rgba(0, 0, 0, .4);
 }
 .jini-md-table-modal-close {
@@ -1854,14 +1849,6 @@ export const CHAT_PANE_STYLES = `
   width: min(90vw, 720px);
   max-height: 80vh;
   padding: 0;
-  color: var(--jini-chat-text);
-  background: var(--jini-chat-panel);
-  border: 1px solid var(--jini-chat-border);
-  border-radius: 12px;
-  box-shadow: var(--jini-chat-popover-shadow, 0 18px 46px rgba(13, 12, 10, .15), 0 2px 8px rgba(13, 12, 10, .06));
-}
-.jini-attachment-preview-dialog::backdrop {
-  background: rgba(0, 0, 0, .4);
 }
 .jini-attachment-preview-header {
   display: flex;
