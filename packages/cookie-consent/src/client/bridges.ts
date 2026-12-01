@@ -1,6 +1,6 @@
 /** UI and outside CMP bridges use the same state and receipt-enforcing API as the built-in banner. */
 import { BRIDGE_KIND, type ConsentBridge, type JiniConsentApi, type SlotKind } from '../contract.js';
-export const BRIDGE_SLOT: SlotKind<ConsentBridge> = {
+const BRIDGE_SLOT: SlotKind<ConsentBridge> = {
   kind: BRIDGE_KIND,
   accept: ({ contribution }) => typeof contribution.mount === 'function' || typeof contribution.src === 'string'
     ? contribution as unknown as ConsentBridge : 'mount() or module src needed',

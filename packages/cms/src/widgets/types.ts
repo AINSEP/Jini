@@ -68,10 +68,10 @@ export type WidgetTypeKey = "text" | "social-links" | "recent-entries" | "menu" 
  * `query`/`form`/`entry-reference` types have a registered resolver in the
  * closed `CORE_RESOLVERS` map (`resolvers/index.ts`).
  */
-export type WidgetCapability = "static" | "query" | "form" | "entry-reference";
+type WidgetCapability = "static" | "query" | "form" | "entry-reference";
 
 /** Where a widget type may legally be placed. */
-export type WidgetPlacementContext = "region" | "inline";
+type WidgetPlacementContext = "region" | "inline";
 
 /**
  * A widget type's **registration** — plain, JSON-serializable data.
@@ -266,3 +266,6 @@ export interface WidgetResolver {
     context: WidgetResolveContext
   ): Promise<ReadonlyMap<UUID, WidgetResolveResult>>;
 }
+
+/** The unsaved widget a preview resolves without persistence. */
+export interface WidgetPreviewInput { widgetType: string; content: JsonObject }

@@ -6,24 +6,16 @@
  */
 export {
   createWorkspace,
-  validateWorkspaceNameAndSlug,
   WorkspaceConflictError,
   WorkspaceLastRemainingError,
   WorkspaceNotFoundError,
   WorkspaceValidationError,
-  type CreateWorkspaceDeps,
-  type CreateWorkspaceInput,
-  type CreateWorkspaceRequired,
-  type CreateWorkspaceOptional,
   type WorkspaceRecord,
   type WorkspaceRepoPort,
 } from "./create.js";
 
 export {
   updateWorkspace,
-  type UpdateWorkspaceDeps,
-  type UpdateWorkspaceInput,
-  type UpdateWorkspaceRequired,
 } from "./update.js";
 
 export {

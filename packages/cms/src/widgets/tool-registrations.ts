@@ -26,7 +26,7 @@ import { WidgetEmbedReorderCountMismatchError } from "./embed-service.js";
 import { WidgetAreaConflictError, WidgetAreaNotFoundError, WidgetConfigValidationError, WidgetEmbedGuardrailError, WidgetEmbedHostNotFoundError, WidgetEmbedHostUnsupportedError, WidgetEmbedPlacementNotFoundError, WidgetForbiddenError, WidgetInstanceNotFoundError, WidgetTypeUnregisteredError, WidgetVersionConflictError } from "./errors.js";
 import { widgetsBindRegionHandler, widgetsGetRegionHandler, widgetsInsertEmbedHandler, widgetsListRegionsHandler, widgetsRemoveEmbedHandler, widgetsReorderEmbedsHandler, widgetsSetRegionPlacementsHandler } from "./tool-handlers.areas.js";
 import { widgetsCreateInstanceHandler, widgetsGetInstanceHandler, widgetsListInstancesHandler, widgetsTrashInstanceHandler, widgetsUpdateInstanceHandler } from "./tool-handlers.instances.js";
-import type { WidgetsHandlerArgs, WidgetsPackageToolDeps, WidgetsSchemaGuard } from "./tool-handlers.types.js";
+import type { WidgetsHandlerArgs, WidgetsPackageToolDeps } from "./tool-handlers.types.js";
 
 const MUTATES_DURABLE_STATE = "mutates-durable-state";
 
@@ -145,9 +145,6 @@ function toModelFacingWidgetsConflictError({ err }: { err: unknown }, { hostRead
   return undefined;
 }
 
-const withWidgetsSchema = ({ catalog }: { catalog: Parameters<typeof withSchemaOnRejection>[0]["catalog"] }): WidgetsSchemaGuard => ({ toolId, fn }) =>
-  withSchemaOnRejection({ toolId, catalog, isShapeRejection: ({ error }) => isWidgetsShapeRejection({ error }), fn });
-
 /**
  * Builds Widgets' tool registrations over the host's deps: the id -> handler table, wrapped once so
  * every handler reports its typed domain errors to the model as a `ToolInputError`.
@@ -172,7 +169,8 @@ export function buildWidgetsToolRegistrations(
   { hostReads }: { hostReads?: HostReadVocabulary | undefined } = {},
 ): ToolRegistration[] {
   const catalog = indexCatalogById({ catalog: resolveHostReadRefs({ value: widgetsAgentToolCatalog }, { hostReads }) });
-  const args: WidgetsHandlerArgs = { deps, withSchema: withWidgetsSchema({ catalog }) };
+  const args: WidgetsHandlerArgs = { deps, withSchema: ({ toolId, fn }) =>
+    withSchemaOnRejection({ toolId, catalog, isShapeRejection: isWidgetsShapeRejection, fn }) };
   const handlers: Record<string, ToolHandler> = {
     widgets_list_instances: widgetsListInstancesHandler(args),
     widgets_get_instance: widgetsGetInstanceHandler(args),

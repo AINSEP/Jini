@@ -17,7 +17,7 @@ import { WIDGET_CONTENT_TYPE } from "./types.js";
 /** The one repo capability this needs: the same slug lookup render-time resolution uses. */
 export type WidgetSlugLookupPort = Pick<EntryRepoPort, "findBySlug">;
 
-export interface NormalizeWidgetSlugMarkersRequired {
+interface NormalizeWidgetSlugMarkersRequired {
   readonly deps: { readonly entryRepo: WidgetSlugLookupPort };
   readonly input: { readonly workspaceId: UUID; readonly html: string };
 }

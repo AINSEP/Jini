@@ -1,5 +1,4 @@
 import type { EntryDisplayListPort, EntryListExcludingTypesPort, CollectionListPort, MenusPort, FormDefinitionReadPort } from "./ports.js";
-import type { EntryListPort } from "../../entries/index.js";
 
 import type { NavMenuReadModel, ResolveTargetHrefFn } from "../../navigation/index.js";
 import type { WidgetResolver, WidgetTypeKey } from "../types.js";
@@ -30,8 +29,8 @@ export interface CoreResolverDeps {
    * `{"type":"collection"}` marker (C2). Widened again by review fix 3b with
    * `EntryListExcludingTypesPort`, the legacy (no-`collection`) path's query-level
    * `SYSTEM_CONTENT_TYPES` exclusion. Both composition roots' real `entryRepo` already implements
-   * all three (`server/runtime/composition/{app,deps}.ts`'s `TrashAwareInMemoryEntryRepo`/`SqliteEntryRepo`). */
-  entryList: EntryListPort & EntryDisplayListPort & EntryListExcludingTypesPort;
+   * both read capabilities (`server/runtime/composition/{app,deps}.ts`'s `TrashAwareInMemoryEntryRepo`/`SqliteEntryRepo`). */
+  entryList: EntryDisplayListPort & EntryListExcludingTypesPort;
   navMenuReadModel: NavMenuReadModel;
   formDefinitionRepo: FormDefinitionReadPort;
   /** Host WebCrypto port for the contact-form schema digest. */

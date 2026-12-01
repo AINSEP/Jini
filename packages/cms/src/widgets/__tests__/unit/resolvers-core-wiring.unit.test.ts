@@ -31,6 +31,7 @@ const MENU: NavMenuEntry = {
 };
 
 function deps(overrides: Partial<CoreResolverDeps> = {}): CoreResolverDeps {
+  const entryList = { listByWorkspace: unexpected, listPublishedForDisplay: unexpected, listByWorkspaceExcludingTypes: async () => [] };
   return {
     crypto: webcrypto,
     menus: { resolveMenuDoc },
@@ -42,7 +43,7 @@ function deps(overrides: Partial<CoreResolverDeps> = {}): CoreResolverDeps {
       isCollectionListLayout: (value: unknown): value is "list" => value === "list",
       systemContentTypes: [],
     },
-    entryList: { listByWorkspace: unexpected, listPublishedForDisplay: unexpected, listByWorkspaceExcludingTypes: async () => [] },
+    entryList,
     formDefinitionRepo: { findById: async () => null, findBySlug: async () => null },
     contentTypes: { findByKey: async () => null },
     ...overrides,

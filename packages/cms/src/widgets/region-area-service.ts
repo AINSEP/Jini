@@ -1,3 +1,4 @@
+import { entriesWriteDeps } from "./entry-write-deps.js";
 import type { WidgetHostPorts } from "./host-ports.js";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 /**
@@ -26,7 +27,6 @@ import type { EntryRefsRepoPort } from "./ports.js";
 import type { ContentTypeRepoPort } from "../content-types/index.js";
 import type { EntryListPort, EntryRecord, EntryRepoPort } from "../entries/index.js";
 import {
-  PRE_AUTHORIZED,
   requireWidgetPermission,
   WIDGETS_SYSTEM_ACTOR_ID,
   WIDGETS_SYSTEM_MUTATION_ACTOR,
@@ -81,26 +81,9 @@ async function extractAndStoreAreaRefs(deps: RegionAreaServiceDeps, workspaceId:
   await deps.entryRefsRepo.replaceForSource({ workspaceId, sourceEntryId: entry.id, refs });
 }
 
-/**
- * The one shared shape both `createEntry` (`bindWidgetArea`) and `updateEntry`
- * (`mutateWidgetAreaPlacements`) below need. Bridges `deps.outbox` (the raw, full-`DomainEvent`
- * infra port) through `toEntryOutbox` into the narrower `{enqueue({name,payload})}` shape those
- * chokepoints declare locally — previously `deps.outbox` was forwarded unwrapped here, which
- * compiled but threw `NOT NULL constraint failed: outbox_events.id` against the real SQLite outbox
- * on every region bind/placement-mutation. Both call sites share this one helper already, so fixing
- * it here fixes both at once — see `write-service.ts`'s identically-named, identically-reasoned
- * helper for the full investigation pointer.
- */
-function entriesWriteDeps(deps: RegionAreaServiceDeps, workspaceId: string) {
-  return {
-    entryRepo: deps.entryRepo,
-    contentTypeRepo: deps.contentTypeRepo,
-    clock: deps.clock,
-    ids: deps.ids,
-    authorize: PRE_AUTHORIZED,
-    outbox: deps.host.entries.toEntryOutbox({ outbox: deps.outbox, clock: deps.clock, idGen: deps.ids, workspaceId }),
-    onWritten: (entry: EntryRecord) => extractAndStoreAreaRefs(deps, workspaceId, entry),
-  };
+/** Area writes extract their own references inside the entries transaction. */
+function areaEntriesWriteDeps({ deps, workspaceId }: { deps: RegionAreaServiceDeps; workspaceId: string }) {
+  return { ...entriesWriteDeps({ deps, workspaceId }), onWritten: (entry: EntryRecord) => extractAndStoreAreaRefs(deps, workspaceId, entry) };
 }
 
 export interface BindWidgetAreaInput {
@@ -136,7 +119,7 @@ export async function bindWidgetArea(required: BindWidgetAreaRequired, _optional
     let entry = await deps.entryRepo.findBySlug({ workspaceId: input.workspaceId, type: WIDGET_AREA_CONTENT_TYPE, slug });
     if (!entry) {
       const created = await deps.host.entries.createEntry({
-        deps: entriesWriteDeps(deps, input.workspaceId),
+        deps: areaEntriesWriteDeps({ deps, workspaceId: input.workspaceId }),
         input: {
           actorId: WIDGETS_SYSTEM_ACTOR_ID,
           // The widgets subsystem creating its own region area acts for nobody: a system write.
@@ -238,7 +221,7 @@ export async function mutateWidgetAreaPlacements(
     const nextDoc = areaDocWithPlacements({ doc: currentPayload.doc, placements: input.placements });
 
     const result = await deps.host.entries.updateEntry({
-      deps: entriesWriteDeps(deps, input.workspaceId),
+      deps: areaEntriesWriteDeps({ deps, workspaceId: input.workspaceId }),
       input: {
         actorId: input.actor.principalId,
         actor: trustedWidgetActor({ actor: input.actor }),
