@@ -58,7 +58,6 @@ Components use `Component(props: ComponentProps): ReactNode` or React's `forward
 | viewing/versioning | Viewer shell/body/action/comment/split-pane components receive file data and controlled actions. Version manager receives `VersionManagerDependencies` with version data and clipboard ports. HTML viewer receives document/preview inputs and bridge callbacks. |
 | selection/workflows | List-detail panel, recurring schedule picker, mention autocomplete, resource board/row list, command palette, tab launcher, revision review, progress card, browser chrome, file dropzone and folder drop each use their exported props/controller types. Catalogs, search, revisions, schedule execution and navigation remain caller data/ports. |
 | iframe pooling | `IframeKeepAliveProvider({children, maxMounted?})`, `PooledIframe(props: PooledIframeProps)` and `useIframeKeepAlivePool(): IframeKeepAlivePoolValue`. Pool methods are legacy positional `attach(key, host, create)`, `release(key)`, `evict(key)`, `evictMatching(predicate, options?)`. |
-| observability | Legacy `installWebObservability(options = {}): () => void`; individual boot/long-task/resource/visibility/white-screen installers, `trackIframeLoad`. Supply `SafetyEventReporter`; absent reporter is a no-op. |
 | utilities | UUIDs, URL/endpoint policy, notifications/audio, timezone, ZIP, SSE, clipboard, appearance, DOM subscriptions, auto-open-file, localized URLs, markdown scroll sync, polygon selection, wheel tab scrolling, color math, design-markdown parsing and named filesystem errors. Browser-side adapters use the browser capabilities stated by their source types. |
 
 Minimal root wiring:
@@ -124,7 +123,7 @@ import '@jini-ai/ui/admin-widgets.css';
 
 ## `/panel-kit` and `/fetch-query`
 
-`/panel-kit` re-exports all `/fetch-query` contracts. The required/optional object split below is implemented:
+`/panel-kit` re-exports the `/fetch-query` hooks and provider. Import neutral query types from `@jini-ai/core/fetch`; the default entry retains only the deprecated `FetchQueryEnvironmentPort` alias for existing hosts. The required/optional object split below is implemented:
 
 ```ts
 FetchQueryProvider({ children: ReactNode, environment?: FetchQueryEnvironmentPort }): JSX.Element
@@ -134,7 +133,7 @@ useCachedLoader<T>({ key, fetch }: Pick<CachedLoaderOptions<T>, "key" | "fetch">
 useInvalidate(): (required: { key: QueryKey }) => void
 ```
 
-`QueryKey = readonly (string | number)[]`. Query result: `{data: T|undefined, error: Error|null, status: 'loading'|'success'|'error', isFetching: boolean, refetch(): void}`. Mutation result: `{mutate({input}): Promise<O>, status: 'idle'|'pending'|'success'|'error', error: Error|null, reset(): void}`. Loader: `{peek(): T|undefined, load(): Promise<T>, replace({value: T}): void}`. Supply fetch/run implementations; the provider owns the cache. `FetchQueryCache` and its clock/scheduler interfaces are internal, not subpath exports. The provider's optional environment port is structurally `{isOnline(): boolean, subscribeOnline({listener: (online:boolean) => void}): () => void, subscribeFocus({listener: () => void}): () => void}`; default adapter uses browser online/offline/focus/visibility. Keep its identity stable to retain the same cache. The named environment interface itself is not re-exported from this entry. `FetchQueryAdapter` describes hook-compatible adapters; the provider has no query-adapter prop.
+`QueryKey = readonly (string | number)[]`. Query result: `{data: T|undefined, error: Error|null, status: 'loading'|'success'|'error', isFetching: boolean, refetch(): void}`. Mutation result: `{mutate({input}): Promise<O>, status: 'idle'|'pending'|'success'|'error', error: Error|null, reset(): void}`. Loader: `{peek(): T|undefined, load(): Promise<T>, replace({value: T}): void}`. Supply fetch/run implementations; the provider owns the cache. `FetchQueryCache` and its clock/scheduler interfaces are internal, not subpath exports. The provider's optional environment port is structurally `{isOnline(): boolean, subscribeOnline({listener: (online:boolean) => void}): () => void, subscribeFocus({listener: () => void}): () => void}`; default adapter uses browser online/offline/focus/visibility. Keep its identity stable to retain the same cache. The TanStack entry does not re-export the environment alias. `FetchQueryAdapter` describes hook-compatible adapters; the provider has no query-adapter prop.
 
 Additional panel contracts:
 
@@ -159,7 +158,7 @@ splitOnPlaceholders({ template, tokens }: { template: string; tokens: readonly s
 pickPlural({ count, forms }: { count: number; forms: { one: string; other: string } }): string
 ```
 
-The panel entry also directly re-exports `buildAgentListHandles` from `@jini-ai/agentic`; that dependency owns its contract. `DirtyGuardHostPort` supplies event subscriptions and synchronous confirmation. Retry's `wait({ms,signal})` and failure classifier are caller-injectable; focus trap uses DOM directly.
+The panel entry also directly re-exports `buildAgentListHandles` from `@jini-ai/agentic`; that dependency owns its contract. `DirtyGuardHostPort` is an implementation-local name for the injected event subscriptions and synchronous confirmation. The `AsyncActionState` and `SerialWrites` names likewise describe inferred hook results rather than panel entry exports. Retry's `wait({ms,signal})` and failure classifier are caller-injectable; focus trap uses DOM directly.
 
 ```tsx
 import { FetchQueryProvider, useFetchQuery } from '@jini-ai/ui/fetch-query';
@@ -516,7 +515,6 @@ These names are also reachable through the current export map. Parameter declara
 | `ViewportToggleGroup({ presets, viewport, onViewport, ariaLabel }: ViewportToggleGroupProps)` | [ViewportToggleGroup.tsx](../../src/features/viewer-shell/react/components/ViewportToggleGroup.tsx) |
 | `WeekdayGrid({ weekdays, active, onChange }: WeekdayGridProps)` | [WeekdayGrid.tsx](../../src/features/schedule-picker/react/components/WeekdayGrid.tsx) |
 | `ZoomMenu({ zoom, levels, isOpen, onToggle, onClose, onSelect }: ZoomMenuProps)` | [ZoomMenu.tsx](../../src/features/html-viewer/react/components/ZoomMenu.tsx) |
-| `__resetStuckRunWatchdogForTests()` | [stuck-run.ts](../../src/features/observability/stuck-run.ts) |
 | `advanceLogoStage(stage: LogoStage, opts: { logoSrc?: string \| null \| undefined; host?: string \| undefined },)` | [BrandLogo.tsx](../../src/react/components/BrandLogo.tsx) |
 | `agentCliEnvValue({ config, agentId, envKey }: { config: LocalCliConfig; agentId: string; envKey: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `agentDiagnosticTooltip(diagnostic: AgentDiagnostic)` | [rules.ts](../../src/features/execution/rules.ts) |
@@ -785,12 +783,7 @@ These names are also reachable through the current export map. Parameter declara
 | `injectBeforeHeadEnd({ doc, payload }: { doc: string; payload: string }, _optional: Record<string, never> = {})` | [build.ts](../../src/renderers/srcdoc/build.ts) |
 | `injectBeforeHeadEndStringOnly(doc: string, payload: string)` | [html-utils.ts](../../src/renderers/html-utils.ts) |
 | `insertMentionToken({ value, match, token }: { value: string; match: MentionTriggerMatch \| null; token: string }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/mention-autocomplete/rules.ts) |
-| `installBootTimingObserver(options: BootTimingOptions = {})` | [boot-timing.ts](../../src/features/observability/boot-timing.ts) |
-| `installLongTaskObserver(options: LongTaskObserverOptions = {})` | [long-task.ts](../../src/features/observability/long-task.ts) |
 | `installRemixIconStylesheet(options: { href: string })` | [RemixIcon.tsx](../../src/react/components/RemixIcon.tsx) |
-| `installResourceErrorObserver(options: ResourceErrorObserverOptions = {},)` | [resource-error.ts](../../src/features/observability/resource-error.ts) |
-| `installVisibilityObserver(options: VisibilityObserverOptions = {})` | [visibility.ts](../../src/features/observability/visibility.ts) |
-| `installWhiteScreenDetector(options: WhiteScreenDetectorOptions = {})` | [white-screen.ts](../../src/features/observability/white-screen.ts) |
 | `invalidBaseUrlProviderIds({ providers }: { providers: MediaProviderMap \| null \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/media-providers/rules.ts) |
 | `isAboutUpdateActionDisabled({ control, model }: { control: AboutUpdateControl; model: UpdaterModel }, { actionBusy = false }: { actionBusy?: boolean \| undefined } = {},)` | [rules.ts](../../src/features/about/rules.ts) |
 | `isActionPending({ pendingKeys, id, kind }: { pendingKeys: ReadonlySet<string>; id: string; kind: SourceActionKind }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
@@ -1248,7 +1241,6 @@ These names are also reachable through the current export map. Parameter declara
 | `AudioViewerBodyProps` | type; [AudioViewerBody.tsx](../../src/features/viewer-shell/react/components/AudioViewerBody.tsx) |
 | `BROWSER_VIEWPORT_PRESETS`, `DEFAULT_HISTORY_STORAGE_NAMESPACE`, `DEFAULT_HOME_NAVIGATION_ENTRY`, `EMPTY_URL`, `HISTORY_LIMIT`, `HISTORY_SAVE_DEBOUNCE_MS` | const; [constants.ts](../../src/features/browser-chrome/constants.ts) |
 | `BooleanField`, `EnumField`, `MultiEnumField`, `NumberField`, `StringField` | interface; [fields.ts](../../src/features/mcp-ui/surfaces/fields.ts) |
-| `BootTimingOptions` | type; [boot-timing.ts](../../src/features/observability/boot-timing.ts) |
 | `BrandFontManifest`, `BrandFontManifestFile`, `UseBrandFontsOptions` | interface; [useBrandFonts.ts](../../src/react/hooks/useBrandFonts.ts) |
 | `BrandLogoProps`, `UseBrandLogoResult`, `UseLogoStageResult` | interface; [BrandLogo.tsx](../../src/react/components/BrandLogo.tsx) |
 | `BrowserBridgeRegistrationPort`, `BrowserHistoryStoragePort` | type; [ports.ts](../../src/features/browser-chrome/ports.ts) |
@@ -1399,7 +1391,6 @@ These names are also reachable through the current export map. Parameter declara
 | `LocaleOption` | type; [types.ts](../../src/features/language/types.ts) |
 | `LocalizedUrlOptions` | interface; [localized-url.ts](../../src/utils/localized-url.ts) |
 | `LogoStage` | type; [BrandLogo.tsx](../../src/react/components/BrandLogo.tsx) |
-| `LongTaskObserverOptions` | type; [long-task.ts](../../src/features/observability/long-task.ts) |
 | `MCP_SOURCE_FIELD_SPECS` | const; [constants.ts](../../src/features/external-mcp/constants.ts) |
 | `MCP_UI_PROTOCOL_VERSION` | const; [protocol.ts](../../src/features/mcp-ui/protocol.ts) |
 | `MODAL_WINDOW_DRAG_STRIP_HEIGHT` | const; [useModalWindowDragGuard.ts](../../src/browser/useModalWindowDragGuard.ts) |
@@ -1477,7 +1468,6 @@ These names are also reachable through the current export map. Parameter declara
 | `ResourceBoardToolbarProps` | type; [ResourceBoardToolbar.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardToolbar.tsx) |
 | `ResourceBoardViewProps` | type; [ResourceBoardView.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardView.tsx) |
 | `ResourceCardProps` | type; [ResourceCard.tsx](../../src/features/resource-dashboard/react/components/ResourceCard.tsx) |
-| `ResourceErrorObserverOptions` | type; [resource-error.ts](../../src/features/observability/resource-error.ts) |
 | `ResourceKanbanBoardProps`, `ResourceKanbanColumn` | type; [ResourceKanbanBoard.tsx](../../src/features/resource-dashboard/react/components/ResourceKanbanBoard.tsx) |
 | `ResourceMetricsProps` | type; [ResourceMetrics.tsx](../../src/features/resource-dashboard/react/components/ResourceMetrics.tsx) |
 | `ResourceRowListController`, `UseResourceRowListParams`, `UseWiredResourceRowListParams` | type; [useResourceRowList.ts](../../src/features/resource-dashboard/react/hooks/useResourceRowList.ts) |
@@ -1558,8 +1548,6 @@ These names are also reachable through the current export map. Parameter declara
 | `ToggleRowProps` | interface; [ToggleRow.tsx](../../src/react/components/ToggleRow.tsx) |
 | `TokenChipProps` | interface; [TokenChip.tsx](../../src/react/components/TokenChip.tsx) |
 | `TooltipLayerProps`, `TooltipState`, `UseTooltipLayerResult` | interface; [TooltipLayer.tsx](../../src/react/components/TooltipLayer.tsx) |
-| `TrackIframeLoadOptions` | type; [iframe.ts](../../src/features/observability/iframe.ts) |
-| `TrackRunStartOptions` | type; [stuck-run.ts](../../src/features/observability/stuck-run.ts) |
 | `TranslationDict`, `TranslationVars` | type; [i18n.tsx](../../src/renderers/react/i18n.tsx) |
 | `UIResourceMimeType` | type; [resource.ts](../../src/features/mcp-ui/resource.ts) |
 | `UrlLoadDecision` | type; [url-load-decision.ts](../../src/renderers/url-load-decision.ts) |
@@ -1611,10 +1599,7 @@ These names are also reachable through the current export map. Parameter declara
 | `ViewerFileActionsProps` | type; [ViewerFileActions.tsx](../../src/features/viewer-shell/react/components/ViewerFileActions.tsx) |
 | `ViewportSwitcherProps` | type; [ViewportSwitcher.tsx](../../src/features/viewer-shell/react/components/ViewportSwitcher.tsx) |
 | `ViewportToggleGroupProps` | type; [ViewportToggleGroup.tsx](../../src/features/viewer-shell/react/components/ViewportToggleGroup.tsx) |
-| `VisibilityObserverOptions` | type; [visibility.ts](../../src/features/observability/visibility.ts) |
-| `WebObservabilityOptions` | type; [install.ts](../../src/features/observability/install.ts) |
 | `WeekdayGridProps` | type; [WeekdayGrid.tsx](../../src/features/schedule-picker/react/components/WeekdayGrid.tsx) |
-| `WhiteScreenDetectorOptions` | type; [white-screen.ts](../../src/features/observability/white-screen.ts) |
 | `ZipEntry` | interface; [zip.ts](../../src/utils/zip.ts) |
 | `ZoomController` | type; [useZoomControl.ts](../../src/features/html-viewer/react/hooks/useZoomControl.ts) |
 | `ZoomMenuProps` | type; [ZoomMenu.tsx](../../src/features/html-viewer/react/components/ZoomMenu.tsx) |
@@ -1624,7 +1609,6 @@ These names are also reachable through the current export map. Parameter declara
 | `fetchMemoryList`, `memoryConnectorsPort` | const; [dependencies.ts](../../src/features/memory/dependencies.ts) |
 | `memoryConfigPort`, `memoryEntriesPort`, `memoryExtractionsPort` | reexport; [index.ts](../../src/features/memory/index.ts) |
 | `nativeDataTableManifest`, `nativeDataTablePropsSchema` | const; [data-table.manifest.ts](../../src/features/interactive-ui/providers/native/data-table.manifest.ts) |
-| `noopSafetyEventReporter` | const; [ports.ts](../../src/features/observability/ports.ts) |
 | `rechartsBarChartManifest`, `rechartsBarChartPropsSchema` | const; [bar-chart.manifest.ts](../../src/features/interactive-ui/providers/recharts/bar-chart.manifest.ts) |
 | `rechartsLineChartManifest`, `rechartsLineChartPropsSchema` | const; [line-chart.manifest.ts](../../src/features/interactive-ui/providers/recharts/line-chart.manifest.ts) |
 | `rechartsPieChartManifest`, `rechartsPieChartPropsSchema` | const; [pie-chart.manifest.ts](../../src/features/interactive-ui/providers/recharts/pie-chart.manifest.ts) |

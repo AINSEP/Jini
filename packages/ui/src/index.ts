@@ -44,7 +44,6 @@
 export * from './features/i18n/index.js';
 export * from './features/admin-widgets/index.js';
 export * from './features/panel-kit/index.js';
-export * from './features/observability/index.js';
 export * from './features/connectors/index.js';
 export * from './features/progress-card/index.js';
 export * from './features/browser-chrome/index.js';

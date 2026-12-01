@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as barrel from '../index.js';
 import * as i18n from '../features/i18n/index.js';
-import * as observability from '../features/observability/index.js';
 import * as connectors from '../features/connectors/index.js';
 import * as browserChrome from '../features/browser-chrome/index.js';
 import * as assetGrid from '../features/asset-grid/index.js';
@@ -34,7 +33,6 @@ import * as sketchEditor from '../features/sketch-editor/index.js';
 // to this map too, or this test can't check it.
 const featureModules: Record<string, object> = {
   'features/i18n': i18n,
-  'features/observability': observability,
   'features/connectors': connectors,
   'features/browser-chrome': browserChrome,
   'features/asset-grid': assetGrid,

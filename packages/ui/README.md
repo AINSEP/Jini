@@ -193,7 +193,7 @@ the archived provenance ledger for full per-section provenance:
 - `src/utils/` — a framework-free DOM/pure-function layer (2026-07-16), plus
   a second batch (i18n/observability-adjacent utils: notifications, uuid,
   platform, etc., also 2026-07-16).
-- `src/features/i18n/` and `src/features/observability/` (2026-07-16).
+- `src/features/i18n/` (2026-07-16). The unused browser observability suite was retired in w2-153; see `development/cut-log/w2-153.md`.
 - `src/components/` (now `src/react/components/`, see rename above) and
   `src/hooks/` — `ADS-memory/reports/jini-port/ui-extraction-plan.md` section A's flat-group
   components and the `useInView` hook (2026-07-17) — the first content in
@@ -456,7 +456,7 @@ extraction job at the owner's direction.
 ## Kernel contracts
 
 Import `FetchQueryCache` and neutral query contracts from `@jini-ai/core/fetch`.
-The existing UI fetch-query entries retain deprecated type re-exports for compatibility.
+The default UI fetch-query entry retains the deprecated `FetchQueryEnvironmentPort` alias for existing hosts; other neutral types are published by Core.
 Fetch-query caches accept the shared `Clock` from `@jini-ai/core/primitives` through
 `new FetchQueryCache({ clock, scheduler })` (both required in core; the provider here defaults them to browser adapters in `browser-timing.ts`); clocks implement `nowMs()`. Freshness remains ten seconds
 by default and idle retention five minutes. Browser HTTP defaults now use injected

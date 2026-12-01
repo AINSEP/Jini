@@ -122,18 +122,18 @@ function saveResult<T>({ scope, key, previous, incoming }: {
   return replaceEqualDeep(previous, result) as PublishedResult<T>;
 }
 
-/** Match the built-in cache's idle retention. TanStack's default gcTime (5 min) would
- * otherwise evict an unobserved entry before a longer staleTime says it is stale. */
-function gcTimeFor({ staleTime }: { staleTime: number }): number {
-  return Math.max(IDLE_RETENTION, staleTime);
+/** Share publication arbitration at the requested key. Retention defaults to at least the
+ * built-in idle lifetime; loader reads retain their template's gcTime when freshness is overridden. */
+function publicationOptions<T>({ scope, key, staleTime }: { scope: Scope; key: QueryKey; staleTime: number }, { gcTime = Math.max(IDLE_RETENTION, staleTime) }: { gcTime?: number } = {}) {
+  return { queryKey: key, structuralSharing: (previous: unknown, incoming: unknown) => saveResult<T>({ scope, key, previous, incoming }), staleTime, gcTime };
 }
 
 /** Reactive read translated to the library-free contract, with explicit focus opt-in. */
 function useFetchQuery<T>({ key, fetch }: Pick<FetchQueryOptions<T>, 'key' | 'fetch'>, { enabled = true, staleTime = DEFAULT_STALE_TIME, refetchOnWindowFocus = false }: Omit<FetchQueryOptions<T>, 'key' | 'fetch'> = {}): QueryResult<T> {
   const scope = useScope();
   const online = useOnline(scope);
-  const query = useQuery<ReadResult<T>, unknown>({ queryKey: key, queryFn: () => read({ scope, key, fetch }),
-    structuralSharing: (previous, incoming) => saveResult<T>({ scope, key, previous, incoming }), enabled: enabled && online, staleTime, gcTime: gcTimeFor({ staleTime }) }, scope.client);
+  const query = useQuery<ReadResult<T>, unknown>({ ...publicationOptions<T>({ scope, key, staleTime }),
+    queryFn: () => read({ scope, key, fetch }), enabled: enabled && online }, scope.client);
   const { refetch: refresh } = query;
   const refetch = useCallback(() => {
     if (scope.environment.isOnline()) {
@@ -199,8 +199,8 @@ interface LoaderQueryTemplate { queryKey: QueryKey; structuralSharing: (previous
 function loadLoaderQuery<T>({ scope, options, required, staleTime }: {
   scope: Scope; options: LoaderQueryTemplate; required: Pick<CachedLoaderOptions<T>, 'key' | 'fetch'>; staleTime: number;
 }): Promise<T> {
-  const selected = { ...options, staleTime, queryKey: required.key, queryFn: () => read({ scope, key: required.key, fetch: required.fetch }),
-    structuralSharing: (previous: unknown, incoming: unknown) => saveResult<T>({ scope, key: required.key, previous, incoming }) };
+  const selected = { ...options, ...publicationOptions<T>({ scope, key: required.key, staleTime }, { gcTime: options.gcTime }),
+    queryFn: () => read({ scope, key: required.key, fetch: required.fetch }) };
   return scope.client.fetchQuery(selected).catch(error => {
     // A forced refresh can supersede a loader's request without aborting its transport.
     // Follow the new request instead of exposing TanStack's cancellation vocabulary.
@@ -230,8 +230,7 @@ function useCachedLoader<T>({ key, fetch }: CachedLoaderDefaults<T>, { staleTime
     // installs the observer's, and an unobserved query is never refetched — so a template `queryFn`
     // here could never run. Its `structuralSharing` does run: `replace` on a cold key builds the query
     // from this template and publishes through it.
-    const options = { queryKey: key,
-      structuralSharing: (previous: unknown, incoming: unknown) => saveResult<T>({ scope, key, previous, incoming }), staleTime, gcTime: gcTimeFor({ staleTime }) };
+    const options = publicationOptions<T>({ scope, key, staleTime });
     return {
       peek: () => scope.client.getQueryData<PublishedResult<T>>(key)?.value,
       // `fetch` is the loader's optional default; `withCachedLoaderFetch` rejects an argument-less read
@@ -252,8 +251,8 @@ function useCachedLoader<T>({ key, fetch }: CachedLoaderDefaults<T>, { staleTime
 /** A host write/refresh postdates the initial GET as well as a background GET. TanStack
  * normally joins an initial fetch with no data, which would let that pre-write snapshot win.
  * Cancel its cache ownership before requesting the replacement; transports need no abort API. */
-function supersedeInitialRead({ scope, key }: { scope: Scope; key: QueryKey }, { exact = true }: { exact?: boolean } = {}): void {
-  void scope.client.cancelQueries({ queryKey: key, exact, predicate: query => query.isActive() && query.state.data === undefined && query.state.fetchStatus === 'fetching' });
+function supersedeInitialRead({ scope, key }: { scope: Scope; key: QueryKey }, _optional: Record<string, never> = {}): void {
+  void scope.client.cancelQueries({ queryKey: key, exact: true, predicate: query => query.isActive() && query.state.data === undefined && query.state.fetchStatus === 'fetching' });
 }
 
 /** One invalidation path serves both imperative refreshes and accepted writes. */
