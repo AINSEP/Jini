@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createDiskAttachmentStore } from '../../disk-attachment-store.js';
+import { gatedJsonRoute } from '../../route-table.js';
+import { createRoutineRunsRoute } from '../../routines.js';
+import { fakeDaemonRouteHost } from '../fakes/route-host.js';
 import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { HARNESS_BEARER_TOKEN, startRouteHarness, type RouteHarness } from './harness.js';
 import { probe } from './probes.js';
@@ -72,7 +75,15 @@ describe('path matching', () => {
 
 describe('query shapes, per route that reads a query value', () => {
   let harness: RouteHarness;
-  beforeAll(async () => { harness = await startRouteHarness(); });
+  beforeAll(async () => {
+    const fail = async (): Promise<never> => { throw new Error('routine store unavailable'); };
+    // The standalone mount was retired. Exercise the route builder used by hosts.
+    const spec = createRoutineRunsRoute({ path: '/api/routines/:id/runs', copy: {} });
+    const route = gatedJsonRoute({
+      spec, deps: { store: { get: fail, listRuns: fail } }, host: fakeDaemonRouteHost(),
+    });
+    harness = await startRouteHarness({}, { additionalRoutes: [route] });
+  });
   afterAll(async () => { await harness.close(); });
 
   // `reads`: the value was accepted and the route went on to its (throwing) dependency.

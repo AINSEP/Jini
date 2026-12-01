@@ -1,3 +1,4 @@
+import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * Generic HTTP/SSE projection of the kernel RunLifecycle. The routes own no
@@ -5,23 +6,23 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  * to attach its chosen driver after the lifecycle has durably recorded start.
  */
 import { randomUUID } from 'node:crypto';
-import { createApiError, createApiErrorResponse, type ApiError, type RunProtocolEvent, type RunStatus } from '@jini-ai/protocol';
+import { createApiError, type ApiError, type RunProtocolEvent, type RunStatus } from '@jini-ai/protocol';
 import type { RunLifecycle, StartRunInput, Unsubscribe, UserMessageDelivery } from '../index.js';
 import {
+  withHostReporter,
   createSseStream,
   defineJsonRoute,
   err,
-  jsonResponse,
+  jsonErrorResponse,
   lastEventCursor,
   ok,
-  statusForError,
   validationError,
   type ReportRouteInternalError,
   type Result,
   type RouteInputContext,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gated, gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { createCommitLatch } from './sse-commit.js';
 import { SSE_CHARSET_HEADERS } from './sse-wire.js';
 
@@ -106,7 +107,7 @@ export interface RunCancelResponse {
 function optionalString(body: Record<string, unknown>, key: string): string | undefined | null {
   const value = body[key];
   if (value === undefined) return undefined;
-  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+  return nonEmptyString({ value });
 }
 
 function parseRunCreate(input: RouteInputContext): Result<RunCreateRequest> {
@@ -272,8 +273,6 @@ function streamFailureError(failure: Exclude<Awaited<ReturnType<RunLifecycle['st
   return createApiError({ code: 'CONFLICT', message: `replay gap after cursor "${failure.requestedCursor}"` }, { details: { oldestAvailableCursor: failure.oldestAvailableCursor } });
 }
 
-const errorResponse = ({ error }: { readonly error: ApiError }): Response => jsonResponse({ status: statusForError({ error }), body: createApiErrorResponse({ error }) });
-
 /**
  * Opens `GET /api/runs/:runId/events`: canonical events as SSE, with `Last-Event-ID` reconnect support.
  *
@@ -305,7 +304,7 @@ function openRunEventStream(
       live = true;
       if (subscribed.kind !== 'ok') {
         stream.end();
-        latch.commit({ response: errorResponse({ error: streamFailureError(subscribed) }) });
+        latch.commit({ response: jsonErrorResponse({ error: streamFailureError(subscribed) }) });
         return;
       }
       // The client may have left (or the live-frame cap been hit) while `stream()` was resolving: unsubscribe now instead of leaking it.
@@ -316,7 +315,7 @@ function openRunEventStream(
     .catch((error: unknown) => {
       stream.end();
       // Reported either way. After the stream was committed only the stream can end; before that the client gets the generic answer.
-      latch.commit({ response: errorResponse({ error: reportInternalError({ deps, source: 'run-stream', error, runId }) }) });
+      latch.commit({ response: jsonErrorResponse({ error: reportInternalError({ deps, source: 'run-stream', error, runId }) }) });
     });
   return latch.response;
 }

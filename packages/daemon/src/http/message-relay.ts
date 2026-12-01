@@ -1,4 +1,4 @@
-import { bearerTokenFromHeader, jsonResponse, readJsonBody, statusForError } from '@jini-ai/core/contracts/server';
+import { bearerTokenFromHeader, jsonErrorResponse, jsonResponse, readJsonBody } from '@jini-ai/core/contracts/server';
 import type { RunScopedCallerResolver } from '../run-credentials.js';
 import type { AgentExecutor } from '../agent-executor/contracts.js';
 import { gated, type DaemonRoute } from './route-table.js';
@@ -42,7 +42,7 @@ export function messageRelayRoutes({ agentExecutor, runScopedCallers }: MessageR
         const runId = caller?.runId ?? params.runId;
         if (!runId || runId !== params.runId) return refusal({ status: 404, code: 'NOT_FOUND', message: 'run was not found' });
         const body = await readJsonBody({ request }, { maxBytes: CLAIM_BODY_MAX_BYTES });
-        if (!body.ok) return jsonResponse({ status: statusForError({ error: body.error }), body: { error: body.error } });
+        if (!body.ok) return jsonErrorResponse({ error: body.error });
         if (!validClaim(body.value)) return refusal({ status: 400, code: 'BAD_REQUEST', message: 'body must contain only via: tool-result or check_messages' });
         return jsonResponse({ status: 200, body: { messages: agentExecutor.claimUserMessages({ runId, via: body.value.via }) } });
       },

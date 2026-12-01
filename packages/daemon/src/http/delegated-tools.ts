@@ -1,3 +1,5 @@
+import { toolOperationDenied } from './tool-operation-denied.js';
+import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { Logger } from '@jini-ai/core/primitives';
 /**
@@ -32,8 +34,9 @@ import { createApiError } from '@jini-ai/protocol';
 import { batchOutcomeFor, ToolInputError, type Principal, type ToolRegistry } from '@jini-ai/core';
 import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult, type ToolExecutor } from '../index.js';
 import type { DaemonRouteHost } from './route-host.js';
-import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import {
+  withHostReporter,
   ClientFacingError,
   defineJsonRoute,
   err,
@@ -276,25 +279,20 @@ function stampedIdOf(result: ToolExecutionResult): { readonly errorId?: string }
   return errorId === undefined ? {} : { errorId };
 }
 
-function requireNonEmptyString(body: Record<string, unknown>, key: string): string | undefined {
-  const value = body[key];
-  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
-}
-
 function parseDelegatedToolExecute(input: RouteInputContext): Result<DelegatedToolExecuteRequest> {
   const bodyRecord = { value: input.body };
   if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
 
-  const runId = requireNonEmptyString(bodyRecord.value, 'runId');
-  if (runId === undefined) {
+  const runId = nonEmptyString({ value: bodyRecord.value.runId });
+  if (runId === null) {
     return err({ error: validationError({ message: 'runId must be a non-empty string' }, { issues: [{ path: 'runId', message: 'required non-empty string' }] }) });
   }
-  const toolUseId = requireNonEmptyString(bodyRecord.value, 'toolUseId');
-  if (toolUseId === undefined) {
+  const toolUseId = nonEmptyString({ value: bodyRecord.value.toolUseId });
+  if (toolUseId === null) {
     return err({ error: validationError({ message: 'toolUseId must be a non-empty string' }, { issues: [{ path: 'toolUseId', message: 'required non-empty string' }] }) });
   }
-  const toolId = requireNonEmptyString(bodyRecord.value, 'toolId');
-  if (toolId === undefined) {
+  const toolId = nonEmptyString({ value: bodyRecord.value.toolId });
+  if (toolId === null) {
     return err({ error: validationError({ message: 'toolId must be a non-empty string' }, { issues: [{ path: 'toolId', message: 'required non-empty string' }] }) });
   }
   // Spread-in rather than always-present so an unconstrained body parses to exactly the object it
@@ -340,9 +338,8 @@ function toolExecutionResultToApiResult(
         : { ...result, status: outcome, outcome, isError: true } } });
     }
     case 'denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied by policy' }) });
     case 'confirmation-denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied during confirmation' }) });
+      return toolOperationDenied({ status: result.status });
     case 'timed-out':
     case 'cancelled':
       return err({ error: reportInternalError({ deps, report: { source: 'delegated-tool-execute', error: result.status, runId, toolId, ...(recoveryMessage ? { recoveryMessage } : {}), status: result.status, ...stampedIdOf(result) } }) });

@@ -1,3 +1,4 @@
+import { readOptionalString } from './optional-fields.js';
 import { parseIdParam } from './resource-request.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -52,6 +53,7 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
  */
 import { createApiError } from '@jini-ai/protocol';
 import {
+  withHostReporter,
   createSseStream,
   defineJsonRoute,
   err,
@@ -64,7 +66,7 @@ import {
   type SseEvent,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gated, gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { SSE_CHARSET_HEADERS } from './sse-wire.js';
 
 // ---------------------------------------------------------------------------
@@ -152,13 +154,6 @@ export interface MemoryInternalErrorContext {
   readonly source: string;
   readonly correlationId: string;
   readonly error: unknown;
-}
-
-/** Reads an optional string field: absent (`undefined`) passes through, anything else that is not a string — `null` included — is refused. */
-function readOptionalString(body: Record<string, unknown>, key: string): Result<string | undefined> {
-  const value = body[key];
-  if (value === undefined || typeof value === 'string') return ok({ value });
-  return err({ error: validationError({ message: `${key} must be a string when provided` }) });
 }
 
 /** Reads a required, non-empty string field, refusing with a per-field validation issue. */
@@ -249,7 +244,7 @@ function parseUpdateTreeNode(input: RouteInputContext): Result<MemoryUpdateTreeN
   if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const patch: MemoryTreeNodePatch = {};
   for (const key of ['name', 'description', 'type', 'body'] as const) {
-    const value = readOptionalString(bodyRecord.value, key);
+    const value = readOptionalString({ body: bodyRecord.value, key });
     if (!value.ok) return value;
     if (value.value !== undefined) (patch as Record<string, string>)[key] = value.value;
   }
@@ -416,9 +411,9 @@ function parseEntryInput(input: RouteInputContext): Result<MemoryEntryInput> {
   if (!name.ok) return name;
   const type = readRequiredString(bodyRecord.value, 'type');
   if (!type.ok) return type;
-  const description = readOptionalString(bodyRecord.value, 'description');
+  const description = readOptionalString({ body: bodyRecord.value, key: 'description' });
   if (!description.ok) return description;
-  const body = readOptionalString(bodyRecord.value, 'body');
+  const body = readOptionalString({ body: bodyRecord.value, key: 'body' });
   if (!body.ok) return body;
   return ok({
     value: {

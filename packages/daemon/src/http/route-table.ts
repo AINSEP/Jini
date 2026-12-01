@@ -4,11 +4,11 @@
  * outside. Building every gated route through {@link gated} keeps the gate names beside the route,
  * so a test can read "which gates, in which order" from the route list without sending a request.
  */
-import { jsonRoute, withRouteMiddleware, type JsonRouteSpec, type ServerMiddleware, type ServerRoute } from '@jini-ai/core/contracts/server';
+import { hostedJsonRoute, withRouteMiddleware, type JsonRouteSpec, type ServerMiddleware, type ServerRoute } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 
 /** The gates a daemon route can sit behind. */
-export type DaemonGateName = 'same-origin' | 'tool-exec-caller' | 'frontend-session-owner';
+type DaemonGateName = 'same-origin' | 'tool-exec-caller' | 'frontend-session-owner';
 
 /** A daemon route plus the names of its gates, in run order. Usable wherever a `ServerRoute` is. */
 export interface DaemonRoute extends ServerRoute {
@@ -19,7 +19,7 @@ export interface DaemonRoute extends ServerRoute {
  * One gate of a route. `middleware` is left out for a gate the route's own handler runs
  * (`same-origin` on a JSON route is checked by the JSON route itself): the name is still recorded.
  */
-export interface DaemonGate {
+interface DaemonGate {
   readonly name: DaemonGateName;
   readonly middleware?: ServerMiddleware;
 }
@@ -53,25 +53,8 @@ export function gatedJsonRoute<Input, Output, Deps, Context = undefined>(
   { spec, deps, host }: { readonly spec: JsonRouteSpec<Input, Output, Deps, Context>; readonly deps: Deps; readonly host: DaemonRouteHost },
   _optional: Record<string, never> = {},
 ): DaemonRoute {
-  // The host's limit bounds the spec's, never replaces it: overwriting dropped a route's tighter
-  // declared ceiling, and a larger one is clamped because the host parser reads the wire first.
-  const maxBodyBytes = Math.min(spec.maxBodyBytes ?? host.jsonBodyMaxBytes, host.jsonBodyMaxBytes);
   return gated({
-    route: jsonRoute({ spec: { ...spec, maxBodyBytes }, deps, reportInternalError: host.reportInternalError }, { host: host.context }),
+    route: hostedJsonRoute({ spec, deps, host }),
     gates: spec.requireSameOrigin ? [{ name: 'same-origin' }] : [],
   });
-}
-
-/**
- * `deps` with the host's reporter added, without copying `deps`: every member stays readable through
- * the original object, so a deps value that is not a plain bag (a class instance, a proxy that fails on
- * use) behaves exactly as it did before the reporter was added.
- * @param required.deps - What a route group was given.
- * @param required.host - The host whose reporter the routes use for internal failures.
- */
-export function withHostReporter<Deps extends object>(
-  { deps, host }: { readonly deps: Deps; readonly host: DaemonRouteHost },
-  _optional: Record<string, never> = {},
-): Deps & { readonly reportInternalError: DaemonRouteHost['reportInternalError'] } {
-  return Object.create(deps, { reportInternalError: { value: host.reportInternalError, enumerable: true } }) as Deps & { readonly reportInternalError: DaemonRouteHost['reportInternalError'] };
 }

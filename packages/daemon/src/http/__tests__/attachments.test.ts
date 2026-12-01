@@ -166,7 +166,7 @@ async function harness(
 
 async function upload(
   url: string,
-  init: { batch?: string | undefined; name?: string | undefined; body?: string | Uint8Array | undefined; contentType?: string | undefined },
+  init: { batch?: string | undefined; name?: string | undefined; body?: string | Uint8Array<ArrayBuffer> | undefined; contentType?: string | undefined },
 ): Promise<Response> {
   const query = new URLSearchParams();
   if (init.batch !== undefined) query.set('batch', init.batch);

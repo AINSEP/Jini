@@ -1,3 +1,5 @@
+import { readOptionalBoolean, readOptionalString } from './optional-fields.js';
+import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { parseIdParam } from './resource-request.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
@@ -43,9 +45,9 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  */
 import { randomUUID } from 'node:crypto';
 import { createApiError } from '@jini-ai/protocol';
-import { defineJsonRoute, validationError, err, ok, type ReportRouteInternalError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
+import { withHostReporter, defineJsonRoute, validationError, err, ok, type ReportRouteInternalError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 type MediaSurface = 'image' | 'video' | 'audio';
 type AudioKind = 'music' | 'speech' | 'sfx';
@@ -179,29 +181,10 @@ function reportInternalError(
   return deps.reportInternalError<Omit<MediaInternalErrorContext, 'correlationId'>>({ report: { source, taskId, ownerRef, error }, logSource: source, message: MEDIA_FAILURE_MESSAGES[source] });
 }
 
-function requireNonEmptyString(body: Record<string, unknown>, key: string): string | undefined {
-  const value = body[key];
-  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
-}
-
-function parseOptionalString(body: Record<string, unknown>, key: string): Result<string | undefined> {
-  const value = body[key];
-  if (value === undefined) return ok({ value: undefined });
-  if (typeof value !== 'string') return err({ error: validationError({ message: `${key} must be a string when provided` }) });
-  return ok({ value });
-}
-
 function parseOptionalNumber(body: Record<string, unknown>, key: string): Result<number | undefined> {
   const value = body[key];
   if (value === undefined) return ok({ value: undefined });
   if (typeof value !== 'number' || !Number.isFinite(value)) return err({ error: validationError({ message: `${key} must be a finite number when provided` }) });
-  return ok({ value });
-}
-
-function parseOptionalBoolean(body: Record<string, unknown>, key: string): Result<boolean | undefined> {
-  const value = body[key];
-  if (value === undefined) return ok({ value: undefined });
-  if (typeof value !== 'boolean') return err({ error: validationError({ message: `${key} must be a boolean when provided` }) });
   return ok({ value });
 }
 
@@ -252,15 +235,15 @@ type MediaGenerationOptions = Omit<MediaGenerationRequest, 'surface' | 'model'>;
 const OPTIONAL_FIELD_PARSERS: ReadonlyArray<readonly [keyof MediaGenerationOptions, (body: Record<string, unknown>) => Result<unknown>]> = [
   ['audioKind', (body) => parseOptionalMember(body, 'audioKind', AUDIO_KINDS)],
   ['speechFormat', (body) => parseOptionalMember(body, 'speechFormat', SPEECH_FORMATS)],
-  ['prompt', (body) => parseOptionalString(body, 'prompt')],
-  ['aspect', (body) => parseOptionalString(body, 'aspect')],
-  ['voice', (body) => parseOptionalString(body, 'voice')],
-  ['language', (body) => parseOptionalString(body, 'language')],
-  ['wireModel', (body) => parseOptionalString(body, 'wireModel')],
+  ['prompt', (body) => readOptionalString({ body, key: 'prompt' })],
+  ['aspect', (body) => readOptionalString({ body, key: 'aspect' })],
+  ['voice', (body) => readOptionalString({ body, key: 'voice' })],
+  ['language', (body) => readOptionalString({ body, key: 'language' })],
+  ['wireModel', (body) => readOptionalString({ body, key: 'wireModel' })],
   ['length', (body) => parseOptionalNumber(body, 'length')],
   ['duration', (body) => parseOptionalNumber(body, 'duration')],
   ['promptInfluence', (body) => parseOptionalNumber(body, 'promptInfluence')],
-  ['loop', (body) => parseOptionalBoolean(body, 'loop')],
+  ['loop', (body) => readOptionalBoolean({ body, key: 'loop' })],
   ['imageRef', parseOptionalImageRef],
   ['imageRefs', parseOptionalImageRefs],
 ];
@@ -285,14 +268,14 @@ function parseMediaGenerate(input: RouteInputContext): Result<MediaGenerateReque
   if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const body = bodyRecord.value;
 
-  const ownerRef = requireNonEmptyString(body, 'ownerRef');
-  if (ownerRef === undefined) return requiredStringError('ownerRef');
+  const ownerRef = nonEmptyString({ value: body.ownerRef });
+  if (ownerRef === null) return requiredStringError('ownerRef');
   const surface = body.surface;
   if (typeof surface !== 'string' || !SURFACES.has(surface as MediaSurface)) {
     return err({ error: validationError({ message: 'surface must be one of: image, video, audio' }) });
   }
-  const model = requireNonEmptyString(body, 'model');
-  if (model === undefined) return requiredStringError('model');
+  const model = nonEmptyString({ value: body.model });
+  if (model === null) return requiredStringError('model');
 
   const options = parseOptionalFields(body);
   if (!options.ok) return options;

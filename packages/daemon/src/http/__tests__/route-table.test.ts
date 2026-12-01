@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
+import { defineJsonRoute, ok, withHostReporter } from '@jini-ai/core/contracts/server';
 import { createInMemoryServer, denyAllOrigins } from '@jini-ai/core/contracts/server/testing';
 import { fakeDaemonRouteHost } from './fakes/route-host.js';
-import { describeRoutes, gatedJsonRoute, withHostReporter } from '../route-table.js';
+import { describeRoutes, gatedJsonRoute } from '../route-table.js';
 
 const open = defineJsonRoute<{ n: number }, { n: number }, { base: number }>({
   method: 'post', path: '/api/open', parse: ({ body }) => ok({ value: { n: Number((body as { n?: unknown }).n) } }), handle: ({ input, deps }) => ok({ value: { n: input.n + deps.base } }),
