@@ -470,22 +470,6 @@ async function loadEnabledPluginCapabilityToolSources<TPost extends PluginCapabi
   return sources;
 }
 
-function buildCapabilityInputSchema<TPost extends PluginCapabilityPost, TDraft, TFamily extends string>(host: PluginCapabilityToolsRequired<TPost, TDraft, TFamily>): Record<string, unknown> {
-  const { text } = host;
-  return {
-    type: "object",
-    additionalProperties: false,
-    required: ["postId"],
-    properties: {
-      postId: {
-        type: "string",
-        minLength: 1,
-        description: text.postIdDescription,
-      },
-    },
-  };
-}
-
 /** Projects one plugin's field bag — stored, or fresh from the preview port (`computedNow`) — onto
  *  its declared fields, adding the "not computed yet" note when none of them has a value. */
 function buildCapabilityToolResult<TPost extends PluginCapabilityPost, TDraft, TFamily extends string>(host: PluginCapabilityToolsRequired<TPost, TDraft, TFamily>,
@@ -546,7 +530,18 @@ function capabilityCatalogEntry<TPost extends PluginCapabilityPost, TDraft, TFam
     description: source.description,
     sideEffects: "none",
     authorization: { permission: access.permission },
-    inputSchema: buildCapabilityInputSchema(host),
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["postId"],
+      properties: {
+        postId: {
+          type: "string",
+          minLength: 1,
+          description: host.text.postIdDescription,
+        },
+      },
+    },
   };
 }
 
