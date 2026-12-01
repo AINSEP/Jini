@@ -35,7 +35,7 @@ export interface FormPresentationNames {
 /** Generic class name a success slot carries and the attribute every form slot carries — exported
  *  rather than as literal strings so a second form-rendering widget's own markup cannot drift from
  *  what the CSS actually selects. */
-export { FORM_SUCCESS_CLASS, FORM_SLUG_ATTR };
+export { FORM_SUCCESS_CLASS };
 
 type NamesArgs = { names: FormPresentationNames };
 type NoOptions = Record<string, never>;

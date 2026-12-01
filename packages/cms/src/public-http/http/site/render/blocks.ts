@@ -16,6 +16,14 @@ export interface BlockRenderPorts extends BodyRenderPorts {
   entryList: (required: { ctx: SiteRenderContext; props: JsonObject }) => string;
 }
 
+/** Resolve props after lookup, preserving the declarative path's injected lookup order. */
+function renderNamedComponent({ id, ctx, ports, readProps }: {
+  id: string; ctx: SiteRenderContext; ports: BlockRenderPorts; readProps: () => JsonObject;
+}): string {
+  const component = ports.componentFor({ id });
+  return component ? component({ ctx, props: readProps() }) : `<!-- unknown component: ${escapeHtml({ text: id })} -->`;
+}
+
 /**
  * Resolves one `render_block` invocation — the single seam both logic tiers share back into the
  * trusted core. `props.region` selects a theme-declared widget region; otherwise `props.component`
@@ -34,9 +42,7 @@ export function renderBlockSeam({ ctx, props, ports }: { ctx: SiteRenderContext;
   }
   const id = typeof props.component === "string" ? props.component : "";
   const { component: _component, region: _region, ...rest } = props;
-  const component = ports.componentFor({ id });
-  if (!component) return `<!-- unknown component: ${escapeHtml({ text: id })} -->`;
-  return component({ ctx, props: rest });
+  return renderNamedComponent({ id, ctx, ports, readProps: () => rest });
 }
 
 // ---------------------------------------------------------------------------
@@ -64,9 +70,7 @@ type BlockHandlerInput = { node: JsonObject; ctx: SiteRenderContext; ports: Bloc
 
 function renderComponentBlock({ node, ctx, ports }: BlockHandlerInput, _optional = {}): string {
   const id = typeof node.id === "string" ? node.id : "";
-  const component = ports.componentFor({ id });
-  if (!component) return `<!-- unknown component: ${escapeHtml({ text: id })} -->`;
-  return component({ ctx, props: isObject(node.props) ? node.props : {} });
+  return renderNamedComponent({ id, ctx, ports, readProps: () => isObject(node.props) ? node.props : {} });
 }
 
 function renderSlotBlock({ node, ctx, ports }: BlockHandlerInput, _optional = {}): string {

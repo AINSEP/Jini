@@ -20,11 +20,9 @@ The entry point never reads the body, submits, or flashes partial answers.
 
 `@jini-ai/cms/forms/result-query` round-trips these two result kinds. The HTML result renderer
 accepts `feedback.transportFailure({ html, formHtml, failure })`, returning plain text that Jini
-escapes. Hosts select the matched form's language before the document language and obtain copy
-from `formTransportFailureCopy({ locale })`, exported through the existing
-`@jini-ai/cms/public-http/http/site/form-validation-i18n` entry. Without the callback, the renderer
-uses actionable English copy. API copy can be supplied as `options.copy` using the same localized
-copy object. Failed decoding cannot safely recover answers or files; the copy does not promise it.
+escapes. Without the callback, the renderer uses actionable English copy. Hosts can supply
+custom transport messages through that callback or API `options.copy`. Failed decoding cannot safely
+recover answers or files; the copy does not promise it.
 
 ## Forms email sender
 
@@ -680,4 +678,4 @@ ships no product-branded name. The host also injects `names` (`MemberAuthNames`:
 `formRangeReadoutJs({ names })`/`formRangeReadoutScript({ names })` the range-slider value readout. Wiring: the host injects `names`
 (`FormPresentationNames`: `formClass`, `errorClass`, `fieldClass`, `fieldHelpClass`, `fieldCheckboxClass`, `fieldErrorClass`, `formAttr`, `errorAttr`, `rangeValueClass`, `rangeMarkerAttr`,
 `dangerFallbackProp`, `successFallbackProp`), the class/attribute/custom-property names its themes already select; the engine ships no
-product-branded name and interpolates each verbatim. `FORM_SUCCESS_CLASS` and `FORM_SLUG_ATTR` are the generic names.
+product-branded name and interpolates each verbatim. `FORM_SUCCESS_CLASS` is the generic success class; form hooks use `data-form-slug`.
