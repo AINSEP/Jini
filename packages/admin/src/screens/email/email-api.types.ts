@@ -1,6 +1,6 @@
 import type { ProviderDomainVerification } from "./api/mail-status-api.types.js";
 import type { MailFeedbackSetupReport } from "@jini-ai/core/contracts/site/platform-mail";
-import type { MailCaptureClearAnswer } from "@jini-ai/core/contracts/mail";
+import type { MailCaptureClearAnswer, MailProviderField, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
 
 /**
  * @file The wire shapes of the host admin's Email page client (the round-2 mail routes,
@@ -11,19 +11,7 @@ import type { MailCaptureClearAnswer } from "@jini-ai/core/contracts/mail";
 
 // --- providers (`platform/mail/mail-status.ts`) ---------------------------------------------
 
-export type MailLane = "transactional" | "bulk";
-
-/** One credential field a provider's setup form shows — declared by the provider, never by a vendor branch here. */
-export interface MailProviderField {
-  key: string;
-  label: string;
-  type: "secret" | "text" | "url" | "email";
-  required: boolean;
-  defaultValue?: string;
-  placeholder?: string;
-  help?: string;
-  helpUrl?: string;
-}
+type MailLane = "transactional" | "bulk";
 
 export interface MailProviderConfiguration {
   pluginId?: string;
@@ -55,7 +43,7 @@ export interface MailProviderCredentialInput {
 
 export type MailDnsRecordStatus = "Checking" | "Matches" | "Missing" | "Mismatch" | "Pending" | "Unknown" | "TimedOut";
 
-export interface MailDnsRecordView {
+interface MailDnsRecordView {
   type: string;
   host: string;
   name: string;
@@ -134,8 +122,6 @@ export interface MailActivityFilter {
   recipient?: string | undefined;
 }
 
-export type MailSuppressionScope = "all" | "bulk";
-
 export interface MailSuppressionEntry {
   address: string;
   scope: MailSuppressionScope;
@@ -162,7 +148,7 @@ export interface MailSuppressionRemovalPlan {
 
 // --- templates (`@jini-ai/platform/mail/email-template-operations`) ------------------------
 
-export interface EmailTemplateField {
+interface EmailTemplateField {
   name: string;
   sample?: string;
 }

@@ -52,6 +52,23 @@ describe('EmailProviderTab secrets', () => {
     expect(addProvider).toHaveBeenCalledWith({ pluginId: 'mailer' });
   });
 
+  it('does not select an absent id after Add and tolerates a missing selection callback', async () => {
+    const onSelect = vi.fn();
+    const addProvider = vi.fn<() => Promise<string | undefined>>().mockResolvedValueOnce(undefined).mockResolvedValueOnce('');
+    const choices = [{ pluginId: 'mailer', description: 'A mailer' }];
+    renderTab(fakeProviderControl({ choices, addProvider }), { selectedId: ADD_PROVIDER_PART, onSelect });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await vi.waitFor(() => expect(addProvider).toHaveResolvedTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await vi.waitFor(() => expect(addProvider).toHaveResolvedTimes(2));
+    expect(onSelect).not.toHaveBeenCalled();
+    cleanup();
+    const withoutSelection = vi.fn(async () => 'mailer');
+    renderTab(fakeProviderControl({ choices, addProvider: withoutSelection }), { selectedId: ADD_PROVIDER_PART });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await vi.waitFor(() => expect(withoutSelection).toHaveResolvedTimes(1));
+  });
+
   it('segment labels drop one trailing parenthetical', () => {
     expect(segmentLabel({ label: savedProvider.label })).toBe('Relay');
     expect(segmentLabel({ label: '(only)' })).toBe('(only)');

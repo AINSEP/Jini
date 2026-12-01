@@ -12,7 +12,7 @@ import { errorMessage, type EmailLoadApiError, type LoadView, type useLoad } fro
  * own declared setup fields; nothing here names a vendor.
  */
 
-export type ProviderNotice = { providerId: string; tone: "ok" | "error"; text: string } | null;
+type ProviderNotice = { providerId: string; tone: "ok" | "error"; text: string } | null;
 
 export interface EmailProviderController {
   choices: AdminAgentPluginRow[] | null;

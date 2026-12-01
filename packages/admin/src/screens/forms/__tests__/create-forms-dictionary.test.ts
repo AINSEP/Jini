@@ -2,30 +2,31 @@ import { describe, expect, it } from "vitest";
 import { createFormsDictionary } from "../create-forms-dictionary.js";
 
 // Hard-coded from the host's single-file `forms-i18n.ts` as it was BEFORE it was split (evaluated, with
-// every overlay merged in): the split must not drop or add a key in any locale.
+// every overlay merged in), adjusted for explicitly retired copy below.
+// -7 per locale: retired expandable field-attributes explainer (w2-014 P15).
 // +3 per locale: the form editor reload notice, its button and its confirmation (version-aware refresh).
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 155,
-  id: 146,
-  de: 146,
-  "zh-CN": 146,
-  "zh-TW": 146,
-  "pt-BR": 146,
-  ru: 146,
-  fa: 146,
-  ar: 146,
-  ja: 146,
-  ko: 146,
-  pl: 146,
-  hu: 146,
-  fr: 146,
-  uk: 146,
-  tr: 146,
-  th: 146,
-  it: 146,
-  hi: 155,
-  ur: 155,
-  bn: 155,
+  es: 148,
+  id: 139,
+  de: 139,
+  "zh-CN": 139,
+  "zh-TW": 139,
+  "pt-BR": 139,
+  ru: 139,
+  fa: 139,
+  ar: 139,
+  ja: 139,
+  ko: 139,
+  pl: 139,
+  hu: 139,
+  fr: 139,
+  uk: 139,
+  tr: 139,
+  th: 139,
+  it: 139,
+  hi: 148,
+  ur: 148,
+  bn: 148,
 };
 
 describe("createFormsDictionary", () => {
@@ -33,7 +34,7 @@ describe("createFormsDictionary", () => {
   const keysPerLocale = (dictionary: Record<string, Record<string, string>>) =>
     Object.fromEntries(Object.entries(dictionary).map(([locale, entries]) => [locale, Object.keys(entries).length]));
 
-  it("composes every slice: same key count per locale as the single-file dictionary", () => {
+  it("composes every slice: exact live key count in every locale", () => {
     expect(keysPerLocale(createFormsDictionary({ commonDictionary }).dictionary)).toEqual(EXPECTED_KEYS_PER_LOCALE);
   });
 
@@ -51,6 +52,6 @@ describe("createFormsDictionary", () => {
     });
     expect(dictionary.es?.["Unknown field"]).toBe("Texto del producto");
     expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(155 + 1);
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(148 + 1);
   });
 });

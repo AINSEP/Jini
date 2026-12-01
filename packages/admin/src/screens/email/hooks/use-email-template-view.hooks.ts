@@ -15,7 +15,7 @@ import {
 
 export type EmailTemplateTab = "html" | "preview";
 
-export interface EmailTemplateViewState {
+interface EmailTemplateViewState {
   tab: EmailTemplateTab;
   setTab: (tab: EmailTemplateTab) => void;
   device: DevicePreviewDevice;
@@ -27,11 +27,10 @@ export interface EmailTemplateViewState {
 /**
  * Opens on Preview, like the Pages editor.
  *
- * @param optional.initialTab - The tab to open on. @default "preview"
  * @complexity O(1).
  */
-export function useEmailTemplateView(optional: { initialTab?: EmailTemplateTab } = {}): EmailTemplateViewState {
-  const [tab, setTab] = useState<EmailTemplateTab>(optional.initialTab ?? "preview");
+export function useEmailTemplateView(_optional: Record<string, never> = {}): EmailTemplateViewState {
+  const [tab, setTab] = useState<EmailTemplateTab>("preview");
   const { device, setDevice } = useDevicePreviewDevice();
   const { frameRef, paneWidth } = usePreviewPaneWidth();
   return { tab, setTab, device, setDevice, frameRef, paneWidth };

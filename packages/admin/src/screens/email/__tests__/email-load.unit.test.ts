@@ -54,5 +54,5 @@ describe("useLoad", () => {
 
 it("uses the safe fallback for an API error with no caller-safe message", () => {
   const error = new ApiError({ status: 503, message: "" });
-  expect(errorMessage({ error, ApiError }, { fallback: "Delivery status unavailable." })).toBe("Delivery status unavailable.");
+  expect(errorMessage({ error, ApiError }, {})).toBe("Something went wrong. Try again.");
 });

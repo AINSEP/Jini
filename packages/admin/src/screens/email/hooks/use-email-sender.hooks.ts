@@ -10,12 +10,12 @@ import { errorMessage, useLoad, type LoadView, type EmailLoadApiError } from "./
  * **Check again** — neither changes DNS.
  */
 
-export interface SenderValues {
+interface SenderValues {
   name: string;
   email: string;
 }
 
-export type SaveState = "idle" | "saving" | "saved" | { error: string };
+type SaveState = "idle" | "saving" | "saved" | { error: string };
 
 export interface EmailSenderController {
   sender: LoadView<SenderValues>;

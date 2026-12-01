@@ -2,7 +2,7 @@ import { EMAIL_TABS_DICT } from "./email-tabs-i18n.js";
 import { ADMIN_COMMON_I18N as COMMON_I18N } from "../../core/i18n-common.js";
 import { EMAIL_DICT_MORE_LOCALES } from "./email-i18n-locales.js";
 
-import { createDictionaryTranslator } from '@jini-ai/core/text';
+import { createDictionaryTranslator, mergeLocaleOverlays } from '@jini-ai/core/text';
 /**
  * @file Dictionary for the Email screen. English copy is the key (this app's convention); a missing
  * locale/key falls through to `COMMON_I18N` (which carries "Status") and then to the English key.
@@ -399,8 +399,6 @@ const BASE_EMAIL_DICT: Record<string, Record<string, string>> = {
   ...EMAIL_DICT_MORE_LOCALES,
 };
 
-export const EMAIL_DICT: Record<string, Record<string, string>> = Object.fromEntries(
-  Object.entries(BASE_EMAIL_DICT).map(([locale, dictionary]) => [locale, { ...dictionary, ...EMAIL_TABS_DICT[locale] }]),
-);
+export const EMAIL_DICT: Record<string, Record<string, string>> = mergeLocaleOverlays({ base: BASE_EMAIL_DICT }, { overlays: [EMAIL_TABS_DICT] });
 
 export const t = createDictionaryTranslator({ featureDictionary: EMAIL_DICT }, { commonDictionary: COMMON_I18N });

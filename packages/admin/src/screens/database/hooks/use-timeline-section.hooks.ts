@@ -58,7 +58,7 @@ import type { TimelineSectionPort } from "./timeline-section-port.hooks.js";
  */
 
 /** The router call {@link navigateToRecoveryWithDeepLink} needs (normally the admin router's `navigate`). */
-export type RecoveryDeepLinkNavigate = (required: { routePath: string }) => void;
+type RecoveryDeepLinkNavigate = (required: { routePath: string }) => void;
 
 /** Stashes a client-constructed `DatabaseContextEnvelope` for `Recovery.tsx` to re-resolve
  * server-side on arrival (ADR-041 §7/ADR-045 §5, INV-04) — this admin app's router has no
@@ -110,7 +110,7 @@ export interface TimelineSectionController {
   locale: string;
 }
 
-export interface TimelineFilters {
+interface TimelineFilters {
   kind: string;
   outcome: string;
   fromDate: string;
@@ -119,7 +119,7 @@ export interface TimelineFilters {
 
 /** What the injected cursor-pages hook takes — `@jini-ai/ui/fetch-query`'s `CursorPagesRequired`
  *  shape, restated for this list so the package does not depend on the UI library. */
-export interface TimelineCursorPagesRequired {
+interface TimelineCursorPagesRequired {
   key: (required: { filters: TimelineFilters }) => QueryKey;
   fetchPage: (
     required: { filters: TimelineFilters },
@@ -129,7 +129,7 @@ export interface TimelineCursorPagesRequired {
 }
 
 /** The part of the injected hook's result this list reads (restated, see above). */
-export interface TimelineCursorPages {
+interface TimelineCursorPages {
   rows: AdminLedgerRow[] | null;
   nextCursor: string | null;
   failure: { error: unknown } | null;
@@ -150,7 +150,7 @@ export interface TimelineSectionHost {
   useCursorPages: (required: TimelineCursorPagesRequired) => TimelineCursorPages;
 }
 
-export interface TimelineSectionDependencies {
+interface TimelineSectionDependencies {
   port: TimelineSectionPort;
   host: TimelineSectionHost;
 }
@@ -195,11 +195,10 @@ export function useTimelineSection(deps: TimelineSectionDependencies, _optional:
     pages.applyFilters({ kind, outcome, fromDate, toDate });
   }
 
-  const rows = pages.rows;
   const error = pages.failure === null ? null : host.describeError({ e: pages.failure.error, fallback: t({ locale: locale, key: "failed to load the Database Timeline" }) });
 
   return {
-    rows,
+    rows: pages.rows,
     nextCursor: pages.nextCursor,
     error,
     kind,

@@ -2750,7 +2750,6 @@
   "symbols": {
    "CeremonyStep": "type:fbdc115b90",
    "MigrateForwardSectionController": "interface:3cff06d961",
-   "MigrateForwardSectionDependencies": "interface:9f52261932",
    "MigrateForwardSectionHost": "interface:a97dffdb97",
    "useMigrateForwardSection": "function:c217396625"
   }
@@ -2759,7 +2758,6 @@
   "types": "./dist/screens/database/hooks/use-schema-state-section.hooks.d.ts",
   "symbols": {
    "SchemaStateSectionController": "interface:ce197f4b78",
-   "SchemaStateSectionDependencies": "interface:0e14a927e4",
    "SchemaStateSectionHost": "interface:23086eabbb",
    "useSchemaStateSection": "function:0fea5283c1"
   }
@@ -2767,12 +2765,7 @@
  "./screens/database/hooks/use-timeline-section.hooks": {
   "types": "./dist/screens/database/hooks/use-timeline-section.hooks.d.ts",
   "symbols": {
-   "RecoveryDeepLinkNavigate": "type:96650786d3",
-   "TimelineCursorPages": "interface:2eb7209ce0",
-   "TimelineCursorPagesRequired": "interface:2e10279af5",
-   "TimelineFilters": "interface:a8166056c8",
    "TimelineSectionController": "interface:6af0c5daa0",
-   "TimelineSectionDependencies": "interface:9648cc9089",
    "TimelineSectionHost": "interface:356e08aac5",
    "navigateToRecoveryWithDeepLink": "function:2784bcd14c",
    "useTimelineSection": "function:778df0bf65"
@@ -2783,7 +2776,6 @@
   "symbols": {
    "KEYS": "variable:7a7bcb73a9",
    "SchemaStateWarning": "interface:3dd5944f7c",
-   "SchemaStateWarningTone": "type:2a728d5ff4",
    "resolveSchemaStateWarning": "function:67d2beb823",
    "viewInRecoveryAccessibleName": "function:8ec606fbbf"
   }
@@ -2814,7 +2806,6 @@
   "symbols": {
    "EmailApi": "interface:832ffeb200",
    "EmailTemplateDetail": "interface:d90e8261a8",
-   "EmailTemplateField": "interface:e806dd94fd",
    "EmailTemplatePreview": "interface:50c251fb97",
    "EmailTemplateSummary": "interface:d601608958",
    "MailActivityDetail": "interface:611f56732b",
@@ -2822,17 +2813,13 @@
    "MailActivityItem": "interface:c5d7d4a583",
    "MailActivityPage": "interface:343bda8ba3",
    "MailDnsRecordStatus": "type:cbb2c1ddf5",
-   "MailDnsRecordView": "interface:b7c6994815",
    "MailDnsStatus": "interface:2a04a486f3",
-   "MailLane": "type:59165ee4e1",
    "MailProviderConfiguration": "interface:6f122516bf",
    "MailProviderConfigurationReport": "interface:eda5bfd926",
    "MailProviderCredentialInput": "interface:485eee3b64",
-   "MailProviderField": "interface:2ac8923b1a",
    "MailSuppressionEntry": "interface:2a0f63a517",
    "MailSuppressionPage": "interface:5e52520c6e",
    "MailSuppressionRemovalPlan": "interface:c8698dfc4e",
-   "MailSuppressionScope": "type:a98851b7a3",
    "MailTestSendResult": "type:fa2dac3766",
    "MailUseRow": "interface:88f4bed1f5",
    "MailUseState": "type:2fa8f46423"
@@ -2851,9 +2838,7 @@
  },
  "./screens/email/Email.hooks": {
   "types": "./dist/screens/email/Email.hooks.d.ts",
-  "symbols": {
-   "createEmailTabLabel": "function:43813b11d9"
-  }
+  "symbols": {}
  },
  "./screens/email/EmailActivityTab": {
   "types": "./dist/screens/email/EmailActivityTab.d.ts",
@@ -2882,22 +2867,13 @@
  "./screens/email/EmailProviderTab.hooks": {
   "types": "./dist/screens/email/EmailProviderTab.hooks.d.ts",
   "symbols": {
-   "createEmailProviderLabel": "function:175b7b5f62",
-   "createEmailProviderSelect": "function:96ad87a11f"
+   "createEmailProviderLabel": "function:175b7b5f62"
   }
  },
  "./screens/email/EmailSenderTab": {
   "types": "./dist/screens/email/EmailSenderTab.d.ts",
   "symbols": {
-   "EmailSenderTab": "function:486b27e0bb",
-   "SenderDomain": "function:f897031b9e"
-  }
- },
- "./screens/email/EmailTemplateEditor.hooks": {
-  "types": "./dist/screens/email/EmailTemplateEditor.hooks.d.ts",
-  "symbols": {
-   "EmailPageEditorTranslate": "type:f407173991",
-   "createEmailPageTranslator": "function:fd2b2a6b1f"
+   "EmailSenderTab": "function:486b27e0bb"
   }
  },
  "./screens/email/EmailTemplatesTab": {
@@ -2919,11 +2895,9 @@
  "./screens/email/hooks/use-email-activity.hooks": {
   "types": "./dist/screens/email/hooks/use-email-activity.hooks.d.ts",
   "symbols": {
-   "CaptureClearFlow": "interface:456b7787b4",
    "CaptureClearState": "type:80e4d600c2",
    "EmailActivityController": "interface:ac69f3b518",
    "PagedList": "interface:b8f8c48a0b",
-   "RemovalStep": "type:d255c4c0b1",
    "STALE_CAPTURE_MESSAGE": "variable:661f7acac8",
    "useCaptureClearFlow": "function:5014550c24",
    "useEmailActivity": "function:26ee492c99"
@@ -2932,9 +2906,7 @@
  "./screens/email/hooks/use-email-overview.hooks": {
   "types": "./dist/screens/email/hooks/use-email-overview.hooks.d.ts",
   "symbols": {
-   "EmailOverviewApiError": "type:fda795843d",
    "EmailOverviewController": "interface:f5cb5d3842",
-   "TestSendState": "type:a926542444",
    "useEmailOverview": "function:79258a4892"
   }
  },
@@ -2943,7 +2915,6 @@
   "symbols": {
    "EmailProviderController": "interface:26b5c5c384",
    "EmailProviderPluginApi": "interface:eec6fe3abb",
-   "ProviderNotice": "type:648a28e40a",
    "credentialBody": "function:3e855ea733",
    "isFullyActive": "function:7991d0b930",
    "useEmailProvider": "function:802fc3c5a2",
@@ -2954,8 +2925,6 @@
   "types": "./dist/screens/email/hooks/use-email-sender.hooks.d.ts",
   "symbols": {
    "EmailSenderController": "interface:a1c485075a",
-   "SaveState": "type:b46519e9e0",
-   "SenderValues": "interface:c437cdacad",
    "isValidSenderEmail": "function:eb2c9dd176",
    "readSenderRows": "function:878c74c53f",
    "useEmailSender": "function:b7d4edfb5f"
@@ -2965,7 +2934,6 @@
   "types": "./dist/screens/email/hooks/use-email-template-editor.hooks.d.ts",
   "symbols": {
    "EmailTemplateEditorController": "interface:2b319754e0",
-   "PreviewMode": "type:0dec78f3f2",
    "saveFailureText": "function:a1721fc04f",
    "templateFieldNames": "function:68965d2859",
    "useEmailTemplateEditor": "function:23693ba025"
@@ -2975,7 +2943,6 @@
   "types": "./dist/screens/email/hooks/use-email-template-view.hooks.d.ts",
   "symbols": {
    "EmailTemplateTab": "type:6e0fe0cbd9",
-   "EmailTemplateViewState": "interface:630145facf",
    "useEmailTemplateView": "function:8cf16daf76"
   }
  },
@@ -3010,8 +2977,6 @@
  "./screens/forms/api/forms-api": {
   "types": "./dist/screens/forms/api/forms-api.d.ts",
   "symbols": {
-   "CreateFormsApiArgs": "interface:b342b86814",
-   "FormsRequestFn": "type:297a9d47d9",
    "createFormsApi": "function:662eaad938"
   }
  },
@@ -3020,8 +2985,7 @@
   "symbols": {
    "AdminFormDefinition": "interface:759005cbf6",
    "AdminFormField": "interface:98e0431454",
-   "AdminFormNotify": "interface:855299e4e8",
-   "AdminFormSubmission": "interface:e7c083de72"
+   "AdminFormNotify": "interface:855299e4e8"
   }
  },
  "./screens/forms/create-forms-dictionary": {
