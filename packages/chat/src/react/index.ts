@@ -213,13 +213,6 @@ export type {
   UsePinnedTodosResult,
 } from './hooks/usePinnedTodos.js';
 export {
-  useArtifactStream,
-} from './hooks/useArtifactStream.js';
-export type {
-  ArtifactStreamItem,
-  UseArtifactStreamResult,
-} from './hooks/useArtifactStream.js';
-export {
   CHAT_FAB_DRAG_THRESHOLD_PX,
   CHAT_FAB_EDGE_MARGIN_PX,
   clampChatFabToViewport,

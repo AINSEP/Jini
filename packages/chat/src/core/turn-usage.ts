@@ -53,7 +53,7 @@ export function replySegments({ events }: { events: readonly AgentEvent[] | unde
 
 /** Usage, status and raw lines are bookkeeping; anything else means the reply has produced output. */
 function producesReplyOutput({ event }: { event: AgentEvent }, _optional = {}): boolean {
-  return !['usage', 'status', 'raw'].includes(event.kind) && !isReplyBoundary({ event });
+  return !['usage', 'status', 'raw'].includes(event.kind);
 }
 
 /** Resolve one charge against this agent/session's last snapshot. State is local to an

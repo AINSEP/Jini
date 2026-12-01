@@ -535,18 +535,6 @@
   "code": "writes = operation.catch(() => undefined);"
  },
  {
-  "site": "packages/chat/src/embed-widget/transports/fetch-sse.ts:193",
-  "kind": "idiom-site",
-  "note": "idiom site: orFallback",
-  "expect": "flagged",
-  "catchLine": 1,
-  "findings": [
-   "1:catch-reads-error"
-  ],
-  "imports": [],
-  "code": "const body: unknown = await response.json().catch(() => null);"
- },
- {
   "site": "packages/commerce/src/browser/checkout.ts:115",
   "kind": "idiom-site",
   "note": "idiom site: orFallbackSync",

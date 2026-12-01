@@ -12,10 +12,8 @@
 import type { ToolResultEvent, ToolUseEvent } from './events.js';
 import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 
-export { dedupeToolUsesById, foldDelegatedWrapperCalls, isDelegatedWrapperToolName } from './tool-events.js';
-
-/** The four-state tool-call lifecycle agreed across AG-UI / CopilotKit / LangGraph render props. */
-export type ToolStatus = 'inProgress' | 'executing' | 'complete' | 'error';
+/** The tool-call lifecycle produced by deriveToolStatus. */
+export type ToolStatus = 'executing' | 'complete' | 'error';
 
 /** The render-prop payload a tool-call UI needs, independent of any framework. */
 export interface ToolRenderProps {

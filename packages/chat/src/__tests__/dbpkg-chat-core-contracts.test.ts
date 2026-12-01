@@ -1,15 +1,9 @@
 import { expect, it } from 'vitest';
 import {
   buildTranscript, deriveConversationTitle, deriveToolStatus, formatFormAnswers,
-  latestTodosFromEvents, splitOnQuestionForms, sanitizePriorAssistantTurn,
-  splitStreamingArtifact, toRenderProps,
+  latestTodoWriteInputForPinnedCard, splitOnQuestionForms, sanitizePriorAssistantTurn,
+  toRenderProps,
 } from '../core/index.js';
-
-it('retains incomplete artifact separation with object arguments', () => {
-  expect(splitStreamingArtifact({ content: 'Intro <artifact identifier="a" type="html" title="A">body' })).toEqual({
-    head: 'Intro', live: { identifier: 'a', artifactType: 'html', title: 'A', content: 'body' },
-  });
-});
 
 it('retains the default failed status when a completed run has no tool result', () => {
   const use = { kind: 'tool_use' as const, id: 't', name: 'search', input: { query: 'wind' } };
@@ -29,10 +23,10 @@ it('keeps conversation title and transcript order independent of argument contai
 });
 
 it('retains the last plan update and question form round trip', () => {
-  expect(latestTodosFromEvents({ events: [
+  expect(latestTodoWriteInputForPinnedCard({ messages: [{ events: [
     { kind: 'tool_use', id: 'old', name: 'TodoWrite', input: { todos: [{ content: 'Old', status: 'pending' }] } },
     { kind: 'tool_use', id: 'new', name: 'TodoWrite', input: { todos: [{ content: 'New', status: 'completed', activeForm: undefined }] } },
-  ] })).toEqual([{ content: 'New', status: 'completed', activeForm: undefined }]);
+  ] }] })).toEqual({ todos: [{ content: 'New', status: 'completed', activeForm: undefined }] });
   const segments = splitOnQuestionForms({ input: '<question-form>{"questions":[{"id":"q","label":"Which?","options":["One","Two"]}]}</question-form>' });
   const form = segments.find(segment => segment.kind === 'form')?.form;
   expect(form?.questions).toHaveLength(1);

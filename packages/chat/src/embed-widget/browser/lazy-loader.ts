@@ -8,7 +8,6 @@ export interface LazyChatLoaderArgs {
   readonly open: (args: { focus?: boolean }) => void;
   readonly resume: boolean;
   readonly deepLink: boolean;
-  readonly preload?: boolean;
   readonly loadingLabel: string;
   readonly retryLabel: string;
 }
@@ -18,12 +17,10 @@ function createLazyChatActivation({ args, initialContent, label, isDisposed }: {
 }) {
   let pending: Promise<void> | null = null;
   let ready = false;
-  let shouldOpen = false;
   let shouldFocus = false;
-  const activate = async ({ open = true, focus = open }: { open?: boolean; focus?: boolean } = {}, _options = {}): Promise<void> => {
+  const activate = async ({ focus = true }: { focus?: boolean } = {}, _options = {}): Promise<void> => {
     if (isDisposed()) return undefined;
-    if (!pending) { shouldOpen = false; shouldFocus = false; }
-    shouldOpen ||= open;
+    if (!pending) shouldFocus = false;
     shouldFocus ||= focus;
     if (pending) return pending;
     args.button.setAttribute('aria-busy', 'true');
@@ -38,7 +35,7 @@ function createLazyChatActivation({ args, initialContent, label, isDisposed }: {
       if (isDisposed()) return;
       // Asset readiness survives an open failure; retry must never evaluate the script twice.
       ready = true;
-      if (shouldOpen) args.open({ focus: shouldFocus });
+      args.open({ focus: shouldFocus });
       args.button.setAttribute(ARIA_LABEL, label);
       args.button.innerHTML = initialContent;
       args.button.hidden = true;
@@ -77,9 +74,8 @@ export function installLazyChatLoader(args: LazyChatLoaderArgs, _options = {}) {
   args.button.addEventListener('click', click);
   args.button.addEventListener('keydown', keydown);
   args.button.dataset.loaderReady = 'true';
-  if (args.resume || args.deepLink || args.preload) {
-    const resume = args.resume || args.deepLink;
-    void activate({ open: resume, focus: resume && args.deepLink });
+  if (args.resume || args.deepLink) {
+    void activate({ focus: args.deepLink });
   }
   return {
     activate,

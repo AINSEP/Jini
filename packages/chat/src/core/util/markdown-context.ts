@@ -20,10 +20,10 @@
 // triple-backtick line. Neither permits leading indentation — an indented
 // "   ```" line renders as a paragraph, not a fence.
 export const FENCE_OPEN_RE = /^```(\w[\w+-]*)?\s*$/;
-export const FENCE_CLOSE_RE = /^```\s*$/;
+const FENCE_CLOSE_RE = /^```\s*$/;
 
 // Inline code span (single-backtick pair).
-export const INLINE_CODE_RE = /`[^`]+`/g;
+const INLINE_CODE_RE = /`[^`]+`/g;
 
 // Paragraph-break recognizers — mirror a typical Markdown paragraph-block
 // walker's block-starter set (heading / list item / blank line). A block
@@ -151,7 +151,7 @@ export function rangeContains({ ranges, p }: { ranges: ReadonlyArray<Range>; p: 
   return false;
 }
 
-export interface FencedCodeRange { start: number; end: number; body: string }
+interface FencedCodeRange { start: number; end: number; body: string }
 
 /** Permissive model-output fences used for recovery/transcript cleanup, independent of the
  * renderer's line-anchored fence grammar above. Opening whitespace is greedy through its last

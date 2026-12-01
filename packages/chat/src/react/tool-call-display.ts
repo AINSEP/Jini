@@ -91,9 +91,9 @@ export function retriedToolRowIds({ rows }: { rows: readonly ToolDisplayRow[] },
   return retried;
 }
 
-/** Running = no result yet while the run streams (`'executing'`), or not started (`'inProgress'`). */
+/** Running = no result yet while the run streams. */
 function isRunningToolRow(row: Pick<ToolDisplayRow, 'status'>): boolean {
-  return row.status === 'executing' || row.status === 'inProgress';
+  return row.status === 'executing';
 }
 
 /**

@@ -24,7 +24,7 @@ const RUNNING_TITLE_CLASS = ' shimmer-text';
  * generic rendering for it.
  */
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
-import { COLLAPSED_DETAIL_MAX_CHARS, describeCollapsedToolCall, describeToolCallDetail, humanizeToolName, isDelegatedWrapperToolName, isTodoWriteToolName, parseTodoWriteInput, redactUserText, toRenderProps } from '../../core/index.js';
+import { COLLAPSED_DETAIL_MAX_CHARS, describeCollapsedToolCall, describeToolCallDetail, humanizeToolName, isDelegatedWrapperToolName, isTodoWriteToolName, parseTodoWriteInput, redactUserText, showSafely, toRenderProps } from '../../core/index.js';
 import { useT, useToolRendererRegistry } from '../hooks/context.js';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard.js';
 import type { ToolRendererRegistry } from '../tool-renderer-registry.js';
@@ -625,10 +625,5 @@ function FileErrorDetail({ result }: { result?: ToolResultEvent | undefined }) {
  * order: redact first (a cut could split a key past its pattern), then cap.
  */
 function headSummary({ text }: { text: string }): string {
-  return truncate(redactUserText({ text: text }).text, 200);
-}
-
-function truncate(s: string, n: number): string {
-  if (s.length <= n) return s;
-  return s.slice(0, n - 1) + '…';
+  return showSafely({ text, redact: redactUserText, maxChars: 200 }) ?? '';
 }

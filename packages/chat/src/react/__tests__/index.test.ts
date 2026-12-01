@@ -20,7 +20,6 @@ describe('index barrel', () => {
     expect(typeof barrel.useComposer).toBe('function');
     expect(typeof barrel.useToolTimeline).toBe('function');
     expect(typeof barrel.usePinnedTodos).toBe('function');
-    expect(typeof barrel.useArtifactStream).toBe('function');
   });
 
   it('re-exports the context accessor hooks', () => {

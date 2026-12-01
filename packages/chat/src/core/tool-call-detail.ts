@@ -62,7 +62,7 @@ export function describeToolCallDetail(
 }
 
 /** Redacts, then caps — never the reverse, so a cut can never leave part of a secret the redactor would have matched whole. */
-function showSafely(
+export function showSafely(
   { text, redact, maxChars }: { text: string | null; redact: RedactUserText; maxChars: number },
   _optional = {},
 ): string | null {

@@ -3,7 +3,7 @@ import type { Clock } from '@jini-ai/core/primitives';
 
 import type { ChatMessage } from '../../core/messages.js';
 import { isTerminalRunStatus } from '../../core/messages.js';
-import { readSseFrames, runContentFromEvents, runEventsForSave, runInterruptedNotice, translateRunFrame, type RunNotices } from '../../core/run-events/entry.js';
+import { readSseFrames, runContentFromEvents, runEventsForSave, translateRunFrame, type RunNotices } from '../../core/run-events/entry.js';
 import type { RunDaemonClient, RunLedger, Scheduler, RunIdClassifier, RunProgress, RunSettlement } from './ports.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 export type { RunDaemonClient, RunLedger, Scheduler, RunIdClassifier, RunRef, RunProgress, RunSettlement } from './ports.js';
@@ -238,7 +238,7 @@ export function createAssistantRunFinalizer(args: AssistantRunFinalizerArgs, opt
   }
 
   function settleInterrupted(watch: Watch): Promise<void> {
-    return settle(watch, "canceled", [...watch.events, runInterruptedNotice({ notice: args.notices.interrupted })]);
+    return settle(watch, "canceled", [...watch.events, { ...args.notices.interrupted }]);
   }
 
   const checkpointDeps: CheckpointDeps = { ledger: args.ledger, scheduler, now, intervalMs: checkpointIntervalMs, report: reportError };
