@@ -21,9 +21,6 @@
  *   so dropzones and asset trees share one implementation.
  *
  * Rendering contracts:
- * - Hosts opt into real sandbox behavior for HTML previews through
- *   resolvePreviewDocument. Its identity fake is a dependency default, not a
- *   claim that the renderer core is missing. Viewport toggles reuse viewer-shell.
  * - sandboxed-document and srcdoc/build have distinct builder and bridge
  *   contracts. The canonical splice helpers come from srcdoc/build and can fall
  *   back to DOMParser; the StringOnly aliases preserve html-utils' prepend/append

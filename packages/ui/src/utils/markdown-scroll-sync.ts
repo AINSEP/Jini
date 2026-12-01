@@ -190,9 +190,8 @@ export function measureEditorBlockOffsets(
 ): number[] | null {
   // The `typeof document === 'undefined'` half of this guard is real,
   // intentional SSR-safety API contract (documented in this function's own
-  // JSDoc), but is empirically unreachable through this repo's actual call
-  // graph today: its only caller (`useMarkdownScrollSync`) only ever
-  // invokes it with an already browser-mounted `HTMLTextAreaElement` ref,
+  // JSDoc). The retired split-pane hook invoked this with an already
+  // browser-mounted `HTMLTextAreaElement` ref,
   // which cannot exist without `document` already existing. A real test
   // would require either reintroducing this package's own documented
   // `@vitest/coverage-v8` jsdom/node branch-merge bug (see

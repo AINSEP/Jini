@@ -1024,9 +1024,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `createFakeSourceConfigPort` | port | function | `packages/ui/src/features/source-config-list/dependencies.ts:126` |
 | `SourceConfigPort` | port | interface | `packages/ui/src/features/source-config-list/ports.ts:25` |
 | `TabStripHapticsPort` | port | interface | `packages/ui/src/features/tab-strip/ports.ts:12` |
-| `createFakeVersionManagerPort` | port | function | `packages/ui/src/features/version-manager/dependencies.ts:12` |
-| `VersionManagerPort` | port | interface | `packages/ui/src/features/version-manager/ports.ts:9` |
-| `VersionManagerClipboardPort` | port | interface | `packages/ui/src/features/version-manager/ports.ts:55` |
 | `ViewerClipboardPort` | port | interface | `packages/ui/src/features/viewer-shell/ports.ts:17` |
 | `BrandFontManifestPort` | port | interface | `packages/ui/src/react/hooks/useBrandFonts.ts:36` |
 | `DebounceSchedulerPort` | port | interface | `packages/ui/src/react/hooks/useDebouncedValue.ts:7` |

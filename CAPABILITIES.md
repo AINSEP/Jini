@@ -54,7 +54,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Owner-scoped chat persistence | `@jini-ai/chat/store` | ChatStore; use store/sqlite, store/pglite or store/postgres |
 | Run lifecycle / tool authorization gate | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Boards / asset grids / tree browsers | `@jini-ai/ui` | ResourceBoard, AssetGrid, AssetTreeBrowser; retained families below |
-| Versions / revisions / iframe reuse | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard, IframeKeepAliveProvider; retained families below |
+| Versions / revisions / iframe reuse | `@jini-ai/ui` | RevisionDiffCard, IframeKeepAliveProvider; retained families below |
 
 ## engine · `@jini-ai/core`
 
