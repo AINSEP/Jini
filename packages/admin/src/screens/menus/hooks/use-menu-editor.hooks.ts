@@ -136,21 +136,17 @@ interface MenuLoadEffectArgs {
 // The loader captures the port; an already hydrated route retains its draft.
 function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavigate, kit }: MenuLoadEffectArgs, _optional = {}): void {
   const hydratedRoute = useRef<string | null | undefined>(undefined);
-  const loadNavigation = useRef(currentNavigate);
-  loadNavigation.current = currentNavigate;
-  const kitRef = useRef(kit);
-  kitRef.current = kit;
+  const latest = useRef({ navigate: currentNavigate, kit, state });
+  latest.current = { navigate: currentNavigate, kit, state };
   const { setCopyFeedback, slugEdited, setLoading, setError } = state;
-  const stateRef = useRef(state);
-  stateRef.current = state;
   useEffect(() => {
     if (hydratedRoute.current === menuId) return undefined;
-    const navigate = loadNavigation.current;
+    const navigate = latest.current.navigate;
     let cancelled = false;
     setCopyFeedback(null);
     slugEdited.current = false;
     if (isNew) {
-      hydrateMenuForm({ state: stateRef.current, menu: null });
+      hydrateMenuForm({ state: latest.current.state, menu: null });
       setLoading(false);
       hydratedRoute.current = menuId;
       return undefined;
@@ -162,10 +158,10 @@ function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavi
       .then(({ menu }) => {
         if (cancelled) return;
         hydratedRoute.current = menuId;
-        hydrateMenuForm({ state: stateRef.current, menu });
+        hydrateMenuForm({ state: latest.current.state, menu });
         // readable-slugs S6b: an old id-based bookmark quietly catches up to the slug URL, same
         // `slugRedirectPath` (`shell/lib/slug-redirect-path.ts`) rule posts/pages/widgets already apply.
-        const redirectPath = kitRef.current.slugRedirectPath({ base: "/menus", requestedId: menuId as string, item: menu });
+        const redirectPath = latest.current.kit.slugRedirectPath({ base: "/menus", requestedId: menuId as string, item: menu });
         if (redirectPath) navigate(redirectPath, { replace: true });
       })
       .catch((e) => {
@@ -186,10 +182,8 @@ function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavi
   }, [menuId, isNew, loader, setCopyFeedback, slugEdited, setLoading, setError]);
 }
 
-const DEFAULT_ITEM_ID_SOURCE = (): MenuItemIdSource => ({ crypto: globalThis.crypto, nowMs: Date.now, random: Math.random });
-
 export function useMenuEditor(
-  { menuId, dependencies: { port, navigate, t, kit, clipboard, itemIdSource = DEFAULT_ITEM_ID_SOURCE() } }: { menuId: string | null; dependencies: MenuEditorDependencies },
+  { menuId, dependencies: { port, navigate, t, kit, clipboard, itemIdSource = { crypto: globalThis.crypto, nowMs: Date.now, random: Math.random } } }: { menuId: string | null; dependencies: MenuEditorDependencies },
   _optional = {},
 ): MenuEditorController {
   const { useMenuEditorState, useMenuFieldActions, useMenuItemActions, useMenuCopyEmbed, useMenuSave, useCachedLoader, useDirtyGuard, useFetchQuery } = kit;
