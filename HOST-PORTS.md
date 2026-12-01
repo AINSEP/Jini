@@ -968,12 +968,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `DismissSubscriptionPort` | port | interface | `packages/ui/src/browser/useDismissOnOutsideOrEscape.ts:41` |
 | `MatchMediaPort` | port | type | `packages/ui/src/core/theme/types.ts:28` |
 | `HtmlPreviewPort` | port | type | `packages/ui/src/features/admin-widgets/components/useDebouncedHtmlPreview.hooks.ts:3` |
-| `createBrowserAssetTreeClipboardPort` | port | function | `packages/ui/src/features/asset-tree-browser/dependencies.ts:26` |
-| `createBrowserAssetTreeDomBridgePort` | port | function | `packages/ui/src/features/asset-tree-browser/dependencies.ts:31` |
-| `AssetTreeClipboardPort` | port | interface | `packages/ui/src/features/asset-tree-browser/ports.ts:16` |
-| `AssetTreeDomBridgePort` | port | interface | `packages/ui/src/features/asset-tree-browser/ports.ts:27` |
-| `BrowserHistoryStoragePort` | port | interface | `packages/ui/src/features/browser-chrome/ports.ts:9` |
-| `BrowserBridgeRegistrationPort` | port | interface | `packages/ui/src/features/browser-chrome/ports.ts:21` |
 | `mountChart` | registry | function | `packages/ui/src/features/charts/browser.ts:33` |
 | `CommandPaletteRecentsPort` | port | interface | `packages/ui/src/features/command-palette/ports.ts:6` |
 | `createFakeConnectorsPort` | port | function | `packages/ui/src/features/connectors/dependencies.ts:47` |

@@ -194,6 +194,9 @@ the archived provenance ledger for full per-section provenance:
   a second batch (i18n/observability-adjacent utils: notifications, uuid,
   platform, etc., also 2026-07-16).
 - `src/features/i18n/` and `src/features/observability/` (2026-07-16).
+- The unused asset grid, asset tree browser, and browser chrome were retired
+  on 2026-12-01. [The cut log](../../development/cut-log/w2-144.md) records their
+  former behavior and restore commands; shared file-transfer and dismissal helpers remain.
 - `src/components/` (now `src/react/components/`, see rename above) and
   `src/hooks/` — `ADS-memory/reports/jini-port/ui-extraction-plan.md` section A's flat-group
   components and the `useInView` hook (2026-07-17) — the first content in
@@ -203,16 +206,6 @@ the archived provenance ledger for full per-section provenance:
   canary (2026-07-17), per `ADS-memory/reports/jini-port/god-components-extraction-plan.md`
   §0: an OAuth integration marketplace UI (ports+dependencies+hooks+
   components+barrel).
-- `src/features/browser-chrome/` — a **partial** slice of
-  `DesignBrowserPanel.tsx` (2026-07-17), per
-  `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s Section B: the
-  generic "embeddable webview/iframe browser tab" primitive (navigation
-  stack, address-bar normalization, history/favicon utilities, a
-  viewport-preset switcher, and ports for `onNavigate`/history storage/
-  brand-bridge registration) — not the full file. The first feature to use
-  the new `react/{hooks,components}/` layout described above. See
-  the archived provenance ledger for the full breakdown, including a confirmed
-  duplicate with `FileViewer.tsx`'s (not-yet-ported) viewport controls.
 - `src/features/sketch-editor/` — `SketchEditor.tsx`'s Excalidraw-integration
   shim (2026-07-17), per the god-components-extraction-plan.md Consolidation
   map §B: theme sync, dirty/save/export orchestration, and a DOM-enhancement
