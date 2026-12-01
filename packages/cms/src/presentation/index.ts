@@ -28,4 +28,4 @@ export { InMemoryPresentationSettingsRepo } from "./repo.memory.js";
  * a concrete adapter names a host's schema, so hosts compose their own against the port above.
  */
 
-export type { DocumentAssets } from './document-assets.js';
+export type { DocumentAssets } from './document-shell.js';

@@ -1,10 +1,10 @@
 import { nowIso as clockNowIso, type Clock as ClockPort, type JsonObject } from "@jini-ai/core/primitives";
 import type { OutboxPort } from "@jini-ai/core/contracts/events";
-import { emitPublicTransitionEvent } from "@jini-ai/cms/posts/post-write-effects";
+import { appendPostRevision, emitPublicTransitionEvent } from "@jini-ai/cms/posts/post-write-effects";
 import { createRevertRegistry } from "@jini-ai/cms/core/commands";
 import type { EntityReverter, RevertRegistry } from "@jini-ai/core/contracts/site/core-commands";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
-import { PostVersionConflictError, SYSTEM_ACTOR_ID, type PostRecord, type PostRepoPort } from "@jini-ai/cms/posts/post";
+import { PostVersionConflictError, type PostRecord, type PostRepoPort } from "@jini-ai/cms/posts/post";
 import { presentScheduleFields } from "@jini-ai/cms/posts/post-write-fields";
 import type { ForgetRemovedPostFn } from "../widgets/host-ports.js";
 import type { PostStatus } from "@jini-ai/cms/core";
@@ -71,7 +71,7 @@ async function resolveCurrentActor(
  * pre-image was read against: an edit that lands between that read and this write owns the row,
  * so the revert loses with a typed conflict instead of overwriting it. The new version gets its
  * `post_revisions` row, so history shows the revert and {@link resolveCurrentActor} resolves it.
- * A reverter is given no principal, so the row is attributed to {@link SYSTEM_ACTOR_ID}.
+ * A reverter is given no principal, so the shared history writer uses its system-actor fallback.
  * @throws {PostVersionConflictError} when another write moved the row after `existing` was read.
  * @complexity O(1): one conditional write and one append; one read only when the write is refused.
  */
@@ -89,17 +89,7 @@ async function saveRevertedPost(
       currentVersion,
     });
   }
-  await deps.postRepo.appendRevision({
-    postId: restored.id,
-    workspaceId: restored.workspaceId,
-    seq: restored.version,
-    op: "restore",
-    stateJson: restored,
-    actorId: SYSTEM_ACTOR_ID,
-    delegatedByWorkspaceId: null,
-    delegatedById: null,
-    recordedAt: restored.updatedAt,
-  });
+  await appendPostRevision({ repo: deps.postRepo, post: restored, op: "restore", attribution: {} });
 }
 
 /**
@@ -160,13 +150,8 @@ function restoredPresentationFields(
  * `revert-plugin-ext.integration.test.ts` pins this via an observable side effect: `updatePost`
  * always calls `repo.findBySlug()` for its uniqueness check, and a correct revert never does.
  */
-function createPostUpdateReverter(deps: PostReverterDeps): EntityReverter {
+function createPostUpdateReverter(deps: PostReverterDeps): Pick<EntityReverter, "applyInverse"> {
   return {
-    async currentVersion({ workspaceId, entityId }) {
-      const post = await deps.postRepo.findById({ workspaceId, id: entityId });
-      return post ? post.version : null;
-    },
-    currentActor: (params) => resolveCurrentActor(deps, params),
     async applyInverse({ workspaceId, item }) {
       const inverse = item.inversePayload as
         | {
@@ -252,15 +237,8 @@ function createPostUpdateReverter(deps: PostReverterDeps): EntityReverter {
  *
  * @complexity O(1) — one lookup plus at most one write.
  */
-function createPostDeleteReverter(deps: PostReverterDeps): EntityReverter {
+function createPostDeleteReverter(deps: PostReverterDeps): Pick<EntityReverter, "applyInverse"> {
   return {
-    async currentVersion({ workspaceId, entityId }) {
-      // `findById` is trash-BLIND at the port layer (post.ts's PostRepoPort doc), which is exactly
-      // what lets this read the version of the very row the revert guard needs to check.
-      const post = await deps.postRepo.findById({ workspaceId, id: entityId });
-      return post ? post.version : null;
-    },
-    currentActor: (params) => resolveCurrentActor(deps, params),
     async applyInverse({ workspaceId, item }) {
       const existing = await deps.postRepo.findById({ workspaceId, id: item.entityId });
       if (!existing) {
@@ -314,9 +292,17 @@ export function createPostReverters(deps: PostReverterDeps, _optional: Record<st
   update: EntityReverter;
   delete: EntityReverter;
 } {
+  const reads: Pick<EntityReverter, "currentVersion" | "currentActor"> = {
+    async currentVersion({ workspaceId, entityId }) {
+      // Repo reads include trashed rows so the revert guard sees their current version too.
+      const post = await deps.postRepo.findById({ workspaceId, id: entityId });
+      return post ? post.version : null;
+    },
+    currentActor: (params) => resolveCurrentActor(deps, params),
+  };
   return {
-    update: createPostUpdateReverter(deps),
-    delete: createPostDeleteReverter(deps),
+    update: { ...reads, ...createPostUpdateReverter(deps) },
+    delete: { ...reads, ...createPostDeleteReverter(deps) },
   };
 }
 

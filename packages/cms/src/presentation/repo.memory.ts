@@ -1,3 +1,4 @@
+import { upsertRecord } from "@jini-ai/core/records";
 import type { PresentationSettingsRecord, PresentationSettingsRepoPort } from "./presentation.js";
 
 export class InMemoryPresentationSettingsRepo implements PresentationSettingsRepoPort {
@@ -13,13 +14,7 @@ export class InMemoryPresentationSettingsRepo implements PresentationSettingsRep
   }
 
   async save(record: PresentationSettingsRecord): Promise<void> {
-    const index = this.rows.findIndex((row) => row.workspaceId === record.workspaceId);
-    if (index === -1) {
-      this.rows.push(record);
-      return;
-    }
-
-    this.rows[index] = record;
+    upsertRecord({ records: this.rows, record, identity: { workspaceId: record.workspaceId } });
   }
 
   async listAll(): Promise<PresentationSettingsRecord[]> {

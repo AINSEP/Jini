@@ -14,9 +14,6 @@ import type { PostKind } from "@jini-ai/core/contracts/site/post-kind";
  */
 export const EMAIL_TEMPLATE_KIND = "email-template";
 
-/** The kinds the Pages HTML store may birth as `"html"`-format rows. */
-export const HTML_DOCUMENT_KINDS: ReadonlySet<string> = new Set(["page", EMAIL_TEMPLATE_KIND]);
-
 /**
  * Discriminates which body column a record actually carries.
  * `"doc"` (the only value this chokepoint ever writes in v1, see {@link resolveBodyFields}) is a
@@ -499,10 +496,6 @@ export const DEFAULT_BODY_JSON: JsonObject = { type: "doc", content: [] };
  *  rather than left blank, so `post_revisions.actor_id NOT NULL` never has a "whose write was
  *  this" gap. */
 export const SYSTEM_ACTOR_ID = "system";
-
-/** {@link SYSTEM_ACTOR_ID} as stamped on the outbox events of a write with no acting principal: the
- *  ledger has no kind column, so the events are where that write is named a `system` change explicitly. */
-export const SYSTEM_MUTATION_ACTOR: MutationActor = { id: SYSTEM_ACTOR_ID, kind: "system" };
 
 /**
  * Content-owned homepage — the literal root slug a `kind: "page"` row may claim so `GET /`

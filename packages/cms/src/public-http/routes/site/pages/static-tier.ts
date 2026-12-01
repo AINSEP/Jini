@@ -4,7 +4,7 @@ import type { ResolveHtmlPageEmbedsResult } from "../../../../widgets/html/resol
 import type { FeaturedImageView as StaticFeaturedImage } from "../../../http/site/render/template-render-data.js";
 import type { StaticMenuContent } from "./render-context/static-menus.js";
 import type { PostPreviewsResult } from "./render-context/post-previews.js";
-import type { DocumentAssets } from "../../../../presentation/document-assets.js";
+import type { DocumentAssets } from "../../../../presentation/document-shell.js";
 import type { DEFAULT_THEME_SLOTS } from "../../../../themes/theme-slots.js";
 import { markersOfType, MENU_MARKER_TYPE } from "../../../../widgets/markers/marker.js";
 import { assignListingKeys } from "../../../../listing/html.js";

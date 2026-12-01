@@ -74,16 +74,6 @@ function parseExt({ rawExt }: { rawExt: string }, _optional: Record<string, neve
   return Object.keys(parsed).length > 0 ? parsed : undefined;
 }
 
-function readPostAttribution({ row }: { row: PostRow }, _options: Record<string, never> = {}) {
-  return {
-    createdByPrincipalId: row.created_by_principal_id ?? null,
-    createdByKind: resolveCreatorKind({ value: row.created_by_kind }),
-    createdAt: row.created_at ?? null,
-    author: row.author ?? null,
-    showAuthor: toBool({ value: row.show_author }) ?? false,
-  };
-}
-
 /** SQL nullable metadata and boolean representations normalized at the row boundary. */
 function readPostMetadata({ row }: { row: PostRow }, _options: Record<string, never> = {}) {
   return {
@@ -92,7 +82,11 @@ function readPostMetadata({ row }: { row: PostRow }, _options: Record<string, ne
     templateChoice: row.template_choice ?? null,
     overridesThemePage: toBool({ value: row.overrides_theme_page }),
     memberAccessJson: row.member_access_json ?? null,
-    ...readPostAttribution({ row }),
+    createdByPrincipalId: row.created_by_principal_id ?? null,
+    createdByKind: resolveCreatorKind({ value: row.created_by_kind }),
+    createdAt: row.created_at ?? null,
+    author: row.author ?? null,
+    showAuthor: toBool({ value: row.show_author }) ?? false,
   };
 }
 
