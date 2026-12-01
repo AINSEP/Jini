@@ -26,12 +26,6 @@ interface AssistantTestConnectionRouteDeps {
 /** The connection-probe body fields: the shared probe fields plus the model to smoke-test. */
 type TestConnectionInput = ProbeRequestFields & { model: string };
 
-/** True if either required connection-target field is blank.
- *  @complexity O(1). */
-function isMissingConnectionTarget({ baseUrl, model }: { baseUrl: string; model: string }, _optional = {}): boolean {
-  return !baseUrl.trim() || !model.trim();
-}
-
 /** The verdict message: the probe's detail when it gave one, else a default per outcome. @complexity O(1). */
 function renderMessage({ result }: { result: ConnectionProbeResult }, _optional: Record<string, never> = {}): string {
   if (result.detail?.trim()) return result.detail;
@@ -60,7 +54,7 @@ export const assistantTestConnectionRoute = defineJsonRoute<TestConnectionInput,
     await authorizeAssistantExecution({ authorize, permission: deps.manageAssistantPermission });
     const principalId = executionActorId({ context });
     const protocol = supportedProtocolOrReject({ protocol: input.protocol });
-    if (isMissingConnectionTarget(input)) rejectRoute({ status: 400, error: "baseUrl and model are required", code: "VALIDATION_ERROR" });
+    if (!input.baseUrl.trim() || !input.model.trim()) rejectRoute({ status: 400, error: "baseUrl and model are required", code: "VALIDATION_ERROR" });
     const credential = await resolveProbeCredentialOrReject({
       resolve: deps.resolveProbeCredential, fields: input, principalId,
     });
