@@ -3,7 +3,7 @@ import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
 import { createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort } from './event-cleanup.js';
-import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects } from './event-translation.js';
+import { createRpcAgentEventSender } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
@@ -85,7 +85,7 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   });
 
   session = ctx.attachPiRpcSession({ child: ctx.child, prompt: ctx.prompt,
-    send: createPiRpcEventSender({ ctx, state, modelReceipt, enqueueEmit }) }, { ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
+    send: createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit }) }, { ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
 }
 
 async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getSession }: {
@@ -114,31 +114,6 @@ async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, outp
         } })
       : false;
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(state.capturedSessionId !== undefined ? { sessionRef: state.capturedSessionId } : {}) });
-}
-
-function createPiRpcEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
-  ctx: WirePiRpcLifecycleContext;
-  state: { cancelRequested: boolean; capturedSessionId: string | undefined; userVisibleOutputSeen: boolean; toolCallSeen: boolean };
-  modelReceipt: ReturnType<typeof createModelReceiptTracker>;
-  enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
-}, _options = {}): Parameters<WirePiRpcLifecycleContext['attachPiRpcSession']>[0]['send'] {
-  const { runId, lifecycle } = ctx;
-  return ({ payload }) => {
-    const translation = translateAgentRuntimeEvent({ rawEvent: payload });
-    if (translation.kind === 'agent') {
-          const receipt = modelReceipt(translation.payload);
-          if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
-      applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {
-        onSessionId: ({ sessionId }) => { state.capturedSessionId = sessionId; },
-        onToolCall: () => { state.toolCallSeen = true; },
-        onUserVisibleOutput: () => { state.userVisibleOutputSeen = true; },
-      } });
-      enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'agent', data: translation.payload } }));
-    }
-    if (translation.kind === 'error') {
-      enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'error', data: translation.payload } }));
-    }
-  };
 }
 
 type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,

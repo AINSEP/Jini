@@ -3,7 +3,7 @@ import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
 import { createRunEventQueue, createRawChannelListener, attachMessageRelay } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, reportPostCloseFailure } from './event-cleanup.js';
-import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects, translateAcpError } from './event-translation.js';
+import { createRpcAgentEventSender, translateAcpError } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
@@ -193,22 +193,10 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}): Parameters<WireAcpLifecycleContext['attachAcpSession']>[0]['send'] {
   const { runId, lifecycle } = ctx;
+  const sendAgent = createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit });
   return ({ event, payload }) => {
     if (event === 'agent') {
-      const translation = translateAgentRuntimeEvent({ rawEvent: payload });
-      if (translation.kind === 'agent') {
-          const receipt = modelReceipt(translation.payload);
-          if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
-        applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {
-          onSessionId: ({ sessionId }) => { state.capturedSessionId = sessionId; },
-          onToolCall: () => { state.toolCallSeen = true; },
-          onUserVisibleOutput: () => { state.userVisibleOutputSeen = true; },
-        } });
-        enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'agent', data: translation.payload } }));
-      }
-      if (translation.kind === 'error') {
-        enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'error', data: translation.payload } }));
-      }
+      sendAgent({ payload });
       return;
     }
     if (event === 'error') {
