@@ -22,7 +22,7 @@ import { VaultError, type VaultSummary } from "@jini-ai/core/contracts/vault";
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import type { SecretsVaultService } from "@jini-ai/core/contracts/site/secrets-credential-sets";
 interface ScopedCredentialDeps<D> { readonly deps: D; readonly workspaceId: string; readonly scope: "site" | "project" }
-import type { DeployTargetCredentialSpec, DeployTargetFieldSpec, DeployTargetRegistry } from "@jini-ai/devops/deploy/site/deploy-targets/types";
+import type { DeployTargetRegistry } from "@jini-ai/devops/deploy/site/deploy-targets/types";
 import type { PublishConnectionInput, PublishCredentialScope, PublishCredentialSummary, PublishProviderId } from "@jini-ai/devops/deploy/site/publish-credentials/types";
 
 /** Publish credentials map deploy hosts to vendor accounts. Feature validation and human-gated
