@@ -1,7 +1,5 @@
 import type { ConsentFieldProblem } from '@jini-ai/core/contracts/site/cookie-consent-react';
 
-import type { ConsentDetectedItem } from './settings.hooks.js';
-
 import { resolveActiveTabId } from '@jini-ai/core/text';
 /** @file Pure decisions for the Cookie Consent page: tabs, problem routing, status copy, publish gate. */
 
@@ -32,17 +30,6 @@ const FIELD_TABS: Readonly<Record<string, ConsentTabId>> = {
  * fix is not a setting on this page (storage, rendering). */
 export function consentProblemTab({ problem }: { problem: ConsentFieldProblem }, _optional = {}): ConsentTabId | null {
   return problem.field === undefined ? null : FIELD_TABS[problem.field] ?? null;
-}
-
-const CATEGORY_ORDER = ['necessary', 'functional', 'analytics', 'marketing'];
-
-/** What waits for a visitor's choice, counted per category in the engine's order, then any others.
- * @complexity O(n log k), n <= 200 detected items, k categories. */
-export function pausedByCategory({ detected }: { detected: readonly ConsentDetectedItem[] }, _optional = {}): { category: string; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const item of detected) counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
-  const rank = ({ category }: { category: string }, _optional = {}) => { const index = CATEGORY_ORDER.indexOf(category); return index === -1 ? CATEGORY_ORDER.length : index; };
-  return [...counts].map(([category, count]) => ({ category, count })).sort((a, b) => rank({ category: a.category }) - rank({ category: b.category }) || a.category.localeCompare(b.category));
 }
 
 export type ConsentSaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict';

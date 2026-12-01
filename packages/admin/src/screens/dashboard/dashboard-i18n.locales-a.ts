@@ -20,7 +20,6 @@ export const DASHBOARD_LOCALES_A: Record<string, Record<string, string>> = {
     "Create a post or page and it will show up here.": "Crea una entrada o página y aparecerá aquí.",
     Untitled: "Sin título",
     Appearance: "Apariencia",
-    Change: "Cambiar",
     "Active theme": "Tema activo",
     "Your public site is live and serving this theme.": "Tu sitio público está activo y usa este tema.",
     // Hook-level error strings (use-dashboard.hooks.ts) — these never got translated during the
@@ -32,7 +31,6 @@ export const DASHBOARD_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load media": "no se pudo cargar el contenido multimedia",
     "failed to load comments": "no se pudieron cargar los comentarios",
     "failed to load the active theme": "no se pudo cargar el tema activo",
-    "Publish Content": "Publicar contenido",
     // plan-publish-sections-2026-09-25.md §2 S2 — the dialog's scope-aware title/idle-button labels.
     "Publish all content": "Publicar todo el contenido",
     // Owner 2026-10-06 — the Dashboard header button's own short label; the dialog it opens keeps
@@ -107,7 +105,7 @@ export const DASHBOARD_LOCALES_A: Record<string, Record<string, string>> = {
     "Change password": "Cambiar contraseña",
     Dismiss: "Descartar",
     // Site-key plan (2026-09-24) §A.6 — the dashboard's site-key warning banner (`rules.ts`'s
-    // `siteKeyBannerCopy`).
+    // `siteKeyBanner`).
     "This site has saved credentials, but no site key was found to open them.":
       "Este sitio tiene credenciales guardadas, pero no se encontró ninguna clave del sitio para abrirlas.",
     "This site's key doesn't match the one its data was saved with. Saved credentials can't be opened.":
@@ -133,7 +131,6 @@ export const DASHBOARD_LOCALES_A: Record<string, Record<string, string>> = {
     "Create a post or page and it will show up here.": "Buat postingan atau halaman dan itu akan muncul di sini.",
     Untitled: "Tanpa judul",
     Appearance: "Tampilan",
-    Change: "Ubah",
     "Active theme": "Tema aktif",
     "Your public site is live and serving this theme.": "Situs publik Anda aktif dan menggunakan tema ini.",
     "failed to load posts": "gagal memuat postingan",
@@ -141,7 +138,6 @@ export const DASHBOARD_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load media": "gagal memuat media",
     "failed to load comments": "gagal memuat komentar",
     "failed to load the active theme": "gagal memuat tema aktif",
-    "Publish Content": "Terbitkan konten",
     "Publish all content": "Terbitkan semua konten",
     "Publish All": "Terbitkan semua",
     "Publish pages": "Terbitkan halaman",
@@ -237,7 +233,6 @@ export const DASHBOARD_LOCALES_A: Record<string, Record<string, string>> = {
     "Create a post or page and it will show up here.": "Erstelle einen Beitrag oder eine Seite, und er/sie erscheint hier.",
     Untitled: "Ohne Titel",
     Appearance: "Erscheinungsbild",
-    Change: "Ändern",
     "Active theme": "Aktives Theme",
     "Your public site is live and serving this theme.": "Deine öffentliche Website ist live und verwendet dieses Theme.",
     "failed to load posts": "Beiträge konnten nicht geladen werden",
@@ -245,7 +240,6 @@ export const DASHBOARD_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load media": "Medien konnten nicht geladen werden",
     "failed to load comments": "Kommentare konnten nicht geladen werden",
     "failed to load the active theme": "Aktives Theme konnte nicht geladen werden",
-    "Publish Content": "Inhalt veröffentlichen",
     "Publish all content": "Gesamten Inhalt veröffentlichen",
     "Publish All": "Alles veröffentlichen",
     "Publish pages": "Seiten veröffentlichen",
@@ -341,7 +335,6 @@ export const DASHBOARD_LOCALES_A: Record<string, Record<string, string>> = {
     "Create a post or page and it will show up here.": "创建一篇文章或页面，它就会显示在这里。",
     Untitled: "无标题",
     Appearance: "外观",
-    Change: "更改",
     "Active theme": "当前主题",
     "Your public site is live and serving this theme.": "您的公开网站已上线，并正在使用此主题。",
     "failed to load posts": "文章加载失败",
@@ -349,7 +342,6 @@ export const DASHBOARD_LOCALES_A: Record<string, Record<string, string>> = {
     "failed to load media": "媒体加载失败",
     "failed to load comments": "评论加载失败",
     "failed to load the active theme": "当前主题加载失败",
-    "Publish Content": "发布内容",
     "Publish all content": "发布所有内容",
     "Publish All": "全部发布",
     "Publish pages": "发布页面",

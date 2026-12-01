@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { ADMIN_COMMON_I18N as COMMON_I18N } from "../../../core/i18n-common.js";
-import { createDashboardTranslator, DASHBOARD_DICT, t } from "../dashboard-i18n.js";
+import { createDictionaryTranslator } from "@jini-ai/core/text";
+import { DASHBOARD_DICT, t } from "../dashboard-i18n.js";
 
 /**
  * @file `DASHBOARD_DICT` cross-locale coverage — same idiom as
@@ -56,6 +57,14 @@ describe("DASHBOARD_DICT: cross-locale key parity", () => {
  * English key.
  */
 describe("DASHBOARD_DICT: t() falls back to COMMON_I18N", () => {
+  it("uses the shared Change translation in every locale", () => {
+    for (const locale of Object.keys(DASHBOARD_DICT)) {
+      expect(DASHBOARD_DICT[locale]?.Change, locale).toBeUndefined();
+      expect(COMMON_I18N[locale]?.Change, locale).toBeTruthy();
+      expect(t({ locale, key: "Change" }), locale).toBe(COMMON_I18N[locale]?.Change);
+    }
+  });
+
   it("translates 'Save' in German even though DASHBOARD_DICT.de never carries it", () => {
     expect(DASHBOARD_DICT.de?.Save).toBeUndefined();
     expect(t({ locale: "de", key: "Save" })).toBe(COMMON_I18N.de?.Save);
@@ -85,10 +94,10 @@ describe("the Publish dialog's column names are translated in every locale", () 
   });
 });
 
-describe("createDashboardTranslator: the host's common dictionary", () => {
+describe("shared translator: the host's common dictionary", () => {
   it("falls back to the injected common dictionary, so a host's product-named entry translates", () => {
     const hostKey = "is on an older build of the product.";
-    const translate = createDashboardTranslator({ commonDictionary: { es: { ...COMMON_I18N.es, [hostKey]: "host-es" } } });
+    const translate = createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary: { es: { ...COMMON_I18N.es, [hostKey]: "host-es" } } });
     expect(t({ locale: "es", key: hostKey })).toBe(hostKey);
     expect(translate({ locale: "es", key: hostKey })).toBe("host-es");
     expect(translate({ locale: "es", key: "Dashboard" })).toBe(DASHBOARD_DICT.es?.Dashboard);

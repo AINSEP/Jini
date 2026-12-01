@@ -181,7 +181,7 @@ describe('useConsentPreview', () => {
   it('renders nothing until there is a config', () => {
     const port = fakeConsentPort({ preview: vi.fn() });
     const { result } = renderHook(() => useConsentPreview({ port, config: null, t, errors: consentErrors }));
-    expect(result.current).toEqual({ html: null, problems: [], warnings: [], error: null });
+    expect(result.current).toEqual({ html: null, warnings: [], error: null });
     expect(port.preview).not.toHaveBeenCalled();
   });
 
@@ -208,7 +208,7 @@ describe('useConsentPreview', () => {
     await waitFor(() => expect(call).toBe(1));
     await act(async () => { responses[0]!.resolve({ ...preview('<p>styled</p>'), warnings }); });
     expect(result.current.warnings).toEqual(warnings);
-    expect(result.current.problems).toEqual([]);
+    expect(result.current.html).toBe('<p>styled</p>');
     rerender({ config: { ...CONSENT_CONFIG, customCss: '' } });
     await waitFor(() => expect(call).toBe(2));
     await act(async () => { responses[1]!.resolve(preview('<p>clean</p>')); });

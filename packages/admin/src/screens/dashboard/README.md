@@ -11,7 +11,7 @@ Appearance card, the default-password and site-key banners, and the "Recently up
 | `hooks/fake-dashboard-port.ts` | `createFakeDashboardPort` — the in-memory port for tests. |
 | `dashboard-view.types.ts` | `DashboardActivityRow`/`DashboardSiteKeyState` — the narrow view the port delivers. |
 | `rules.ts` | Pure logic: `mergeRecent` (newest-first merge of posts and pages), `activityRowHref`, stat meta lines, banner rules. |
-| `dashboard-i18n.ts` (+ `.locales-a…f`) | `DASHBOARD_DICT` (21 locales, incl. the Publish dialog's copy), `createDashboardTranslator`, neutral `t`. |
+| `dashboard-i18n.ts` (+ `.locales-a…f`) | `DASHBOARD_DICT` (21 locales, incl. the Publish dialog's copy), neutral `t`. |
 
 ## Wiring
 
@@ -26,7 +26,8 @@ Architecture: [DR-005 portable package boundaries](../../../../../docs/decisions
 type satisfies the port as is. The active-theme name comes through the port's `getPresentation`.
 
 **Provides.** The screen, `useDashboard`, `createFakeDashboardPort`, the rules, and the dictionary
-(`createDashboardTranslator({ commonDictionary })` for a host whose common words name its product).
+(hosts use `createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary })`
+from `@jini-ai/core/text` to supply their own common copy).
 
 ```tsx
 const useWiredDashboard = () => {

@@ -27,7 +27,6 @@ export interface ConsentAutosave {
   /** Saves queued edits now; resolves after this save (and any edits queued behind it) settles. */
   flush(): Promise<void>;
   stop(): void;
-  draftId(): string | null;
 }
 
 const browserTimers: ConsentTimers = {
@@ -82,6 +81,5 @@ export function createConsentAutosave(
     },
     flush,
     stop() { stopped = true; timers.clearTimeout({ handle: timer }); },
-    draftId: () => lastDraftId,
   };
 }

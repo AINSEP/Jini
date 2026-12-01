@@ -74,7 +74,6 @@ describe("useDashboard — injected port", () => {
     const { result } = renderHook(() => useDashboard({ ...HOST, port, locale: "en", t: (key) => key }));
 
     await waitFor(() => expect(result.current.themeError).toBe("theme unavailable"));
-    expect(result.current.themeId).toBeNull();
     expect(result.current.themeName).toBeNull();
     await waitFor(() => expect(result.current.posts).toEqual({ value: 1, error: null }));
   });
@@ -101,7 +100,6 @@ describe("useDashboard — injected port", () => {
     expect(result.current.media.value).toBe(2);
     expect(result.current.comments.value).toBe(4);
     expect(listCommentsQueue).toHaveBeenCalledExactlyOnceWith({ status: "pending" });
-    expect(result.current.themeId).toBe("quartz-libre");
     expect(result.current.themeName).toBe("Meridian");
     expect(networkMock).not.toHaveBeenCalled();
   });
@@ -186,7 +184,7 @@ describe("useDashboard — default-password banner (password-banner plan, 2026-0
     const port = createFakeDashboardPort({ usesDefaultPassword: true });
     const { result } = renderHook(() => useDashboard({ ...HOST, port, locale: "en", t: (key) => key }));
 
-    await waitFor(() => expect(result.current.themeId).not.toBeNull());
+    await waitFor(() => expect(result.current.themeName).not.toBeNull());
     expect(result.current.showDefaultPasswordBanner).toBe(false);
   });
 
@@ -208,7 +206,7 @@ describe("useDashboard — default-password banner (password-banner plan, 2026-0
     const port = createFakeDashboardPort({ getPasswordStatusError: new Error("boom") });
     const { result } = renderHook(() => useDashboard({ ...HOST, port, locale: "en", t: (key) => key }));
 
-    await waitFor(() => expect(result.current.themeId).not.toBeNull());
+    await waitFor(() => expect(result.current.themeName).not.toBeNull());
     expect(result.current.showDefaultPasswordBanner).toBe(false);
   });
 
@@ -241,7 +239,7 @@ describe("useDashboard — site key banner (site-key plan §A.6)", () => {
     const port = createFakeDashboardPort({ siteKeyState: "active" });
     const { result } = renderHook(() => useDashboard({ ...HOST, port, locale: "en", t: (key) => key }));
 
-    await waitFor(() => expect(result.current.themeId).not.toBeNull());
+    await waitFor(() => expect(result.current.themeName).not.toBeNull());
     expect(result.current.showSiteKeyBanner).toBe(false);
   });
 
@@ -249,7 +247,7 @@ describe("useDashboard — site key banner (site-key plan §A.6)", () => {
     const port = createFakeDashboardPort({ getSiteKeyStateError: new Error("boom") });
     const { result } = renderHook(() => useDashboard({ ...HOST, port, locale: "en", t: (key) => key }));
 
-    await waitFor(() => expect(result.current.themeId).not.toBeNull());
+    await waitFor(() => expect(result.current.themeName).not.toBeNull());
     expect(result.current.showSiteKeyBanner).toBe(false);
   });
 });
@@ -292,7 +290,7 @@ describe("useDashboard — boundary pins (L162 refactor)", () => {
     expect(result.current).toMatchObject({
       posts: { value: null, error: null }, published: null, pages: { value: null, error: null }, drafts: null,
       media: { value: null, error: null }, comments: { value: null, error: null },
-      themeId: null, themeName: null, themeError: null, recent: null,
+      themeName: null, themeError: null, recent: null,
       showDefaultPasswordBanner: false, showSiteKeyBanner: false, siteKeyBannerMessage: "",
     });
   });
@@ -332,7 +330,7 @@ describe("useDashboard — default-password banner boundary pins (L162 refactor)
     const port = createFakeDashboardPort({ usesDefaultPassword: false });
     const { result } = renderHook(() => useDashboard({ ...HOST, port, locale: "en", t: (key) => key }));
 
-    await waitFor(() => expect(result.current.themeId).not.toBeNull());
+    await waitFor(() => expect(result.current.themeName).not.toBeNull());
     expect(result.current.showDefaultPasswordBanner).toBe(false);
   });
 
@@ -391,7 +389,7 @@ describe("useDashboard — site key banner boundary pins (L162 refactor)", () =>
     const port = createFakeDashboardPort({ siteKeyState: "missing" });
     const { result } = renderHook(() => useDashboard({ ...HOST, port, locale: "en", t: (key) => key }));
 
-    await waitFor(() => expect(result.current.themeId).not.toBeNull());
+    await waitFor(() => expect(result.current.themeName).not.toBeNull());
     expect(result.current.showSiteKeyBanner).toBe(false);
     expect(result.current.siteKeyBannerMessage).toBe("");
   });

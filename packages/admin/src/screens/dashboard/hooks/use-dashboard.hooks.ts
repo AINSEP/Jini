@@ -5,7 +5,7 @@ import { useFetchQuery, useInvalidate } from "../../../react/kit.js";
 import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 
 import type { DashboardActivityRow } from "../dashboard-view.types.js";
-import { ACTIVE_THEME_RESOURCE, activeThemeName, mergeRecent, shouldShowDefaultPasswordBanner, shouldShowSiteKeyBanner, siteKeyBannerCopy } from "../rules.js";
+import { ACTIVE_THEME_RESOURCE, activeThemeName, mergeRecent, shouldShowDefaultPasswordBanner, siteKeyBanner } from "../rules.js";
 import { t as translate } from "../dashboard-i18n.js";
 
 import type { DashboardPort } from "./dashboard-port.hooks.js";
@@ -89,8 +89,6 @@ export interface StatState {
   error: string | null;
 }
 
-const PENDING: StatState = { value: null, error: null };
-
 export interface DashboardController {
   posts: StatState;
   published: number | null;
@@ -98,7 +96,6 @@ export interface DashboardController {
   drafts: number | null;
   media: StatState;
   comments: StatState;
-  themeId: string | null;
   /** The active theme's `theme.json` display name, or its id when it has none — what the
    *  Appearance card shows. `null` until the presentation read settles. */
   themeName: string | null;
@@ -118,9 +115,9 @@ export interface DashboardController {
   dismissDefaultPasswordBanner: () => void;
 
   /** Site-key plan (2026-09-24) §A.6 — whether the site-key warning banner should render.
-   *  `rules.ts`'s `shouldShowSiteKeyBanner`, applied to this hook's own fetched state. */
+   *  `rules.ts`'s `siteKeyBanner`, applied to this hook's own fetched state. */
   showSiteKeyBanner: boolean;
-  /** The banner's own copy for the current state (`rules.ts`'s `siteKeyBannerCopy`) — `""` whenever
+  /** The banner's own copy for the current state (`rules.ts`'s `siteKeyBanner`) — `""` whenever
    *  {@link showSiteKeyBanner} is `false`. */
   siteKeyBannerMessage: string;
 }
@@ -233,7 +230,7 @@ function recentActivity({ posts, pages }: { posts: DashboardActivityRow[] | unde
 }
 
 type DashboardStats = Pick<DashboardController,
-  "posts" | "published" | "pages" | "drafts" | "media" | "comments" | "themeId" | "themeName" | "themeError" | "recent">;
+  "posts" | "published" | "pages" | "drafts" | "media" | "comments" | "themeName" | "themeError" | "recent">;
 
 /** Every stat field the controller carries, derived from the five settled-or-pending reads.
  *  @complexity Time: O(n log n) in the combined post/page row count (the `recent` merge). */
@@ -246,7 +243,6 @@ function deriveStats({ queries, locale }: { queries: ReturnType<typeof useStatQu
     drafts: countWithStatus({ rows: pagesQuery.data, status: "draft" }),
     media: statState({ query: mediaQuery, fallback: translate({ locale, key: "failed to load media" }), count: ({ data }, _optional = {}) => data.media.filter(item => item.status === "active").length }),
     comments: statState({ query: commentsQuery, fallback: translate({ locale, key: "failed to load comments" }), count: ({ data }, _optional = {}) => data.items.length }),
-    themeId: themeQuery.data?.settings.activeThemeId ?? null,
     themeName: themeQuery.data ? activeThemeName(themeQuery.data) : null,
     themeError: failureDisplayText({ error: themeQuery.error, fallback: translate({ locale, key: "failed to load the active theme" }) }),
     recent: recentActivity({ posts: postsQuery.data, pages: pagesQuery.data }),
@@ -286,9 +282,9 @@ function useSiteKeyBanner({ port, t }: { port: DashboardPort; t: Translate }): P
   const siteKeyQueryFetch = useCallback(() => port.getSiteKeyState(), [port]);
   const siteKeyQuery = useFetchQuery({ key: ["site-key", "state"], fetch: siteKeyQueryFetch }, { staleTime: 0 });
   // undefined until the site-key status fetch settles (or forever if it fails).
-  // shouldShowSiteKeyBanner treats undefined as "don't show".
+  // siteKeyBanner treats undefined as "don't show".
   const siteKeyState = siteKeyQuery.data?.state;
-  return { showSiteKeyBanner: shouldShowSiteKeyBanner({ state: siteKeyState }), siteKeyBannerMessage: siteKeyBannerCopy({ state: siteKeyState, t }) };
+  return siteKeyBanner({ state: siteKeyState, t });
 }
 
 /**
