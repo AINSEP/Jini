@@ -2,7 +2,7 @@
 
 import { nowIso, type Clock as ClockPort } from "@jini-ai/core/primitives";
 import type { SmtpTransport, SmtpMailPayload } from "@jini-ai/core/contracts/mail";
-import type { MailerPort } from "./ports.js";
+import type { MailerPort } from "@jini-ai/core/contracts/mail";
 import type { EmailAddress, MailerCapabilities, MailerSendResult, MailerSendRequired, MailerBatchRequired, MailerOptional } from "./types.js";
 
 function toNodemailerAddress(address: EmailAddress): { name?: string; address: string } {

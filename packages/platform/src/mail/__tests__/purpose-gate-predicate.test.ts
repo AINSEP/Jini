@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { isPurposeGateOpen, wrapMailerWithPurposeGate, type PurposeGateRequired } from "../purpose-scoped-mailer.js";
 import { createMailPurposeGateProbe } from "../purpose-gate-probe.js";
-import type { MailerPort } from "../ports.js";
+import type { MailerPort } from "@jini-ai/core/contracts/mail";
 
 test("predicate and delivery share production readiness for notification, absent and unknown lanes", async () => {
   for (const lane of ["notification", undefined, "future-lane"] as const) {

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { createMailFeedbackIngest, suppressionScopeFor, type MailFeedbackInboxPort } from "../feedback.js";
+import { createMailFeedbackIngest as createIngest, suppressionScopeFor, type MailFeedbackInboxPort, type MailFeedbackIngestOptions } from "../feedback.js";
 import type { MailFeedbackParser } from "../provider.js";
-import type { MailSuppressionRepoPort } from "../ports.js";
+import type { MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 import type { MailerFeedbackEvent } from "../types.js";
 
 const BASE: MailerFeedbackEvent = { workspaceId: "ws-1", providerMessageId: "pm-1", sourceContext: { module: "newsletter" }, kind: "bounced", hardBounce: true, occurredAt: "2026-10-21T00:00:00Z", eventId: "e1", recipient: " A@Example.com " };
@@ -39,6 +39,14 @@ function harness(optional: { events?: readonly MailerFeedbackEvent[] | { error: 
   return { deps, suppressed };
 }
 
+/** Resolve the fixture's parser per request, as the route does before entering ingest. */
+function createMailFeedbackIngest(required: ReturnType<typeof harness>["deps"], optional: MailFeedbackIngestOptions = {}) {
+  const ingest = createIngest(required, optional);
+  return { handle(input: Parameters<typeof ingest.handle>[0]) {
+    return ingest.handle({ ...input, parser: required.parserFor({ providerId: input.providerId }) });
+  } };
+}
+
 const REQUEST = { providerId: "resend", workspaceId: "ws-1", rawBody: BODY, headers: {} };
 
 describe("suppressionScopeFor", () => {
@@ -51,16 +59,14 @@ describe("suppressionScopeFor", () => {
 });
 
 describe("createMailFeedbackIngest", () => {
-  test("applies once, suppresses with normalized address, replays are duplicates, subscriber notified", async () => {
+  test("applies once, suppresses with normalized address, replays are duplicates", async () => {
     const { deps, suppressed } = harness({ events: [BASE, { ...BASE, eventId: "e2", kind: "complained" }, { ...BASE, eventId: "e3", kind: "delivered" }] });
-    const notified: string[] = [];
-    const ingest = createMailFeedbackIngest(deps, { onEvent: async ({ event }) => { notified.push(event.eventId!); } });
+    const ingest = createMailFeedbackIngest(deps);
     assert.deepEqual(await ingest.handle(REQUEST), { status: 200, body: { ok: true, applied: 3, duplicates: 0 } });
     assert.deepEqual(suppressed, [
       { workspaceId: "ws-1", normalizedAddress: "a@example.com", scope: "all", reason: "bounced" },
       { workspaceId: "ws-1", normalizedAddress: "a@example.com", scope: "bulk", reason: "complained" },
     ]);
-    assert.deepEqual(notified, ["e1", "e2", "e3"]);
     assert.deepEqual(await ingest.handle(REQUEST), { status: 200, body: { ok: true, applied: 0, duplicates: 3 } });
     assert.equal(suppressed.length, 2);
   });

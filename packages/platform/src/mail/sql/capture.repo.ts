@@ -8,7 +8,7 @@ import { mailActivityUse } from "./activity.repo.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { MailCaptureClearPlan } from "@jini-ai/core/contracts/mail";
 import { sql } from "kysely";
-import type { MailCapturePort, MailDeliveryLane, OutboundEmail } from "../ports.js";
+import type { MailCapturePort, MailDeliveryLane, OutboundEmail } from "@jini-ai/core/contracts/mail";
 import type { MailRepoDeps, MailRepoOptions } from "./ledger.repo.js";
 
 export interface CapturedMail {

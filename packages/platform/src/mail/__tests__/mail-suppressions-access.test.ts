@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { MailActivityForbiddenError } from "../activity/activity.js";
-import type { MailSuppressionAdminRepo, MailSuppressionEntry } from "../activity/ports.js";
+import type { MailSuppressionAdminRepo, MailSuppressionEntry } from "@jini-ai/core/contracts/site/platform-mail";
 import {
   listMailSuppressions, planMailSuppressionRemoval, readMailSuppressionQuery, runMailSuppressionRemoval, type MailSuppressionDeps, type MailSuppressionRemovalInput,
 } from "../activity/suppressions.js";

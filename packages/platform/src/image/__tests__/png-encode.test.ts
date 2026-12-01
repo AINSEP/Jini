@@ -108,3 +108,7 @@ test("rejects an out-of-range color channel with the exact error text", () => {
     message: "renderSolidColorPng: color.g must be an integer between 0 and 255, got -1",
   });
 });
+
+test("IEND bytes include the standard fixed CRC-32 checksum", () => {
+  assert.deepEqual(renderSolidColorPng().subarray(-12), Buffer.from("0000000049454e44ae426082", "hex"));
+});

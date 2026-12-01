@@ -1,7 +1,6 @@
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { MailAdapterCredential, MailProviderModule, MailerPort, PositionalMailer } from "@jini-ai/core/contracts/mail";
+import type { MailAdapterCredential, MailProviderModule, MailerPort } from "@jini-ai/core/contracts/mail";
 import { credentialSecrets, safeMailProviderText } from "./provider-error.js";
-import { fromPositionalMailer, toPositionalMailer } from "./plugin-abi.js";
 /**
  * Builds a provider's mailer with credential scrubbing inside every policy wrapper.
  * @complexity O(1).
@@ -11,9 +10,9 @@ export function createProviderMailer(
   _optional: Record<string, never> = {}
 ): MailerPort {
   const { httpClient, provider, credential } = required;
-  const mailer = toPositionalMailer({ mailer: provider.create({ credential, kit: { httpClient } }) });
+  const mailer = provider.create({ credential, kit: { httpClient } });
   const secrets = credentialSecrets({ credential });
-  const safeResult = (result: Awaited<ReturnType<PositionalMailer["send"]>>) => result.ok ? result : {
+  const safeResult = (result: Awaited<ReturnType<MailerPort["send"]>>) => result.ok ? result : {
     ...result,
     errorCode: safeMailProviderText({ text: result.errorCode }, { secrets }),
     message: safeMailProviderText({ text: result.message }, { secrets }),
@@ -24,9 +23,15 @@ export function createProviderMailer(
       throw new Error(safeMailProviderText({ text: error instanceof Error ? error.message : String(error) }, { secrets }));
     }
   };
-  return fromPositionalMailer({ mailer: {
-    capabilities: () => mailer.capabilities(),
-    send: async (message, options) => safeResult(await safeCall(() => mailer.send(message, options))),
-    sendBatch: async (messages, options) => (await safeCall(() => mailer.sendBatch(messages, options))).map(safeResult),
-  } });
+  return {
+    capabilities: () => mailer.capabilities({}),
+    send: async ({ message, ...required }, optional = {}) => {
+      const { idempotencyKey, workspaceId, sourceContext, ...controls } = { ...required, ...optional };
+      return safeResult(await safeCall(() => mailer.send({ message, idempotencyKey, workspaceId, sourceContext }, controls)));
+    },
+    sendBatch: async ({ messages, ...required }, optional = {}) => {
+      const { idempotencyKey, workspaceId, sourceContext, ...controls } = { ...required, ...optional };
+      return (await safeCall(() => mailer.sendBatch({ messages, idempotencyKey, workspaceId, sourceContext }, controls))).map(safeResult);
+    },
+  };
 }

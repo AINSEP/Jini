@@ -1,4 +1,5 @@
-import type { MailProviderField, MailProviderSetup } from "./engine-contracts.js";
+import { isNonArrayRecord } from "@jini-ai/core/records";
+import type { MailProviderField, MailProviderSetup } from "@jini-ai/core/contracts/mail";
 
 /**
  * @file The declarative setup metadata a mail plugin may ship in its mail-adapters file's v2
@@ -42,9 +43,10 @@ function storedKeys(credentialKeys: readonly string[], _options: Record<string, 
  * @complexity O(f) fields.
  */
 export function parseMailProviderSetup(required: { value: unknown; at: string; credentialKeys: readonly string[] }, _optional: Record<string, never> = {}): MailProviderSetup | string | undefined {
-  const { value, at } = required;
-  if (value === undefined) return undefined;
-  if (!isRecord(value)) return `${at}.setup must be an object`;
+  const { at } = required;
+  if (required.value === undefined) return undefined;
+  if (!isNonArrayRecord(required)) return `${at}.setup must be an object`;
+  const { value } = required;
   const helpUrl = optionalHttpsUrl({ value: value.helpUrl });
   if (helpUrl === null) return `${at}.setup.helpUrl must be an https URL`;
   const fields = parseFields({ value: value.fields ?? [], at, allowed: new Set(storedKeys(required.credentialKeys)) });
@@ -81,8 +83,10 @@ export function parseMailProviderSetupProperty(required: { value: unknown; at: s
 
 /** One field entry, or why it is invalid. @complexity O(1). */
 function parseField(required: { entry: unknown; at: string; allowed: ReadonlySet<string> }, _options: Record<string, never> = {}): MailProviderField | string {
-  const { entry, at } = required;
-  if (!isRecord(entry)) return `${at} must be an object`;
+  const { at } = required;
+  const record = { value: required.entry };
+  if (!isNonArrayRecord(record)) return `${at} must be an object`;
+  const entry = record.value;
   const head = parseFieldHead({ entry, at, allowed: required.allowed });
   if (typeof head === "string") return head;
   const text = optionalTexts(entry, ["defaultValue", "placeholder", "help"]);
@@ -131,8 +135,4 @@ function optionalHttpsUrl({ value }: { value: unknown }, _options: Record<string
 
 function isText(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "" && value.length <= MAX_TEXT;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

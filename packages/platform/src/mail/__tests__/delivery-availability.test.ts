@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { isMailDeliveryAvailable } from '../delivery-availability.js';
-import type { MailerPort } from '../ports.js';
+import type { MailerPort } from "@jini-ai/core/contracts/mail";
 
 function mailerWithDriver(driver: string): MailerPort & { attempts: number } {
   const mailer = {

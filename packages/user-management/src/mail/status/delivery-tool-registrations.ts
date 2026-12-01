@@ -1,4 +1,4 @@
-import type { MailActivityDeps, MailSuppressionDeps, MailActivityPosition, MailActivityFilter, MailSuppressionReason, MailActivityRepo, MailLaunchGateResult, MailSuppressionAdminRepo, MailSenderIdentityPort } from "@jini-ai/core/contracts/site/platform-mail";
+import type { MailActivityDeps, MailSuppressionDeps, MailActivityPosition, MailActivityFilter, MailSuppressionReason, MailActivityRepo, MailLaunchGateResult, MailSuppressionAdminRepo, MailSenderIdentityPort, MailFeedbackSetupDeps } from "@jini-ai/core/contracts/site/platform-mail";
 import type { PositionalMailer as MailerPort, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
 import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
 import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
@@ -24,18 +24,6 @@ interface MailSuppressionRemovalPlan extends MailSuppressionRemovalInput {
   revision: string;
   /** What removal does and does not mean, shown before the person confirms. */
   warnings: string[];
-}
-interface MailFeedbackSetupDeps<TCredentialRepo = unknown> {
-  workspaceId: string;
-  mailProviderControl?: Pick<MailProviderControl, "describe">;
-  /** The host's credential store, handed back to {@link MailFeedbackSetupDeps.listCustomCredentials}. */
-  customCredentialSetRepo?: TCredentialRepo;
-  originRegistry?: Pick<OriginRegistryPort, "canonicalOrigin">;
-  mailSuppressionAdmin?: Pick<MailSuppressionAdminRepo, "lastFeedbackEvent">;
-  /** Host: safe summaries (label + update time, never a secret) of the saved credentials. */
-  listCustomCredentials(deps: { repo: TCredentialRepo }, input: { workspaceId: string }): Promise<readonly { label: string; updatedAt: string }[]>;
-  /** Host: the persisted current/previous signing-secret labels for a provider (product-prefixed). */
-  mailWebhookSecretLabels(required: { providerLabel: string }): readonly [string, string];
 }
 interface MailUseLaunchGateDeps {
   isSendingEnabled(workspaceId: string): Promise<boolean>;

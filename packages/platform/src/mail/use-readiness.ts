@@ -23,8 +23,8 @@ import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified
 import { isMailDeliveryAvailable } from "./delivery-availability.js";
 import { fromPositionalMailer } from "./plugin-abi.js";
 import type { PositionalMailer as MailerPort } from "@jini-ai/core/contracts/mail";
-import type { MailActivityOutcome, MailActivityUse } from "./activity/vocabulary.js";
-import type { MailActivityRepo } from "./activity/ports.js";
+import type { MailActivityOutcome, MailActivityUse } from "@jini-ai/core/contracts/site/platform-mail";
+import type { MailActivityRepo } from "@jini-ai/core/contracts/site/platform-mail";
 import type { MailPurposeGateProbe } from "./purpose-gate-probe.js";
 import type { MailLaunchGatePrecondition, MailLaunchGateResult } from "@jini-ai/core/contracts/site/platform-mail";
 

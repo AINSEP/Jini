@@ -4,23 +4,25 @@ import { getSystemErrorMessage } from "node:util";
 
 import { describe, expect, it } from "vitest";
 
+import { createCommandInvocation } from "../command.js";
 import {
-  createCommandInvocation,
+  mergeProxyAwareEnv,
+  parseMacosScutilProxyOutput,
+  parseWindowsInternetSettingsProxyOutput,
+  resolveSystemProxyEnv,
+} from "../proxy-env.js";
+import { waitForHttpOk } from "../http.js";
+import { wellKnownUserToolchainBins } from "../toolchain.js";
+import {
   createProcessStampArgs,
   isProcessAlive,
   matchesProcessStamp,
   matchesStampedProcess,
-  mergeProxyAwareEnv,
-  parseMacosScutilProxyOutput,
-  parseWindowsInternetSettingsProxyOutput,
   readFlagValue,
   readProcessStamp,
   readProcessStampFromCommand,
-  resolveSystemProxyEnv,
-  waitForHttpOk,
-  wellKnownUserToolchainBins,
   type ProcessStampContract,
-} from "../index.js";
+} from "../process.js";
 import { collectProcessTreePids } from "@jini-ai/core/contracts/runtime";
 
 /**

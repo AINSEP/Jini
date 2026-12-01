@@ -1,5 +1,5 @@
 import type { ProviderResult } from "@jini-ai/core/provider-registry";
-import type { MailAdapterCredential } from "./adapter-module.js";
+import type { MailAdapterCredential } from "@jini-ai/core/contracts/mail";
 import type { MailProviderCallContext } from "./provider.js";
 
 /** The active provider's plugin can supply a separate, read-capable account credential. */

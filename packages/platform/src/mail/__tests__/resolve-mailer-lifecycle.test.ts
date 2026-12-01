@@ -1,7 +1,7 @@
 /** Ported cached-provider lifecycle cases. Host persistence is replaced only at its public ports. */
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import type { MailCredentialFact } from "../engine-contracts.js";
+import type { MailCredentialFact } from "@jini-ai/core/contracts/mail";
 import { createResolvedMailer, type ResolveMailerDeps } from "../resolve-mailer.js";
 import { ACCEPTED, BATCH, deferred, DELIVERY, domainProvider, FAILED, fixture, LABEL, MESSAGE, SEND } from "./resolver-fixtures.js";
 

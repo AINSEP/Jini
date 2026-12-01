@@ -34,3 +34,5 @@ export {
   hasControlCharacter, checkSitePathname, checkSiteRelativeTarget,
   type SitePathCheck, type SiteRelativeTargetCheck,
 } from "./site-path.js";
+
+export { composeOriginUrl } from "./compose-origin-url.js";

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { MailAdapterModule } from "../adapter-module.js";
+import type { MailAdapterModule } from "@jini-ai/core/contracts/mail";
 import { createConsoleMailProvider } from "../builtin-providers.js";
-import type { MailCredentialPort, MailProviderCatalog, MailProviderSettingPort, MailStatusReport, SenderDomainVerificationPort } from "../engine-contracts.js";
+import type { MailCredentialPort, MailProviderCatalog, MailProviderSettingPort, MailStatusReport, SenderDomainVerificationPort } from "@jini-ai/core/contracts/mail";
 import { computeMailStatus, createMailProviderRegistry, validateMailProvider } from "../provider.js";
 import type { MailerSendOptions, MailerSendRequired, MailTestApproval, MailTestModeSetting } from "../types.js";
 

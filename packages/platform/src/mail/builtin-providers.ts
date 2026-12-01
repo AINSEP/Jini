@@ -7,8 +7,8 @@
  */
 import { nowIso, type Clock } from "@jini-ai/core/primitives";
 import { effectivePort } from "../core/effective-port.js";
-import type { MailAdapterCredential } from "./adapter-module.js";
-import type { MailerPort } from "./ports.js";
+import type { MailAdapterCredential } from "@jini-ai/core/contracts/mail";
+import type { MailerPort } from "@jini-ai/core/contracts/mail";
 import type { MailProviderModule } from "./provider.js";
 import { SmtpMailerAdapter } from "./smtp.js";
 import { type SmtpTransport } from "@jini-ai/core/contracts/mail";

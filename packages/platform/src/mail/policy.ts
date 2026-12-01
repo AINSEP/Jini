@@ -7,9 +7,9 @@
  * corrected retry under the same idempotency key is not mistaken for a duplicate.
  */
 import { createHash } from "node:crypto";
-import type { MailCapturePort, MailDeliveryLane, MailerPort, MailSendLedgerPort, MailSuppressionRepoPort } from "./ports.js";
+import type { MailCapturePort, MailDeliveryLane, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 import type { MailLaneLimiter } from "./rate-limit.js";
-import type { EmailAddress, MailerBatchRequired, MailerOptional, MailerSendOptions, MailerSendResult, MailerSendRequired, OutboundEmail } from "./types.js";
+import type { EmailAddress, MailerSendOptions, MailerSendResult, OutboundEmail } from "./types.js";
 
 /**
  * The one throttling code of the mail contract: the local token bucket's refusal and a provider's own
@@ -178,25 +178,6 @@ export function createMailDeliveryPolicy(required: MailDeliveryPolicyDeps, optio
       const result = await dispatch({ message: tested.message, send });
       await required.ledger.mark({ ...key, outcome: outcomeOf(result), ...(result.ok ? { providerMessageId: result.providerMessageId } : { errorCode: result.errorCode }) });
       return result;
-    },
-  };
-}
-
-/** Jini-shaped `MailerPort` decorator over the policy; batches go recipient by recipient. */
-export function createPolicyMailer(required: { inner: MailerPort; policy: MailDeliveryPolicy }): MailerPort {
-  const { inner, policy } = required;
-  const sendOne = (input: MailerSendRequired, optional: MailerOptional): Promise<MailerSendResult> => {
-    const { message, ...delivery } = input;
-    return policy.deliver({ message, options: { ...delivery, ...optional }, send: (call) => inner.send({ ...delivery, message: call.message }, optional) });
-  };
-  return {
-    capabilities: (empty) => inner.capabilities(empty),
-    send: (input, optional = {}) => sendOne(input, optional),
-    async sendBatch({ messages, ...delivery }: MailerBatchRequired, optional: MailerOptional = {}) {
-      // Per-recipient ledger rows need per-recipient dispatch; a provider batch would share one outcome.
-      const results: MailerSendResult[] = [];
-      for (const message of messages) results.push(await sendOne({ ...delivery, message }, optional));
-      return results;
     },
   };
 }

@@ -1,3 +1,4 @@
+import { composeOriginUrl } from "@jini-ai/core/contracts/server/verified-origin";
 /**
  * @file `confirmation.ts` — ISSUE_CONFIRMATION_TOKEN / CONSUME_CONFIRMATION_TOKEN chokepoint
  * (ADR-PIPE-011 C-014, REQ-11/12/13/32, INV-03).
@@ -10,7 +11,7 @@
 
 import type { UUID } from "@jini-ai/core/primitives";
 import type { PositionalMailer as MailerPort, OutboundEmail } from "@jini-ai/core/contracts/mail";
-import type { OriginRegistryPort, VerifiedOrigin } from "@jini-ai/core/contracts/server/verified-origin";
+import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import { NewsletterConfirmTokenInvalidError } from "./errors.js";
 import type {
   MembersConsentCapability,
@@ -38,13 +39,6 @@ export interface ConfirmationDeps {
   hashToken(required: { raw: string }, optional?: Record<string, never>): string;
 }
 
-/** Compose an absolute origin URL from a `VerifiedOrigin` — mirrors `redirects/phase-handler.ts`'s local `composeOriginUrl`. */
-function composeOriginUrl(origin: VerifiedOrigin): string {
-  const matchesSchemePort = (origin.scheme === "https" && origin.port === 443) || (origin.scheme === "http" && origin.port === 80);
-  const isDefaultPort = origin.port === undefined || matchesSchemePort;
-  const authority = isDefaultPort ? origin.host : `${origin.host}:${origin.port}`;
-  return `${origin.scheme}://${authority}${origin.basePath ?? ""}`;
-}
 
 async function supersedeConfirmationTokens({ deps, input, now }: {
   deps: ConfirmationDeps; input: Parameters<typeof issueConfirmationToken>[0]["input"]; now: string;
@@ -99,7 +93,7 @@ export async function issueConfirmationToken(required: {
   await deps.tokenRepo.save(record);
 
   const origin = await deps.originRegistry.canonicalOrigin({ workspaceId: input.workspaceId });
-  const confirmUrl = `${composeOriginUrl(origin)}/newsletter/confirm?token=${rawToken}`;
+  const confirmUrl = `${composeOriginUrl({ origin: origin })}/newsletter/confirm?token=${rawToken}`;
 
   await deps.mailer.send(
     {

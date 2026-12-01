@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { createMailPolicyWrapper, type MailPolicyWrapperDeps, type MailPolicyWrapperOptions } from "../delivery-wrapper.js";
-import type { MailerPort, MailSendLedgerPort, MailSuppressionRepoPort } from "../ports.js";
+import type { MailerPort, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 import type { MailProviderModule } from "../provider.js";
 import type { MailerSendOptions, MailerSendResult, MailTestApproval, MailTestModeSetting, OutboundEmail } from "../types.js";
 
