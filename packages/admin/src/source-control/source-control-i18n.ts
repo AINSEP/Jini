@@ -21,11 +21,6 @@ import { interpolate, mergeLocaleOverlays, createDictionaryTranslator, type Loca
  * `createSourceControlTranslator`'s `hostDictionary`.
  */
 
-const SOURCE_CONTROL_TRANSLATIONS: Record<string, Record<string, string>> = {
-  ...SOURCE_CONTROL_ES_TO_KO,
-  ...SOURCE_CONTROL_PL_TO_BN,
-};
-
 const ACCESS_TOKEN_LINK_TRANSLATIONS: Record<string, Record<string, string>> = {
   es: { "Need to save more than one token, rename one, or manage every saved credential in one place?": "¿Necesitas guardar más de un token, cambiarle el nombre a uno o administrar todas las credenciales guardadas en un solo lugar?", "Create access token": "Crear token de acceso" },
   id: { "Need to save more than one token, rename one, or manage every saved credential in one place?": "Perlu menyimpan lebih dari satu token, mengganti namanya, atau mengelola semua kredensial tersimpan di satu tempat?", "Create access token": "Buat token akses" },
@@ -51,7 +46,10 @@ const ACCESS_TOKEN_LINK_TRANSLATIONS: Record<string, Record<string, string>> = {
 };
 
 const SOURCE_CONTROL_DICT = mergeLocaleOverlays(
-  { base: SOURCE_CONTROL_TRANSLATIONS }, { overlays: [ACCESS_TOKEN_LINK_TRANSLATIONS] },
+  { base: {
+    ...SOURCE_CONTROL_ES_TO_KO,
+    ...SOURCE_CONTROL_PL_TO_BN,
+  } }, { overlays: [ACCESS_TOKEN_LINK_TRANSLATIONS] },
 );
 
 /** Per-locale entries a host layers over this dictionary: the strings that name its product. They are
