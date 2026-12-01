@@ -4,6 +4,16 @@ import { renderMediaRawHtml, sanitizePageHtml, type MediaHtmlEvent } from '../ht
 const renderPhoto = ({ props }: { props: Record<string, unknown> }): string => props.slug === 'photo' ? '<img src="/photo" alt="Library">' : '';
 const media = { photo: { slug: 'photo' } };
 
+it('resolves text and link media tokens by source attribute and renders a shared slug only once', () => {
+  const calls: unknown[] = [];
+  const html = '<a href="{{media:photo}}">Open</a><p>{{media:photo}}</p>';
+  expect(renderMediaRawHtml({ html, media, renderMedia: required => {
+    calls.push(required);
+    return '<img alt="Library" width="640" src="/photo">';
+  } })).toBe('<a href="/photo">Open</a><p>/photo</p>');
+  expect(calls).toEqual([{ props: { slug: 'photo', galleryResponsive: true } }]);
+});
+
 it('drops unresolved media at the root and prunes empty containers while preserving independent sources', () => {
   const html = '{{media:missing}}<picture><source data-media-slug="missing"></picture>' +
     '<audio src="/keep.mp3"><source data-media-slug="missing"></audio><video></video>' +

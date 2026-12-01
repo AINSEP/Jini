@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { err, ok } from '../result.js';
 import { ClientFacingError } from '../client-facing-error.js';
 import { jsonResponse, jsonRoute, sameOriginRefusal, type JsonRouteSpec, type ReportRouteInternalError, type RouteHostContext } from '../json-route.js';
@@ -52,6 +52,39 @@ function mount(spec: Partial<JsonRouteSpec<{ n: number }, { n: number }, null>> 
 }
 
 describe('jsonRoute', () => {
+  it('awaits workspace readiness with the raw request before authentication, parsing and handling', async () => {
+    let enter!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>(resolve => { enter = resolve; });
+    const ready = new Promise<void>(resolve => { release = resolve; });
+    const events: string[] = [];
+    const workspace = vi.fn(async () => { events.push('workspace'); enter(); await ready; events.push('ready'); });
+    const parse = vi.fn(() => { events.push('parse'); return ok({ value: { n: 7 } }); });
+    const app = mount({ ports: { workspace, authenticate: () => { events.push('authenticate'); return undefined; } }, parse,
+      handle: ({ input }) => { events.push('handle'); return ok({ value: input }); } });
+    const pending = app.fetch(post({ n: 7 }));
+    try {
+      await entered;
+      expect(events).toEqual(['workspace']);
+      expect(parse).not.toHaveBeenCalled();
+    } finally { release(); }
+    const response = await pending;
+    expect([response.status, await response.json()]).toEqual([200, { n: 7 }]);
+    expect(events).toEqual(['workspace', 'ready', 'authenticate', 'parse', 'handle']);
+    expect(workspace).toHaveBeenCalledExactlyOnceWith({ raw: { body: { n: 7 }, query: {}, params: {} }, deps: null });
+  });
+
+  it('a workspace refusal prevents parsing and handling and preserves the caller-safe answer', async () => {
+    const parse = vi.fn(() => ok({ value: { n: 7 } }));
+    const handle = vi.fn(() => ok({ value: { n: 7 } }));
+    const response = await mount({ parse, handle, ports: { workspace: async () => {
+      throw new ClientFacingError({ apiError: { code: 'FORBIDDEN', message: 'workspace is unavailable' } });
+    } } }).fetch(post({ n: 7 }));
+    expect([response.status, await response.json()]).toEqual([403, { error: { code: 'FORBIDDEN', message: 'workspace is unavailable' } }]);
+    expect(parse).not.toHaveBeenCalled();
+    expect(handle).not.toHaveBeenCalled();
+  });
+
   it('answers with successStatus', async () => {
     const response = await mount({ successStatus: 201 }).fetch(post({ n: 1 }));
     expect([response.status, await response.json()]).toEqual([201, { n: 1 }]);

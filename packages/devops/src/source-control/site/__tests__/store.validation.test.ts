@@ -6,7 +6,7 @@ import { credentialCreateTarget, credentialScopes } from "@jini-ai/integrations/
 import type { SourceControlCredentialWriteDeps, SourceControlProviderRegistry } from "../store.js";
 import {
   assertBlankPatchChangesNoField, credentialRegistry, normalizeConnectionPatch, optionalBoolean,
-  preservedProvider, SourceControlCredentialValidationError, validateConnection, validateLabel,
+  normalizeStoredToken, preservedProvider, SourceControlCredentialValidationError, validateConnection, validateLabel,
 } from "../store.validation.js";
 
 const deps = { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken, credentialCreateTarget, credentialScopes };
@@ -36,6 +36,17 @@ const registry: SourceControlProviderRegistry = {
 };
 const validate = (raw: unknown) => validateConnection({ raw, registry, deps, assertCredentialFreeField: assertFree });
 const valid = { providerId: "paired", pat: " writer-token ", account: "studio" };
+
+it.each([new Error('credential backend unavailable'), 'credential backend unavailable'])(
+  'propagates unexpected token-normalizer failures unchanged (%s)', fault => {
+    const normalizeCredentialToken = vi.fn<typeof deps.normalizeCredentialToken>(() => { throw fault; });
+    let caught: unknown;
+    try { normalizeStoredToken({ value: 'writer-token', deps: { ...deps, normalizeCredentialToken } }); }
+    catch (error) { caught = error; }
+    expect(caught).toBe(fault);
+    expect(normalizeCredentialToken).toHaveBeenCalledExactlyOnceWith({ value: 'writer-token' });
+  },
+);
 
 it.each([42, "unlisted"])("does not interpret alternate secret fields for an unknown patch provider %s", async providerId => {
   const load = vi.fn(async () => registry);
