@@ -312,7 +312,7 @@ it("opens metadata for the phone card title and shows duration only after nonzer
   const toggleEditing = vi.fn();
   const clip = asset("clip", "Clip", { contentType: "video/webm" });
   const { view } = setup({ media: [clip], toggleEditing }, {
-    useMediaCardDetailsHook: ({ onToggleEdit }) => ({ isPhone: true, openDetails: onToggleEdit }),
+    useMediaCardDetailsHook: () => ({ isPhone: true }),
   });
   render(view({ tabId: "videos" }));
   await user.click(screen.getByRole("button", { name: "Edit metadata: Clip.webm" }));

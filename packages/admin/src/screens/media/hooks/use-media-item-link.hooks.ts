@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { navigate } from "../../../shell/lib/router.js";
-import type { MediaTabId } from "./use-media-tabs.hooks.js";
+import { mediaItemPath, type MediaTabId } from "./use-media-tabs.hooks.js";
 
 /**
  * @file `/admin/media?id=<mediaId>` — a link to ONE media item (open-bugs 10-31). The item's
@@ -16,7 +16,7 @@ import type { MediaTabId } from "./use-media-tabs.hooks.js";
  * should not grow the back-button history one entry per click.
  */
 
-export interface MediaItemLinkInput {
+interface MediaItemLinkInput {
   /** The `?id=` query value (`null`/absent when the URL names no item). */
   itemId: string | null | undefined;
   activeTab: MediaTabId;
@@ -24,11 +24,6 @@ export interface MediaItemLinkInput {
   media: AdminMedia[] | null;
   editingId: string | null;
   setEditingId: (id: string | null) => void;
-}
-
-/** `/media?tab=<tab>[&id=<id>]` — `tab` is always written, the same shape `useMediaTabs` writes. */
-export function mediaItemPath({ activeTab, id }: { activeTab: MediaTabId; id: string | null }, _optional: Record<string, never> = {}): string {
-  return id ? `/media?tab=${activeTab}&id=${encodeURIComponent(id)}` : `/media?tab=${activeTab}`;
 }
 
 /**

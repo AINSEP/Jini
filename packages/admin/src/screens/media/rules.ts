@@ -1,3 +1,5 @@
+import type { MediaMetadataPatch as CanonicalMediaMetadataPatch } from "../../media/models.js";
+import type { MediaGridOrder } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { MediaHtmlAttributeError } from "../../media/index.js";
 import type { RowMenuItem } from "../../react/index.js";
@@ -5,9 +7,9 @@ import type { QueryKey } from "@jini-ai/core/fetch";
 import type { MediaContentTabId } from "./hooks/use-media-tabs.hooks.js";
 
 /** The host's dictionary lookup (`{ locale, key }` to the translated string), passed in by each caller that renders copy. */
-export type MediaTranslate = (args: { locale: string; key: string }) => string;
+type MediaTranslate = (args: { locale: string; key: string }) => string;
 /** The host's API-error describer, passed in by the caller that surfaces list/trash/restore failures. */
-export type DescribeMediaApiError = (args: { e: unknown; fallback: string }) => string;
+type DescribeMediaApiError = (args: { e: unknown; fallback: string }) => string;
 
 /**
  * @file Pure logic for the `media` feature — everything that computes a value rather than
@@ -55,22 +57,9 @@ export function mediaCreatedByLabel(required: {
  *
  * `width`/`height`/`cssClass` (owner-directed quick-and-dirty sizing fix): `null` means "not set" —
  * both size fields are optional, blank-means-render-at-native-size, never defaulted/computed. */
+// Keep patch assembly mutable while the canonical model owns its fields.
 export type MediaMetadataPatch = {
-  title?: string;
-  /** Independent of `title` (2026-09-07) — see `AdminMedia.slug`'s own doc. Never `null`: unlike
-   *  `cssClass`, a media asset's slug has no "cleared" representation to fall back to. */
-  slug?: string;
-  alt?: string;
-  caption?: string;
-  credit?: string;
-  /** Blank string is an explicit clear; omitted leaves the stored description unchanged. */
-  description?: string;
-  width?: number | null;
-  height?: number | null;
-  cssClass?: string | null;
-  /** Same undefined/null/value contract as `cssClass` above (2026-09-07) — see `AdminMedia
-   *  .htmlAttributes`'s own doc. */
-  htmlAttributes?: string | null;
+  -readonly [Field in keyof CanonicalMediaMetadataPatch]: CanonicalMediaMetadataPatch[Field];
 };
 
 /** Builds a partial patch containing only the fields whose draft value differs from `item`'s
@@ -110,16 +99,7 @@ const MEDIA_METADATA_PATCH_FIELDS: readonly (keyof Omit<MediaMetadataPatch, "des
   "htmlAttributes",
 ];
 
-/** Parses a `<input type="number">`'s string value into the `number | null` shape
- *  `MediaMetadataPatch.width`/`height` need: blank -> `null` (native size), otherwise `Number(...)`.
- *  Not guarded against `NaN` here — the input's own `type="number"` keeps free-text out in
- *  practice, and a stray `NaN` would fail `updateMediaMetadata`'s positive-integer check server-side
- *  rather than silently save, matching this fix's "quick and dirty, not silently wrong" bar. */
-export function parseOptionalPixelSize({ value }: { value: string }, _optional: Record<string, never> = {}): number | null {
-  return value.trim() === "" ? null : Number(value);
-}
-
-// The HTML-attribute allowlist and parser belong to the content domain (`@jini-ai/cms/widgets/markers`); `integrations/jini-admin/embed-policy-ports.ts` binds them to `@jini-ai/admin/media`'s `parseMediaHtmlAttributes`, and the host keeps only the translated message.
+// The HTML-attribute allowlist and parser belong to the content domain (`@jini-ai/cms/widgets/markers`); `integrations/jini-admin/embed-policy-ports.ts` binds them to `@jini-ai/admin/media`, and the host keeps only the translated message.
 /** Formats a {@link MediaHtmlAttributeError} into the specific, visible message the edit form
  *  shows — always names the rejected attribute or fragment (owner requirement). Same
  *  `media-i18n.ts`'s `t` (COMMON_I18N-falling-back) + `.replace("{placeholder}", ...)` idiom
@@ -244,21 +224,8 @@ export function mediaContentTabCounts({ media }: { media: AdminMedia[] | null },
   };
 }
 
-/**
- * The two "Order by" choices the admin Media grid's dropdown (`Media.tsx`'s `MediaOrderControl`)
- * offers — owner-directed (2026-09-11): "have a sort by to see our most recent images", plus an
- * Alphabetical option as a visible control she can change, not a fixed default. See
- * `use-media.hooks.ts`'s `orderBy` state for where the selection lives and {@link sortMediaByOrder}
- * below for how each one is computed.
- *
- * Deliberately just these two, not a general field/direction sort framework: the dispatch that
- * added this scoped it to "at minimum Created + Alphabetical … do not build a general sorting
- * framework," and a closed two-entry list (rather than a `{ field, direction }` pair a caller could
- * combine into four variants) is what that reads as. "Created" always means newest-first and
- * "Alphabetical" always means A–Z — an oldest-first or Z–A option would need a real direction
- * axis, which is exactly the framework this was told not to build.
- */
-export type MediaOrderBy = "created" | "alphabetical";
+/** The two server grid orders offered by the screen. */
+export type MediaOrderBy = MediaGridOrder;
 
 /** Option list for `Media.tsx`'s `<select>` — `label` is an i18n key straight into `MEDIA_DICT`
  *  (this codebase's copy-string-is-its-own-key convention), not a value transformed at render
@@ -366,7 +333,7 @@ const NAMED_RATIOS: readonly [number, number][] = [[1, 1], [4, 3], [3, 4], [3, 2
 
 /** Taller than about 1:3 (owner design, 2026-10-29): screenshots and long posters show their top
  *  part fitted to the width, with a "Long image" badge, instead of a sliver in the middle. */
-export const LONG_MEDIA_HEIGHT_RATIO = 3;
+const LONG_MEDIA_HEIGHT_RATIO = 3;
 
 /** The card badges for a loaded asset: "9:16 · 1080×1920", a m:ss duration, and whether it is long. */
 export function mediaShapeBadges(shape: MediaShape, _optional: Record<string, never> = {}): { size: string; duration: string | null; isLong: boolean } {
@@ -460,7 +427,7 @@ export function visibleMediaError(params: {
 /** The callbacks a media row menu needs. Passed in rather than imported so this module stays free
  *  of state and navigation, and so a test can assert exactly which one a given row wires up —
  *  mirrors `features/posts/rules.ts`'s `PostRowMenuHandlers`. */
-export interface MediaRowMenuHandlers {
+interface MediaRowMenuHandlers {
   onToggleEdit: (item: AdminMedia) => void;
   onTrash: (item: AdminMedia) => void;
   onRequestPurge: (item: AdminMedia) => void;

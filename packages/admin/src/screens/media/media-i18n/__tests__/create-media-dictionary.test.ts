@@ -6,10 +6,7 @@ import { MEDIA_EDIT_PANEL_I18N } from "../media-edit-panel-i18n.js";
 import { MEDIA_HTML_ATTRIBUTES_I18N } from "../media-html-attributes-i18n.js";
 import { MEDIA_DIALOGS_BASE_I18N } from "../media-dialogs-i18n.js";
 import { MEDIA_HOOKS_I18N } from "../media-hooks-i18n.js";
-import {
-  MEDIA_AUDIT_STRINGS, MEDIA_IMPORT_STRINGS, MEDIA_PROVENANCE_STRINGS, MEDIA_DIALOG_STRINGS,
-  MEDIA_TRASH_STRINGS, MEDIA_SHAPE_STRINGS, MEDIA_LINK_STRINGS, MEDIA_TOOLBAR_STRINGS,
-} from "../media-addons-i18n.js";
+import { MEDIA_ADDONS_I18N } from "../media-addons-i18n.js";
 
 // The source key set is derived from the slice modules themselves (the union of every slice's keys over
 // every locale), not hard-coded: a slice that gains keys raises it automatically, while the factory must
@@ -18,8 +15,7 @@ import {
 // locale alone goes red.
 const SLICES = [
   MEDIA_LIBRARY_I18N, MEDIA_TOOLBAR_BASE_I18N, MEDIA_EDIT_PANEL_I18N, MEDIA_HTML_ATTRIBUTES_I18N, MEDIA_DIALOGS_BASE_I18N,
-  MEDIA_HOOKS_I18N, MEDIA_AUDIT_STRINGS, MEDIA_IMPORT_STRINGS, MEDIA_PROVENANCE_STRINGS, MEDIA_DIALOG_STRINGS,
-  MEDIA_TRASH_STRINGS, MEDIA_SHAPE_STRINGS, MEDIA_LINK_STRINGS, MEDIA_TOOLBAR_STRINGS,
+  MEDIA_HOOKS_I18N, MEDIA_ADDONS_I18N,
 ];
 const SOURCE_KEYS = [...new Set(SLICES.flatMap((slice) => Object.values(slice).flatMap((entries) => Object.keys(entries))))].sort();
 const LOCALES = ["es", "id", "de", "zh-CN", "zh-TW", "pt-BR", "ru", "fa", "ar", "ja", "ko", "pl", "hu", "fr", "uk", "tr", "th", "it", "hi", "ur", "bn"];

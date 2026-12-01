@@ -9,7 +9,6 @@ import {
   formatLibraryBytes,
   LIBRARY_ACCEPT,
   LIBRARY_MAX_BYTES,
-  libraryExtension,
   libraryFileProblem,
   sortDocuments,
   validDocumentStem,
@@ -21,14 +20,14 @@ import {
  * screen renders or acts on.
  */
 
-describe("libraryExtension", () => {
+describe("documentExtensionSuffix filename parsing", () => {
   it("returns the lower-cased text after the last dot", () => {
-    expect(libraryExtension({ filename: "Report.Final.PDF" })).toBe("pdf");
+    expect(documentExtensionSuffix({ originalFilename: "Report.Final.PDF" })).toBe(".pdf");
   });
 
   it("treats a leading-dot name and a dotless name as having no extension", () => {
-    expect(libraryExtension({ filename: ".env" })).toBe("");
-    expect(libraryExtension({ filename: "README" })).toBe("");
+    expect(documentExtensionSuffix({ originalFilename: ".env" })).toBe("");
+    expect(documentExtensionSuffix({ originalFilename: "README" })).toBe("");
   });
 });
 

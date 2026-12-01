@@ -14,7 +14,7 @@ import type { AdminMediaProviderMap } from "./api/media-api.js";
 
 /** The three media-API calls the port needs, injected so this file never imports the host client.
  *  There is no whole-map save among them: see {@link patchProvider}. */
-export interface MediaProvidersPortDeps {
+interface MediaProvidersPortDeps {
   mediaApi: {
     getMediaProviders: () => Promise<AdminMediaProviderMap>;
     applyMediaProviderChanges: (required: { removes: readonly string[]; patches: readonly { providerId: string; fields: MediaProviderFields }[] }) => Promise<AdminMediaProviderMap>;
@@ -85,7 +85,7 @@ export interface MediaProviderCatalogPort {
 }
 
 /** The one media-API call the catalog port needs, injected so this file never imports the host client. */
-export interface MediaProviderCatalogPortDeps {
+interface MediaProviderCatalogPortDeps {
   mediaApi: { getMediaProviderCatalog: () => Promise<{ providers?: unknown } | null | undefined> };
 }
 

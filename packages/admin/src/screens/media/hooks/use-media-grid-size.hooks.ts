@@ -3,7 +3,7 @@ import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { parseMediaGridSize, type MediaGridSize } from "../grid-size.js";
 
 /** Required args: the host owns the browser-storage key its saved choice lives under. */
-export interface UseMediaGridSizeArgs {
+interface UseMediaGridSizeArgs {
   storageKey: string;
 }
 

@@ -2,7 +2,8 @@ import { useMemo, useRef, useState, type Dispatch, type SetStateAction, type Ref
 import type { FetchQueryAdapter, MutationResult } from "@jini-ai/core/fetch";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { parseMediaHtmlAttributes } from "../../../media/html-attributes.js";
-import { KEYS, describeMediaHtmlAttributeError, diffMediaMetadata, mediaCreatedByLabel, parseOptionalPixelSize, type MediaMetadataPatch } from "../rules.js";
+import { KEYS, describeMediaHtmlAttributeError, diffMediaMetadata, mediaCreatedByLabel, type MediaMetadataPatch } from "../rules.js";
+import { parseOptionalPixelSize } from "../../../media/rules.js";
 import type { MediaPort } from "./media-port.hooks.js";
 
 /**
@@ -66,7 +67,7 @@ export interface EditMediaPanelHookProps {
   onCancel: () => void;
 }
 
-export interface EditMediaPanelDependencies {
+interface EditMediaPanelDependencies {
   hooks: Pick<FetchQueryAdapter, "useFetchMutation" | "useFetchQuery">;
   deps: {
     port: MediaPort; locale: string;
@@ -171,70 +172,24 @@ export interface EditMediaPanelController {
   save: () => Promise<void>;
 }
 
-  function setTitle({ value, setDraft }: { value: string; setDraft: Dispatch<SetStateAction<MediaDraft>> }, _optional = {}) {
-    setDraft((d) => ({ ...d, title: value }));
-  }
-  function setSlug({ value, setDraft }: { value: string; setDraft: Dispatch<SetStateAction<MediaDraft>> }, _optional = {}) {
-    setDraft((d) => ({ ...d, slug: value }));
-  }
-  function setAlt({ value, setDraft }: { value: string; setDraft: Dispatch<SetStateAction<MediaDraft>> }, _optional = {}) {
-    setDraft((d) => ({ ...d, alt: value }));
-  }
-  function setCaption({ value, setDraft }: { value: string; setDraft: Dispatch<SetStateAction<MediaDraft>> }, _optional = {}) {
-    setDraft((d) => ({ ...d, caption: value }));
-  }
-  function setCredit({ value, setDraft }: { value: string; setDraft: Dispatch<SetStateAction<MediaDraft>> }, _optional = {}) {
-    setDraft((d) => ({ ...d, credit: value }));
-  }
-  function setWidth({ value, setDraft }: { value: string; setDraft: Dispatch<SetStateAction<MediaDraft>> }, _optional = {}) {
-    setDraft((d) => ({ ...d, width: parseOptionalPixelSize({ value }) }));
-  }
-  function setHeight({ value, setDraft }: { value: string; setDraft: Dispatch<SetStateAction<MediaDraft>> }, _optional = {}) {
-    setDraft((d) => ({ ...d, height: parseOptionalPixelSize({ value }) }));
-  }
-  function setCssClass({ value, setDraft }: { value: string; setDraft: Dispatch<SetStateAction<MediaDraft>> }, _optional = {}) {
-    setDraft((d) => ({ ...d, cssClass: value.trim() === "" ? null : value }));
-  }
-  function setHtmlAttributes({ value, setDraft }: { value: string; setDraft: Dispatch<SetStateAction<MediaDraft>> }, _optional = {}) {
-    setDraft((d) => ({ ...d, htmlAttributes: value.trim() === "" ? null : value }));
-  }
+function updateDraft<Field extends keyof MediaDraft>({ field, value, setDraft }: {
+  field: Field; value: MediaDraft[Field]; setDraft: Dispatch<SetStateAction<MediaDraft>>;
+}, _optional = {}) {
+  setDraft((draft) => ({ ...draft, [field]: value }));
+}
 
-  async function copyHash({ item, setHashCopied, deps }: { item: AdminMedia; setHashCopied: Dispatch<SetStateAction<boolean>>; deps: EditMediaPanelDependencies["deps"] }, _optional = {}) {
-    try {
-      await deps.writeText(item.sha256);
-      setHashCopied(true);
-      deps.setTimeout(() => setHashCopied(false), 1500);
-    } catch {
-      // Clipboard access can be denied (permissions, insecure context) — the full hash is still
-      // visible and selectable in the field itself, so a failed copy degrades to "select manually"
-      // rather than losing the value.
-    }
+async function copyText({ text, setCopied, deps }: {
+  text: string | null; setCopied: Dispatch<SetStateAction<boolean>>; deps: EditMediaPanelDependencies["deps"];
+}, _optional = {}) {
+  if (text === null) return;
+  try {
+    await deps.writeText(text);
+    setCopied(true);
+    deps.setTimeout(() => setCopied(false), 1500);
+  } catch {
+    // Denied clipboard access leaves the displayed text selectable for manual copying.
   }
-
-  async function copyUrl({ publicUrl, setUrlCopied, deps }: { publicUrl: string | null; setUrlCopied: Dispatch<SetStateAction<boolean>>; deps: EditMediaPanelDependencies["deps"] }, _optional = {}) {
-    if (publicUrl === null) return;
-    try {
-      await deps.writeText(publicUrl);
-      setUrlCopied(true);
-      deps.setTimeout(() => setUrlCopied(false), 1500);
-    } catch {
-      // Same degrade-to-select-manually reasoning as `copyHash` above — the link itself is still
-      // there to click or select even if the clipboard write is denied.
-    }
-  }
-
-  async function copyEmbedCode({ embedSnippet, setEmbedCopied, deps }: { embedSnippet: string; setEmbedCopied: Dispatch<SetStateAction<boolean>>; deps: EditMediaPanelDependencies["deps"] }, _optional = {}) {
-    try {
-      await deps.writeText(embedSnippet);
-      setEmbedCopied(true);
-      deps.setTimeout(() => setEmbedCopied(false), 1500);
-    } catch {
-      // Same degrade-to-select-manually reasoning as `copyHash`/`copyUrl` above — `Media.tsx` shows
-      // the snippet itself in a read-only `<code>` next to this button (same `MediaEditCopyRow`
-      // idiom as the other two rows), so a denied clipboard write never leaves the operator with no
-      // way to get the value at all.
-    }
-  }
+}
 
   async function save({ baselineRef, draft, editedDescription, onCancel, onSaved, saveMutation, item }: {
     baselineRef: RefObject<AdminMedia>; draft: MediaDraft; editedDescription: string | undefined;
@@ -293,14 +248,14 @@ export function useEditMediaPanel({ hooks, deps, ...props }: EditMediaPanelHookP
   const createdByLabel = mediaCreatedByLabel({ item, unknownLabel: deps.translate({ locale: locale, key: "Unknown" }) }, { userNames });
   return {
     draft,
-    setTitle: value => setTitle({ value, setDraft }), setSlug: value => setSlug({ value, setDraft }),
-    setAlt: value => setAlt({ value, setDraft }), setCaption: value => setCaption({ value, setDraft }), setCredit: value => setCredit({ value, setDraft }),
+    setTitle: value => updateDraft({ field: "title", value: value, setDraft }), setSlug: value => updateDraft({ field: "slug", value: value, setDraft }),
+    setAlt: value => updateDraft({ field: "alt", value: value, setDraft }), setCaption: value => updateDraft({ field: "caption", value: value, setDraft }), setCredit: value => updateDraft({ field: "credit", value: value, setDraft }),
     description: editedDescription ?? baselineRef.current.description ?? "", setDescription: setEditedDescription,
-    setWidth: value => setWidth({ value, setDraft }), setHeight: value => setHeight({ value, setDraft }),
-    setCssClass: value => setCssClass({ value, setDraft }), setHtmlAttributes: value => setHtmlAttributes({ value, setDraft }),
+    setWidth: value => updateDraft({ field: "width", value: parseOptionalPixelSize({ value }), setDraft }), setHeight: value => updateDraft({ field: "height", value: parseOptionalPixelSize({ value }), setDraft }),
+    setCssClass: value => updateDraft({ field: "cssClass", value: value.trim() === "" ? null : value, setDraft }), setHtmlAttributes: value => updateDraft({ field: "htmlAttributes", value: value.trim() === "" ? null : value, setDraft }),
     htmlAttributesError, saving: saveMutation.status === "pending", error, hashCopied, urlCopied, embedCopied, publicUrl, embedSnippet,
-    copyHash: () => copyHash({ item, setHashCopied, deps }), copyUrl: () => copyUrl({ publicUrl, setUrlCopied, deps }),
-    copyEmbedCode: () => copyEmbedCode({ embedSnippet, setEmbedCopied, deps }), createdByLabel,
+    copyHash: () => copyText({ text: item.sha256, setCopied: setHashCopied, deps }), copyUrl: () => copyText({ text: publicUrl, setCopied: setUrlCopied, deps }),
+    copyEmbedCode: () => copyText({ text: embedSnippet, setCopied: setEmbedCopied, deps }), createdByLabel,
     save: () => save({ baselineRef, draft, editedDescription, onCancel, onSaved, saveMutation, item }),
   };
 }

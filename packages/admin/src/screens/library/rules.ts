@@ -1,3 +1,4 @@
+import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 import type { QueryKey } from "@jini-ai/core/fetch";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 
@@ -16,25 +17,24 @@ export const LIBRARY_KEYS = {
 };
 
 /** Mirrors `@jini-ai/cms/media`'s `DOCUMENT_CONTENT_TYPES` keys; the server stays the authority. */
-export const LIBRARY_EXTENSIONS = ["md", "txt", "pdf", "docx", "csv", "json", "doc", "xls", "rtf", "xlsx", "pptx", "pages", "key"] as const;
-export type LibraryExtension = (typeof LIBRARY_EXTENSIONS)[number];
+const LIBRARY_EXTENSIONS = ["md", "txt", "pdf", "docx", "csv", "json", "doc", "xls", "rtf", "xlsx", "pptx", "pages", "key"] as const;
 
 /**
  * Mirrors `@jini-ai/cms/media`'s `MAX_DOCUMENT_BYTES` (50 MiB). Only the default: a host that sets its
  * own upload limit passes it to `useLibrary` as `maxUploadBytes` and `libraryFileProblem` as `maxBytes`.
  */
-export const LIBRARY_MAX_BYTES = 50 * 1024 * 1024;
+export const LIBRARY_MAX_BYTES = MEDIA_MAX_UPLOAD_BYTES;
 
 /** The native picker's `accept` list. */
 export const LIBRARY_ACCEPT = LIBRARY_EXTENSIONS.map((ext) => `.${ext}`).join(",");
 
 /** Lower-case extension after the last dot, or `""` when the name has none. */
-export function libraryExtension({ filename }: { filename: string }, _optional = {}): string {
+function libraryExtension({ filename }: { filename: string }, _optional = {}): string {
   const dot = filename.lastIndexOf(".");
   return dot > 0 ? filename.slice(dot + 1).toLowerCase() : "";
 }
 
-export type LibraryFileProblem = "type" | "size" | "empty" | "package";
+type LibraryFileProblem = "type" | "size" | "empty" | "package";
 
 /** Why a picked file cannot be uploaded, or `null` when it may be sent. */
 export function libraryFileProblem(file: { name: string; size: number }, { maxBytes = LIBRARY_MAX_BYTES }: { maxBytes?: number } = {}): LibraryFileProblem | null {

@@ -3,7 +3,12 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { EditMediaPanelController } from "./hooks/use-edit-media-panel.hooks.js";
 import type { ReactNode } from "react";
 
-export function MediaEditFields({ item, t, draft, setTitle, setAlt, setSlug, setCaption, setCredit, setWidth, setHeight, setCssClass, setHtmlAttributes, htmlAttributesError, publicUrl, urlCopied, copyUrl, embedCopied, copyEmbedCode, embedSnippet, hashCopied, copyHash, save, saving, onCancel }: { item: AdminMedia; t: (key: string) => string; draft: EditMediaPanelController["draft"]; setTitle: EditMediaPanelController["setTitle"]; setAlt: EditMediaPanelController["setAlt"]; setSlug: EditMediaPanelController["setSlug"]; setCaption: EditMediaPanelController["setCaption"]; setCredit: EditMediaPanelController["setCredit"]; setWidth: EditMediaPanelController["setWidth"]; setHeight: EditMediaPanelController["setHeight"]; setCssClass: EditMediaPanelController["setCssClass"]; setHtmlAttributes: EditMediaPanelController["setHtmlAttributes"]; htmlAttributesError: EditMediaPanelController["htmlAttributesError"]; publicUrl: EditMediaPanelController["publicUrl"]; urlCopied: EditMediaPanelController["urlCopied"]; copyUrl: EditMediaPanelController["copyUrl"]; embedCopied: EditMediaPanelController["embedCopied"]; copyEmbedCode: EditMediaPanelController["copyEmbedCode"]; embedSnippet: EditMediaPanelController["embedSnippet"]; hashCopied: EditMediaPanelController["hashCopied"]; copyHash: EditMediaPanelController["copyHash"]; save: EditMediaPanelController["save"]; saving: EditMediaPanelController["saving"]; onCancel: () => void }, _optional = {}) {
+export function MediaEditFields({ item, t, controller, onCancel }: {
+  item: AdminMedia; t: (key: string) => string; controller: EditMediaPanelController; onCancel: () => void;
+}, _optional = {}) {
+  const { draft, setTitle, setAlt, setSlug, setCaption, setCredit, setWidth, setHeight, setCssClass,
+    setHtmlAttributes, htmlAttributesError, publicUrl, urlCopied, copyUrl, embedCopied, copyEmbedCode,
+    embedSnippet, hashCopied, copyHash, save, saving } = controller;
   return (
 <div className="field-group">
         <MediaEditTitleFields item={item} t={t} draft={draft} setTitle={setTitle} setAlt={setAlt} />
@@ -30,79 +35,52 @@ export function MediaEditFields({ item, t, draft, setTitle, setAlt, setSlug, set
   );
 }
 
+/** Keep native label linkage and input semantics shared while callers own literal agent handles. */
+function MediaEditTextField({ id, label, value, onValueChange, fieldHandle }: {
+  id: string; label: string; value: string; onValueChange: (value: string) => void;
+  fieldHandle: ReturnType<typeof agentHandle>;
+}, _optional = {}) {
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={id}>{label}</label>
+      <input id={id} value={value} onChange={(event) => onValueChange(event.target.value)} {...fieldHandle} />
+    </div>
+  );
+}
+
 function MediaEditTitleFields({ item, t, draft, setTitle, setAlt }: { item: AdminMedia; t: (key: string) => string; draft: EditMediaPanelController["draft"]; setTitle: EditMediaPanelController["setTitle"]; setAlt: EditMediaPanelController["setAlt"] }, _optional = {}) {
   return (
 <div className="field-row">
-          <div className="field">
-            <label className="field-label" htmlFor={`media-edit-title-${item.id}`}>
-              {t("Title")}
-            </label>
-            <input
-              id={`media-edit-title-${item.id}`}
-              value={draft.title}
-              onChange={(e) => setTitle(e.target.value)}
-              {...agentHandle({ handle: "media-edit-title" }, { role: "field", label: "This asset's title" })}
-            />
-          </div>
-          <div className="field">
-            <label className="field-label" htmlFor={`media-edit-alt-${item.id}`}>
-              {t("Alt")}
-            </label>
-            <input
-              id={`media-edit-alt-${item.id}`}
-              value={draft.alt}
-              onChange={(e) => setAlt(e.target.value)}
-              {...agentHandle({ handle: "media-edit-alt" }, { role: "field", label: "This asset's alt text, for screen readers" })}
-            />
-          </div>
+          <MediaEditTextField id={`media-edit-title-${item.id}`} label={t("Title")}
+            value={draft.title} onValueChange={setTitle}
+            fieldHandle={agentHandle({ handle: "media-edit-title" }, { role: "field", label: "This asset's title" })} />
+          <MediaEditTextField id={`media-edit-alt-${item.id}`} label={t("Alt")}
+            value={draft.alt} onValueChange={setAlt}
+            fieldHandle={agentHandle({ handle: "media-edit-alt" }, { role: "field", label: "This asset's alt text, for screen readers" })} />
         </div>
   );
 }
 
 function MediaEditSlugField({ item, t, draft, setSlug }: { item: AdminMedia; t: (key: string) => string; draft: EditMediaPanelController["draft"]; setSlug: EditMediaPanelController["setSlug"] }, _optional = {}) {
   return (
-<div className="field">
-          <label className="field-label" htmlFor={`media-edit-slug-${item.id}`}>
-            {t("Slug")}
-          </label>
-          <input
-            id={`media-edit-slug-${item.id}`}
-            value={draft.slug}
-            onChange={(e) => setSlug(e.target.value)}
-            {...agentHandle({ handle: "media-edit-slug" }, {
+<MediaEditTextField id={`media-edit-slug-${item.id}`} label={t("Slug")}
+            value={draft.slug} onValueChange={setSlug}
+            fieldHandle={agentHandle({ handle: "media-edit-slug" }, {
               role: "field",
               label: "This asset's unique lookup slug — separate from Title, must be unique in this workspace",
-            })}
-          />
-        </div>
+            })} />
   );
 }
 
 function MediaEditCaptionFields({ item, t, draft, setCaption, setCredit }: { item: AdminMedia; t: (key: string) => string; draft: EditMediaPanelController["draft"]; setCaption: EditMediaPanelController["setCaption"]; setCredit: EditMediaPanelController["setCredit"] }, _optional = {}) {
   return (
 <div className="field-row">
-          <div className="field">
-            <label className="field-label" htmlFor={`media-edit-caption-${item.id}`}>
-              {t("Caption")}
-            </label>
-            <input
-              id={`media-edit-caption-${item.id}`}
-              value={draft.caption}
-              onChange={(e) => setCaption(e.target.value)}
-              {...agentHandle({ handle: "media-edit-caption" }, { role: "field", label: "This asset's caption" })}
-            />
-          </div>
-          <div className="field">
-            <label className="field-label" htmlFor={`media-edit-credit-${item.id}`}>
-              {t("Credit")}
-            </label>
-            <input
-              id={`media-edit-credit-${item.id}`}
-              value={draft.credit}
-              onChange={(e) => setCredit(e.target.value)}
-              {...agentHandle({ handle: "media-edit-credit" }, { role: "field", label: "This asset's credit / attribution" })}
-            />
-          </div>
+          <MediaEditTextField id={`media-edit-caption-${item.id}`} label={t("Caption")}
+            value={draft.caption} onValueChange={setCaption}
+            fieldHandle={agentHandle({ handle: "media-edit-caption" }, { role: "field", label: "This asset's caption" })} />
+          <MediaEditTextField id={`media-edit-credit-${item.id}`} label={t("Credit")}
+            value={draft.credit} onValueChange={setCredit}
+            fieldHandle={agentHandle({ handle: "media-edit-credit" }, { role: "field", label: "This asset's credit / attribution" })} />
         </div>
   );
 }
@@ -181,17 +159,9 @@ function MediaEditDimensions({ item, t, draft, setWidth, setHeight }: { item: Ad
 
 function MediaEditCssClass({ item, t, draft, setCssClass }: { item: AdminMedia; t: (key: string) => string; draft: EditMediaPanelController["draft"]; setCssClass: EditMediaPanelController["setCssClass"] }, _optional = {}) {
   return (
-<div className="field">
-        <label className="field-label" htmlFor={`media-edit-css-class-${item.id}`}>
-          {t("CSS class (optional)")}
-        </label>
-        <input
-          id={`media-edit-css-class-${item.id}`}
-          value={draft.cssClass ?? ""}
-          onChange={(e) => setCssClass(e.target.value)}
-          {...agentHandle({ handle: "media-edit-css-class" }, { role: "field", label: "Optional CSS class applied to this asset in post bodies" })}
-        />
-      </div>
+<MediaEditTextField id={`media-edit-css-class-${item.id}`} label={t("CSS class (optional)")}
+            value={draft.cssClass ?? ""} onValueChange={setCssClass}
+            fieldHandle={agentHandle({ handle: "media-edit-css-class" }, { role: "field", label: "Optional CSS class applied to this asset in post bodies" })} />
   );
 }
 
@@ -240,21 +210,23 @@ function MediaEditCopyRow(props: {
   );
 }
 
-export function MediaEditCopyFields({ publicUrl, t, urlCopied, copyUrl, embedCopied, copyEmbedCode, embedSnippet, hashCopied, copyHash, item }: { publicUrl: EditMediaPanelController["publicUrl"]; t: (key: string) => string; urlCopied: EditMediaPanelController["urlCopied"]; copyUrl: EditMediaPanelController["copyUrl"]; embedCopied: EditMediaPanelController["embedCopied"]; copyEmbedCode: EditMediaPanelController["copyEmbedCode"]; embedSnippet: EditMediaPanelController["embedSnippet"]; hashCopied: EditMediaPanelController["hashCopied"]; copyHash: EditMediaPanelController["copyHash"]; item: AdminMedia }, _optional = {}) {
+function MediaEditCopyFields({ publicUrl, t, urlCopied, copyUrl, embedCopied, copyEmbedCode, embedSnippet, hashCopied, copyHash, item }: { publicUrl: EditMediaPanelController["publicUrl"]; t: (key: string) => string; urlCopied: EditMediaPanelController["urlCopied"]; copyUrl: EditMediaPanelController["copyUrl"]; embedCopied: EditMediaPanelController["embedCopied"]; copyEmbedCode: EditMediaPanelController["copyEmbedCode"]; embedSnippet: EditMediaPanelController["embedSnippet"]; hashCopied: EditMediaPanelController["hashCopied"]; copyHash: EditMediaPanelController["copyHash"]; item: AdminMedia }, _optional = {}) {
   return (<>
-        {/* User report: "where is the location of the asset? I dont see the location data" — there
-            was no answer to that anywhere in this panel. Same read-only+Copy shape as the sha256
-            row below (this component's own established idiom for "show it, let it be copied, it
-            isn't something you type into"), but a clickable `<a>` instead of `<code>` since this
-            value is a real, followable URL, not an opaque identifier.
-            `publicUrl` (readable-slugs S5a) can be `null` — trashed asset, or no public transform
-            registered yet — and the row is hidden rather than showing a dead link. */}
+        {/* A missing public URL hides its row; visible values remain selectable if copying fails. */}
         {publicUrl !== null && (
-          <MediaEditPublicUrl t={t} urlCopied={urlCopied} copyUrl={copyUrl} publicUrl={publicUrl} />
+          <MediaEditCopyRow
+            label={t("File URL")}
+            copied={urlCopied}
+            onCopy={copyUrl}
+            copyButtonHandle={agentHandle({ handle: "media-edit-copy-url" }, { role: "button", label: "Copy this asset's file URL to the clipboard" })}
+            t={t}
+          >
+            <a className="field-mono field-readonly" href={publicUrl} target="_blank" rel="noreferrer">
+              {publicUrl}
+            </a>
+          </MediaEditCopyRow>
         )}
-        {/* readable-slugs S5a: the embed marker other admin screens (posts/pages body HTML) would
-            reference this asset by. Always shown — `item.slug` is never empty, unlike `publicUrl`
-            above. */}
+        {/* Every stored asset has a slug, so its embed marker is always available. */}
         <MediaEditCopyRow
           label={t("Embed code")}
           copied={embedCopied}
@@ -264,10 +236,7 @@ export function MediaEditCopyFields({ publicUrl, t, urlCopied, copyUrl, embedCop
         >
           <code className="field-mono field-readonly">{embedSnippet}</code>
         </MediaEditCopyRow>
-        {/* Integrity/dedupe metadata, demoted out of the main view — genuinely useful when
-            chasing a duplicate upload or verifying a file, noise the rest of the time. Read-only:
-            this is a content hash, not something an operator edits. Monospace per the OD idiom
-            for values that are code/identifiers, not prose. */}
+        {/* The read-only hash supports integrity checks and duplicate lookup. */}
         <MediaEditCopyRow
           label={t("sha256")}
           copied={hashCopied}
@@ -281,23 +250,7 @@ export function MediaEditCopyFields({ publicUrl, t, urlCopied, copyUrl, embedCop
   </>);
 }
 
-function MediaEditPublicUrl({ t, urlCopied, copyUrl, publicUrl }: { t: (key: string) => string; urlCopied: EditMediaPanelController["urlCopied"]; copyUrl: EditMediaPanelController["copyUrl"]; publicUrl: NonNullable<EditMediaPanelController["publicUrl"]> }, _optional = {}) {
-  return (
-<MediaEditCopyRow
-            label={t("File URL")}
-            copied={urlCopied}
-            onCopy={copyUrl}
-            copyButtonHandle={agentHandle({ handle: "media-edit-copy-url" }, { role: "button", label: "Copy this asset's file URL to the clipboard" })}
-            t={t}
-          >
-            <a className="field-mono field-readonly" href={publicUrl} target="_blank" rel="noreferrer">
-              {publicUrl}
-            </a>
-          </MediaEditCopyRow>
-  );
-}
-
-export function MediaEditActions({ save, saving, t, onCancel }: { save: EditMediaPanelController["save"]; saving: EditMediaPanelController["saving"]; t: (key: string) => string; onCancel: () => void }, _optional = {}) {
+function MediaEditActions({ save, saving, t, onCancel }: { save: EditMediaPanelController["save"]; saving: EditMediaPanelController["saving"]; t: (key: string) => string; onCancel: () => void }, _optional = {}) {
   return (
 <span className="editor-actions">
           <button

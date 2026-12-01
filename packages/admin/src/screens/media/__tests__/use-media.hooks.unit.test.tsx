@@ -60,7 +60,7 @@ function mediaHookSetup({ deps = {} }: { deps?: Partial<MediaDependencies["deps"
   const list: ReturnType<MediaDependencies["hooks"]["useGridPages"]> = {
     items: [], exactItem: null, counts: { all: 4, images: 3, videos: 1, trash: 2 }, retentionDays: 30,
     hasUntypedActive: false, error: null, hasMore: true, loadingMore: false, loadMoreError: new Error("Grid page unavailable"),
-    loadMore: vi.fn(async () => {}), retryLoadMore: vi.fn(async () => {}),
+    loadMore: vi.fn(async () => {}),
   };
   const useBoundMedia = bindMedia({
     hooks: {
