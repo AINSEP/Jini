@@ -75,7 +75,7 @@ export interface SiteListView<Item> {
  */
 export function siteListView<Item extends SiteListItem>(
   { items, prefs, filter }: { items: readonly Item[]; prefs: SiteListPrefs; filter: SiteListFilter },
-  _options = {},
+  { fallbackWhenHiddenEmpty = false }: { fallbackWhenHiddenEmpty?: boolean } = {},
 ): SiteListView<Item> {
   const hidden = new Set(items.filter((item) => !item.running).map((item) => item.id).filter((id) => prefs.hidden.includes(id)));
   const pinned = new Set(prefs.pinned);
@@ -83,7 +83,9 @@ export function siteListView<Item extends SiteListItem>(
   const inOrder = (list: readonly Item[]) => [...list].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || compare(a, b));
   const shown = items.filter((item) => !hidden.has(item.id));
   const counts = { allCount: shown.length, hiddenCount: items.length - shown.length };
-  if (filter === "hidden") return { visible: inOrder(items.filter((item) => hidden.has(item.id))), ...counts };
+  if (filter === "hidden" && (!fallbackWhenHiddenEmpty || counts.hiddenCount > 0)) {
+    return { visible: inOrder(items.filter((item) => hidden.has(item.id))), ...counts };
+  }
   if (filter === "all") return { visible: inOrder(shown), ...counts };
   const newest = new Set([...shown].sort(COMPARE.recent).slice(0, SITE_LIST_RECENT_COUNT).map((item) => item.id));
   return { visible: inOrder(shown.filter((item) => pinned.has(item.id) || newest.has(item.id) || item.running === true)), ...counts };
