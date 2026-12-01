@@ -174,6 +174,20 @@ test("original lookup finds an orphan live tier and otherwise returns an empty l
   });
 });
 
+test('a registered theme tier wins over an orphan original in another tier', () => {
+  const f = fixture();
+  Object.assign(f.ports, { findTheme: () => ({ dir: join(f.themesDir, 'templated', 'plain'), tier: 'templated' }) });
+  const originalRoot = join(f.themesDir, '__original-themes__');
+  const orphan = join(originalRoot, 'static', 'plain');
+  mkdirSync(orphan, { recursive: true });
+  assert.deepEqual(f.locations[1]!.locate({ workspaceId: 'workspace', entityId: 'plain' }), {
+    liveParent: join(originalRoot, 'templated'), liveNames: [],
+    parkedDir: join(`${f.themesDir}-trash`, '__original-themes__', 'templated', 'plain'),
+  });
+  assert.equal(existsSync(orphan), true);
+  assert.equal(existsSync(join(originalRoot, 'templated')), false);
+});
+
 
 test("a live theme directly under the themes directory keeps its root parent", () => {
   const f = fixture();

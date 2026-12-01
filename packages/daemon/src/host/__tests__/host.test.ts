@@ -11,6 +11,38 @@ import { boot, credential, finish, fixture, gate, PRIVATE, stubExecutor, URL } f
 const turn = { agentId: 'agent-a', prompt: 'ask' };
 const lap = () => new Promise<void>(resolve => { setImmediate(resolve); });
 
+it('propagates a durable start failure without dispatch, then admits a fresh turn and closes cleanly', async () => {
+  const f = fixture();
+  const failure = new Error('start log unavailable');
+  const append = f.eventLog.append;
+  const startWrites: string[] = [];
+  let failStart = true;
+  vi.spyOn(f.eventLog, 'append').mockImplementation(async (args, options) => {
+    if (args.event === 'start') {
+      startWrites.push(args.runId);
+      if (failStart) { failStart = false; throw failure; }
+    }
+    return append(args, options);
+  });
+  const run = vi.fn<NonNullable<Parameters<typeof stubExecutor>[0]>>(async ({ runId }, _options, lifecycle) => { await finish(lifecycle, runId); });
+  const make = stubExecutor(run);
+  const host = await boot(f.required, { makeAgentExecutor: make });
+  try {
+    await expect(host.startTurn(turn, { scope: { name: 'Failed scope' } })).rejects.toBe(failure);
+    expect(await f.eventLog.listRunIds({})).toEqual([]);
+    expect(run.mock.calls).toEqual([]);
+    const failedRunId = startWrites[0]!;
+    expect(await host.lifecycle.get({ runId: failedRunId })).toBeUndefined();
+    expect(host.scopeOf({ runId: failedRunId })).toBeNull();
+    expect(() => credential(make)({ runId: failedRunId })).toThrow(/not live/);
+    const { runId } = await host.startTurn(turn);
+    expect((await host.lifecycle.waitForTerminal({ runId })).state).toBe('succeeded');
+    expect(run).toHaveBeenCalledTimes(1);
+  } finally { await host.close({}); }
+  expect(f.app.close).toHaveBeenCalledExactlyOnceWith({}, { signal: f.controller.signal });
+  expect(f.diagnostics.entries).toEqual([]);
+});
+
 async function eventsFor(lifecycle: Pick<RunLifecycle, 'stream'>, runId: string) {
   const events: RunProtocolEvent[] = [];
   const subscription = await lifecycle.stream({ runId, onEvent: event => { events.push(event); } });

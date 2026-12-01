@@ -3,6 +3,22 @@ import { renderHtmlPageBody } from "../page-body.js";
 import type { PublicPostRecord } from "../../../../../posts/post.js";
 import type { WidgetRenderIR } from "../../../../../widgets/index.js";
 
+it.each([
+  { name: 'no lookup key', config: { type: 'media' }, resolved: new Map<string, Map<string, WidgetRenderIR>>([
+    ['media', new Map([['', { componentId: 'media-image', props: { assetId: 'unrelated' } }]])],
+  ]) },
+  { name: 'no type map', config: { type: 'media', id: 'missing' }, resolved: new Map<string, Map<string, WidgetRenderIR>>() },
+  { name: 'no matching asset', config: { type: 'media', id: 'missing' }, resolved: new Map<string, Map<string, WidgetRenderIR>>([
+    ['media', new Map([['unrelated', { componentId: 'media-image', props: { assetId: 'unrelated' } }]])],
+  ]) },
+])('uses the public placeholder for a media marker with $name', ({ config, resolved }) => {
+  const renderWidgetIr = vi.fn<Parameters<typeof renderHtmlPageBody>[0]['renderWidgetIr']>(() => '<span>Unavailable</span>');
+  const html = `<figure data-embed-config='${JSON.stringify(config)}'>authored fallback</figure>`;
+  expect(renderHtmlPageBody({ html, resolved,
+    renderWidgetIr, postAuthorForHeader: () => '' })).toBe('<figure><span>Unavailable</span></figure>');
+  expect(renderWidgetIr.mock.calls).toEqual([[{ ir: { componentId: 'widget-placeholder', props: {} } }]]);
+});
+
 it("retains unowned and keyless content and keeps duplicate occurrences independent", () => {
   const ir: WidgetRenderIR = { componentId: "post-content", props: { header: true } };
   const html = `<nav data-embed-config='{"type":"menu","id":"nav"}'>menu</nav><main data-embed-config='{"type":"content"}'>body</main><div data-embed-config='{"type":"content","id":"p","header":false}'></div><div data-embed-config='{"type":"content","id":"p","header":true}'></div>`;

@@ -379,6 +379,28 @@ it('shutdown refuses a request accepted by the embedding but not yet dispatched'
   } finally { await server.close({}); }
 });
 
+it('refuses a session GET when shutdown starts while its SDK connection is pending', async () => {
+  let announce!: () => void;
+  let release!: (url: string) => void;
+  const entered = new Promise<void>(resolve => { announce = resolve; });
+  const baseUrl = new Promise<string>(resolve => { release = resolve; });
+  const resolveBaseUrl = vi.fn(() => { announce(); return baseUrl; });
+  const warn = vi.fn();
+  const server = await startMcpHttpToolServer({ name: 'pending-session', version: '1', tools: [], resolveBaseUrl }, { sessionMode: true, warn });
+  const response = fetch(server.url, { headers: { Authorization: `Bearer ${server.token}`, Accept: 'text/event-stream' } });
+  try {
+    await entered;
+    const closing = server.close({});
+    release('http://127.0.0.1:49001');
+    const refused = await response;
+    expect(refused.status).toBe(503);
+    expect(await refused.text()).toBe('');
+    await closing;
+    expect(resolveBaseUrl.mock.calls).toEqual([[]]);
+    expect(warn.mock.calls).toEqual([]);
+  } finally { release('http://127.0.0.1:49001'); await server.close({}); }
+});
+
 it('listener repair coalesces repeated errors and respects an embedding that already restored listening', async () => {
   let listener!: Server;
   const warn = vi.fn();

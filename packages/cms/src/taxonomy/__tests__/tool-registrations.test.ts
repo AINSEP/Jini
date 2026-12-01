@@ -205,6 +205,37 @@ test(`${MERGE_TOOL_ID}: declined -> no confirm, no execute, no repo write`, asyn
   assert.equal(JSON.stringify(fixture.entryTermRepo), before);
 });
 
+test.each(['from', 'into'] as const)('merge confirmation identifies a %s term removed while planning', async removed => {
+  const f = makeFixture({ answer: 'decline' });
+  const { fromTermId, intoTermId } = await seedTerms(f);
+  const writes = [...f.events];
+  let announce!: () => void;
+  let release!: () => void;
+  const entered = new Promise<void>(resolve => { announce = resolve; });
+  const resumed = new Promise<void>(resolve => { release = resolve; });
+  const plan = f.deps.mergeGateway.plan;
+  f.deps.mergeGateway.plan = async required => {
+    const result = await plan(required);
+    announce();
+    await resumed;
+    return result;
+  };
+  const pending = f.call(MERGE_TOOL_ID, { fromTermId, intoTermId });
+  await entered;
+  // A second writer can remove a term while the gateway is reading its plan.
+  await f.termRepo.delete({ id: removed === 'from' ? fromTermId : intoTermId });
+  release();
+  assert.deepEqual(await pending, { merged: false, cancelled: true });
+  assert.deepEqual(f.asked.map(({ fromName, intoName }) => ({ fromName, intoName })), [{
+    fromName: removed === 'from' ? `${fromTermId} (not found)` : 'Alpha',
+    intoName: removed === 'into' ? `${intoTermId} (not found)` : 'Beta',
+  }]);
+  assert.deepEqual(f.calls, ['plan']);
+  assert.deepEqual(f.events, writes);
+  assert.equal(await f.entryTermRepo.countByTerm({ termId: fromTermId }), 1);
+  assert.equal(await f.entryTermRepo.countByTerm({ termId: intoTermId }), 0);
+});
+
 test(`${MERGE_TOOL_ID}: a stray input key is refused by the injected guard before any plan`, async () => {
   const fixture = makeFixture();
   const { fromTermId, intoTermId } = await seedTerms(fixture);

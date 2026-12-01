@@ -1138,3 +1138,47 @@ it('missing host-bound update and delete requests retain the default not-found e
   expect(deps.scheduler.rescheduleOne).not.toHaveBeenCalled();
   expect(deps.scheduler.unschedule).not.toHaveBeenCalled();
 });
+
+it('uses the default active-run explanation when the host supplies no localized copy', async () => {
+  const deps = makeDeps();
+  const row = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+  vi.mocked(deps.scheduler.runNow).mockRejectedValueOnce(new RoutineActiveError());
+  expect(await createRoutineRunNowRoute({ path: '/routines/:id/run', copy: {} }).handle({ input: row.id, deps }))
+    .toEqual({ ok: false, error: { code: 'CONFLICT', message: 'Routine already has an active run', details: { reason: 'ROUTINE_RUN_ACTIVE' } } });
+  expect(deps.scheduler.runNow).toHaveBeenCalledExactlyOnceWith({ routineId: row.id });
+  expect(await deps.store.getLatestRun({ routineId: row.id })).toBeNull();
+});
+
+it.each(['detail', 'history', 'run'] as const)('retains the default missing-routine message for host-bound %s reads', async kind => {
+  const deps = makeDeps();
+  const result = kind === 'detail'
+    ? await createRoutineGetRoute({ path: '/routines/:id', copy: {} }).handle({ input: 'missing', deps })
+    : kind === 'history'
+      ? await createRoutineRunsRoute({ path: '/routines/:id/runs', copy: {} }).handle({ input: { id: 'missing', limit: 5, cursor: null }, deps })
+      : await createRoutineRunNowRoute({ path: '/routines/:id/run', copy: {} }).handle({ input: 'missing', deps });
+  expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'routine not found', details: { reason: 'ROUTINE_NOT_FOUND' } } });
+  expect(deps.scheduler.runNow).not.toHaveBeenCalled();
+});
+
+it('retains a history cursor validation failure instead of relabeling it as a missing routine', async () => {
+  const deps = makeDeps();
+  const row = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+  const result = await createRoutineRunsRoute({ path: '/routines/:id/runs', copy: { ROUTINE_NOT_FOUND: 'No routine here' } })
+    .handle({ input: { id: row.id, limit: 5, cursor: 'garbage' }, deps });
+  expect(result).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'invalid cursor: pass the nextCursor value from the previous page unchanged' } });
+  expect(await deps.store.getLatestRun({ routineId: row.id })).toBeNull();
+});
+
+it('parses and commits a legacy update without manufacturing an expected revision', async () => {
+  const deps = makeDeps();
+  const row = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+  const update = vi.spyOn(deps.store, 'update');
+  const route = createRoutineUpdateRoute({ path: '/routines/:id', copy: {} });
+  const parsed = route.parse({ params: { id: row.id }, query: {}, body: { name: 'Updated brief' } });
+  expect(parsed).toEqual({ ok: true, value: { id: row.id, patch: { name: 'Updated brief' } } });
+  if (!parsed.ok) throw new Error('valid legacy update rejected');
+  expect(await route.handle({ input: parsed.value, deps })).toMatchObject({ ok: true, value: { routine: { id: row.id, name: 'Updated brief' } } });
+  expect(update.mock.calls).toEqual([[{ id: row.id, patch: { name: 'Updated brief' } }, {}]]);
+  expect((await deps.store.get({ id: row.id }))?.name).toBe('Updated brief');
+  expect(deps.scheduler.rescheduleOne).toHaveBeenCalledExactlyOnceWith({ routineId: row.id });
+});
