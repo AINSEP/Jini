@@ -18,7 +18,6 @@
       "./core": "universal",
       "./react": "browser",
       "./react/chat-pane": "browser",
-      "./react/conversation-chat-pane": "browser",
       "./react/conversations": "browser",
       "./react/bridged-chat": "browser",
       "./react/styles/reference.css": "browser",
@@ -123,11 +122,6 @@
       "types": "./dist/react/chat-pane.d.ts",
       "import": "./dist/react/chat-pane.js",
       "default": "./dist/react/chat-pane.js"
-    },
-    "./react/conversation-chat-pane": {
-      "types": "./dist/react/features/conversation-chat-pane/index.d.ts",
-      "import": "./dist/react/features/conversation-chat-pane/index.js",
-      "default": "./dist/react/features/conversation-chat-pane/index.js"
     },
     "./react/conversations": {
       "types": "./dist/react/features/conversations/index.d.ts",
@@ -427,9 +421,6 @@
       ],
       "react/chat-pane": [
         "./dist/react/chat-pane.d.ts"
-      ],
-      "react/conversation-chat-pane": [
-        "./dist/react/features/conversation-chat-pane/index.d.ts"
       ],
       "react/conversations": [
         "./dist/react/features/conversations/index.d.ts"

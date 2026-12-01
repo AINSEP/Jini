@@ -3,7 +3,7 @@ import type { ChatMessage } from "../../core/messages.js";
 import type { LastConversationStore } from "./last-conversation-store.js";
 import { activeRunStub, messageWriteKey, persistableMessages } from "../../core/assistant-client/messages.js";
 import type { AssistantConversation } from "../../core/assistant-client/messages.js";
-import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats } from "./assistant-chats-contracts.js";
+import type { AssistantChatsPort, AssistantChatsClientPorts, AssistantChatsClient, UseAssistantChats, SaveOutcome, AttemptResult } from "./assistant-chats-contracts.js";
 
 /** Bind effects once; the returned hook captures its conversation port at mount.
  * Existing race guards and retry ordering remain in the original lexical lifecycle. */
@@ -75,28 +75,6 @@ export function createAssistantChatsClient({ ports }: { ports: AssistantChatsCli
     if (status === undefined) return false;
     return status >= 400 && status < 500 && status !== 404 && status !== 429;
   }
-
-  /**
-   * The outcome of a write, at the granularity the caller has to act on.
-   *
-   * Four states rather than a boolean, because "failed" carries three different instructions.
-   *
-   * - `"exhausted"` — could plausibly succeed later, so un-mark the id and let a future delta retry.
-   * - `"permanent"` — never will (400 on a malformed body, 403, 422). Un-marking THAT is actively
-   *   harmful: every subsequent `onMessagesChange` re-queues it, so one dead message issues a doomed
-   *   request on every delta for the rest of the session, and they accumulate as more fail alike.
-   * - `"missing"` — exhausted specifically against a 404. Behaves like `"exhausted"` for marking, but
-   *   is reported separately so `flush` can re-read the list: a write that keeps 404ing means the row
-   *   this pane believes it is writing to may be gone, and the switcher should get the chance to
-   *   reflect that rather than the pane grinding out doomed writes with nothing visible anywhere.
-   */
-  type SaveOutcome = "saved" | "exhausted" | "permanent" | "missing";
-
-  /** One attempt's outcome: either the retry loop is DONE (a final {@link SaveOutcome} to return),
-   *  or it should try again on the next iteration. A discriminated union rather than `SaveOutcome |
-   *  null`/`undefined`, so "keep retrying" cannot be confused with any real outcome value — none of
-   *  the four is a legitimate stand-in for "no verdict yet". */
-  type AttemptResult = { done: true; outcome: SaveOutcome } | { done: false };
 
   /** The give-up classification for a transient failure that has run out of retries (out of attempts,
    *  or torn down mid-backoff) — a 404 specifically gets `"missing"` rather than `"exhausted"`; see
@@ -663,12 +641,9 @@ export function createAssistantChatsClient({ ports }: { ports: AssistantChatsCli
       // Both branches insert locally, so both have to invalidate an in-flight `refresh` — otherwise a
       // list snapshot taken before this POST lands overwrites the row that was just added.
       markListMutated();
-      if (switchSeqRef.current !== seq) {
-        // Superseded: surface the new row in the list, but do not steal the user's current view.
-        setConversations((current) => [conversation, ...current]);
-        return;
-      }
-      setConversations((current) => [conversation, ...current]);
+      setConversations(prependConversation(conversation));
+      // Superseded creations enter the list without stealing the user's current view.
+      if (switchSeqRef.current !== seq) return;
       commitActiveId(conversation.id);
       setInitialMessages([]);
       setPaneKey(conversation.id);

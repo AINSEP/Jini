@@ -593,7 +593,7 @@ export interface AdminKitChat {
   McpUiSurfaceCard: ComponentType<KitMcpUiSurfaceCardProps>;
   A2uiSurfaceCard: ComponentType<KitA2uiSurfaceCardProps>;
   /** Uploads composer files to the daemon's attachment route; `baseUrl: ''` keeps the same-origin proxy. */
-  createDaemonAttachmentUploader(required: { baseUrl: string; fetch?: typeof globalThis.fetch }, optional?: KitDaemonAttachmentUploaderOptions): KitUploadAttachments;
+  createDaemonAttachmentUploader(required: { baseUrl: string; fetch: typeof globalThis.fetch }, optional?: KitDaemonAttachmentUploaderOptions): KitUploadAttachments;
 }
 
 export interface AdminKit {

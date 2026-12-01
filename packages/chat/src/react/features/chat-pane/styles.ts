@@ -1418,13 +1418,6 @@ export const CHAT_PANE_STYLES = `
   min-width: 0;
 }
 .jini-runtime-agent__copy strong { font-size: 13.5px; font-weight: 500; }
-.jini-runtime-agent__copy small {
-  overflow: hidden;
-  color: #8b857e;
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* An agent's full-access note (FullAccessNoteTip): a danger-tinted warning icon whose InfoTip holds
    the text, in place of the paragraph that squeezed the composer row. 24px hit target; flex: none
    so it never shrinks or wraps the row. The popover is portalled out of .jini-chat-pane, hence the
@@ -1460,16 +1453,6 @@ export const CHAT_PANE_STYLES = `
   gap: 5px;
   color: var(--jini-chat-muted);
   font-size: 13px;
-}
-.jini-runtime-select select {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 40px;
-  padding: 7px 10px;
-  color: var(--jini-chat-text);
-  background: var(--jini-chat-panel);
-  border: 1px solid var(--jini-chat-border);
-  border-radius: 8px;
 }
 /*
  * The BYOK model, rendered as a value rather than a control — see RuntimeByokDetails for why it

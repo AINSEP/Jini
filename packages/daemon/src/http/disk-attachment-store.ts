@@ -6,7 +6,7 @@ import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import type { CreateDiskAttachmentStoreOptions } from './attachment-store-types.js';
 import { reserveAttachmentRecords, verifyClaimedAttachments, isUnclaimedOrClaimedBy, type AttachmentRecord } from './attachment-records.js';
 import { stagedPathsByAttachment } from './attachment-staging.js';
-import { formatByteLimit } from './attachment-body.js';
+import { formatByteLimit } from '@jini-ai/core/text';
 import { prepareAttachmentStorage, SIDECAR_DIRECTORY_NAME, attachmentSidecarFileName, writePersistedAttachment, type TimestampedAttachmentRecord } from './attachment-persistence.js';
 
 const removeEmptyBatch = async (batchDirectory: string): Promise<void> => {

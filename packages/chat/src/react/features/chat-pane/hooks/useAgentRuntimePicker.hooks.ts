@@ -34,28 +34,15 @@ import {
   type RefObject,
 } from 'react';
 
-import { orderChatPaneAgents } from '../rules.js';
+import { isSelectableAgent, orderChatPaneAgents } from '../rules.js';
 import type {
   ByokRuntimeSummary,
   ChatPaneAgent,
   ChatPaneAgentSelection,
-  RuntimePickerPlacement,
 } from '../types.js';
 
 /** Everything in the popover a roving/trapping key handler is allowed to move focus between. */
 const FOCUSABLE_CONTROLS = 'button:not(:disabled), select:not(:disabled), input:not(:disabled)';
-
-/**
- * Resolves the user-facing label for a selected model or reasoning option.
- *
- * @complexity Time: O(n) in the supplied option count; space: O(1).
- * @overallScore 100/100
- */
-export function runtimeOptionLabel({ options, value, fallback }: { options: readonly { id: string; label: string }[] | undefined; value: string | undefined; fallback: string }
-): string {
-  if (!value || value === 'default') return fallback;
-  return options?.find((option) => option.id === value)?.label ?? value;
-}
 
 /**
  * Computes a viewport-bounded fixed position for the body-portaled picker, centred on the trigger
@@ -67,7 +54,7 @@ export function runtimeOptionLabel({ options, value, fallback }: { options: read
  * @overallScore 100/100
  */
 export function runtimePopoverPosition(
-  { trigger, placement }: { trigger: DOMRect; placement: RuntimePickerPlacement },
+  { trigger }: { trigger: DOMRect },
   { bounds }: { bounds?: Pick<DOMRect, 'left' | 'right'> } = {},
 ): CSSProperties {
   const margin = 12;
@@ -79,24 +66,11 @@ export function runtimePopoverPosition(
     Math.max(trigger.left + trigger.width / 2 - width / 2, minLeft),
     maxRight - width,
   );
-  if (placement === 'up') {
-    const availableHeight = Math.max(0, trigger.top - margin - gap);
-    return {
-      position: 'fixed',
-      left,
-      bottom: Math.max(margin, window.innerHeight - trigger.top + gap),
-      width,
-      maxHeight: Math.min(620, availableHeight),
-      overflowY: 'auto',
-      zIndex: 1000,
-    };
-  }
-  const top = trigger.bottom + gap;
-  const availableHeight = Math.max(0, window.innerHeight - top - margin);
+  const availableHeight = Math.max(0, trigger.top - margin - gap);
   return {
     position: 'fixed',
-    top,
     left,
+    bottom: Math.max(margin, window.innerHeight - trigger.top + gap),
     width,
     maxHeight: Math.min(620, availableHeight),
     overflowY: 'auto',
@@ -108,7 +82,7 @@ export function runtimePopoverPosition(
  * modal-ish dialog). Returns the index to wrap TO, or `null` when `Tab` should behave natively
  * (not at an edge). `currentIndex` may be `-1` (active element not in `controls`); `atStart`/
  * `atEnd` below only matter when it legitimately is 0 or `count - 1`. */
-export function resolveTabWrapIndex({ shiftKey, currentIndex, count }: { shiftKey: boolean; currentIndex: number; count: number }): number | null {
+function resolveTabWrapIndex({ shiftKey, currentIndex, count }: { shiftKey: boolean; currentIndex: number; count: number }): number | null {
   if (shiftKey && currentIndex === 0) return count - 1;
   if (!shiftKey && currentIndex === count - 1) return 0;
   return null;
@@ -140,7 +114,7 @@ export function resolvePopoverKeyAction({ key, shiftKey, isButtonTarget, current
 }
 
 /** Builds the one-line "which runtime am I talking to" summary shown in the popover head. */
-export function runtimeSummaryText({ selectedAgent, modelLabel, t }: { selectedAgent: ChatPaneAgent | undefined; modelLabel: string; t: (key: string) => string }
+function runtimeSummaryText({ selectedAgent, modelLabel, t }: { selectedAgent: ChatPaneAgent | undefined; modelLabel: string; t: (key: string) => string }
 ): string {
   if (selectedAgent === undefined) return t('No agent selected');
   const version = selectedAgent.version ? ` · ${selectedAgent.version}` : '';
@@ -158,7 +132,7 @@ export function runtimeSummaryText({ selectedAgent, modelLabel, t }: { selectedA
  *
  * @complexity Time/space: O(1).
  */
-export function byokSummaryText({ byokRuntime, t }: { byokRuntime: ByokRuntimeSummary | undefined; t: (key: string) => string }
+function byokSummaryText({ byokRuntime, t }: { byokRuntime: ByokRuntimeSummary | undefined; t: (key: string) => string }
 ): { title: string; modelLabel: string; summary: string } {
   const title = byokRuntime?.providerLabel?.trim() || t('API · BYOK');
   const model = byokRuntime?.model?.trim();
@@ -166,10 +140,9 @@ export function byokSummaryText({ byokRuntime, t }: { byokRuntime: ByokRuntimeSu
   return { title, modelLabel, summary: `${title} · ${modelLabel}` };
 }
 
-export interface UseAgentRuntimePickerOptions {
+interface UseAgentRuntimePickerOptions {
   agents: readonly ChatPaneAgent[];
   value: ChatPaneAgentSelection;
-  placement: RuntimePickerPlacement;
   /** Translator, injected rather than read from context so this hook is testable without a provider. */
   t: (key: string) => string;
   /** Which runtime the labels below should describe. Defaults to `'local'`, preserving the
@@ -227,7 +200,6 @@ export interface UseAgentRuntimePickerResult {
 export function useAgentRuntimePicker({
   agents,
   value,
-  placement,
   t,
   executionMode = 'local',
   byokRuntime,
@@ -239,7 +211,7 @@ export function useAgentRuntimePicker({
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
   const orderedAgents = useMemo(
-    () => orderChatPaneAgents({ agents: agents.filter((agent) => agent.available !== false && agent.id !== 'gemini') }),
+    () => orderChatPaneAgents({ agents: agents.filter(isSelectableAgent) }),
     [agents],
   );
   const selectedAgent = orderedAgents.find((agent) => agent.id === value.agentId);
@@ -304,7 +276,7 @@ export function useAgentRuntimePicker({
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       const bounds = triggerRef.current?.closest('.jini-composer')?.getBoundingClientRect();
-      if (rect) setPosition(runtimePopoverPosition({ trigger: rect, placement: placement }, bounds ? { bounds } : {}));
+      if (rect) setPosition(runtimePopoverPosition({ trigger: rect }, bounds ? { bounds } : {}));
     };
     update();
     window.addEventListener('resize', update);
@@ -314,7 +286,7 @@ export function useAgentRuntimePicker({
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
     };
-  }, [open, placement]);
+  }, [open]);
 
   useEffect(() => {
     if (!open || !position) return;

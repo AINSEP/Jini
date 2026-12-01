@@ -19,7 +19,6 @@ export type {
   DeliverMidRunMessage,
   DeliverTypedAnswer,
   MidRunMessageDelivery,
-  RuntimePickerPlacement,
   TypedAnswerDelivery,
   TypedAnswerNotice,
 } from './types.js';

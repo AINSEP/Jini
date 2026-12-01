@@ -1,32 +1,13 @@
 import { useEffect, useRef } from 'react';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 
 import { useChatSurfaces } from '../../../surfaces.js';
 import { CHAT_PANE_AGENT_TOOLS } from '../agent-tools.js';
-import type { ChatPaneAgentBridgeAccess, ChatPaneAgentToolAction } from '../types.js';
+import type { ChatPaneAgentControlOptions, ChatPaneAgentToolAction } from '../types.js';
 import { definedProps } from '../../../util/defined-props.js';
 import type { UseChatPaneResult } from './useChatPane.hooks.js';
 
-export interface UseChatPaneAgentControlOptions {
-  /** Defaults to `false` — agent control is opt-in. */
-  enabled?: boolean;
-  bridgeAccess?: ChatPaneAgentBridgeAccess;
-  /**
-   * Register these tools with the in-page WebMCP surface (`document.modelContext`). Defaults to
-   * `false`, and that default is a security position rather than caution.
-   *
-   * The daemon-relayed channel routes every call through `ToolExecutor` — policy, confirmation,
-   * timeout, audit. A WebMCP call cannot: it originates inside the page from a browser-native
-   * caller, with no run and no principal to authorize against, so there is nothing for the gate to
-   * decide on and no run to attribute the action to. Routing it through the daemon would mean
-   * inventing both, which is worse than not gating — an invented principal is a gate that says yes.
-   *
-   * So a host that turns this on is accepting that anything able to reach `document.modelContext`
-   * — a browser extension, another script on the page — can drive this pane ungated. That is a
-   * legitimate choice for a trusted first-party surface and a bad one for a page hosting untrusted
-   * content, which is exactly why it has to be the host's call and not a default.
-   */
-  webmcp?: boolean;
-}
+export type UseChatPaneAgentControlOptions = ChatPaneAgentControlOptions;
 
 function requireStringField(input: Record<string, unknown>, key: string): string {
   const value = input[key];
@@ -44,10 +25,6 @@ function requireConfirmation(input: Record<string, unknown>, what: string): void
   if (input['confirm'] !== true) {
     throw new Error(`"confirm" must be true — ${what} is destructive and needs explicit acknowledgement`);
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** Content read off the page/transcript is untrusted input to whatever model reads it back. */
@@ -211,7 +188,7 @@ async function deliverBridgeAction(
   try {
     output = await runChatPaneAction(pane, action.capabilityId, action.input);
   } catch (error) {
-    await bridge.respondError(action.invocationId, errorMessage(error)).catch(() => undefined);
+    await bridge.respondError(action.invocationId, errorMessageOf({ error })).catch(() => undefined);
     return;
   }
   try {
@@ -220,7 +197,7 @@ async function deliverBridgeAction(
     await bridge
       .respondError(
         action.invocationId,
-        `action succeeded but the result could not be delivered: ${errorMessage(deliveryError)}`,
+        `action succeeded but the result could not be delivered: ${errorMessageOf({ error: deliveryError })}`,
       )
       .catch(() => undefined);
   }

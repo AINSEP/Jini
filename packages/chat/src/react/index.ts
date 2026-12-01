@@ -146,7 +146,6 @@ export type {
   DeliverTypedAnswer,
   McpUiToolCallRequest,
   MidRunMessageDelivery,
-  RuntimePickerPlacement,
   TypedAnswerDelivery,
   TypedAnswerNotice,
   UseChatPaneAgentControlOptions,

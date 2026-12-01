@@ -6,7 +6,7 @@ import {
 } from 'react';
 import { useFileDropTarget } from '@jini-ai/ui';
 
-export interface UseChatPaneFileDropOptions {
+interface UseChatPaneFileDropOptions {
   report?: Pick<Logger, 'error'> | undefined;
   useFileDropTargetHook?: typeof useFileDropTarget;
   enabled: boolean;

@@ -1,5 +1,5 @@
-import { modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
-import { configuredPickerModel, pickerModelOptions, isConcretePickerModel } from './model-options.js';
+import { concreteModelOptions, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
+import { configuredPickerModel, isConcretePickerModel } from './model-options.js';
 import type { ChatMessage } from '@jini-ai/chat';
 import { isTerminalRunStatus } from '../../../core/messages.js';
 import { acceptedInputEvent } from '../../../core/accepted-input.js';
@@ -36,7 +36,7 @@ function selectionOf({ agentId, model, reasoning }: {
   };
 }
 
-function isSelectableAgent(agent: ChatPaneAgent): boolean {
+export function isSelectableAgent(agent: ChatPaneAgent): boolean {
   return agent.id !== 'gemini' && agent.available !== false;
 }
 
@@ -48,15 +48,15 @@ function resolveRequestedModel({ agent, requested, fallback }: {
 }): string | undefined {
   const acceptsCustom = agent.supportsCustomModel && agent.supportsConcreteModelSelection !== false;
   if (requested && acceptsCustom && isConcretePickerModel({ id: requested })) return requested;
-  return validatedOptionId(pickerModelOptions(agent), requested, fallback);
+  return validatedOptionId(concreteModelOptions(agent), requested, fallback);
 }
 
 export function defaultChatPaneSelection({ agent }: { agent: ChatPaneAgent }): ChatPaneAgentSelection {
   // Legacy hosts without structured resolution retain their first-concrete-entry behavior.
   // Use that fallback for unresolved native defaults too: an off-list alias must not strand
   // a usable catalog. The picker still excludes aliases without concrete model evidence.
-  const model = configuredPickerModel(agent) || pickerModelOptions(agent)[0]?.id;
-  const reasoning = preferredOptionId(modelReasoningOptions({ agent, model: pickerModelOptions(agent).find(option => option.id === model) }));
+  const model = configuredPickerModel(agent) || concreteModelOptions(agent)[0]?.id;
+  const reasoning = preferredOptionId(modelReasoningOptions({ agent, model: concreteModelOptions(agent).find(option => option.id === model) }));
   return selectionOf({ agentId: agent.id, model, reasoning });
 }
 
@@ -70,7 +70,7 @@ export function resolveChatPaneSelection({ agents, requested }: { agents: readon
   const defaults = defaultChatPaneSelection({ agent: agent });
   if (agent !== requestedAgent) return defaults;
   const model = resolveRequestedModel({ agent, requested: requested.model, fallback: defaults.model });
-  const efforts = modelReasoningOptions({ agent, model: pickerModelOptions(agent).find(option => option.id === model) });
+  const efforts = modelReasoningOptions({ agent, model: concreteModelOptions(agent).find(option => option.id === model) });
   const reasoning = validatedOptionId(efforts, requested.reasoning, preferredOptionId(efforts));
   return selectionOf({ agentId: agent.id, model, reasoning });
 }
@@ -258,7 +258,7 @@ export function isChatPaneQueueableBlocker({ blocker }: { blocker: ChatPaneSendB
 }
 
 /**
- * Whether the run in flight is holding a question open for the human: the newest message is the
+ * The ID of the question the run holds open for the human, or null: the newest message is the
  * assistant's, and it carries an interactive surface (`kind: 'ext'`, e.g. an MCP-UI card) that
  * arrived inside a still-open call to the host's question tool (`toolName`). That is the one moment
  * text typed into the composer is an ANSWER rather than a next turn — the tool is parked waiting on
@@ -280,19 +280,6 @@ export function isChatPaneQueueableBlocker({ blocker }: { blocker: ChatPaneSendB
  * it. A terminal run, a later turn, a returned call or an accepted answer receipt closes it.
  *
  * @complexity O(e·c): e events in the newest message, c calls open at once (one or two in practice).
- */
-export function isAwaitingTypedAnswer({ messages, toolName }: {
-  messages: readonly ChatMessage[];
-  toolName: string;
-}): boolean {
-  return findAwaitedTypedAnswerId({ messages, toolName }) !== null;
-}
-
-/**
- * The tool-use id of the question {@link isAwaitingTypedAnswer} sees waiting, or `null` — the newest
- * one when several are open. Only an active assistant run can hold a question open.
- *
- * @complexity O(e·c), as {@link isAwaitingTypedAnswer}.
  */
 export function findAwaitedTypedAnswerId({ messages, toolName }: {
   messages: readonly ChatMessage[];
@@ -344,23 +331,6 @@ function trackTypedAnswerEvent({ event, toolName, openCalls, awaited, settled }:
 }
 
 /**
- * Whether a composer send is an answer to a waiting question rather than a next turn: a run is
- * streaming ({@link isChatPaneQueueableBlocker}), the turn has no attachments (a typed answer
- * carries text only), and that run is holding the `toolName` question open
- * ({@link isAwaitingTypedAnswer}).
- *
- * @complexity O(e·c), from {@link isAwaitingTypedAnswer}.
- */
-export function isTypedAnswerTurn({ blocker, attachmentCount, messages, toolName }: {
-  blocker: ChatPaneSendBlocker | null;
-  attachmentCount: number;
-  messages: readonly ChatMessage[];
-  toolName: string;
-}): boolean {
-  return isChatPaneQueueableBlocker({ blocker }) && attachmentCount === 0 && isAwaitingTypedAnswer({ messages, toolName });
-}
-
-/**
  * The run a composer send can go INTO instead of queueing behind, or `null`: a run is streaming
  * ({@link isChatPaneQueueableBlocker}), and the newest message is that run's assistant
  * turn with a known `runId`.
@@ -373,7 +343,6 @@ export function isTypedAnswerTurn({ blocker, attachmentCount, messages, toolName
  */
 export function findMidRunMessageRunId({ blocker, messages }: {
   blocker: ChatPaneSendBlocker | null;
-  attachmentCount: number;
   messages: readonly ChatMessage[];
 }, _options = {}): string | null {
   if (!isChatPaneQueueableBlocker({ blocker })) return null;
@@ -404,7 +373,6 @@ export function appendQueuedTurn({ queued, next }: {
 }
 
 const TYPED_ANSWER_NOTICES: Record<TypedAnswerNotice, string> = {
-  'not-pending': 'That question is no longer waiting for an answer, so your message was not sent.',
   failed: 'Your answer could not be delivered. Try sending it again.',
 };
 

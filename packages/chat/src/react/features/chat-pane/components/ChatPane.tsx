@@ -42,13 +42,11 @@ export interface ChatPaneRuntimeView {
 function resolveRuntimeAccessView(
   runtimeAccess: ChatPaneRuntimeAccess | undefined,
   injectedAgents: readonly ChatPaneAgent[],
-  scanningAgents: boolean,
   daemonOnline: boolean,
-  onRescanAgents: (() => void) | undefined,
   inventory: UseChatPaneRuntimeInventoryResult,
 ): ChatPaneRuntimeView {
   if (runtimeAccess === undefined) {
-    return { agents: injectedAgents, scanningAgents, connectingAgents: false, daemonOnline, rescanAgents: onRescanAgents };
+    return { agents: injectedAgents, scanningAgents: false, connectingAgents: false, daemonOnline, rescanAgents: undefined };
   }
   return {
     agents: inventory.agents,
@@ -62,9 +60,9 @@ function resolveRuntimeAccessView(
 /** Every prop `ChatPane` defaults, and its default — applied only where the caller left the prop
  * `undefined`, exactly like the destructuring defaults this replaced. */
 type ChatPaneDefaultedProp =
-  | 'agents' | 'runtimeStatusPollMs' | 'variant' | 'scanningAgents' | 'daemonOnline' | 'executionMode'
+  | 'agents' | 'runtimeStatusPollMs' | 'variant' | 'daemonOnline' | 'executionMode'
   | 'apiModeAvailable' | 'suggestions' | 'workingDirectoryControlPlacement' | 'toolCallDisplay'
-  | 'showUsageLine' | 'showThinking' | 'agentPluginsMode' | 'disabled' | 'runtimePickerPlacement';
+  | 'showUsageLine' | 'showThinking' | 'agentPluginsMode' | 'disabled';
 
 export type ResolvedChatPaneProps = ChatPaneProps & Required<Pick<ChatPaneProps, ChatPaneDefaultedProp>>;
 
@@ -74,7 +72,6 @@ const CHAT_PANE_DEFAULTS: Required<Pick<ChatPaneProps, ChatPaneDefaultedProp>> =
   agents: EMPTY_AGENTS,
   runtimeStatusPollMs: 5_000,
   variant: 'workspace',
-  scanningAgents: false,
   daemonOnline: true,
   executionMode: 'local',
   apiModeAvailable: false,
@@ -85,7 +82,6 @@ const CHAT_PANE_DEFAULTS: Required<Pick<ChatPaneProps, ChatPaneDefaultedProp>> =
   showThinking: false,
   agentPluginsMode: 'auto',
   disabled: false,
-  runtimePickerPlacement: 'up',
 };
 
 function applyChatPaneDefaults(props: ChatPaneProps): ResolvedChatPaneProps {
@@ -167,7 +163,6 @@ function buildChatPaneArguments({ p, runtimeView, apiModeConfigured }: {
     initialDraft: p.initialDraft,
     composerHistoryScope: p.composerHistoryScope,
     composerHistoryStorage: p.composerHistoryStorage,
-    composerHistoryCap: p.composerHistoryCap,
     validateAttachments: p.validateAttachments,
     uploadAttachments: p.uploadAttachments,
     onActivityChange: p.onActivityChange,
@@ -209,7 +204,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
     workingDirectoryControlPlacement: p.workingDirectoryControlPlacement, uploadAttachments: p.uploadAttachments });
   const composerPlaceholder = useChatPaneComposerPlaceholderHook({ placeholder: p.placeholder, placeholders: p.placeholders });
   const inventory = useChatPaneRuntimeInventoryHook(definedProps({ source: { access: p.runtimeAccess, initialAgents: p.agents, pollIntervalMs: p.runtimeStatusPollMs } }));
-  const runtimeView = resolveRuntimeAccessView(p.runtimeAccess, p.agents, p.scanningAgents, p.daemonOnline, p.onRescanAgents, inventory);
+  const runtimeView = resolveRuntimeAccessView(p.runtimeAccess, p.agents, p.daemonOnline, inventory);
   // Computed once and threaded into both `useChatPane` (so `sendBlocker` agrees) and this
   // component's own `unavailable` below (so the status banner and composer agree) — see
   // `isChatPaneApiModeConfigured` for why API mode alone isn't enough.
@@ -229,7 +224,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
   const slots = buildChatPaneSlots({ surfaceSlots: surface.composerSlots, embed: surface.embed, renderRuntimePicker: () => (
     <AgentRuntimePicker agentHandle={base ? `${base}-runtime` : false} agents={runtimeView.agents} value={pane.selection}
       onChange={pane.setSelection} {...definedProps({ source: { onRescan: runtimeView.rescanAgents } })}
-      scanning={runtimeView.scanningAgents} daemonOnline={runtimeView.daemonOnline} placement={p.runtimePickerPlacement}
+      scanning={runtimeView.scanningAgents} daemonOnline={runtimeView.daemonOnline}
       executionMode={p.executionMode} apiModeAvailable={p.apiModeAvailable} {...definedProps({ source: {
         onExecutionModeChange: p.onExecutionModeChange, byokRuntime: p.byokRuntime, onByokModelChange: p.onByokModelChange, nativeToolPolicy: p.nativeToolPolicy,
       } })} />

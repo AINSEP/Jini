@@ -4,10 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   AgentRuntimePicker,
-  runtimeOptionLabel,
   runtimePopoverPosition,
 } from '../../components/AgentRuntimePicker.js';
-import { RuntimeRescanFooter, runtimeAgentStatus } from '../../components/RuntimePickerSections.js';
+import { runtimeAgentStatus } from '../../components/RuntimePickerSections.js';
 import { runtimeDropUpPosition } from '../../hooks/useRuntimeDropUp.hooks.js';
 import { I18nContext } from '../../../../hooks/context.js';
 import type { ChatPaneAgent, ChatPaneAgentSelection } from '../../types.js';
@@ -44,10 +43,8 @@ const agents: ChatPaneAgent[] = [
 
 function PickerHarness({
   onRescan,
-  placement = 'up',
 }: {
   onRescan?: () => void;
-  placement?: 'up' | 'down';
 }) {
   const value: ChatPaneAgentSelection = {
     agentId: 'codex',
@@ -60,7 +57,6 @@ function PickerHarness({
       value={value}
       onChange={vi.fn()}
       {...(onRescan === undefined ? {} : { onRescan })}
-      placement={placement}
     />
   );
 }
@@ -146,14 +142,9 @@ describe('AgentRuntimePicker', () => {
       .toBe('1.2.3');
     expect(runtimeAgentStatus({ agent: { id: 'installed', name: 'Installed' } })).toBe('Installed');
 
-    const options = [{ id: 'high', label: 'High' }];
-    expect(runtimeOptionLabel({ options: options, value: undefined, fallback: 'Default' })).toBe('Default');
-    expect(runtimeOptionLabel({ options: options, value: 'default', fallback: 'Default' })).toBe('Default');
-    expect(runtimeOptionLabel({ options: options, value: 'high', fallback: 'Default' })).toBe('High');
-    expect(runtimeOptionLabel({ options: undefined, value: 'custom', fallback: 'Default' })).toBe('custom');
   });
 
-  it('calculates bounded upward and downward portal geometry', () => {
+  it('calculates bounded upward portal geometry', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
     const middle = {
@@ -162,24 +153,17 @@ describe('AgentRuntimePicker', () => {
       top: 500,
       bottom: 540,
     } as DOMRect;
-    expect(runtimePopoverPosition({ trigger: middle, placement: 'up' })).toMatchObject({
+    expect(runtimePopoverPosition({ trigger: middle })).toMatchObject({
       left: 300,
       bottom: 276,
       width: 320,
       maxHeight: 480,
     });
-    expect(runtimePopoverPosition({ trigger: middle, placement: 'down' })).toMatchObject({
-      left: 300,
-      top: 548,
-      width: 320,
-      maxHeight: 208,
-    });
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 300 });
-    expect(runtimePopoverPosition({ trigger: { ...middle, left: -200, top: 50 } as DOMRect, placement: 'up' }))
+    expect(runtimePopoverPosition({ trigger: { ...middle, left: -200, top: 50 } as DOMRect }))
       .toMatchObject({ left: 12, width: 276, maxHeight: 30 });
-    expect(runtimePopoverPosition({ trigger: { ...middle, left: 500, bottom: 700 } as DOMRect, placement: 'down' }))
-      .toMatchObject({ left: 12, top: 708, maxHeight: 48 });
+
   });
 
   it('keeps the agent-icon popover inside the composer box in a narrow dock', () => {
@@ -187,10 +171,10 @@ describe('AgentRuntimePicker', () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
     // Centred on an icon near the dock's left edge it would start at 490, past the composer's 553.
     const icon = { left: 636, width: 28, top: 700, bottom: 728 } as DOMRect;
-    expect(runtimePopoverPosition({ trigger: icon, placement: 'up' }, { bounds: { left: 553, right: 898 } }))
+    expect(runtimePopoverPosition({ trigger: icon }, { bounds: { left: 553, right: 898 } }))
       .toMatchObject({ left: 553, width: 320 });
     // A composer narrower than the popover narrows it to the composer's width.
-    expect(runtimePopoverPosition({ trigger: icon, placement: 'down' }, { bounds: { left: 553, right: 843 } }))
+    expect(runtimePopoverPosition({ trigger: icon }, { bounds: { left: 553, right: 843 } }))
       .toMatchObject({ left: 553, width: 290 });
   });
 
@@ -372,7 +356,7 @@ describe('AgentRuntimePicker', () => {
     expect(screen.getByRole('button', { name: 'Choose AI runtime' })).not.toHaveClass('jini-runtime-trigger--icon-only');
   });
 
-  it('supports upward/downward portal placement, Escape dismissal, and rescanning', async () => {
+  it('supports upward portal placement, Escape dismissal, and rescanning', async () => {
     const onRescan = vi.fn();
     const { rerender } = render(<PickerHarness onRescan={onRescan} />);
     await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
@@ -386,9 +370,9 @@ describe('AgentRuntimePicker', () => {
     expect(screen.queryByRole('dialog', { name: 'Choose AI runtime' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveFocus();
 
-    rerender(<PickerHarness placement="down" />);
+    rerender(<PickerHarness />);
     await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
-    expect(screen.getByRole('dialog', { name: 'Choose AI runtime' }).style.top).not.toBe('');
+    expect(screen.getByRole('dialog', { name: 'Choose AI runtime' }).style.bottom).not.toBe('');
     await userEvent.click(document.body);
     expect(screen.queryByRole('dialog', { name: 'Choose AI runtime' })).not.toBeInTheDocument();
     await waitFor(() => {
@@ -480,22 +464,6 @@ describe('AgentRuntimePicker', () => {
       expect(within(trigger).getByText('API · BYOK')).toBeInTheDocument();
       expect(within(trigger).getByText('No model configured')).toBeInTheDocument();
       expect(within(trigger).queryByText('Claude Code')).not.toBeInTheDocument();
-    });
-
-    it('serves the provider mark from a host-vendored icon directory when agentIconBasePath is set', () => {
-      render(
-        <AgentRuntimePicker
-          agents={agents}
-          value={{ agentId: 'claude' }}
-          onChange={() => {}}
-          executionMode="api"
-          apiModeAvailable
-          byokRuntime={{ providerLabel: 'Google Gemini', model: 'gemini-2.5-flash-lite', iconId: 'gemini' }}
-          agentIconBasePath="/vendor-icons"
-        />,
-      );
-      const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
-      expect(trigger.querySelector('img')).toHaveAttribute('src', '/vendor-icons/gemini.svg');
     });
 
     it('offers the model picker with nothing chosen and no "set a model" warning when no model is configured yet', async () => {
@@ -768,16 +736,6 @@ describe('AgentRuntimePicker', () => {
    * per-agent projection of that def-level fact; this only asserts the picker's own reaction to it,
    * not the derivation itself (covered by `registry.test.ts`).
    */
-  it('serves the CLI marks on the trigger and in the agent list from a host-vendored icon directory', async () => {
-    render(
-      <AgentRuntimePicker agents={agents} value={{ agentId: 'codex' }} onChange={() => {}} agentIconBasePath="/vendor-icons" />,
-    );
-    const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
-    expect(trigger.querySelector('img')).toHaveAttribute('src', '/vendor-icons/codex.svg');
-    await userEvent.click(trigger);
-    const radio = screen.getByRole('radio', { name: /Claude Code/ });
-    expect(radio.querySelector('img')).toHaveAttribute('src', '/vendor-icons/claude.svg');
-  });
 
   it('badges a runtime that cannot receive tools, and leaves tool-capable ones unbadged', async () => {
     const mixedAgents: ChatPaneAgent[] = [
@@ -852,7 +810,6 @@ describe('AgentRuntimePicker model names before the live list', () => {
   });
 });
 
-
 it('offers the selected model effort levels with the advertised Default and normalizes model changes', async () => {
   const onChange = vi.fn();
   const agent: ChatPaneAgent = { id: 'codex', name: 'Codex', available: true,
@@ -872,13 +829,4 @@ it('offers the selected model effort levels with the advertised Default and norm
   expect(onChange).toHaveBeenLastCalledWith({ agentId: 'codex', model: 'gpt-b', reasoning: 'default' });
   rerender(<AgentRuntimePicker agents={[{ ...agent, reasoningInModelId: { levels: [{ id: 'high', label: 'High' }] } }]} value={{ agentId: 'codex', model: 'gpt-a' }} onChange={onChange} />);
   expect(screen.queryByRole('button', { name: /^Reasoning:/ })).not.toBeInTheDocument();
-});
-
-it('shows a pending scan even when the host cannot trigger one, then removes the notice', () => {
-  const label = (key: string) => key;
-  const view = render(<RuntimeRescanFooter base="runtime" onRescan={undefined} scanning t={label} />);
-  expect(screen.getByText('Scanning PATH…')).toBeInTheDocument();
-  expect(screen.queryByRole('button')).toBeNull();
-  view.rerender(<RuntimeRescanFooter base="runtime" onRescan={undefined} scanning={false} t={label} />);
-  expect(screen.queryByText('Scanning PATH…')).toBeNull();
 });

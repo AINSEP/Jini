@@ -686,7 +686,6 @@
    "RunHandlers": "interface:bc7716f611",
    "RunStreamState": "interface:4207ab7f9d",
    "RunStreamStatus": "type:4cc5721f6a",
-   "RuntimePickerPlacement": "type:56c318c093",
    "SECRET_REDACTED_NOTICE": "variable:b9cf573583",
    "SYSTEM_SURFACE_EXPIRY_CLOCK": "variable:2199d057d2",
    "SendMessageOptions": "interface:8d4655b5a5",
@@ -892,7 +891,6 @@
    "DeliverTypedAnswer": "type:ac64da348a",
    "McpUiToolCallRequest": "interface:fcf8210c74",
    "MidRunMessageDelivery": "type:02ba2a566e",
-   "RuntimePickerPlacement": "type:56c318c093",
    "TypedAnswerDelivery": "type:aeec0fbe8e",
    "TypedAnswerNotice": "type:70d8745987",
    "UseChatPaneAgentControlOptions": "interface:bbf2bf66d5",
@@ -920,26 +918,6 @@
   "symbols": {
    "RoutedA2uiSurfaceCard": "function:e336a8a168",
    "RoutedA2uiSurfaceCardProps": "interface:c1edefaf25"
-  }
- },
- "./react/conversation-chat-pane": {
-  "types": "./dist/react/features/conversation-chat-pane/index.d.ts",
-  "symbols": {
-   "ConversationChatPane": "function:d52481a3c5",
-   "ConversationChatPaneComponents": "interface:0af4e39cee",
-   "ConversationChatPaneConversations": "interface:1c5bcf1163",
-   "ConversationChatPaneDeleteConfirmation": "interface:77d8cfcb1e",
-   "ConversationChatPaneFolderDrop": "type:fe5ac30cf8",
-   "ConversationChatPaneHooks": "interface:d842fc1146",
-   "ConversationChatPaneInput": "interface:a130be83d9",
-   "ConversationChatPaneLabels": "interface:7ddd1634b0",
-   "ConversationChatPaneProps": "interface:ba8230df36",
-   "ConversationChatPaneState": "interface:e96ea8bc3f",
-   "ConversationChatPaneTransport": "interface:6765b777e1",
-   "ConversationListView": "interface:c1b622ac94",
-   "conversationListView": "function:023f671e61",
-   "selectionRunContext": "variable:9f0c2c9d88",
-   "useConversationChatPane": "function:ed7d51d03a"
   }
  },
  "./react/conversations": {

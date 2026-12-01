@@ -487,7 +487,7 @@ describe('useChatPane', () => {
       transport.emit({ kind: 'text', text: 'partial' });
     });
     act(() => result.current.composer.setDraft('next turn'));
-    await act(async () => { result.current.interruptSend(); });
+    await act(async () => { result.current.send(); });
     expect(transport.stoppedRunIds).toEqual([]);
     expect(transport.calls).toHaveLength(1);
     expect(result.current.conversation.isStreaming).toBe(true);
@@ -518,13 +518,13 @@ describe('useChatPane', () => {
     await waitFor(() => expect(transport.calls).toHaveLength(1));
 
     // Keep an upload in flight so the interrupt's own queued turn cannot flush immediately —
-    // this is what proves interruptSend goes through the SAME queue path as a plain queued
+    // this is what proves send goes through the SAME queue path as a plain queued
     // `send()`, rather than some separate cancel-then-send-directly branch.
     act(() => {
       void result.current.addAttachments([new File(['b'], 'b.txt')]);
     });
     act(() => result.current.composer.setDraft('next turn'));
-    await act(async () => { result.current.interruptSend(); });
+    await act(async () => { result.current.send(); });
 
     expect(transport.stoppedRunIds).toEqual([]);
     expect(result.current.conversation.isStreaming).toBe(true);
@@ -1164,31 +1164,31 @@ describe('useChatPane', () => {
       expect(transport.calls).toHaveLength(0);
     });
 
-    it('sendAsNewMessage does nothing for an empty draft', async () => {
+    it('send does nothing for an empty draft', async () => {
       const transport = createFakeChatTransport();
       const { result } = renderHook(() => useChatPane({ transport, agents, selection: { agentId: 'codex' } }));
-      await act(() => result.current.sendAsNewMessage());
+      await act(() => result.current.send());
       expect(transport.calls).toHaveLength(0);
     });
 
-    it('sendAsNewMessage sends an ordinary turn when no answer is held', async () => {
-      const transport = createFakeChatTransport();
-      const { result } = renderHook(() => useChatPane({
-        transport, agents, selection: { agentId: 'codex' }, initialDraft: 'ship it',
-      }));
-      await act(() => result.current.sendAsNewMessage());
-      await waitFor(() => expect(transport.calls).toHaveLength(1));
-      expect(transport.calls[0]?.input.history.at(-1)?.content).toBe('ship it');
-    });
-
-    it('interruptSend leaves the running turn alone when there is nothing to send', async () => {
+    it('send sends an ordinary turn when no answer is held', async () => {
       const transport = createFakeChatTransport();
       const { result } = renderHook(() => useChatPane({
         transport, agents, selection: { agentId: 'codex' }, initialDraft: 'ship it',
       }));
       await act(() => result.current.send());
       await waitFor(() => expect(transport.calls).toHaveLength(1));
-      act(() => result.current.interruptSend());
+      expect(transport.calls[0]?.input.history.at(-1)?.content).toBe('ship it');
+    });
+
+    it('send leaves the running turn alone when there is nothing to send', async () => {
+      const transport = createFakeChatTransport();
+      const { result } = renderHook(() => useChatPane({
+        transport, agents, selection: { agentId: 'codex' }, initialDraft: 'ship it',
+      }));
+      await act(() => result.current.send());
+      await waitFor(() => expect(transport.calls).toHaveLength(1));
+      act(() => result.current.send());
       expect(transport.stoppedRunIds).toEqual([]);
       expect(result.current.conversation.isStreaming).toBe(true);
       expect(result.current.queuedPrompt).toBeNull();
