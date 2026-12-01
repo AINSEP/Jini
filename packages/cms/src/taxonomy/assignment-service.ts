@@ -1,5 +1,4 @@
 import type { MutationActor } from "@jini-ai/core/contracts/events";
-import { checkedMutationActor } from "../core/mutation-actor.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { validateContentJoin } from "./validation-chain.js";
 import type { EntryTermRepoPort, WriteServiceDeps } from "./write-contracts.js";
@@ -133,10 +132,7 @@ export async function assignTerms(
   _optional: Record<string, never> = {}
 ): Promise<void> {
   const { deps, principalId, contentType, contentId, termIds } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   await validateAssignmentTarget({ deps, contentType, contentId, termIds });
 
@@ -192,10 +188,7 @@ export async function unassignTerms(
   _optional: Record<string, never> = {}
 ): Promise<{ removedTermIds: string[] }> {
   const { deps, principalId, contentType, contentId, termIds } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   await validateAssignmentTarget({ deps, contentType, contentId, termIds });
 

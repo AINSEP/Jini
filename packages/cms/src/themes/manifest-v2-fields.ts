@@ -19,14 +19,8 @@ export function checkApiVersion({ value }: { value: unknown }, _optional = {}): 
   return [{ ruleId: "v2-api-version", message: `theme.json: apiVersion must be exactly 2, got ${JSON.stringify(value)}` }];
 }
 
-export function checkId({ value }: { value: unknown }, _optional = {}): ThemeValidationIssue[] {
-  if (typeof value === "string" && value.length > 0) return [];
-  return [{ ruleId: "v2-id", message: "theme.json: id must be a non-empty string" }];
-}
-
-export function checkName({ value }: { value: unknown }, _optional = {}): ThemeValidationIssue[] {
-  if (typeof value === "string" && value.length > 0) return [];
-  return [{ ruleId: "v2-name", message: "theme.json: name must be a non-empty string" }];
+export function checkNonemptyString({ value, ruleId, message }: { value: unknown; ruleId: string; message: string }): ThemeValidationIssue[] {
+  return typeof value === "string" && value.length > 0 ? [] : [{ ruleId, message }];
 }
 
 export function checkVersionField({ value }: { value: unknown }, _optional = {}): ThemeValidationIssue[] {
@@ -68,8 +62,8 @@ export function checkFontStylesheets({ value }: { value: unknown }, _optional = 
  * not mean "the runtime will actually read this" — see `profiles.ts`'s `UNIMPLEMENTED_V2_FIELD_PATTERN`
  * for the author-warns/install-errors severity split.
  *
- * Deliberately does NOT add "engine" to `flaggedUnimplemented` in the caller — the generic sweep
- * already skips it unconditionally via `V2_FIELDS_READ_BY_LOADER` (the key itself IS read, in its
+ * Deliberately does NOT add "engine" to the bespoke-key list in the caller — the generic sweep
+ * already skips it unconditionally via the loader classification (the key itself IS read, in its
  * number form; only the object shape here is unimplemented, and that already has its own finding).
  */
 export function checkEngine({ value }: { value: unknown }, _optional = {}): ThemeValidationIssue[] {
@@ -105,7 +99,7 @@ export function checkEngine({ value }: { value: unknown }, _optional = {}): Them
  * declaring only this (and no flat `modes`/`defaultMode`) renders with no error but the wrong (or no)
  * mode switching.
  *
- * The caller adds "tokens" to `flaggedUnimplemented` so the generic sweep doesn't double-flag it.
+ * The sweep recognizes defined "tokens" so the generic sweep doesn't double-flag it.
  */
 export function checkTokens({ value }: { value: unknown }, _optional = {}): ThemeValidationIssue[] {
   const issues: ThemeValidationIssue[] = [];
@@ -120,8 +114,6 @@ export function checkTokens({ value }: { value: unknown }, _optional = {}): Them
         ruleId: "v2-tokens-default-mode",
         message: `theme.json: tokens.defaultMode '${value.defaultMode}' is not listed in tokens.modes`,
       });
-    } else {
-      // No default mode is named, or it belongs to the declared modes.
     }
   }
   issues.push({
@@ -137,14 +129,8 @@ export function checkLicense({ value }: { value: unknown }, _optional = {}): The
   return [{ ruleId: "v2-license-shape", message: "theme.json: license must be an object ({ spdx, file }) in schema v2" }];
 }
 
-export function checkAuthors({ value }: { value: unknown }, _optional = {}): ThemeValidationIssue[] {
-  if (value === undefined || Array.isArray(value)) return [];
-  return [{ ruleId: "v2-authors-shape", message: "theme.json: authors must be an array of { name, url? } in schema v2" }];
-}
-
-export function checkAttributions({ value }: { value: unknown }, _optional = {}): ThemeValidationIssue[] {
-  if (value === undefined || Array.isArray(value)) return [];
-  return [{ ruleId: "v2-attributions-shape", message: "theme.json: attributions must be an array in schema v2" }];
+export function checkOptionalArray({ value, ruleId, message }: { value: unknown; ruleId: string; message: string }): ThemeValidationIssue[] {
+  return value === undefined || Array.isArray(value) ? [] : [{ ruleId, message }];
 }
 
 /**
@@ -157,7 +143,7 @@ export function checkAttributions({ value }: { value: unknown }, _optional = {})
  * that partial unresolved — the runtime looks up `manifest.slots`, never `manifest.partials`. Declare
  * the SAME mapping under `slots` for it to actually take effect.
  *
- * The caller adds "partials" to `flaggedUnimplemented` so the generic sweep doesn't double-flag it.
+ * The sweep recognizes defined "partials" so the generic sweep doesn't double-flag it.
  */
 export function checkPartials({ value }: { value: unknown }, _optional = {}): ThemeValidationIssue[] {
   const issues: ThemeValidationIssue[] = [];
@@ -172,18 +158,13 @@ export function checkPartials({ value }: { value: unknown }, _optional = {}): Th
   return issues;
 }
 
-export function checkRegions({ value }: { value: unknown }, _optional = {}): ThemeValidationIssue[] {
-  if (value === undefined || Array.isArray(value)) return [];
-  return [{ ruleId: "v2-regions-shape", message: "theme.json: regions must be an array of strings" }];
-}
-
 /**
  * `renderer` — 2026-08-19 architecture audit finding 3: no loader or renderer branch anywhere in this
  * codebase reads `renderer` yet (`theme-authoring-guide-v2.md` §15's own field table: "unread";
  * `code-tier-asset-normalizer.ts` is the closest real code and has zero callers for this field).
  * Declared for forward-authoring only; see `profiles.ts` for why `author` still just warns.
  *
- * The caller adds "renderer" to `flaggedUnimplemented` so the generic sweep doesn't double-flag it.
+ * The sweep recognizes defined "renderer" so the generic sweep doesn't double-flag it.
  */
 export function checkRenderer(): ThemeValidationIssue[] {
   return [

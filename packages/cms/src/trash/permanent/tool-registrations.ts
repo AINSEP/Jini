@@ -14,7 +14,6 @@ import {
 import { requireToolPermission } from "@jini-ai/core";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { SurfaceDetail } from "@jini-ai/core/contracts/cards";
-import type { ToolContributor } from "@jini-ai/core";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import type { ToolExecutionContext, ToolExecutionOptions, HumanConfirmer, AgentToolDefinition } from "@jini-ai/core";
 import { createPermanentDeleteAgentToolCatalog, createPermanentDeleteSpecs, type PermanentDeleteToolId } from "@jini-ai/cms/trash/permanent/agent-tools";
@@ -100,9 +99,4 @@ export function buildPermanentDeleteRegistrations(deps: PermanentDeleteToolDeps,
     } }, { flag: "removed", batch: spec.key !== null });
   }
   return buildDomainRegistrations({ metadata: toolMetadata, domain: "permanent-delete", catalogModule: "@jini-ai/cms/trash/permanent/agent-tools.ts", catalog: indexCatalogById({ catalog: deps.catalog }), handlers, derivedRisk: permanentDeleteDerivedRisk });
-}
-
-/** Compose with host adapters without importing server/assistant implementations into the feature. */
-export function contributePermanentDeleteTools<TDeps>(spec: { buildDeps: (routeDeps: TDeps) => PermanentDeleteToolDeps }): ToolContributor<TDeps, ChatDeleteSurfaceDeps> {
-  return { domain: "permanent-delete", build: (routeDeps, surfaces) => buildPermanentDeleteRegistrations(spec.buildDeps(routeDeps), surfaces), risk: permanentDeleteDerivedRisk };
 }

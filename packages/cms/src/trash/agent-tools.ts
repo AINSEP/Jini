@@ -21,9 +21,7 @@ import type { TrashEntityType } from "./ports.js";
  * receives the same live kinds the host's policy uses for permission and restoration resolution.
  */
 
-type AgentToolSideEffect = "none" | "mutates-durable-state" | "mints-token";
-
-type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
+type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: "none" | "mutates-durable-state" };
 
 function entityTypeProperty(kinds: readonly TrashEntityType[]) {
   return {

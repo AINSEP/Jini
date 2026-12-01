@@ -8531,7 +8531,6 @@
  "./themes/files/trash": {
   "types": "./dist/themes/files/trash.node.d.ts",
   "symbols": {
-   "ThemeTrashLocation": "interface:8b6140c11c",
    "ThemeTrashPorts": "interface:f05e63ae2d",
    "createThemeTrashAdapter": "function:96bcece94d",
    "locateThemeFolder": "function:ca83e3c413"
@@ -8595,12 +8594,6 @@
   "types": "./dist/themes/theme-slots.d.ts",
   "symbols": {
    "DEFAULT_THEME_SLOTS": "variable:0994d58123"
-  }
- },
- "./themes/token-aliases": {
-  "types": "./dist/themes/token-aliases.d.ts",
-  "symbols": {
-   "themeTokenAliasDeclarations": "function:e95bc4d07e"
   }
  },
  "./trash": {

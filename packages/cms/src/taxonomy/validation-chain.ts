@@ -189,9 +189,8 @@ export function validateHierarchyAssignment(
     childTaxonomyId: string;
     taxonomyIsHierarchical: boolean;
     candidateParentId: string | null;
-    resolvedParent: { id: string; taxonomyId: string } | null | "not-applicable";
+    resolvedParent: string | null;
     wouldCreateCycle: (required: { candidateParentId: string }) => boolean;
-    termId: string;
   },
   _optional: Record<string, never> = {}
 ): void {
@@ -205,12 +204,12 @@ export function validateHierarchyAssignment(
     );
   }
 
-  if (resolvedParent === null || resolvedParent === "not-applicable") {
+  if (resolvedParent === null) {
     throw new TermNotFoundError({ message: `parent term '${candidateParentId}' was not found` });
   }
 
-  if (resolvedParent.taxonomyId !== childTaxonomyId) {
-    throw new ParentCrossTaxonomyError({ message: `parent term '${candidateParentId}' belongs to taxonomy '${resolvedParent.taxonomyId}', not '${childTaxonomyId}'` }
+  if (resolvedParent !== childTaxonomyId) {
+    throw new ParentCrossTaxonomyError({ message: `parent term '${candidateParentId}' belongs to taxonomy '${resolvedParent}', not '${childTaxonomyId}'` }
     );
   }
 

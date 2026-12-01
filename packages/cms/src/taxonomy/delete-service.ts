@@ -1,5 +1,4 @@
 import type { MutationActor, TransactionalRepoPort } from "@jini-ai/core/contracts/events";
-import { checkedMutationActor } from "../core/mutation-actor.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 // Type-only — `list.ts` imports `Taxonomy`/`Term` back from this file, so a value-level import
 // here would be circular. `DeleteTaxonomyRequired.deps.terms` needs `TermListPort.listByTaxonomy`
@@ -126,10 +125,7 @@ export async function deleteTerm(
   _optional: Record<string, never> = {}
 ): Promise<{ deletedTermId: string }> {
   const { deps, principalId, termId } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   return deps.transaction({
     fn: async () => {
@@ -215,10 +211,7 @@ export async function deleteTaxonomy(
   _optional: Record<string, never> = {}
 ): Promise<{ deletedTaxonomyId: string; deletedTermIds: string[] }> {
   const { deps, principalId, taxonomyId } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   return deps.transaction({
     fn: async () => {
