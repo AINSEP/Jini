@@ -1,6 +1,6 @@
 /**
  * @module @jini-ai/diagnostics
- * Host HTTP/desktop diagnostic exports: redaction, log collection, manifest building and ZIPs.
+ * Host HTTP/desktop diagnostic exports: redaction, log collection, manifest building and archive ports.
  * Agent-CLI log integrations are optional and caller-parameterized. The AMR slot activates only
  * when its home/data directory is supplied. Whether this named CLI vocabulary should become a
  * generic {agent, dir} list remains an owner decision; it must not change silently during cleanup.
@@ -39,13 +39,6 @@ export {
   type DiagnosticsManifest,
   type MachineInfo,
 } from "./manifest.js";
-
-export {
-  buildDiagnosticsZip,
-  type DiagnosticsExportInput,
-  type DiagnosticsExportOptions,
-  type DiagnosticsExportResult,
-} from "./zip.js";
 
 export {
   buildRunEventLogSources,

@@ -35,7 +35,8 @@ export type ParsedRange =
   | { kind: "range"; start: number; end: number };
 
 /** `bytes=<start>-<end>`, both optional (`-` is mandatory; digits are not) — matches "123-456",
- * "123-", and "-456", but not "123" (no dash) or anything with a non-digit in either half. */
+ * "123-", and "-456", but not "123" (no dash) or anything with a non-digit in either half.
+ * Commas fail this anchored pattern, so multipart ranges are ignored (RFC 7233 §3.1). */
 const SINGLE_RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/;
 
 export interface ParseRangeHeaderRequired {
@@ -90,10 +91,6 @@ export function parseRangeHeader(
 ): ParsedRange {
   const { header, totalLength } = required;
   if (!header) return { kind: "none" };
-
-  // More than one range (comma-separated): RFC 7233 §3.1 explicitly allows a server to ignore this
-  // rather than build a multipart/byteranges response — see file header.
-  if (header.includes(",")) return { kind: "none" };
 
   const bounds = readRangeBounds({ header });
   if (!bounds) return { kind: "none" };

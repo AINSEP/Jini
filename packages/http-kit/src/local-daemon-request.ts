@@ -3,7 +3,7 @@
  *
  * A loopback-only request guard: validates that a request's peer address,
  * `Host` header, and (if present) `Origin` header are all loopback, and sets
- * the CORS headers a same-machine caller needs. Distinct from `./origin.js`'s
+ * the CORS headers a same-machine caller needs. Distinct from core's
  * `guardSameOrigin` (which checks a browser tab's origin against a configured
  * allow-list) — this guard instead restricts an endpoint to same-machine
  * callers only (e.g. a local companion process), regardless of origin
@@ -11,7 +11,7 @@
  */
 import type { NextFunction, Request, Response } from 'express';
 import { isLoopbackHostname, isLoopbackPeerAddress } from '@jini-ai/core/net';
-import { createCompatApiError } from './compat.js';
+import { createApiError } from '@jini-ai/protocol';
 import { sendApiError } from './response.js';
 
 interface LocalAuthority {
@@ -128,7 +128,7 @@ export function validateLocalDaemonRequest({ req }: { readonly req: Request }, _
 export function requireLocalDaemonRequest({ req, res, next }: { readonly req: Request; readonly res: Response; readonly next: NextFunction }, _optional: Record<string, never> = {}): void | Response {
   const validation = validateLocalDaemonRequest({ req });
   if (!validation.ok) {
-    sendApiError({ res, status: 403, error: createCompatApiError({ code: 'FORBIDDEN', message: validation.message }, { details: validation.details }) });
+    sendApiError({ res, status: 403, error: createApiError({ code: 'FORBIDDEN', message: validation.message }, { details: validation.details }) });
     return;
   }
 

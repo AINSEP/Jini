@@ -52,7 +52,7 @@ describe("published diagnostics surface", () => {
 
   it("keeps each runtime API reachable through its declared barrel", () => {
     const surfaces = [
-      [root, ["redactJsonValue", "redactJsonText", "redactText", "collectLogSource", "collectLogSources", "findMacOSCrashReports", "buildManifest", "buildMachineInfo", "diagnosticsFileName", "buildDiagnosticsZip", "buildRunEventLogSources", "buildAgentCliLogSources", "createNodeDiagnosticsPorts"]],
+      [root, ["redactJsonValue", "redactJsonText", "redactText", "collectLogSource", "collectLogSources", "findMacOSCrashReports", "buildManifest", "buildMachineInfo", "diagnosticsFileName", "buildRunEventLogSources", "buildAgentCliLogSources", "createNodeDiagnosticsPorts"]],
       [secrets, ["redactSecretShapes"]],
       [observability, ["resolveObservabilityConfig", "createHookObservabilityPort", "instrumentStorageKernel", "trackHttpClient", "trackFetch", "describeQueryNode", "errorType"]],
       [observabilityNode, ["createAsyncLocalSpanScope"]],

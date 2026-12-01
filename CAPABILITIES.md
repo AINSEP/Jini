@@ -35,7 +35,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Schema-driven entity screens | `@jini-ai/admin/react/entities` | `createEntityPanel` |
 | Outbox contracts / delivery worker | `@jini-ai/cms/core` | OutboxPort; worker exists in infra/src/events but has no public export: resolve publication with Coordinator |
 | Inbound SSE decoding | `@jini-ai/agent-runtime/providers/sse-decode` | `decodeSseStream`, `decodeSseFrames` |
-| Outbound SSE / HTTP route packs | `@jini-ai/http-kit` | mountPackHttp; shared SSE helpers |
+| HTTP route packs | `@jini-ai/http-kit` | `mountPackHttp`; SSE streams come from `@jini-ai/core/contracts/server` |
 | Fetch/SSE chat transport | `@jini-ai/chat/transports/fetch-sse` | `createFetchSseTransport` |
 | Streaming tool turns / provider adapters | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |
 | OAuth + PKCE / device grants / refresh | `@jini-ai/oauth` | `createPkcePair`, `refreshAccessToken` |
@@ -170,7 +170,7 @@ transport · [README](packages/http-kit/README.md)
 | `@jini-ai/http-kit/rate-limit` | Async counters, bounded request windows and explicit proxy/client-IP policy. | `createMemoryCounterStore`, `createRateLimiter`, `resolveClientIp` | node | Tovu: website |
 | `@jini-ai/http-kit/middleware` | Refuse oversized parsed JSON with a host-owned error envelope. | `rejectOversizedJsonBody` | node | Tovu: website |
 | `@jini-ai/http-kit/verified-origin` | Derive trusted origins from configuration evidence and validate redirect/egress targets. | `createVerifiedOrigin`, `OriginRegistry`, `normalizeOriginCandidate` | node | Tovu: website |
-| `@jini-ai/http-kit/observability` | Attach request tracking to HTTP completion, including refused/unmatched requests. | `createRequestTrackingMiddleware`, `applyRequestTracking` | node | none yet |
+| `@jini-ai/http-kit/observability` | Format request completion logs when the host enables logging. | `logCompletedRequest` | node | Tovu: website |
 
 ## server · `@jini-ai/infra`
 
@@ -607,7 +607,7 @@ diagnostics · [README](packages/diagnostics/README.md) · [On-demand UI perform
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/diagnostics` | Collect logs and build one redacted diagnostics ZIP with machine/app manifest. | `buildDiagnosticsZip`, `redactText`, `collectLogSources` | node | none yet |
+| `@jini-ai/diagnostics` | Redact and collect logs, build machine/app manifests, and supply archive ports. | `buildManifest`, `redactText`, `collectLogSources` | node | none yet |
 | `@jini-ai/diagnostics/redaction/secrets-only` | Apply secret-only telemetry policy over core's canonical secret shapes. | `redactSecretShapes`, `SECRET_PATTERNS` | universal | Tovu: website; Jini: chat |
 | `@jini-ai/diagnostics/observability` | Resolve runtime telemetry configuration and track requests/spans through ports. | `createObservabilityPort`, `resolveObservabilityConfig`, `createNoopObservabilityPort` | universal | Tovu: website |
 | `@jini-ai/diagnostics/observability/node` | AsyncLocalStorage span scope for Node request tracing. | `createAsyncLocalSpanScope` | node | none yet |

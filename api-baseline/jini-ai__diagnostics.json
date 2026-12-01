@@ -13,9 +13,6 @@
    "DiagnosticsArchiveFactoryPort": "interface:488fccd739",
    "DiagnosticsArchivePort": "interface:2f8152c135",
    "DiagnosticsContext": "interface:d2deb1eb94",
-   "DiagnosticsExportInput": "interface:6003f4e13e",
-   "DiagnosticsExportOptions": "interface:c51557f913",
-   "DiagnosticsExportResult": "interface:7a5e1816dd",
    "DiagnosticsFilesystemPort": "interface:b41ee9cdbe",
    "DiagnosticsManifest": "interface:2d4690abcd",
    "DiagnosticsPorts": "interface:9271a81f7d",
@@ -29,7 +26,6 @@
    "RedactionOptions": "interface:9e3b671634",
    "aggregateProcessMemory": "function:fceb8a8eb7",
    "buildAgentCliLogSources": "function:4f7e03908a",
-   "buildDiagnosticsZip": "function:a8506626f6",
    "buildMachineInfo": "function:0ea2094675",
    "buildManifest": "function:6a349032da",
    "buildRunEventLogSources": "function:10af93dbc5",
@@ -444,12 +440,6 @@
   "types": "./dist/web-evidence/site-path-policy.d.ts",
   "symbols": {
    "resolveSitePath": "function:9ba3f230d2"
-  }
- },
- "./web-evidence/testing": {
-  "types": "./dist/web-evidence/testing/fake-clock.d.ts",
-  "symbols": {
-   "FakeCaptureClock": "class:147d19cde2"
   }
  },
  "./web-evidence/web-screenshot/agent-tools": {

@@ -29,14 +29,14 @@ info:
     keystroke would make a terminal unusable.
 
     STREAMING NOTE: `GET /api/terminals/{id}/stream` is Server-Sent Events,
-    built on this package's shared `sse.ts` `createSseChannel` primitive (same
+    built on core's shared `createSseStream` primitive (same
     one `memory.ts`/`model-proxy.ts` use). That primitive's `data:` SSE field
     is the JSON-stringified *entire* wrapped frame — `{opaqueCursor, kind,
     data}` — not just the payload; `opaqueCursor`/`kind` are also duplicated
     verbatim into the frame's own `id:`/`event:` SSE fields. See `SseFrame`
     below. Unlike `memory.ts`'s and `frontend-sessions.ts`'s streams, this one
     DOES support `Last-Event-ID`/`afterCursor` reconnect replay (same
-    `requestedAfterCursor` helper `runs.ts` uses) — the underlying
+    `lastEventCursor` helper `runs.ts` uses) — the underlying
     `TerminalSessionManager.attach` accepts a `lastEventId` and can replay
     backlog. The stream auto-closes when a frame's `kind` is `exit`.
 
@@ -194,7 +194,7 @@ components:
       type: object
       description: |
         The JSON body of the `data:` SSE field for this stream, as written by
-        the shared `createSseChannel` primitive: the whole wrapped frame, not
+        core's shared `createSseStream` primitive: the whole wrapped frame, not
         just the payload. `opaqueCursor` and `kind` are also duplicated
         verbatim into the frame's own `id:`/`event:` SSE fields.
       required: [opaqueCursor, kind]

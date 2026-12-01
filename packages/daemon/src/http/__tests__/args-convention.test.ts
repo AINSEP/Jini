@@ -7,7 +7,7 @@ import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.j
 import { describeRoutes } from '../route-table.js';
 import { defineJsonRoute, mountJsonRoute } from '@jini-ai/http-kit';
 import { ClientFacingError, ok, err } from '@jini-ai/core/contracts/server';
-import { createCompatApiError } from '@jini-ai/http-kit';
+import { createApiError } from '@jini-ai/protocol';
 import { sendApiError } from '@jini-ai/http-kit';
 import { timingSafeTokenMatch } from '@jini-ai/http-kit';
 import { bearerTokenFromHeader } from '@jini-ai/core/contracts/server';
@@ -16,7 +16,7 @@ import { WorkspaceRootDeniedError } from '../workspace-root.js';
 
 describe('required and optional argument objects', () => {
   it('keeps error envelopes and caller-safe constructors unchanged', () => {
-    const error = createCompatApiError({ code: 'BAD_REQUEST', message: 'invalid' }, { requestId: 'req-1' });
+    const error = createApiError({ code: 'BAD_REQUEST', message: 'invalid' }, { requestId: 'req-1' });
     expect(error).toEqual({ code: 'BAD_REQUEST', message: 'invalid', requestId: 'req-1' });
     expect(ok({ value: 7 })).toEqual({ ok: true, value: 7 });
     expect(err({ error })).toEqual({ ok: false, error });

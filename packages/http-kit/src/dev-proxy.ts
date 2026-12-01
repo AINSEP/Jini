@@ -22,24 +22,6 @@ import type { Socket } from "node:net";
  */
 
 /**
- * A TLS agent scoped to ONE dev-only upstream: Vite's own mkcert-issued certificate is
- * locally-trusted in the OS/browser store but not in Node's separate bundled CA list — the same gap
- * a Vite config's own `/api` proxy entries hit and fix with `secure: false`. Scoped to
- * this module's own outbound connections only; `NODE_TLS_REJECT_UNAUTHORIZED` is never touched, so
- * every other TLS connection this process makes (including real calls to third-party provider APIs)
- * keeps full certificate verification. `keepAlive` reuses one TLS connection across the many small
- * ESM module requests a Vite dev page issues, rather than a fresh handshake per file.
- */
-function createDevUpstreamHttpsAgent(): HttpsAgent {
-  return new HttpsAgent({ rejectUnauthorized: false, keepAlive: true });
-}
-
-/** Plain-HTTP counterpart for a boot with dev TLS disabled — kept for parity, not certificate-related. */
-function createDevUpstreamHttpAgent(): HttpAgent {
-  return new HttpAgent({ keepAlive: true });
-}
-
-/**
  * Rewrites a bare `/admin` request to `/admin/` before it reaches Vite. Vite's `base: "/admin/"`
  * only falls through to `index.html` on an exact base match, trailing slash included — a bare
  * `/admin` 404s at Vite itself. Mirrors the identical fix the redirect branch this module replaces
@@ -96,7 +78,16 @@ interface DevProxyUpstream {
   agent: HttpAgent | HttpsAgent;
 }
 
-/** @complexity O(1). */
+/**
+ * A TLS agent scoped to ONE dev-only upstream: Vite's own mkcert-issued certificate is
+ * locally-trusted in the OS/browser store but not in Node's separate bundled CA list — the same gap
+ * a Vite config's own `/api` proxy entries hit and fix with `secure: false`. Scoped to
+ * this module's own outbound connections only; `NODE_TLS_REJECT_UNAUTHORIZED` is never touched, so
+ * every other TLS connection this process makes (including real calls to third-party provider APIs)
+ * keeps full certificate verification. `keepAlive` reuses one TLS connection across the many small
+ * ESM module requests a Vite dev page issues, rather than a fresh handshake per file.
+ * @complexity O(1).
+ */
 function resolveDevProxyUpstream({ devProxyUrl, basePath }: { devProxyUrl: string; basePath: string }, _optional = {}): DevProxyUpstream {
   const target = new URL(devProxyUrl);
   const isHttps = target.protocol === "https:";
@@ -105,7 +96,7 @@ function resolveDevProxyUpstream({ devProxyUrl, basePath }: { devProxyUrl: strin
     target,
     requestFn: isHttps ? httpsRequest : httpRequest,
     // One agent per proxy instance (not module state): the keep-alive pool lives and dies with its proxy.
-    agent: isHttps ? createDevUpstreamHttpsAgent() : createDevUpstreamHttpAgent(),
+    agent: isHttps ? new HttpsAgent({ rejectUnauthorized: false, keepAlive: true }) : new HttpAgent({ keepAlive: true }),
   };
 }
 

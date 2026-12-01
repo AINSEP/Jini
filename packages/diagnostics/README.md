@@ -1,12 +1,8 @@
 # `@jini-ai/diagnostics`
 
-> **Current API:** the root functions use required-argument objects, separate optional settings and injected host ports. See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/diagnostics/API.md) for all signatures, current examples and the five new subpaths. The descriptions and Usage example retained below document the earlier positional API; use the migration guide for the current source. Root export names and the version remain unchanged, but the old call signatures require migration.
+> **Current API:** required-argument objects, optional settings and injected host ports are documented in [API.md](API.md).
 
-Builds a redacted support bundle: collect a list of log sources off disk, strip anything
-secret-shaped out of them, add a manifest describing the machine and the app that produced them, and
-zip the whole thing. Meant for the "export diagnostics" button in a desktop app or the
-`/api/diagnostics/export` route in a daemon — the two surfaces that otherwise reimplement the same
-redaction pass and get it subtly different. Shared clocks and credential patterns come from `@jini-ai/core`; archive creation uses `jszip`.
+Collect and redact log sources, build manifests and machine snapshots, and use host-injected archive ports for support exports. Shared clocks and credential patterns come from `@jini-ai/core`; the Node archive adapter uses `jszip`.
 
 ## Install
 
@@ -18,12 +14,6 @@ No peer dependencies. `jszip` is a regular dependency (pure JS — no native com
 automatically.
 
 ## What you get
-
-**The one-call export** — `buildDiagnosticsZip(input)` → `{ zip: Buffer, manifest, machineInfo }`.
-`DiagnosticsExportInput` takes a `DiagnosticsContext`, the `LogSource[]` to collect, optional
-`RedactionOptions`, and an optional `CrashReportLookup` that adds matching macOS crash reports to the
-bundle. A source that fails to read becomes a placeholder file inside the zip rather than failing the
-whole export.
 
 **Redaction** — `redactText`, `redactJsonText`, and `redactJsonValue` (walks a parsed structure,
 redacting secret-shaped keys and values), with `RedactionOptions` carrying an optional `username` to
@@ -48,41 +38,15 @@ download filename without either hardcoding a string.
 ## Usage
 
 ```ts
-import {
-  buildDiagnosticsZip,
-  DIAGNOSTICS_CONTENT_TYPE,
-  DIAGNOSTICS_FILENAME_PREFIX,
-  diagnosticsFileName,
-  redactText,
-  type LogSource,
-} from '@jini-ai/diagnostics';
-
-const sources: LogSource[] = [
-  { name: 'logs/daemon.log', absolutePath: '/var/log/example/daemon.log', kind: 'text' },
-  { name: 'logs/events.json', absolutePath: '/var/log/example/events.json', kind: 'json', tailBytes: 512_000 },
-];
-
-const { zip, manifest } = await buildDiagnosticsZip({
-  context: {
-    app: { name: 'example', version: '1.2.3', packaged: true },
-    source: 'daemon-http',
-    endpoint: 'http://127.0.0.1:4173',
-  },
-  sources,
-  redaction: { username: 'alice' },
-  crashReports: { matchSubstrings: ['example'], withinDays: 7, maxReports: 20 },
-});
-
-// e.g. from an Express handler
-res.setHeader('Content-Type', DIAGNOSTICS_CONTENT_TYPE);
-res.setHeader(
-  'Content-Disposition',
-  `attachment; filename="${diagnosticsFileName(DIAGNOSTICS_FILENAME_PREFIX)}"`,
-);
-res.end(zip);
-
-// Or use the redactor on its own, before logging something.
-const safe = redactText('Authorization: Bearer sk-live-abc123');
+import { buildManifest, collectLogSources, createNodeDiagnosticsPorts, redactJsonValue } from '@jini-ai/diagnostics';
+const ports = createNodeDiagnosticsPorts({});
+const files = await collectLogSources({ filesystem: ports.filesystem, sources: [
+  { name: 'logs/runtime.log', absolutePath: '/srv/logs/runtime.log', kind: 'text' },
+] });
+const manifest = redactJsonValue({ value: buildManifest({
+  context: { app: { name: 'example' }, source: 'operator' }, files, clock: ports.clock,
+}) });
+// The host selects its transport and archive layout.
 ```
 
 ## What's swappable
@@ -92,8 +56,7 @@ scrub from paths; the secret-key and secret-value patterns are fixed, because a 
 less than another surface's bundle is a leak, and a per-caller override is exactly how that drift
 starts. What *is* yours: the `LogSource[]` (which files end up in a bundle is entirely your decision,
 and `buildRunEventLogSources` / `buildAgentCliLogSources` are conveniences rather than a required
-path) and every field of `DiagnosticsContext`. There are no DI tokens and no injected filesystem —
-collection uses `node:fs` directly.
+path) and every field of `DiagnosticsContext`. Collection takes an injected filesystem; `createNodeDiagnosticsPorts({})` supplies the Node implementation.
 
 ## Wiring
 

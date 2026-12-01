@@ -1,8 +1,6 @@
 import type { Response } from "express";
 
-export interface SettingsErrorMapping {
-  readonly matches: (error: unknown) => boolean; readonly status: number; readonly code: string;
-}
+import type { SettingsErrorMapping } from "@jini-ai/core/contracts/site/http-kit-settings";
 /** Write the first matching status/code, or a fixed 500 that does not disclose unknown errors.
  * @complexity O(mapping count) time, O(1) space; response write effect.
  * @example respondToSettingsError({ response, error, mappings });

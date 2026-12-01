@@ -14,37 +14,22 @@ Public standalone functions and factories accept a required-argument object foll
 | `buildManifest` | `{ context, files, clock }` | — |
 | `buildMachineInfo` | `{ system }` | `{ username }` |
 | `diagnosticsFileName` | `{ prefix, clock }` | `{ now }` |
-| `buildDiagnosticsZip` | `{ context, sources, filesystem, clock, system, archiveFactory }` | `{ redaction, crashReports, crashReportOptions }` |
 | `buildRunEventLogSources` | `{ runsDir, filesystem }` | `{ maxRuns, tailBytes }` |
 | `buildAgentCliLogSources` | `{ homeDir, filesystem }` | `AgentCliLogOptions` |
 | `createNodeDiagnosticsPorts` | `{}` | — |
 
-The root exports `DiagnosticsPorts` and its filesystem, system, archive and archive-factory interfaces. `DiagnosticsPorts.clock` is core `Clock` (`nowMs()`); other port methods take objects. Hosts may implement those interfaces directly or explicitly opt into the Node/JSZip adapter. Each archive-factory invocation creates a fresh archive. Core bundle collection reads no ambient filesystem, clock or machine snapshot. Missing files produce placeholder entries and manifest warnings.
+The root exports `DiagnosticsPorts` and its filesystem, system, archive and archive-factory interfaces. `DiagnosticsPorts.clock` is core `Clock` (`nowMs()`); other port methods take objects. Hosts may implement those interfaces directly or explicitly opt into the Node/JSZip adapter. Each archive-factory invocation creates a fresh archive. Core bundle collection reads no ambient filesystem, clock or machine snapshot. Collection records missing-file errors for the host to present; the manifest retains those errors.
 
 ```ts
-import {
-  buildDiagnosticsZip, createNodeDiagnosticsPorts, diagnosticsFileName,
-  DIAGNOSTICS_CONTENT_TYPE, DIAGNOSTICS_FILENAME_PREFIX, redactText,
-  type LogSource,
-} from '@jini-ai/diagnostics';
-
+import { buildManifest, collectLogSources, createNodeDiagnosticsPorts, redactJsonValue } from '@jini-ai/diagnostics';
 const ports = createNodeDiagnosticsPorts({});
-const sources: LogSource[] = [
-  { name: 'logs/daemon.log', absolutePath: '/var/log/example/daemon.log', kind: 'text' },
-];
-const { zip, manifest } = await buildDiagnosticsZip({
-  ...ports,
-  context: { app: { name: 'example', version: '1.2.3' }, source: 'daemon-http' },
-  sources,
-}, {
-  redaction: { username: 'alice' },
-  crashReports: { matchSubstrings: ['example'] },
-  crashReportOptions: { withinDays: 7, maxReports: 20, homeDir: '/Users/alice' },
-});
-const filename = diagnosticsFileName({ prefix: DIAGNOSTICS_FILENAME_PREFIX, clock: ports.clock });
-const contentType = DIAGNOSTICS_CONTENT_TYPE;
-const safe = redactText({ text: 'Authorization: Bearer example123456' });
-// The host sends zip with contentType and filename and may inspect manifest.
+const files = await collectLogSources({ filesystem: ports.filesystem, sources: [
+  { name: 'logs/runtime.log', absolutePath: '/srv/logs/runtime.log', kind: 'text' },
+] });
+const manifest = redactJsonValue({ value: buildManifest({
+  context: { app: { name: 'example' }, source: 'operator' }, files, clock: ports.clock,
+}) });
+// The host selects its transport and archive layout.
 ```
 
 ## New subpaths

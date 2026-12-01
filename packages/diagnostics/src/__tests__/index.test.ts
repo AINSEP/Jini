@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 // Every other test file in this package imports straight from the sibling
-// source files (./sources.js, ./zip.js, ...), so nothing ever actually
+// source files (./sources.js, ./manifest.js, ...), so nothing ever actually
 // imports the package's own barrel — v8 marks both index.ts and the
 // re-exported-only contract.ts as 0% covered even though their content is
 // exercised transitively. This test imports the public surface through
@@ -40,10 +40,6 @@ describe("@jini-ai/diagnostics barrel", () => {
     const ports = diagnostics.createNodeDiagnosticsPorts({});
     expect(Object.keys(ports).sort()).toEqual(["archiveFactory", "clock", "filesystem", "system"]);
     expect(ports.system.platform({})).toBe(process.platform);
-  });
-
-  it("re-exports the zip builder", () => {
-    expect(typeof diagnostics.buildDiagnosticsZip).toBe("function");
   });
 
   it("re-exports every agent-log function", () => {

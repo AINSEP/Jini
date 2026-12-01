@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { buildManifest, buildMachineInfo, diagnosticsFileName, redactJsonValue, collectLogSources, buildDiagnosticsZip } from "../index.js";
+import { buildManifest, buildMachineInfo, diagnosticsFileName, redactJsonValue, collectLogSources } from "../index.js";
 import type { DiagnosticsFilesystemPort, DiagnosticsSystemPort } from "../ports.js";
 
 const clock = { nowMs: () => Date.parse("2024-01-02T03:04:05.678Z") };
@@ -38,23 +38,6 @@ describe("object arguments and host ports", () => {
       { name: "bad", content: null, error: "string" },
       { name: "good", content: "token=[REDACTED]", error: undefined },
     ]);
-  });
-
-  it("uses a fresh injected archive and redacts summaries", async () => {
-    const entries = new Map<string, string>();
-    let creations = 0;
-    const archiveFactory = { create: () => { creations++; return {
-      file: ({ name, content }: { name: string; content: string }) => { entries.set(name, content); },
-      generate: async () => Buffer.from("archive"),
-    }; } };
-    const result = await buildDiagnosticsZip({ filesystem, clock, system, archiveFactory,
-      context: { app: { name: "host" }, source: "test", extra: { token: "private" } },
-      sources: [{ name: "missing.log", absolutePath: "/missing", kind: "text" }],
-    });
-    expect(creations).toBe(1);
-    expect(result.zip.toString()).toBe("archive");
-    expect(entries.get("missing.log")).toBe("; file unavailable: string\n");
-    expect(JSON.parse(entries.get("summary/manifest.json")!).extra).toEqual({ token: "[REDACTED]" });
   });
 
   it("redacts nested arrays without mutating source values", () => {
