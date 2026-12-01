@@ -4,6 +4,9 @@ import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
 import { expect, it } from 'vitest';
 import { fakeDaemonRouteHost } from '../../http/__tests__/fakes/route-host.js';
 import type { AssistantBridgeAppPort } from '../ports.js';
+import { validateBridgeUrl } from '../bridge.js';
+import { createDelegatedResultCorrelation } from '../../delegated-result-correlation.js';
+import { createNodeCredentialCrypto } from '../../run-credentials.js';
 import { boot, credential, finish, fixture, gate, stubExecutor } from './fixture.js';
 
 function bind(listener: Server, host: '127.0.0.1', port: 0): Promise<number> {
@@ -58,6 +61,34 @@ function nodeApp(): AssistantBridgeAppPort {
 // The existing search route requires a non-empty `q`; the fixture catalog ignores it.
 const search = '/api/tools/search?q=scope';
 const delegated = '/API/Delegated-Tool-Calls/';
+
+it('normalizes the optional root slash and rejects ports above the TCP limit', () => {
+  expect(validateBridgeUrl({ url: 'http://127.0.0.1:65535/' })).toBe('http://127.0.0.1:65535');
+  expect(validateBridgeUrl({ url: 'http://127.0.0.1:1' })).toBe('http://127.0.0.1:1');
+  expect(() => validateBridgeUrl({ url: 'http://127.0.0.1:65536' })).toThrow(
+    Object.assign(new Error('Assistant bridge must return an HTTP IPv4 loopback origin with a nonzero port.'), { name: 'AssistantHostError' }));
+});
+
+it('records delegated results in the correlation store supplied by the host', async () => {
+  const f = fixture();
+  const held = gate();
+  const correlation = createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) });
+  const content = [{ type: 'image', mimeType: 'image/png', data: 'PIXELS' }];
+  const make = stubExecutor(async ({ runId }, _, lifecycle) => { await held.promise; await finish(lifecycle, runId); });
+  const host = await boot({ ...f.required, app: nodeApp(),
+    run: { ...f.required.run, executorOptions: { ...f.required.run.executorOptions, delegatedResultCorrelation: correlation } },
+    tools: { ...f.required.tools, build: () => [{ descriptor: { id: 'capture' },
+      policy: { authorize: () => 'allow' }, handler: async () => ({ content }) }] },
+  }, { makeAgentExecutor: make });
+  try {
+    const { runId } = await host.startTurn({ agentId: 'agent-a', prompt: 'capture' });
+    const response = await post(host.daemonUrl, `Bearer ${await credential(make)({ runId })}`, runId, 'capture');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ result: { status: 'completed', output: { content } } });
+    expect(correlation.matches({ runId, toolUseId: 'use-capture', content, isError: false })).toBe(true);
+    expect(correlation.matches({ runId, toolUseId: 'another-call', content, isError: false })).toBe(false);
+  } finally { held.release(); await host.close({}); }
+});
 
 function post(base: string, authorization: string, runId: string, toolId: string) {
   return fetch(`${base}${delegated}`, { method: 'POST',

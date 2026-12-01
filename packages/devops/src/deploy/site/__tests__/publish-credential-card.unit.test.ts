@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { expect, test, vi } from 'vitest';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { SurfaceCardsPort } from '@jini-ai/core/contracts/cards';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { buildPublishHostCredentialHandler } from '../publish-agent-tools.js';
 import { readCredentialHints } from "../publish-tool-credential.js";
 import { credentialTarget, storeFixture } from "../publish-credentials/__tests__/store-fixture.js";
@@ -9,18 +10,18 @@ import { resolveDefaultForPublish, resolveForPublish } from "../publish-credenti
 import { InMemoryPublishCredentialVerificationCache } from "../static-publish/verify.js";
 import { assertCredentialToken, CredentialInputError } from "@jini-ai/platform/secrets/credential-token";
 import { createDeployHostKit } from "../deploy-targets/host-kit.js";
-import { createPublishCredential, PublishCredentialDuplicateLabelError } from "../publish-credentials/store.js";
+import { createPublishCredential, PublishCredentialDuplicateLabelError, PublishCredentialNotFoundError } from "../publish-credentials/store.js";
 import { PublishCredentialValidationError } from "../publish-credentials/store-validation.js";
 import type { LoadedDeployTarget, DeployTargetFieldSpec } from "../deploy-targets/types.js";
 import type { StaticPublishToolDeps } from '../publish-tool-deps.js';
 
-function verifiedCardFixture({ check, fields, values = { token: 'private-token-1234' } }: {
+function verifiedCardFixture({ check, fields, values = { token: 'private-token-1234' }, withProject = false }: {
   check: Awaited<ReturnType<NonNullable<LoadedDeployTarget['module']['verifyCredential']>>>;
-  fields?: readonly DeployTargetFieldSpec[]; values?: Record<string, unknown>;
+  fields?: readonly DeployTargetFieldSpec[]; values?: Record<string, unknown>; withProject?: boolean;
 }) {
   const original = credentialTarget('host', 'vendor', fields);
   const verifyCredential = vi.fn<NonNullable<LoadedDeployTarget['module']['verifyCredential']>>(async () => check);
-  const { deps: store, repo, registry } = storeFixture([{ ...original, module: { ...original.module, verifyCredential } }]);
+  const { deps: store, repo, registry } = storeFixture([{ ...original, module: { ...original.module, verifyCredential } }], { withProject });
   const forbidden = () => { throw new Error('unexpected network access'); };
   const kit = createDeployHostKit({ fetchFn: forbidden, createReachability: forbidden, createSigV4Client: forbidden, now: () => 0, sleep: forbidden });
   const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({
@@ -144,6 +145,172 @@ test('credential hints refuse secret input, wrong shapes and undeclared fields b
     { name: 'CredentialInputError', message: 'Put credentials in the secret field, not in this field.' });
   assert.throws(() => readCredentialHints({ raw: { target: 'host', label: 'Build' }, descriptor, deps: inputDeps }),
     { name: 'ToolInputError', message: "'label' is not a credential field of host. It takes: token, otherSecret, region, bucket." });
+});
+
+test('a host with no credential fields accepts only its target selector and refuses opening a credential card', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  const descriptor = { id: 'local', label: 'Local', module: 'local.mjs', configFields: [] };
+  expect(readCredentialHints({ raw: { target: 'local' }, descriptor, deps: f.deps })).toEqual({});
+  expect(() => readCredentialHints({ raw: { region: 'west' }, descriptor, deps: f.deps })).toThrow(
+    "'region' is not a credential field of local. It takes none.");
+  const target: LoadedDeployTarget = { descriptor, pluginId: 'local-plugin', module: { create: () => { throw new Error('cannot deploy'); } } };
+  const deps = { ...f.deps, loadDeployTargets: async () => ({ get: () => target, list: () => [target], refusals: [] }) };
+  await expect(buildPublishHostCredentialHandler({ deps, surfaces: {} as never })({ ...f.ctx, input: { target: 'local' } })).rejects.toMatchObject({
+    name: 'ToolInputError', message: 'local takes no saved credential.',
+  });
+});
+
+test('an explicitly empty credential schema names no accepted hint fields', () => {
+  const f = verifiedCardFixture({ check: { ok: true }, fields: [] });
+  const descriptor = credentialTarget('empty', 'vendor', []).descriptor;
+  expect(() => readCredentialHints({ raw: { region: 'west' }, descriptor, deps: f.deps })).toThrow(
+    "'region' is not a credential field of empty. It takes none.");
+});
+
+test.each([false, true])('the credential form retains declared help and secret edit policy (updating=%s)', async updating => {
+  const fields: readonly DeployTargetFieldSpec[] = [
+    { name: 'token', label: 'Token', required: false, help: 'Token help' },
+    { name: 'session', label: 'Session', required: false, secret: true },
+    { name: 'password', label: 'Password', required: true, secret: true },
+    { name: 'region', label: 'Region', required: false, help: 'Region help' },
+    { name: 'account', label: 'Account', required: false },
+  ];
+  const f = verifiedCardFixture({ check: { ok: true }, fields });
+  if (updating) await createPublishCredential(f.store, { workspaceId: 'site', label: 'Existing',
+    connection: { providerId: 'host', token: 'old-token', password: 'old-password' } });
+  const registry = await f.deps.loadDeployTargets({ workspaceId: 'site' });
+  const original = registry.get('host')!;
+  const target = { ...original, descriptor: { ...original.descriptor, credential: { ...original.descriptor.credential!, help: 'Host help' } } };
+  const card = { providerId: 'host', label: 'Connection', category: 'hosting', baseUrl: 'https://host.example', title: 'Plugin card', saveKind: 'publish-host' as const };
+  let form: unknown;
+  const applyPluginCredentialCard = vi.fn<StaticPublishToolDeps['applyPluginCredentialCard']>(({ form }) => form);
+  const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({ toolId: spec.toolId, secretFieldNames: () => ['token', 'session', 'password'],
+    handler: () => async ctx => { const prep = await spec.prepare({ ctx }); form = spec.form({ prep }); return spec.result({ prep, run: { status: 'cancelled' } }); } });
+  const deps = { ...f.deps, defineSecretCardTool, applyPluginCredentialCard, findPluginCredentialCard: async () => card,
+    loadDeployTargets: async () => ({ get: () => target, list: () => [target], refusals: [] }) };
+  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })({ ...f.ctx, input: { target: 'host', account: 'museum' } })).toEqual({ saved: false, cancelled: true });
+  expect(form).toEqual({ title: 'Connect host', description: 'Host help', submitLabel: 'Save connection',
+    fields: [
+      { kind: 'string', name: 'token', label: 'Token', hint: 'Token help', required: false, secret: true, allowBlank: true },
+      { kind: 'string', name: 'session', label: 'Session', required: false, secret: true, allowBlank: true },
+      ...(updating ? [{ kind: 'boolean', name: 'clear-session', label: 'Remove Session', value: false,
+        hint: 'Remove the saved value when this connection is saved. Leave unchecked to keep or replace it.' }] : []),
+      { kind: 'string', name: 'password', label: 'Password', required: !updating, secret: true, allowBlank: updating },
+      { kind: 'string', name: 'region', label: 'Region', hint: 'Region help', required: false },
+      { kind: 'string', name: 'account', label: 'Account', required: false, value: 'museum' },
+    ], preferredFrameSize: ['100%', '560px'] });
+  expect(applyPluginCredentialCard).toHaveBeenCalledExactlyOnceWith({ card, form });
+});
+
+test('a missing post-save lookup reports unreachable while preserving the newly stored key', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  const deps = { ...f.deps, credentialSourceStorePorts: { ...f.deps.credentialSourceStorePorts, resolveForPublish: async () => null } };
+  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).toEqual({
+    saved: true, credentialId: 'key-2', providerId: 'host', connected: false, connection: 'unreachable',
+    tokenHint: { length: 18, last4: '1234' }, message: 'unreachable',
+  });
+  expect(f.verifyCredential).not.toHaveBeenCalled();
+  expect((await resolveDefaultForPublish(f.store, { workspaceId: 'site', providerId: 'host' }))?.connection).toEqual({ providerId: 'host', token: 'private-token-1234' });
+});
+
+test('a host that suppresses recognition hints returns null without exposing submitted values', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  f.deps.vendorCredentialSetRepo.credentialVault!.hint = () => null;
+  const result = await buildPublishHostCredentialHandler({ deps: f.deps, surfaces: {} as never })(f.ctx);
+  expect(result).toEqual({ saved: true, credentialId: 'key-2', providerId: 'host', connected: true,
+    connection: 'connected', tokenHint: null, message: 'connected' });
+  expect((await resolveDefaultForPublish(f.store, { workspaceId: 'site', providerId: 'host' }))?.connection.token).toBe('private-token-1234');
+});
+
+test('a new project connection stays unattached and is not probed as the current site connection', async () => {
+  const f = verifiedCardFixture({ check: { ok: true }, withProject: true });
+  const result = await buildPublishHostCredentialHandler({ deps: f.deps, surfaces: {} as never })(f.ctx);
+  expect(result).toEqual({ saved: true, credentialId: 'key-2', providerId: 'host', connected: false,
+    connection: 'saved', tokenHint: { length: 18, last4: '1234' }, message: 'saved' });
+  expect(f.verifyCredential).not.toHaveBeenCalled();
+  expect(await f.deps.vendorCredentialSetRepo.listByWorkspace({ workspaceId: 'site' })).toEqual([]);
+  expect(await f.deps.vendorCredentialSetRepo.project!.repo.findById({ workspaceId: 'project', id: 'key-2' })).toMatchObject({ id: 'key-2', isDefault: false });
+});
+
+test('a blank required companion secret keeps the saved value while replacing the token', async () => {
+  const f = verifiedCardFixture({ check: { ok: true }, fields: [
+    { name: 'token', label: 'Token', required: true }, { name: 'password', label: 'Password', required: true, secret: true },
+  ], values: { token: 'replacement-token', password: '' } });
+  const saved = await createPublishCredential(f.store, { workspaceId: 'site', label: 'Working',
+    connection: { providerId: 'host', token: 'old-token', password: 'saved-password' } });
+  expect(await buildPublishHostCredentialHandler({ deps: f.deps, surfaces: {} as never })(f.ctx)).toMatchObject({ saved: true, credentialId: saved.id, connection: 'connected' });
+  expect(f.verifyCredential).toHaveBeenCalledExactlyOnceWith({ kit: f.kit, credential: { token: 'replacement-token', password: 'saved-password' } });
+  expect((await resolveDefaultForPublish(f.store, { workspaceId: 'site', providerId: 'host' }))?.connection).toEqual({ providerId: 'host', token: 'replacement-token', password: 'saved-password' });
+});
+
+test('a valid replacement forwards the host fetch and telemetry ports to both credential probes', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  const saved = await createPublishCredential(f.store, { workspaceId: 'site', label: 'Working', connection: { providerId: 'host', token: 'old-token' } });
+  const observability = createNoopObservabilityPort({});
+  const fetchFn = vi.fn<typeof fetch>(async () => { throw new Error('no network expected'); });
+  const createKit = vi.fn<StaticPublishToolDeps['verificationPorts']['createDeployHostKit']>(() => f.kit);
+  const deps = { ...f.deps, observability, fetchFn, verificationPorts: { ...f.deps.verificationPorts, createDeployHostKit: createKit } };
+  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).toMatchObject({ saved: true, credentialId: saved.id, connection: 'connected' });
+  expect(createKit.mock.calls).toEqual([
+    [{ fetchFn, observability, timeouts: { QUICK: 10_000, DEPLOY: 30_000, UPLOAD: 120_000 } }],
+    [{ fetchFn, observability, timeouts: { QUICK: 10_000, DEPLOY: 30_000, UPLOAD: 120_000 } }],
+  ]);
+  expect(f.verifyCredential.mock.calls).toEqual([
+    [{ kit: f.kit, credential: { token: 'private-token-1234' } }],
+    [{ kit: f.kit, credential: { token: 'private-token-1234' } }],
+  ]);
+  expect((await resolveDefaultForPublish(f.store, { workspaceId: 'site', providerId: 'host' }))?.connection.token).toBe('private-token-1234');
+  expect(fetchFn).not.toHaveBeenCalled();
+});
+
+test('a replacement remains saveable when its legacy host supplies no credential verifier', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  const saved = await createPublishCredential(f.store, { workspaceId: 'site', label: 'Working', connection: { providerId: 'host', token: 'old-token' } });
+  const registry = await f.deps.loadDeployTargets({ workspaceId: 'site' });
+  const original = registry.get('host')!;
+  const { verifyCredential: _verifier, ...module } = original.module;
+  const target = { ...original, module };
+  const deps = { ...f.deps, loadDeployTargets: async () => ({ list: () => [target], get: (id: string) => id === 'host' ? target : undefined, refusals: [] }) };
+  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).toMatchObject({ saved: true, credentialId: saved.id, connection: 'saved' });
+  expect(f.verifyCredential).not.toHaveBeenCalled();
+  expect((await resolveDefaultForPublish(f.store, { workspaceId: 'site', providerId: 'host' }))?.connection).toEqual({ providerId: 'host', token: 'private-token-1234' });
+});
+
+test('a sole non-default connection is updated rather than duplicated', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  const saved = await createPublishCredential(f.store, { workspaceId: 'site', label: 'Sole key', isDefault: false,
+    connection: { providerId: 'host', token: 'old-token' } });
+  const deps = { ...f.deps, credentialStorePorts: { ...f.deps.credentialStorePorts, selectCredentialForProvider: () => null } };
+  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).toMatchObject({ saved: true, credentialId: saved.id, connection: 'connected' });
+  expect((await resolveForPublish(f.store, { workspaceId: 'site', id: saved.id }))?.connection).toEqual({ providerId: 'host', token: 'private-token-1234' });
+  expect((await f.deps.vendorCredentialSetRepo.listByWorkspace({ workspaceId: 'site' })).map(row => row.id)).toEqual([saved.id]);
+});
+
+test('multiple non-default connections create a new key without overwriting either candidate', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  const first = await createPublishCredential(f.store, { workspaceId: 'site', label: 'First key', isDefault: false,
+    connection: { providerId: 'host', token: 'first-token' } });
+  const second = await createPublishCredential(f.store, { workspaceId: 'site', label: 'Second key', isDefault: false,
+    connection: { providerId: 'host', token: 'second-token' } });
+  const deps = { ...f.deps, credentialStorePorts: { ...f.deps.credentialStorePorts, selectCredentialForProvider: () => null } };
+  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).toMatchObject({ saved: true, credentialId: 'key-4', connection: 'connected' });
+  expect((await resolveForPublish(f.store, { workspaceId: 'site', id: first.id }))?.connection.token).toBe('first-token');
+  expect((await resolveForPublish(f.store, { workspaceId: 'site', id: second.id }))?.connection.token).toBe('second-token');
+  expect((await resolveForPublish(f.store, { workspaceId: 'site', id: 'key-4' }))?.connection.token).toBe('private-token-1234');
+});
+
+test('removing the hosting plugin after inventory refuses replacement without modifying the saved key', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  const saved = await createPublishCredential(f.store, { workspaceId: 'site', label: 'Working', connection: { providerId: 'host', token: 'old-token' } });
+  const registry = await f.deps.loadDeployTargets({ workspaceId: 'site' });
+  let loads = 0;
+  // Admission and both metadata inventories see the installed plugin; the subsequent
+  // replacement probe/write see the host after the plugin has been removed.
+  const deps = { ...f.deps, loadDeployTargets: async () => ++loads <= 3 ? registry : { list: () => [], get: () => undefined, refusals: [] } };
+  await expect(buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).rejects.toThrow(
+    new PublishCredentialNotFoundError(`no publish credential '${saved.id}' in this workspace`));
+  expect(f.verifyCredential).not.toHaveBeenCalled();
+  expect((await resolveDefaultForPublish(f.store, { workspaceId: 'site', providerId: 'host' }))?.connection).toEqual({ providerId: 'host', token: 'old-token' });
 });
 
 test('the submitted card saves only declared fields and returns a recognition hint without the key', async () => {

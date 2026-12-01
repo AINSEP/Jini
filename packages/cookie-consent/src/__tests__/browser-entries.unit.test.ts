@@ -88,6 +88,21 @@ test('malformed optional-feature configuration leaves an already-booted core wit
   expect(fetch).not.toHaveBeenCalled();
 });
 
+test('missing optional-feature configuration leaves the core usable until a valid ready notification', async () => {
+  mountPage({});
+  await import('../client.min.js');
+  const config = document.getElementById('jini-consent-config')!;
+  config.remove();
+  await import('../extensions.min.js');
+  const api = window.jiniConsent!;
+  expect(api.plugins.list({ kind: 'consent-bridge' })).toEqual([]);
+  expect(api.get().status).toBe('pending');
+  document.head.append(config);
+  document.dispatchEvent(new CustomEvent('jini:consent-ready', { detail: api }));
+  expect(api.plugins.list({ kind: 'consent-bridge' }).map(plugin => plugin.id)).toEqual(['jini-banner']);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 test('withdrawing a declared script removes it and requests one reload through the extensions entry', async () => {
   mountPage({});
   const config = document.getElementById('jini-consent-config')!;

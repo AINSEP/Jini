@@ -16,6 +16,11 @@ export function chatPagingContract({ name, makeFixture }: { name: string; makeFi
   expect(typeof s.pageConversations).toBe('function');
   expect(typeof s.pageMessages).toBe('function');
   expect(s.search).toBeUndefined();
+  await s.create({ id: 'clock-bound', title: 'Clock-bound conversation' });
+  expect(await s.pageConversations({})).toEqual({ items: [{
+   id: 'clock-bound', title: 'Clock-bound conversation', titleSource: 'fallback',
+   messageCount: 0, createdAt: 42, updatedAt: 42,
+  }] });
  });
  it('pages tied timestamps with UTF-8 ordinal opaque ids, without skips or duplicates', async () => {
   const s = f.make(ALICE, { nowMs: () => 42 });

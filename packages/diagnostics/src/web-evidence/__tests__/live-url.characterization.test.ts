@@ -11,6 +11,17 @@ import { isEgressRefusal, reservedSegments, selectConnectedDestination } from ".
 
 const origin = "https://site.example";
 
+test('undated connected peers rank below dated peers and equal dates retain the first peer', async () => {
+  const undated = { baseUrl: 'https://undated.example', sealed: null };
+  const dated = { baseUrl: 'https://dated.example', sealed: null, updatedAt: '2026-11-30' };
+  const tie = { baseUrl: 'https://tie.example', sealed: null, updatedAt: '2026-11-30' };
+  for (const rows of [[undated, dated, tie], [dated, undated, tie], [undated, { baseUrl: 'https://also-undated.example', sealed: null }]]) {
+    const origins = await listKnownLiveOrigins({ selectConnectedDestination, workspaceId: 'w',
+      publishContentPeerRepo: { listByWorkspace: async () => rows } });
+    assert.deepEqual(origins, [rows.length === 3 ? 'https://dated.example' : 'https://undated.example']);
+  }
+});
+
 function peer(required: { baseUrl: string; updatedAt: string; keyed: boolean }, _optional = {}) {
   return { baseUrl: required.baseUrl, sealed: required.keyed ? { keyId: "test" } : null, updatedAt: required.updatedAt };
 }
