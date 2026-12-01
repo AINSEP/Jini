@@ -23,7 +23,7 @@ export interface UseFileDropTargetResult {
  * `useAssetTreeDragUpload` (itself already fully generic — no asset-tree
  * types) once `features/file-dropzone/` needed the identical shape, so a
  * second feature reuses one hook instead of a near-duplicate copy.
- * `useAssetTreeDragUpload` re-exports this under its original name.
+ * The original tree-only alias was retired; continuing consumers use this hook directly.
  */
 export function useFileDropTarget(onUploadFiles: (files: File[]) => void): UseFileDropTargetResult {
   const [draggingFiles, setDraggingFiles] = useState(false);

@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import type { DragEvent } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { useAssetTreeDragUpload } from '../../../react/hooks/useAssetTreeDragUpload.js';
+import { useFileDropTarget } from '../useFileDropTarget.js';
 
 /** Flushes pending microtasks (a macrotask tick runs after every queued microtask) — more robust than guessing the exact number of `await Promise.resolve()` hops through nested async functions. */
 function flush(): Promise<void> {
@@ -29,9 +29,9 @@ function dragEvent(
   } as unknown as DragEvent<Element>;
 }
 
-describe('useAssetTreeDragUpload', () => {
+describe('useFileDropTarget', () => {
   it('starts with no drag-over state and no error', () => {
-    const { result } = renderHook(() => useAssetTreeDragUpload(vi.fn()));
+    const { result } = renderHook(() => useFileDropTarget(vi.fn()));
     expect(result.current.draggingFiles).toBe(false);
     expect(result.current.dropReadError).toBeNull();
   });
@@ -43,7 +43,7 @@ describe('useAssetTreeDragUpload', () => {
     // distinguishes that from a real exit, since `dragenter`/`dragleave`
     // fire for every descendant, not just the container's own boundary.
     const nestedLeave = dragEvent({ currentTarget: { contains: () => true } as unknown as EventTarget & Element });
-    const { result } = renderHook(() => useAssetTreeDragUpload(vi.fn()));
+    const { result } = renderHook(() => useFileDropTarget(vi.fn()));
     act(() => result.current.onDragEnter(dragEvent()));
     expect(result.current.draggingFiles).toBe(true);
     act(() => result.current.onDragEnter(dragEvent())); // nested child dragenter, depth 2
@@ -57,7 +57,7 @@ describe('useAssetTreeDragUpload', () => {
     // The default `dragEvent()`'s `currentTarget.contains` returns `false`,
     // modeling a `relatedTarget` (or `null`) genuinely outside the
     // container — a real exit, which must reset immediately even mid-nested-drag.
-    const { result } = renderHook(() => useAssetTreeDragUpload(vi.fn()));
+    const { result } = renderHook(() => useFileDropTarget(vi.fn()));
     act(() => result.current.onDragEnter(dragEvent()));
     act(() => result.current.onDragEnter(dragEvent())); // depth 2
     act(() => result.current.onDragLeave(dragEvent()));
@@ -65,7 +65,7 @@ describe('useAssetTreeDragUpload', () => {
   });
 
   it('onDragOver sets the copy drop effect', () => {
-    const { result } = renderHook(() => useAssetTreeDragUpload(vi.fn()));
+    const { result } = renderHook(() => useFileDropTarget(vi.fn()));
     const event = dragEvent();
     act(() => result.current.onDragOver(event));
     expect(event.dataTransfer.dropEffect).toBe('copy');
@@ -73,7 +73,7 @@ describe('useAssetTreeDragUpload', () => {
 
   it('onDrop with dropped files calls onUploadFiles and clears drag state', async () => {
     const onUploadFiles = vi.fn();
-    const { result } = renderHook(() => useAssetTreeDragUpload(onUploadFiles));
+    const { result } = renderHook(() => useFileDropTarget(onUploadFiles));
     const file = new File(['x'], 'x.txt');
     const event = dragEvent({ dataTransfer: { items: [], files: [file] } });
     await act(async () => {
@@ -86,7 +86,7 @@ describe('useAssetTreeDragUpload', () => {
 
   it('onDrop with zero resolved files does not call onUploadFiles', async () => {
     const onUploadFiles = vi.fn();
-    const { result } = renderHook(() => useAssetTreeDragUpload(onUploadFiles));
+    const { result } = renderHook(() => useFileDropTarget(onUploadFiles));
     const event = dragEvent();
     await act(async () => {
       result.current.onDrop(event);
@@ -97,7 +97,7 @@ describe('useAssetTreeDragUpload', () => {
 
   it('onDrop surfaces a dropReadError when reading a dropped entry fails', async () => {
     const onUploadFiles = vi.fn();
-    const { result } = renderHook(() => useAssetTreeDragUpload(onUploadFiles));
+    const { result } = renderHook(() => useFileDropTarget(onUploadFiles));
     const failingEntry = {
       isFile: false,
       isDirectory: true,
@@ -121,7 +121,7 @@ describe('useAssetTreeDragUpload', () => {
   });
 
   it('clearDropReadError resets the error', async () => {
-    const { result } = renderHook(() => useAssetTreeDragUpload(vi.fn()));
+    const { result } = renderHook(() => useFileDropTarget(vi.fn()));
     const failingEntry = {
       isFile: false,
       isDirectory: true,
@@ -143,7 +143,7 @@ describe('useAssetTreeDragUpload', () => {
 
   it('calling the latest onUploadFiles identity without resubscribing (ref-based)', async () => {
     const first = vi.fn();
-    const { result, rerender } = renderHook(({ cb }) => useAssetTreeDragUpload(cb), {
+    const { result, rerender } = renderHook(({ cb }) => useFileDropTarget(cb), {
       initialProps: { cb: first },
     });
     const second = vi.fn();
@@ -159,7 +159,7 @@ describe('useAssetTreeDragUpload', () => {
   });
 
   it('rethrows a non-FileSystemReadError instead of swallowing it into dropReadError', async () => {
-    const { result } = renderHook(() => useAssetTreeDragUpload(vi.fn()));
+    const { result } = renderHook(() => useFileDropTarget(vi.fn()));
     const boom = new Error('boom');
     // Bypass the `dragEvent()` helper's object-spread merge here: spreading
     // a getter-based `dataTransfer` would invoke (and throw from) the

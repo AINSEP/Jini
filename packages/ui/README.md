@@ -149,7 +149,7 @@ Three concerns, easy to confuse, so state them plainly:
 | Surface | Holds | Rule of thumb |
 |---|---|---|
 | `@jini-ai/ui/core` | framework-free half of this package's features | importable with zero React/DOM; never mounts UI by itself |
-| `@jini-ai/ui` (root) | generic, product-neutral UI: primitives (`asset-grid`, `command-palette`, `list-detail-panel`) **and** the React half of everything under `./core` | a thing a *non-admin* product would also want |
+| `@jini-ai/ui` (root) | generic, product-neutral UI: primitives (`command-palette`, `list-detail-panel`) **and** the React half of everything under `./core` | a thing a *non-admin* product would also want |
 | `@jini-ai/admin` | the admin application surface: panel registry, routing, transport, admin panels | only meaningful inside an admin |
 
 Known wrinkle, recorded rather than silently tolerated: this package holds both genuine primitives
@@ -194,6 +194,9 @@ the archived provenance ledger for full per-section provenance:
   a second batch (i18n/observability-adjacent utils: notifications, uuid,
   platform, etc., also 2026-07-16).
 - `src/features/i18n/` and `src/features/observability/` (2026-07-16).
+- The unused asset grid, asset tree browser, and browser chrome were retired
+  on 2026-12-01. [The cut log](../../development/cut-log/w2-144.md) records their
+  former behavior and restore commands; shared file-transfer and dismissal helpers remain.
 - `src/components/` (now `src/react/components/`, see rename above) and
   `src/hooks/` — `ADS-memory/reports/jini-port/ui-extraction-plan.md` section A's flat-group
   components and the `useInView` hook (2026-07-17) — the first content in
@@ -203,16 +206,6 @@ the archived provenance ledger for full per-section provenance:
   canary (2026-07-17), per `ADS-memory/reports/jini-port/god-components-extraction-plan.md`
   §0: an OAuth integration marketplace UI (ports+dependencies+hooks+
   components+barrel).
-- `src/features/browser-chrome/` — a **partial** slice of
-  `DesignBrowserPanel.tsx` (2026-07-17), per
-  `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s Section B: the
-  generic "embeddable webview/iframe browser tab" primitive (navigation
-  stack, address-bar normalization, history/favicon utilities, a
-  viewport-preset switcher, and ports for `onNavigate`/history storage/
-  brand-bridge registration) — not the full file. The first feature to use
-  the new `react/{hooks,components}/` layout described above. See
-  the archived provenance ledger for the full breakdown, including a confirmed
-  duplicate with `FileViewer.tsx`'s (not-yet-ported) viewport controls.
 - `src/features/sketch-editor/` — `SketchEditor.tsx`'s Excalidraw-integration
   shim (2026-07-17), per the god-components-extraction-plan.md Consolidation
   map §B: theme sync, dirty/save/export orchestration, and a DOM-enhancement
@@ -220,14 +213,6 @@ the archived provenance ledger for full per-section provenance:
   the **new** `react/{hooks,components}/` layout described above, and the
   first to take a real third-party UI-library dependency (not just
   browser/DOM primitives).
-- `src/features/asset-grid/` — a generic `AssetGrid<TAsset>` ported from
-  `LibrarySection.tsx` (2026-07-17), per
-  `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s Consolidation map:
-  rubber-band multi-select, day-bucketed timeline grouping, kind/source
-  facets, debounced search, SSE live-merge, grid/timeline view toggle,
-  bulk-delete-with-confirm, keyboard shortcuts, kind-aware thumbnail
-  dispatch. The first feature built under the **new**
-  `react/{hooks,components}/` layout described above.
 - `src/features/viewer-shell/` — the file-viewer's media-viewer shell family
   (2026-07-17), per `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s
   consolidation map: a generic viewer-toolbar/body chrome, a resolved
