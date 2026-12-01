@@ -1,4 +1,3 @@
-import { createNodeSidecarLauncher } from '../sidecar.js';
 import type { DesktopHost, DesktopHostPorts } from '../ports.js';
 import { createElectronSingleInstanceLockPort } from './electron-single-instance.js';
 import { createElectronWindowLifecyclePort } from './electron-window-lifecycle.js';
@@ -27,7 +26,6 @@ export function createElectronDesktopHost(
     singleInstance: overrides.singleInstance ?? createElectronSingleInstanceLockPort({ app: surfaces.app }),
     windowLifecycle: overrides.windowLifecycle ?? createElectronWindowLifecyclePort({ createBrowserWindow: surfaces.createBrowserWindow }),
     protocolHandler: overrides.protocolHandler ?? createElectronProtocolHandlerPort({ electronProtocol: surfaces.protocol }),
-    sidecarLauncher: overrides.sidecarLauncher ?? createNodeSidecarLauncher({}),
     renderService: overrides.renderService ?? createElectronRenderService({ createBrowserWindow: surfaces.createBrowserWindow, capturePool: surfaces.capturePool }),
     shell: overrides.shell ?? createElectronShellPort({ shell: surfaces.shell, app: surfaces.app, dialog: surfaces.dialog }),
   };

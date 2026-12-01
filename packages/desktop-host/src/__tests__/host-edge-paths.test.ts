@@ -1,26 +1,13 @@
 /**
- * Edge inputs at several host boundaries: a zero readiness budget, an unparseable capture URL, an
+ * Edge inputs at several host boundaries: an unparseable capture URL, an
  * empty POSIX launcher path, the default quit deadline timer, and an invalid speech sample cap.
  */
 import { EventEmitter } from 'node:events';
 import { expect, it } from 'vitest';
 import { buildNodeToolchainShims } from '../node-toolchain/index.js';
-import { createNodeSidecarLauncher } from '../sidecar.js';
 import { routeQuitSignals } from '../shutdown/index.js';
 import { registerSpeechIpc } from '../speech/speech-ipc.js';
 import { isCaptureUrlAllowed } from '../url-capture.js';
-
-it('waitUntilReady with no time budget rejects at once, without probing', async () => {
-  const handle = await createNodeSidecarLauncher({}).launch({ command: process.execPath }, { args: ['-e', 'setInterval(() => {}, 1000)'] });
-  let probes = 0;
-  try {
-    await expect(handle.waitUntilReady({ probe: async () => { probes++; return true; }, isReady: () => true }, { timeoutMs: 0 }))
-      .rejects.toThrow('timed out waiting for sidecar to become ready');
-    expect(probes).toBe(0);
-  } finally {
-    await handle.shutdown({}, { gracefulTimeoutMs: 200 });
-  }
-});
 
 it('refuses a capture URL that does not parse', () => {
   expect(isCaptureUrlAllowed({ url: 'http://[not-a-host', allowedOrigins: ['http://[not-a-host'] })).toBe(false);

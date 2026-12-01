@@ -11,7 +11,6 @@ it('publishes all subpaths with explicit runtime metadata and copies the native 
     '.': ['index', 'desktop'],
     './bridge-testing': ['bridge-testing', 'universal'],
     './electron': ['electron/index', 'desktop'],
-    './tauri': ['tauri/index', 'desktop'],
     './shutdown': ['shutdown/index', 'node'],
     './electron/navigation-policy': ['electron/navigation-policy/index', 'desktop'],
     './electron/updates': ['electron/updates/index', 'desktop'],

@@ -5,8 +5,9 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { installWebviewGuestPolicy } from "../guest-navigation.js";
-import type { GuestContents } from "../guest-navigation.js";
 import type { WindowOpenResponse } from "../../electron/navigation-policy/index.js";
+
+type GuestContents = Parameters<typeof installWebviewGuestPolicy>[0]["contents"];
 
 const SITE = "http://127.0.0.1:4567";
 const OTHER_SITE = "http://127.0.0.1:4600";

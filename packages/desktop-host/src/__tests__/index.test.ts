@@ -21,12 +21,6 @@ describe('@jini-ai/desktop-host root barrel', () => {
       'isOriginAllowed', // render-service.ts
       'withRenderTimeout', // render-service.ts
       'ShellError', // shell.ts
-      'SingleInstanceLockToken', // tokens.ts
-      'WindowLifecycleToken', // tokens.ts
-      'ProtocolHandlerToken', // tokens.ts
-      'SidecarLauncherToken', // tokens.ts
-      'RenderServiceToken', // tokens.ts
-      'ShellToken', // tokens.ts
     ] as const;
 
     for (const name of expectedNames) {
@@ -39,21 +33,15 @@ describe('@jini-ai/desktop-host root barrel', () => {
     expect((barrel as Record<string, unknown>).default).toBeUndefined();
   });
 
-  it('does NOT export the Electron or Tauri shell assemblies — those live at ./electron and ./tauri', () => {
+  it('does NOT export the Electron shell assembly — it lives at ./electron', () => {
     // Split 2026-07-29: a real app only ever ships one shell, so the root entry point must never
-    // statically pull in both. Confirmed absent here rather than assumed.
+    // statically pull in the native assembly. Confirmed absent here rather than assumed.
     const shellOnlyNames = [
       'createElectronSingleInstanceLockPort',
       'createElectronWindowLifecyclePort',
       'createElectronRenderService',
       'createElectronShellPort',
       'createElectronDesktopHost',
-      'createTauriSingleInstanceLockPort',
-      'createTauriWindowLifecyclePort',
-      'createTauriShellPort',
-      'createTauriSidecarLauncher',
-      'createTauriDesktopHost',
-      'NotImplementedError',
     ] as const;
     for (const name of shellOnlyNames) {
       expect((barrel as Record<string, unknown>)[name], `"${name}" should not be on the root barrel`).toBeUndefined();

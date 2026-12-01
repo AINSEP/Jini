@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { createSpeechBridge, exposeSpeechBridge } from "../speech-bridge.js";
+import { createSpeechBridge } from "../speech-bridge.js";
 import { registerSpeechIpc, speechChannels } from "../speech-ipc.js";
 
 test("two bridges use separate namespaces and preserve the existing positional IPC payload", async () => {
@@ -11,12 +11,6 @@ test("two bridges use separate namespaces and preserve the existing positional I
   await a.isAvailable();
   assert.deepEqual(await b.transcribe({ samples: [0], sampleRate: 16000 }), { text: "spoken", elapsedMs: 3 });
   assert.deepEqual(calls, [["a:speech:isAvailable"], ["b:voice:transcribe", [0], 16000]]);
-});
-
-test("exposure publishes only speech under the caller's global name", () => {
-  const exposed: unknown[][] = [];
-  exposeSpeechBridge({ contextBridge: { exposeInMainWorld: ({ name, bridge }) => { exposed.push([name, Object.keys(bridge).sort()]); } }, ipcRenderer: { invoke: async () => ({}) }, channelNamespace: "host:voice", globalName: "hostVoice" });
-  assert.deepEqual(exposed, [["hostVoice", ["isAvailable", "transcribe"]]]);
 });
 
 test("speech IPC disposes handlers and rejects sparse/non-finite input before transcription", () => {

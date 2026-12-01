@@ -7,9 +7,7 @@ function toWindowHandle(win: ReturnType<ElectronBrowserWindowFactory>): WindowHa
       await win.loadURL({ url });
     },
     show: () => win.show(),
-    hide: () => win.hide(),
     focus: () => win.focus(),
-    close: () => win.close(),
     isDestroyed: () => win.isDestroyed(),
     onClosed: ({ listener }) => win.on({ event: 'closed', listener }),
   };

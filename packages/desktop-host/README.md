@@ -1,13 +1,9 @@
 # `@jini-ai/desktop-host`
 
-The shell-agnostic half of a desktop app: six ports covering the things every Electron or Tauri
-wrapper has to do — hold a single-instance lock, track the main window's lifecycle, handle a custom
-URL scheme, launch and supervise a sidecar process, run a headless render service, and open external
-URLs/paths/folder pickers. The root entry point is the port set plus shared utilities (paths, config
-loading, logging, the `window.__jini__` host bridge). The concrete assemblies live behind `./electron`
-and `./tauri`, so an Electron app never statically imports the Tauri implementation it will never
-call. Note that the Tauri side is genuinely partial — its render service throws
-`NotImplementedError`.
+Desktop shell ports for a single-instance lock, main-window lifecycle, custom URL scheme,
+headless rendering, and external URLs/paths/folder pickers. The root entry point also provides
+paths, config loading, logging, and the `window.__jini__` host bridge. The native assembly lives
+behind `./electron`.
 
 ## Install
 
@@ -15,24 +11,17 @@ call. Note that the Tauri side is genuinely partial — its render service throw
 npm install @jini-ai/desktop-host
 ```
 
-No peer dependencies, and — importantly — **no dependency on `electron` or `@tauri-apps/api`**. Both
-assemblies take object-argument bindings for their native surfaces as injected objects (`ElectronAppLike`,
-`ElectronBrowserWindowFactory`, `TauriWindowFactory`, …), so this package installs and typechecks with
-neither framework present, and the whole shell is testable without launching one. `@jini-ai/core` is a
-regular dependency, for the DI tokens.
+The package takes native Electron surfaces as injected object-argument bindings, so it does not
+require Electron to be installed merely to import the ports and utilities.
 
 ## What you get
 
 **The port set** — `DesktopHostPorts` (`singleInstance`, `windowLifecycle`, `protocolHandler`,
-`sidecarLauncher`, `renderService`, `shell`) and `DesktopHost` (`{ backend, ports }`), with the
-individual port types `SingleInstanceLockPort`, `WindowLifecyclePort`, `ProtocolHandlerPort`,
-`SidecarLauncherPort`, `RenderService`, `ShellPort`, plus their DI tokens
-(`SingleInstanceLockToken`, `WindowLifecycleToken`, `ProtocolHandlerToken`, `SidecarLauncherToken`,
-`RenderServiceToken`, `ShellToken`).
+`renderService`, `shell`) and `DesktopHost` (`{ backend, ports }`), with the individual port types
+`SingleInstanceLockPort`, `WindowLifecyclePort`, `ProtocolHandlerPort`, `RenderService`, and `ShellPort`.
 
-**Shell-agnostic implementations you can use directly** — `createNodeSidecarLauncher({})` and
-`appendSidecarLifecycleLog` (a sidecar launcher needs no Electron at all),
-`claimSingleInstanceLock` / `createSingleInstanceLockPort`, and `withMainWindowTracking`.
+**Shared implementations** — `claimSingleInstanceLock` / `createSingleInstanceLockPort` and
+`withMainWindowTracking`.
 
 **Protocol handling** — `buildProtocolProxyTargetUrl`, `handleProtocolProxyRequest`,
 `schemeEntryUrl` — the custom-scheme-to-local-daemon proxy every packaged app needs.
@@ -61,13 +50,9 @@ individually (`createElectronSingleInstanceLockPort`, `createElectronWindowLifec
 `createFakeBrowserWindowFactory`, `createFakeElectronProtocol`, `createFakeElectronShell`,
 `createFakeElectronDialog`).
 
-**`./tauri`** — `createTauriDesktopHost` and the matching per-port factories and fakes.
-`createTauriRenderService` throws `NotImplementedError` — the Tauri backend is a real but incomplete
-sibling, not a drop-in equal of the Electron one.
-
 ## Argument convention
 
-Public functions and constructors take a required-arguments object, followed by an optional-arguments object when needed. Functions with only optional values receive `{}` first. Port methods use the same convention. Existing export names stay the same; there are no compatibility overloads. Native Electron/Tauri modules must be bound to the exported object-argument interfaces before injection. Event callbacks deliver payloads in the object shapes documented by those interfaces.
+Public functions and constructors take a required-arguments object, followed by an optional-arguments object when needed. Functions with only optional values receive `{}` first. Port methods use the same convention. Existing export names stay the same; there are no compatibility overloads. Native Electron modules must be bound to the exported object-argument interfaces before injection. Event callbacks deliver payloads in the object shapes documented by those interfaces.
 
 See [API-CONVENTION.md](./API-CONVENTION.md) for the full before/after inventory and consumer ledger.
 
@@ -89,7 +74,6 @@ if (!host.ports.singleInstance.claim({ onSecondInstance: () => host.ports.window
 }
 
 const window = await host.ports.windowLifecycle.createWindow({ url: 'https://example.test/' }, { width: 1024 });
-const sidecar = await host.ports.sidecarLauncher.launch({ command: '/absolute/sidecar' }, { args: ['--port', '0'] });
 ```
 
 In the renderer, detect and call the host without importing any Electron code:
@@ -104,19 +88,17 @@ if (detectJiniHostClientType({}) !== 'web') {
 
 Read `DesktopHostPorts` and each port interface in `src/` for the full method sets and option shapes
 before calling through. The ports are small: `SingleInstanceLockPort` is just `claim`,
-`WindowLifecyclePort` is `createWindow` / `getMainWindow` / `showMainWindow`, and
-`SidecarLauncherPort` is `launch`.
+`WindowLifecyclePort` is `createWindow` / `getMainWindow` / `showMainWindow`.
 
 ## Entry points
 
 | subpath | what's behind it | extra dep it pulls in |
 |---|---|---|
-| `.` | The six port interfaces + DI tokens, the shell-agnostic implementations (sidecar launcher, single-instance, protocol proxy), paths, config, logging, Windows registry helpers, and the `window.__jini__` bridge. | none |
-| `./bridge` | The renderer-safe `window.__jini__` bridge alone (`getJiniHost`, `openHostExternalUrl`, ...): no `node:` built-in and no relative import, so a renderer bundle does not pull the sidecar or registry modules the root entry re-exports. | none |
+| `.` | The five port interfaces, the shared implementations (single-instance, protocol proxy), paths, config, logging, Windows registry helpers, and the `window.__jini__` bridge. | none |
+| `./bridge` | The renderer-safe `window.__jini__` bridge alone (`getJiniHost`, `openHostExternalUrl`, ...): no `node:` built-in and no relative import, so a renderer bundle does not pull the filesystem or registry modules the root entry re-exports. | none |
 | `./bridge-testing` | `createMockJiniHost` / `installMockJiniHost` for testing renderer code against the host bridge. | none |
 | `./app-version` | Framework-free `useSyncExternalStore`-shaped controllers for a window's version brand (`createAppVersionLoader`) and its "check for updates" action (`createUpdateCheck`). The main-process half is `registerAppVersionBridge` under `./electron`. | none |
 | `./electron` | The full Electron assembly + per-port factories + fakes. | none — `electron` is injected, not imported |
-| `./tauri` | The full Tauri assembly + per-port factories + fakes. `createTauriRenderService` throws `NotImplementedError`. | none — the Tauri API is injected, not imported |
 | `./shutdown` | Pending teardown tracking, quit/drain decisions and signal routing. | none |
 | `./electron/navigation-policy` | Window/renderer origin boundaries and guest admission. | none |
 | `./electron/updates` | Updater policy/controller, the manual "Check for updates" (`createUpdateCheckNow`) and file-backed multi-instance presence. | none |

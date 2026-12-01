@@ -30,7 +30,6 @@ describe('createElectronDesktopHost', () => {
     expect(host.ports.singleInstance.claim).toBeTypeOf('function');
     expect(host.ports.windowLifecycle.createWindow).toBeTypeOf('function');
     expect(host.ports.protocolHandler.registerSchemeProxy).toBeTypeOf('function');
-    expect(host.ports.sidecarLauncher.launch).toBeTypeOf('function');
     expect(host.ports.renderService.renderToPdf).toBeTypeOf('function');
     expect(host.ports.renderService.capture).toBeTypeOf('function');
     expect(host.ports.renderService.exportArtifact).toBeTypeOf('function');
@@ -42,13 +41,9 @@ describe('createElectronDesktopHost', () => {
   });
 
   it('accepts port overrides', () => {
-    const customSidecarLauncher = {
-      launch: async () => {
-        throw new Error('unused');
-      },
-    };
-    const host = createElectronDesktopHost(fakeSurfaces(), { sidecarLauncher: customSidecarLauncher });
-    expect(host.ports.sidecarLauncher).toBe(customSidecarLauncher);
+    const customShell = createElectronDesktopHost(fakeSurfaces()).ports.shell;
+    const host = createElectronDesktopHost(fakeSurfaces(), { shell: customShell });
+    expect(host.ports.shell).toBe(customShell);
   });
 
   it('shares the supplied FIFO across hosts before creating a capture window', async () => {

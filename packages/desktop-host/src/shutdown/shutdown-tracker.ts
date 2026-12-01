@@ -45,4 +45,3 @@ function createShutdownTracker(_required: Record<string, never>): ShutdownTracke
 }
 
 export { createShutdownTracker };
-export type { ShutdownTracker };

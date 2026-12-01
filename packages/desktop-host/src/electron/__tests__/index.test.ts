@@ -23,18 +23,4 @@ describe('@jini-ai/desktop-host/electron barrel', () => {
       expect((barrel as Record<string, unknown>)[name], `"${name}" should not be undefined`).toBeDefined();
     }
   });
-
-  it('does NOT export any Tauri name — those live at ./tauri', () => {
-    const tauriOnlyNames = [
-      'createTauriSingleInstanceLockPort',
-      'createTauriWindowLifecyclePort',
-      'createTauriShellPort',
-      'createTauriSidecarLauncher',
-      'createTauriDesktopHost',
-      'NotImplementedError',
-    ] as const;
-    for (const name of tauriOnlyNames) {
-      expect((barrel as Record<string, unknown>)[name], `"${name}" should not be on the electron barrel`).toBeUndefined();
-    }
-  });
 });
