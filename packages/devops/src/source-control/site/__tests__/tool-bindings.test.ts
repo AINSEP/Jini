@@ -168,7 +168,7 @@ test("allows a saved-only host lookup only after authorization and reports unkno
 test("a real commit refuses missing credentials and does not choose a saved key over ambiguous explicit identities", async () => {
   const noKey = commitFixture();
   expect(await noKey.execute()).toEqual({
-    committed: false, reason: "no-credential", message: "No GitHub source control credential is configured for this workspace. Call credential_save with kind source-control to open a human credential form before committing.",
+    committed: false, reason: "no-credential", message: "No GitHub source control credential is configured for this workspace. Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind source-control with credential_save before committing.",
   });
   expect(noKey.describeByLabel).toHaveBeenCalledExactlyOnceWith({ workspaceId: "site", label: "github" });
   expect(noKey.commitSiteToSourceControl).not.toHaveBeenCalled();
@@ -189,7 +189,7 @@ test("reports enabled, disabled and saved-only provider guidance without opening
     providers: [
       { providerId: "github", label: "GitHub", apiOrigin: "https://git.example", maxFileBytes: 50_000, configured: false,
         commitSupported: true, supportsFolder: true, savedCredentials: [],
-        guidance: "No github credential is saved yet. First tell the person what is needed and ask which repository (owner/name) to use: for a site backup it must be private and already have at least one commit (for example a README), and the token needs Contents read and write on it. Then call credential_save with kind source-control to open the human credential form." },
+        guidance: "No github credential is saved yet. First tell the person what is needed and ask which repository (owner/name) to use: for a site backup it must be private and already have at least one commit (for example a README), and the token needs Contents read and write on it. Then call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind source-control with credential_save." },
       { providerId: "off", configured: false, commitSupported: false, supportsFolder: false, savedCredentials: [],
         guidance: "No off credential is saved, and no enabled Agent Plugin supports committing to off: enable provider-off." },
       { providerId: "legacy", configured: true, commitSupported: false, supportsFolder: false,

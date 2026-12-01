@@ -13,7 +13,7 @@ export const toolMetadata = {
   "credential_copy_from_project": {
     search: {
       keywords: "use saved shared keys reuse credentials local project site grant revoke",
-      queries: ["Use a saved key on this site.", "Choose from Shared Keys without copying a token."],
+      queries: ["Use a saved key on this site.", "Choose from Shared Keys or keys saved on other sites without copying a token.", "Choose a saved key first, or Enter a new key in the picker."],
     },
     approval: { class: 'edit', confirmation: 'direct', input: 'human-form' },
     mcpUi: { redeemable: true, exchangeOnly: true },
@@ -25,6 +25,7 @@ export const toolMetadata = {
         "static publish hosting storage bucket registrar dns third-party " +
         "plugin personal access token pat fallback",
       queries: [
+        "Prefer credential_copy_from_project FIRST when a key might already exist in Shared Keys or on another site; its picker includes Enter a new key. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
         "Save a new API credential through a secure human form.",
         "Set up my hosting account with a hosting API token before deploying an app.",
         "Add a provider token so this site can use my hosting account.",

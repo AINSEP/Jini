@@ -5,6 +5,16 @@ description: Send the site's email through Resend, and manage the Resend account
 
 # Resend: the site's email, and the Resend account
 
+## Reuse a key first
+
+When a task needs a saved key and no key is saved for this site, call
+`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Call `credential_save` directly only if
+`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
+or if the picker tool is unavailable. The new-key card instructions below apply only then.
+Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
+
 ## Scope
 
 Choose the card yourself from its `usedFor` list. Reuse a saved key for that
@@ -61,7 +71,7 @@ Only say the card is open after the tool emits it. A cancelled or expired card i
 If opening the account card directly, use
 open the secure connection card. Explain first:
 "This is a separate Full access key so I can add and verify your domain. It keeps your site's
-existing sending key." Then tell the person:
+existing sending key." Only after **Enter a new key** (or if the picker tool is unavailable), tell the person:
 1. Sign in at [resend.com/api-keys](https://resend.com/api-keys) and choose **Create API Key**.
 2. Permission: **Full access** (a "Sending access" key is refused). Domain: all domains.
 3. Paste it into the secure form the host shows. Never into the chat.
@@ -76,7 +86,7 @@ Never ask for the key in chat, and never put it in any tool argument.
 
 ## Set up the site's email
 
-1. **Get a sending key.** The person signs in at [resend.com/api-keys](https://resend.com/api-keys)
+1. **Choose a sending key first.** Call `credential_copy_from_project`. Only after **Enter a new key** (or if the picker tool is unavailable), get a new key if needed. The person signs in at [resend.com/api-keys](https://resend.com/api-keys)
    and creates a key with **Sending access** (only sending; the site needs nothing more). This is a
    different key from the Full access one above.
 2. **Save it through the Connect Resend card:** open the secure connection card.
@@ -93,7 +103,8 @@ Never ask for the key in chat, and never put it in any tool argument.
 ## What a failure means
 
 - `validation_error`: a bad address or an unverified sending domain. Fix the address or verify the domain.
-- `missing_api_key`, `invalid_api_key`, `restricted_api_key`: the saved key is wrong or lacks sending
+- `missing_api_key`: call `credential_copy_from_project` FIRST; call `credential_save` directly only if the picker tool is unavailable.
+- `invalid_api_key`, `restricted_api_key`: the saved key is wrong or lacks sending
   access. Explain the failure and needed access. Only after an
   explicit replacement request, open the secure connection card.
 - `rate_limit_exceeded`, HTTP 5xx, `TRANSPORT_ERROR`: temporary. The host retries these.

@@ -5,6 +5,16 @@ description: Run the site's visitor search on a Meilisearch server. Covers what 
 
 # Run the site's search on Meilisearch
 
+## Reuse a key first
+
+When a task needs a saved key and no key is saved for this site, call
+`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Call `credential_save` directly only if
+`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
+or if the picker tool is unavailable. The new-key card instructions below apply only then.
+Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
+
 ## Connection card
 
 Choose the card yourself from its `usedFor` list. Reuse a saved key or working sign-in for that
@@ -27,16 +37,16 @@ it. Every result Meilisearch returns is checked again against the site before a 
 
 1. **Get a server.** Either Meilisearch Cloud or a self-hosted Meilisearch v1.x reachable from the host
    over HTTPS.
-2. **Create a key.** Use a key that may create/delete the site index, add/replace and retrieve documents, update index settings, search and read
+2. **Choose a saved key first.** Call `credential_copy_from_project`. Only after **Enter a new key** (or if the picker tool is unavailable), create a key if needed. Use a key that may create/delete the site index, add/replace and retrieve documents, update index settings, search and read
    tasks (a scoped key with the actions listed on the card). Never ask the person to paste the key
    into chat; use the plugin card above.
-3. **Save the key on the site.** Open the plugin card above. Enter this server’s HTTPS URL and the key directly into the card. The host saves the fixed label and passes the URL as `host` and the token as `apiKey`.
+3. **Save a new key only when chosen.** Use the plugin card opened by **Enter a new key**; open it directly only if the picker tool is unavailable. Enter this server’s HTTPS URL and the key directly into the card. The host saves the fixed label and passes the URL as `host` and the token as `apiKey`.
 4. **Switch the site to Meilisearch** in the site's search settings. The host builds a fresh index in the
    background and switches over only when it is complete, so search keeps working meanwhile.
 
 ## What a failure means
 
-- `not_configured`: the host or API key is missing. Save both.
+- `not_configured`: the host or API key is missing. Call `credential_copy_from_project` FIRST; call `credential_save` directly only if the picker tool is unavailable.
 - `unauthorized` / `forbidden`: the key is wrong or lacks one of the actions above. Explain the refusal and needed access; replace the key only if asked.
 - `rate_limited`: Meilisearch asked the host to slow down. The host waits and retries.
 - `network`, `timeout`, `provider_unavailable`: the server could not be reached or is down. The host

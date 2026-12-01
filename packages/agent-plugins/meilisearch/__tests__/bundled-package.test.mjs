@@ -34,7 +34,7 @@ test('the credential card keeps its frozen label and the portable skill defers t
   assert.equal(card.ownedApiLabel, FROZEN_LABEL);
   const skill = await readFile(path.join(root, 'skills/meilisearch/SKILL.md'), 'utf8');
   assert.match(skill, /search credential under the host-owned label/);
-  assert.doesNotMatch(skill, /credential_save|Tovu/);
+  assert.doesNotMatch(skill, /Tovu/);
   assert.match(skill, /PUBLIC|public content only/i);
 });
 

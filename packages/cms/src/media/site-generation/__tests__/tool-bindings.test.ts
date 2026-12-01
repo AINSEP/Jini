@@ -48,7 +48,7 @@ test("missing keys refuse generation unless the caller opts into a placeholder",
   f.saved.mockResolvedValue(null as never);
   f.env.mockReturnValue({} as never);
   const [tool] = f.binding.buildMediaGenerationRegistrations(f.deps, f);
-  expect(await tool!.handler(f.ctx)).toMatchObject({ generated: false, message: "configure credential" });
+  expect(await tool!.handler(f.ctx)).toMatchObject({ generated: false, message: "configure credential Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind media-provider with credential_save." });
   expect(f.generate).not.toHaveBeenCalled();
   await tool!.handler({ ...f.ctx, input: { ...f.ctx.input as object, allowStubFallback: true } });
   expect(f.generate).toHaveBeenCalledWith(expect.objectContaining({ credentials: {}, options: expect.objectContaining({ allowStubFallback: true }) }), { signal: f.ctx.signal });

@@ -5,6 +5,16 @@ description: Set up Google member sign-in for site members or Google via an app'
 
 # Google login
 
+## Reuse a key first
+
+When a task needs a saved key and no key is saved for this site, call
+`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Call `credential_save` directly only if
+`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
+or if the picker tool is unavailable. The new-key card instructions below apply only then.
+Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
+
 This integration is marked **soon** and has not been tested with a real Google account. Tell the person this before configuring it; do not claim it works until the real sign-in has been checked.
 
 ## Choose the destination first

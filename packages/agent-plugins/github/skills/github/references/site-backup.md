@@ -123,7 +123,7 @@ own.
 
 | Code | What it means | What to tell them |
 |---|---|---|
-| `CREDENTIAL_NOT_FOUND` | No saved credential has that label, or none points at `https://api.github.com` | Open the secure connection card, or name the right label with `credential`. Never have a token typed into the chat. |
+| `CREDENTIAL_NOT_FOUND` | No saved credential has that label, or none points at `https://api.github.com` | Call `credential_copy_from_project` FIRST (Shared Keys, other sites, or **Enter a new key**); call `credential_save` directly only if the picker tool is unavailable, or name the right label with `credential`. Never have a token typed into the chat. |
 | `CREDENTIAL_AMBIGUOUS` | More than one saved credential points at GitHub | Ask which one, then plan with `credential` |
 | `CREDENTIAL_UNREADABLE` | The credential **is saved** but this server cannot decrypt it | Not a bad GitHub token, so replacing it is the wrong first move. It starts with the **Site key**, and the message names which case applies. No Site key: start the host with it (the host guidance names how). Malformed: fix it in the host's Site key setting. A different Site key from the one the credential was saved under: check that setting, or save the credential again. |
 | `REPOSITORY_NOT_FOUND` | This credential cannot see that `owner/repo` | Confirm the names, then the token's repository access |

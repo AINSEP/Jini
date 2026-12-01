@@ -3,6 +3,16 @@ name: commerce
 description: Set up the site's one-time catalog, check commerce readiness, and explain member checkout and settlement.
 ---
 
+## Reuse a key first
+
+When a task needs a saved key and no key is saved for this site, call
+`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Call `credential_save` directly only if
+`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
+or if the picker tool is unavailable. The new-key card instructions below apply only then.
+Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
+
 Use the host's commerce setup and status tools. Installing this plugin does not enable it or its payment provider. Ask for payment credentials only through the host's secure settings flow, never in chat.
 
 For a host application, set up checkout in this order:

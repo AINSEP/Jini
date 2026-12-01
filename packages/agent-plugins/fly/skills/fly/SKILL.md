@@ -5,6 +5,16 @@ description: Deploy the host's server to fly.io with no CLI installed (flyctl ru
 
 # Deploy the server to fly.io
 
+## Reuse a key first
+
+When a task needs a saved key and no key is saved for this site, call
+`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Call `credential_save` directly only if
+`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
+or if the picker tool is unavailable. The new-key card instructions below apply only then.
+Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
+
 Follow the host guidance first: it names the server's own rules (secrets, mount path, port,
 production switch, first-boot steps) and its full procedure. This skill holds what is true for
 any server on Fly.

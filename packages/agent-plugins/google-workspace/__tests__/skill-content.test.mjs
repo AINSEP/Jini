@@ -52,8 +52,8 @@ test('every reference is linked from SKILL.md, and none is orphaned', () => {
   for (const reference of references) assert.ok(text.includes(`(references/${reference})`), reference);
 });
 
-test('the skill and references name no host tool, admin path, route or product', () => {
-  const hostOnly = /\bTovu\b|agent_plugin_|credential_save|plugins_set_enabled|p_google_workspace__|Admin →|Agent Plugins →|\/api\/agent-plugins/;
+test('the skill and references use shared credential tools without host-specific names, admin paths, routes or products', () => {
+  const hostOnly = /\bTovu\b|agent_plugin_|plugins_set_enabled|p_google_workspace__|Admin →|Agent Plugins →|\/api\/agent-plugins/;
   for (const { name, text } of skillTexts()) assert.doesNotMatch(text, hostOnly, name);
   assert.match(skill(), /\*\*Follow the host guidance first\.\*\*/);
 });

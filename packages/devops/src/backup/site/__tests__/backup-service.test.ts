@@ -443,7 +443,7 @@ it("explains how to connect when no saved credential points at the configured pr
   const listCustomCredentials = async () => [{ label: "different-host", baseUrl: "https://elsewhere.example" }];
   expect(await resolveBackupCredential({ deps: { ...deps, listCustomCredentials, resolveCustomCredentialByLabel: open }, requested: undefined })).toEqual({
     ok: false, code: "CREDENTIAL_NOT_FOUND",
-    message: "no saved credential points at https://git.example (saved labels: 'different-host'). Connect Git with credential_save with kind source-control (a form in this chat), or save a token on the Access Tokens page ('Add custom provider', base URL https://git.example), or name one with 'credential'.",
+    message: "no saved credential points at https://git.example (saved labels: 'different-host'). Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. Connect Git through that picker; only if it is unavailable, use credential_save with kind source-control (a form in this chat), or save a token on the Access Tokens page ('Add custom provider', base URL https://git.example), or name one with 'credential'.",
   });
   expect(open).not.toHaveBeenCalled();
 });

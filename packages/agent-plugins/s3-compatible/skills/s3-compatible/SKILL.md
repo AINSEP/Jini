@@ -5,6 +5,16 @@ description: Publish the site's static export to S3-compatible storage (AWS S3, 
 
 # S3-compatible storage
 
+## Reuse a key first
+
+When a task needs a saved key and no key is saved for this site, call
+`credential_copy_from_project` FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Call `credential_save` directly only if
+`credential_copy_from_project` is unavailable. Never tell the person to create a new token before
+they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
+or if the picker tool is unavailable. The new-key card instructions below apply only then.
+Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
+
 ## Connection card
 
 Choose the card yourself from its `usedFor` list. Reuse a saved key or working sign-in for that
@@ -17,7 +27,7 @@ credential is saved, preview static publishing comes first, and publish the stat
 publishes once the person confirms. `ok: "partial"` means not reachable yet: never call it failed or live.
 This file is what is particular to S3-compatible storage.
 
-- **Set up first, by the person:** a bucket they already created, public access or hosting in front of
+- **After choosing Enter a new key (or if the picker tool is unavailable), set up if needed, by the person:** a bucket they already created, public access or hosting in front of
   it, and an access key limited to that bucket. The host creates none of these. Offer the exact steps and
   bucket policy for their provider; they apply them in the provider's console.
 - **Credential:** access key ID and secret access key, plus bucket, region and public URL, all saved

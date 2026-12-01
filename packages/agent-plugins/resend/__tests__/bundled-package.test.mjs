@@ -45,7 +45,7 @@ test('the portable skill keeps account and sending keys apart through their secu
   assert.match(text, /Save it through the Connect Resend card/);
   assert.match(text, /Full access/);
   assert.match(text, /mail credential label the host reads/);
-  assert.doesNotMatch(text, /credential_save|Tovu/);
+  assert.doesNotMatch(text, /Tovu/);
   assert.match(text, /Never ask for the key in chat/);
 });
 

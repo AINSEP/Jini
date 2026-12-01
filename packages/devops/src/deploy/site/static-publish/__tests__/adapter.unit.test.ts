@@ -43,7 +43,7 @@ test('returns credential setup for a refusal, an unreadable connection, or an un
   const setup = { setupToolId: 'credential_save', prefill: { kind: 'publish-host', target: 'host' } };
   for (const message of ['Connection is disabled.', 'credential could not be resolved: vault is locked', 'credential is not usable for host']) {
     expect(await publishStaticSite(f.deps, input)).toEqual({
-      ok: false, code: 'NO_CREDENTIALS_CONFIGURED', credentialSetup: setup, message,
+      ok: false, code: 'NO_CREDENTIALS_CONFIGURED', credentialSetup: setup, message: message === 'credential is not usable for host' ? message : `${message} If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.`,
     });
   }
   expect(f.resolve.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ workspaceId: 'workspace-7', target: 'host', credentialId: 'selection' }]));

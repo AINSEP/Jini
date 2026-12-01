@@ -4,6 +4,7 @@ import { CustomCredentialNotFoundError } from "../credentialed-http/sets/store.j
 
 export interface CredentialSetupFailure {
   executed: false;
+  message: string;
   credentialSetup: ToolFailureDiagnostic;
 }
 
@@ -28,7 +29,7 @@ export async function withCustomCredentialSetup<T>(
     // The card collects a valid URL; an unknown label is resolved before request validation.
     const baseUrl = url ? orFallbackSync<string | undefined>({ work: () => new URL(url).origin, fallback: undefined, step: "credential-setup-base-url" }) : undefined;
     if (baseUrl) prefill.baseUrl = baseUrl;
-    return { executed: false, credentialSetup: issueCredentialSetup({ setupToolId: "credential_save", prefill }, {}) };
+    return { executed: false, message: "Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.", credentialSetup: issueCredentialSetup({ setupToolId: "credential_save", prefill }, {}) };
   }
   const { result } = settled;
   const output = result as { status?: unknown };

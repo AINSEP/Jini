@@ -34,7 +34,7 @@ function buildCapabilityGuidance({ providerId, readiness, verification, credenti
   verification: { status: "valid" | "invalid" | "unreachable"; checkedAt: string; message: string } | undefined;
   credentialOrigin: "saved" | "environment" | null;
 }, _options = {}): string | undefined {
-  if (!readiness.configured) return readiness.reason;
+  if (!readiness.configured) return `${readiness.reason} Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.`;
   if (credentialOrigin === "environment") {
     return `A ${providerId} key is configured on this server (environment). Publish with it; don't ask for or save another key.`;
   }
@@ -220,8 +220,8 @@ export async function getStaticPublishCapabilities({ deps, credentialSource, his
       const missing = hostsMissingSavedKey({ providers, installed: inventory.items });
       if (missing.length) return { executionMode: deps.publishExecutionMode, providers, refusals,
         credentialSetup: deps.vendorCredentialSetRepo.project
-          ? { toolId: "credential_copy_from_project", message: "Use a saved key to choose from Shared Keys, or enter a new key in the secure card." }
-          : { toolId: "credential_save", kind: "publish-host", message: "Open the secure key card to save a publishing key for this site." } };
+          ? { toolId: "credential_copy_from_project", message: "Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker." }
+          : { toolId: "credential_save", kind: "publish-host", message: "credential_copy_from_project is unavailable here. Call credential_save with kind publish-host to open the secure key card for this site." } };
       return { executionMode: deps.publishExecutionMode, providers, refusals };
 }
 
