@@ -8,7 +8,7 @@ All subpaths declare the Node runtime. The root entry is a domain marker.
 | Subpath | Required dependencies and policy | Main exports |
 | --- | --- | --- |
 | `./deploy` | Targets; reachability fetch; polling clock/sleep; host toolkit and credentials | `publishDeploy`, `createDeployPublishToolRegistration`, naming, redirect and reachability helpers; `DeployTargetModule`, `DeployHostKit` |
-| `./source-control` | Trusted catalog, descriptor filename/extensions, guarded HTTP/fetch, error descriptions, credentials, exporter, unique artifact layout and IDs | Provider registry/build/selection helpers, `createSourceControlProviderKit`, `repositoryTargetError`, `previewCommitExport`, `commitSiteToSourceControl` |
+| `./source-control` | Loaded registry, descriptor extensions, guarded HTTP/fetch, error descriptions, credentials, exporter, unique artifact layout and IDs | Provider registry/build/selection helpers, `createSourceControlProviderKit`, `repositoryTargetError`, `previewCommitExport`, `commitSiteToSourceControl` |
 | `./static-export` | Manifest, app session, artifact writer, object fetch, asset/theme inventory/layout, asset URL prefixes, request headers, security and error-page policies | `exportSite`, path/base-path/asset/redirect transforms, `firstExportFailure` |
 | `./static-export/node` | Host app factory; absolute, caller-owned artifact/theme paths | `createNodeAppFactory`, `createNodeArtifactWriter`, `createNodeAssetSource` |
 | `./packaging/electron` | Filesystem, resolver, archive/parser/alias/packer/process/snapshot/sleep ports; explicit roots and staging/native/exclusion rules | Staging/closure/pruning, archive verification, import and stability policies; Node and archive SDK adapters |
@@ -26,18 +26,18 @@ Source control and static export receive `fetch({ url }, { init })`. Select the
 transport explicitly at the host boundary:
 
 ```ts
-import { createSourceControlFetchAdapter, createSourceControlProviderKit } from '@jini-ai/devops/source-control';
-import { createExportFetchAdapter, exportSite } from '@jini-ai/devops/static-export';
+import { createSourceControlProviderKit } from '@jini-ai/devops/source-control';
+import { exportSite } from '@jini-ai/devops/static-export';
 
 const kit = createSourceControlProviderKit({
   httpClient,
-  fetch: createSourceControlFetchAdapter({ fetch: guardedFetch }),
+  fetch: ({ url }, options = {}) => guardedFetch(url, options.init),
   describeTransportError,
 });
 const report = await exportSite({
   outputDir, manifest, app, writer, assetSource, themeLayout,
   assetUrlPrefixes, requestHeaders, security, errorPage, describeError,
-  fetch: createExportFetchAdapter({ fetch: hostFetch }),
+  fetch: ({ url }, options = {}) => hostFetch(url, options.init),
 }, { clean: true, basePath: '/preview' });
 ```
 
@@ -77,10 +77,10 @@ interval; only the port type's name changes.
 
 ## Provider and artifact ownership
 
-The trusted catalog admits modules only after activation, digest verification
-and realpath containment. Descriptor filenames and UI/help messages are required
-host inputs. Old provider modules need an ABI adapter for object arguments.
-Registry instances are loaded fresh, with deterministic provider order.
+The host's Agent Plugin contribution loader admits modules only after activation,
+digest verification and realpath containment. Descriptor parsing and the generic
+builders consume its loaded registry. Provider modules use the positional site ABI;
+commit orchestration retains its object-shaped adapter. UI/help messages remain host inputs.
 
 Commit orchestration checks provider/credential identity, retains bytes and blocks
 both route and asset failures. Layout ports allocate unique per-run output

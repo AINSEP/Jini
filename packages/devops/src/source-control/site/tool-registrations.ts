@@ -85,12 +85,6 @@ function reportedProviderIds(registry: SourceControlProviderRegistry, savedProvi
   return [...new Set(ids)];
 }
 
-/** The loader for the workspace's plugin-provided hosts ({@link SourceControlToolDeps.loadSourceControlProviders}),
- *  resolved once here so `credential-setup.ts` takes it as a required port. */
-function providerLoader(deps: SourceControlToolDeps): LoadSourceControlProviders {
-  return deps.loadSourceControlProviders;
-}
-
 /** The injected adapter, or the plugin provider's for `providerId`; a caller-safe refusal otherwise. */
 async function resolveCommitAdapter({ deps, providerId }: { deps: SourceControlToolDeps; providerId: string }, _optional = {}): Promise<{ ok: true; adapter: SourceControlCommitAdapter } | { ok: false; message: string }> {
   if (deps.gitAdapter) return { ok: true, adapter: deps.gitAdapter };
@@ -110,7 +104,8 @@ async function resolveCommitAdapter({ deps, providerId }: { deps: SourceControlT
 async function requireKnownHost({ deps, providerId, authorizeSavedLookup }: {
   deps: SourceControlToolDeps; providerId: string; authorizeSavedLookup: () => Promise<void>;
 }, _options = {}): Promise<{ label: string; supportsFolder?: boolean; validateTarget?: RepositoryTargetValidator }> {
-  const registry = await providerLoader(deps)({ workspaceId: deps.workspaceId });
+  const { loadSourceControlProviders } = deps;
+  const registry = await loadSourceControlProviders({ workspaceId: deps.workspaceId });
   const loaded = registry.get({ providerId });
   if (loaded !== undefined) return { label: loaded.descriptor.label, supportsFolder: loaded.module.supportsFolder === true, ...(loaded.module.validateTarget ? { validateTarget: loaded.module.validateTarget } : {}) };
   if (registry.switchedOff?.has(providerId)) return { label: providerId };
@@ -357,7 +352,7 @@ function buildCapabilityGuidance({ providerId, configured, commitReady, switched
  * @complexity O(1) binding; provider/save costs are documented by proposeSourceControlCredential.
  */
 export function buildSourceControlCredentialHandler({ deps, surfaces }: { deps: SourceControlToolDeps; surfaces: AssistantSurfaceDeps }, _optional = {}): ToolHandler {
-  return (ctx, optional = {}) => proposeSourceControlCredential({ ctx, deps: { ...deps, loadSourceControlProviders: providerLoader(deps) }, surfaces }, optional);
+  return (ctx, optional = {}) => proposeSourceControlCredential({ ctx, deps, surfaces }, optional);
 }
 
 async function previewSourceControlCommit({ deps, command, host }: { deps: SourceControlToolDeps; command: ParsedCommitCommand; host: Awaited<ReturnType<typeof requireKnownHost>> }) {
@@ -442,7 +437,8 @@ export function buildSourceControlRegistrations(deps: SourceControlToolDeps, sur
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "source-control.read" }, { entityType: "source-control" });
 
       const saved = await listSourceControlCredentials({ deps: deps.deps, repo: deps.sourceControlCredentialSetRepo }, { workspaceId: deps.workspaceId });
-      const registry = await providerLoader(deps)({ workspaceId: deps.workspaceId });
+      const { loadSourceControlProviders } = deps;
+      const registry = await loadSourceControlProviders({ workspaceId: deps.workspaceId });
 
       const providers = await Promise.all(reportedProviderIds(registry, saved.map((credential) => credential.providerId)).map(async (providerId) => {
         const savedCredentials = saved
@@ -486,15 +482,6 @@ export function buildSourceControlRegistrations(deps: SourceControlToolDeps, sur
   });
 }
 
-/**
- * Contributes Source Control's AI tools; called once by the composition root's
- * `installFirstPartyToolContributors()`, never as an import side effect.
- * Credential resolution is injected with structural signatures; importing this feature from
- * credential discovery would close a runtime cycle back through the assistant.
- */
-export function contributeSourceControlTools(): ToolContributor<SourceControlToolDeps, AssistantSurfaceDeps> {
-  return { domain: "source-control", build: buildSourceControlRegistrations, risk: sourceControlDerivedRisk };
-}
 export function bindSourceControlTools(required: Pick<SourceControlToolDeps, "deps" | "catalog" | "switchedOffPluginSentence" | "buildSourceControlProvider" | "previewCommitExport" | "commitSiteToSourceControl" | "defineSecretCardTool" | "applyPluginCredentialCard" | "findPluginCredentialCard" | "askThenReport" | "credentialSaveToolId" | "credentialFormUriHost" | "backupRepositoryRules" | "credentialText" | "formatCredentialHint" | "reportCredentialFailure" | "assertCredentialFreeField" | "isProjectKeyCreateConflictError">, _optional: Record<string, never> = {}) {
   return { buildSourceControlCredentialHandler: ({ deps, surfaces }: { deps: Omit<SourceControlToolDeps, keyof typeof required>; surfaces: AssistantSurfaceDeps }, optional: Record<string, never> = {}) => buildSourceControlCredentialHandler({ deps: { ...deps, ...required }, surfaces }, optional), buildSourceControlRegistrations: (deps: Omit<SourceControlToolDeps, keyof typeof required>, surfaces: AssistantSurfaceDeps) => buildSourceControlRegistrations({ ...deps, ...required }, surfaces), contributeSourceControlTools: (): ToolContributor<Omit<SourceControlToolDeps, keyof typeof required>, AssistantSurfaceDeps> => ({ domain: "source-control", build: (deps, surfaces) => buildSourceControlRegistrations({ ...deps, ...required }, surfaces), risk: sourceControlDerivedRisk }) };
 }

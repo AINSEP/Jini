@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import { ShareExpiryControls } from '../index.js';
+import { ShareExpiryControls } from '../ShareExpiryControls.js';
 
 it('active link without expiry untouched', () => {
   const change = vi.fn();

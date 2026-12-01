@@ -171,11 +171,11 @@ export function useSourceControlCredentials(
     const formState = formStates[providerId] ?? blankRowFormState();
     const info = providers.find((provider) => provider.id === providerId);
     const fields: SourceControlCredentialFormFields = { providerId, token: formState.token, values: formState.values };
-    const error = credentialDraftError({ value: fields.token }, { locale, required: !defaultSourceControlCredentialForProvider({ credentials: credentials ?? [], providerId }) });
+    const existing = defaultSourceControlCredentialForProvider({ credentials: credentials ?? [], providerId });
+    const error = credentialDraftError({ value: fields.token }, { locale, required: !existing });
     if (error) { patchForm({ providerId: providerId, patch: () => ({ error }) }); return; }
     if (info === undefined || !sourceControlCredentialRowReadyToSave({ fields, info })) return;
 
-    const existing = defaultSourceControlCredentialForProvider({ credentials: credentials ?? [], providerId });
     patchForm({ providerId: providerId, patch: () => ({ saving: true, error: null }) });
     try {
       const connection = buildSourceControlConnectionInput({ fields, declaredFields: info.fields });

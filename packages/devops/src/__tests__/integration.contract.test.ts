@@ -32,11 +32,9 @@ test('each extracted subpath has matching declarations, ESM and runtime metadata
   expect(manifest.peerDependenciesMeta.typescript).toEqual({ optional: true });
 });
 
-test('public entry points expose orchestration and transport adapters', () => {
+test('public entry points expose orchestration', () => {
   expect(typeof sourceControl.commitSiteToSourceControl).toBe('function');
-  expect(typeof sourceControl.createSourceControlFetchAdapter).toBe('function');
   expect(typeof staticExport.exportSite).toBe('function');
-  expect(typeof staticExport.createExportFetchAdapter).toBe('function');
   expect(typeof electron.stagePackedWorkspace).toBe('function');
   expect(typeof electron.verifyAsarAgainstSource).toBe('function');
   expect(typeof agentJobs.runAgentJobs).toBe('function');

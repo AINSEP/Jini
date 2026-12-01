@@ -110,9 +110,8 @@ async function writeAndScanRoute(
   for (const url of extractAssetUrls({ html, prefixes: ctx.args.assetUrlPrefixes }, { format: routeAssetFormat({ path: route.path }) })) out.assets.add(url);
   enqueueDiscovered({ state, routes: ctx.args.discoverRoutes?.({ path: route.path, html }) ?? [] });
 }
-async function fetchAsset({ ctx, item, state }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl }, _optional = {}): Promise<{ asset: ExportedAsset; children: string[] } | { reason: string }> {
+async function fetchAsset({ ctx, item, state, outputFile }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl; outputFile: string }, _optional = {}): Promise<{ asset: ExportedAsset; children: string[] } | { reason: string }> {
   const { url } = item;
-  const outputFile = outputFileForUrl({ url });
   const response = await request(ctx, url);
   if (!response.ok) { await response.body?.cancel(); return { reason: `GET ${url} -> ${response.status}` }; }
   let data = await readAssetData({ response, state });
@@ -139,9 +138,9 @@ function assetFailureReason(required: { ctx: RunContext; url: string; error: unk
 /** Fetch one asset and queue its children, returning its physical output claim on success.
  * Failed variants leave the destination available for another URL's retry. */
 async function fetchAndQueueAsset(
-  { ctx, item, state, succeeded }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl; succeeded: ExportedAsset[] }, _optional = {},
+  { ctx, item, state, succeeded, outputFile }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl; succeeded: ExportedAsset[]; outputFile: string }, _optional = {},
 ): Promise<string | undefined> {
-  const outcome = await fetchAsset({ ctx, item, state });
+  const outcome = await fetchAsset({ ctx, item, state, outputFile });
   if ('reason' in outcome) {
     state.failed.push({ url: item.url, reason: outcome.reason });
     return;
@@ -160,9 +159,10 @@ async function writeAssets({ ctx, initial }: { ctx: RunContext; initial: readonl
     const { url } = item;
     try {
       // Query/cache variants share one static filename; report exactly the file the writer owns.
-      if (written.has(outputFileForUrl({ url }))) continue;
-      const outputFile = await fetchAndQueueAsset({ ctx, item, state, succeeded });
-      if (outputFile !== undefined) written.add(outputFile);
+      const outputFile = outputFileForUrl({ url });
+      if (written.has(outputFile)) continue;
+      const writtenFile = await fetchAndQueueAsset({ ctx, item, state, succeeded, outputFile });
+      if (writtenFile !== undefined) written.add(writtenFile);
     } catch (error) { state.failed.push({ url, reason: assetFailureReason({ ctx, url, error }) }); }
   }
   return { succeeded, failed: state.failed };
@@ -278,7 +278,7 @@ export async function exportSite(required: ExportSiteArgs, optional: ExportSiteO
   try {
     const ctx: RunContext = { args: required, baseUrl: sessionOrigin({ baseUrl: session.baseUrl }), basePath, timeoutMs };
     const routes = await writeRoutes(ctx, manifest.routes);
-    const explicitAssets = typeof required.assetUrls === 'function' ? await required.assetUrls() : required.assetUrls ?? [];
+    const explicitAssets = await required.assetUrls?.() ?? [];
     const assets = await writeAssets({ ctx, initial: [...routes.assets, ...explicitAssets] });
     return { outputDir: required.outputDir, routes: { succeeded: routes.succeeded, failed: routes.failed }, assets, skippedManifestEntries: [...manifest.skipped, ...routes.skipped],
       droppedReferences: droppedReferences({ routes: routes.succeeded, assets: assets.succeeded, basePath, baseUrl: ctx.baseUrl }),

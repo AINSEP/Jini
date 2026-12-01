@@ -783,9 +783,9 @@
       "default": "./dist/source-control/react/SourceControl.js"
     },
     "./react/site-share-expiry": {
-      "types": "./dist/react/site-share-expiry/index.d.ts",
-      "import": "./dist/react/site-share-expiry/index.js",
-      "default": "./dist/react/site-share-expiry/index.js"
+      "types": "./dist/react/site-share-expiry/ShareExpiryControls.d.ts",
+      "import": "./dist/react/site-share-expiry/ShareExpiryControls.js",
+      "default": "./dist/react/site-share-expiry/ShareExpiryControls.js"
     },
     "./deploy/site/deploy-targets/host-kit": {
       "types": "./dist/deploy/site/deploy-targets/host-kit.d.ts",
@@ -1019,7 +1019,7 @@
   "typesVersions": {
     "*": {
       "react/site-share-expiry": [
-        "./dist/react/site-share-expiry/index.d.ts"
+        "./dist/react/site-share-expiry/ShareExpiryControls.d.ts"
       ],
       "deploy/react/Deployment": [
         "./dist/deploy/react/Deployment.d.ts"

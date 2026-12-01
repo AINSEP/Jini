@@ -37,9 +37,8 @@ async function ensureDirectory({ directory, label }: { directory: string; label:
 /** Overlay exports in a caller-owned directory; only explicit clean removes unrelated files.
  * No persisted ownership marker exists, so overlays also support exports from earlier versions.
  * Paths and existing files still require regular, no-follow storage; filesystem errors propagate.
- * The legacy nonemptyReason option remains accepted for source compatibility.
  */
-export function createNodeArtifactWriter(_required: Record<string, never>, _optional: { nonemptyReason?: (required: { outputDir: string; count: number }) => string } = {}): ArtifactWriterPort {
+export function createNodeArtifactWriter(_required: Record<string, never>, _optional: Record<string, never> = {}): ArtifactWriterPort {
   return {
     async prepare({ outputDir }, options = {}) {
       await ensureDirectory({ directory: outputDir, label: 'Output' }, { create: true });
