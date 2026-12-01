@@ -30,7 +30,9 @@ it("labels shipped packages and offers only their switch while keeping site remo
   renderWithAdminKit(<Plugins {...managementProps({ usePluginsHook: () => controller })} />);
   const builtIn = within(screen.getByRole("listitem", { name: "Shipped" }));
   const site = within(screen.getByRole("listitem", { name: "Added" }));
-  expect(builtIn.getByText("Built in — ships with Acme")).toBeVisible();
+  // The collapsed details retain the same source fact; assert the visible badge separately.
+  expect(builtIn.getByText("Built in — ships with Acme", { ignore: "script, style, [hidden] *" })).toBeVisible();
+  expect(builtIn.getByText("Built in — ships with Acme", { selector: "dd" })).not.toBeVisible();
   expect(builtIn.queryByRole("button", { name: /Remove/ })).toBeNull();
   expect(site.queryByText("Built in — ships with Acme")).toBeNull();
   await user.click(builtIn.getByRole("switch", { name: "Enable Shipped" }));

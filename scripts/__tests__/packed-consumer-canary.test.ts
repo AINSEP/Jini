@@ -150,7 +150,9 @@ describe('packed downstream consumer canary', () => {
 
   it.each(['runOpenAiToolTurn', 'AnthropicTurnOptions'])('rejects a missing installed provider API %s', name => {
     const state = harness({}, { install: ({ cwd }) => {
-      const declarations = providerDeclarations({}).split('\n').filter(line => !line.includes(` ${name} `));
+      const symbol = new RegExp(`\\b${name}\\b`);
+      const declarations = providerDeclarations({}).split('\n').filter(line => !symbol.test(line));
+      expect(declarations.join('\n')).not.toMatch(symbol);
       writeFileSync(join(cwd, 'node_modules', '@jini-ai', 'agent-runtime', 'index.d.ts'), declarations.join('\n'));
     } });
     expect(() => runPackedConsumerCanary({ repoRoot: '/unused-checkout' }, state.options))

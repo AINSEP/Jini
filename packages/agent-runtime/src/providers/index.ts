@@ -128,6 +128,9 @@ export {
   DEFAULT_OPENAI_MAX_TOKENS,
   runOpenAiToolTurn,
 } from './openai-chat.js';
+// Already-public helpers retained until their compatibility policy is resolved.
+export { parseOpenAiSseData } from './openai-chat-stream.js';
+export { processOpenAiStreamFrame } from './openai-chat-request.js';
 export { runGoogleToolTurn } from './google-messages.js';
 export type {
   GoogleTextPart,

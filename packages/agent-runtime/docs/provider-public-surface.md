@@ -12,7 +12,11 @@ Google URL helpers, AIHubMix, voice clients, OAuth persistence and PKCE retain
 all existing public exports. The decoder and provider-neutral tool-turn subpaths
 retain their existing APIs, including schema helpers and fallback types.
 
-The root no longer exports the following 83 implementation details. They were
+`parseOpenAiSseData` and `processOpenAiStreamFrame` remain public compatibility
+exports until their compatibility policy is resolved. Both are required by the
+published tarball contract and the installed consumer contract.
+
+The root no longer exports the following 81 implementation details. They were
 exposed by broad provider barrels, including helpers whose source export exists
 only so focused tests can construct stream state. Internal source exports and
 provider behavior are preserved. No replacement deep-import package paths are
@@ -97,11 +101,9 @@ Consumers relying on one of these names must migrate before adopting this
 - `parseNdjsonLine`
 - `parseNdjsonLines`
 - `parseOllamaToolCallArguments`
-- `parseOpenAiSseData`
 - `processGoogleFrame`
 - `processGoogleRawPart`
 - `processOllamaLine`
-- `processOpenAiStreamFrame`
 - `refreshOpenAiTools`
 - `resolveOllamaToolCall`
 - `resolveOpenAiToolCalls`
@@ -111,7 +113,7 @@ Consumers relying on one of these names must migrate before adopting this
 - `splitOpenAiToolResultContent`
 
 The portable contract in `scripts/testing/provider-public-surface.json` requires
-69 runtime exports and 128 types. It forbids all retired names plus the already
+71 runtime exports and 128 types. It forbids all retired names plus the already
 private `emitPendingOpenAiToolUseEvents` helper. Source contract tests check both
 the provider barrel and package root. `pnpm canary:packed-consumer` repeats the
 checks against installed declarations and plain Node JavaScript, then completes

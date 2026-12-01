@@ -56,7 +56,8 @@ redaction and PKCE helpers; consumers receive it automatically on installation.
 
 Provider exports use an explicit consumer list. Native turn runners and their
 message, tool, event, options and result types remain public; request reducers and
-mutable stream state are internal. The [provider surface migration guide](docs/provider-public-surface.md)
+mutable stream state are internal, except the already-public `parseOpenAiSseData`
+and `processOpenAiStreamFrame` compatibility exports. The [provider surface migration guide](docs/provider-public-surface.md)
 lists the retired root symbols and their replacements. The packed consumer canary
 checks the installed declarations and JavaScript against this boundary.
 

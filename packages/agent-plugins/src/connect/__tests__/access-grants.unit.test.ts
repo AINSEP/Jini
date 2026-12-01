@@ -228,6 +228,9 @@ it.each(['absent', 'enabled'] as const)('decline survives recomposition with an 
   const before = fixture();
   const { key } = await before.preview();
   await recordAgentPluginAccessDeclined({ applyAccess: before.deps.applyAccess, workspaceId: 'studio', accessKey: key, actorId: before.deps.actors.connectDeclined });
+  // The access writer serializes the unchanged empty grants as JSON arrays.
+  const declined = row({ allowedToolNames: '[]', writeAllowedToolNames: '[]', writeGrantsUpdatedByPrincipalId: 'studio:declined' });
+  expect(before.rows.get('main')).toEqual(declined);
   // Rehydrate saved bytes into new repositories and owners; no closure from the declined card survives.
   const saved = JSON.parse(JSON.stringify(before.rows.get('main'))) as ReturnType<typeof row>;
   const restarted = fixture(saved);
@@ -239,7 +242,7 @@ it.each(['absent', 'enabled'] as const)('decline survives recomposition with an 
   await createApplyConnectDefaults(restarted.deps)('main');
   await expect(grantDeclaredToolsToSignedInRows({ deps: restarted.deps, pluginId: 'sync', servers: { main: declared } })).resolves.toEqual([]);
   expect(restarted.effects).toEqual([]);
-  expect(restarted.rows.get('main')).toEqual({ ...row(), writeGrantsUpdatedByPrincipalId: 'studio:declined' });
+  expect(restarted.rows.get('main')).toEqual(declined);
   expect(log.warn.mock.calls).toEqual([]);
   expect(log.info.mock.calls).toEqual([]);
   const fresh = await restarted.preview();

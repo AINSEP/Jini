@@ -103,7 +103,7 @@ describe('ollama proxy registration', () => {
   it('invokes the injected ollamaExecuteTool for a tool_calls round and completes the loop', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(okResponse(ollamaBody(ollamaToolCallLine('get_weather', { location: 'SF' }))))
+      .mockResolvedValueOnce(okResponse(ollamaBody(ollamaToolCallLine('get_weather', { location: 'SF' }), ollamaDoneLine())))
       .mockResolvedValueOnce(okResponse(ollamaBody(ollamaTextLine('Sunny.'), ollamaDoneLine())));
     injectedFetch.mockImplementation(fetchMock);
     const ollamaExecuteTool = vi.fn().mockResolvedValue({ content: '72F' });

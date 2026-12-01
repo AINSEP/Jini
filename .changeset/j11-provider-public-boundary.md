@@ -8,6 +8,8 @@ catalogs, connection validation, OAuth, gateway and voice APIs. Remove accidenta
 published request builders, frame reducers, mutable stream state, per-request
 outcomes and tool-loop helpers from the package root. Their source exports remain
 available to internal implementations and tests; no provider behavior is removed.
+Keep the already-public `parseOpenAiSseData` and `processOpenAiStreamFrame`
+compatibility exports until their policy is resolved, as the tarball contract requires.
 
 This is a breaking surface correction within 0.x. Consumers of the removed names
 must call `runAnthropicToolTurn`, `runOpenAiToolTurn`, `runAzureToolTurn`,

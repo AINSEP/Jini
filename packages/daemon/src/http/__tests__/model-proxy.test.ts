@@ -719,7 +719,7 @@ describe('POST /api/proxy/:provider/stream — the generic catch-all', () => {
     ['openai', 'openaiExecuteTool', () => validOpenAiBody, () => sseBody(openAiToolCallChunk('call_1', 'get_weather', '{"location":"SF"}'))],
     ['azure', 'azureExecuteTool', () => validAzureBody, () => sseBody(openAiToolCallChunk('call_1', 'get_weather', '{"location":"SF"}'))],
     ['google', 'googleExecuteTool', () => validGoogleBody, () => sseBody(googleFunctionCallChunk('get_weather', { location: 'SF' }))],
-    ['ollama', 'ollamaExecuteTool', () => validOllamaBody, () => ollamaBody(ollamaToolCallLine('get_weather', { location: 'SF' }))],
+    ['ollama', 'ollamaExecuteTool', () => validOllamaBody, () => ollamaBody(ollamaToolCallLine('get_weather', { location: 'SF' }), ollamaDoneLine())],
   ])('wires %s’s registry entry to the matching deps.%s executor', async (provider, depsKey, body, stream) => {
     const executeTool = vi.fn().mockResolvedValue({ content: '72F' });
     const fetchMock = vi.fn().mockResolvedValue(okResponse(stream()));
