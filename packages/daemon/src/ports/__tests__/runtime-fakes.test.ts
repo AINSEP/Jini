@@ -43,6 +43,17 @@ describe('fakeSpawn', () => {
 });
 
 describe('fakeProcessControl', () => {
+  it('returns a scripted stop result and preserves rejection identity while recording attempted pids', async () => {
+    const stopResult = { alreadyStopped: false, forcedPids: [8], matchedPids: [8, 4], remainingPids: [], stoppedPids: [8, 4] };
+    const success = fakeProcessControl({ snapshots: [] }, { stopResult });
+    expect(await success.port.stopProcesses({ pids: [8, 4] })).toBe(stopResult);
+    expect(success.calls.stopped).toEqual([[8, 4]]);
+    const failure = new Error('stop denied');
+    const rejected = fakeProcessControl({ snapshots: [] }, { stopFails: failure });
+    await expect(rejected.port.stopProcesses({ pids: [9, null, undefined] })).rejects.toBe(failure);
+    expect(rejected.calls.stopped).toEqual([[9, null, undefined]]);
+  });
+
   it('lists the snapshots, counts each list, and records the exact pids of each stop and wait', async () => {
     const { port, calls } = fakeProcessControl({ snapshots: [{ pid: 1, ppid: 0, command: 'init' }] });
     expect(await port.listProcessSnapshots()).toEqual([{ pid: 1, ppid: 0, command: 'init' }]);
@@ -62,6 +73,18 @@ describe('fakeProcessControl', () => {
 });
 
 describe('fakeFileLock and fakeAtomicWriter share one ordered effect log', () => {
+  it('records JSON writes and supplies a meaningful default failure when none was scripted', async () => {
+    const log: EffectLog = [];
+    await fakeAtomicWriter({ log }).writeJson({ filePath: '/config.json', data: { enabled: true } });
+    expect(log).toEqual(['json:/config.json']);
+    for (const failure of [undefined, null]) {
+      const failedLog: EffectLog = [];
+      const writer = fakeAtomicWriter({ log: failedLog }, { failOn: 'writeJson', failure });
+      await expect(writer.writeJson({ filePath: '/broken.json', data: {} })).rejects.toEqual(new Error('writeJson failed'));
+      expect(failedLog).toEqual(['json:/broken.json']);
+    }
+  });
+
   it('records lock, backup, write, unlock in call order, and still unlocks when the write rejects', async () => {
     const log: EffectLog = [];
     const lock = fakeFileLock({ log });
@@ -74,6 +97,22 @@ describe('fakeFileLock and fakeAtomicWriter share one ordered effect log', () =>
     const failingWriter = fakeAtomicWriter({ log: failing }, { failOn: 'writeText', failure });
     await expect(fakeFileLock({ log: failing }).withFileLock({ lockPath: '/s.lock', run: () => failingWriter.writeText({ filePath: '/s', content: 'x' }) })).rejects.toBe(failure);
     expect(failing).toEqual(['lock', 'text:/s', 'unlock']);
+  });
+});
+
+describe('createFakeChild', () => {
+  it('accepts stdin writes and end without fabricating process exit, and kill changes killed state', () => {
+    const child = createFakeChild({ pid: 71 });
+    const exits: unknown[][] = [];
+    child.on('exit', (...args: unknown[]) => exits.push(args));
+    expect(child.killed).toBe(false);
+    expect(child.stdin.write()).toBe(true);
+    expect(child.stdin.end()).toBeUndefined();
+    expect(child.killed).toBe(false);
+    expect(child.kill('SIGTERM')).toBe(true);
+    expect(child.killed).toBe(true);
+    expect(child.kill('SIGTERM')).toBe(true);
+    expect(exits).toEqual([]);
   });
 });
 
