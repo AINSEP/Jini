@@ -26,47 +26,8 @@ export interface ExtEventGroup {
 
 type CallInfo = { name: string; input: unknown };
 type ToolResult = { content: string; isError: boolean };
-type SlotOf = (name: string, data: unknown) => string;
 
-/** Per-pass state of the single walk over a message's events. */
-interface GroupingState {
-  slotOf: SlotOf;
-  /** Groups keyed by slot; a Map keeps insertion order, i.e. each slot's first occurrence. */
-  bySlot: Map<string, ExtEventGroup>;
-  // Calls still open at this point in the stream, in the order they opened; the newest open one
-  // is the call an ext event arrived inside.
-  openCalls: Map<string, CallInfo>;
-  results: Map<string, ToolResult>;
-}
-
-function addExtEvent(state: GroupingState, { name, data }: { name: string; data: unknown }): void {
-  const slot = state.slotOf(name, data);
-  let group = state.bySlot.get(slot);
-  if (!group) {
-    group = { name, slot, events: [] };
-    state.bySlot.set(slot, group);
-    const owner = [...state.openCalls].at(-1);
-    if (owner !== undefined) group.call = { id: owner[0], ...owner[1] };
-  }
-  group.events.push(data);
-}
-
-function visitEvent(state: GroupingState, ev: AgentEvent): void {
-  if (ev.kind === 'tool_use') {
-    state.openCalls.set(ev.id, { name: ev.name, input: ev.input });
-    return;
-  }
-  if (ev.kind === 'tool_result') {
-    state.openCalls.delete(ev.toolUseId);
-    state.results.set(ev.toolUseId, { content: ev.content, isError: ev.isError });
-    return;
-  }
-  if (ev.kind === 'ext') {
-    addExtEvent(state, ev);
-  }
-}
-
-function attachCalls({ bySlot, results }: GroupingState): ExtEventGroup[] {
+function attachCalls({ bySlot, results }: { bySlot: Map<string, ExtEventGroup>; results: Map<string, ToolResult> }): ExtEventGroup[] {
   const order = [...bySlot.values()];
   for (const group of order) {
     if (!group.call) continue;
@@ -83,8 +44,28 @@ function attachCalls({ bySlot, results }: GroupingState): ExtEventGroup[] {
 export function useExtEventGroups({ events }: { events: AgentEvent[] | undefined }, { slotOf = (name) => name }: { slotOf?: ((name: string, data: unknown) => string) | undefined } = {}
 ): ExtEventGroup[] {
   return useMemo(() => {
-    const state: GroupingState = { slotOf, bySlot: new Map(), openCalls: new Map(), results: new Map() };
-    for (const ev of events ?? []) visitEvent(state, ev);
-    return attachCalls(state);
+    // Maps preserve each slot's first occurrence and the newest still-open owning call.
+    const bySlot = new Map<string, ExtEventGroup>();
+    const openCalls = new Map<string, CallInfo>();
+    const results = new Map<string, ToolResult>();
+    for (const ev of events ?? []) {
+      if (ev.kind === 'tool_use') {
+        openCalls.set(ev.id, { name: ev.name, input: ev.input });
+      } else if (ev.kind === 'tool_result') {
+        openCalls.delete(ev.toolUseId);
+        results.set(ev.toolUseId, { content: ev.content, isError: ev.isError });
+      } else if (ev.kind === 'ext') {
+        const slot = slotOf(ev.name, ev.data);
+        let group = bySlot.get(slot);
+        if (!group) {
+          group = { name: ev.name, slot, events: [] };
+          bySlot.set(slot, group);
+          const owner = [...openCalls].at(-1);
+          if (owner !== undefined) group.call = { id: owner[0], ...owner[1] };
+        }
+        group.events.push(ev.data);
+      }
+    }
+    return attachCalls({ bySlot, results });
   }, [events, slotOf]);
 }
