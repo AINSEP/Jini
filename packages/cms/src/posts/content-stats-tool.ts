@@ -1,7 +1,7 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/post';
 import { adaptLegacyAuthorize } from "../core/index.js";
 import { ToolInputError } from "@jini-ai/core";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
 import { requireToolPermission } from "../core/index.js";
 import type { ToolContributor } from "@jini-ai/core";
 import { ForbiddenError } from "../core/index.js";
@@ -9,8 +9,7 @@ import { forbiddenRule } from "@jini-ai/core/model-facing-tool-errors";
 import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { PostRecord, PostRepoPort } from "./post.js";
-import { extractPostPlainText } from "./search.js";
-import { extractPlainTextFromHtml } from "../seo/html-plain-text.js";
+import { extractPostBodyPlainText } from "./search.js";
 import { sniffContentType } from "../media/content-type-sniffer.js";
 import type { MediaContentTypeStorePort } from "../media/site/content-type-store.js";
 
@@ -59,7 +58,7 @@ function summarizePosts({ rows, includeWordCounts, longest }: { rows: PostRecord
   const counts = { total: rows.length, byStatus: countStatuses({ rows }) };
   if (!includeWordCounts) return counts;
   const lengths = rows.map(post => {
-    const text = (post.bodyFormat === "html" ? extractPlainTextFromHtml({ html: post.bodyHtml ?? "" }) : extractPostPlainText({ bodyJson: post.bodyJson })).trim();
+    const text = extractPostBodyPlainText({ post }).trim();
     return { id: post.id, title: post.title, slug: post.slug, words: text === "" ? 0 : text.split(/\s+/u).length };
   });
   const total = lengths.reduce((sum, row) => sum + row.words, 0);

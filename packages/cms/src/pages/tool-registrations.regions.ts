@@ -1,4 +1,4 @@
-import { ToolInputError, requireInputRecord, requireString, type ToolHandler } from "@jini-ai/core";
+import { requireInputRecord, requireString, type ToolHandler } from "@jini-ai/core";
 import type { PageHtmlRegionPorts } from "@jini-ai/core/contracts/site/html-region-ports";
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/index.js";
 import type { PagesToolDeps, buildPagesRegistrations } from "./tool-registrations.js";
@@ -7,20 +7,18 @@ import type { PagesToolDeps, buildPagesRegistrations } from "./tool-registration
 import { requireExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 import { requirePageAuthoringHtml } from "./authoring-html.js";
 import { describeScriptRevealedContent } from "./hidden-until-script.js";
-import { PageNotFoundError } from "./html-document-store.js";
-import { requireCapturedVersion, assertExpectedVersion, toModelFacingWriteError, describeRegionProblem, requireRegion, describeUnsafeRegions, joinWarnings, describeHandleCollision, parseMovePlacement, describeMoveProblem, writeOnBasis, recordPageWrite, undoField, embedWarningMessages } from "./tool-registrations.shared.js";
+import { requireCapturedVersion, openPageRegion, requireRegion, describeUnsafeRegions, joinWarnings, describeHandleCollision, parseMovePlacement, describeMoveProblem, writeOnBasis, recordPageRegionWrite, undoField, embedWarningMessages } from "./tool-registrations.shared.js";
 
 
 function planPageRegionReplacement({ host, current, id, handle, fragment }: {
   host: { regions: PageHtmlRegionPorts }; current: string; id: string; handle: string; fragment: string;
 }): { next: string; nextScan: ReturnType<PageHtmlRegionPorts["scanHtmlRegions"]> } | { reason: string } {
   const scan = host.regions.scanHtmlRegions({ html: current });
-  const lookup = host.regions.locateRegion({ scan, handle });
-  if ("problem" in lookup) throw new ToolInputError({ message: describeRegionProblem({ id, handle, problem: lookup.problem }) });
+  const region = requireRegion({ scan, id, handle, regions: host.regions });
 
   // Inner-only replacement preserves the address, classes and aria attributes by construction;
   // asking the model to re-emit the whole element would let a typo erase the address being edited.
-  const next = host.regions.replaceRegionInner({ html: current, region: lookup.region, fragment });
+  const next = host.regions.replaceRegionInner({ html: current, region, fragment });
   const nextScan = next === current ? scan : host.regions.scanHtmlRegions({ html: next });
   // Check every handle brought in by the fragment, not only the target. Comparing with the
   // stored scan keeps legacy duplicates editable elsewhere; only worsened ambiguity is refused.
@@ -47,39 +45,19 @@ function planPageRegionReplacement({ host, current, id, handle, fragment }: {
       const expectedVersion = requireExpectedVersion({ value: input.expectedVersion, readToolId: "pages_read_html" });
       const store = routeDeps.pagesHtmlStore({ workspaceId: routeDeps.workspaceId, postId: id, actorId: ctx.principal.id });
 
-      let current: string;
-      try {
-        current = await store.read();
-      } catch (err) {
-        if (err instanceof PageNotFoundError) {
-          // Deliberately NOT converted here, unlike `pages_write_html`. A region write addresses
-          // something that already exists; there is no region to target in a body that was never
-          // authored, and quietly birthing one would make this tool a second, undeclared page
-          // creator. Same model-facing-reason shape the kind-mismatch branch above uses, and it
-          // covers a post id too — `read()` masks the two by design.
-          return {
-            written: false,
-            reason:
-              `'${id}' has no bespoke HTML body to edit a region of. Either it is a post (posts are edited with ` +
-              "content_post_update), or it is a page nobody has authored yet — author it in full with " +
-              "pages_write_html first, then edit its regions.",
-          };
-        }
-        throw err;
-      }
-
-      const basis = requireCapturedVersion(store);
-      assertExpectedVersion({ id, expectedVersion, basis });
+      // A region edit never converts a doc page: its target must already exist in stored HTML.
+      const opening = await openPageRegion({ store, id, expectedVersion, missingReason:
+        `'${id}' has no bespoke HTML body to edit a region of. Either it is a post (posts are edited with ` +
+        "content_post_update), or it is a page nobody has authored yet — author it in full with " +
+        "pages_write_html first, then edit its regions.",
+      });
+      if ("reason" in opening) return opening;
+      const { current, basis } = opening;
 
       const replacement = planPageRegionReplacement({ host, current, id, handle, fragment });
       if ("reason" in replacement) return { written: false, reason: replacement.reason };
       const { next, nextScan } = replacement;
-      let changeSetId: string | undefined;
-      try {
-        ({ changeSetId } = await recordPageWrite({ routeDeps, host, ctx, id, expectedVersion, operation: "pages_write_region", write: () => writeOnBasis({ store, html: next, basis }) }));
-      } catch (err) {
-        throw toModelFacingWriteError({ err });
-      }
+      const { changeSetId } = await recordPageRegionWrite({ routeDeps, host, ctx, id, expectedVersion, operation: "pages_write_region", write: () => writeOnBasis({ store, html: next, basis }) });
 
       const warning = joinWarnings({ warnings: [describeScriptRevealedContent({ html: fragment }), describeUnsafeRegions({ scan: nextScan }), ...embedWarningMessages({ store })] });
       return {
@@ -111,20 +89,12 @@ function planPageRegionReplacement({ host, current, id, handle, fragment }: {
       const expectedVersion = requireExpectedVersion({ value: input.expectedVersion, readToolId: "pages_read_html" });
       const store = routeDeps.pagesHtmlStore({ workspaceId: routeDeps.workspaceId, postId: id, actorId: ctx.principal.id });
 
-      let current: string;
-      try {
-        current = await store.read();
-      } catch (err) {
-        if (!(err instanceof PageNotFoundError)) throw err;
-        return {
-          written: false,
-          reason:
-            `'${id}' has no bespoke HTML body to move a region of. Either it is a post (posts are edited with ` +
-            "content_post_update), or it is a page nobody has authored yet — author it in full with pages_write_html first.",
-        };
-      }
-      const basis = requireCapturedVersion(store);
-      assertExpectedVersion({ id, expectedVersion, basis });
+      const opening = await openPageRegion({ store, id, expectedVersion, missingReason:
+        `'${id}' has no bespoke HTML body to move a region of. Either it is a post (posts are edited with ` +
+        "content_post_update), or it is a page nobody has authored yet — author it in full with pages_write_html first.",
+      });
+      if ("reason" in opening) return opening;
+      const { current, basis } = opening;
 
       const scan = host.regions.scanHtmlRegions({ html: current });
       const moved = host.regions.moveRegion({ html: current, moving: requireRegion({ scan, id, handle, regions: host.regions }), target: requireRegion({ scan, id, handle: targetHandle, regions: host.regions }), placement });
@@ -139,12 +109,7 @@ function planPageRegionReplacement({ host, current, id, handle, fragment }: {
             `Current order: ${host.regions.regionHandlesIn({ scan }).join(", ")}.`,
         };
       }
-      let changeSetId: string | undefined;
-      try {
-        ({ changeSetId } = await recordPageWrite({ routeDeps, host, ctx, id, expectedVersion, operation: "pages_move_region", write: () => writeOnBasis({ store, html: moved.html, basis }) }));
-      } catch (err) {
-        throw toModelFacingWriteError({ err });
-      }
+      const { changeSetId } = await recordPageRegionWrite({ routeDeps, host, ctx, id, expectedVersion, operation: "pages_move_region", write: () => writeOnBasis({ store, html: moved.html, basis }) });
       const movedScan = host.regions.scanHtmlRegions({ html: moved.html });
       return { written: true, id, handle, regions: host.regions.regionHandlesIn({ scan: movedScan }), version: requireCapturedVersion(store), ...undoField({ changeSetId }), ...joinWarnings({ warnings: embedWarningMessages({ store }) }) };
     }

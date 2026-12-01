@@ -1,10 +1,8 @@
-import type { JsonObject } from "@jini-ai/core/primitives";
+import { isJsonObject } from "../posts/post-write-fields.js";
 import { extractEntryRefs, extractHtmlEntryRefs } from "../widgets/entry-refs-extractor.js";
 import type { EntryRefRow } from "../widgets/ports.js";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import type { PageHtmlInverse } from "@jini-ai/core/contracts/site/page-html-store";
-
-
 
 /**
  * @file The exact pre-write body a recorded assistant HTML change restores (P1-T2.T).
@@ -16,13 +14,8 @@ import type { PageHtmlInverse } from "@jini-ai/core/contracts/site/page-html-sto
  * rendered HTML, not the body).
  */
 
-
 /** The change-set entity type every assistant HTML write records under. */
 export const PAGE_HTML_ENTITY_TYPE = "page-html";
-
-function isJsonObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * The inverse for `row` as it stands right now, or null for a row with no restorable body.
@@ -39,9 +32,14 @@ export function pageHtmlInverseOf({ row }: { row: Pick<PostRecord, "bodyFormat" 
  * @complexity O(1).
  */
 export function parsePageHtmlInverse({ payload }: { payload: unknown }, _optional = {}): PageHtmlInverse | null {
-  if (!isJsonObject(payload)) return null;
-  if (payload.format === "html" && typeof payload.html === "string") return { format: "html", html: payload.html };
-  if (payload.format === "doc" && isJsonObject(payload.bodyJson)) return { format: "doc", bodyJson: payload.bodyJson };
+  const inverse = { value: payload };
+  if (!isJsonObject(inverse)) return null;
+  const { value } = inverse;
+  if (value.format === "html" && typeof value.html === "string") return { format: "html", html: value.html };
+  if (value.format === "doc") {
+    const bodyJson = { value: value.bodyJson };
+    if (isJsonObject(bodyJson)) return { format: "doc", bodyJson: bodyJson.value };
+  }
   return null;
 }
 

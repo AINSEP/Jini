@@ -26,8 +26,6 @@ const ZERO_OPACITY = /^\s*(opacity\s*:\s*0(?:\.0+)?%?)\s*(?:!important\s*)?$/i;
 const HIDDEN_VISIBILITY = /^\s*(visibility\s*:\s*hidden)\s*(?:!important\s*)?$/i;
 /** Attributes only scroll-reveal libraries write (AOS, SAL, ScrollReveal). */
 const REVEAL_ATTRIBUTES: readonly string[] = ["data-aos", "data-sal", "data-sr-id"];
-/** Classes only scroll-reveal libraries need (WOW.js hides `.wow` until it runs). */
-const REVEAL_CLASSES: readonly string[] = ["wow"];
 /** A hidden `<style>` rule is reported only for reveal-named selectors: a hover overlay at opacity 0 is ordinary. */
 const REVEAL_SELECTOR = /reveal|fade|animate|aos|wow|in-?view|appear|scroll|sal-/i;
 const HTML_COMMENT = /<!--[\s\S]*?-->/g;
@@ -62,8 +60,7 @@ function elementReason({ attributes }: { attributes: Map<string, string> }, _opt
   const attribute = REVEAL_ATTRIBUTES.find((name) => attributes.has(name));
   if (attribute !== undefined) return `${attribute} (a scroll-reveal library attribute)`;
   const classes = (attributes.get("class") ?? "").split(/\s+/);
-  const revealClass = REVEAL_CLASSES.find((name) => classes.includes(name));
-  return revealClass === undefined ? undefined : `class "${revealClass}" (a scroll-reveal library class)`;
+  return classes.includes("wow") ? 'class "wow" (a scroll-reveal library class)' : undefined;
 }
 
 function elementFindings({ html }: { html: string }, _optional: Record<string, never> = {}): string[] {

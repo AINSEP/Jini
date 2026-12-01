@@ -66,8 +66,8 @@
  *    `{ kind: "entryRef" | "termRef" | "url" | "route" }` in its own `src/lib/api.ts` — an HTTP
  *    DTO, not this port. The two are byte-identical to each other: the second is a fork of the
  *    first, so they are one data point, not two.
- * 3. **The other `NavTargetKind` is a different type.** `@jini-ai/cms/navigation` exports its own
- *    `NavTargetKind` (closed, plus a separate `ReservedNavTargetKind`). A host importing that one
+ * 3. **CMS owns a different target contract.** `@jini-ai/cms/navigation` exports its own
+ *    `NavTarget` (a closed discriminated union). A host importing that one
  *    is not exercising this port.
  * 4. **The union is already open.** `AdminMenuCustomTarget`'s `kind: string & {}` already lets any
  *    host express any kind today. Nothing is blocked while the decision stays deferred.

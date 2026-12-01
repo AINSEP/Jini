@@ -59,6 +59,38 @@ export interface PagesHtmlDocumentStoreDeps {
   reportUnindexedRef: EntryRefsReport;
   restoredEntryRefs(required: { inverse: PageHtmlInverse; workspaceId: string; postId: string }): readonly EntryRefRow[];
 }
+/** Optional authoring hooks shared by both adapters; warning state stays on each store. */
+export async function withPageWidgetIds({ html, scope, deps }: {
+  html: string; scope: PagesHtmlDocumentStoreScope; deps: Pick<PagesHtmlDocumentStoreDeps, "widgetSlugLookup">;
+}, _options = {}): Promise<string> {
+  const entryRepo = deps.widgetSlugLookup;
+  if (!entryRepo) return html;
+  return normalizeWidgetSlugMarkers({ deps: { entryRepo }, input: { workspaceId: scope.workspaceId as UUID, html } });
+}
+
+export async function readPageEmbedWarnings({ html, scope, deps }: {
+  html: string; scope: PagesHtmlDocumentStoreScope; deps: Pick<PagesHtmlDocumentStoreDeps, "validatePluginEmbeds">;
+}, _options = {}): Promise<readonly PluginEmbedDiagnostic[]> {
+  return await deps.validatePluginEmbeds?.({ workspaceId: scope.workspaceId, html }) ?? [];
+}
+
+/** Produce refs only when indexing is wired, after the adapter's row/ledger work succeeds. */
+export async function replacePageEntryRefs({ scope, entryRefsRepo, refs }: {
+  scope: PagesHtmlDocumentStoreScope; entryRefsRepo: EntryRefsRepoPort | undefined; refs: () => readonly EntryRefRow[];
+}, _options = {}): Promise<void> {
+  if (!entryRefsRepo) return;
+  await entryRefsRepo.replaceForSource({ workspaceId: scope.workspaceId, sourceEntryId: scope.postId, refs: refs() });
+}
+
+/** One HTML scan and one reference replacement; no extraction when indexing is absent. */
+export function reindexPageHtmlEntryRefs({ html, scope, deps }: {
+  html: string; scope: PagesHtmlDocumentStoreScope; deps: Pick<PagesHtmlDocumentStoreDeps, "entryRefsRepo" | "reportUnindexedRef">;
+}, _options = {}): Promise<void> {
+  return replacePageEntryRefs({ scope, entryRefsRepo: deps.entryRefsRepo, refs: () =>
+    extractHtmlEntryRefs({ workspaceId: scope.workspaceId, sourceEntryId: scope.postId, html }, { report: deps.reportUnindexedRef }),
+  });
+}
+
 type GoLiveColumns = Pick<PageHtmlStatementRow, "id" | "workspace_id" | "kind" | "status" | "publish_at" | "updated_at" | "deleted_at">;
 
 /**
@@ -78,16 +110,6 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
 
   embedWarnings(): readonly PluginEmbedDiagnostic[] { return this.pluginWarnings; }
 
-  /** B224: gives a slug-only widget marker its widget id before the HTML is stored (a no-op without `widgetSlugLookup`). */
-  private async withWidgetIds(html: string, _options = {}): Promise<string> {
-    const entryRepo = this.deps.widgetSlugLookup;
-    if (!entryRepo) return html;
-    return normalizeWidgetSlugMarkers({ deps: { entryRepo }, input: { workspaceId: this.scope.workspaceId as UUID, html } });
-  }
-
-  private async validatePluginEmbeds(input: { html: string }, _options = {}): Promise<void> {
-    this.pluginWarnings = await this.deps.validatePluginEmbeds?.({ workspaceId: this.scope.workspaceId, html: input.html }) ?? [];
-  }
   private readonly allowedKinds: ReadonlySet<PostKind>;
 
   private readonly scope: PagesHtmlDocumentStoreScope;
@@ -211,7 +233,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
    */
   async ensureHtmlFormat({ seedHtml: authoredSeedHtml, expectedVersion }: { seedHtml: string; expectedVersion?: number }, _optional = {}): Promise<void> {
     // Canvas-serialized `data-embed-config="{&quot;…}"` is stored in the readable single-quoted form.
-    const seedHtml = await this.withWidgetIds(normalizeEmbedMarkerQuoting({ html: authoredSeedHtml }));
+    const seedHtml = await withPageWidgetIds({ html: normalizeEmbedMarkerQuoting({ html: authoredSeedHtml }), scope: this.scope, deps: this.deps });
     const row = await this.deps.statements.readForConversion({ scope: this.scope });
 
     if (!row) throw new PageNotFoundError(`page '${this.scope.postId}' was not found`);
@@ -229,14 +251,14 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
       return;
     }
 
-    await this.validatePluginEmbeds({ html: seedHtml });
+    this.pluginWarnings = await readPageEmbedWarnings({ html: seedHtml, scope: this.scope, deps: this.deps });
     const nextVersion = row.version + 1;
     const updatedAt = clockNowIso({ clock: this.deps.clock });
 
     await this.inTransaction({ fn: () => this.runConversion({ row, seedHtml, nextVersion, updatedAt }) });
 
     this.lastReadVersion = nextVersion;
-    await this.reindexEntryRefs({ html: seedHtml });
+    await reindexPageHtmlEntryRefs({ html: seedHtml, scope: this.scope, deps: this.deps });
   }
 
   private async runConversion({ row, seedHtml, nextVersion, updatedAt }: {
@@ -313,7 +335,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
   /**
    * S1 (fix plan 2026-09-24 row 14) — appends one `post_revisions` row capturing this row's state AS
    * OF RIGHT NOW under `seq`, when {@link PagesHtmlDocumentStoreDeps.revisions} was supplied. A no-op
-   * (not an error) when it wasn't, matching {@link reindexEntryRefs}'s own optional-dependency shape.
+   * (not an error) when it wasn't, matching {@link replacePageEntryRefs}'s own optional-dependency shape.
    *
    * Always re-reads the row through `revisions.findById` rather than accepting a caller-built
    * snapshot — the two write paths that call this ({@link write}'s post-write state and {@link
@@ -337,29 +359,6 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
       stateJson: row,
       actorId: this.scope.actorId ?? SYSTEM_ACTOR_ID,
       recordedAt,
-    });
-  }
-
-  /**
-   * SPEC-047 Slice 3 — re-extracts and replaces this Page's `entry_refs` rows for `html`, when
-   * {@link PagesHtmlDocumentStoreDeps.entryRefsRepo} was supplied. A no-op (not an error) when it
-   * wasn't — see that field's own doc for why this dependency stays optional.
-   *
-   * @complexity O(n) over `html`'s length (delegates to `extractHtmlEntryRefs`'s own O(n) scan) plus
-   * one `replaceForSource` write.
-   * @overallScore 100
-   */
-  private async reindexEntryRefs({ html }: { html: string }, _optional = {}): Promise<void> {
-    if (!this.deps.entryRefsRepo) return;
-    const refs = extractHtmlEntryRefs({
-      workspaceId: this.scope.workspaceId,
-      sourceEntryId: this.scope.postId,
-      html,
-    }, { report: this.deps.reportUnindexedRef });
-    await this.deps.entryRefsRepo.replaceForSource({
-      workspaceId: this.scope.workspaceId,
-      sourceEntryId: this.scope.postId,
-      refs,
     });
   }
 
@@ -388,9 +387,9 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
       throw new Error("PagesHtmlDocumentStore.write() called before read() — there is no version to condition the write on");
     }
     const expectedVersion = this.lastReadVersion;
-    const html = await this.withWidgetIds(quoted);
+    const html = await withPageWidgetIds({ html: quoted, scope: this.scope, deps: this.deps });
     // Preserve this call's read basis across asynchronous plugin validation (CIC-1).
-    await this.validatePluginEmbeds({ html });
+    this.pluginWarnings = await readPageEmbedWarnings({ html, scope: this.scope, deps: this.deps });
     const nextVersion = expectedVersion + 1;
     const updatedAt = clockNowIso({ clock: this.deps.clock });
 
@@ -435,7 +434,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
     }
 
     this.lastReadVersion = nextVersion;
-    await this.reindexEntryRefs({ html });
+    await reindexPageHtmlEntryRefs({ html, scope: this.scope, deps: this.deps });
   }
   /**
    * @see PagesHtmlDocumentStorePort.restore
@@ -467,9 +466,8 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
     if (outcome === "conflict") throw new PageConcurrentEditError(`page '${this.scope.postId}' changed after this edit was made — the newer version was kept`);
     if (outcome === "unchanged") return;
     this.lastReadVersion = nextVersion;
-    if (this.deps.entryRefsRepo) {
-      const refs = this.deps.restoredEntryRefs({ inverse, workspaceId: this.scope.workspaceId, postId: this.scope.postId });
-      await this.deps.entryRefsRepo.replaceForSource({ workspaceId: this.scope.workspaceId, sourceEntryId: this.scope.postId, refs });
-    }
+    await replacePageEntryRefs({ scope: this.scope, entryRefsRepo: this.deps.entryRefsRepo, refs: () =>
+      this.deps.restoredEntryRefs({ inverse, workspaceId: this.scope.workspaceId, postId: this.scope.postId }),
+    });
   }
 }

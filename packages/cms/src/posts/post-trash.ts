@@ -47,8 +47,6 @@ export interface DeletePostRequired {
   input: DeletePostInput;
 }
 
-export interface DeletePostOptional {}
-
 /**
  * Moves one post/page to the trash (soft delete) and returns the trashed record.
  *
@@ -77,7 +75,7 @@ export interface DeletePostOptional {}
  */
 export async function deletePost(
   required: DeletePostRequired,
-  _optional: DeletePostOptional = {}
+  _optional: {} = {}
 ): Promise<{ post: PostRecord; revisionId: string; previousRevisionId: string | null }> {
   const { deps, input } = required;
   // The channel vouches for the kind, the principal authorizes: an actor naming somebody else is refused before any write.
@@ -144,8 +142,6 @@ export interface RestorePostForwardRequired {
   };
 }
 
-export interface RestorePostForwardOptional {}
-
 /**
  * The compensating undo every `CommandMutation.rollback` over a post calls — one definition of
  * "put this post back" for the command gateway's unit-of-work guarantee (SPEC-001
@@ -208,7 +204,7 @@ export interface RestorePostForwardOptional {}
  */
 export async function restorePostForward(
   required: RestorePostForwardRequired,
-  _optional: RestorePostForwardOptional = {}
+  _optional: {} = {}
 ): Promise<{ post: PostRecord; revisionId: string } | null> {
   const { deps, input } = required;
   // The channel vouches for the kind, the principal authorizes: an actor naming somebody else is refused before any write.
@@ -228,7 +224,7 @@ export async function restorePostForward(
   // happened but not back to what. The ledger reads oldest-first, so the state being restored is
   // the LAST row at the prior version (a pre-fix rollback may have left more than one there).
   const ledger = await deps.repo.listRevisions({ workspaceId: prior.workspaceId, postId: prior.id });
-  const restoredFrom = [...ledger].reverse().find((row) => row.seq === prior.version)?.id ?? null;
+  const restoredFrom = ledger.findLast((row) => row.seq === prior.version)?.id ?? null;
 
   const revisionId = await deps.repo.transaction({ fn: async () => {
     // Conditional on the version this compensation was assembled against, not unconditional: a

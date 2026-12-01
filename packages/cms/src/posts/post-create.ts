@@ -100,8 +100,6 @@ export interface CreatePostRequired {
   input: CreatePostInput;
 }
 
-export interface CreatePostOptional {}
-
 /** Pure, pre-repo-access fields `resolveCreateFields` computes from a `createPost` input, once validated. */
 interface ResolvedCreateFields {
   title: string;
@@ -225,7 +223,7 @@ async function resolveCreateByline(
  */
 export async function createPost(
   required: CreatePostRequired,
-  _optional: CreatePostOptional = {}
+  _optional: {} = {}
 ): Promise<{ post: PublicPostRecord; revisionId: string; previousRevisionId: string | null }> {
   const { deps, input } = required;
   // The channel vouches for the kind, the principal authorizes: an actor naming somebody else is refused before any write.

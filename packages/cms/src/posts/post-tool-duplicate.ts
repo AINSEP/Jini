@@ -108,21 +108,19 @@ async function duplicatePostOrPage(
       entityId: newId,
       operation: "create",
       captureInverse: async () => null,
-      execute: () => routeDeps.postRepo.transaction({ fn: async () => {
-        return createDuplicatePost(routeDeps, { source, newId, title, slug, status, bodyJsonForCreate, sourceHtml, input });
-      } }),
+      execute: () => routeDeps.postRepo.transaction({ fn: () =>
+        createDuplicatePost(routeDeps, { source, newId, title, slug, status, bodyJsonForCreate, sourceHtml, input }),
+      }),
       captureEntityVersion: ({ result }) => result.post.version,
     },
   });
-
-  const finalPost = result.post;
 
   // Mirrors content_post_create's identical inline processOutbox call — only fires an event when
   // this copy was itself created directly as `status: "published"` (the default is "draft", so the
   // common case enqueues nothing).
   await routeDeps.processOutbox({ outbox: routeDeps.outbox, bus: routeDeps.bus, clock: routeDeps.clock });
 
-  return { post: toPostWriteResultView({ deps: routeDeps.postToolViewDeps({ routeDeps }), post: finalPost }) };
+  return { post: toPostWriteResultView({ deps: routeDeps.postToolViewDeps({ routeDeps }), post: result.post }) };
 }
 
 async function createDuplicatePost(routeDeps: PostToolDeps, { source, newId, title, slug, status, bodyJsonForCreate, sourceHtml, input }: {
