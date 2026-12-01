@@ -1052,7 +1052,8 @@
    "createChatBulkDeletion": "function:fc32516916",
    "createChatHistoryStore": "function:76d6bf27f9",
    "createSqliteChatMaintenance": "function:3a94ebb583",
-   "createSqliteChatStore": "function:0546813a7c"
+   "createSqliteChatStore": "function:0546813a7c",
+   "ensureChatHistoryTables": "function:1de0b9bf6b"
   }
  },
  "./transports/ag-ui": {

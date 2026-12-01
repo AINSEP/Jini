@@ -16,7 +16,7 @@ import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createSqliteChatMaintenance, createChatHistoryStore } from '../sqlite/index.js';
-import { CHAT_HISTORY_DDL } from '../sqlite/index.js';
+import { ensureChatHistoryTables } from '../sqlite/index.js';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
@@ -36,7 +36,7 @@ beforeEach(() => {
   db = new Database(':memory:');
   // Without this the `ON DELETE CASCADE` is inert and the cascade test below passes vacuously.
   db.pragma('foreign_keys = ON');
-  db.exec(CHAT_HISTORY_DDL);
+  ensureChatHistoryTables({ db: db });
 });
 
 async function seedAliceChat(id = 'chat-a') {

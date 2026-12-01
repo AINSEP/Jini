@@ -1,7 +1,7 @@
 /** Real better-sqlite3 kernel with the host-owned run tables the runtime adapters borrow. */
 import { createRequire } from 'node:module';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
-import { CHAT_HISTORY_DDL } from '../../sqlite/index.js';
+import { ensureChatHistoryTables } from '../../sqlite/index.js';
 import type { ChatDatabase, ChatKernel } from '../kernel.js';
 
 const require = createRequire(new URL('../../../../../db/package.json', import.meta.url));
@@ -23,7 +23,7 @@ export interface RuntimeFixture {
 export function runtimeFixture(): RuntimeFixture {
   const db = new Database(':memory:');
   db.pragma('foreign_keys = ON');
-  db.exec(CHAT_HISTORY_DDL);
+  ensureChatHistoryTables({ db });
   db.exec(RUN_DDL);
   return {
     kernel: sqliteKernel<ChatDatabase>({ source: db }),

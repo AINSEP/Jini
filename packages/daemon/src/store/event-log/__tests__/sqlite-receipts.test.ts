@@ -3,9 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import {
-  createSqliteEventLog, openSqliteEventLog,
-  type SqliteEventLogOptions,
+  createSqliteEventLog, createKernelSqliteEventLog, openSqliteEventLog,
+  type SqliteEventLogDatabase, type SqliteEventLogOptions,
 } from '../sqlite.js';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
@@ -15,9 +16,11 @@ type ReceiptOptions = SqliteEventLogOptions & { clock?: { nowMs(): number } };
 
 const factories = {
   sync: async (db: Database.Database, { clock = testClock, ...options }: ReceiptOptions) => createSqliteEventLog({ db, clock }, options),
+  kernel: (db: Database.Database, { clock = testClock, ...options }: ReceiptOptions) =>
+    createKernelSqliteEventLog({ kernel: sqliteKernel<SqliteEventLogDatabase>({ source: db }), clock }, options),
 };
 
-// The synchronous adapter retains the receipt contract.
+// Shared contracts must hold under both the sync driver and kernel transaction mechanisms.
 describe.each(Object.entries(factories))('%s opt-in receipts', (_name, create) => {
   it('dedupes before the cap, preserves timestamps, and refuses conflicts without advancing state', async () => {
     const db = new Database(':memory:');
