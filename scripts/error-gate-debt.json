@@ -1195,11 +1195,6 @@
     "value": 2
   },
   {
-    "file": "packages/daemon/src/http/cancel-owned-runs.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/daemon/src/http/daemon-status.ts",
     "rule": "catch-reads-error",
     "value": 1

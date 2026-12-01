@@ -30,8 +30,8 @@ async function admitted(
     }
     return await run();
   } catch (error) {
-    if (source === 'attachment-upload') return respondToUploadFailure({ deps, host, error, batchId: null, source });
-    return failureAnswer({ status: 500, error: reportInternalError({ deps, host, source, error, batchId: null }) });
+    if (source === 'attachment-upload') return respondToUploadFailure({ host, error, batchId: null, source });
+    return failureAnswer({ status: 500, error: reportInternalError({ host, source, error, batchId: null }) });
   } finally {
     release?.();
   }

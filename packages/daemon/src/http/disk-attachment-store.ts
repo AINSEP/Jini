@@ -1,12 +1,13 @@
 import { chmod, lstat, mkdir, realpath, rm, rmdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
-import { AttachmentRejectedError, BATCH_ID_PATTERN, type StoredAttachment } from './attachment-types.js';
+import type { StoredAttachment } from '@jini-ai/core/contracts/site/daemon-http';
+import { AttachmentRejectedError, BATCH_ID_PATTERN } from './attachment-types.js';
 import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import type { CreateDiskAttachmentStoreOptions } from './attachment-store-types.js';
 import { reserveAttachmentRecords, verifyClaimedAttachments, isUnclaimedOrClaimedBy, type AttachmentRecord } from './attachment-records.js';
 import { stagedPathsByAttachment } from './attachment-staging.js';
-import { formatByteLimit } from './attachment-body.js';
+import { formatByteLimit } from '@jini-ai/core/primitives';
 import { prepareAttachmentStorage, SIDECAR_DIRECTORY_NAME, attachmentSidecarFileName, writePersistedAttachment, type TimestampedAttachmentRecord } from './attachment-persistence.js';
 
 const removeEmptyBatch = async (batchDirectory: string): Promise<void> => {

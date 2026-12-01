@@ -6,8 +6,6 @@ export type {
   WorkspaceRootResolver,
 } from './workspace-root.js';
 export { denyAllWorkspaceRoots, resolveWorkspaceRoot, WorkspaceRootDeniedError } from './workspace-root.js';
-export type { RunCancellationService } from './cancel-owned-runs.js';
-export { cancelRunsOwnedBy } from './cancel-owned-runs.js';
 export type { ActiveContextDeps, ActiveContextResource } from './active-context.js';
 export {
   ACTIVE_CONTEXT_TTL_MS,
@@ -333,10 +331,12 @@ export {
   mediaTaskListRoute,
   mediaRoutes,
 } from './media.js';
-export type { AttachmentRejectionReason, StoredAttachment } from './attachment-types.js';
+export type { StoredAttachment } from '@jini-ai/core/contracts/site/daemon-http';
+export type { AttachmentRejectionReason } from './attachment-types.js';
 export type { AttachmentsHttpDeps, AttachmentsInternalErrorContext, AttachmentUploadResponse } from './attachments.js';
 export type { CreateDiskAttachmentStoreOptions } from './attachment-store-types.js';
-export type { ObservedAttachmentIdentity, PendingAttachmentSummary, RecordedAttachmentIdentity } from './attachment-records.js';
+export type { PendingAttachmentSummary } from '@jini-ai/core/contracts/site/daemon-http';
+export type { ObservedAttachmentIdentity, RecordedAttachmentIdentity } from './attachment-records.js';
 export { ATTACHMENTS_ROUTE_PATH, handleAttachmentCleanup, handleAttachmentUpload, sanitizeAttachmentName } from './attachments.js';
 export { AttachmentRejectedError } from './attachment-types.js';
 export { createDiskAttachmentStore } from './disk-attachment-store.js';
@@ -386,4 +386,6 @@ export {
   type AgentPluginPreflightPrepared, type AgentPluginPreflightResponse, type AgentPluginPreflightRouteDeps, type AgentPluginPreflightRouteSpec,
 } from './agent-plugin-preflight.js';
 
-export { readChatAttachmentForOwner, resolveContainedAttachmentPath, chatAttachmentSidecarFileName, isChatAttachmentSidecarShape, type AttachmentReadPorts } from './attachment-owner-read.js';
+export { readChatAttachmentForOwner, chatAttachmentSidecarFileName, type AttachmentReadPorts } from './attachment-owner-read.js';
+
+export { resolveContainedAttachmentPath, isChatAttachmentSidecarShape } from './attachment-sidecar.js';

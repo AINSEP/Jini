@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { chmod, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
-import type { StoredAttachment } from './attachment-types.js';
+import type { StoredAttachment } from '@jini-ai/core/contracts/site/daemon-http';
 import type { AttachmentClaim } from '@jini-ai/core/contracts/site/daemon-http';
 
 // Only objects returned by this store's claim() carry aliases. Weak keys keep this staging bridge

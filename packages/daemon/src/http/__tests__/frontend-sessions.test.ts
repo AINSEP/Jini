@@ -80,7 +80,7 @@ describe('frontendSessionRoutes', () => {
     const frames = readFrames({ response });
     expect(await frames.next()).toEqual(['data: {"type":"attached","sessionId":"session-1","bindToken":"bind-1"}']);
 
-    registry.bindRun({ runId: 'run-1', sessionId: 'session-1' });
+    registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1' });
     const pending = registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: { element: 'save-button' } });
     expect(frameData((await frames.next())[0])).toEqual({ type: 'invocation', invocationId: 'inv-1', capabilityId: 'page.click', input: { element: 'save-button' } });
 
@@ -124,8 +124,8 @@ describe('frontendSessionRoutes', () => {
     const { fetch } = setup({ registry });
     const response = await fetch(new Request(`${STREAM}?capability=page.click`));
     const frames = readFrames({ response });
-    await frames.next();
-    registry.bindRun({ runId: 'run-1', sessionId: 'session-1' });
+    const attached = frameData((await frames.next())[0]) as { bindToken: string };
+    registry.bindRunByToken({ runId: 'run-1', bindToken: attached.bindToken });
     const pending = registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} });
     expect(registry.sessionFor({ runId: 'run-1' })).toEqual({ sessionId: 'session-1', capabilities: ['page.click'] });
     await frames.cancel();
@@ -138,8 +138,8 @@ describe('frontendSessionRoutes', () => {
     const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'waiting' });
     const { fetch } = setup({ registry });
     const frames = readFrames({ response: await fetch(new Request(`${STREAM}?capability=page.click`)) });
-    await frames.next();
-    registry.bindRun({ runId: 'run-1', sessionId: 'session-1' });
+    const attached = frameData((await frames.next())[0]) as { bindToken: string };
+    registry.bindRunByToken({ runId: 'run-1', bindToken: attached.bindToken });
     const controller = new AbortController();
     const pending = registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} }, { signal: controller.signal });
     await frames.next();
@@ -165,9 +165,9 @@ describe('frontendSessionRoutes', () => {
     const registry = createFrontendSessionRegistry({});
     const { fetch } = setup({ registry });
     const frames = readFrames({ response: await fetch(new Request(STREAM)) });
-    await frames.next();
-    registry.bindRun({ runId: 'run-1', sessionId: 'session-1' });
-    expect(registry.capabilitiesFor({ runId: 'run-1' })).toEqual([]);
+    const attached = frameData((await frames.next())[0]) as { bindToken: string };
+    registry.bindRunByToken({ runId: 'run-1', bindToken: attached.bindToken });
+    expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual([]);
     await expect(registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} })).rejects.toThrow(/does not offer "page\.click"/);
     await frames.cancel();
   });
@@ -176,9 +176,9 @@ describe('frontendSessionRoutes', () => {
     const registry = createFrontendSessionRegistry({});
     const { fetch } = setup({ registry, allowedCapabilities: ['page.click'] });
     const frames = readFrames({ response: await fetch(new Request(`${STREAM}?capability=page.click&capability=page.fill`)) });
-    await frames.next();
-    registry.bindRun({ runId: 'run-1', sessionId: 'session-1' });
-    expect(registry.capabilitiesFor({ runId: 'run-1' })).toEqual(['page.click']);
+    const attached = frameData((await frames.next())[0]) as { bindToken: string };
+    registry.bindRunByToken({ runId: 'run-1', bindToken: attached.bindToken });
+    expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual(['page.click']);
     await frames.cancel();
   });
 
@@ -256,9 +256,9 @@ describe('frontendSessionRoutes', () => {
       const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1' });
       const { fetch, timers } = setup({ registry, resolveOwner: async () => OWNER, sessionTtlMs: 4_000 });
       const frames = readFrames({ response: await fetch(new Request(`${STREAM}?capability=page.click`)) });
-      await frames.next();
+      const attached = frameData((await frames.next())[0]) as { bindToken: string };
       expect(timers.pending.map(entry => entry.delayMs)).toEqual([4_000]);
-      registry.bindRun({ runId: 'run-1', sessionId: 'session-1', owner: OWNER } as never);
+      registry.bindRunByToken({ runId: 'run-1', bindToken: attached.bindToken, owner: OWNER });
       const pending = registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} });
       timers.pending[0]?.callback();
       await expect(pending).rejects.toThrow('detached before answering');
@@ -443,8 +443,8 @@ describe('frontendSessionResponseRoute', () => {
   async function attached({ registry, capability }: { registry: FrontendSessionRegistry; capability: string }) {
     const { fetch } = setup({ registry });
     const frames = readFrames({ response: await fetch(new Request(`${STREAM}?capability=${capability}`)) });
-    await frames.next();
-    registry.bindRun({ runId: 'run-1', sessionId: 'session-1' });
+    const attached = frameData((await frames.next())[0]) as { bindToken: string };
+    registry.bindRunByToken({ runId: 'run-1', bindToken: attached.bindToken });
     return frames;
   }
 
