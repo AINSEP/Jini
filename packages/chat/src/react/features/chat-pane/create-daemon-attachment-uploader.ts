@@ -28,6 +28,7 @@
  * daemon then claims, draining the request stream before the upload route can read a byte. A fixed
  * octet-stream type is immune to every body parser.
  */
+import { formatByteLimit } from '@jini-ai/core/primitives';
 import { describeUploadOverLimit } from "@jini-ai/core/text";
 import type { ChatAttachment } from '@jini-ai/chat';
 import type { ChatPaneAttachmentUploadOptions, ChatPaneProps } from './types.js';
@@ -68,12 +69,6 @@ const DEFAULTS = {
 
 const BATCH_USAGE_TTL_MS = 60 * 60 * 1_000;
 const MAX_TRACKED_BATCHES = 100;
-
-/** Renders a byte cap the way a person reads it, so the message a user sees says "20 MB". */
-function formatByteLimit(bytes: number): string {
-  const megabytes = bytes / (1024 * 1024);
-  return Number.isInteger(megabytes) ? `${megabytes} MB` : `${bytes} bytes`;
-}
 
 interface BatchUsage {
   count: number;
@@ -134,7 +129,7 @@ function assertWithinQuota({ files, current, incomingBytes, quota }: {
     throw new Error(`You can attach at most ${quota.maxAttachmentCount} files to one message.`);
   }
   if (current.bytes + incomingBytes > quota.maxBatchBytes) {
-    throw new Error(`Attachments for one message must total ${formatByteLimit(quota.maxBatchBytes)} or less.`);
+    throw new Error(`Attachments for one message must total ${formatByteLimit({ bytes: quota.maxBatchBytes })} or less.`);
   }
 }
 

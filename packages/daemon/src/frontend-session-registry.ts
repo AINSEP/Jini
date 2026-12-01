@@ -93,7 +93,6 @@ export type FrontendOutcome =
   | { readonly ok: false; readonly message: string };
 
 export interface FrontendSessionHandle {
-  begin(required: { runId: string; invocationId: string }, optional?: Record<string, never>): boolean;
   readonly sessionId: string;
   /**
    * Secret that proves a caller is the surface this handle belongs to, and the only thing that
@@ -125,31 +124,13 @@ export interface FrontendSessionRegistry {
    */
   attach(args: { readonly descriptor: FrontendSessionDescriptor; readonly deliver: (invocation: FrontendInvocation) => void; readonly cancel?: (args: { invocationId: string }) => void }
   ): FrontendSessionHandle;
-  /**
-   * Associates a started run with the surface that originated it, so capability calls made by that
-   * run's agent reach that surface. Re-binding the same run to the same session is a no-op; binding
-   * it to a different one replaces the association, which is what a host should do when a run is
-   * genuinely taken over.
-   *
-   * @returns A function that removes this association — call it when the run reaches a terminal
-   * state so a long-lived surface does not accumulate bindings for runs that ended.
-   * @throws If `sessionId` is not attached. Binding a run to a surface that is already gone would
-   * produce calls that hang until their tool timeout instead of failing immediately.
-   */
-  bindRun(args: { readonly runId: string; readonly sessionId: string }): () => void;
   /** Acknowledges human-wait progress only for a still-pending invocation on this session. */
   progress(args: { sessionId: string; invocationId: string; pending: boolean; decision?: ToolApprovalDecision }): boolean;
   /**
-   * Binds a run to whichever surface holds `bindToken` — the wire-safe form of {@link bindRun}.
+   * Binds a run to whichever surface holds `bindToken`. Session ids are addressing, not
+   * authority: they travel in URLs, while the token is delivered once over the surface's stream.
    *
-   * **Use this for anything a caller supplied.** `bindRun` trusts its `sessionId` argument
-   * completely, which is correct for a composition root choosing among surfaces it already knows
-   * about, and unsafe the moment the id came from outside: session ids travel in URLs, so a caller
-   * that observed one in a log could bind *its* run to *someone else's* tab and drive that screen.
-   * A bind token is minted per surface, delivered once over that surface's own stream, and never
-   * appears in a URL.
-   *
-   * @returns The same unbind function `bindRun` returns.
+   * @returns A function that releases only this binding, preserving any later takeover.
    * @throws If no attached surface holds this token. The message deliberately does not
    * distinguish "never existed" from "detached" — telling a caller which one it guessed is how a
    * probe learns whether a token is worth retrying.
@@ -170,12 +151,6 @@ export interface FrontendSessionRegistry {
    * to a different session — the duplicate-answer case, which is a no-op by design.
    */
   settle(args: { readonly sessionId: string; readonly invocationId: string; readonly outcome: FrontendOutcome }): boolean;
-  /**
-   * Capability ids reachable for `runId` right now — empty when nothing is bound. A caller uses
-   * this to advertise only what can actually be served, so an agent is never offered a capability
-   * that would fail the moment it tried.
-   */
-  capabilitiesFor(args: { readonly runId: string }): readonly string[];
   /** The surface bound to `runId`, or `undefined` when there is none. */
   sessionFor(args: { readonly runId: string }): FrontendSessionDescriptor | undefined;
 }
@@ -334,7 +309,6 @@ function createSessionAttachment(state: ReturnType<typeof createFrontendRegistry
     return {
       sessionId: descriptor.sessionId,
       bindToken,
-      begin: ({ runId, invocationId }, _optional: Record<string, never> = {}) => begin({ state, session, runId, invocationId }),
       detach(_args: Record<string, never>): void {
         // Only tear down state this attachment still owns. A stale handle — one whose attachment
         // already detached and whose session id has since been re-attached — must not remove the
@@ -387,7 +361,7 @@ function createRunBindings(state: ReturnType<typeof createFrontendRegistryState>
     }
     return bindRun({ runId: runId, sessionId: sessionId }, optional);
   }
-  return { bindRun: (args: { readonly runId: string; readonly sessionId: string }) => bindRun(args), bindRunByToken };
+  return { bindRunByToken };
 }
 
 function deliverTo({ binding, runId, invocation }: { readonly binding: RunBinding; readonly runId: string; readonly invocation: FrontendInvocation }): void {
@@ -473,14 +447,10 @@ function createFrontendSessionAccess(state: ReturnType<typeof createFrontendRegi
     return runBindings.get(runId)?.session.descriptor;
   }
 
-  function capabilitiesFor({ runId }: { readonly runId: string }): readonly string[] {
-    return sessionFor({ runId: runId })?.capabilities ?? [];
-  }
-
   function ownsSession({ sessionId, owner, bindToken }: { sessionId: string; owner: FrontendSessionOwner; bindToken: string }): boolean {
     return bindTokens.get(bindToken) === sessionId && sameFrontendOwner({ expected: sessions.get(sessionId)?.descriptor.owner, actual: owner });
   }
-  return { progress, settle, sessionFor, capabilitiesFor, ownsSession,
+  return { progress, settle, sessionFor, ownsSession,
     begin: ({ runId, invocationId, owner }: { runId: string; invocationId: string; owner: FrontendSessionOwner }, _optional: Record<string, never> = {}): boolean => {
       const session = runBindings.get(runId)?.session;
       if (!session || !sameFrontendOwner({ expected: session.descriptor.owner, actual: owner })) return false;
@@ -506,9 +476,9 @@ export function createFrontendSessionRegistry(requiredArgs: Record<string, never
   const newBindToken = options.newBindToken ?? randomUUID;
   const state = createFrontendRegistryState();
   const attach = createSessionAttachment(state, options, newBindToken);
-  const { bindRun, bindRunByToken } = createRunBindings(state);
+  const { bindRunByToken } = createRunBindings(state);
   const invoke = createFrontendInvoker(state, newInvocationId);
-  const { settle, progress, capabilitiesFor, sessionFor, ownsSession, begin } = createFrontendSessionAccess(state);
+  const { settle, progress, sessionFor, ownsSession, begin } = createFrontendSessionAccess(state);
 
-  return { attach, bindRun, bindRunByToken, invoke, settle, progress, capabilitiesFor, sessionFor, ownsSession, begin };
+  return { attach, bindRunByToken, invoke, settle, progress, sessionFor, ownsSession, begin };
 }

@@ -30,6 +30,8 @@
  * borrows only that window-size convention, not the spec's actual algorithm).
  */
 
+import { hasPngSignature, hasJpegSignature, hasGifSignature, hasWebpSignature, hasAvifSignature } from '@jini-ai/core/primitives';
+
 /** Recognized outputs. Anything not covered here falls back to the network's
  * default-safe unknown-binary label — see {@link sniffContentType}'s doc. */
 export type SniffedContentType =
@@ -73,79 +75,20 @@ function asciiEqualAt(bytes: Uint8Array, offset: number, expected: string): bool
   );
 }
 
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
 /** EBML header — shared by the whole Matroska family (`.mkv`/`.webm`); this sniffer only ever
  * labels it `video/webm` since WebM is the only Matroska-family format in this route's scope. */
 const EBML_SIGNATURE = [0x1a, 0x45, 0xdf, 0xa3];
 
-function isPng(bytes: Uint8Array): boolean {
-  return bytesEqualAt(bytes, 0, PNG_SIGNATURE);
-}
-
-function isJpeg(bytes: Uint8Array): boolean {
-  return bytesEqualAt(bytes, 0, JPEG_SIGNATURE);
-}
-
-function isGif(bytes: Uint8Array): boolean {
-  return asciiEqualAt(bytes, 0, "GIF87a") || asciiEqualAt(bytes, 0, "GIF89a");
-}
-
-/** RIFF container with a `WEBP` form type — bytes 4-7 are a chunk size (variable, not checked). */
-function isWebp(bytes: Uint8Array): boolean {
-  return asciiEqualAt(bytes, 0, "RIFF") && asciiEqualAt(bytes, 8, "WEBP");
-}
-
 /** ISO-BMFF: a leading box whose 4-byte type tag at offset 4 is `ftyp`. The box's own size field
  * (offset 0-3) is deliberately not checked here — it varies by file. This says only "some member
  * of the ISO-BMFF family", NOT "MP4": AVIF, HEIC and MP4 all match it, which is why
- * {@link isAvif} must run first and why {@link sniffContentType} treats this as the family's
+ * {@link hasAvifSignature} must run first and why {@link sniffContentType} treats this as the family's
  * last-resort fallback rather than a positive MP4 identification. */
 function isIsoBmffFtyp(bytes: Uint8Array): boolean {
   return asciiEqualAt(bytes, 4, "ftyp");
 }
 
-/** ISO-BMFF brands that identify AVIF: a still image (`avif`) or an image sequence (`avis`). */
-const AVIF_BRANDS = ["avif", "avis"] as const;
-
 const FTYP_MAJOR_BRAND_OFFSET = 8;
-/** Compatible brands follow the major brand (offset 8) and 4-byte minor version (offset 12). */
-const FTYP_COMPATIBLE_BRANDS_OFFSET = 16;
-/** Bound on the compatible-brand list scan — real `ftyp` boxes carry a handful, never dozens. */
-const MAX_SCANNED_COMPATIBLE_BRANDS = 16;
-
-/** The `ftyp` box's declared end offset (big-endian size at bytes 0-3), clamped to the bytes
- * actually present so a truncated or size-inflating file can never push the brand scan past the
- * buffer or into unrelated trailing boxes. Only called after {@link isIsoBmffFtyp}, which already
- * guarantees the four size bytes (and the `ftyp` tag through offset 8) are present. */
-function ftypBoxEnd(bytes: Uint8Array): number {
-  const declared = ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0;
-  return Math.min(declared, bytes.length);
-}
-
-function hasAvifBrandAt(bytes: Uint8Array, offset: number): boolean {
-  return AVIF_BRANDS.some((brand) => asciiEqualAt(bytes, offset, brand));
-}
-
-/**
- * AVIF, distinguished from its ISO-BMFF siblings by brand rather than by the shared `ftyp` tag.
- * The major brand alone is not sufficient: a great many real AVIF files declare the generic
- * `mif1` (HEIF image) major brand and name `avif` only in the compatible-brand list, so both are
- * checked. HEIC declares neither and is therefore never matched here — deliberate, since the
- * installed libvips decodes AVIF but not HEIC.
- */
-function isAvif(bytes: Uint8Array): boolean {
-  if (!isIsoBmffFtyp(bytes)) return false;
-  if (hasAvifBrandAt(bytes, FTYP_MAJOR_BRAND_OFFSET)) return true;
-
-  const boxEnd = ftypBoxEnd(bytes);
-  for (let index = 0; index < MAX_SCANNED_COMPATIBLE_BRANDS; index++) {
-    const offset = FTYP_COMPATIBLE_BRANDS_OFFSET + index * 4;
-    if (offset + 4 > boxEnd) return false;
-    if (hasAvifBrandAt(bytes, offset)) return true;
-  }
-  return false;
-}
 
 /**
  * QuickTime `.mov` (owner request 2026-10-31, the ".MOV gap"). Only the `ftyp` MAJOR brand is read:
@@ -222,13 +165,13 @@ function isUntaggedMpegAudio(bytes: Uint8Array): boolean {
 
 /** Binary signatures in precedence order; the first match wins. */
 const BINARY_SIGNATURES: ReadonlyArray<readonly [(bytes: Uint8Array) => boolean, SniffedContentType]> = [
-  [isPng, "image/png"],
-  [isJpeg, "image/jpeg"],
-  [isGif, "image/gif"],
-  [isWebp, "image/webp"],
+  [(body) => hasPngSignature({ body }), "image/png"],
+  [(body) => hasJpegSignature({ body }), "image/jpeg"],
+  [(body) => hasGifSignature({ body }), "image/gif"],
+  [(body) => hasWebpSignature({ body }), "image/webp"],
   // MUST precede the MP4 check: AVIF is ISO-BMFF too, so the brand-blind `ftyp` test below would
   // otherwise claim every AVIF as video/mp4 (the 2026-09-06 regression).
-  [isAvif, "image/avif"],
+  [(body) => hasAvifSignature({ body }), "image/avif"],
   // Audio support (owner-approved mediawidget, 2026-10-10/11) shares the original-byte
   // path. Distinguish explicit M4A brands before the existing ISO-BMFF video fallback.
   [(bytes) => isIsoBmffFtyp(bytes) && asciiEqualAt(bytes, 8, "M4A "), "audio/mp4"],

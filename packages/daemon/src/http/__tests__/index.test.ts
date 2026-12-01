@@ -25,9 +25,6 @@ describe('@jini-ai/daemon/http barrel', () => {
     expect(new HttpBarrel.AttachmentRejectedError({ reason: 'invalid-batch', message: 'nope' }).reason).toBe('invalid-batch');
   });
 
-  it('re-exports cancelRunsOwnedBy', () => {
-    expect(typeof HttpBarrel.cancelRunsOwnedBy).toBe('function');
-  });
 
   it('re-exports the host-tools editors route and registrar', () => {
     expect(typeof HttpBarrel.hostToolsRoutes).toBe('function');

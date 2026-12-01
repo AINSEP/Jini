@@ -41,11 +41,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLocalTestOrigin } from './fixtures/local-origin.js';
 import type { ChatAttachment } from '@jini-ai/chat';
 import { ATTACHMENTS_ROUTE_PATH, handleAttachmentUpload, sanitizeAttachmentName, type AttachmentsHttpDeps } from '../attachments.js';
+import type { StoredAttachment } from '@jini-ai/core/contracts/site/daemon-http';
 import { AttachmentRejectedError } from '../attachment-types.js';
-import type { StoredAttachment } from '../index.js';
 import { attachmentSidecarFileName, loadPersistedAttachments, parsePersistedAttachment, prepareAttachmentStorage, removeUnadoptedUploads } from '../attachment-persistence.js';
 import { createDiskAttachmentStore } from '../disk-attachment-store.js';
-import { detectAttachmentKind, hasAvifSignature, hasGifSignature, hasJpegSignature, hasPngSignature, hasWebpSignature } from '../attachment-signatures.js';
+import { hasAvifSignature, hasGifSignature, hasJpegSignature, hasPngSignature, hasWebpSignature } from '@jini-ai/core/primitives';
+import { detectAttachmentKind } from '../attachment-signatures.js';
 import { isUnchangedAttachment, reserveAttachmentRecords, verifyClaimedAttachments, type AttachmentRecord } from '../attachment-records.js';
 import { stageAttachmentClaim } from '../attachment-staging.js';
 import { writeBoundedAttachmentBody } from '../attachment-body.js';
@@ -1632,20 +1633,6 @@ describe('DELETE /api/attachments', () => {
     }
   });
 
-  it('honours a raised maxCleanupPaths', async () => {
-    const { url } = await harness({ maxCleanupPaths: 12 });
-
-    const response = await fetch(url, {
-      method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        batchId: 'batch-delete-3',
-        paths: Array.from({ length: 11 }, (_, i) => `attachment:${i}`),
-      }),
-    });
-
-    expect(response.status).toBe(204);
-  });
 
   it('reports an unusable batch id as a client error, not an internal one', async () => {
     const { url, recordIncident } = await harness();

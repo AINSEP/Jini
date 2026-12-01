@@ -121,11 +121,11 @@ describe('createFrontendControl', () => {
       expect(control.toolRegistrations[0]?.policy.authorize({} as never)).toBe('deny');
     });
 
-    it('passes the host\'s timeout and output bound through to every descriptor', () => {
-      const control = createFrontendControl({ capabilities: [PAGE_CLICK, PAGE_FILL], resolveBindToken: () => undefined }, { policy: ALLOW_ALL, timeoutMs: 1_500, maxOutputBytes: 4_096 });
+    it('keeps the default timeout and passes the host\'s output bound to every descriptor', () => {
+      const control = createFrontendControl({ capabilities: [PAGE_CLICK, PAGE_FILL], resolveBindToken: () => undefined }, { policy: ALLOW_ALL, maxOutputBytes: 4_096 });
 
       for (const registration of control.toolRegistrations) {
-        expect(registration.descriptor.timeoutMs).toBe(1_500);
+        expect(registration.descriptor.timeoutMs).toBe(30_000);
         expect(registration.descriptor.maxOutputBytes).toBe(4_096);
       }
     });

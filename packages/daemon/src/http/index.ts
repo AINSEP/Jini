@@ -6,8 +6,6 @@ export type {
   WorkspaceRootResolver,
 } from './workspace-root.js';
 export { denyAllWorkspaceRoots, resolveWorkspaceRoot, WorkspaceRootDeniedError } from './workspace-root.js';
-export type { RunCancellationService } from './cancel-owned-runs.js';
-export { cancelRunsOwnedBy } from './cancel-owned-runs.js';
 export type { ActiveContextDeps, ActiveContextResource } from './active-context.js';
 export {
   ACTIVE_CONTEXT_TTL_MS,
@@ -386,4 +384,6 @@ export {
   type AgentPluginPreflightPrepared, type AgentPluginPreflightResponse, type AgentPluginPreflightRouteDeps, type AgentPluginPreflightRouteSpec,
 } from './agent-plugin-preflight.js';
 
-export { readChatAttachmentForOwner, resolveContainedAttachmentPath, chatAttachmentSidecarFileName, isChatAttachmentSidecarShape, type AttachmentReadPorts } from './attachment-owner-read.js';
+export { readChatAttachmentForOwner, chatAttachmentSidecarFileName, type AttachmentReadPorts } from './attachment-owner-read.js';
+
+export { resolveContainedAttachmentPath, isChatAttachmentSidecarShape } from './attachment-sidecar.js';

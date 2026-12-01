@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { createToolRegistry } from '@jini-ai/core';
 import { checkReadOnlyTool } from '../../read-only-tools.js';
 import { validationError } from '@jini-ai/core/contracts/server';
-import { cancelRunsOwnedBy } from '../cancel-owned-runs.js';
 import { mediaGenerateRoute, type MediaHttpDeps } from '../media.js';
 
 describe('merged package contracts', () => {
@@ -38,13 +37,6 @@ describe('merged package contracts', () => {
     expect(checkReadOnlyTool({ registry: undefined, toolId: 'read', messages })).toBe('missing registry');
   });
 
-  it('keeps cancellation scoped and excludes terminal runs even across partial failures', async () => {
-    const list = vi.fn(async () => [{ id: 'active', state: 'running' as const }, { id: 'done', state: 'succeeded' as const }, { id: 'other-active', state: 'running' as const }]);
-    const cancel = vi.fn(async ({ runId }: { runId: string }) => { if (runId === 'active') throw new Error('already gone'); });
-    await cancelRunsOwnedBy({ runs: { list, cancel }, contextRef: 'context' });
-    expect(list).toHaveBeenCalledWith({}, { contextRef: 'context' });
-    expect(cancel.mock.calls).toEqual([[{ runId: 'active' }], [{ runId: 'other-active' }]]);
-  });
 
   it('passes media identity and generation options in separate objects', async () => {
     const generate = vi.fn(async () => ({ bytes: Buffer.from('image'), providerId: 'provider', providerNote: 'done', usedStubFallback: false, warnings: [] }));
