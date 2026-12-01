@@ -1,5 +1,5 @@
 import type { ToolCatalogEntry, ToolCatalogHit, ToolCatalogQuery } from './ports.js';
-import { inputSignature } from './input-signature.js';
+import { inputSignature, isSchema } from './input-signature.js';
 
 /** Server-derived identity of one discovery request; never read off the wire by this module. */
 export interface ToolCatalogScope {
@@ -54,10 +54,6 @@ export interface ScopedToolCatalog<R> {
 }
 
 type Schema = Record<string, unknown>;
-
-function isSchema(value: unknown): value is Schema {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 const EMPTY_VIEW: ScopedToolCatalogView = {
   search: () => [],

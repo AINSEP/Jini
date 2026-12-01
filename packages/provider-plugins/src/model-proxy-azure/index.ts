@@ -6,7 +6,7 @@ import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/p
 import { TOOLS_CHECK, extendParsed, nonEmptyString, parseCommon, pickDefined, requiredFieldError, toolsOption, type ParsedProxyCommon } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { err, type Result } from '@jini-ai/core/contracts/server';
 
-export interface ParsedAzureProxyRequest extends ParsedProxyCommon {
+interface ParsedAzureProxyRequest extends ParsedProxyCommon {
   /** Required for Azure, unlike the other four providers — every Azure OpenAI resource has its own endpoint (see `@jini-ai/agent-runtime`'s `azure-chat.ts`). */
   readonly baseUrl: string;
   /** Required for Azure — no sane global default exists at the HTTP-request-shape level either (the turn-runner itself does have a `'2024-10-21'` fallback, but this route requires the caller be explicit). */
@@ -14,7 +14,7 @@ export interface ParsedAzureProxyRequest extends ParsedProxyCommon {
   readonly tools?: unknown[];
 }
 
-export function parseAzureProxyRequest({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedAzureProxyRequest> {
+function parseAzureProxyRequest({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedAzureProxyRequest> {
   const common = parseCommon({ body });
   if (!common.ok) return common;
   const record = body as Record<string, unknown>;

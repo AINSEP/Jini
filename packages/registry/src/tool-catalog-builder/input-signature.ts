@@ -9,7 +9,7 @@ const MAX_ENUM_CHARS = 60;
 
 type Schema = Record<string, unknown>;
 
-function isSchema(value: unknown): value is Schema {
+export function isSchema(value: unknown): value is Schema {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 

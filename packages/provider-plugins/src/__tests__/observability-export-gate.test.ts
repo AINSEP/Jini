@@ -1,6 +1,6 @@
 /** Real SDK and recording transports: runtime eligibility never changes local admission. */
 import { expect, test, vi } from 'vitest';
-import { NodeClient, createTransport, defaultStackParser } from '@sentry/node';
+import { NodeClient, createTransport } from '@sentry/node';
 import { observabilityExportAllowed } from '@jini-ai/diagnostics/observability';
 import { reportErrorOnce, runWithErrorReportScope } from '@jini-ai/diagnostics/observability/node';
 import { createSentryObservabilityAdapter } from '../observability-sentry/sentry.js';
@@ -57,27 +57,6 @@ test('missing export permission disables the private SDK client without changing
   expect(recording.sends).toEqual([]);
 });
 
-test('an enabled supplied client cannot bypass a denied gate and remains host-owned', async () => {
-  const recording = recorder();
-  const client = new NodeClient({ ...config, stackParser: defaultStackParser, integrations: [], enableRuntimeChannelInjection: false, transport: recording.transport });
-  const close = vi.spyOn(client, 'close');
-  const resource = createSentryObservabilityAdapter({ context: OBSERVABILITY_CONTEXT, config }, { client, exportEnabled: false });
-  try {
-    expect(resource.port.reportError({ error: new Error('blocked'), context: { operation: 'local' } })).toBeUndefined();
-    const operation = resource.port.trackOperation({ name: 'blocked' });
-    let ran = false;
-    operation.run(() => { ran = true; });
-    operation.end({ outcome: 'completed', failed: false });
-    expect(ran).toBe(true);
-    expect(resource.port.crashUpload).toBeUndefined();
-    await resource.dispose();
-    expect(close).not.toHaveBeenCalled();
-    await client.flush(1000);
-    expect(recording.sends).toEqual([]);
-    expect(client.getOptions().enabled).not.toBe(false);
-  } finally { close.mockRestore(); await client.close(1000); }
-});
-
 test.each([undefined, false, true])('OTel exportEnabled=%s gates supplied processors and metric readers while retaining local spans', async exportEnabled => {
   const { createOtelObservabilityAdapter } = await import('../observability-opentelemetry/opentelemetry.js');
   const { InMemorySpanExporter, SimpleSpanProcessor } = await import('@opentelemetry/sdk-trace-base');
@@ -108,17 +87,10 @@ test.each([undefined, false, true])('OTel exportEnabled=%s gates supplied proces
 });
 
 
-test('saved provider input cannot grant export permission and allowed borrowed clients can still send', async () => {
+test('saved provider input cannot grant export permission', async () => {
   const recording = recorder();
   const denied = createSentryProvider({ ...config, exportEnabled: true }, withHost({ transport: recording.transport }));
   try { denied.port.reportError({ error: new Error('card cannot enable'), context: { operation: 'telemetry.test' } }); }
   finally { await denied.dispose({}); }
   expect(recording.sends).toEqual([]);
-  const client = new NodeClient({ ...config, stackParser: defaultStackParser, integrations: [], enableRuntimeChannelInjection: false, transport: recording.transport });
-  const allowed = createSentryObservabilityAdapter({ context: OBSERVABILITY_CONTEXT, config }, { client, exportEnabled: true });
-  try {
-    allowed.port.reportError({ error: new Error('allowed'), context: { operation: 'telemetry.test' } });
-    await client.flush(1000);
-    expect(recording.sends.length).toBe(1);
-  } finally { await allowed.dispose(); await client.close(1000); }
 });

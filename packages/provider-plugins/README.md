@@ -3,7 +3,9 @@
 The source workspace and published distribution of every Jini provider runtime. `@jini-ai/provider-plugins/charts-recharts/*`
 and `@jini-ai/provider-plugins/charts-echarts/*` reach `plugins/<id>/<version>/` (resolve
 `@jini-ai/provider-plugins/package.json` for the version); each folder installs on its own. All other providers use the same subpath layout (see `docs/plugin-packages-migration.md`). There are no
-callable adapter exports: hosts install and load the artifacts. Vendor SDKs (Recharts, React, ECharts
+callable adapter exports for artifacts: hosts install and load them. Host libraries such as xAI
+`./xai/routes`, `./xai/oauth-port` and `./xai/media` are emitted to `dist/` and imported directly.
+xAI has no plugin activation entry; its OAuth preset is internal to the routes. Vendor SDKs (Recharts, React, ECharts
 and its zrender/tslib) are bundled into each artifact at build time and stay development dependencies,
 never dependencies or peers of a core `@jini-ai/*` package.
 
@@ -13,14 +15,14 @@ never dependencies or peers of a core `@jini-ai/*` package.
 | `observability-opentelemetry` | `observability` / `opentelemetry` | `{ serviceName, tracerName, endpoint?, tracesEndpoint?, username?, token?, headers? }` — any OTLP/HTTP endpoint; `token` (+ `username`) becomes `Authorization: Bearer` (or `Basic`), extra `headers` ride as given | `{ exportEnabled?, spanProcessors?, metricReaders? }` |
 | `ai-trace-langfuse` | `ai_trace` / `langfuse` | `{ publicKey, secretKey, baseUrl?, environment?, release? }` | `{ client? }` (tests) |
 | `analytics-posthog` | `product_analytics` / `posthog` | `{ apiKey, host }` | `{ fetch?, flushAt? }` (tests) |
-| `observability-sentry` | `observability` / `sentry` | `{ dsn, environment?, tracesSampleRate? }` (rate default 0) | `{ exportEnabled?, client?, transport? }` (host-owned client is never closed) |
+| `observability-sentry` | `observability` / `sentry` | `{ dsn, environment?, tracesSampleRate? }` (rate default 0) | `{ exportEnabled?, transport? }` (private client is closed on disposal) |
 | `charts-recharts` | browser `chart` / `plugin.recharts` (bar, line, pie) | — browser-only; the server entry registers nothing | — |
 | `charts-echarts` | browser `chart` / `plugin.echarts` (bar, line, area, pie, donut, scatter, stacked-bar) | — browser-only; the server entry registers nothing | — |
 
 Observability factories deny outbound delivery unless the host passes `exportEnabled: true` in
 factory options, independently of saved configuration and user consent. Hosts use diagnostics'
 `observabilityExportAllowed` decision with their own runtime facts. Sentry uses its private client's
-SDK `enabled` option and guards borrowed clients; denied instances advertise no native `crashUpload`.
+SDK `enabled` option; denied instances advertise no native `crashUpload`.
 OpenTelemetry retains local tracing and metric admission with no export processors/readers when
 denied. Analytics and AI tracing keep their existing policies.
 

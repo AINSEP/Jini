@@ -1309,31 +1309,5 @@
       "skills/wordpress/references/free-site-redirect.md": "sha256-ddf833e65cd11520cf7bfac05669389e8a8afa3f12e580138702a57462b508fb",
       "skills/wordpress/references/subdomain.md": "sha256-f9dae8e93a3e79d62a80e9b510df228d207167031d2083a7bd3802189dd10c58"
     }
-  },
-  {
-    "kind": "provider",
-    "path": "plugins/xai/0.7.4",
-    "pluginVersion": "0.7.4",
-    "contract": {
-      "id": "xai_routes",
-      "version": 1
-    },
-    "id": "xai",
-    "publisherIdentity": "jini/xai",
-    "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.4",
-    "description": "xAI provider",
-    "expectedDigests": {
-      "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-4ff4085a380a2ac111cd10f9dca53617dea29c9591f6ed83a263e2d252774141",
-      "licenses/_jini-ai_protocol/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_protocol/package-license.json": "sha256-f5474696acbfd9d87498c7524b6d0207e5ed184f44c95c4856b49594a44f48df",
-      "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
-      "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
-      "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-eee41d580d40559fefe5284a3f226870a784dfa7264b94e54db330df1b512c11"
-    }
   }
 ]

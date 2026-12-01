@@ -84,11 +84,8 @@ import { chainToTrustedRoot, parseCertificateBundle, parseSanUris } from './trus
 export const GITHUB_ACTIONS_OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
 
 /**
- * Host-supplied trust anchor for `kind: 'github-oidc'` signatures. Modeled
- * as a constructor option on each backend (`StaticRegistryBackendOptions.trustRoot`,
- * `GithubRegistryBackendOptions.trustRoot`, `DatabaseRegistryBackendOptions.trustRoot`)
- * — matching how `trust` itself is already a constructor option, per this
- * task's sign-off decision 3.
+ * Host-supplied trust anchor for `kind: 'github-oidc'` signatures, passed explicitly
+ * to the verification functions. Missing trust roots always fail verification.
  */
 export interface GithubOidcTrustRoot {
   /**

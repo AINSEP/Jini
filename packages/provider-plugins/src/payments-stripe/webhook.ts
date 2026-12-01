@@ -1,7 +1,10 @@
 import type { PaymentMode, StripeProviderContext, WebhookFact } from "./contract.js";
 import { readSession } from "./session-reading.js";
 
-export type Translation = { kind: "facts"; facts: readonly WebhookFact[] } | { kind: "ignored" } | { kind: "malformed"; reason: string };
+type Translation = { kind: "facts"; facts: readonly WebhookFact[] } | { kind: "ignored" } | { kind: "malformed"; reason: string };
+const SUPPORTED_EVENTS: ReadonlySet<string> = new Set(["checkout.session.completed", "checkout.session.expired",
+  "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed"]);
+
 interface EventEnvelope { id: string; type: string; created: number; livemode: unknown; object: Record<string, unknown> }
 
 /** Narrows untrusted JSON to records, never arrays or primitives. O(1) time/space. */
@@ -29,12 +32,10 @@ function readEnvelope({ event }: { event: unknown }, _optional: Record<string, n
 export function translateStripeEvent(
   { event, mode, errors }: { event: unknown; mode: PaymentMode; errors: Pick<StripeProviderContext, "moneyProblem"> }, _optional: Record<string, never> = {}
 ): Translation {
-  const supportedEvents = new Set(["checkout.session.completed", "checkout.session.expired",
-    "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed"]);
   const envelope = readEnvelope({ event });
   if (envelope === null || !Number.isFinite(envelope.created * 1000)) return { kind: "malformed", reason: "invalid event envelope" };
   if (envelope.livemode !== (mode === "live")) return { kind: "malformed", reason: "event mode differs from account" };
-  if (!supportedEvents.has(envelope.type)) return { kind: "ignored" };
+  if (!SUPPORTED_EVENTS.has(envelope.type)) return { kind: "ignored" };
   const reading = readSession({ object: envelope.object, mode, errors }, { eventType: envelope.type });
   if (reading.kind === "foreign") return { kind: "ignored" };
   if (reading.kind === "malformed") return reading;

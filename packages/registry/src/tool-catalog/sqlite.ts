@@ -11,9 +11,7 @@
  * Deliberately NOT wired into `schema/migrate.ts` — `migrate.ts`'s own header explains why
  * (`capability_definitions`/`capability_executions` were added there 2026-07-24 and removed
  * 2026-07-25 for having zero consumers in every daemon's database). `ensureToolCatalogTables`
- * is called only by a host that actually seeds and queries this table, mirroring
- * `@jini-ai/registry`'s `ensureRegistryTables` precedent — the same discipline, applied this time
- * without reviving the earlier mistake of a table nothing reads.
+ * is called only by a host that actually seeds and queries this table, avoiding tables nothing reads.
  *
  * Ranking is **FTS5 + `bm25()`**, not `LIKE` — verified against this repo's own `better-sqlite3`
  * build (FTS5 is compiled in). `PROP` §5.3 sequences `LIKE` first and treats FTS5 as a later

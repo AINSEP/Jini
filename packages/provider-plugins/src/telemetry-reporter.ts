@@ -16,14 +16,14 @@ export interface ProviderTelemetryOptions {
   reportTelemetry?: ((report: ProviderTelemetryReport) => void) | undefined;
   info?: ((message: string) => void) | undefined;
 }
-export interface ProviderTelemetryReporter {
+interface ProviderTelemetryReporter {
   initialized(required: { message: string }, optional?: Record<string, never>): void;
   result(required: { phase: ProviderTelemetryReport["phase"]; outcome: ProviderTelemetryReport["outcome"]; error?: unknown }, optional?: Record<string, never>): void;
 }
 
 /** Adapter-edge sanitizer; a host receives the endpoint hostname only, never SDK error text.
  * @param required Configured destination and the host's failure classifier (required: a missing one fails at construction); parsed once without logging its value. Malformed URLs
- *   report the fixed `invalid-endpoint` label so borrowed clients remain usable.
+ *   report the fixed `invalid-endpoint` label without disclosing the input.
  * @param optional Borrowed host reporter and info log. Their failures cannot break telemetry.
  * @returns Safe lifecycle reporting callbacks. @complexity O(1) per report.
  */
