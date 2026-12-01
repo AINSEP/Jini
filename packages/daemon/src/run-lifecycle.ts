@@ -217,7 +217,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const { eventLog, terminalRetentionMs, maxTerminalRuns, slowRunThresholdMs, runs, idempotencyIndex, terminalRunOrder } = createRunRegistry(input);
   const requireRun = createRunLookup({ runs });
   const appendEvent = createRunEventWriter({ eventLog });
-  const appendStartOrRollback = createRunStartAppender({ runs, input, idempotencyIndex, appendEvent });
+  const appendStartOrRollback = createRunStartAppender({ runs, idempotencyIndex, appendEvent });
   const removeFromTerminalOrder = createTerminalOrderRemoval({ terminalRunOrder });
   const reportInternalError = createRunErrorReporter({ input });
   const dropEvictedRunEvents = createEvictedRunEventDropper({ eventLog, reportInternalError });

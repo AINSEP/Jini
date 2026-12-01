@@ -39,22 +39,12 @@ import type {
 } from './types.js';
 
 interface ScheduledTimer {
-  routineId: string;
   timer: () => void;
   fireAt: Date;
 }
 
 function clearRoutinePlaceholderId(value: string): string {
   return value.startsWith('routine-pending-') ? '' : value;
-}
-
-/** Preserve the underlying failure (including its code) for the redacted log diagnostic. */
-function scheduledRunFailureDetail(error: unknown): unknown {
-  const cause = error instanceof ScheduledRunPersistenceError ? error.originalError : error;
-  return cause;
-}
-function isScheduledRunPersistenceError(error: unknown): error is ScheduledRunPersistenceError {
-  return error instanceof ScheduledRunPersistenceError;
 }
 
 interface RoutineServiceOptions {
@@ -65,13 +55,9 @@ interface RoutineServiceOptions {
   onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
 
-interface ResolvedServiceOptions {
-  now: () => number; monotonicNow: () => number; newId: () => string; timers: SchedulerPort; holderId: string | undefined;
-  graceMs: number; maxArmMs: number; leaseTtlMs: number;
-  policy: { catchUpOnAssistantEnable?: boolean };
-  log: (code: string, detail: unknown) => void;
-  onInterrupted: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
-}
+type ResolvedServiceOptions = Required<Omit<RoutineServiceOptions, 'holderId'>> & {
+  holderId: string | undefined;
+};
 
 /** Default `log` sink. Callers pass a constant code and an already-described detail; both still go
  *  through the shared redactor, since an injected caller may pass anything. */
@@ -239,16 +225,16 @@ export class RoutineService {
           if (error instanceof RoutinePausedError) { this.retryScheduledSlot(routine.id, fireAt); return; }
           console.error(
             `[@jini-ai/daemon] routine ${routine.id} scheduled run failed:`,
-            describeErrorForLog({ err: scheduledRunFailureDetail(error) }),
+            describeErrorForLog({ err: error instanceof ScheduledRunPersistenceError ? error.originalError : error }),
           );
-          if (isScheduledRunPersistenceError(error)) {
+          if (error instanceof ScheduledRunPersistenceError) {
             this.retryScheduledSlot(routine.id, fireAt);
           } else {
             this.rescheduleOne({ routineId: routine.id });
           }
         });
     } });
-    this.timers.set(routine.id, { routineId: routine.id, timer, fireAt });
+    this.timers.set(routine.id, { timer, fireAt });
   }
 
   nextRunAt({ routineId }: { readonly routineId: string }): Date | null {
