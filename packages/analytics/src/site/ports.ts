@@ -19,16 +19,10 @@
  *   per-site `core.analytics.sink` setting adds one plugin-contributed vendor next to it
  *   (`forwarding.ts`, `.cloud-coord/analytics-DESIGN.md`).
  */
-import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
-import type { AnalyticsSiteConfig, NormalizedHit } from "../index.js";
-
-/** Static capabilities of a sink adapter (frozen-minimal surface, cf. ADR-027 presign). */
-export interface AnalyticsSinkCapabilities {
-  /** Whether the sink persists locally (queryable dashboards) or only forwards outbound. */
-  readonly durable: boolean;
-  /** Whether the sink can accept batches in one call. */
-  readonly batch: boolean;
-}
+import type { Clock as ClockPort, IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
+import type { NormalizedHit } from "../index.js";
+import type { AnalyticsConfigPort, AnalyticsSinkCapabilities } from "../ports.js";
+export type { AnalyticsConfigPort, AnalyticsSinkCapabilities } from "../ports.js";
 
 /**
  * WRITE seam (ADR-006). Only the PII-free `NormalizedHit` crosses this boundary — the ingest
@@ -44,11 +38,6 @@ export interface AnalyticsSinkPort {
    * adapter reads through the storage kernel, which is async on every dialect.
    */
   list(required: Record<string, never>, optional?: { limit?: number }): Promise<NormalizedHit[]>;
-}
-
-/** Reads the per-site analytics config (backed by ADR-028 settings; a value, not a heavy port). */
-export interface AnalyticsConfigPort {
-  get(input: { workspaceId: UUID }): Promise<AnalyticsSiteConfig>;
 }
 
 /**
