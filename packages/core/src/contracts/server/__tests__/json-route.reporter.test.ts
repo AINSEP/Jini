@@ -249,7 +249,8 @@ it('preserves the original incident when both host error policy and its reporter
     expect([response.status, (await errorOf(response)).requestId]).toEqual([500, IDS[0]]);
     expect(h.recording.reports.map(report => report.error)).toEqual([original]);
     expect(record.mock.calls).toEqual([[{ error: expect.objectContaining({ message: 'policy failed' }), step: 'Answer with host error policy', operation: 'http.route' }]]);
-    expect(h.ends).toEqual([verdict('failed', true, 500)]);
+    // Thrown failures are settled by runOperation before the route constructs its HTTP reply.
+    expect(h.ends).toEqual([{ outcome: 'failed', failed: true }]);
   } finally { record.mockRestore(); }
 });
 
@@ -261,5 +262,5 @@ it.each([false, true])('fails closed when authorization is requested without an 
   } }).fetch(post({}));
   expect([response.status, (await errorOf(response)).code]).toEqual([500, 'INTERNAL_ERROR']);
   expect(h.recording.reports.map(report => (report.error as Error).message)).toEqual(['JSON route authorizer is required']);
-  expect(h.ends).toEqual([verdict('failed', true, 500)]);
+  expect(h.ends).toEqual([{ outcome: 'failed', failed: true }]);
 });

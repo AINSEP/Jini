@@ -32,7 +32,7 @@ test('end(callback) flushes buffered markup and invokes its callback once', asyn
     res.end(completed);
   });
   expect(response.body).toBe('<p>buffered</p>!');
-  expect(completed).toHaveBeenCalledExactlyOnceWith();
+  expect(completed).toHaveBeenCalledExactlyOnceWith(null);
   expect(transform.mock.calls).toEqual([[{ body: Buffer.from('<p>buffered</p>') }]]);
 });
 
@@ -47,7 +47,7 @@ test('an empty end keeps validators and acknowledges the callback without invoki
   });
   expect(response.body).toBe('');
   expect(response.headers.get('etag')).toBe('empty-original');
-  expect(completed).toHaveBeenCalledExactlyOnceWith();
+  expect(completed).toHaveBeenCalledExactlyOnceWith(null);
   expect(transform).not.toHaveBeenCalled();
 });
 

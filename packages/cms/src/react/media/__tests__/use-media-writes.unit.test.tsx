@@ -202,7 +202,7 @@ it('keeps a newer row action and purge target when an older purge settles', asyn
   act(() => result.current.writes.setPendingPurge(older));
   let deleted!: Promise<void>;
   act(() => { deleted = result.current.writes.purge(); });
-  expect(host.port.deleteMedia).toHaveBeenCalledExactlyOnceWith('older');
+  await waitFor(() => expect(host.port.deleteMedia).toHaveBeenCalledExactlyOnceWith('older'));
   let moved!: Promise<void>;
   act(() => { moved = result.current.writes.trash(newer); result.current.writes.setPendingPurge(newer); });
   expect(result.current.writes.rowSavingId).toBe('newer');

@@ -271,6 +271,7 @@ test("the lifecycle capability delegates reads and writes to the bound owner and
   expect(rows.get("main")).toMatchObject({ enabled: false, writeGrantsUpdatedByPrincipalId: "studio:declined" });
   await capability.provisionMcp({ pluginId: "sync", principalId: "operator" });
   expect(grantSignedInDefaults.mock.calls[0]![1]).toEqual({ skipServerKeys: [] });
-  expect(mcp.notifyRosterChanged).toHaveBeenCalledExactlyOnceWith({}, {});
+  // Both provisioning and the defaults delegate notify their bound roster owner.
+  expect(mcp.notifyRosterChanged.mock.calls).toEqual([[{}, {}], [{}, {}]]);
   expect(warn).toHaveBeenCalledExactlyOnceWith("Grant attempt ended");
 });

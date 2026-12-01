@@ -287,7 +287,9 @@ test('preview strips the enclosing directory and archiver metadata while retaini
       yield { kind: 'directory', entryPath: 'folder/' };
       yield { kind: 'directory', entryPath: 'folder/docs/' };
       yield { kind: 'directory', entryPath: '__MACOSX/' };
-      yield { kind: 'file', entryPath: 'folder/plugin.json', async *openReadStream() { yield Buffer.from('{"name":"demo"}'); } };
+      yield { kind: 'file', entryPath: 'folder/plugin.json', async *openReadStream() {
+        yield Buffer.from(JSON.stringify({ '$schema': 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'demo', description: 'Demo' }));
+      } };
     } }, lifecycle: { ...f.optional.lifecycle, installAgentPlugin: async (input, options) => {
       assert.equal(options?.previewOnly, true);
       for await (const entry of input.archiveReader.entries({ archive: f.required.archive })) entries.push({ kind: entry.kind, path: entry.entryPath });

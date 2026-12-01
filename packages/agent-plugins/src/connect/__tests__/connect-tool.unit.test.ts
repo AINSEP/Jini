@@ -441,7 +441,8 @@ it("grants only the sources with a changed declaration and leaves a signed-in si
   expect(f.mcp.applyAccess.mock.calls.map(([input]) => [input.serverId, input.access])).toEqual([["main", { enabled: true, allowedToolNames: ["read"], writeAllowedToolNames: [] }]]);
   expect(f.rows.get("main")).toMatchObject({ enabled: true, allowedToolNames: '["read"]' });
   expect(f.rows.get("sibling")).toMatchObject({ enabled: false, allowedToolNames: null });
-  expect(f.mcp.notifyRosterChanged).toHaveBeenCalledExactlyOnceWith({}, {});
+  // Provisioning refreshes the roster, then the approved access change refreshes it again.
+  expect(f.mcp.notifyRosterChanged.mock.calls).toEqual([[{}, {}], [{}, {}]]);
 });
 
 it("an ended run refuses an approved access write before changing any connection", async () => {

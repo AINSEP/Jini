@@ -789,6 +789,11 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     latestComposerRef.current.setDraft('');
     latestComposerRef.current.closeMention();
     for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
+    // A transport can refuse before React commits these clears. Refusal restoration must see
+    // the emptied composer, rather than mistaking the sent text/files for a newer draft.
+    latestDraftRef.current = '';
+    latestAttachmentsRef.current = [];
+    latestFoldersRef.current = [];
     const redaction = guard.redact({ text: prompt.trim() }, {});
     try {
       await sendGuardedPrompt({ redaction, attachments, folders, composerDraft: draft });
