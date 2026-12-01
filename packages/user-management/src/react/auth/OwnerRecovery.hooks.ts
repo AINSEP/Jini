@@ -67,7 +67,10 @@ export function useRecoveryCodeSignIn(
   const [code, setCode] = useState(''), [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
   const [failure, setFailure] = useState<UserFacingError | null>(null);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState('');
-  async function recoverAccount() {
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (password !== confirmation) { setMessage(copy.mismatch); return; }
+    setBusy(true); setMessage(''); setFailure(null);
     try {
       await recover({ code: code.trim(), password });
       setMessage(copy.recovered);
@@ -77,12 +80,6 @@ export function useRecoveryCodeSignIn(
       // secrets are cleared in finally so a failed or successful attempt never leaves a password in component state
       setCode(''); setPassword(''); setConfirmation(''); setBusy(false);
     }
-  }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (password !== confirmation) { setMessage(copy.mismatch); return; }
-    setBusy(true); setMessage(''); setFailure(null);
-    await recoverAccount();
   }
   return { code, setCode, password, setPassword, confirmation, setConfirmation, failure, busy, message, submit };
 }
@@ -95,7 +92,8 @@ export function useRecoveryKit(
   const { issue, describeFailure } = required;
   const [password, setPassword] = useState(''), [code, setCode] = useState(''), [codes, setCodes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState<UserFacingError | null>(null);
-  async function issueCodes() {
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setBusy(true); setError(null); setCodes([]);
     try {
       setCodes((await issue({ password, ...(code ? { code } : {}) })).codes);
     } catch (error) {
@@ -103,10 +101,6 @@ export function useRecoveryKit(
     } finally {
       setPassword(''); setCode(''); setBusy(false);
     }
-  }
-  async function submit(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError(null); setCodes([]);
-    await issueCodes();
   }
   return { password, setPassword, code, setCode, codes, setCodes, busy, error, submit };
 }
@@ -137,7 +131,10 @@ export function useOwnerPasswordReset(
   const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false), [message, setMessage] = useState('');
   const [failure, setFailure] = useState<UserFacingError | null>(null);
-  async function resetPassword() {
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (password !== confirmation) { setMessage(copy.mismatch); return; }
+    setBusy(true); setMessage(''); setFailure(null);
     try {
       await reset({ password });
       setMessage(copy.reset);
@@ -146,12 +143,6 @@ export function useOwnerPasswordReset(
     } finally {
       setPassword(''); setConfirmation(''); setBusy(false);
     }
-  }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (password !== confirmation) { setMessage(copy.mismatch); return; }
-    setBusy(true); setMessage(''); setFailure(null);
-    await resetPassword();
   }
   return { password, setPassword, confirmation, setConfirmation, busy, message, failure, submit };
 }

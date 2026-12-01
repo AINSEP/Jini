@@ -7,28 +7,21 @@ import { escapeHtml } from "@jini-ai/core/text";
  * own `res.send`, keeping `Content-Length` and the weak ETag the hand-written routes produced.
  */
 
-/** The rendered page: markup-escaped title and message in a minimal document.
- * @complexity O(n) in the text length.
- */
-function renderPage({ title, message }: { readonly title: string; readonly message: string }, _optional: Record<string, never> = {}): string {
-  return `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>${escapeHtml({ text: title })}</title></head>
-<body>
-  <h1>${escapeHtml({ text: title })}</h1>
-  <p>${escapeHtml({ text: message })}</p>
-</body>
-</html>`;
-}
-
-/** One finished newsletter page as a web `Response` with the given status.
+/** One finished newsletter page: markup-escaped title and message in a minimal document.
  * @complexity O(n) in the text length.
  */
 export function newsletterPage(
   { status, title, message }: { readonly status: number; readonly title: string; readonly message: string },
   _optional: Record<string, never> = {},
 ): Response {
-  return new Response(renderPage({ title, message }), { status, headers: { "content-type": "text/html; charset=utf-8" } });
+  return new Response(`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>${escapeHtml({ text: title })}</title></head>
+<body>
+  <h1>${escapeHtml({ text: title })}</h1>
+  <p>${escapeHtml({ text: message })}</p>
+</body>
+</html>`, { status, headers: { "content-type": "text/html; charset=utf-8" } });
 }
 
 /** The query `token` as a string; anything else (absent, repeated, non-string) is the empty token, which the
