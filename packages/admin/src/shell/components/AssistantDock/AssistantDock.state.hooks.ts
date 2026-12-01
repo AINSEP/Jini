@@ -133,13 +133,13 @@ function useDockChrome({ props, hooks, deps }: { props: DockProps["props"] } & P
 function useDockPreferences({ props, t, hooks }: { props: DockProps["props"]; t: DockTranslate } & Pick<Parameters<typeof useAssistantDockState>[0], "hooks" | "deps">, _optional = {}) {
   const { useConfirmRequest, useChatSettingsDialog, useDockAgentPermissions } = hooks;
   const {
-    useChatDisplayPreferences: useChatDisplayPreferencesOverride,
+    useChatDisplayPreferences = hooks.useChatDisplayPreferences,
     useChatAgentPlugins = hooks.useChatAgentPlugins,
     useAssistantRuntimePreferences = hooks.useAssistantRuntimePreferences,
   } = props;
   const conversationDelete = useConfirmRequest({});
   // Gear menu: per-operator transcript display, applied to the pane at once.
-  const chatDisplay = useDockDisplayPreferences({ override: useChatDisplayPreferencesOverride, hooks });
+  const chatDisplay = useChatDisplayPreferences();
   // Gear menu: per-person Agent plugins mode; Off hides the pane's "Using" chip at once.
   const agentPlugins = useChatAgentPlugins();
   // Gear menu: per-person runtime switches; the server reads them when it starts the next run.
@@ -297,7 +297,7 @@ function useDockRun({ props, t, execution, agent, transportState, composer, hook
   const { runtimeAccess } = agent;
   const { chats, transport } = transportState;
   const { selectedPluginRefIds, selectedSkills } = composer;
-  const handleMessagesChange = useMessages({ deps: MESSAGE_CHANGE_DEPS, publishSettingsRefresh, publishContentRefresh, publishMessages: (messages) => { publishMessages(messages); }, chats });
+  const handleMessagesChange = useMessages({ deps: MESSAGE_CHANGE_DEPS, publishSettingsRefresh, publishContentRefresh, publishMessages, chats });
   const runContext = useContext({
     agentBridge,
     model: localCliSelection.model,
@@ -321,12 +321,6 @@ function useDockRun({ props, t, execution, agent, transportState, composer, hook
   const refreshSignal = useConversationRefreshSignal({ conversationId: chats.activeId, port: defaultAssistantChatsPort });
 
   return { runContext, activeTitle, handleSelectionChange, failureSurface, emptyState, refreshSignal };
-}
-
-/** Resolve the injectable preference owner with the same unconditional hook call as the dock. */
-function useDockDisplayPreferences({ override, hooks }: { override: AssistantDockProps["useChatDisplayPreferences"] } & Pick<Parameters<typeof useAssistantDockState>[0], "hooks">, _optional = {}) {
-  const usePreferences = override ?? hooks.useChatDisplayPreferences;
-  return usePreferences();
 }
 
 /**

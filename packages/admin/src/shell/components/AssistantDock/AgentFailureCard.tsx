@@ -22,11 +22,7 @@ export function AgentFailureCard({ useTHook, useAgentFailureCardHook, formatUser
   return (
     <div className="jini-agent-failure jini-message-error">
       <ErrorNotice failure={formatted} t={t} className="jini-notice jini-notice-error" role="status" />
-      <AgentFailureAction failure={failure} />
+      {failure.switchAgent ? <button type="button" onClick={failure.switchAgent}>{failure.switchLabel}</button> : null}
     </div>
   );
-}
-
-function AgentFailureAction({ failure }: { failure: NonNullable<ReturnType<typeof useAgentFailureCard>> }) {
-  return failure.switchAgent ? <button type="button" onClick={failure.switchAgent}>{failure.switchLabel}</button> : null;
 }

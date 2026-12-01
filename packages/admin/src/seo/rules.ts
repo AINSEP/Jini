@@ -50,12 +50,6 @@ export function overrideOrClear<V>({ value }: { value: V }, _optional: Record<st
   return value === "" ? null : value;
 }
 
-/** An optional site-wide default's controlled-input value — `react/pages/SeoPage.tsx`'s three optional defaults
- *  (`defaultDescription`, `defaultOgImage`, `twitterSite`) all fall back to `""` the same way. */
-export function orEmpty({ value }: { value: string | undefined }, _optional: Record<string, never> = {}): string {
-  return value ?? "";
-}
-
 /** The X (twitter) fields the "Customize for X/Twitter" disclosure holds, each paired with the social
  *  preview (Open Graph) value it falls back to. */
 export type SeoXFieldKey = 'twitterTitle' | 'twitterDescription' | 'twitterImage';
@@ -98,14 +92,6 @@ export function inheritedXFor({ key, meta, touched }: { key: string; meta: Admin
   const xKey = ({ ogTitle: 'twitterTitle', ogDescription: 'twitterDescription', ogImage: 'twitterImage' } as const)[key as 'ogTitle'];
   if (!xKey || xKey in touched) return null;
   return xResolvedValue({ key: xKey, meta }) === '' ? xKey : null;
-}
-
-/** A pending-action button's label — `react/pages/SeoPage.tsx` uses this for both the save-settings button
- *  ("Saving…"/"Save settings") and the regenerate-sitemap button ("Working…"/"Regenerate
- *  sitemap"), same `pending ? … : …` shape, different copy. Also reused by `SitemapModal.tsx`'s
- *  own footer Regenerate button — same two states, same copy, different trigger. */
-export function actionLabel({ pending, pendingLabel, idleLabel }: { pending: boolean; pendingLabel: string; idleLabel: string }, _optional: Record<string, never> = {}): string {
-  return pending ? pendingLabel : idleLabel;
 }
 
 /**
