@@ -4387,7 +4387,6 @@
   "types": "./dist/screens/plugins/hooks/use-admin-surface-frame.hooks.d.ts",
   "symbols": {
    "AdminSurfaceFrameController": "interface:44be68e36c",
-   "AdminSurfaceFrameStatus": "type:611ade0abb",
    "useAdminSurfaceFrame": "function:657a8b1387"
   }
  },
@@ -4395,7 +4394,6 @@
   "types": "./dist/screens/plugins/hooks/use-agent-plugin-details-modal.hooks.d.ts",
   "symbols": {
    "AgentPluginDetailsModalController": "type:3484608c9c",
-   "AgentPluginDetailsModalDependencies": "interface:9c9e3bbe07",
    "useAgentPluginDetailsModal": "function:9ab783d135",
    "useAgentPluginDetailsView": "function:2a35613126"
   }
@@ -4403,14 +4401,12 @@
  "./screens/plugins/hooks/use-agent-plugin-disable-confirm.hooks": {
   "types": "./dist/screens/plugins/hooks/use-agent-plugin-disable-confirm.hooks.d.ts",
   "symbols": {
-   "AgentPluginDisableConfirmController": "interface:2a44f0c595",
    "useAgentPluginDisableConfirm": "function:d58aadc4e0"
   }
  },
  "./screens/plugins/hooks/use-agent-plugin-install.hooks": {
   "types": "./dist/screens/plugins/hooks/use-agent-plugin-install.hooks.d.ts",
   "symbols": {
-   "AGENT_PLUGIN_ZIP_MAX_BYTES": "variable:4e99d8f54b",
    "AgentPluginInstallController": "type:ffc38eb901",
    "AgentPluginInstallHost": "interface:15642ed2d1",
    "useAgentPluginInstall": "function:c1f2bdb945"
@@ -4451,7 +4447,6 @@
  "./screens/plugins/hooks/use-plugin-install.hooks": {
   "types": "./dist/screens/plugins/hooks/use-plugin-install.hooks.d.ts",
   "symbols": {
-   "InstallApiError": "interface:a051934145",
    "IsInstallApiError": "type:d492b50420",
    "PluginInstallController": "type:b3d1677876",
    "usePluginInstall": "function:425a85674b"
@@ -4461,7 +4456,6 @@
   "types": "./dist/screens/plugins/hooks/use-plugin-package-files.hooks.d.ts",
   "symbols": {
    "PluginPackageFilesController": "interface:d00ebf4494",
-   "PluginPackageFilesDependencies": "interface:877fb71160",
    "usePluginPackageFiles": "function:05b9b39614"
   }
  },
@@ -4475,7 +4469,6 @@
  "./screens/plugins/hooks/use-plugin-remove-confirm.hooks": {
   "types": "./dist/screens/plugins/hooks/use-plugin-remove-confirm.hooks.d.ts",
   "symbols": {
-   "PluginRemoveConfirmController": "interface:a8275ca951",
    "usePluginRemoveConfirm": "function:63e7488b78"
   }
  },

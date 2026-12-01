@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { ChatPaneComposerHandle, ComposerDiscoveryGroup } from "../../react/kit.js";
-import { rankComposerDiscoveryGroups } from "./composer-capabilities.js";
+import { composerSlashPrefix, rankComposerDiscoveryGroups } from "./composer-capabilities.js";
 import type { SelectedComposerSkill } from "./selected-skills.js";
 
 /** Uses the existing plugin tray and the same sticky-until-removed context behavior. */
@@ -29,10 +29,6 @@ interface DraftShape {
 
 const BLANK_DRAFT: DraftShape = { blank: true, slashQuery: "" };
 
-function draftShapeOf({ draft }: { draft: string }, _options: Record<string, never> = {}): DraftShape {
-  return { blank: draft.trim().length === 0, slashQuery: /^\/[^\s/]*/.exec(draft)?.[0] ?? "" };
-}
-
 /** Jini owns filtering/keyboard behavior but exposes no rank or draft-change slot. Capture the
  * composer's change event at its existing host wrapper and supply an ordered catalog. Read the
  * live textarea for picks too, covering programmatic voice/draft restore without polling. */
@@ -41,7 +37,7 @@ export function useComposerDiscoveryDraft(catalog: readonly ComposerDiscoveryGro
   const [shape, setShape] = useState<DraftShape>(BLANK_DRAFT);
   // Returning `previous` when nothing the dock reads changed is what lets React skip the render.
   const adoptDraft = useCallback((draft: string) => {
-    const next = draftShapeOf({ draft });
+    const next = { blank: draft.trim().length === 0, slashQuery: composerSlashPrefix({ draft }) };
     setShape(previous => (previous.blank === next.blank && previous.slashQuery === next.slashQuery ? previous : next));
   }, []);
   const captureDraft = useCallback((event: FormEvent<HTMLDivElement>) => {

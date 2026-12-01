@@ -273,15 +273,18 @@ function nameMatchRank({ name, query }: { name: string; query: string }, _option
   return name.includes(query) ? 3 : 4;
 }
 
+/** Only the leading slash token affects ranking; arguments leave the cached draft shape alone. */
+export function composerSlashPrefix({ draft }: { draft: string }, _optional = {}): string {
+  return /^\/[^\s/]*/.exec(draft)?.[0] ?? "";
+}
+
 /** Global name-first ranking, independent of source/group order. Jini still owns filtering and
  * locked argument grammar. Single-item groups preserve each source label while allowing ranks
  * to interleave across sources instead of giving an entire early group priority. */
 export function rankComposerDiscoveryGroups({ groups, draft }: { groups: readonly ComposerDiscoveryGroup[]; draft: string }, _optional = {}): readonly ComposerDiscoveryGroup[] {
-  const match = /^\/([^\s/]*)/.exec(draft);
-  if (!match) return groups;
-  // Group 1 is `([^\s/]*)` — it always participates once the regex matches (possibly as ""), so
-  // the `?? ""` never fires; it only satisfies this package's `noUncheckedIndexedAccess`.
-  const query = (match[1] ?? "").toLowerCase();
+  const prefix = composerSlashPrefix({ draft });
+  if (!prefix) return groups;
+  const query = prefix.slice(1).toLowerCase();
   const rows = groups.flatMap(group => group.items.map(item => ({ group, item, name: discoveryName(item) })));
   // A related plugin/skill pair shares an identity; choose the best name tier for the family,
   // then list its installed skill first. Unrelated names keep the strict tier ordering.
