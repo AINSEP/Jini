@@ -49,6 +49,6 @@ export * from './commands/command.js';
 export * from './entity-liveness.js';
 export * from './tools/args.js';
 
-export type { AuthorizationPort, AuthorizationRequired, AuthorizationOptional } from './authorization.js';
+export type { AuthorizationPort, AuthorizationRequired, AuthorizationOptional } from "@jini-ai/core/tool-permissions";
 
 export type { PostStatus, PublicPostKind } from "./post-vocabulary.js";

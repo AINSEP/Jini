@@ -6,6 +6,22 @@
  * Provider-neutral comments provider contracts (type-only). Registry/definition/selection-store/renderer boundaries
  * live in core so the cms comments owner can be typed against them while hosts inject the runtime registry factory. */
 export type CommentStatus = 'pending' | 'approved' | 'spam' | 'trash';
+/** Per-site moderation and ingress settings, shared by browser and server boundaries. */
+export interface CommentsSettings {
+  /** Master on/off — comments can be disabled per site (Ghost dropped them entirely; §3.5). */
+  enabled: boolean;
+  /** New comments start `pending` (moderated) vs `approved` (open). */
+  requireModeration: boolean;
+  /** Max threading depth; replies deeper than this are flattened to this level. */
+  maxDepth: number;
+  /** Close submissions on entries older than N days; `null` = never close. */
+  closeAfterDays: number | null;
+  /** Above this spam score the ingress files a comment straight to `spam`. */
+  spamAutoRejectScore: number;
+  /** Max submissions per IP-hash per rolling window (rate-limit seam). */
+  maxPerIpPerHour: number;
+}
+
 /** Optional executable assets are declared separately; ordinary thread HTML remains visible. */
 export interface CommentThreadScript { readonly src: string }
 export interface CommentThreadRendererPort {

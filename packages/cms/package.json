@@ -644,7 +644,6 @@
       "./redirects/publish-ports": "universal",
       "./navigation/publish-ports": "universal",
       "./forms/publish-ports": "universal",
-      "./content-types/publish-ports": "universal",
       "./taxonomy/publish-ports": "universal",
       "./entries/publish-ports": "universal",
       "./widgets/publish-ports": "universal",
@@ -4615,11 +4614,6 @@
       "types": "./dist/forms/publish-ports.d.ts",
       "import": "./dist/forms/publish-ports.js",
       "default": "./dist/forms/publish-ports.js"
-    },
-    "./content-types/publish-ports": {
-      "types": "./dist/content-types/publish-ports.d.ts",
-      "import": "./dist/content-types/publish-ports.js",
-      "default": "./dist/content-types/publish-ports.js"
     },
     "./taxonomy/publish-ports": {
       "types": "./dist/taxonomy/publish-ports.d.ts",

@@ -9,19 +9,13 @@
 export type {
   ContentTypeFieldKind,
   IndexableFieldKind,
-  StorageOnlyFieldKind,
   ContentTypeFieldDef,
   ContentTypeStatus,
   ContentTypeRecord,
   ActorPrincipalKind,
   ActorIdentityInput,
 } from "./types.js";
-/**
- * `CONTENT_TYPE_FIELD_KINDS`/`isContentTypeFieldKind` answer "may this kind be DECLARED and
- * STORED". `INDEXABLE_FIELD_KINDS`/`isIndexableFieldKind` answer the narrower "may this kind be
- * `queryable`, and therefore reach `mapFieldKindToCast`". A host writing its own DDL provisioner
- * needs the second pair, not the first — they are no longer the same set.
- */
+/** Declaration kinds include storage-only values; queryability uses the narrower indexable set. */
 export {
   CONTENT_TYPE_FIELD_KINDS,
   CONTENT_TYPE_SCALAR_KINDS,
@@ -32,7 +26,6 @@ export {
 } from "./types.js";
 
 export type { ContentTypeListPort } from "./list.js";
-export { listContentTypes } from "./list.js";
 
 export { parseContentTypeFieldDefs } from "./field-defs.js";
 
@@ -62,24 +55,14 @@ export {
   ContentTypeAlreadyExistsError,
   ValidationError,
   ContentTypeLifecycleError,
-  CleanupNotEligibleError,
 } from "./errors.js";
 export { contentTypeWriteErrorStatus } from "./write-error-status.js";
 
-/**
- * The queryable-field index machinery. `IDENTIFIER_GRAMMAR_PATTERN` is exported because it is the
- * single definition of the identifier grammar — the published agent-tool schemas reference it
- * rather than restating it, and a consumer validating input ahead of a call must reach the same
- * one. `mapFieldKindToCast`/`buildQueryableFieldIndexName` are what a host's own DDL provisioner
- * needs in order to generate the same index names this module expects to find. The index-name
- * builder returns a promise: await its Web Crypto hash before passing the name to DDL.
- */
+/** Identifier grammar and live index-transition contracts used by schema writes. */
 export type { FieldIndexState, FieldIndexTransition } from "./index-provisioning.js";
 export {
   IDENTIFIER_GRAMMAR_PATTERN,
   validateIdentifierGrammar,
-  mapFieldKindToCast,
-  buildQueryableFieldIndexName,
   resolveFieldIndexTransition,
 } from "./index-provisioning.js";
 
@@ -113,28 +96,12 @@ export type {
   ContentTypeLifecycleOp,
   ContentTypeLifecycleHandler,
   LifecycleDispatchDeps,
-  LifecycleDispatchInput,
 } from "./lifecycle-dispatch.js";
 export {
   CONTENT_TYPE_LIFECYCLE_OP_NAMES,
   CONTENT_TYPE_LIFECYCLE_OPS,
   parseContentTypeLifecycleOp,
 } from "./lifecycle-dispatch.js";
-
-/**
- * Cleanup is the permanent-removal path for a tombstoned type. Both halves are gateway-mediated:
- * this module never performs the destructive removal on its own authority, it plans and then
- * forwards a redeemed confirmation token.
- */
-export type {
-  CleanupEligibilityCheckRepoPort,
-  PlanCleanupGatewayPort,
-  PlanCleanupRequired,
-  ExecuteCleanupGatewayPort,
-  CleanupRemovalRepoPort,
-  ExecuteCleanupRequired,
-} from "./cleanup.js";
-export { planCleanup, executeCleanup } from "./cleanup.js";
 
 /**
  * The in-memory repository and the no-op index provisioner. The latter is the correct

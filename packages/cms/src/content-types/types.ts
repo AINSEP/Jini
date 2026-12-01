@@ -1,30 +1,7 @@
 import type { IndexableFieldKind, ContentTypeFieldKind, ContentTypeFieldDef, ContentTypeStatus, ContentTypeRecord } from '@jini-ai/core/contracts/content-types';
 export type { IndexableFieldKind, ContentTypeFieldKind, ContentTypeFieldDef, ContentTypeStatus, ContentTypeRecord } from '@jini-ai/core/contracts/content-types';
-/**
- * @file Shared vocabulary for the `content-types` package.
- *
- * Purpose:
- * The closed field-kind enum, the content-type record shape, and the generic `Result<T,E>`
- * envelope every write-service/lifecycle/cleanup export in this package returns. Kept as plain
- * data types with no I/O so every other module in this package (and `features/entries`, which
- * consumes a content type's `fields` to validate an entry's `fieldsJson`) can depend on it
- * without pulling in any adapter.
- *
- * How it relates to the project:
- * The expression-index query surface requires the field-kind enum to be closed and
- * mapped through a fixed lookup table (`index-provisioning.ts`), never interpolated — this file
- * is that enum's single source of truth so the write-service's validation and the index
- * provisioner's CAST-mapping can never drift apart.
- *
- * The enum is SPLIT rather than flat (2026-09-05): a kind is either INDEXABLE — it may carry
- * `queryable: true` and therefore may reach `mapFieldKindToCast` — or STORAGE-ONLY, stored
- * verbatim in `fieldsJson` and never indexed, sorted, or filtered on. The split is what keeps the
- * CAST table's exhaustiveness compiler-enforced without forcing a CAST target to be invented for a
- * kind that has none; see `index-provisioning.ts`'s `KIND_TO_CAST_LITERAL`.
- *
- * Architectural role:
- * `features/content-types` domain vocabulary. No dependencies.
- */
+/** Shared field-kind vocabulary. Storage-only kinds cannot be queryable; the write-service
+ * and transition resolver enforce that distinction before calling the injected index provisioner. */
 
 /**
  * — the closed, 5-entry INDEXABLE SCALAR set. Never extend ad hoc.
@@ -36,17 +13,7 @@ export type { IndexableFieldKind, ContentTypeFieldKind, ContentTypeFieldDef, Con
  */
 export const CONTENT_TYPE_SCALAR_KINDS = ["text", "integer", "real", "boolean", "datetime"] as const;
 
-/**
- * — kinds that MAY carry `queryable: true` and therefore MAY reach
- * `mapFieldKindToCast`. Every member MUST have an entry in `index-provisioning.ts`'s
- * `KIND_TO_CAST_LITERAL`; the compiler enforces this via `Record<IndexableFieldKind, string>`, so
- * adding a member here fails the build until a CAST literal is supplied for it.
- *
- * `relation` stores a foreign entity id and shares `text`'s storage class, so its CAST target is
- * the already-present literal `"TEXT"` — it adds a KEY to that table, never a new VALUE to the
- * DDL alphabet.
- * See docs/decisions/DR-001-safe-schema-and-index-transitions.md.
- */
+/** Kinds permitted to be queryable. Relation values use the text storage class. */
 export const INDEXABLE_FIELD_KINDS = [...CONTENT_TYPE_SCALAR_KINDS, "relation"] as const satisfies readonly IndexableFieldKind[];
 
 /**
@@ -57,7 +24,6 @@ export const INDEXABLE_FIELD_KINDS = [...CONTENT_TYPE_SCALAR_KINDS, "relation"] 
  */
 export const STORAGE_ONLY_FIELD_KINDS = ["json"] as const;
 
-export type StorageOnlyFieldKind = (typeof STORAGE_ONLY_FIELD_KINDS)[number];
 
 /**
  * — the closed field-kind enum. UNCHANGED NAME AND MEANING for every existing
@@ -81,8 +47,7 @@ export const CONTENT_TYPE_FIELD_KINDS = [
  * it is trusted anywhere near DDL construction (`index-provisioning.ts`) or write validation.
  *
  * Note the division of labour with {@link isIndexableFieldKind}: passing THIS gate means the value
- * is a legal kind to DECLARE and STORE. It does NOT license a CAST — `mapFieldKindToCast` applies
- * the narrower gate, because "storable" and "indexable" are no longer the same set.
+ * is a legal kind to DECLARE and STORE. Queryability additionally requires the narrower indexable gate.
  *
  * @complexity O(1) — a fixed-size array membership test.
  * @overallScore 100
@@ -93,13 +58,11 @@ export function isContentTypeFieldKind(required: { value: unknown }, _optional: 
 }
 
 /**
- * Type guard for {@link IndexableFieldKind} — the gate `mapFieldKindToCast` applies instead of
- * {@link isContentTypeFieldKind}, and the gate `write-service.ts` applies to reject
+ * Type guard for {@link IndexableFieldKind}, applied by `write-service.ts` to reject
  * `queryable: true` on a storage-only kind.
  *
  * For all five original scalars this predicate and {@link isContentTypeFieldKind} agree exactly,
- * which is what makes narrowing the CAST gate behavior-preserving for every input that could
- * exist before `relation`/`json` were introduced.
+ * preserving their original queryability after `relation`/`json` were introduced.
  *
  * @complexity O(1) — a fixed-size array membership test.
  * @overallScore 100

@@ -26,7 +26,8 @@ import type { ISODateTime, JsonObject, UUID } from "@jini-ai/core/primitives";
  * separate, explicit, `comments.delete.force`-gated act, mirroring the trash→purge ladder).
  */
 export const COMMENT_STATUSES = ["pending", "approved", "spam", "trash"] as const;
-export type CommentStatus = (typeof COMMENT_STATUSES)[number];
+export type { CommentStatus, CommentsSettings } from "@jini-ai/core/contracts/site/comments-providers";
+import type { CommentStatus } from "@jini-ai/core/contracts/site/comments-providers";
 
 /** The moderation transitions recorded, append-only, in the moderation log. */
 export type ModerationAction =
@@ -147,26 +148,6 @@ export interface ModerationQueuePage {
   items: CommentRecord[];
   /** Opaque keyset cursor for the next page, or `null` at the end. */
   nextCursor: string | null;
-}
-
-/**
- * Declarative, per-workspace Comments settings. Stored via the Settings Layered Ledger
- * under the `comments.*` namespace once the plugin settings path lands — NOT as a
- * comment table. Typed here so the moderation logic and ingress policy share one shape.
- */
-export interface CommentsSettings {
-  /** Master on/off — comments can be disabled per site (Ghost dropped them entirely; §3.5). */
-  enabled: boolean;
-  /** New comments start `pending` (moderated) vs `approved` (open). */
-  requireModeration: boolean;
-  /** Max threading depth; replies deeper than this are flattened to this level. */
-  maxDepth: number;
-  /** Close submissions on entries older than N days; `null` = never close. */
-  closeAfterDays: number | null;
-  /** Above this spam score the ingress files a comment straight to `spam`. */
-  spamAutoRejectScore: number;
-  /** Max submissions per IP-hash per rolling window (rate-limit seam). */
-  maxPerIpPerHour: number;
 }
 
 /**

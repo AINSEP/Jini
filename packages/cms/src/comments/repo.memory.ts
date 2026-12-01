@@ -1,3 +1,4 @@
+import { buildCommentThread } from "./thread.js";
 /**
  * @file In-memory `CommentRepoPort` adapter (rule-of-two "test/dev" half;
  * `repo.sqlite.ts` is the durable half).
@@ -6,13 +7,6 @@ import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cur
 
 import type { CommentRepoPort } from "./ports.js";
 import type { CommentRecord, CommentStatus, CommentThreadNode, ModerationLogEntry, ModerationQueuePage } from "./types.js";
-
-function buildThread(comments: readonly CommentRecord[], parentId: string | null): CommentThreadNode[] {
-  return comments
-    .filter((c) => c.parentId === parentId)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((comment) => ({ comment, replies: buildThread(comments, comment.id) }));
-}
 
 export class InMemoryCommentRepo implements CommentRepoPort {
   private comments: CommentRecord[];
@@ -53,7 +47,7 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     const scoped = this.comments.filter(
       (c) => c.workspaceId === required.workspaceId && c.entryId === required.entryId && statuses.includes(c.status)
     );
-    return buildThread(scoped, null);
+    return buildCommentThread({ comments: scoped.sort((a, b) => a.createdAt.localeCompare(b.createdAt)), parentId: null });
   }
 
   async listModerationQueue(required: {

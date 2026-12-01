@@ -11,7 +11,6 @@ import { InMemoryEventBus } from "./forms/__tests__/eventing.fixture.js";
 import { InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo } from "./forms/__tests__/repo.fixture.js";
 import type { FormDefinitionRecord } from "./forms/types.js";
 import type { MailerSendResult } from "./forms/ports.js";
-import { planCleanup } from "./content-types/cleanup.js";
 import { buildMediaRegistrations, type MediaToolDeps } from "./media/tool-registrations.js";
 import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryMediaRepo } from "./media/repo.memory.js";
 import { InMemoryBlobStore } from "./media/blob-store.memory.js";
@@ -134,18 +133,6 @@ test.each(["throws", "refuses", "string"])("H: notification %s logs safely and c
   expect([deliveries, siblings]).toEqual([2, 1]);
   expect(sink).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(sink.mock.calls)).not.toContain(SECRET);
-});
-
-test("H: cleanup gateway refusal preserves reason without reflecting adapter text", async () => {
-  let plans = 0;
-  const result = await planCleanup({ deps: {
-    clock: { nowMs: () => Date.parse("2026-11-01") }, authorize: async () => ({ allowed: true, reason: "matched" }),
-    repo: { findByKey: async () => ({ status: "tombstone", tombstonedAt: "2026-01-01" }) },
-    gateway: { plan: async () => { plans++; return { ok: false, error: failure() }; } },
-  }, input: { workspaceId: "ws", actorId: "actor", contentTypeKey: "article", exportReference: "export" } });
-  expect(plans).toBe(1);
-  expect(result.ok).toBe(false);
-  if (!result.ok) expect([result.error.reason, result.error.message]).toEqual(["gateway_rejected", "The cleanup gateway refused the plan for content type article (Error)."]);
 });
 
 test.each(["DOCUMENT_TEXT_UNAVAILABLE", "DOCUMENT_TEXT_FAILED"] as const)("H: library read %s returns fixed copy", async code => {

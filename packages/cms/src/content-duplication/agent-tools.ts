@@ -22,10 +22,8 @@
  * `tool-registrations.ts`'s handler.
  */
 
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "deletes-durable-state" | "mints-token";
+import type { AgentToolDefinition } from "@jini-ai/core";
 
-export type AgentToolDefinition = SharedAgentToolDefinition;
 
 function describeContentDuplication({ readToolName }: { readToolName: string }): string {
   return "Creates a copy of an existing resource — a post, a page, a form, a media asset, and (as more resource " +

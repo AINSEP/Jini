@@ -140,22 +140,21 @@ function moderationFailureError(required: { commentId: string; result: { reason:
  * @overallScore 100
  */
 function buildCommentsModerationHandler(
-  routeDeps: CommentsPackageToolDeps,
-  spec: { permission: string; action: ModerationAction; toStatus: CommentStatus },
+  { routeDeps, action, toStatus }: { routeDeps: CommentsPackageToolDeps; action: ModerationAction; toStatus: CommentStatus },
 ): ToolHandler {
   return async (ctx) => {
     const input = requireInputRecord({ input: ctx.input });
     const commentId = requireString({ input: input, key: "commentId" });
 
-    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: spec.permission }, { entityType: "comment", entityId: commentId });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "comments.moderate" }, { entityType: "comment", entityId: commentId });
 
     await routeDeps.commentsReady;
     const result = await routeDeps.commentWriteService.applyModeration({
       workspaceId: routeDeps.workspaceId,
       id: commentId,
       expectedVersion: requireNumber({ input, key: "expectedVersion" }),
-      action: spec.action,
-      toStatus: spec.toStatus,
+      action,
+      toStatus,
       actorPrincipalId: ctx.principal.id,
       note: typeof input.note === "string" ? input.note : null,
     });
@@ -163,11 +162,9 @@ function buildCommentsModerationHandler(
       throw moderationFailureError({ commentId, result });
     }
 
-    return { moderated: { commentId, toStatus: spec.toStatus } };
+    return { moderated: { commentId, toStatus } };
   };
 }
-
-const COMMENTS_TRASH_TOOL_ID = "comments_trash_comment";
 
 /** See `trash/trash-item-tool.ts`'s identical constant's doc — duplicated here rather than
  *  imported, the same "structurally typed, no `features/trash` import" convention this file's own
@@ -364,10 +361,6 @@ const commentsUpdateSettingsHandler = ({ deps }: CommentsHandlerArgs): ToolHandl
   return { settings };
 };
 
-const commentsApproveCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => buildCommentsModerationHandler(deps, { permission: "comments.moderate", action: "approve", toStatus: "approved" });
-
-const commentsMarkCommentSpamHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => buildCommentsModerationHandler(deps, { permission: "comments.moderate", action: "mark_spam", toStatus: "spam" });
-
 /** Reversibly trashes a comment through the existing moderation and version checks. */
 const commentsTrashCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
@@ -400,8 +393,6 @@ const commentsTrashCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler
 
 };
 
-const commentsRestoreCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler => buildCommentsModerationHandler(deps, { permission: "comments.moderate", action: "restore", toStatus: "approved" });
-
 /**
  * The package-side builder: the id -> handler table over the comments catalog. It takes no host
  * metadata (search vocabulary, approval policy) and no default surfaces; the host binding adds both.
@@ -418,10 +409,10 @@ export function buildCommentsToolRegistrations(
     comments_list_moderation_queue: commentsListModerationQueueHandler(args),
     comments_get_settings: commentsGetSettingsHandler(args),
     comments_update_settings: commentsUpdateSettingsHandler(args),
-    comments_approve_comment: commentsApproveCommentHandler(args),
-    comments_mark_comment_spam: commentsMarkCommentSpamHandler(args),
+    comments_approve_comment: buildCommentsModerationHandler({ routeDeps: deps, action: "approve", toStatus: "approved" }),
+    comments_mark_comment_spam: buildCommentsModerationHandler({ routeDeps: deps, action: "mark_spam", toStatus: "spam" }),
     comments_trash_comment: commentsTrashCommentHandler(args),
-    comments_restore_comment: commentsRestoreCommentHandler(args),
+    comments_restore_comment: buildCommentsModerationHandler({ routeDeps: deps, action: "restore", toStatus: "approved" }),
   };
 
   // No `unwiredToolIds`: Comments wires its ENTIRE catalog, same tripwire discipline as Forms.

@@ -6,10 +6,9 @@ import { ToolInputError } from "@jini-ai/core";
 import { writeDuringOthersRollback } from "../../core/__tests__/support/concurrent-rollback.js";
 
 import { InMemoryCommentRepo } from "../repo.memory.js";
-import { commentRepoFor } from "../sql/index.js";
+import { InspectedSqlCommentRepo, type InspectedCommentRepo } from "./support/inspected-comment-repo.js";
 import { eachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
-import type { CommentRepoPort } from "../ports.js";
 import type { CommentRecord } from "../types.js";
 
 /**
@@ -46,7 +45,7 @@ function makeComment(overrides: Partial<CommentRecord> = {}): CommentRecord {
 const sqlAdapters = eachDialect({
   tables: tableNames,
   createTables,
-  make: (db) => ({ repo: commentRepoFor({ kernel: db, tables }, {}), db }),
+  make: (db) => ({ repo: new InspectedSqlCommentRepo({ kernel: db, tables }, {}), db }),
 }, {});
 
 // PGlite's WASM startup and fixture DDL belong to setup, not the rollback test's 5-second budget.
@@ -83,7 +82,7 @@ for (const adapter of sqlAdapters) {
   });
 }
 
-function runSuite(label: string, makeRepo: () => CommentRepoPort | Promise<CommentRepoPort>) {
+function runSuite(label: string, makeRepo: () => InspectedCommentRepo | Promise<InspectedCommentRepo>) {
   test(`[${label}] approved public pages are entry/workspace scoped, bounded and keyset-paginated`, async () => {
     const repo = await makeRepo();
     for (const comment of [

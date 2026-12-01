@@ -3290,7 +3290,6 @@
    "ModerationLogTables": "type:cd48f0b371",
    "SqlCommentRepo": "class:d034f3220e",
    "commentRepoFor": "function:7b7e10ba81",
-   "toLogEntry": "function:b48d1b8089",
    "toLogRow": "function:8896576c5f",
    "toRecord": "function:a8f09c3aa8",
    "toRow": "function:bf4685f774"
@@ -3299,8 +3298,6 @@
  "./content-duplication/agent-tools": {
   "types": "./dist/content-duplication/agent-tools.d.ts",
   "symbols": {
-   "AgentToolDefinition": "type:192671f78a",
-   "AgentToolSideEffect": "type:1baebbfbe6",
    "buildContentDuplicationAgentToolCatalog": "function:258bdb1f27"
   }
  },
@@ -3309,7 +3306,6 @@
   "symbols": {
    "CopyNamingPolicy": "interface:88c8f11e42",
    "MAX_SUFFIX_ATTEMPTS": "variable:cc456de3aa",
-   "deriveAvailableName": "function:5a5d34d568",
    "deriveDuplicateName": "function:5daed4bb68"
   }
  },
@@ -3323,9 +3319,6 @@
    "CONTENT_TYPE_LIFECYCLE_OPS": "variable:fd0383893b",
    "CONTENT_TYPE_LIFECYCLE_OP_NAMES": "variable:a0b2719105",
    "CONTENT_TYPE_SCALAR_KINDS": "variable:00a70b3131",
-   "CleanupEligibilityCheckRepoPort": "interface:66fc40fb1b",
-   "CleanupNotEligibleError": "class:c588689aab",
-   "CleanupRemovalRepoPort": "interface:994d4471e4",
    "ContentTypeAlreadyExistsError": "class:8f5758792f",
    "ContentTypeFieldDef": "interface:076dcc82a6",
    "ContentTypeFieldKind": "type:4af0e30562",
@@ -3341,8 +3334,6 @@
    "ContentTypeWriteServiceDeps": "interface:f5bdea11e3",
    "ContentTypesToolDeps": "interface:50859b2d77",
    "DeprecateContentTypeRequired": "interface:2a2c90eb4d",
-   "ExecuteCleanupGatewayPort": "interface:d27f675889",
-   "ExecuteCleanupRequired": "interface:00929c40aa",
    "FieldIndexState": "type:fa61cad30f",
    "FieldIndexTransition": "interface:5f85737b15",
    "ForbiddenError": "class:e2f91b5fa7",
@@ -3356,18 +3347,14 @@
    "InvalidFieldShapeError": "class:d59bb316b3",
    "InvalidKeyGrammarError": "class:7d8872c53d",
    "LifecycleDispatchDeps": "interface:538c954b37",
-   "LifecycleDispatchInput": "interface:7149365af7",
    "LifecycleTransitionInput": "interface:ac39e84c9a",
    "NoopContentTypeIndexProvisioner": "class:fbf0076633",
    "OutboxPort": "interface:c3388e2007",
-   "PlanCleanupGatewayPort": "interface:9b850ed950",
-   "PlanCleanupRequired": "interface:a0282487a8",
    "QueryableFieldCapExceededError": "class:59a5e831e9",
    "ReactivateContentTypeRequired": "interface:1f39635e5f",
    "RegisterContentTypeRequired": "interface:4f3938cc57",
    "ReservedContentTypeKeyError": "class:b2db76ab35",
    "STORAGE_ONLY_FIELD_KINDS": "variable:58c22f2298",
-   "StorageOnlyFieldKind": "type:3ded3c0659",
    "StorageOnlyFieldNotQueryableError": "class:b276362ecc",
    "TeardownIndexProvisionerPort": "interface:84073677eb",
    "TombstoneContentTypeRequired": "interface:ae48bfb9b9",
@@ -3376,19 +3363,14 @@
    "VersionConflictError": "class:3a6a4b6cf4",
    "WatermarkPort": "interface:aa6b11fc28",
    "buildContentTypesRegistrations": "function:e1856102c1",
-   "buildQueryableFieldIndexName": "function:f1730a7f35",
    "contentTypeWriteErrorStatus": "function:f364cdee03",
    "contentTypesAgentToolCatalog": "variable:d1044d3c69",
    "contentTypesDerivedRisk": "variable:0e55d4d715",
    "deprecateContentType": "function:200c2d5fb9",
-   "executeCleanup": "function:6276903148",
    "isContentTypeFieldKind": "function:f9076e96b0",
    "isIndexableFieldKind": "function:bacb9544d1",
-   "listContentTypes": "function:d92dfcba83",
-   "mapFieldKindToCast": "function:1fe59c5e47",
    "parseContentTypeFieldDefs": "function:e7f97ddb91",
    "parseContentTypeLifecycleOp": "function:1aa603cb8c",
-   "planCleanup": "function:4be413ea2c",
    "reactivateContentType": "function:2e0c539c27",
    "registerContentType": "function:633ce2805c",
    "resolveFieldIndexTransition": "function:8abc34247d",
@@ -3396,12 +3378,6 @@
    "tombstoneContentType": "function:c0ac284992",
    "updateContentTypeFields": "function:e84a3ed98e",
    "validateIdentifierGrammar": "function:5f7043e924"
-  }
- },
- "./content-types/publish-ports": {
-  "types": "./dist/content-types/publish-ports.d.ts",
-  "symbols": {
-   "ContentTypePublishPorts": "interface:eecdc1f4cd"
   }
  },
  "./content-types/sql": {

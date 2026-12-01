@@ -5,8 +5,7 @@ import { ToolInputError } from "@jini-ai/core";
 
 import { describeEachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
-import type { CommentRepoPort } from "../ports.js";
-import { commentRepoFor } from "../sql/index.js";
+import { InspectedSqlCommentRepo, type InspectedCommentRepo } from "./support/inspected-comment-repo.js";
 import type { CommentRecord } from "../types.js";
 
 /**
@@ -46,12 +45,12 @@ function comment(id: string, overrides: Partial<CommentRecord> = {}): CommentRec
   };
 }
 
-describeEachDialect<CommentRepoPort>({
+describeEachDialect<InspectedCommentRepo>({
   title: "comments repo",
   options: {
     tables: tableNames,
     createTables,
-    make: (kernel) => commentRepoFor({ kernel, tables }, {}),
+    make: (kernel) => new InspectedSqlCommentRepo({ kernel, tables }, {}),
   },
   body: (makeRepo) => {
     test("create round-trips, with nulls and a real spam score", async () => {

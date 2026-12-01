@@ -1,7 +1,8 @@
+import { buildCommentThread } from "../thread.js";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
 import type { CommentRepoPort } from "../ports.js";
-import { type CommentTables, type ModerationLogTables, toLogEntry, toLogRow, toRecord, toRow } from "./repo.rows.js";
+import { type CommentTables, type ModerationLogTables, toLogRow, toRecord, toRow } from "./repo.rows.js";
 import type { CommentRecord, CommentStatus, CommentThreadNode, ModerationAction, ModerationLogEntry, ModerationQueuePage } from "../types.js";
 import type { Kysely } from "kysely";
 
@@ -14,11 +15,6 @@ import type { Kysely } from "kysely";
  * its moderation-log row runs in `kernel.transaction`, and a read-then-write (moderate, purge)
  * takes `lockKey` on the comment first so two moderators cannot interleave on Postgres.
  */
-
-const buildThread = (comments: readonly CommentRecord[], parentId: string | null): CommentThreadNode[] =>
-  comments
-    .filter((c) => c.parentId === parentId)
-    .map((comment) => ({ comment, replies: buildThread(comments, comment.id) }));
 
 /** Host-supplied identifiers, quoted by Kysely; no product table defaults. */
 export interface CommentSqlTables { comments: string; moderationLog: string }
@@ -65,7 +61,7 @@ export class SqlCommentRepo implements CommentRepoPort {
         .orderBy("created_at", "asc")
         .execute()
     );
-    return buildThread(rows.map((row) => toRecord(row)), null);
+    return buildCommentThread({ comments: rows.map((row) => toRecord(row)), parentId: null });
   }
 
   /** Keyset page over `(created_at, id)`, fetching `limit + 1` rows to learn whether more follow.
@@ -141,21 +137,6 @@ export class SqlCommentRepo implements CommentRepoPort {
         db.withTables<ModerationLogTables>().insertInto(this.tables.moderationLog).values(toLogRow(submitLog)).execute()
       );
     });
-  }
-
-  async listModerationLog(required: { workspaceId: string; commentId: string }, _optional: Record<string, never> = {}): Promise<ModerationLogEntry[]> {
-    const rows = await this.kernel.run((db) =>
-      db
-        .withTables<ModerationLogTables>()
-        .selectFrom(this.tables.moderationLog)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("comment_id", "=", required.commentId)
-        .orderBy("at", "asc")
-        .orderBy("id", "asc")
-        .execute()
-    );
-    return rows.map((row) => toLogEntry(row));
   }
 
   async applyModeration(required: {
