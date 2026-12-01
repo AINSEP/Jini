@@ -59,12 +59,6 @@ describe('renderOAuthCallbackPage copy', () => {
       expect(runScript(html, 'present').messages).toEqual([[{ type: 't', reason: 'failed' }, 'https://host.example']]);
     }
   });
-
-  it('honors language and close-delay options', () => {
-    const html = renderOAuthCallbackPage({ ok: false, messageType: 't', copy }, { lang: 'fr', failureCloseMs: 10 });
-    expect(html).toContain('<html lang="fr">');
-    expect(runScript(html, 'absent').timers[0]!.delay).toBe(10);
-  });
 });
 
 describe('renderOAuthCallbackPage markup safety', () => {

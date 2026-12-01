@@ -26,7 +26,6 @@ export { requestOAuthToken } from './token-endpoint.js';
 export type { TokenRequestDeps, TokenRequestInput } from './token-endpoint.js';
 export { beginAuthorizationCode, completeAuthorizationCode } from './authorization-code.js';
 export type { AuthorizationCallbackParams, BeginAuthorizationCodeDeps, BeginAuthorizationCodeInput, BeginAuthorizationCodeResult, CompleteAuthorizationCodeDeps, CompleteAuthorizationCodeInput, } from './authorization-code.js';
-export type { BeginStatelessAuthorizationCodeDeps, CompleteStatelessAuthorizationCodeDeps } from './authorization-code.js';
 export { createSealedAuthorizationState, MAX_AUTHORIZATION_STATE_LENGTH } from './sealed-state.js';
 export type { AuthorizationStateCodec, SealedAuthorizationState } from './sealed-state.js';
 export { createSealerStateCodec, type SealerStateCodecPorts } from './sealed-state-codec.js';
@@ -38,7 +37,7 @@ export type { TokenRefresher, TokenRefresherDeps, RefreshAccessTokenInput } from
 export { createOAuthProviderRegistry } from './registry.js';
 export { buildOperatorOAuthProvider, assertValidOAuthProvider } from './registry.js';
 export type { OAuthProviderRegistry, OperatorOAuthProviderInput } from './registry.js';
-export type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from './args.js';
+export type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 
 export { createIssuerBoundDiscoveryPolicy } from './discovery-policy.js';
 export type { OAuthDiscoveryPolicy } from './discovery-policy.js';

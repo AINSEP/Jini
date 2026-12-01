@@ -48,27 +48,21 @@ describe('createNoteStore', () => {
     expect(customStore.dir({ dataDir: dataDir })).toBe(join(dataDir, 'memory'));
   });
 
-  describe('deriveId', () => {
-    it('slugifies the name under the type prefix', () => {
-      expect(store.deriveId({ type: 'user', name: 'My Role!' })).toBe('user_my_role');
+  describe('upsert ID generation', () => {
+    it('slugifies the name under the type prefix', async () => {
+      expect((await store.upsertEntry({ dataDir, input: { type: 'user', name: 'My Role!' } })).id).toBe('user_my_role');
     });
 
-    it('treats a falsy name as an empty string before slugifying', () => {
-      expect(store.deriveId({ type: 'user', name: undefined as unknown as string })).toMatch(/^user_n[0-9a-z]+$/);
-    });
-
-    it('falls back to defaultType for an invalid type', () => {
-      expect(store.deriveId({ type: 'not-a-type', name: 'X' })).toBe('user_x');
-    });
-
-    it('hashes a purely non-ASCII name deterministically instead of an empty slug', () => {
-      const id = store.deriveId({ type: 'user', name: '设计思路' });
+    it('hashes a purely non-ASCII name deterministically instead of an empty slug', async () => {
+      const id = (await store.upsertEntry({ dataDir, input: { type: 'user', name: '设计思路' } })).id;
       expect(id).toMatch(/^user_n[0-9a-z]+$/);
-      expect(store.deriveId({ type: 'user', name: '设计思路' })).toBe(id);
+      expect((await store.upsertEntry({ dataDir, input: { type: 'user', name: '设计思路' } })).id).toBe(id);
     });
 
-    it('produces different hash ids for different non-ASCII names', () => {
-      expect(store.deriveId({ type: 'user', name: '设计思路' })).not.toBe(store.deriveId({ type: 'user', name: '视觉风格' }));
+    it('produces different hash ids for different non-ASCII names', async () => {
+      const first = await store.upsertEntry({ dataDir, input: { type: 'user', name: '设计思路' } });
+      const second = await store.upsertEntry({ dataDir, input: { type: 'user', name: '视觉风格' } });
+      expect(first.id).not.toBe(second.id);
     });
   });
 
@@ -150,7 +144,8 @@ describe('createNoteStore', () => {
       ]);
 
       expect((await concurrentStore.listEntries({ dataDir })).map((entry) => entry.id).sort()).toEqual(['user_alpha', 'user_beta']);
-      expect((await concurrentStore.listActiveEntries({ dataDir })).map((entry) => entry.id).sort()).toEqual(['user_alpha', 'user_beta']);
+      expect((await concurrentStore.readIndex({ dataDir })).split(/\r?\n/).filter(line => line.startsWith('- ')).sort())
+        .toEqual(['- [Alpha](user_alpha.md)', '- [Beta](user_beta.md)']);
     });
 
     it('upserts a new entry, deriving an id, and lists it', async () => {
@@ -276,32 +271,6 @@ describe('createNoteStore', () => {
       await store.upsertEntry({ dataDir: dataDir, input: { name: 'Second', type: 'user' } });
       const list = await store.listEntries({ dataDir: dataDir });
       expect(list.map((e) => e.id)).toEqual(['user_second', 'user_first']);
-    });
-  });
-
-  describe('listActiveEntries', () => {
-    it('returns only entries linked in the index, excluding ones the user removed the bullet for', async () => {
-      await store.upsertEntry({ dataDir: dataDir, input: { name: 'Kept', type: 'user' } });
-      await store.upsertEntry({ dataDir: dataDir, input: { name: 'Removed', type: 'user' } });
-      const index = await store.readIndex({ dataDir: dataDir });
-      await store.writeIndex({ dataDir: dataDir, body: index.replace(/^- \[Removed\].*$/m, '') }, { silent: true });
-
-      const active = await store.listActiveEntries({ dataDir: dataDir });
-      expect(active.map((e) => e.id)).toEqual(['user_kept']);
-    });
-
-    it('returns an empty list when the index links nothing', async () => {
-      await store.upsertEntry({ dataDir: dataDir, input: { name: 'A', type: 'user' } });
-      await store.writeIndex({ dataDir: dataDir, body: '# Notes\n\nno links here\n' }, { silent: true });
-      await expect(store.listActiveEntries({ dataDir: dataDir })).resolves.toEqual([]);
-    });
-
-    it('ignores a bulleted link that does not point at a .md file, and one pointing at the index itself', async () => {
-      await store.upsertEntry({ dataDir: dataDir, input: { name: 'A', type: 'user' } });
-      const index = await store.readIndex({ dataDir: dataDir });
-      await store.writeIndex({ dataDir: dataDir, body: `${index}\n- [Not markdown](readme.txt)\n- [Self](INDEX.md)\n` }, { silent: true });
-      const active = await store.listActiveEntries({ dataDir: dataDir });
-      expect(active.map((e) => e.id)).toEqual(['user_a']);
     });
   });
 
@@ -549,10 +518,8 @@ describe('createNoteStore — filesystem safety hardening', () => {
       const rawLinkOpenings = index.match(/(?<!\\)\]\(/g) ?? [];
       expect(rawLinkOpenings).toHaveLength(1);
 
-      // The entry is still correctly recognized as linked/active despite
-      // the special characters (round-trips through the parser).
-      const active = await store.listActiveEntries({ dataDir: dataDir });
-      expect(active.map((e) => e.id)).toContain('user_evil_etc_passwd_injected');
+      // The persisted escaped bullet still targets the entry, without injecting another link.
+      expect(bulletLines[0]).toContain('](user_evil_etc_passwd_injected.md)');
     });
 
     it('keeps a single physical index line for a name that is only newlines', async () => {

@@ -4,7 +4,7 @@ export type { BeginAuthorizationCodeDeps, BeginAuthorizationCodeInput, BeginAuth
 import type { AuthorizationCallbackParams } from '@jini-ai/core/contracts/oauth';
 export type { AuthorizationCallbackParams } from '@jini-ai/core/contracts/oauth';
 import { defaultOAuthMessages, type OAuthMessages } from './messages.js';
-import type { OAuthRequiredArgs, OAuthOptionalArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 import { buildAuthorizationUrl } from 'openid-client';
 /** Browser grant split across the redirect. Store or seal PKCE and resource binding before redirect; validate owner-bound state before exchanging the code once. */
 // A cloud-hosted client needs a stable, browser-reachable callback. A per-agent subprocess's
@@ -12,19 +12,14 @@ import { buildAuthorizationUrl } from 'openid-client';
 // the redirect and callback. The host owns that callback and storage/sealing; this module owns the grant.
 import { assertOAuthAppOptions } from "./options.js";
 import { applyResourceIndicators } from "./resource.js";
-import { assertSafeProviderEndpoint } from "./endpoint-safety.js";
 import { OAuthError } from "./errors.js";
 import { invalidState, type PendingAuthorizationStore } from './pending-authorizations.js';
 import { assertValidCodeVerifier, createPkcePair } from "./pkce.js";
 import type { OAuthClient, OAuthProviderDescriptor, OAuthTokenSet, OAuthResource } from "./ports.js";
 import { createOAuthClientConfiguration, requestOAuthToken, type TokenRequestDeps } from "./token-endpoint.js";
-import { MAX_AUTHORIZATION_STATE_LENGTH, type SealedAuthorizationState } from './sealed-state.js';
+import { MAX_AUTHORIZATION_STATE_LENGTH } from './sealed-state.js';
 /** Bound on an authorization code; the loopback receiver applies the same one at the edge. */
 export const MAX_CODE_LENGTH = 2048;
-/** Explicit stateless mode; the host supplies sealing bound to the expected connection. */
-export interface BeginStatelessAuthorizationCodeDeps extends Omit<BeginAuthorizationCodeDeps, 'pending'> {
-    readonly stateless: SealedAuthorizationState;
-}
 const RESERVED_AUTHORIZATION_PARAMS: ReadonlySet<string> = new Set([
     "resource", "response_type", "client_id", "redirect_uri", "scope", "state",
     "code_challenge", "code_challenge_method",
@@ -39,10 +34,10 @@ function applyExtraAuthorizationParams(authorizationUrl: URL, extraAuthorization
         authorizationUrl.searchParams.set(key, value);
     }
 }
-function assertGrantSupported(provider: OAuthProviderDescriptor, grant: "authorization_code" | "device_code"): void {
-    if (!provider.supportedGrants.includes(grant))
+function assertAuthorizationCodeSupported({ provider }: { provider: OAuthProviderDescriptor }): void {
+    if (!provider.supportedGrants.includes("authorization_code"))
         throw new OAuthError({
-            code: "OAUTH_UNSUPPORTED_GRANT", message: `provider '${provider.providerId}' does not support the ${grant} grant`,
+            code: "OAUTH_UNSUPPORTED_GRANT", message: `provider '${provider.providerId}' does not support the authorization_code grant`,
             operatorAction: "Choose a different connection method for this provider."
         });
 }
@@ -71,14 +66,14 @@ export async function beginAuthorizationCode(requiredArgs: BeginAuthorizationCod
     const input = { ...optionalArgs, ownerKey: requiredArgs.ownerKey, client: requiredArgs.client, redirectUri: requiredArgs.redirectUri };
     const { provider } = deps;
     assertOAuthAppOptions(deps.options);
-    assertGrantSupported(provider, "authorization_code");
+    assertAuthorizationCodeSupported({ provider });
     if (!provider.authorizationEndpoint)
         throw new OAuthError({
             code: "OAUTH_UNSUPPORTED_GRANT", message: `provider '${provider.providerId}' declares no authorization endpoint`,
             operatorAction: "Configure this provider's authorization endpoint, or connect it with the device grant instead."
         });
-    const authorizationUrl = assertSafeProviderEndpoint({ raw: provider.authorizationEndpoint, label: "authorization endpoint", guard: deps.guard });
-    const redirectUri = assertSafeProviderEndpoint({ raw: input.redirectUri, label: "redirect URI", guard: deps.guard });
+    const authorizationUrl = deps.guard.assertSafeUrl({ raw: provider.authorizationEndpoint, label: "authorization endpoint" });
+    const redirectUri = deps.guard.assertSafeUrl({ raw: input.redirectUri, label: "redirect URI" });
     if (!deps.options.redirectUris.some(uri => new URL(uri).href === redirectUri.href))
         throw new OAuthError({
             code: 'OAUTH_INVALID_REQUEST', message: 'redirect URI is not in the configured client identity',
@@ -104,15 +99,10 @@ export async function beginAuthorizationCode(requiredArgs: BeginAuthorizationCod
     formattedUrl.searchParams.set('state', entry.state);
     return { authorizationUrl: formattedUrl.href, state: entry.state, expiresAt: entry.expiresAt };
 }
-/** The exact callback URI is mandatory in stateless mode and is checked before exchange. */
-export interface CompleteStatelessAuthorizationCodeDeps extends Omit<CompleteAuthorizationCodeDeps, 'pending'> {
-    readonly stateless: SealedAuthorizationState;
-    readonly redirectUri: string;
-}
 export async function completeAuthorizationCode(requiredArgs: CompleteAuthorizationCodeArgs, optionalArgs: OAuthOptionalArgs<CompleteAuthorizationCodeDeps & CompleteAuthorizationCodeInput> = {}): Promise<OAuthTokenSet> {
     const deps = requiredArgs;
     const input = { ...optionalArgs, ownerKey: requiredArgs.ownerKey, client: requiredArgs.client, params: requiredArgs.params };
-    assertGrantSupported(deps.provider, "authorization_code");
+    assertAuthorizationCodeSupported({ provider: deps.provider });
     assertCallbackShape(input.params);
     const entry = 'stateless' in deps
         ? await deps.stateless.open({ state: input.params.state, ownerKey: input.ownerKey,

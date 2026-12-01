@@ -1,7 +1,7 @@
 import { nowIso as readNowIso } from '@jini-ai/core/primitives';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
 import type { Clock } from '@jini-ai/core/primitives';
-import type { OAuthRequiredArgs, OAuthOptionalArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 import { registerOAuthClientDynamically } from './registration.js';
 import type { DynamicClientRegistrationDeps, DynamicClientRegistrationInput, RegisteredOAuthClient } from './registration.js';
 import type { ClientRegistrationCache } from './ports.js';

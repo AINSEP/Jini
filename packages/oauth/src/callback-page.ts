@@ -57,15 +57,6 @@ export interface OAuthCallbackPageInput<Reason extends string> {
   readonly copy: OAuthCallbackPageCopy<Reason>;
 }
 
-export interface OAuthCallbackPageOptions {
-  /** The document language. Defaults to `en`. */
-  readonly lang?: string | undefined;
-  /** Delay before the success popup closes itself. Defaults to 400 ms. */
-  readonly successCloseMs?: number | undefined;
-  /** Delay before the failure popup closes itself, long enough to read the copy. Defaults to 2500 ms. */
-  readonly failureCloseMs?: number | undefined;
-}
-
 /** JSON that is safe inside an inline `<script>`: no `</script>`, `<!--` or line-terminator escapes. */
 function scriptSafeJson({ value }: { value: unknown }): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -85,7 +76,7 @@ function resolveReason<Reason extends string>({ reason, copy }: { reason: Reason
  */
 export function renderOAuthCallbackPage<Reason extends string>(
   { ok, messageType, reason, copy }: OAuthCallbackPageInput<Reason>,
-  { lang = 'en', successCloseMs = 400, failureCloseMs = 2500 }: OAuthCallbackPageOptions = {},
+  _optional: Record<string, never> = {},
 ): string {
   const shown = resolveReason({ reason, copy });
   const heading = escapeHtml({ text: ok ? copy.successHeading : copy.failureHeading });
@@ -94,7 +85,7 @@ export function renderOAuthCallbackPage<Reason extends string>(
   // `reason` gets the same JSON-encoding safety `messageType` has. `reason` is omitted on success.
   const payload = ok ? { type: messageType } : { type: messageType, reason: shown };
   return `<!doctype html>
-<html lang="${escapeHtml({ text: lang })}">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -122,7 +113,7 @@ export function renderOAuthCallbackPage<Reason extends string>(
           window.opener.postMessage(${scriptSafeJson({ value: payload })}, window.location.origin);
         }
       } catch (e) { /* opener gone or cross-origin — the bridge's refocus listener covers it */ }
-      setTimeout(function () { try { window.close(); } catch (e) {} }, ${ok ? successCloseMs : failureCloseMs});
+      setTimeout(function () { try { window.close(); } catch (e) {} }, ${ok ? 400 : 2500});
     })();
   </script>
 </body>

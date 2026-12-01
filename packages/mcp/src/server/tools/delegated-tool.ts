@@ -34,7 +34,7 @@
  * {@link createExecuteReadonlyDelegatedToolTool} for the failure that motivated it.
  */
 import { delegatedResultMarker } from '@jini-ai/protocol';
-import { batchOutcomeFor, isReadOnlyTool, type ExposedToolDescriptor } from '@jini-ai/core';
+import { batchOutcomeFor, isNonArrayRecord, isReadOnlyTool, type ExposedToolDescriptor } from '@jini-ai/core';
 import { parseMcpToolInputSchema } from '../adapters/protocol.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
@@ -48,10 +48,6 @@ interface DelegatedToolExecuteResponse {
 
 /** Shared by legacy gateways and concrete definitions for every MCP-capable agent CLI. */
 const APPROVAL_GUIDANCE = 'Never say an action has started until its tool result explicitly says it started. An approval-gated action waiting for Confirm has not started. While approval is pending, other writes are refused with awaiting_approval and started:false; reads may continue. Wait for the final result before reporting an outcome.';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * Unwraps a completed delegated call's `{executionId, status, output, ...}` envelope down to just
@@ -72,45 +68,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * block the bridge already preserved.
  */
 function unwrapMcpContentEnvelope(result: unknown): unknown {
-  if (!isRecord(result)) return result;
-  const output = result['output'];
+  const checked = { value: result };
+  if (!isNonArrayRecord(checked)) return result;
+  const record = checked.value;
+  const output = record['output'];
   const outcome = batchOutcomeFor({ output });
-  if (outcome === 'partial_failure' || outcome === 'error') return { ...result, status: outcome, outcome, isError: true };
-  if (result['status'] !== 'completed') return result;
-  if (!isRecord(output) || !Array.isArray(output['content'])) return result;
+  if (outcome === 'partial_failure' || outcome === 'error') return { ...record, status: outcome, outcome, isError: true };
+  if (record['status'] !== 'completed') return result;
+  const content = { value: output };
+  if (!isNonArrayRecord(content) || !Array.isArray(content.value['content'])) return result;
   return output;
 }
 
-/**
- * Superseded 2026-11-03: human reading time is bounded by the run, not a wall-clock budget.
- * The historical reasoning below explains the former paired deadlines; it is not current policy.
- *
- * Historical rationale for the former bounded deadline, overriding `daemon-client.ts`'s 15 s default.
- *
- * That default is sized for "a slow tool call" — a tool doing work. It is the wrong shape for this
- * route, which is the one path in the system where a registered handler may legitimately be waiting
- * on a *person*: a tool that raises an MCP-UI surface parks until the human answers it, and a human
- * reading a dialog does not answer in fifteen seconds. Left at the default, every human-in-the-loop
- * tool call fails at 15 s regardless of what the human eventually clicks.
- *
- * Six minutes is a *backstop*, not a budget. It assumes the host runs a tighter total-lifetime
- * ceiling on the exchange itself, which ends the call with an explicit "no answer" outcome first;
- * the extra headroom here just guarantees the exchange is always what gives up. Six minutes also
- * stays inside every measured agent-CLI ceiling (Claude Code 30 min idle, Gemini CLI 10 min),
- * which is what keeps this hop from becoming the binding constraint.
- *
- * A host whose exchange ceiling differs should override it via `delegatedToolTimeoutMs` rather
- * than have its number encoded here — the engine has no way to know a given host's exchange
- * policy, and hard-coding one host's value in generic engine source is what this default replaced.
- *
- * This is also, transitively, the hard cap on a multi-turn human conversation driven from one tool
- * call: however many turns an exchange takes, they all happen inside this one request. Raising that
- * ceiling starts here, not in the exchange store.
- *
- * The cost is real and accepted: a genuinely hung daemon now hangs this call for six minutes rather
- * than fifteen seconds. The daemon-side alternative does not exist to lean on — `ToolDescriptor.timeoutMs`
- * is unset on every registration today, so `ToolExecutor` arms no timer of its own.
- */
+/** Human answers wait for the run lifetime; hosts may supply a finite deadline override. */
 export const DEFAULT_DELEGATED_TOOL_TIMEOUT_MS = null;
 
 export interface CreateExecuteDelegatedToolToolRequiredArgs {
@@ -122,14 +92,7 @@ export interface CreateExecuteDelegatedToolToolRequiredArgs {
 export interface CreateExecuteDelegatedToolToolOptions {
   /** Generates each call's `toolUseId`. @default node:crypto randomUUID */
   readonly generateToolUseId?: (required: Record<string, never>) => string;
-  /**
-   * Optional finite request deadline in milliseconds. Omit for a run-lifetime human wait.
-   *
-   * Must be a finite number greater than zero; anything else falls back to the default rather
-   * than arming a nonsensical (or immediately-firing) timer.
-   *
-   * @default DEFAULT_DELEGATED_TOOL_TIMEOUT_MS (no wall-clock deadline)
-   */
+  /** Positive finite request deadline in ms; invalid or absent values keep the run-lifetime wait. */
   readonly delegatedToolTimeoutMs?: number;
   /** Emit v1 metadata only when the host has enabled daemon/runtime echo correlation. Default off. */
   readonly delegatedResultMarkers?: boolean;
@@ -246,8 +209,9 @@ function delegatedGatewayHandler(variant: DelegatedGatewayVariant, scope: {
     });
     const output = unwrapMcpContentEnvelope(data.result);
     // Only an unwrapped MCP envelope can correlate against the bridge's saved content digest.
-    if (!options.delegatedResultMarkers || !isRecord(output) || !Array.isArray(output.content)) return output;
-    return { ...output, content: [delegatedResultMarker({ toolUseId }), ...output.content] };
+    const checked = { value: output };
+    if (!options.delegatedResultMarkers || !isNonArrayRecord(checked) || !Array.isArray(checked.value.content)) return output;
+    return { ...checked.value, content: [delegatedResultMarker({ toolUseId }), ...checked.value.content] };
   };
 }
 

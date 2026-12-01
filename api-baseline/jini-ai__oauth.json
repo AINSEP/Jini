@@ -8,12 +8,10 @@
    "BeginAuthorizationCodeInput": "interface:c8a9345aed",
    "BeginAuthorizationCodeResult": "interface:631d4226ca",
    "BeginDeviceAuthorizationInput": "interface:4a7d2dab54",
-   "BeginStatelessAuthorizationCodeDeps": "interface:baab98c24c",
    "CachedRegistrationInput": "interface:7ccf22c2f4",
    "ClientRegistrationCache": "interface:2ffe26d964",
    "CompleteAuthorizationCodeDeps": "interface:8dfb09271c",
    "CompleteAuthorizationCodeInput": "interface:687b81e445",
-   "CompleteStatelessAuthorizationCodeDeps": "interface:32780c2d95",
    "DEFAULT_TOKEN_REQUEST_TIMEOUT_MS": "variable:c02354f829",
    "DeviceAuthorization": "interface:1fa61c06f6",
    "DeviceAuthorizationDeps": "interface:f9d235030d",
@@ -144,7 +142,6 @@
   "symbols": {
    "OAuthCallbackPageCopy": "interface:c9f444d392",
    "OAuthCallbackPageInput": "interface:8b29b1c63a",
-   "OAuthCallbackPageOptions": "interface:e89f48e9e3",
    "renderOAuthCallbackPage": "function:fd769169c2"
   }
  },

@@ -17,7 +17,7 @@ import type { AddressInfo } from 'node:net';
 import { OAuthError } from './errors.js';
 import { assertLoopbackConfiguration, readLoopbackCallback, routeLoopbackRequest, type LoopbackAuthorizationResult } from './loopback-callback.js';
 import { MAX_AUTHORIZATION_STATE_LENGTH } from './sealed-state.js';
-import type { OAuthEmptyArgs } from './args.js';
+import type { OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 
 export type { LoopbackAuthorizationResult } from './loopback-callback.js';
 export { MAX_CALLBACK_FIELDS, MAX_CALLBACK_FIELD_LENGTH } from './loopback-callback.js';

@@ -3,7 +3,7 @@ export type { PendingAuthorization, PendingAuthorizationStore } from '@jini-ai/c
 import { nowIso } from '@jini-ai/core/primitives';
 import { generateOAuthState } from './pkce.js';
 import type { Clock } from '@jini-ai/core/primitives';
-import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 /** Async pending-authorization contract and shared constant-time owner binding helpers. Store adapters must consume state before checking ownership.
  *
  * State authenticates a public callback without a cross-site cookie: 24 cryptographically

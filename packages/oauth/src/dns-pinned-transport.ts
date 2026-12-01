@@ -1,5 +1,5 @@
 import { isIP, type LookupFunction } from 'node:net';
-import type { OAuthEmptyArgs } from './args.js';
+import type { OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 import type { OAuthFetch, OAuthHttpPorts } from './ports.js';
 import { assertOAuthResponseNotRedirect } from './endpoint-safety.js';
 

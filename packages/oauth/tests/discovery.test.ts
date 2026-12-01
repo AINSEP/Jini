@@ -10,7 +10,7 @@ import { assertOAuthRejects, sendJson, startDiscoveryFixture, startLoopbackServe
  *
  * What this file is defending, in order of how much it would hurt to get wrong:
  *
- * 1. **Every URL that arrives in a remote document goes through `assertSafeProviderEndpoint`.**
+ * 1. **Every URL that arrives in a remote document goes through the injected guard.**
  *    Discovery inverts the trust story of the rest of `src/platform/oauth/`: an operator typed the other
  *    endpoints, but these ones are chosen by whatever answered the well-known path. A discovered
  *    `token_endpoint` pointing at `http://169.254.169.254/...` is a credential-exfiltration primitive,
@@ -140,14 +140,14 @@ test("oversized metadata cancels an unfinished stream as soon as the byte cap is
  * Default issuer binding is tested separately against HTTPS in retirement-security.test.ts.
  */
 function discoverAuthorizationServer(required: Parameters<typeof discoverBoundAuthorizationServer>[0], optional: Parameters<typeof discoverBoundAuthorizationServer>[1] = {}) {
-  return discoverBoundAuthorizationServer(required, { ...optional, metadataPolicy: "none" });
+  return discoverBoundAuthorizationServer(required, { ...optional, metadataPolicy: { assertMetadata() {} } });
 }
 function fetchAuthorizationServerMetadata(required: Parameters<typeof fetchBoundAuthorizationServerMetadata>[0], optional: Parameters<typeof fetchBoundAuthorizationServerMetadata>[1] = {}) {
-  return fetchBoundAuthorizationServerMetadata(required, { ...optional, metadataPolicy: "none" });
+  return fetchBoundAuthorizationServerMetadata(required, { ...optional, metadataPolicy: { assertMetadata() {} } });
 }
 
 // REGRESSION: fails if authorizationServerMetadataCandidates restores unconditional root fallbacks.
-test('path-scoped discovery exhausts only path candidates unless the host opts in', async () => {
+test('path-scoped discovery exhausts only path candidates', async () => {
     const issuer = 'https://auth.example.com/tenant';
     const requests: string[] = [];
     const fetchFn = async ({ url }: { url: string | URL | Request }): Promise<Response> => {
@@ -163,9 +163,6 @@ test('path-scoped discovery exhausts only path candidates unless the host opts i
         'https://auth.example.com/.well-known/openid-configuration/tenant',
         'https://auth.example.com/tenant/.well-known/openid-configuration',
     ]);
-    requests.length = 0;
-    assert.equal((await fetchBoundAuthorizationServerMetadata({ issuer, fetchFn, guard }, { allowOriginFallback: true })).issuer, issuer);
-    assert.equal(requests.length, 4);
 });
 
 // Optional-field normalization remains a facade contract after upstream document processing.
@@ -228,15 +225,6 @@ test('exact issuer policy rejects trailing-slash substitution and stops candidat
     assert.equal(attempts, 1);
 });
 
-test('explicit unbound discovery retains informational issuer values', async () => {
-    const discovered = await fetchBoundAuthorizationServerMetadata({
-        issuer: 'https://auth.example.com', guard: fixturePorts.guard,
-        fetchFn: async () => Response.json({ issuer: 'unbound-issuer', token_endpoint: 'https://tokens.example.com/token' }),
-    }, { metadataPolicy: 'none' });
-    assert.equal(discovered.issuer, 'unbound-issuer');
-    assert.equal(discovered.tokenEndpoint, 'https://tokens.example.com/token');
-});
-
 test('non-JSON success is terminal and does not try another metadata candidate', async () => {
     let attempts = 0;
     const error = await assertOAuthRejects(() => fetchBoundAuthorizationServerMetadata({
@@ -258,7 +246,7 @@ test('a returned metadata redirect is terminal even when an injected fetch port 
                 status: 302, headers: { location: 'https://other.example.com/metadata' },
             });
         },
-    }, { allowOriginFallback: true }), 'OAUTH_UNSAFE_ENDPOINT');
+    }), 'OAUTH_UNSAFE_ENDPOINT');
     assert.equal(error.message, 'refusing to follow an OAuth endpoint redirect');
     assert.equal(attempts, 1);
     assert.equal(cancelled, true);
