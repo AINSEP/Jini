@@ -119,7 +119,6 @@ export function usePosts({ deps, hooks, locale }: {
   const write = useFetchMutation({ run: ({ input }: { input: () => Promise<unknown> }) => input() }, { invalidates: [["posts"]] });
   const [actionError, setError] = useState<string | null>(null);
   const error = actionError ?? query.error?.message ?? null;
-  const creating = false;
   // In-flight row action (Publish/Unpublish or the confirmed Delete) — one at a time, same `rowSavingId`
   // convention `Roles.tsx`'s `onDeleteRole` already uses, per `ConfirmButton`'s own doc comment.
   const [rowSavingId, setRowSavingId] = useState<string | null>(null);
@@ -138,14 +137,14 @@ export function usePosts({ deps, hooks, locale }: {
   return {
     posts,
     error,
-    creating,
+    creating: false,
     rowSavingId,
     pendingDelete,
     setPendingDelete,
     // First Save/Publish persists the working copy; the list only opens its editor.
     createPost: async () => { deps.navigate(deps.createRoutePath); },
-    togglePostPublish: post => togglePostPublish({ post, deps, write, setPosts, setRowSavingId, setError, t }),
-    removePost: () => removePost({ pendingDelete, deps, write, setPosts, setRowSavingId, setError, t, setPendingDelete }),
+    togglePostPublish: post => togglePostPublish({ post, port: deps.port, write, setPosts, setRowSavingId, setError, t }),
+    removePost: () => removePost({ pendingDelete, port: deps.port, write, setPosts, setRowSavingId, setError, t, setPendingDelete }),
     rowMenuHandleById,
   };
 }
@@ -180,11 +179,10 @@ export function usePosts({ deps, hooks, locale }: {
  * won regardless of the row's real current state. Now it races the same shared post exactly as
  * `usePostEditor.save()` already does, and a stale basis surfaces as the same `409
  * VERSION_CONFLICT` (caught below, same as any other failure) instead of a silent overwrite. */
-async function togglePostPublish({ post, deps, write, setPosts, setRowSavingId, setError, t }: { post: AdminPost; deps: Parameters<typeof usePosts>[0]["deps"]; write: MutationResult<() => Promise<unknown>, unknown>;
+async function togglePostPublish({ post, port, write, setPosts, setRowSavingId, setError, t }: { post: AdminPost; port: PostsListPort; write: MutationResult<() => Promise<unknown>, unknown>;
   setPosts: (required: { update: (current: AdminPost[] | null) => AdminPost[] | null }) => void;
   setRowSavingId: Dispatch<SetStateAction<string | null>>; setError: Dispatch<SetStateAction<string | null>>;
   t: (key: string) => string; }, _optional = {}) {
-  const { port } = deps;
   const nextStatus: AdminPost["status"] = post.status === "published" ? "draft" : "published";
   setRowSavingId(post.id);
   setError(null);
@@ -220,11 +218,10 @@ async function togglePostPublish({ post, deps, write, setPosts, setRowSavingId, 
  * holds any more, and a modal disclosure ("Move "X" to trash? It will disappear from the site and
  * from this list.") reads as a deliberate decision point rather than a label change on a button
  * already sitting in a menu the operator just opened. */
-async function removePost({ pendingDelete, deps, write, setPosts, setRowSavingId, setError, t, setPendingDelete }: { pendingDelete: AdminPost | null; setPendingDelete: Dispatch<SetStateAction<AdminPost | null>>; deps: Parameters<typeof usePosts>[0]["deps"]; write: MutationResult<() => Promise<unknown>, unknown>;
+async function removePost({ pendingDelete, port, write, setPosts, setRowSavingId, setError, t, setPendingDelete }: { pendingDelete: AdminPost | null; setPendingDelete: Dispatch<SetStateAction<AdminPost | null>>; port: PostsListPort; write: MutationResult<() => Promise<unknown>, unknown>;
   setPosts: (required: { update: (current: AdminPost[] | null) => AdminPost[] | null }) => void;
   setRowSavingId: Dispatch<SetStateAction<string | null>>; setError: Dispatch<SetStateAction<string | null>>;
   t: (key: string) => string; }, _optional = {}) {
-  const { port } = deps;
   if (!pendingDelete) return;
   const post = pendingDelete;
   setRowSavingId(post.id);
