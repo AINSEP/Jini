@@ -65,16 +65,13 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
   function chooseReplace({ value }: { value: boolean }, _optional = {}) { invalidate(); setReplace(value); }
   function hasSource() { return folder.trim() !== "" || zipFile !== null; }
   function canRun({ install }: { install: boolean }, _optional = {}) { return !locked.current && hasSource() && (!install || preview !== null); }
-  function currentSource(): PluginInstallSource {
-    return { source: zipFile ? { kind: "zip", file: zipFile } : { kind: "folder", path: folder.trim() }, replace };
-  }
   /** Runs one preview or install under the lock; a result is dropped if the inputs changed meanwhile. */
   async function perform({ install }: { install: boolean }, _optional = {}) {
     if (!canRun({ install })) return;
     locked.current = true; setBusy(true); setError(null); setInstalledName(null);
     sequence.current += 1;
     const generation = sequence.current;
-    const source = currentSource();
+    const source: PluginInstallSource = { source: zipFile ? { kind: "zip", file: zipFile } : { kind: "folder", path: folder.trim() }, replace };
     try {
       if (!install) await reviewSource({ source, generation });
       else {

@@ -113,7 +113,7 @@ export function useAgentPluginInstall(
   const {
     warnings, setWarnings, file, setFile, replace, setReplace, busy, setBusy, error, setError, installed, setInstalled, inputRef, locked,
     choose,
-  } = useAgentPluginInstallState({ required });
+  } = useAgentPluginInstallState({ t });
   const install = createAgentPluginInstaller({ locked, file, setBusy, setError, port, replace, options, setWarnings, t, onInstalled, setInstalled, setFile, setReplace, host: required });
   const { drop, folderUpload } = useAgentPluginUploadSources({ locked, choose, setInstalled, setError, t, setFile, folderZip });
 
@@ -203,11 +203,7 @@ function createAgentPluginInstaller(
   };
 }
 
-function useAgentPluginInstallState(
-  { required }:
-    { required: Parameters<typeof useAgentPluginInstall>[0] }
-) {
-  const { t } = required;
+function useAgentPluginInstallState({ t }: { t: Translate }, _optional = {}) {
   const [warnings, setWarnings] = useState<readonly string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [replace, setReplace] = useState(false);
