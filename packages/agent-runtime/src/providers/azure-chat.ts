@@ -78,9 +78,8 @@ import { refreshOpenAiTools, createStrictToolRetry, createOpenAiToolBodyRetry } 
 import { type StrictToolRetryState, type OpenAiCompatibleRequestOutcome } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { buildLegacyMaxTokensParam, buildMaxCompletionTokensParam, isUnsupportedMaxTokensError } from './token-params.js';
-import { createTurnEndGuard } from './turn-end-guard.js';
+import { runOpenAiCompatibleLoop } from './openai-chat-loop.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 
 // Azure uses the OpenAI wire contracts; only endpoint, authentication and token retries differ.
 import type { OpenAiFunctionToolDef as AzureFunctionToolDef, OpenAiMessageParam as AzureMessageParam, OpenAiTurnEvent as AzureTurnEvent, OpenAiTurnEndReason as AzureTurnEndReason, OpenAiToolExecutor as AzureToolExecutor } from './openai-chat-types.js';
@@ -93,7 +92,6 @@ export type {
   OpenAiTurnEvent as AzureTurnEvent, OpenAiTurnResult as AzureTurnResult,
 } from './openai-chat-types.js';
 import type { OpenAiTurnResult as AzureTurnResult } from './openai-chat-types.js';
-import { buildOpenAiAssistantToolCalls, executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';
 
 export interface AzureTurnOptions {
   readonly apiKey: string;
@@ -125,7 +123,6 @@ export interface AzureTurnOptions {
 }
 
 const DEFAULT_AZURE_API_VERSION = '2024-10-21';
-const DEFAULT_MAX_TOOL_TURNS = 8;
 /** Matches OD's real azure handler's default when `maxTokens` isn't supplied — see module doc. */
 const DEFAULT_AZURE_MAX_TOKENS = 8192;
 
@@ -217,36 +214,7 @@ function unsupportedAzureImageMessage({ mediaType }: { mediaType: string | undef
 export async function runAzureToolTurn(requiredArgs: Pick<AzureTurnOptions, "apiKey" | "baseUrl" | "model" | "messages" | "onEvent">, optionalArgs: Omit<AzureTurnOptions, "apiKey" | "baseUrl" | "model" | "messages" | "onEvent"> = {}): Promise<AzureTurnResult> {
   const options: AzureTurnOptions = { ...optionalArgs, ...requiredArgs };
   const retry = createStrictToolRetry({ protocol: 'azure', onSchemaFallback: options.onSchemaFallback });
-  const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
-  const executeTool = options.executeTool;
-
-  const endGuard = createTurnEndGuard<AzureTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
-  const emitEnd = endGuard.emitEnd;
-
-  let messages = options.messages.slice();
-  let toolTurns = 0;
-  let lastFinishReason: string | null = null;
-
-  while (true) {
-    const outcome = await runSingleAzureRequest({ options, messages, emitEnd, hasEnded: endGuard.hasEnded, retry });
-    lastFinishReason = outcome.finishReason;
-
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
-    if (verdict.stop || !executeTool) {
-      if (verdict.emit) emitEnd(verdict.emit);
-      break;
-    }
-    toolTurns += 1;
-
-    const assistantToolCalls = buildOpenAiAssistantToolCalls({ toolCalls: outcome.toolCalls });
-    const { toolResultMessages, followUpParts } = await executeOpenAiToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent }, { unsupportedImageMessage: unsupportedAzureImageMessage });
-
-    messages = [
-      ...messages,
-      buildOpenAiAssistantToolCallMessage({ text: outcome.text, toolCalls: assistantToolCalls }),
-      ...buildOpenAiToolExchangeMessages({ toolResultMessages: toolResultMessages, followUpParts: followUpParts }),
-    ];
-  }
-
-  return { finishReason: lastFinishReason, toolTurns };
+  return runOpenAiCompatibleLoop({ options,
+    request: input => runSingleAzureRequest({ ...input, options, retry }),
+  }, { unsupportedImageMessage: unsupportedAzureImageMessage });
 }
