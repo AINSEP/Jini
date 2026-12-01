@@ -14,24 +14,20 @@ export const LINE_GLYPH_RENDERERS: Record<LineGlyphName, (common: SVGProps<SVGSV
       <path d="m15.4 8.6-2.1 4.7-4.7 2.1 2.1-4.7z" />
     </> }),
     // Timeline — a ledger: three entries down the page, each with its marker.
-    'timeline': (common) => (
-        <svg {...common}>
-          <circle cx="6" cy="6.5" r="1.25" />
-          <path d="M10 6.5h9" />
-          <circle cx="6" cy="12" r="1.25" />
-          <path d="M10 12h9" />
-          <circle cx="6" cy="17.5" r="1.25" />
-          <path d="M10 17.5h9" />
-        </svg>
-    ),
+    'timeline': staticIcon({ children: <>
+      <circle cx="6" cy="6.5" r="1.25" />
+      <path d="M10 6.5h9" />
+      <circle cx="6" cy="12" r="1.25" />
+      <path d="M10 12h9" />
+      <circle cx="6" cy="17.5" r="1.25" />
+      <path d="M10 17.5h9" />
+    </> }),
     // Migrate forward — an arrow carried up to a stop: apply what is pending, up to the edge.
-    'migrate-forward': (common) => (
-        <svg {...common}>
-          <path d="M4 12h11" />
-          <path d="m11 8 4 4-4 4" />
-          <path d="M19 5.5v13" />
-        </svg>
-    ),
+    'migrate-forward': staticIcon({ children: <>
+      <path d="M4 12h11" />
+      <path d="m11 8 4 4-4 4" />
+      <path d="M19 5.5v13" />
+    </> }),
     'folder-outline': staticIcon({ children: <path d={ICON_PATH_DATA['folder-outline-compact']} /> }),
     // New site — the same folder with a plus in it: a directory that does not exist yet.
     'folder-plus': staticIcon({ children: <>
@@ -59,22 +55,18 @@ export const LINE_GLYPH_RENDERERS: Record<LineGlyphName, (common: SVGProps<SVGSV
       <path d={ICON_PATH_DATA['document-outline-compact']} />
       <path d="M14 3.5v4h4M9.3 12.2h5.4M9.3 15.6h5.4" />
     </> }),
-    'tiles-four': (common) => (
-        <svg {...common}>
-          <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" />
-          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" />
-          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" />
-          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2" />
-        </svg>
-    ),
+    'tiles-four': staticIcon({ children: <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.2" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2" />
+    </> }),
     // Images — a framed picture: a sun and a horizon.
-    'picture-frame': (common) => (
-        <svg {...common}>
-          <rect x="3.5" y="5" width="17" height="14" rx="2" />
-          <circle cx="8.5" cy="9.5" r="1.5" />
-          <path d="M20.5 15.5 16 11l-6.5 6.5M3.5 17l3.5-3.5 2.5 2.5" />
-        </svg>
-    ),
+    'picture-frame': staticIcon({ children: <>
+      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <circle cx="8.5" cy="9.5" r="1.5" />
+      <path d="M20.5 15.5 16 11l-6.5 6.5M3.5 17l3.5-3.5 2.5 2.5" />
+    </> }),
     // Videos — the same frame with a play mark inside it.
     'video-frame': staticIcon({ children: <>
       <rect x="3.5" y="5" width="17" height="14" rx="2" />
@@ -87,16 +79,10 @@ export const LINE_GLYPH_RENDERERS: Record<LineGlyphName, (common: SVGProps<SVGSV
       <path d="M12 4.5 3.5 19h17z" />
       <path d="M12 10v4M12 16.5h.01" />
     </> }),
-    'more-horizontal-outline': (common) => (
-        <svg {...common}>
-          <circle cx="6" cy="12" r="1" />
-          <circle cx="12" cy="12" r="1" />
-          <circle cx="18" cy="12" r="1" />
-        </svg>
-    ),
-    'star-filled': (common) => (
-        <svg {...common} fill="currentColor" stroke="none">
-          <path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z" />
-        </svg>
-    ),
+    'more-horizontal-outline': staticIcon({ children: <>
+      <circle cx="6" cy="12" r="1" />
+      <circle cx="12" cy="12" r="1" />
+      <circle cx="18" cy="12" r="1" />
+    </> }),
+    'star-filled': staticIcon({ children: <path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z" /> }, { fill: 'currentColor', stroke: 'none' }),
 };

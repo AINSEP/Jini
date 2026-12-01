@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react';
-import type { IconRenderer } from './icon-renderer-types.js';
+import type { CommonIconProps, IconRenderer } from './icon-renderer-types.js';
 
-/** Share only the plain SVG shell; each catalog keeps its JSX artwork and special variants. */
-export function staticIcon({ children }: { children: ReactNode }): IconRenderer {
-  return (common) => <svg {...common}>{children}</svg>;
+/** Share the SVG shell; fixed fill/stroke overrides follow caller props, just as in the artwork. */
+export function staticIcon(
+  { children }: { children: ReactNode },
+  overrides: Pick<CommonIconProps, 'fill' | 'stroke'> = {},
+): IconRenderer {
+  return (common) => <svg {...common} {...overrides}>{children}</svg>;
 }
