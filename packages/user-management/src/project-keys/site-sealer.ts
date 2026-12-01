@@ -23,13 +23,8 @@ function selectedIdentity({ aad, ownerScope, accessRefusedMessage }: { aad: stri
 /** Only API-key AAD under the fixed owner scope can reach the owner's crypto service. */
 function isOwnerKeyIdentity(value: unknown, ownerScope: Parameters<typeof siteGrantedSealer>[0]["ownerScope"]): value is [string, string, string, string, null, null] {
   if (!Array.isArray(value) || value.length !== 6) return false;
-  const [workspaceId, id]: unknown[] = value;
+  const [workspaceId, id, kind, ownerKey, principalId, binding]: unknown[] = value;
   if (workspaceId !== ownerScope.workspaceId || typeof id !== 'string') return false;
-  return ownerKeyScope({ value, ownerScope });
-}
-
-function ownerKeyScope({ value, ownerScope }: { value: unknown[]; ownerScope: Parameters<typeof siteGrantedSealer>[0]["ownerScope"] }, _optional: Record<string, never> = {}): boolean {
-  const [, , kind, ownerKey, principalId, binding]: unknown[] = value;
   return typeof kind === 'string' && ownerScope.kinds.includes(kind)
     && ownerKey === ownerScope.ownerKey && principalId === null && binding === null;
 }
