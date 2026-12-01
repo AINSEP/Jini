@@ -1,6 +1,6 @@
 import type { RowMenuItem } from "../react/components/RowMenu/RowMenu.js";
 
-import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { buildAgentListHandleMap } from "@jini-ai/core/agent-handles";
 
 import { t as translate } from "./pages-i18n.js";
 import type { PageListRow } from "./hooks/pages-port.hooks.js";
@@ -78,9 +78,5 @@ export function pageRowMenuItems<Row extends PageListRow>({ page, handlers, loca
  */
 export function buildPageRowMenuHandleMap({ pages }: { pages: readonly Pick<PageListRow, "id">[] | null }, _options = {}): Map<string, string> {
   if (!pages) return new Map();
-  const handles = buildAgentListHandles({ prefix: "pages-row", ids: pages.map((page) => page.id) }
-  );
-  // `buildAgentListHandles` returns exactly one handle per id, in order, so `handles[index]` is
-  // always present; the `!` only satisfies `noUncheckedIndexedAccess` (same as the comments queue).
-  return new Map(pages.map((page, index) => [page.id, handles[index]!]));
+  return buildAgentListHandleMap({ prefix: "pages-row", ids: pages.map((page) => page.id) });
 }

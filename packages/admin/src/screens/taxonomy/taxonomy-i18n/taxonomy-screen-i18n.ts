@@ -13,14 +13,12 @@ export const TAXONOMY_SCREEN_I18N: Record<string, Record<string, string>> = {
     "Categories & Tags": "Categorías y etiquetas",
     "Organize content with taxonomies and terms — categories, tags, and any custom hierarchy you define.":
       "Organiza el contenido con taxonomías y términos — categorías, etiquetas y cualquier jerarquía personalizada que definas.",
-    Cancel: "Cancelar",
     "New taxonomy": "Nueva taxonomía",
     // NewTermForm
     "+ Add term": "+ Agregar término",
     "New term in {name}": "Nuevo término en {name}",
     "Term name": "Nombre del término",
     "(top level)": "(nivel superior)",
-    "Saving…": "Guardando…",
     "Add term": "Agregar término",
     // NewTaxonomyForm
     Hierarchical: "Jerárquica",
