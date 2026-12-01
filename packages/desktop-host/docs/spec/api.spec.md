@@ -1,7 +1,7 @@
 Spec ID: SPEC-JINI-DESKTOP-HOST-API
-Version: 2.0.0
-Last Edited: 2026-10-03T04:10:53Z
-Hash: sha256:81a5b64b67d79c1ede5767201f92bc37073a66e65df80304a2c10b23f843a317
+Version: 3.0.0
+Last Edited: 2026-12-01T00:00:00Z
+Hash: sha256:345fde979e3998e8ec7b3effc8e5025bd5a97cc159c973f1219da5ae1a6eee1a
 spec_mode: reverse_spec
 
 
@@ -13,9 +13,9 @@ Shell-neutral desktop ports plus separately imported shell, lifecycle and capabi
 
 | Import suffix after `@jini-ai/desktop-host` | Surface |
 |---|---|
-| root | Shared ports, bridge, paths, config, logging, Node sidecar and render helpers |
+| root | Shared ports, bridge, config, Node sidecar and capture deadlines |
 | `/bridge-testing` | Mock bridge construction and scoped installation |
-| `/electron` | Electron port factories, assembly and fakes |
+| `/electron` | Electron port factories, assembly and URL capture |
 | `/tauri` | Tauri port factories, assembly, unsupported-capability error and fakes |
 | `/shutdown` | Drain tracking, quit decisions and signal routing |
 | `/electron/navigation-policy` | Window/guest URL and preference guards |
@@ -30,7 +30,7 @@ All are declared ESM exports. Signatures below preserve source NOW. Two-object f
 
 ## Root: shared port contract
 
-`DesktopHost = {backend:'electron'|'tauri', ports:DesktopHostPorts}`. Ports are `singleInstance`, `windowLifecycle`, `protocolHandler`, `sidecarLauncher`, `renderService`, and `shell`:
+`DesktopHost = {ports:DesktopHostPorts}`. Assembled ports are `singleInstance`, `windowLifecycle` and `shell`. The sidecar launcher is independently callable:
 
 ```ts
 interface SingleInstanceLockPort { claim(required: {onSecondInstance: () => void}): boolean; }
@@ -44,9 +44,6 @@ interface WindowHandle {
   show(): void; hide(): void; focus(): void; close(): void; isDestroyed(): boolean;
   onClosed(required: {listener: () => void}): void;
 }
-interface ProtocolHandlerPort {
-  registerSchemeProxy(required: {scheme:string, targetBaseUrl:string}): {scheme:string, entryUrl:string};
-}
 interface SidecarLauncherPort {
   launch(required: {command:string}, optional?: Omit<SidecarLaunchOptions,'command'>): Promise<SidecarHandle>;
 }
@@ -57,14 +54,7 @@ interface SidecarHandle {
     optional?: {timeoutMs?:number, pollIntervalMs?:number}): Promise<T>;
   shutdown(required: Record<string,never>, optional?: SidecarShutdownOptions): Promise<void>;
 }
-interface RenderService {
-  renderToPdf(required: {html:string}, optional?: RenderToPdfOptions): Promise<Uint8Array>;
-  capture(required: {html:string}, optional?: CaptureOptions): Promise<Uint8Array>;
-  exportArtifact(required: {html:string, format:string}, optional?: Omit<ExportArtifactOptions,'format'>): Promise<unknown>;
-}
 interface ShellPort {
-  openExternal(required: {url:string}): Promise<void>;
-  openPath(required: {path:string}): Promise<void>;
   dirExists(required: {path:string}): Promise<boolean>;
   recentDirs(): Promise<string[]>;
   openFolderDialog(required: Record<string,never>, optional?: {defaultPath?:string}): Promise<string|null>;
@@ -73,7 +63,7 @@ interface ShellPort {
 
 `SidecarLaunchOptions` includes `command`, optional `args:string[]`, `env:NodeJS.ProcessEnv`, `cwd`, `logPath`. `SidecarShutdownOptions` has `requestShutdown?: () => Promise<void>`, `gracefulTimeoutMs?:number`. Process handle: optional PID, `onExit({listener:({code:number|null,signal:NodeJS.Signals|null})=>void}):void`, `kill({}, optional?:{signal?:NodeJS.Signals}):boolean`.
 
-Render options: optional `{viewport:{width,height,deviceScaleFactor?}, timeoutMs, signal:AbortSignal, resourcePolicy:{javascript?,allowNavigation?,allowedOrigins?:string[],allowUnrestrictedNetwork?:boolean}}`. PDF adds `{landscape?,printBackground?,pageWidth?,pageHeight?,margins?:{top?,bottom?,left?,right?}}`; capture adds `clip?:{x,y,width,height}`; artifact adds `format` and optional `extra:Record<string,unknown>`. All geometry/timing values are numbers. The Electron adapter ignores `deviceScaleFactor`.
+Render options for native URL-window lifetime are optional `{viewport:{width,height,deviceScaleFactor?}, timeoutMs, signal:AbortSignal}`. URL capture owns its stricter request policy and bounded viewport validation.
 
 ## Root: functions, classes and constants
 
@@ -84,29 +74,20 @@ Render options: optional `{viewport:{width,height,deviceScaleFactor?}, timeoutMs
 | `withMainWindowTracking({createWindowImpl})` | `WindowLifecyclePort`; required factory matches `createWindow` |
 | `createNodeSidecarLauncher({})` | `SidecarLauncherPort`; native Node spawn/filesystem |
 | `appendSidecarLifecycleLog({logPath, message})` | `Promise<void>` |
-| `buildProtocolProxyTargetUrl({targetBaseUrl, requestUrl})` | `string` |
-| `handleProtocolProxyRequest({request:Request, targetBaseUrl}, optional = {fetchImpl?:ProtocolFetch})` | `Promise<Response>` |
-| `schemeEntryUrl({scheme})` | `string` |
-| `resolveDesktopHostPathRoots({namespace, namespaceBaseRoot}, optional = {dataDirOverrideEnvVar?, env?})` | `DesktopHostPathRoots` |
 | `loadHostConfigFile<T extends Record<string,unknown>>({candidatePaths:string[]}, optional = {explicitPathEnvVar?, env?})` | `Promise<T>` |
-| `appendLogLine({logPath,line}, optional = {append?:LogAppend})` | `boolean` |
-| `createFileLogger({logPath}, optional = {echoToConsole?:boolean, append?:LogAppend})` | `Logger` |
-| `isHarmlessSocketOptionError({value:unknown})` | `boolean` |
-| `installFatalExceptionHandlers({logger:Logger}, optional:InstallFatalExceptionHandlersOptions = {})` | `() => void` disposer; installs process listeners |
 | `windowsUninstallRegistryQueryArgs({registryKey})` | `string[]` |
 | `windowsUninstallDisplayVersionRegistryArgs({registryKey,version})` | `string[]` |
 | `syncWindowsUninstallDisplayVersion({resolveUninstallRegistryKey,namespace,version:string|null}, optional = {exec?:WindowsRegistryExec, platform?:NodeJS.Platform})` | `Promise<boolean>` |
-| `htmlToDataUrl({html})` | `string` |
-| `isOriginAllowed({url}, optional = {allowedOrigins?:string[],allowUnrestrictedNetwork?:boolean})` | `boolean` |
 | `withRenderTimeout<T>({promise:Promise<T>}, optional = {timeoutMs?, signal?:AbortSignal})` | `Promise<T>` |
-| `new DesktopHostPathError({message})`, `new ShellError({message})` | Error instances |
 | `new RenderServiceError({message, code:RenderServiceErrorCode})` | Error instance with `code` |
 
-Unless annotated otherwise, path/URL/label/message fields are strings. `ProtocolFetch({request}):Promise<Response>`. `LogAppend({path,data,encoding:BufferEncoding}):void`. `Logger.info/warn/error({message}, optional?:{meta?:Record<string,unknown>,error?:unknown}):void`. Fatal-handler options supply `isHarmless?({value:unknown}):boolean`. Registry key resolver receives `{namespace}`; executor receives `{command,args:string[]}` plus optional `{windowsHide?:true}` and returns `Promise<unknown>`.
+Unless annotated otherwise, path/URL/label/message fields are strings. Registry key resolver receives
+`{namespace}`; executor receives `{command,args:string[]}` plus optional `{windowsHide?:true}` and returns
+`Promise<unknown>`. Public request types include `WindowCreateOptions`, `SidecarReadyOptions<T>`,
+`LoadHostConfigFileOptions`, `SyncWindowsUninstallDisplayVersionInput` and capture viewport options.
 
-Path roots return `{namespaceRoot,dataRoot,cacheRoot,logsRoot,runtimeRoot,userDataRoot,sessionDataRoot}:string`. Public request types include `WindowCreateOptions`, `SidecarReadyOptions<T>`, `LoadHostConfigFileOptions`, `ResolvePathRootsOptions`, `SyncWindowsUninstallDisplayVersionInput`, `ProtocolSchemeRegistration`, `ProtocolProxyErrorBody`, and render option/geometry types.
-
-DI constants are typed core tokens: `SingleInstanceLockToken`, `WindowLifecycleToken`, `ProtocolHandlerToken`, `SidecarLauncherToken`, `RenderServiceToken`, `ShellToken`. They do not install bindings or define a pack.
+DI constants are `SingleInstanceLockToken`, `WindowLifecycleToken` and `ShellToken`.
+They do not install bindings or define a pack.
 
 ### Root renderer bridge
 
@@ -152,31 +133,23 @@ restore();
 | `createElectronDesktopHost(required:ElectronDesktopHostSurfaces, optional:Partial<DesktopHostPorts> = {})` | `DesktopHost` |
 | `createElectronSingleInstanceLockPort({app:ElectronAppLike})` | `SingleInstanceLockPort` |
 | `createElectronWindowLifecyclePort({createBrowserWindow:ElectronBrowserWindowFactory})` | `WindowLifecyclePort` |
-| `createElectronProtocolHandlerPort({electronProtocol:ElectronProtocolLike})` | `ProtocolHandlerPort` |
-| `createElectronRenderService({createBrowserWindow:ElectronBrowserWindowFactory})` | `RenderService` |
+| `createElectronRenderService({createBrowserWindow:ElectronBrowserWindowFactory,capturePool:ElectronUrlCapturePoolPort})` | `{captureUrl(request, options?):Promise<UrlCaptureResult>}` |
 | `createElectronShellPort(required:ElectronShellSurfaces)` | `ShellPort` |
 | `createTauriDesktopHost(required:TauriDesktopHostSurfaces, optional:Partial<DesktopHostPorts> = {})` | `DesktopHost` |
 | `createTauriSingleInstanceLockPort({api:TauriSingleInstanceApi})` | `SingleInstanceLockPort` |
 | `createTauriWindowLifecyclePort({createTauriWindow:TauriWindowFactory})` | `WindowLifecyclePort` |
-| `createTauriProtocolHandlerPort({})` | `ProtocolHandlerPort`; method throws |
-| `createTauriRenderService({})` | `RenderService`; methods reject |
 | `createTauriShellPort(required:TauriShellSurfaces)` | `ShellPort`; recent directories unsupported |
 | `createTauriSidecarLauncher({api:TauriSidecarCommandApi})` | `SidecarLauncherPort` |
 | `new NotImplementedError({message})` (Tauri only) | `Error` subclass |
 
-Electron assembly requires `{app,createBrowserWindow,protocol,shell,dialog}`; shell factory requires `{shell,app,dialog}`. Tauri assembly requires `{singleInstance,createWindow,shell,sidecarCommands,fs,dialog}`; shell factory requires `{shell,fs,dialog}`. Overrides replace individual ports. Construction creates no native window/child. The consumer adapts positional SDK calls and native event callbacks into the object contracts in [Electron surfaces](../../src/electron/electron-surfaces.ts) and [Tauri surfaces](../../src/tauri/tauri-surfaces.ts).
+Electron assembly requires `{app,createBrowserWindow,dialog}`; shell factory requires `{app,dialog}`. Tauri assembly requires `{singleInstance,createWindow,fs,dialog}`; shell factory requires `{fs,dialog}`. Overrides replace individual ports. Construction creates no native window/child. The consumer adapts positional SDK calls and native event callbacks into the object contracts in [Electron surfaces](../../src/electron/electron-surfaces.ts) and [Tauri surfaces](../../src/tauri/tauri-surfaces.ts).
 
 Electron window factory is `({}, optional?:ElectronBrowserWindowOptions)=>ElectronBrowserWindowLike`; native surface must support URL load, lifecycle, load events, session request filtering, PDF and PNG capture. Tauri window factory is `({label,url}, optional?:{width?,height?,visible?})=>Promise<TauriWindowLike>`; its handle supplies navigation, async visibility/focus/close, closed check and close-request subscription, plus an optional `onClosed({listener})` subscription for confirmed native destruction. Tauri requires native single-instance enforcement before JS startup.
 
-Public fakes, all constructed with required `{}`:
+Public Tauri fakes, all constructed with required `{}` (Electron fixtures are private to the tests):
 
 | Function / optional settings | Return |
 |---|---|
-| `createFakeElectronApp({}, optional = {lockGranted?,recentDocuments?:string[]})` | `ElectronAppLike & {quitCalled:boolean,emitSecondInstance():void}` |
-| `createFakeElectronDialog({}, optional = {openDialogResult?:ElectronOpenDialogResult})` | `ElectronDialogLike & {lastShowOpenDialogOptions:unknown}` |
-| `createFakeBrowserWindowFactory({}, optional:FakeWindowScript = {})` | `{factory:ElectronBrowserWindowFactory,windows:ElectronBrowserWindowLike[]}` |
-| `createFakeElectronProtocol({})` | `ElectronProtocolLike & {handlers:Map<string,ProtocolFetch>}` |
-| `createFakeElectronShell({}, optional = {openPathError?:string})` | `ElectronShellLike & {openedExternalUrls:string[],openedPaths:string[]}` |
 | `createFakeTauriSingleInstanceApi({})` | `TauriSingleInstanceApi & {emitSecondInstance({args:string[],cwd:string}):void}` |
 | `createFakeTauriWindowFactory({})` | `{factory:TauriWindowFactory,windows:TauriWindowLike[]}` |
 | `createFakeTauriShellApi({})` | `TauriShellApi & {openedUrls:string[],openedPaths:string[]}` |
@@ -184,21 +157,12 @@ Public fakes, all constructed with required `{}`:
 | `createFakeTauriDialogApi({}, optional = {openResult?:string|string[]|null})` | `TauriDialogApi & {lastOpenOptions:unknown}` |
 | `createFakeTauriSidecarCommandApi({}, optional:FakeTauriSidecarScript = {})` | `TauriSidecarCommandApi & {spawned:Array<{binaryName:string,args:string[]}>}` |
 
-`FakeWindowScript` supplies optional fail-load `{errorCode,errorDescription}`, hang, PDF Buffer and PNG Buffer. `FakeTauriSidecarScript` supplies optional immediate exit code, ready-after-probes and ignores-graceful-shutdown. The ready-after-probes field is unused by the current fake. Fakes do not demonstrate native SDK compatibility.
-
-```ts
-import { createElectronDesktopHost, createFakeElectronApp, createFakeBrowserWindowFactory,
-  createFakeElectronProtocol, createFakeElectronShell, createFakeElectronDialog } from '@jini-ai/desktop-host/electron';
-const { factory } = createFakeBrowserWindowFactory({});
-const host = createElectronDesktopHost({ app:createFakeElectronApp({}), createBrowserWindow:factory,
-  protocol:createFakeElectronProtocol({}), shell:createFakeElectronShell({}), dialog:createFakeElectronDialog({}) });
-await host.ports.windowLifecycle.createWindow({ url:'http://127.0.0.1:4100' });
-```
+`FakeTauriSidecarScript` supplies optional immediate exit code, ready-after-probes and ignores-graceful-shutdown. The ready-after-probes field is unused by the current fake. Fakes do not demonstrate native SDK compatibility.
 
 ```ts
 import { createTauriDesktopHost } from '@jini-ai/desktop-host/tauri';
-// All six surfaces are object-argument adapters supplied by the native consumer.
-const host = createTauriDesktopHost({ singleInstance, createWindow, shell, sidecarCommands, fs, dialog });
+// Native surfaces are object-argument adapters supplied by the consumer.
+const host = createTauriDesktopHost({ singleInstance, createWindow, fs, dialog });
 await host.ports.windowLifecycle.createWindow({ url:'http://127.0.0.1:4100' });
 ```
 
@@ -252,7 +216,7 @@ Eligibility input: `{isPackaged,windowsStore,platform,disabledByEnv,selftest}`; 
 
 Presence requires `{directory,filesystem:PresenceFilesystemPort,isAlive:({pid})=>boolean,writerPid}` and returns `write({record}):void`, `readLive():InstanceRecord[]`, `remove({pid}):void`. Filesystem port supplies object-bound mkdir/write/rename/unlink/readdir/read methods.
 
-Controller requires `{updater:UpdaterLike,platform,pid,presence,clock:Clock,promptUpdateReady,explainOthersOpen,quit,log}`; legacy `now` is accepted instead of `clock`. Parameter-two options supply timers, partial timing and messages. Defaults are Node timers, `defaultUpdateMessages` and `defaultUpdateTiming` (30s launch, 15m ticks, 4h checks, 45m stale presence, 2m staging timeout). Native updater event registration is `on(event, listener)` with event-specific payloads; installation is `quitAndInstall(isSilent?, isForceRunAfter?)`. Legacy object registrations and dependency-object overrides remain accepted. `createElectronUpdaterAdapter({ updater })` and `createNodeUpdateTimers()` are exported. Timer port supplies object-bound timeout/interval/clear. Prompt takes `{version}` and returns `Promise<boolean>`; sibling explanation takes `{count}`; log takes `{message}`.
+Controller requires `{updater:ElectronUpdater,platform,pid,presence,clock:Clock,promptUpdateReady,explainOthersOpen,quit,log}`. Parameter-two options supply timers, partial timing and messages. Defaults are Node timers, `defaultUpdateMessages` and `defaultUpdateTiming` (30s launch, 15m ticks, 4h checks, 45m stale presence, 2m staging timeout). Native updater event registration is `on(event, listener)` with event-specific payloads; installation is `quitAndInstall(isSilent?, isForceRunAfter?)`. `createNodeUpdateTimers()` is exported. Timer port supplies object-bound timeout/interval/clear. Prompt takes `{version}` and returns `Promise<boolean>`; sibling explanation takes `{count}`; log takes `{message}`.
 
 Returned methods: `start()/tick()/requestRestart()/willQuit():void`; `beforeFinalQuit():boolean` (true means hold quit for installer handoff). Reference constants: `FIRST_CHECK_DELAY_MS=30000`, `UPDATER_TICK_MS=900000`, `UPDATE_CHECK_INTERVAL_MS=14400000`, `PRESENCE_STALE_MS=2700000`.
 
@@ -285,14 +249,13 @@ const env = buildNodeToolchainEnv({ toolchainDir:'/opt/example/toolchain', npmRo
 | `findMenu({channel,labels:{menu,item}}, optional = {accelerator?})` | `FindMenu` |
 | `sendZoomCommand({window:ZoomCommandWindow|undefined,direction:ZoomCommandDirection,channel})` | `boolean` |
 | `zoomMenuItems({channel,labels:{reset,in,out}})` | `ZoomMenuItem[]` |
-| `buildSpellCheckMenuTemplate({params:SpellCheckContextMenuParams,handlers:SpellCheckMenuHandlers,labels:SpellCheckLabels}, optional = {maxSuggestions?})` | `MenuItemConstructorOptions[]` |
-| `registerSpellCheckContextMenu({webContents:SpellCheckWebContents,menuBuilder:MenuBuilder,labels}, optional = {maxSuggestions?})` | `() => void` |
+| `buildSpellCheckMenuTemplate({params:SpellCheckContextMenuParams,handlers:SpellCheckMenuHandlers,labels:SpellCheckLabels}, optional = {})` | `MenuItemConstructorOptions[]` |
+| `registerSpellCheckContextMenu({webContents:SpellCheckWebContents,menuBuilder:MenuBuilder,labels}, optional = {})` | `() => void` |
 | `windowBoundsFilePath({userDataDir,fileName,joinPath:({directory,filename})=>string})` | `string` |
 | `readWindowBounds({store:BoundsStorePort,key})` | `WindowBounds|null` |
 | `writeWindowBounds({store,key,bounds:WindowBounds})` | `void` |
-| `boundsOnScreen({bounds,displays:readonly DisplayLike[]}, optional = {minOnscreenPx?})` | `boolean` |
-| `resolveWindowBounds(required:ResolveWindowBoundsInput, optional = {minOnscreenPx?})` | `Partial<WindowBounds>` |
-| `restoreWindowBounds({store,display:DisplayPort,key,fallback:{width,height}}, optional = {minOnscreenPx?})` | `Partial<WindowBounds>` |
+| `boundsOnScreen({bounds,displays:readonly DisplayLike[]}, optional = {})` | `boolean` |
+| `resolveWindowBounds(required:ResolveWindowBoundsInput, optional = {})` | `Partial<WindowBounds>` |
 
 Find query is `{text:string,forward:boolean,findNext:boolean}`; result `{activeMatchOrdinal:number,matches:number}`. IPC resolves the calling window and delegates find/clear-selection; host owns channel authorization. Relay source supplies found-in-page subscription, send and optional removal. Menu click callbacks receive `{window}`; native menu adapters translate this shape.
 
@@ -379,7 +342,7 @@ Every declared export-map subpath has a source contract above, including deliber
 
 Native navigation registrations use `ElectronNavigableContents`: `setWindowOpenHandler(handler)`, `on('will-navigate', (event, url) => void)` and `on('will-redirect', details => void)`. `NavigableContents` is the union with `LegacyNavigableContents`; the latter retains the old object-bound registration ABI. Both enforce the same origin and scheme decisions. Zero-input getters remain parameterless; scope-aware bridge functions still accept their real optional scope and retain their optional-object defaults.
 
-AutoUpdateControllerEffects contains the required platform/presence/user-prompt/quit/log effects. LegacyUpdaterLike retains the old object event/install ABI; ElectronUpdater is the native event/payload/install ABI, and UpdaterLike is their union. UpdateTimersPort uses setTimeout/setInterval({callback,ms}) and clear({timer}). Both adapter forms remain callable; the preferred controller uses core Clock and options in argument two.
+AutoUpdateControllerEffects contains the required native updater/platform/presence/user-prompt/quit/log effects. AutoUpdateControllerDeps adds core Clock. Timer, timing and message overrides are accepted only in argument two; native event/install calls preserve their updater receiver.
 
 ## Supplementary public contracts
 

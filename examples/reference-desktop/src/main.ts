@@ -1,9 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   createElectronDesktopHost,
-  createElectronUrlCapturePool,
   type ElectronDesktopHostSurfaces,
 } from '@jini-ai/desktop-host/electron';
 import {
@@ -17,8 +16,6 @@ import {
   bindBrowserWindow,
   bindElectronApp,
   bindElectronDialog,
-  bindElectronProtocol,
-  bindElectronShell,
   toBrowserWindowOptions,
 } from './electron-surfaces.js';
 
@@ -37,10 +34,7 @@ const sampleDirectories = new Set([
 ]);
 
 const surfaces: ElectronDesktopHostSurfaces = {
-  capturePool: createElectronUrlCapturePool({}),
   app: bindElectronApp({ app }),
-  protocol: bindElectronProtocol({ protocol }),
-  shell: bindElectronShell({ shell }),
   dialog: bindElectronDialog({ dialog }),
   createBrowserWindow: (_requiredArgs, optionalArgs) => {
     const options = toBrowserWindowOptions(optionalArgs);

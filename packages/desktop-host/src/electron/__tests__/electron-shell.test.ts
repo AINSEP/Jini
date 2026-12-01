@@ -2,38 +2,20 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ShellError } from '../../shell.js';
 import { createElectronShellPort } from '../electron-shell.js';
-import { createFakeElectronApp, createFakeElectronDialog, createFakeElectronShell } from '../testing.js';
+import { createFakeElectronApp, createFakeElectronDialog } from './fixtures.js';
 
 function fakeSurfaces(overrides: {
-  shell?: ReturnType<typeof createFakeElectronShell>;
   app?: ReturnType<typeof createFakeElectronApp>;
   dialog?: ReturnType<typeof createFakeElectronDialog>;
 } = {}) {
   return {
-    shell: overrides.shell ?? createFakeElectronShell({}),
     app: overrides.app ?? createFakeElectronApp({}),
     dialog: overrides.dialog ?? createFakeElectronDialog({}),
   };
 }
 
 describe('createElectronShellPort', () => {
-  it('opens external urls and paths through the underlying Electron shell', async () => {
-    const surfaces = fakeSurfaces();
-    const port = createElectronShellPort(surfaces);
-    await port.openExternal({ url: 'https://example.test' });
-    await port.openPath({ path: '/tmp/x' });
-    expect(surfaces.shell.openedExternalUrls).toEqual(['https://example.test']);
-    expect(surfaces.shell.openedPaths).toEqual(['/tmp/x']);
-  });
-
-  it('throws a ShellError when Electron reports a non-empty openPath error string', async () => {
-    const surfaces = fakeSurfaces({ shell: createFakeElectronShell({}, { openPathError: 'no such file' }) });
-    const port = createElectronShellPort(surfaces);
-    await expect(port.openPath({ path: '/missing' })).rejects.toThrow(ShellError);
-  });
-
   describe('dirExists', () => {
     let tempDir: string;
 

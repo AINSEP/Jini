@@ -1,30 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { NotImplementedError } from '../not-implemented.js';
 import { createTauriShellPort } from '../tauri-shell.js';
-import { createFakeTauriDialogApi, createFakeTauriFsApi, createFakeTauriShellApi } from '../testing.js';
+import { createFakeTauriDialogApi, createFakeTauriFsApi } from '../testing.js';
 
 function fakeSurfaces(overrides: {
-  shell?: ReturnType<typeof createFakeTauriShellApi>;
   fs?: ReturnType<typeof createFakeTauriFsApi>;
   dialog?: ReturnType<typeof createFakeTauriDialogApi>;
 } = {}) {
   return {
-    shell: overrides.shell ?? createFakeTauriShellApi({}),
     fs: overrides.fs ?? createFakeTauriFsApi({}),
     dialog: overrides.dialog ?? createFakeTauriDialogApi({}),
   };
 }
 
 describe('createTauriShellPort', () => {
-  it('delegates openExternal/openPath to the Tauri shell plugin', async () => {
-    const surfaces = fakeSurfaces();
-    const port = createTauriShellPort(surfaces);
-    await port.openExternal({ url: 'https://example.test' });
-    await port.openPath({ path: '/tmp/x' });
-    expect(surfaces.shell.openedUrls).toEqual(['https://example.test']);
-    expect(surfaces.shell.openedPaths).toEqual(['/tmp/x']);
-  });
-
   describe('dirExists', () => {
     it('resolves true when fs.exists is true and fs.stat reports a directory', async () => {
       const surfaces = fakeSurfaces({ fs: createFakeTauriFsApi({}, { directories: ['/a/dir'] }) });

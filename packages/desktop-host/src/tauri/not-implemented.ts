@@ -1,4 +1,4 @@
-/** Shared marker error for the Tauri adapter's explicitly-out-of-scope port methods (RenderService, ProtocolHandlerPort — see each file's header comment for why). */
+/** Explicitly unavailable Tauri capabilities, including recent directories. */
 export class NotImplementedError extends Error {
   constructor({ message }: { message: string }) {
     super(message);

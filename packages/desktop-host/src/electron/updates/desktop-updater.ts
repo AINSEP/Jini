@@ -83,7 +83,7 @@ export function createDesktopUpdater<U extends DesktopNativeUpdater>({ ports }: 
   state = createDesktopUpdaterState<U>(),
 }: { state?: DesktopUpdaterState<U> } = {}): DesktopUpdater<U> {
   let startup: Promise<void> | null = null;
-  const loadController = createUpdaterControllerLoader({ ports, bind: createUpdaterControllerBinder({ state, ports }) });
+  const lifecycle = { ports, state };
 
   /** Starts the auto-updater unless this launch must not run one (the host's `skipReason`). */
   function start(): Promise<void> {
@@ -91,7 +91,7 @@ export function createDesktopUpdater<U extends DesktopNativeUpdater>({ ports }: 
     if (state.controller || !ports.automaticUpdates()) return Promise.resolve();
     state.starting = true;
     // A manual check must await the same lazy import and listener binding as background start.
-    startup = loadController().finally(() => {
+    startup = loadController(lifecycle).finally(() => {
       state.starting = false;
       startup = null;
     });
@@ -109,12 +109,12 @@ export function createDesktopUpdater<U extends DesktopNativeUpdater>({ ports }: 
     start,
     startInBackground,
     /** Persist first: a failed write must leave the actual updater and the checkbox unchanged. */
-    setAutomaticUpdates: createAutomaticUpdatesSetter({ ports, startInBackground, stop: createUpdaterStopper({ state }) }),
-    finalQuitHeldForUpdate: createFinalQuitUpdateCheck({ ports, state }),
+    setAutomaticUpdates: ({ enabled }) => setAutomaticUpdates({ ...lifecycle, enabled, startInBackground }),
+    finalQuitHeldForUpdate: () => finalQuitHeldForUpdate(lifecycle),
     // `will-quit`: removes this instance's presence record.
     willQuit: () => state.controller?.willQuit(),
     readyVersion: () => (state.controller ? state.readyVersion : null),
-    loadUpdaterForCheck: createManualUpdaterLoader({ ports, start, state }),
+    loadUpdaterForCheck: () => loadUpdaterForCheck({ ...lifecycle, start }),
     async showReadyPrompt({ version }) {
       if (await ports.promptUpdateReady({ version })) state.controller?.requestRestart();
     },
@@ -126,83 +126,61 @@ interface LifecycleArgs<U extends DesktopNativeUpdater> {
   state: DesktopUpdaterState<U>;
 }
 
-/** A manual "Check for updates": the same native updater the controller listens to. */
-function createManualUpdaterLoader<U extends DesktopNativeUpdater>({ ports, start, state }: LifecycleArgs<U> & { start: () => Promise<void> }) {
-  return async function loadUpdaterForCheck(): Promise<U> {
-    // With updates on, the controller must be listening before a download can start.
-    if (ports.automaticUpdates()) await start();
-    const updater = await ports.loadNativeUpdater();
-    state.native ??= updater;
-    return updater;
-  };
+/** A manual check waits until the controller is listening before asking for the native updater. */
+async function loadUpdaterForCheck<U extends DesktopNativeUpdater>({ ports, start, state }: LifecycleArgs<U> & {
+  start: () => Promise<void>;
+}): Promise<U> {
+  if (ports.automaticUpdates()) await start();
+  const updater = await ports.loadNativeUpdater();
+  state.native ??= updater;
+  return updater;
 }
 
-/**
- * The quit that actually ends the app, once nothing is left to drain. A downloaded update installs
- * here, and only when no other instance of the app is running (`update-policy.ts`'s
- * `decideFinalQuit`). When the install takes over (macOS staging, or Restart to update) it quits the
- * app itself, so this quit is held.
- */
-function createFinalQuitUpdateCheck<U extends DesktopNativeUpdater>({ ports, state }: LifecycleArgs<U>) {
-  return function finalQuitHeldForUpdate(): boolean {
-    if (!ports.automaticUpdates()) {
-      if (state.native) state.native.autoInstallOnAppQuit = false;
-      return false;
-    }
-    return state.controller?.beforeFinalQuit() ?? false;
-  };
+/** Final-quit policy runs after the host drain; OFF always prevents native installation. */
+function finalQuitHeldForUpdate<U extends DesktopNativeUpdater>({ ports, state }: LifecycleArgs<U>): boolean {
+  if (!ports.automaticUpdates()) {
+    if (state.native) state.native.autoInstallOnAppQuit = false;
+    return false;
+  }
+  return state.controller?.beforeFinalQuit() ?? false;
 }
 
-function createAutomaticUpdatesSetter<U extends DesktopNativeUpdater>({ ports, startInBackground, stop }: {
-  ports: DesktopUpdaterPorts<U>; startInBackground: () => void; stop: () => void;
-}) {
-  return function setAutomaticUpdates({ enabled }: { enabled: boolean }): void {
-    ports.saveAutomaticUpdates({ enabled });
-    if (enabled) startInBackground();
-    else stop();
-  };
+/** Persist before changing runtime state so a failed write leaves the updater running. */
+function setAutomaticUpdates<U extends DesktopNativeUpdater>({ ports, state, enabled, startInBackground }: LifecycleArgs<U> & {
+  enabled: boolean; startInBackground: () => void;
+}): void {
+  ports.saveAutomaticUpdates({ enabled });
+  if (enabled) startInBackground();
+  else stopUpdater({ state });
 }
 
-function createUpdaterStopper<U extends DesktopNativeUpdater>({ state }: { state: DesktopUpdaterState<U> }) {
-  return function stop(): void {
-    state.controller?.willQuit();
-    state.controller = null;
-    // A download already in flight may finish, but its stopped controller cannot prompt/install.
-    // Electron-updater's Windows quit listener also reads this flag before installing.
-    if (state.native) {
-      state.native.autoDownload = false;
-      state.native.autoInstallOnAppQuit = false;
-    }
-  };
+function stopUpdater<U extends DesktopNativeUpdater>({ state }: { state: DesktopUpdaterState<U> }): void {
+  state.controller?.willQuit();
+  state.controller = null;
+  // A late download cannot prompt through a stopped controller or install on Windows quit.
+  if (state.native) {
+    state.native.autoDownload = false;
+    state.native.autoInstallOnAppQuit = false;
+  }
 }
 
-function createUpdaterControllerLoader<U extends DesktopNativeUpdater>({ ports, bind }: {
-  ports: DesktopUpdaterPorts<U>; bind: (updater: U) => void;
-}) {
-  return async function loadController(): Promise<void> {
-    const skip = ports.skipReason();
-    if (skip !== null) {
-      ports.reporter.skipped({ reason: skip });
-      return;
-    }
-    const updater = await ports.loadNativeUpdater();
-    // The operator may turn updates off while the lazy import is resolving.
-    if (!ports.automaticUpdates() || !ports.quitIdle()) return;
-    bind(updater);
-  };
-}
-
-function createUpdaterControllerBinder<U extends DesktopNativeUpdater>({ state, ports }: LifecycleArgs<U>) {
-  return function bind(updater: U): void {
-    state.native = updater;
-    state.readyVersion = null;
-    state.controller = ports.createController({
-      updater,
-      promptUpdateReady: ({ version }) => {
-        state.readyVersion = version;
-        return ports.promptUpdateReady({ version });
-      },
-    });
-    state.controller.start();
-  };
+async function loadController<U extends DesktopNativeUpdater>({ ports, state }: LifecycleArgs<U>): Promise<void> {
+  const skip = ports.skipReason();
+  if (skip !== null) {
+    ports.reporter.skipped({ reason: skip });
+    return;
+  }
+  const updater = await ports.loadNativeUpdater();
+  // Recheck after the lazy load: the preference or quit drain may have changed while awaiting it.
+  if (!ports.automaticUpdates() || !ports.quitIdle()) return;
+  state.native = updater;
+  state.readyVersion = null;
+  state.controller = ports.createController({
+    updater,
+    promptUpdateReady: ({ version }) => {
+      state.readyVersion = version;
+      return ports.promptUpdateReady({ version });
+    },
+  });
+  state.controller.start();
 }

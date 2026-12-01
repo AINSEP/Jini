@@ -48,7 +48,7 @@ export function buildSpellCheckMenuTemplate({ labels, params, handlers }: {
     addToDictionary: ({ word }) => handlers.addToDictionary({ word }),
     cut: () => handlers.cut(), copy: () => handlers.copy(),
     paste: () => handlers.paste(), selectAll: () => handlers.selectAll(),
-  } }, { maxSuggestions: 5 });
+  } });
 }
 /** The slice of a `webContents` {@link registerSpellCheckContextMenu} drives — real or faked in
  *  tests. `replaceMisspelling`/`cut`/`copy`/`paste`/`selectAll` are Electron's own `WebContents`
@@ -90,5 +90,5 @@ export function registerSpellCheckContextMenu({ labels, webContents, menuBuilder
     session: { addWordToSpellCheckerDictionary: ({ word }) => webContents.session.addWordToSpellCheckerDictionary(word) },
     cut: () => webContents.cut(), copy: () => webContents.copy(),
     paste: () => webContents.paste(), selectAll: () => webContents.selectAll(),
-  } }, { maxSuggestions: 5 });
+  } });
 }

@@ -1,10 +1,9 @@
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { OpenFolderDialogOptions, ShellPort } from '../shell.js';
 import { NotImplementedError } from './not-implemented.js';
-import type { TauriDialogApi, TauriFsApi, TauriShellApi } from './tauri-surfaces.js';
+import type { TauriDialogApi, TauriFsApi } from './tauri-surfaces.js';
 
 export interface TauriShellSurfaces {
-  shell: TauriShellApi;
   fs: TauriFsApi;
   dialog: TauriDialogApi;
 }
@@ -15,8 +14,6 @@ function notImplemented(method: string): never {
 
 export function createTauriShellPort(surfaces: TauriShellSurfaces): ShellPort {
   return {
-    openExternal: ({ url }) => surfaces.shell.openUrl({ url }),
-    openPath: ({ path }) => surfaces.shell.openPath({ path }),
     async dirExists({ path }: { path: string }): Promise<boolean> {
       // ShellPort.dirExists documents "never throws" — a permission error, or the path vanishing
       // between exists() and stat(), must resolve false, matching the Electron adapter.
@@ -31,9 +28,7 @@ export function createTauriShellPort(surfaces: TauriShellSurfaces): ShellPort {
     // documented in `tauri-surfaces.ts` applies here too, for a different reason: the
     // `tauri-plugin-fs`/`tauri-plugin-dialog` surfaces this adapter is built against have no
     // recent-documents concept at all (unlike Electron's `app.getRecentDocuments()`) — this is a
-    // genuine platform gap, not a missing wiring. Explicit `NotImplementedError`, matching
-    // `tauri-render-service.ts`/`tauri-protocol.ts`'s established precedent for exactly this
-    // shape (a real port method the Tauri adapter cannot honestly satisfy).
+    // genuine platform gap: fail explicitly rather than returning a misleading empty list.
     async recentDirs(): Promise<string[]> {
       return notImplemented('recentDirs');
     },

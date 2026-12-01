@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/desktop-host",
   "version": "0.7.4",
-  "description": "Shell-agnostic desktop-host ports: single-instance lock, window lifecycle, protocol handling, sidecar launch, paths, and config. Electron and Tauri assemblies live behind ./electron and ./tauri.",
+  "description": "Shell-agnostic desktop-host ports: single-instance lock, window lifecycle, local directories, standalone sidecar launch, and config. Electron and Tauri assemblies live behind ./electron and ./tauri.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

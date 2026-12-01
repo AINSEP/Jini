@@ -1,13 +1,14 @@
 import { nodeFilesystem } from './node-ports.js';
 
 import { test } from "vitest";
+import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 import { createAutoUpdateController } from "../electron/updates/auto-update-controller.js";
-import type { AutoUpdateControllerEffects } from "../electron/updates/auto-update-controller.js";
+import type { AutoUpdateControllerEffects, AutoUpdateControllerOptions } from "../electron/updates/auto-update-controller.js";
 import { createFileInstancePresence, isPidAlive as probePid, presenceDirPath as resolvePresenceDir } from "../electron/updates/instance-presence.js";
 import { PRESENCE_STALE_MS, UPDATE_CHECK_INTERVAL_MS } from "../electron/updates/update-policy.js";
 
@@ -15,7 +16,7 @@ const SELF = 100;
 
 
 function fakeUpdater() {
-  const listeners = new Map<string, (args: { payload: unknown }) => void>();
+  const emitter = new EventEmitter();
   const calls: string[] = [];
   const updater = {
     autoDownload: false,
@@ -26,26 +27,25 @@ function fakeUpdater() {
       calls.push("check");
       return updater.checkResult;
     },
-    quitAndInstall(_requiredArgs: Record<string, never>, { isSilent, isForceRunAfter }: { isSilent?: boolean; isForceRunAfter?: boolean } = {}) {
+    quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean) {
       calls.push(`quitAndInstall(${isSilent},${isForceRunAfter})`);
     },
-    on({ event, listener }: { event: string; listener: (args: { payload: never }) => void }) {
-      listeners.set(event, listener as (args: { payload: unknown }) => void);
-    },
+    on: emitter.on.bind(emitter),
     emit(event: string, payload: unknown) {
-      listeners.get(event)?.({ payload });
+      emitter.emit(event, payload);
     },
   };
   return { updater, calls };
 }
 
-function setup(overrides: Partial<AutoUpdateControllerEffects> = {}) {
+function setup(overrides: Partial<AutoUpdateControllerEffects> & AutoUpdateControllerOptions = {}) {
   const presenceDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sample-updater-")), "instances");
   const { updater, calls } = fakeUpdater();
   const events: string[] = [];
   let clock = 1_000_000;
   const alive = new Set([SELF]);
   let restartChoice = false;
+  const { timers, timing, messages, ...effects } = overrides;
   const controller = createAutoUpdateController({
     updater,
     platform: "darwin",
@@ -59,10 +59,13 @@ function setup(overrides: Partial<AutoUpdateControllerEffects> = {}) {
     explainOthersOpen: ({ count }) => events.push(`others ${count}`),
     quit: () => events.push("quit"),
     log: () => {},
-    timers: fakeTimers(),
+    ...effects,
+  }, {
+    timers: timers ?? fakeTimers(),
     timing: { firstCheckDelayMs: 30_000, tickMs: 900_000, checkIntervalMs: UPDATE_CHECK_INTERVAL_MS, staleMs: PRESENCE_STALE_MS, stageTimeoutMs: 60_000 },
     messages: { downloaded: ({ version }) => `auto-update: ${version} downloaded`, error: ({ message }) => `auto-update: ${message}`, promptFailed: ({ message }) => `auto-update: prompt failed: ${message}`, checkFailed: ({ message }) => `auto-update: check failed: ${message}`, presenceWriteFailed: ({ message }) => `auto-update: presence write failed: ${message}` },
-    ...overrides,
+    ...(timing ? { timing } : {}),
+    ...(messages ? { messages } : {}),
   });
   return {
     controller,

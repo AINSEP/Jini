@@ -6,10 +6,8 @@ import type {
   ElectronBrowserWindowOptions,
   ElectronDialogLike,
   ElectronOpenDialogResult,
-  ElectronProtocolLike,
-  ElectronShellLike,
   ElectronWebContentsLike,
-} from './electron-surfaces.js';
+} from '../electron-surfaces.js';
 
 export function createFakeElectronApp(_requiredArgs: Record<string, never>, options: { lockGranted?: boolean; recentDocuments?: string[] } = {}): ElectronAppLike & {
   quitCalled: boolean;
@@ -44,7 +42,7 @@ export function createFakeElectronDialog(_requiredArgs: Record<string, never>, s
 } {
   const fake = {
     lastShowOpenDialogOptions: undefined as unknown,
-    async showOpenDialog(_requiredArgs: Record<string, never>, options: import('./electron-surfaces.js').ElectronOpenDialogOptions = {}) {
+    async showOpenDialog(_requiredArgs: Record<string, never>, options: import('../electron-surfaces.js').ElectronOpenDialogOptions = {}) {
       fake.lastShowOpenDialogOptions = options;
       return script.openDialogResult ?? { canceled: true, filePaths: [] };
     },
@@ -160,36 +158,6 @@ function createFakeWindowNavigation() {
       let prevented = false;
       willNavigate?.({ event: { preventDefault: () => (prevented = true) }, url });
       return prevented;
-    },
-  };
-}
-
-export function createFakeElectronProtocol(_requiredArgs: Record<string, never>): ElectronProtocolLike & { handlers: Map<string, (args: { request: Request }) => Promise<Response>> } {
-  const handlers = new Map<string, (args: { request: Request }) => Promise<Response>>();
-  return {
-    handlers,
-    registerSchemesAsPrivileged() {},
-    handle({ scheme, handler }) {
-      handlers.set(scheme, handler);
-    },
-  };
-}
-
-export function createFakeElectronShell(_requiredArgs: Record<string, never>, options: { openPathError?: string } = {}): ElectronShellLike & {
-  openedExternalUrls: string[];
-  openedPaths: string[];
-} {
-  const openedExternalUrls: string[] = [];
-  const openedPaths: string[] = [];
-  return {
-    openedExternalUrls,
-    openedPaths,
-    async openExternal({ url }: { url: string }) {
-      openedExternalUrls.push(url);
-    },
-    async openPath({ path }: { path: string }) {
-      openedPaths.push(path);
-      return options.openPathError ?? '';
     },
   };
 }

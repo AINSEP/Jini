@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { createAutoUpdateController, createElectronUpdaterAdapter, createNodeUpdateTimers, defaultUpdateMessages } from '../index.js';
-import type { ElectronUpdater, LegacyUpdaterLike, UpdateTimersPort, UpdateTimer } from '../index.js';
+import { createAutoUpdateController, createNodeUpdateTimers, defaultUpdateMessages } from '../index.js';
+import type { ElectronUpdater, UpdateTimersPort, UpdateTimer } from '../index.js';
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -120,24 +120,6 @@ it('supplies real Node timers with unref and complete cancellation', () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
-// REGRESSION: fails if the updater adapter snapshots mutable updater properties.
-it('forwards properties and retains the native updater receiver', async () => {
-  const native = nativeUpdater();
-  const adapted = createElectronUpdaterAdapter({ updater: native.updater });
-  adapted.autoDownload = true;
-  expect(native.updater.autoDownload).toBe(true);
-  native.updater.autoRunAppAfterInstall = false;
-  expect(adapted.autoRunAppAfterInstall).toBe(false);
-  await adapted.checkForUpdates();
-  expect(native.checks).toEqual([1]);
-  adapted.quitAndInstall(true, true);
-  expect(native.installs).toEqual([[true, true]]);
-  let version = '';
-  adapted.on('update-downloaded', info => { version = info.version; });
-  native.downloaded('forwarded');
-  expect(version).toBe('forwarded');
-});
-
 // REGRESSION: fails if the default check interval stops being four hours.
 it('keeps owner checks four hours apart by default', async () => {
   vi.useFakeTimers();
@@ -186,32 +168,5 @@ it('uses the complete host message object', () => {
   native.downloaded('7'); native.error(new Error('offline'));
   // The failure is reported to the host's message by its class only (the error text may carry a path or token).
   expect(logs).toEqual(['host ready 7', 'host error Error']);
-  controller.willQuit();
-});
-
-// PARITY: the complete legacy object ABI and now callback remain accepted during host migration.
-it('retains the existing updater registration and clock callback shape', () => {
-  let downloaded: ((value: { payload: { version: string } }) => void) | undefined;
-  const calls: Array<{ isSilent?: boolean; isForceRunAfter?: boolean }> = [];
-  const updater = {
-    autoDownload: false, autoInstallOnAppQuit: true, autoRunAppAfterInstall: true,
-    checkForUpdates: async () => null,
-    quitAndInstall(_required: Record<string, never>, options: { isSilent?: boolean; isForceRunAfter?: boolean } = {}) { calls.push(options); },
-    on(input: { event: 'update-downloaded'; listener: (value: { payload: { version: string } }) => void } | { event: 'error'; listener: (value: { payload: unknown }) => void }) {
-      if (input.event === 'update-downloaded') downloaded = input.listener;
-    },
-  } satisfies LegacyUpdaterLike;
-  vi.useFakeTimers();
-  const controller = createAutoUpdateController({
-    updater, platform: 'darwin', pid: 1, now: () => 0,
-    timers: { setTimeout: () => ({}), setInterval: () => ({}), clear: () => {} },
-    timing: { firstCheckDelayMs: 30_000, tickMs: 900_000, checkIntervalMs: 14_400_000, staleMs: 2_700_000, stageTimeoutMs: 120_000 },
-    messages: { downloaded: ({ version }) => version, error: ({ message }) => message, promptFailed: ({ message }) => message, checkFailed: ({ message }) => message, presenceWriteFailed: ({ message }) => message },
-    presence: { readLive: () => [], write: () => {}, remove: () => {} },
-    promptUpdateReady: async () => false, explainOthersOpen: () => {}, quit: () => {}, log: () => {},
-  });
-  downloaded?.({ payload: { version: '8' } });
-  expect(controller.beforeFinalQuit()).toBe(true);
-  expect(calls).toEqual([{ isSilent: false, isForceRunAfter: false }]);
   controller.willQuit();
 });

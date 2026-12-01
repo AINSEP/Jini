@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createMockJiniHost, installMockJiniHost } from '../bridge-testing.js';
 import { getJiniHost, isJiniHostBridge, openHostExternalUrl } from '../bridge.js';
-import { createFileLogger } from '../logging.js';
-import { resolveDesktopHostPathRoots } from '../paths.js';
 import { createElectronWindowLifecyclePort } from '../electron/electron-window-lifecycle.js';
-import { createFakeBrowserWindowFactory } from '../electron/testing.js';
+import { createFakeBrowserWindowFactory } from '../electron/__tests__/fixtures.js';
 import { RenderServiceError } from '../render-service.js';
 
 describe('required args and optional args', () => {
@@ -45,28 +43,6 @@ describe('required args and optional args', () => {
     expect(lifecycle.getMainWindow()).toBe(handle);
     handle.close();
     expect(lifecycle.getMainWindow()).toBeNull();
-  });
-
-  it('passes log output to an injected port with object arguments', () => {
-    const lines: string[] = [];
-    const logger = createFileLogger({ logPath: '/caller/state.log' }, {
-      echoToConsole: false,
-      append: ({ path, data, encoding }) => {
-        expect(path).toBe('/caller/state.log');
-        expect(encoding).toBe('utf8');
-        lines.push(data);
-      },
-    });
-    logger.info({ message: 'ready' }, { meta: { pid: 42 } });
-    expect(JSON.parse(lines[0]!)).toMatchObject({ level: 'info', message: 'ready', meta: { pid: 42 } });
-  });
-
-  it('keeps caller-selected path overrides separate from required layout', () => {
-    const roots = resolveDesktopHostPathRoots({ namespace: 'preview', namespaceBaseRoot: '/caller' }, {
-      dataDirOverrideEnvVar: 'SAMPLE_DATA', env: { SAMPLE_DATA: '/other' },
-    });
-    expect(roots.namespaceRoot).toBe('/caller/preview');
-    expect(roots.dataRoot).toBe('/other/namespaces/preview/data');
   });
 
   it('preserves error names, messages and codes with required constructor args', () => {

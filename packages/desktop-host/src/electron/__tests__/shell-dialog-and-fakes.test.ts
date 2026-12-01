@@ -1,10 +1,10 @@
-/** Folder-dialog edge results and the exported Electron test doubles' own documented behaviour. */
+/** Folder-dialog edge results and the private Electron test doubles' own documented behaviour. */
 import { expect, it } from 'vitest';
 import { createElectronShellPort } from '../electron-shell.js';
-import { createFakeElectronApp, createFakeElectronDialog, createFakeElectronShell } from '../testing.js';
+import { createFakeElectronApp, createFakeElectronDialog } from './fixtures.js';
 
 const port = (dialog: ReturnType<typeof createFakeElectronDialog>) =>
-  createElectronShellPort({ shell: createFakeElectronShell({}), app: createFakeElectronApp({}), dialog });
+  createElectronShellPort({ app: createFakeElectronApp({}), dialog });
 
 it('returns null for a dialog that was confirmed with no folder, and the first folder otherwise', async () => {
   await expect(port(createFakeElectronDialog({}, { openDialogResult: { canceled: false, filePaths: [] } })).openFolderDialog({})).resolves.toBeNull();

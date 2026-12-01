@@ -6,8 +6,6 @@ describe('@jini-ai/desktop-host/tauri barrel', () => {
     const expectedNames = [
       'createTauriSingleInstanceLockPort', // tauri-single-instance.ts
       'createTauriWindowLifecyclePort', // tauri-window-lifecycle.ts
-      'createTauriProtocolHandlerPort', // tauri-protocol.ts
-      'createTauriRenderService', // tauri-render-service.ts
       'createTauriShellPort', // tauri-shell.ts
       'createTauriSidecarLauncher', // tauri-sidecar.ts
       'createTauriDesktopHost', // create-tauri-desktop-host.ts
@@ -30,7 +28,6 @@ describe('@jini-ai/desktop-host/tauri barrel', () => {
     const electronOnlyNames = [
       'createElectronSingleInstanceLockPort',
       'createElectronWindowLifecyclePort',
-      'createElectronProtocolHandlerPort',
       'createElectronRenderService',
       'createElectronShellPort',
       'createElectronDesktopHost',

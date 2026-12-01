@@ -91,26 +91,25 @@ type CheckResult = Awaited<ReturnType<CheckableUpdater['checkForUpdates']>>;
  */
 export function createUpdateCheckNow(deps: UpdateCheckNowDeps, _optional = {}): { checkNow: () => Promise<UpdateCheckOutcome> } {
   let inFlight: Promise<UpdateCheckOutcome> | null = null;
-  const report = createUpdateOutcomeReporter(deps);
   // Called by its own name: the host's redacting describer is the one thing a caught error reaches
   // before a log line, and the log-safety gate recognises that describer by name.
   const { describeErrorForLog } = deps;
 
   function reportCheckResult({ result, automatic }: { result: CheckResult; automatic: boolean }): UpdateCheckOutcome {
     const version = result?.updateInfo?.version;
-    if (!result?.isUpdateAvailable || !version) return report({ outcome: { kind: 'up-to-date', version: deps.currentVersion() } });
-    if (!automatic) return report({ outcome: { kind: 'available', version } });
+    if (!result?.isUpdateAvailable || !version) return reportUpdateOutcome({ deps, outcome: { kind: 'up-to-date', version: deps.currentVersion() } });
+    if (!automatic) return reportUpdateOutcome({ deps, outcome: { kind: 'available', version } });
     // The controller's own listener prompts when this finishes; only a failure needs saying here.
     result.downloadPromise?.catch((error: unknown) => {
       deps.log({ message: `update download failed: ${describeErrorForLog({ error })}` });
       deps.notify(deps.copy.downloadFailed({ version, error }));
     });
-    return report({ outcome: { kind: 'downloading', version } });
+    return reportUpdateOutcome({ deps, outcome: { kind: 'downloading', version } });
   }
 
   async function run(): Promise<UpdateCheckOutcome> {
     const skip = deps.skipReason();
-    if (skip !== null) return report({ outcome: { kind: 'unavailable', reason: skip } });
+    if (skip !== null) return reportUpdateOutcome({ deps, outcome: { kind: 'unavailable', reason: skip } });
     const automatic = deps.automaticUpdates();
     try {
       const ready = automatic ? deps.readyVersion() : null;
@@ -127,7 +126,7 @@ export function createUpdateCheckNow(deps: UpdateCheckNowDeps, _optional = {}): 
       return reportCheckResult({ result: await updater.checkForUpdates(), automatic });
     } catch (error) {
       deps.log({ message: `update check failed: ${describeErrorForLog({ error })}` });
-      return report({ outcome: { kind: 'error' } }, {
+      return reportUpdateOutcome({ deps, outcome: { kind: 'error' } }, {
         errorMessage: deps.describeErrorMessage({ error }), errorDetails: deps.copy.checkFailedDetails({ error }),
       });
     }
@@ -141,15 +140,15 @@ export function createUpdateCheckNow(deps: UpdateCheckNowDeps, _optional = {}): 
   };
 }
 
-function createUpdateOutcomeReporter(deps: UpdateCheckNowDeps) {
-  return function report({ outcome }: { outcome: UpdateCheckOutcome }, { errorMessage, errorDetails }: { errorMessage?: string; errorDetails?: string } = {}): UpdateCheckOutcome {
-    const notice = deps.copy.notice({
-      outcome, currentVersion: deps.currentVersion(), isPackaged: deps.isPackaged,
-      automaticUpdates: deps.automaticUpdates(), errorMessage, errorDetails,
-    });
-    if (notice) deps.notify(notice);
-    return outcome;
-  };
+function reportUpdateOutcome({ deps, outcome }: { deps: UpdateCheckNowDeps; outcome: UpdateCheckOutcome },
+  { errorMessage, errorDetails }: { errorMessage?: string; errorDetails?: string } = {},
+): UpdateCheckOutcome {
+  const notice = deps.copy.notice({
+    outcome, currentVersion: deps.currentVersion(), isPackaged: deps.isPackaged,
+    automaticUpdates: deps.automaticUpdates(), errorMessage, errorDetails,
+  });
+  if (notice) deps.notify(notice);
+  return outcome;
 }
 
 /** Register the check once on the host's channel. The renderer only awaits; main shows every notice. O(1). */
