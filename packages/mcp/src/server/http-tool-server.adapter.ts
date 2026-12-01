@@ -80,18 +80,6 @@ async function handleRequest({ state, request, response }: {
   await dispatchRequest({ state, request, response });
 }
 
-/** Read a POST body under a deadline; a refusal has already been written to the response. */
-async function readPostBody(request: IncomingMessage, response: ServerResponse): Promise<{ body: unknown } | undefined> {
-  // Bound slow authenticated senders too. This timer never limits tool execution.
-  const deadline = setTimeout(() => request.destroy(), 15_000);
-  deadline.unref();
-  let input: Awaited<ReturnType<typeof readBody>>;
-  try { input = await readBody({ request }); }
-  finally { clearTimeout(deadline); }
-  if ('status' in input) { response.writeHead(input.status, { Connection: 'close' }).end(); return undefined; }
-  return { body: input.body };
-}
-
 function connectSessionTransport(state: HttpServerState, sessionTransport: StreamableHTTPServerTransport): Promise<void> {
   return state.host.run({ transport: adaptSdkTransport({ transport: sessionTransport }) }).then(() => {
     const onmessage = sessionTransport.onmessage;
@@ -117,9 +105,14 @@ async function dispatchRequest({ state, request, response }: {
 }): Promise<void> {
   let body: unknown;
   if (request.method === 'POST') {
-    const read = await readPostBody(request, response);
-    if (!read) return;
-    body = read.body;
+    // Bound slow authenticated senders too. This timer never limits tool execution.
+    const deadline = setTimeout(() => request.destroy(), 15_000);
+    deadline.unref();
+    let input: Awaited<ReturnType<typeof readBody>>;
+    try { input = await readBody({ request }); }
+    finally { clearTimeout(deadline); }
+    if ('status' in input) { response.writeHead(input.status, { Connection: 'close' }).end(); return; }
+    body = input.body;
   }
   const { sessionTransport } = state;
   if (sessionTransport) {
@@ -308,7 +301,6 @@ function subscribeHttpCapability(state: HttpRuntimeState, listener: Parameters<M
 function closeHttpRuntime(state: HttpRuntimeState): Promise<void> {
   state.stopped = true;
   for (const unsubscribe of state.subscriptions.values()) unsubscribe();
-  state.subscriptions.clear();
   clearTimeout(state.retry);
   state.closing ??= (async () => { await state.starting; await state.host?.close({}); state.host = undefined; })();
   return state.closing;
