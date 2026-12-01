@@ -15,7 +15,7 @@ export function chatPagingContract({ name, makeFixture }: { name: string; makeFi
   const s = f.make(ALICE, { nowMs: () => 42 });
   expect(typeof s.pageConversations).toBe('function');
   expect(typeof s.pageMessages).toBe('function');
-  expect(s.search).toBeUndefined();
+  expect('search' in s).toBe(false);
  });
  it('pages tied timestamps with UTF-8 ordinal opaque ids, without skips or duplicates', async () => {
   const s = f.make(ALICE, { nowMs: () => 42 });

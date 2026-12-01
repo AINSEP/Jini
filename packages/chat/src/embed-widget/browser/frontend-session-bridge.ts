@@ -494,7 +494,7 @@ export function openFetchFrontendStream({ url, headers }: { url: string; headers
   const abort = new AbortController();
   let retry: ReturnType<typeof setTimeout> | undefined;
   let delay = 1000;
-  async function connect(): Promise<void> {
+  async function connect(send: typeof globalThis.fetch): Promise<void> {
     const { retryable } = await attemptFrontendStream({
       send, url, headers, signal: abort.signal, events,
       onDelivered: () => { delay = 1000; }, // A delivered event proves the connection recovered.
@@ -502,11 +502,11 @@ export function openFetchFrontendStream({ url, headers }: { url: string; headers
     if (abort.signal.aborted) return;
     events.dispatchEvent(new Event('error'));
     if (retryable && !abort.signal.aborted) {
-      retry = setTimeout(() => { void connect(); }, delay);
+      retry = setTimeout(() => { void connect(send); }, delay);
       delay = Math.min(delay * 2, 30_000);
     }
   }
-  void connect();
+  void connect(send);
   return { addEventListener: events.addEventListener.bind(events) as EventSource['addEventListener'],
     close() { abort.abort(); clearTimeout(retry); } };
 }

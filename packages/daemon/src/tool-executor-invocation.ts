@@ -61,7 +61,9 @@ export function createExecutionExecute({ registry, openAudit, terminal, activeCo
       cleanupCancellation();
       return authorizationFailure({ executionId, error });
     }
-    const gate = admitAuthorized({ executionId, resolved, signal: controller.signal, run });
+    // assertKnownTool checked this id on the same append-only registry before authorization.
+    // No unregister operation exists, so authorization cannot resolve to undefined here.
+    const gate = admitAuthorized({ executionId, resolved: resolved!, signal: controller.signal, run });
     if ('refusal' in gate) {
       cleanupCancellation();
       return gate.refusal;

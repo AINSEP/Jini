@@ -9,7 +9,9 @@ const handoff = { ownerKey: 'owner', threadId: 'thread', parentRunId: 'original'
 const resume: RunAgentInput = { threadId: 'thread', runId: 'fresh', parentRunId: 'original', state: null, messages: [], tools: [], context: [], forwardedProps: {},
   resume: [{ interruptId: 'approval', status: 'resolved', payload: 'allow' }] };
 
-function registry({ caps = { global: 3, perScope: 3 }, nowMs = () => 0 } = {}) {
+function registry({ caps = { global: 3, perScope: 3 }, nowMs = () => 0 }: {
+  caps?: { global: number; perScope: number }; nowMs?: () => number;
+} = {}) {
   return createAgUiResumeRegistry<{ cursor: number }>({ caps, nowMs,
     schedule: () => () => {}, onAbandon: () => {} });
 }
