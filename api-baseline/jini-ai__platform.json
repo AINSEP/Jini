@@ -1009,7 +1009,6 @@
   "symbols": {
    "ASSET_PROTOCOLS": "variable:9c2ac60a4c",
    "DEFAULT_MAX_CHARS": "variable:5c92f74146",
-   "DEFAULT_TIMEOUT_MS": "variable:394d2ff4cb",
    "HtmlDocumentFacts": "interface:b80fc3d695",
    "LINK_PROTOCOLS": "variable:8b5a7d44f3",
    "MAX_IMAGES": "variable:940a3f8516",
@@ -1033,7 +1032,6 @@
    "htmlToMarkdown": "function:0148b2f8cd",
    "htmlToText": "function:e83cc5a21c",
    "imageSource": "function:d18358d89d",
-   "isAllowedContentType": "function:d79ac96995",
    "readHtmlDocument": "function:5234eb8ae1",
    "readWebFetchInput": "function:6c2b7e03cc",
    "stripActiveHtml": "function:cb253acd90",

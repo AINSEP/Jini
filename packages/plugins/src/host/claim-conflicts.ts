@@ -62,21 +62,9 @@ export interface ClaimConflict {
   readonly heldKey: string;
 }
 
-/** How one kind's keys are compared: `normalize` turns a key into the slot strings it occupies.
- *  Most kinds occupy one slot; a route claimed for every method occupies one per method. */
-export interface ClaimKindRule {
-  readonly normalize: (key: string) => readonly string[];
-}
-
 export interface ResolveClaimConflictsRequired {
   /** Every owner, in precedence order — the first owner to claim a slot keeps it. */
   readonly owners: readonly ClaimOwner[];
-}
-
-export interface ResolveClaimConflictsOptional {
-  /** Per-kind normalization; a kind with no rule uses {@link normalizeIdentifier}. Defaults to
-   *  {@link DEFAULT_CLAIM_KIND_RULES}. */
-  readonly rules?: Readonly<Record<string, ClaimKindRule>>;
 }
 
 export interface ResolveClaimConflictsResult {
@@ -92,7 +80,7 @@ const PREFIX_MARKER = "*";
 /** Trimmed, lower-cased — tool names, table names, setting/widget/permission ids. SQLite table
  *  names are case-insensitive and the rest are human-typed ids where `Foo` and `foo` side by side
  *  would only ever be a mistake, so case never distinguishes two claims. */
-export function normalizeIdentifier({ key }: { key: string }, _optional: Record<string, never> = {}): readonly string[] {
+function normalizeIdentifier({ key }: { key: string }, _optional: Record<string, never> = {}): readonly string[] {
   return [key.trim().toLowerCase()];
 }
 
@@ -119,8 +107,8 @@ export function normalizeRoute({ key }: { key: string }, _optional: Record<strin
   return methods.map((each) => `${each} ${path}`);
 }
 
-/** The kinds most hosts need. A host adds or overrides kinds by spreading this. */
-export const DEFAULT_CLAIM_KIND_RULES: Readonly<Record<string, ClaimKindRule>> = {
+/** Fixed normalization for the known route kind; other names use identifier normalization. */
+const DEFAULT_CLAIM_KIND_RULES: Readonly<Record<string, { readonly normalize: (key: string) => readonly string[] }>> = {
   route: { normalize: (key) => normalizeRoute({ key }) },
 };
 
@@ -151,8 +139,8 @@ function slotsOverlap(a: string, b: string): boolean {
   return false;
 }
 
-function slotsFor(claim: ExtensionClaim, rules: Readonly<Record<string, ClaimKindRule>>): readonly PendingSlot[] {
-  const rule = rules[claim.kind];
+function slotsFor(claim: ExtensionClaim): readonly PendingSlot[] {
+  const rule = DEFAULT_CLAIM_KIND_RULES[claim.kind];
   const slots = rule ? rule.normalize(claim.key) : normalizeIdentifier({ key: claim.key });
   return slots.map((slot) => ({ claim, slot }));
 }
@@ -193,15 +181,14 @@ function conflictsFor(held: readonly HeldSlot[], owner: ClaimOwner, pending: rea
  */
 export function resolveClaimConflicts(
   required: ResolveClaimConflictsRequired,
-  optional: ResolveClaimConflictsOptional = {},
+  _optional: Record<string, never> = {},
 ): ResolveClaimConflictsResult {
-  const rules = optional.rules ?? DEFAULT_CLAIM_KIND_RULES;
   const held: HeldSlot[] = [];
   const accepted: string[] = [];
   const refused = new Map<string, readonly ClaimConflict[]>();
 
   for (const owner of required.owners) {
-    const pending = owner.claims.flatMap((claim) => slotsFor(claim, rules));
+    const pending = owner.claims.flatMap((claim) => slotsFor(claim));
     const conflicts = conflictsFor(held, owner, pending);
     if (conflicts.length > 0) {
       refused.set(owner.id, conflicts);

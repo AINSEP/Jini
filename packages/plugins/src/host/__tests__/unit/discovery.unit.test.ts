@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { discoverPlugins, MAX_SITE_MANIFEST_BYTES, PluginDiscoveryVersionError } from '../../node/discovery.js';
+import { discoverPlugins, PluginDiscoveryVersionError } from '../../node/discovery.js';
 import { PLUGIN_MANIFEST_FILENAME } from '../../plugin-format.js';
 import { manifestHost, tierPolicy } from '../support/fixture-bindings.js';
 
@@ -152,7 +152,7 @@ describe('site discovery edges', () => {
   it('j2: a manifest over the size cap is refused before it is read', async () => {
     const dir = await installDir();
     await put(dir, 'huge', '1.0.0', JSON.stringify({ ...manifest('huge', '1.0.0'), padding: 'x'.repeat(2 * 1024 * 1024) }));
-    await put(dir, 'edge', '1.0.0', JSON.stringify(manifest('edge', '1.0.0')).padEnd(MAX_SITE_MANIFEST_BYTES, ' '));
+    await put(dir, 'edge', '1.0.0', JSON.stringify(manifest('edge', '1.0.0')).padEnd(256 * 1024, ' '));
     const records = await discover(dir);
     expect(records.map(({ id, status, errors }) => [id, status, errors.map(error => error.code)])).toEqual([
       ['edge', 'valid', []], ['huge', 'invalid', ['MANIFEST_UNREADABLE']],

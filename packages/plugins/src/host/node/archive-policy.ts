@@ -7,7 +7,7 @@
  * and distinct path prefixes, 16 MiB per file, 64 MiB expanded — the expanded counts use the bytes
  * actually streamed, never only the archive's declared sizes.
  */
-import { PluginInstallError } from "./install.js";
+import { PluginInstallError } from "../plugin-tool-errors.js";
 
 /** Largest archive accepted for upload, in bytes (32 MiB). */
 export const MAX_PLUGIN_ARCHIVE_BYTES = 32 * 1024 * 1024;

@@ -6,35 +6,21 @@ import { readPluginIdentity, assertPluginIdentityAvailable } from "@jini-ai/core
  * Installation inspects JSON and bytes only: importing code belongs exclusively to enable.
  * Staging is a sibling of discovery's root, on the same filesystem, so partial copies never list.
  */
+import { exists, readAtMost } from "./open-flags.js";
 import { constants, type Stats } from "node:fs";
-import type { FileHandle } from "node:fs/promises";
 import { lstat, realpath, readdir, readFile, open, mkdir, mkdtemp, writeFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import * as semver from "semver";
-import { validateManifest, validatePluginIdFormat, type PluginManifest, type PluginTier } from "../manifest.js";
+import { validateManifest, validatePluginIdFormat, type PluginManifest } from "../manifest.js";
 import type { ArchiveReaderPort, ManifestHostPorts, PluginTierPolicy } from "../ports.js";
 import type { PluginActivationRepoPort } from "../activation.js";
+import type { PluginInstallPreview, PluginInstallInput } from '@jini-ai/core/contracts/site/host-node';
 import type { PluginConflict } from "../plugin-claims.js";
 import { PLUGIN_MANIFEST_FILENAME as MANIFEST, pluginManifestFilenames, type PluginManifestReadOptions, canonicalizePluginManifest } from "../plugin-format.js";
 
 export { PluginInstallError } from '../plugin-tool-errors.js';
-export interface PluginInstallPreview {
-  readonly warnings?: readonly string[];
-  readonly publisherId?: string;
-  readonly provides?: readonly string[];
-  readonly keywords?: readonly string[];
-  id: string; name: string; version: string; tier: PluginTier;
-  capabilities: readonly string[]; hooks: readonly string[];
-  /** `false` only for a tier-1 (manifest-only) package — the runtime never imports anything for it. */
-  hasCode: boolean; digest: string; upgradeFrom?: string;
-  /** Content-type keys the manifest declares (AW-7 Tier 1); created when the plugin is turned on. */
-  contentTypes: readonly string[];
-  /** What turning it on would clash with — see {@link PluginInstallDeps.conflicts}. Informational
-   *  only: not part of the consent digest, and enable re-checks (the enable-time conflict gate). */
-  conflicts: readonly PluginConflict[];
-}
-export type PluginInstallInput = ({ sourceDir: string; archive?: never } | { archive: Uint8Array; sourceDir?: never }) & { replace?: boolean };
+export type { PluginInstallPreview, PluginInstallInput } from '@jini-ai/core/contracts/site/host-node';
 export interface PluginInstallDeps extends ManifestHostPorts {
   /** Internal authoring path only: append immutable versions while retaining rollback bytes.
    * Same-version replacement still refuses enabled plugins. Ordinary installs keep their policy. */
@@ -79,18 +65,9 @@ const inside = (parent: string, child: string) => child === parent || child.star
 function assertRealDirectory(info: Stats, message: string): void {
   if (!info.isDirectory() || info.isSymbolicLink()) fail("PLUGIN_PACKAGE_UNSAFE", message);
 }
-async function exists(target: string): Promise<boolean> {
-  try {
-    await lstat(target);
-    return true;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw e;
-  }
-}
 /** Activation callbacks share this guard; the activation service compensates a rejected enable. */
 export async function assertPluginInstallIdle(required: { installDir: string }, _optional: Record<string, never> = {}): Promise<void> {
-  if (await exists(path.resolve(required.installDir) + "-install-lock")) fail("PLUGIN_INSTALL_BUSY", "Another install is in progress.");
+  if (await exists({ target: path.resolve(required.installDir) + "-install-lock" })) fail("PLUGIN_INSTALL_BUSY", "Another install is in progress.");
 }
 
 /** Snapshot limits capped at the installer ceilings; a caller may only tighten them. */
@@ -103,18 +80,6 @@ function snapshotLimits(limits: PluginSnapshotLimits): Required<PluginSnapshotLi
     maxFileBytes: Math.min(limits.maxFileBytes ?? MAX_FILE_BYTES, MAX_FILE_BYTES),
     maxTotalBytes: Math.min(limits.maxTotalBytes ?? MAX_TOTAL_BYTES, MAX_TOTAL_BYTES),
   };
-}
-
-/** Reads up to `size` bytes; the caller sizes the buffer one past the stat()'d length. */
-async function readUpTo(handle: FileHandle, size: number): Promise<Buffer> {
-  const buffer = Buffer.alloc(size);
-  let length = 0;
-  while (length < buffer.length) {
-    const read = await handle.read(buffer, length, buffer.length - length, null);
-    if (read.bytesRead === 0) break;
-    length += read.bytesRead;
-  }
-  return buffer.subarray(0, length);
 }
 
 function assertRetainableFile(info: Stats, maxFileBytes: number, remainingBytes: number): void {
@@ -131,7 +96,7 @@ async function readStableFile(required: { target: string; info: Stats; maxFileBy
     const current = await handle.stat();
     if (!current.isFile() || current.nlink !== 1 || current.ino !== info.ino || current.dev !== info.dev) fail("PLUGIN_PACKAGE_UNSAFE", "Package changed while reading.");
     // A bounded read also protects against a file growing after stat().
-    const bytes = await readUpTo(handle, info.size + 1);
+    const bytes = await readAtMost({ handle, maxBytes: info.size + 1 });
     if (bytes.length > maxFileBytes || bytes.length > remainingBytes) fail("PLUGIN_PACKAGE_TOO_LARGE", "Package grew past its size limit.");
     if (bytes.length > info.size || (await handle.stat()).size !== bytes.length) fail("PLUGIN_PACKAGE_UNSAFE", "Package changed while reading.");
     return Buffer.from(bytes);
@@ -211,7 +176,8 @@ function validatePackage(files: Map<string, Buffer>, deps: PluginInstallDeps): P
   // with a digit is already path-safe — so the version can name an install folder as-is.
   const candidate = raw as PluginManifest;
   checkTierAndCode(candidate, files, deps.tierPolicy, deps);
-  if (typeof candidate.name !== "string" || !candidate.name.trim() || typeof candidate.sdkRange !== "string" || !semver.validRange(candidate.sdkRange)) fail("PLUGIN_MANIFEST_INVALID", "A name and valid SDK range are required.");
+  // validateManifest already requires a non-blank string name. SDK compatibility is installer-owned.
+  if (typeof candidate.sdkRange !== "string" || !semver.validRange(candidate.sdkRange)) fail("PLUGIN_MANIFEST_INVALID", "A name and valid SDK range are required.");
   assertIntegrity(candidate, files, deps);
   return candidate;
 }
@@ -303,15 +269,15 @@ async function assertSlotAvailable(required: { manifest: PluginManifest; entries
   const { manifest, root, deps } = required;
   const id = manifest.id.toLowerCase();
   if (required.entries.some((name) => name.toLowerCase() === id && name !== manifest.id)) fail("PLUGIN_ID_CONFLICT", "A plugin id differs only by letter case.");
-  if (await exists(path.join(path.dirname(root), path.basename(root) + "-trash", manifest.id))) fail("PLUGIN_IN_TRASH", "Restore or delete this plugin in Trash first.");
-  const versionExists = await exists(path.join(root, manifest.id, manifest.version));
+  if (await exists({ target: path.join(path.dirname(root), path.basename(root) + "-trash", manifest.id) })) fail("PLUGIN_IN_TRASH", "Restore or delete this plugin in Trash first.");
+  const versionExists = await exists({ target: path.join(root, manifest.id, manifest.version) });
   if ((!deps.versionAppend || versionExists) && (await deps.repo.listAll()).some((row) => row.pluginId.toLowerCase() === id && row.enabled)) fail("PLUGIN_ENABLED", "Turn the plugin off in every workspace first.");
 }
 
 /** The latest installed version this package upgrades from; downgrades and silent re-installs are refused. */
 async function latestInstalledVersion(required: { manifest: PluginManifest; input: PluginInstallInput; slot: string; deps: PluginInstallDeps }): Promise<string | undefined> {
   const { manifest, slot, deps } = required;
-  if (!(await exists(slot))) return undefined;
+  if (!(await exists({ target: slot }))) return undefined;
   assertRealDirectory(await lstat(slot), "Installed plugin directory must not be a link.");
   const versions = await readInstalledVersions(slot);
   const latest = versions.sort(semver.rcompare)[0];
@@ -431,7 +397,7 @@ async function writeStagedVersion(required: { versionDir: string; files: Map<str
 /** Swaps the staged version in; on failure the replaced copy is put back before rethrowing. */
 async function swapVersion(required: { versionDir: string; liveVersion: string; backup: string }): Promise<void> {
   const { versionDir, liveVersion, backup } = required;
-  const replaced = await exists(liveVersion);
+  const replaced = await exists({ target: liveVersion });
   if (replaced) await rename(liveVersion, backup);
   try { await rename(versionDir, liveVersion); }
   catch (error) {
@@ -447,7 +413,7 @@ async function publishStaged(
 ): Promise<void> {
   const { live, staging, manifest } = required;
   const stagedSlot = path.join(staging, "new");
-  if (!(await exists(live))) { await rename(stagedSlot, live); return; }
+  if (!(await exists({ target: live }))) { await rename(stagedSlot, live); return; }
   await swapVersion({ versionDir: path.join(stagedSlot, manifest.version), liveVersion: path.join(live, manifest.version), backup: path.join(staging, "old") });
   // Publish first, retire old versions second: discovery always sees a complete upgrade.
   if (required.versionAppend) return;
@@ -466,7 +432,7 @@ export async function installSitePlugin(required: PluginInstallInput & { expecte
   if (preview.digest !== required.expectedDigest) fail("PLUGIN_CHANGED_SINCE_PREVIEW", "Package changed since preview. Review it again.");
   optional.signal?.throwIfAborted();
   for (const target of [root, root + "-staging", root + "-trash"]) {
-    if (await exists(target)) assertRealDirectory(await lstat(target), "Install, staging and Trash roots must be real directories.");
+    if (await exists({ target })) assertRealDirectory(await lstat(target), "Install, staging and Trash roots must be real directories.");
   }
   return withPluginInstallLock({ root, run: async () => {
     let staging: string | undefined;

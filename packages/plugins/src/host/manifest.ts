@@ -34,7 +34,7 @@ export { CORE_OWNER_ID } from "./plugin-format.js";
 import { validatePluginProviderDeclarations } from './provider-contributions.js';
 import { validateBrowserProviders } from "./browser-providers.js";
 
-import { readPluginIdentity, validatePluginIdentity } from "@jini-ai/core/plugin-directory";
+import { validatePluginIdentity } from "@jini-ai/core/plugin-directory";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { ManifestHostPorts } from "./ports.js";
 import type { HookPoints } from "@jini-ai/core/contracts/plugin-sdk";
@@ -53,23 +53,11 @@ export interface ValidateManifestRequired<H extends HookPoints = HookPoints> ext
 export type ValidateManifestOptional = Record<string, never>;
 
 export interface ValidateManifestResult {
-  readonly warnings?: readonly string[];
   /** Every applicable error, collected — NOT first-failure (BR-02). Empty when the manifest is
    * statically valid (integrity/`sdkRange` are separate, load-pipeline-time checks, BR-01). */
   readonly errors: readonly PluginValidationError[];
 }
 
-/**
- * Validates one already-parsed manifest against BR-02 steps (2)-(6), collecting every applicable
- * error rather than stopping at the first (BR-02: "collect ALL statically-determinable errors").
- * Pure — no I/O, no mutation of `manifest`.
- *
- * @throws Nothing — validation failures are reported via the returned `errors` array, never a
- * thrown error (this function itself cannot fail; a malformed top-level shape, e.g. `manifest`
- * being `null` or an array, is itself a `MANIFEST_MALFORMED` entry in the result, not a throw).
- * @complexity O(fields.length + capabilities.length + hooks.length) — bounded by one manifest's
- * own declared arrays, never by external/unbounded input.
- */
 /** REQ-01's required top-level manifest keys — every one of these must be present. */
 const REQUIRED_KEYS = [
   "id",
@@ -109,25 +97,14 @@ interface IdValidationResult {
   readonly id: string | undefined;
 }
 
-/** Unknown-key and missing-required-key checks (BR-02 step 1's manifest-shape half). */
-function validateKeys(raw: Readonly<Record<string, unknown>>): PluginValidationError[] {
-  return collectManifestKeyErrors({ raw, allowedKeys: ALLOWED_KEYS, requiredKeys: REQUIRED_KEYS, malformed });
-}
-
-/** id shape only: pattern + length (BR-02 step 2 half of id validation). */
-function validateIdFormat(id: string): PluginValidationError[] {
+/** Shared id grammar for source paths and manifests. Identity admission (reserved ids, folder
+ * match and built-in shadowing) still belongs to full manifest validation. */
+export function validatePluginIdFormat({ id }: { id: string }, _optional: Record<string, never> = {}): readonly PluginValidationError[] {
   if (!ID_PATTERN.test(id) || id.length < 1 || id.length > MAX_ID_LENGTH) {
     return [malformed(`id '${id}' must match ${ID_PATTERN} and be 1-${MAX_ID_LENGTH} characters`)];
   }
   return [];
 }
-
-/** Shared id grammar for source paths and manifests. Identity admission (reserved ids, folder
- * match and built-in shadowing) still belongs to full manifest validation. */
-export function validatePluginIdFormat(required: { id: string }, _optional: Record<string, never> = {}): readonly PluginValidationError[] {
-  return validateIdFormat(required.id);
-}
-
 
 /** id identity: reserved id + folder match + built-in shadowing (BR-02 step 3, DUP-01). */
 function validateIdIdentity(id: string, folderName: string, builtInIds: readonly string[], coreOwnerName: string): PluginValidationError[] {
@@ -166,7 +143,7 @@ function validateId(
   if (id === undefined) {
     return { errors: [], id };
   }
-  return { errors: [...validateIdFormat(id), ...validateIdIdentity(id, folderName, builtInIds, coreOwnerName)], id };
+  return { errors: [...validatePluginIdFormat({ id }), ...validateIdIdentity(id, folderName, builtInIds, coreOwnerName)], id };
 }
 
 /** The one hash format `loader.ts` computes and compares (`sha256-` + 64 lowercase hex). */
@@ -188,7 +165,7 @@ function isExactSemver(value: string): boolean {
 
 /**
  * name, version and integrity shapes (REQ-01: `name`, `version` (semver), `integrity` (SHA-256 per
- * packaged file)). Presence is `validateKeys`' job; a present-but-wrong value is caught here so it
+ * packaged file)). Presence is `collectManifestKeyErrors`' job; a present-but-wrong value is caught here so it
  * fails at discovery rather than later: a non-semver version cannot take part in latest-by-semver
  * selection (AC-09), and a malformed hash can never match, so it would only surface at load time
  * as a misleading INTEGRITY_FAILED (F3193).
@@ -381,7 +358,7 @@ function validateFields(raw: Readonly<Record<string, unknown>>, id: string | und
 }
 
 /** The `contributes` lists `validateContributes` accepts, including structured providers. */
-export const CONTRIBUTION_KEYS = ["routes", "tools", "tables", "settings", "widgets", "permissions", "providers"] as const;
+const CONTRIBUTION_KEYS = ["routes", "tools", "tables", "settings", "widgets", "permissions", "providers"] as const;
 const CONTRIBUTION_KEY_SET: ReadonlySet<string> = new Set<string>(CONTRIBUTION_KEYS);
 /** Tool-id prefixes the runtime generates itself (`capability-tool-registrations.ts`,
  *  `agent-plugins/tool-registrations.ts`) — a plugin declaring one could impersonate another
@@ -476,7 +453,7 @@ export function validateManifest<H extends HookPoints>(
   const { errors: idErrors, id } = validateId(raw, folderName, builtInIds, required.coreOwnerName);
 
   const errors: PluginValidationError[] = [
-    ...validateKeys(raw),
+    ...collectManifestKeyErrors({ raw, allowedKeys: ALLOWED_KEYS, requiredKeys: REQUIRED_KEYS, malformed }),
     ...validatePluginIdentity({ manifest: raw, namespace: required.identityNamespace, legacyNamespace: required.legacyIdentityNamespace }).errors.map(message => ({ code: "PLUGIN_IDENTITY_INVALID", file: null, message })),
     ...idErrors,
     ...validateIdentityFields(raw),
@@ -491,8 +468,5 @@ export function validateManifest<H extends HookPoints>(
     ...required.declarativeContentTypes.validateManifest({ manifest: raw }).errors,
   ];
 
-  const warnings = errors.length === 0
-    ? readPluginIdentity({ manifest: raw, name: id!, namespace: required.identityNamespace, legacyNamespace: required.legacyIdentityNamespace }).warnings
-    : [];
-  return { errors, warnings };
+  return { errors };
 }
