@@ -3,6 +3,7 @@ import { z } from 'zod/v3';
 import { InteractiveUiRegistry } from '../interactive-ui/registry.js';
 import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
 import type { ChartKind, ChartProviderEntry, ChartSpec } from '@jini-ai/core/contracts/charts';
+import { orderChartProviders } from './provider-order.js';
 
 export type RegisteredChartProvider = ChartProviderEntry<HTMLElement> & InteractiveComponentManifest;
 export type ChartProviderRegistry = InteractiveUiRegistry<RegisteredChartProvider>;
@@ -28,16 +29,13 @@ export function createChartProviderRegistry(
   return registry;
 }
 
-/** Apply the two explicit pins to the registry's capability order. Both catalog snapshots and
- * runtime rendering use this owner; catalog construction never probes supports with invented data.
- */
+/** Apply the two explicit pins to the runtime registry's enabled capability matches. */
 export function chartProvidersByKind(
   { registry, kind }: { registry: ChartProviderRegistry; kind: ChartKind },
   { provider, siteProvider }: { provider?: string | undefined; siteProvider?: string | undefined } = {},
 ): readonly RegisteredChartProvider[] {
   const candidates = registry.resolveByCapability({ capability: chartCapability({ kind }) }).filter((entry) => entry.enabled);
-  const pinned = [provider, siteProvider].flatMap((id) => candidates.filter((entry) => entry.id === id));
-  return [...new Set([...pinned, ...candidates])];
+  return orderChartProviders({ candidates }, { provider, siteProvider });
 }
 
 /** Skip unsupported specs after ordering. The browser supplies the final core table when this
