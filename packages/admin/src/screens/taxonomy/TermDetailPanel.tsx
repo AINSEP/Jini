@@ -2,6 +2,7 @@ import type { AdminTaxonomyWithTerms, AdminTerm } from "./api/taxonomy-api.types
 import type { JSX } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { otherMergeTargets } from "./rules.js";
+import type { MergeTermSectionController } from "./hooks/use-merge-term-section.hooks.js";
 import type { TaxonomyScreenHooks, TaxonomyScreenParts, Translate } from "./taxonomy-screen-parts.js";
 
 /**
@@ -18,12 +19,8 @@ interface MergeTermSectionProps {
   useMergeTermSectionHook: TaxonomyScreenHooks["useMergeTermSectionHook"];
 }
 
-interface MergeIdleStepProps {
+interface MergeIdleStepProps extends Pick<MergeTermSectionController, "intoTermId" | "setIntoTermId" | "busy" | "startPlan"> {
   otherTerms: AdminTerm[];
-  intoTermId: string;
-  setIntoTermId: (id: string) => void;
-  busy: boolean;
-  startPlan: () => void;
   t: Translate;
 }
 
@@ -70,11 +67,9 @@ function MergeIdleStep({ otherTerms, intoTermId, setIntoTermId, busy, startPlan,
   );
 }
 
-interface MergePlannedStepProps {
+interface MergePlannedStepProps extends Pick<MergeTermSectionController, "busy" | "doConfirm"> {
   termName: string;
   overlappingContentCount: number;
-  busy: boolean;
-  doConfirm: () => void;
   t: Translate;
 }
 
@@ -105,9 +100,7 @@ function MergePlannedStep({ termName, overlappingContentCount, busy, doConfirm, 
   );
 }
 
-interface MergeConfirmedStepProps {
-  busy: boolean;
-  doExecute: () => void;
+interface MergeConfirmedStepProps extends Pick<MergeTermSectionController, "busy" | "doExecute"> {
   t: Translate;
 }
 
