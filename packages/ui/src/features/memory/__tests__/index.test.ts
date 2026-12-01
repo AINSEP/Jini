@@ -6,14 +6,7 @@ import { describe, expect, it } from 'vitest';
 import * as barrel from '../index.js';
 
 describe('features/memory barrel (index.ts)', () => {
-  it('re-exports the retained rules, constants, and formatters', () => {
-    expect(typeof barrel.enabledPatch).toBe('function');
-    expect(typeof barrel.singleFlagPatch).toBe('function');
-    expect(typeof barrel.visibleExtractionsFor).toBe('function');
-    expect(typeof barrel.upsertMemoryConnector).toBe('function');
-    expect(typeof barrel.applyMemoryConnectorStatus).toBe('function');
-    expect(typeof barrel.connectorWithPendingAuthorization).toBe('function');
-    expect(typeof barrel.memoryEntryIdForConnectorSuggestion).toBe('function');
+  it('re-exports the retained constants and formatters', () => {
     expect(Array.isArray(barrel.TYPES)).toBe(true);
     expect(Array.isArray(barrel.STARTERS)).toBe(true);
     expect(typeof barrel.describeRecord).toBe('function');
@@ -23,8 +16,6 @@ describe('features/memory barrel (index.ts)', () => {
   it('re-exports every dumb component', () => {
     expect(typeof barrel.MemoryHooksPanel).toBe('function');
     expect(typeof barrel.MemoryHowPanel).toBe('function');
-    expect(typeof barrel.MemoryEntryCard).toBe('function');
-    expect(typeof barrel.MemoryExtractionCard).toBe('function');
     expect(typeof barrel.MemoryList).toBe('function');
   });
 });

@@ -62,7 +62,6 @@ export * from './features/skills/index.js';
 export * from './features/project-locations/index.js';
 export * from './features/media-providers/index.js';
 export * from './features/schedule-picker/index.js';
-export * from './features/mention-autocomplete/index.js';
 export * from './features/memory/index.js';
 export * from './features/source-config-list/index.js';
 export * from './features/resource-dashboard/index.js';

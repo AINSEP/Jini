@@ -31,16 +31,7 @@ export type {
   MemoryEntriesPort,
   MemoryExtractionsPort,
 } from './ports.js';
-export {
-  applyMemoryConnectorStatus,
-  connectorWithPendingAuthorization,
-  enabledPatch,
-  type MemoryConfigFlagKey,
-  memoryEntryIdForConnectorSuggestion,
-  singleFlagPatch,
-  upsertMemoryConnector,
-  visibleExtractionsFor,
-} from './rules.js';
+export type { MemoryConfigFlagKey } from './rules.js';
 export type {
   ConnectorMemoryAttempt,
   ConnectorMemoryAttemptStatus,
@@ -57,7 +48,6 @@ export type {
   MemoryExtractionSkipReason,
   MemoryExtractionsResponse,
   MemoryListResponse,
-  MemorySectionProps,
   MemorySuggestion,
   MemoryTab,
   MemoryTreeListResponse,
@@ -65,15 +55,11 @@ export type {
   MemoryTreeNodeKind,
   MemoryType,
   UpdateMemoryConfigRequest,
-  UpsertMemoryRequest,
 } from './types.js';
 
-export type { MemoryTopTab } from './react/hooks/useMemoryNavigation.hooks.js';
 export { MemoryHooksPanel } from './react/components/MemoryHooksPanel.js';
-export type { MemoryHookKey } from './react/components/MemoryHooksPanel.js';
 export { MemoryHowPanel } from './react/components/MemoryHowPanel.js';
-export { MemoryEntryCard } from './react/components/MemoryEntryCard.js';
-export { MemoryExtractionCard } from './react/components/MemoryExtractionCard.js';
 export { MemoryList } from './react/components/MemoryList.js';
 export { MemorySettingsPanel } from './react/components/MemorySettingsPanel.js';
 export type { MemorySettingsPanelProps } from './react/components/MemorySettingsPanel.js';
+export type { MemoryTopTab } from './react/components/MemorySettingsPanel.js';
