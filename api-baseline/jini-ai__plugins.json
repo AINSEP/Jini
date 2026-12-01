@@ -117,7 +117,6 @@
    "PluginChangedSincePreviewError": "class:f3c25d34b6",
    "PluginConflict": "interface:b3d82d9cd7",
    "PluginConflictError": "class:fdf459cdac",
-   "PluginContributionPorts": "interface:e25cfcede5",
    "PluginContributionRegistry": "interface:3085872f3c",
    "PluginContributions": "interface:1c2b988e40",
    "PluginContributionsSnapshot": "interface:da9d02a87e",
@@ -167,8 +166,6 @@
    "ToAdminPluginResponseOptional": "interface:7795d18651",
    "ToAdminPluginResponseRequired": "interface:17e09079d3",
    "TrustedPluginPackage": "interface:30e934f555",
-   "TrustedPluginPackagesQuery": "interface:32134b4169",
-   "TrustedPluginVerdict": "type:7c364296d1",
    "UninstallPluginDeps": "interface:1e3b81cb25",
    "UninstallPluginInput": "interface:6976fcab88",
    "UninstallPluginOptional": "interface:ad85f2fd8d",
@@ -299,7 +296,6 @@
    "SitePluginPackageFile": "interface:328a4ecded",
    "admitBrowserProviderAssets": "function:a4a64f83c0",
    "assertPluginInstallIdle": "function:5677bc8557",
-   "attachLoadedPlugin": "function:3416182ad5",
    "computePluginIntegrity": "function:595cd537b9",
    "createPluginInvocationBinding": "function:7b54a64de3",
    "createPluginModuleImporter": "function:2fbd896723",
@@ -368,7 +364,6 @@
  "./host/worker": {
   "types": "./dist/host/worker/index.d.ts",
   "symbols": {
-   "CreateTier2ImportSeamOptional": "interface:851bca2024",
    "CreateTier2ImportSeamRequired": "interface:6d680c7c0a",
    "RegisterTier2ImportPolicyOptional": "interface:db0da02d42",
    "RunTier2CallOptional": "type:826b4f1e21",

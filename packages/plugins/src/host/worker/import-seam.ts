@@ -21,10 +21,8 @@ import type { PluginSdkBinding, PluginModuleImportPort } from "../ports.js";
 import type { ExtPatch } from "@jini-ai/core/contracts/plugin-sdk";
 
 import type { PluginCapability, PluginManifest } from "../manifest.js";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-import type { Tier2CallRunner, Tier2PluginRef } from "./protocol.js";
+import { invalidReply, type Tier2CallRunner, type Tier2PluginRef } from "./protocol.js";
 
 export interface CreateTier2ImportSeamRequired {
   readonly pluginSdkBinding: PluginSdkBinding;
@@ -32,17 +30,6 @@ export interface CreateTier2ImportSeamRequired {
   readonly manifest: PluginManifest;
   /** Runs one request in a fresh isolated worker (`server/runtime/plugin-tier2/run-in-worker.ts`). */
   readonly runCall: Tier2CallRunner;
-}
-
-export interface CreateTier2ImportSeamOptional {
-  /** Maps the loader's entry path to what the worker imports. A site plugin passes its
-   * integrity-checked module snapshot here (the loader skips its own snapshot when an import seam
-   * is injected); a built-in omits it and the worker imports `entryPath` itself. */
-  readonly resolveWorkerEntry?: (required: { entryPath: string }, optional?: Record<string, never>) => Promise<string>;
-}
-
-function invalidReply(): Error {
-  return new Error("invalid tier-2 worker reply");
 }
 
 /**
@@ -53,18 +40,17 @@ function invalidReply(): Error {
  */
 export function createTier2ImportSeam(
   required: CreateTier2ImportSeamRequired,
-  optional: CreateTier2ImportSeamOptional = {},
+  _optional: Record<string, never> = {},
 ): PluginModuleImportPort {
   const { manifest, runCall, pluginSdkBinding } = required;
   const HOOK_CONTENT_ENTRY_BEFORE_SAVE = pluginSdkBinding.beforeSaveHook;
   const definePlugin = (definition: Parameters<typeof pluginSdkBinding.definePlugin>[0]) => pluginSdkBinding.definePlugin(definition);
 
   return async ({ plugin: registered, modulePath: entryPath }) => {
-    const workerEntry = optional.resolveWorkerEntry ? await optional.resolveWorkerEntry({ entryPath }) : entryPath;
-    const packageRoot = workerPackageRoot({ registeredRoot: registered.packageRoot, entryPath, workerEntry });
+    const packageRoot = registered.packageRoot;
     const plugin: Tier2PluginRef = {
       pluginId: manifest.id,
-      entryPath: workerEntry,
+      entryPath,
       ...(packageRoot === undefined ? {} : { packageRoot }),
       // Same cast `loadPlugin()` makes: validateManifest() has already checked every token.
       capabilities: manifest.capabilities as readonly PluginCapability[],
@@ -95,20 +81,4 @@ export function createTier2ImportSeam(
       }),
     };
   };
-}
-
-/** The registered package root, carried over to the file the worker imports: the same root when the
- * worker imports the registered entry, else the snapshot root that holds the entry at the same relative
- * path. `undefined` when the worker entry does not mirror that layout (the worker then fails closed).
- * @complexity O(path length). */
-function workerPackageRoot(
-  { registeredRoot, entryPath, workerEntry }: { registeredRoot: string; entryPath: string; workerEntry: string },
-  _optional: Record<string, never> = {},
-): string | undefined {
-  if (workerEntry === entryPath) return registeredRoot;
-  const relative = path.relative(registeredRoot, entryPath);
-  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
-  const workerFile = workerEntry.startsWith("file:") ? fileURLToPath(workerEntry) : workerEntry;
-  const suffix = `${path.sep}${relative}`;
-  return workerFile.endsWith(suffix) ? workerFile.slice(0, -suffix.length) : undefined;
 }

@@ -1,4 +1,4 @@
-import { exists } from "./open-flags.js";
+import { pathExists } from "./open-flags.js";
 import { PluginSourceError } from '../plugin-tool-errors.js';
 /** Site-scoped source authoring. Drafts never enter discovery; publication belongs to the
  * existing installer. Node filesystem effects live here, host SDK/policy/reload stay ports. */
@@ -87,7 +87,7 @@ async function confined(root: string, target: string): Promise<void> {
 }
 /** One existing path segment: never a link or hardlink, and a directory unless it is the target. */
 async function assertUnlinkedSegment(current: string, target: string): Promise<void> {
-  if (!await exists({ target: current })) return;
+  if (!await pathExists({ target: current })) return;
   const info = await lstat(current);
   if (info.isSymbolicLink() || (info.isFile() && info.nlink !== 1)) fail('PLUGIN_SOURCE_PATH_INVALID', 'Draft and installed paths must not contain symbolic or hard links.');
   if (current !== target && !info.isDirectory()) fail('PLUGIN_SOURCE_PATH_INVALID', 'A parent path is not a directory.');
@@ -119,7 +119,7 @@ function draftWriteInput(file: string, content: string): { segments: string[]; b
 async function missingSegmentCount(base: string, segments: readonly string[]): Promise<number> {
   let missing = 0;
   for (let index = 1; index <= segments.length; index++) {
-    if (!await exists({ target: path.join(base, ...segments.slice(0, index)) })) missing++;
+    if (!await pathExists({ target: path.join(base, ...segments.slice(0, index)) })) missing++;
   }
   return missing;
 }
@@ -151,144 +151,122 @@ function createDraftContext(required: PluginSourceDeps, optional: NonNullable<Pa
 
 type DraftContext = ReturnType<typeof createDraftContext>;
 
-function createDraftLock(ctx: DraftContext) {
+async function locked<T>({ ctx, id, action }: { ctx: DraftContext; id: string; action: () => Promise<T> }, options: { createRoot?: boolean } = {}): Promise<T> {
   const { required, optional, root } = ctx;
   /** Cross-process source lock serializes edits with seal snapshots. Installer keeps its own
    * publication lock. Platform records pid/time and reclaims only dead owners; age alone must
    * never steal a long seal from a live process. Token-owned release preserves a replacement. */
-  return async function locked<T>(id: string, action: () => Promise<T>, options: { createRoot?: boolean } = {}): Promise<T> {
-    safeId(id);
-    if (required.builtInIds.some(builtIn => builtIn.toLowerCase() === id)) fail('PLUGIN_SHADOWS_BUILT_IN', 'Built-in plugin source cannot be edited.');
-    await confined(root, root);
-    if (options.createRoot) await mkdir(root, { recursive: true });
-    if (!options.createRoot && !await exists({ target: root })) fail('PLUGIN_SOURCE_DRAFT_MISSING', 'Create or open a plugin draft first.');
-    try {
-      return await required.fileLock.withFileLock({ lockPath: root + '-source-lock', run: action }, { ...optional.lockPorts, timeoutMs: 100, staleMs: Infinity });
-    } catch (error) {
-      if (error instanceof FileLockTimeoutError) fail('PLUGIN_SOURCE_BUSY', 'Another source operation is in progress. Retry after it finishes.');
-      throw error;
-    }
-  };
+  safeId(id);
+  if (required.builtInIds.some(builtIn => builtIn.toLowerCase() === id)) fail('PLUGIN_SHADOWS_BUILT_IN', 'Built-in plugin source cannot be edited.');
+  await confined(root, root);
+  if (options.createRoot) await mkdir(root, { recursive: true });
+  if (!options.createRoot && !await pathExists({ target: root })) fail('PLUGIN_SOURCE_DRAFT_MISSING', 'Create or open a plugin draft first.');
+  try {
+    return await required.fileLock.withFileLock({ lockPath: root + '-source-lock', run: action }, { ...optional.lockPorts, timeoutMs: 100, staleMs: Infinity });
+  } catch (error) {
+    if (error instanceof FileLockTimeoutError) fail('PLUGIN_SOURCE_BUSY', 'Another source operation is in progress. Retry after it finishes.');
+    throw error;
+  }
 }
 
-function createDraftVersionReader(ctx: DraftContext) {
+async function versions({ ctx, id }: { ctx: DraftContext; id: string }): Promise<string[]> {
   const { root } = ctx;
-  return async function versions(id: string): Promise<string[]> {
-    const slot = path.join(root, id);
-    await confined(root, slot);
-    if (!await exists({ target: slot })) return [];
-    const entries = (await readdir(slot)).filter(name => !name.startsWith('.'));
-    if (entries.some(version => !semver.valid(version))) fail('PLUGIN_SOURCE_VERSION_INVALID', 'Installed plugin has an unrecognized version folder.');
-    return entries.sort(semver.rcompare);
-  };
+  const slot = path.join(root, id);
+  await confined(root, slot);
+  if (!await pathExists({ target: slot })) return [];
+  const entries = (await readdir(slot)).filter(name => !name.startsWith('.'));
+  if (entries.some(version => !semver.valid(version))) fail('PLUGIN_SOURCE_VERSION_INVALID', 'Installed plugin has an unrecognized version folder.');
+  return entries.sort(semver.rcompare);
 }
 
-function createDraftSnapshotReader(ctx: DraftContext) {
+async function snapshot({ ctx, location }: { ctx: DraftContext; location: string }): Promise<PluginPackageSnapshot> {
   const { root } = ctx;
-  return async function snapshot(location: string): Promise<PluginPackageSnapshot> {
-    await confined(root, location);
-    if (!await exists({ target: location })) fail('PLUGIN_SOURCE_DRAFT_MISSING', 'Open an installed plugin with plugin_source_open or scaffold it with plugin_source_create first.');
-    return snapshotSitePluginPackage({ sourceDir: location }, PLUGIN_SOURCE_LIMITS);
-  };
+  await confined(root, location);
+  if (!await pathExists({ target: location })) fail('PLUGIN_SOURCE_DRAFT_MISSING', 'Open an installed plugin with plugin_source_open or scaffold it with plugin_source_create first.');
+  return snapshotSitePluginPackage({ sourceDir: location }, PLUGIN_SOURCE_LIMITS);
 }
 
-function createDraftInstaller(ctx: DraftContext) {
+async function putDraft({ ctx, id, files }: { ctx: DraftContext; id: string; files: ReadonlyMap<string, Buffer> }): Promise<void> {
   const { root, drafts, draft } = ctx;
-  return async function putDraft(id: string, files: ReadonlyMap<string, Buffer>): Promise<void> {
+  await confined(root, draft(id));
+  await confined(root, drafts);
+  await mkdir(drafts, { recursive: true });
+  const staging = await mkdtemp(path.join(drafts, '.open-'));
+  try {
+    for (const [file, bytes] of canonicalizePluginManifest({ files }, { legacyManifestFilenames: ctx.manifestFilenames })) { safeFile(file); await writeAtomic(root, path.join(staging, file), bytes); } // legacy alias
     await confined(root, draft(id));
-    await confined(root, drafts);
-    await mkdir(drafts, { recursive: true });
-    const staging = await mkdtemp(path.join(drafts, '.open-'));
-    try {
-      for (const [file, bytes] of canonicalizePluginManifest({ files }, { legacyManifestFilenames: ctx.manifestFilenames })) { safeFile(file); await writeAtomic(root, path.join(staging, file), bytes); } // legacy alias
-      await confined(root, draft(id));
-      await rename(staging, draft(id));
-    } finally { await rm(staging, { recursive: true, force: true }); }
-  };
+    await rename(staging, draft(id));
+  } finally { await rm(staging, { recursive: true, force: true }); }
 }
 
-function createDraftOpener(ctx: DraftContext, deps: { snapshot: ReturnType<typeof createDraftSnapshotReader>; versions: ReturnType<typeof createDraftVersionReader>; putDraft: ReturnType<typeof createDraftInstaller> }) {
+async function open({ ctx, id }: { ctx: DraftContext; id: string }): Promise<{ created: boolean }> {
   const { root, draft } = ctx;
-  const { snapshot, versions, putDraft } = deps;
-  return async function open(id: string): Promise<{ created: boolean }> {
-    await confined(root, draft(id));
-    if (await exists({ target: draft(id) })) { await snapshot(draft(id)); return { created: false }; }
-    const latest = (await versions(id))[0];
-    if (!latest) fail('PLUGIN_SOURCE_NOT_INSTALLED', 'No installed version exists. Use plugin_source_create to scaffold this plugin.');
-    const files = await snapshot(path.join(root, id, latest));
-    await putDraft(id, files);
-    return { created: true };
-  };
+  await confined(root, draft(id));
+  if (await pathExists({ target: draft(id) })) { await snapshot({ ctx, location: draft(id) }); return { created: false }; }
+  const latest = (await versions({ ctx, id }))[0];
+  if (!latest) fail('PLUGIN_SOURCE_NOT_INSTALLED', 'No installed version exists. Use plugin_source_create to scaffold this plugin.');
+  const files = await snapshot({ ctx, location: path.join(root, id, latest) });
+  await putDraft({ ctx, id, files });
+  return { created: true };
 }
 
-function createDraftWriter(ctx: DraftContext, deps: { snapshot: ReturnType<typeof createDraftSnapshotReader> }) {
+async function write({ ctx, id, file, content }: { ctx: DraftContext; id: string; file: string; content: string }): Promise<{ bytesWritten: number }> {
   const { root, draft } = ctx;
-  const { snapshot } = deps;
-  return async function write(id: string, file: string, content: string): Promise<{ bytesWritten: number }> {
-    safeFile(file);
-    if (ctx.manifestFilenames.includes(file)) file = MANIFEST; // legacy alias
-    const { segments, bytes } = draftWriteInput(file, content);
-    const files = await snapshot(draft(id));
-    await confined(root, path.join(draft(id), file));
-    if (await exists({ target: path.join(draft(id), file) }) && (await lstat(path.join(draft(id), file))).isDirectory()) fail('PLUGIN_SOURCE_PATH_INVALID', 'The requested file path is a directory.');
-    files.set(file, bytes);
-    const total = [...files.values()].reduce((sum, value) => sum + value.length, 0);
-    // The snapshot count includes empty directories, which a files-only map would miss.
-    const addedEntries = await missingSegmentCount(draft(id), segments);
-    if (total > PLUGIN_SOURCE_LIMITS.maxTotalBytes || files.entryCount + addedEntries > PLUGIN_SOURCE_LIMITS.maxEntries) fail('PLUGIN_SOURCE_TOO_LARGE', 'Draft exceeds 8 MiB or 512 entries.');
-    await writeAtomic(root, path.join(draft(id), file), bytes);
-    if (file === MANIFEST) for (const alias of ctx.manifestFilenames) if (alias !== MANIFEST) await rm(path.join(draft(id), alias), { force: true }); // legacy alias
-    return { bytesWritten: bytes.length };
-  };
+  safeFile(file);
+  if (ctx.manifestFilenames.includes(file)) file = MANIFEST; // legacy alias
+  const { segments, bytes } = draftWriteInput(file, content);
+  const files = await snapshot({ ctx, location: draft(id) });
+  await confined(root, path.join(draft(id), file));
+  if (await pathExists({ target: path.join(draft(id), file) }) && (await lstat(path.join(draft(id), file))).isDirectory()) fail('PLUGIN_SOURCE_PATH_INVALID', 'The requested file path is a directory.');
+  files.set(file, bytes);
+  const total = [...files.values()].reduce((sum, value) => sum + value.length, 0);
+  // The snapshot count includes empty directories, which a files-only map would miss.
+  const addedEntries = await missingSegmentCount(draft(id), segments);
+  if (total > PLUGIN_SOURCE_LIMITS.maxTotalBytes || files.entryCount + addedEntries > PLUGIN_SOURCE_LIMITS.maxEntries) fail('PLUGIN_SOURCE_TOO_LARGE', 'Draft exceeds 8 MiB or 512 entries.');
+  await writeAtomic(root, path.join(draft(id), file), bytes);
+  if (file === MANIFEST) for (const alias of ctx.manifestFilenames) if (alias !== MANIFEST) await rm(path.join(draft(id), alias), { force: true }); // legacy alias
+  return { bytesWritten: bytes.length };
 }
 
-function createDraftReader(ctx: DraftContext, deps: { snapshot: ReturnType<typeof createDraftSnapshotReader> }) {
+async function read({ ctx, id, file }: { ctx: DraftContext; id: string; file: string }): Promise<{ content: string; bytes: number; digest: string }> {
   const { draft } = ctx;
-  const { snapshot } = deps;
-  return async function read(id: string, file: string): Promise<{ content: string; bytes: number; digest: string }> {
-    safeFile(file);
-    const files = await snapshot(draft(id));
-    if (ctx.manifestFilenames.includes(file)) file = ctx.manifestFilenames.find(name => files.has(name)) ?? MANIFEST; // legacy alias
-    const bytes = files.get(file);
-    if (!bytes) fail('PLUGIN_SOURCE_FILE_MISSING', 'The requested file is not in the draft.');
-    return { content: bytes.toString('utf8'), bytes: bytes.length, digest: digestSitePluginSnapshot({ files: new Map([[file, bytes]]) }) };
-  };
+  safeFile(file);
+  const files = await snapshot({ ctx, location: draft(id) });
+  if (ctx.manifestFilenames.includes(file)) file = ctx.manifestFilenames.find(name => files.has(name)) ?? MANIFEST; // legacy alias
+  const bytes = files.get(file);
+  if (!bytes) fail('PLUGIN_SOURCE_FILE_MISSING', 'The requested file is not in the draft.');
+  return { content: bytes.toString('utf8'), bytes: bytes.length, digest: digestSitePluginSnapshot({ files: new Map([[file, bytes]]) }) };
 }
 
-function createDraftValidator(ctx: DraftContext) {
+function validate({ ctx, id, manifest }: { ctx: DraftContext; id: string; manifest: unknown }): void {
   const { required } = ctx;
-  return function validate(id: string, manifest: unknown): void {
-    const errors = validateManifest({ ...required, manifest, folderName: id, builtInIds: required.builtInIds }).errors;
-    if (errors.length) fail('PLUGIN_MANIFEST_INVALID', errors.map(error => error.message).join('; '));
-  };
+  const errors = validateManifest({ ...required, manifest, folderName: id, builtInIds: required.builtInIds }).errors;
+  if (errors.length) fail('PLUGIN_MANIFEST_INVALID', errors.map(error => error.message).join('; '));
 }
 
-function createDraftPublisher(ctx: DraftContext, deps: { validate: ReturnType<typeof createDraftValidator>; versions: ReturnType<typeof createDraftVersionReader>; reloadAndPrune: ReturnType<typeof createDraftReload> }) {
+async function publish({ ctx, id, files }: { ctx: DraftContext; id: string; files: ReadonlyMap<string, Buffer> }, rollback: { rollbackFrom?: string } = {}): Promise<PluginSourceSealResult> {
   const { required, optional, root, marker } = ctx;
-  const { validate, versions, reloadAndPrune } = deps;
   /** Install a sealed, immutable copy outside discovery's tree. No alternate installer or ZIP
    * encoder is needed; the folder installer refuses sources inside its own destination. */
-  return async function publish(id: string, files: ReadonlyMap<string, Buffer>, rollbackFrom?: string): Promise<PluginSourceSealResult> {
-    if (!required.policy.localInstallEnabled({}, {})) fail('PLUGIN_LOCAL_INSTALL_DISABLED', required.localInstallDisabledMessage ?? 'Local plugin install is disabled by the host.');
-    const raw = parseDraftManifest(files, ctx.manifestFilenames);
-    // `validate` checks the manifest against `folderName: id`, so a manifest whose id is missing or
-    // differs from the draft id is already refused there (ID_FOLDER_MISMATCH).
-    validate(id, raw);
-    const manifest = raw as Record<string, unknown>;
-    const version = nextSealVersion((await versions(id))[0], String(manifest.version));
-    const staging = await mkdtemp(path.join(optional.temporaryDir ?? tmpdir(), 'plugin-source-'));
-    try {
-      await stageSealedPackage(staging, files, { ...manifest, version }, { legacyManifestFilenames: ctx.manifestFilenames });
-      const input = { sourceDir: staging };
-      const preview = await required.installer.preview(input, { versionAppend: true });
-      const plugin = await required.installer.install({ ...input, expectedDigest: preview.digest }, { versionAppend: true });
-      // Host-owned, digest-bound provenance cannot be claimed by a manifest or written through
-      // a draft path. Tier-3 has full server access by owner decision (2026-10-09), so this is an
-      // assistant-tool boundary, not isolation from executing code. Sandboxing tier-3 is planned for later.
-      await writeAtomic(root, marker(id, version), jsonBytes({ digest: plugin.digest }));
-      return await reloadAndPrune(id, plugin, rollbackFrom ? { rollbackFrom } : {});
-    } finally { await rm(staging, { recursive: true, force: true }); }
-  };
+  if (!required.policy.localInstallEnabled({}, {})) fail('PLUGIN_LOCAL_INSTALL_DISABLED', required.localInstallDisabledMessage ?? 'Local plugin install is disabled by the host.');
+  const raw = parseDraftManifest(files, ctx.manifestFilenames);
+  // `validate` checks the manifest against `folderName: id`, so a manifest whose id is missing or
+  // differs from the draft id is already refused there (ID_FOLDER_MISMATCH).
+  validate({ ctx, id, manifest: raw });
+  const manifest = raw as Record<string, unknown>;
+  const version = nextSealVersion((await versions({ ctx, id }))[0], String(manifest.version));
+  const staging = await mkdtemp(path.join(optional.temporaryDir ?? tmpdir(), 'plugin-source-'));
+  try {
+    await stageSealedPackage(staging, files, { ...manifest, version }, { legacyManifestFilenames: ctx.manifestFilenames });
+    const input = { sourceDir: staging };
+    const preview = await required.installer.preview(input, { versionAppend: true });
+    const plugin = await required.installer.install({ ...input, expectedDigest: preview.digest }, { versionAppend: true });
+    // Host-owned, digest-bound provenance cannot be claimed by a manifest or written through
+    // a draft path. Tier-3 has full server access by owner decision (2026-10-09), so this is an
+    // assistant-tool boundary, not isolation from executing code. Sandboxing tier-3 is planned for later.
+    await writeAtomic(root, marker(id, version), jsonBytes({ digest: plugin.digest }));
+    return await reloadAndPrune({ ctx, id, plugin }, rollback);
+  } finally { await rm(staging, { recursive: true, force: true }); }
 }
 
 /** Writes the draft files, then the manifest with the sealed version and fresh integrity. */
@@ -298,66 +276,51 @@ async function stageSealedPackage(staging: string, files: ReadonlyMap<string, Bu
   await writeAtomic(staging, path.join(staging, MANIFEST), jsonBytes({ ...manifest, integrity }));
 }
 
-function createDraftReload(ctx: DraftContext) {
+async function reloadAndPrune({ ctx, id, plugin }: { ctx: DraftContext; id: string; plugin: PluginInstallPreview }, rollback: { rollbackFrom?: string } = {}): Promise<PluginSourceSealResult> {
   const { required, root, marker } = ctx;
-  return async function reloadAndPrune(id: string, plugin: PluginInstallPreview, rollback: { rollbackFrom?: string }): Promise<PluginSourceSealResult> {
-    let reloaded = false;
-    try { reloaded = await required.reload({ id }, {}); }
-    catch (error) { return { installed: true, plugin, reloaded: false, reloadError: error instanceof Error ? error.message : String(error), ...rollback }; }
-    // Failed reloads retain all recovery bytes. The installer owns which versions are safe to
-    // retire, including old active pointers belonging to other workspaces.
-    for (const retired of await required.pruneVersions({ id }, {})) {
-      await confined(root, marker(id, retired));
-      await rm(path.dirname(marker(id, retired)), { recursive: true, force: true });
-    }
-    return { installed: true, plugin, reloaded, ...rollback };
-  };
+  let reloaded = false;
+  try { reloaded = await required.reload({ id }, {}); }
+  catch (error) { return { installed: true, plugin, reloaded: false, reloadError: error instanceof Error ? error.message : String(error), ...rollback }; }
+  // Failed reloads retain all recovery bytes. The installer owns which versions are safe to
+  // retire, including old active pointers belonging to other workspaces.
+  for (const retired of await required.pruneVersions({ id }, {})) {
+    await confined(root, marker(id, retired));
+    await rm(path.dirname(marker(id, retired)), { recursive: true, force: true });
+  }
+  return { installed: true, plugin, reloaded, ...rollback };
 }
 
-type DraftOperations = DraftContext & {
-  locked: ReturnType<typeof createDraftLock>;
-  versions: ReturnType<typeof createDraftVersionReader>;
-  snapshot: ReturnType<typeof createDraftSnapshotReader>;
-  putDraft: ReturnType<typeof createDraftInstaller>;
-  open: ReturnType<typeof createDraftOpener>;
-  write: ReturnType<typeof createDraftWriter>;
-  read: ReturnType<typeof createDraftReader>;
-  validate: ReturnType<typeof createDraftValidator>;
-  publish: ReturnType<typeof createDraftPublisher>;
-  reloadAndPrune: ReturnType<typeof createDraftReload>;
-};
-
-function draftFileOperations(ctx: DraftOperations): Pick<PluginSourcePort, 'create' | 'open' | 'list' | 'read' | 'write'> {
-  const { required, root, draft, locked, versions, snapshot, putDraft, open, write, read, validate } = ctx;
+function draftFileOperations(ctx: DraftContext): Pick<PluginSourcePort, 'create' | 'open' | 'list' | 'read' | 'write'> {
+  const { required, root, draft } = ctx;
   return {
-    create: ({ id, name, description }, _options = {}) => locked(id, async () => {
+    create: ({ id, name, description }, _options = {}) => locked({ ctx, id, action: async () => {
       if (typeof name !== 'string' || !name.trim() || typeof description !== 'string') fail('PLUGIN_SOURCE_INPUT_INVALID', 'A name and description are required.');
       if (Buffer.byteLength(name + description) > 64 * 1024) fail('PLUGIN_SOURCE_TOO_LARGE', 'Scaffold metadata exceeds 64 KiB.');
       await confined(root, draft(id));
-      if (await exists({ target: draft(id) }) || (await versions(id)).length) return open(id);
+      if (await pathExists({ target: draft(id) }) || (await versions({ ctx, id })).length) return open({ ctx, id });
       // Description belongs in README: the host manifest validator forbids that top-level key.
       const manifest = { id, name, version: '0.1.0', engine: 1, sdkRange: '^' + required.pluginSdkBinding.runtimeSdkVersion, tier: 'tier-3', capabilities: [], hooks: [], fields: [], integrity: {} };
-      validate(id, manifest);
-      await putDraft(id, new Map([[MANIFEST, jsonBytes(manifest)], ['server/index.mjs', Buffer.from(required.scaffoldEntry)], ['README.md', Buffer.from(`${name}\n\n${description}\n\nSite-local tier-3 plugin. Full server access; sandboxing is deferred.\n`)]]));
+      validate({ ctx, id, manifest });
+      await putDraft({ ctx, id, files: new Map([[MANIFEST, jsonBytes(manifest)], ['server/index.mjs', Buffer.from(required.scaffoldEntry)], ['README.md', Buffer.from(`${name}\n\n${description}\n\nSite-local tier-3 plugin. Full server access; sandboxing is deferred.\n`)]]) });
       const integrity = await computePluginIntegrity({ sourceDir: draft(id) }, { legacyManifestFilenames: ctx.manifestFilenames });
       await writeAtomic(root, path.join(draft(id), MANIFEST), jsonBytes({ ...manifest, integrity }));
       return { created: true };
-    }, { createRoot: true }),
-    open: ({ id }, _options = {}) => locked(id, () => open(id)),
-    list: ({ id }, _options = {}) => locked(id, async () => ({ files: [...await snapshot(draft(id))].map(([file, bytes]) => ({ path: file, bytes: bytes.length })) })),
-    read: ({ id, path: file }, _options = {}) => locked(id, () => read(id, file)),
-    write: ({ id, path: file, content }, _options = {}) => locked(id, () => write(id, file, content)),
+    } }, { createRoot: true }),
+    open: ({ id }, _options = {}) => locked({ ctx, id, action: () => open({ ctx, id }) }),
+    list: ({ id }, _options = {}) => locked({ ctx, id, action: async () => ({ files: [...await snapshot({ ctx, location: draft(id) })].map(([file, bytes]) => ({ path: file, bytes: bytes.length })) }) }),
+    read: ({ id, path: file }, _options = {}) => locked({ ctx, id, action: () => read({ ctx, id, file }) }),
+    write: ({ id, path: file, content }, _options = {}) => locked({ ctx, id, action: () => write({ ctx, id, file, content }) }),
 
   };
 }
 
-function draftEditOperations(ctx: DraftOperations): Pick<PluginSourcePort, 'edit' | 'delete'> {
-  const { root, draft, locked, write, read } = ctx;
+function draftEditOperations(ctx: DraftContext): Pick<PluginSourcePort, 'edit' | 'delete'> {
+  const { root, draft } = ctx;
   return {
-    edit: ({ id, path: file, oldString, newString, replaceAll }, _options = {}) => locked(id, async () => {
+    edit: ({ id, path: file, oldString, newString, replaceAll }, _options = {}) => locked({ ctx, id, action: async () => {
       const validReplaceAll = replaceAll === undefined || typeof replaceAll === 'boolean';
       if (typeof oldString !== 'string' || !oldString || typeof newString !== 'string' || !validReplaceAll) fail('PLUGIN_SOURCE_INPUT_INVALID', 'Provide a nonempty oldString, a newString and optional boolean replaceAll.');
-      const { content, bytes } = await read(id, file);
+      const { content, bytes } = await read({ ctx, id, file });
       const parts = content.split(oldString);
       const replacements = parts.length - 1;
       if (!replacements || (replacements > 1 && !replaceAll)) fail('PLUGIN_SOURCE_EDIT_MISMATCH', 'oldString must match exactly once; use more context or replaceAll:true. Nothing was written.');
@@ -365,56 +328,56 @@ function draftEditOperations(ctx: DraftOperations): Pick<PluginSourcePort, 'edit
       // huge string only to have write() refuse it afterwards. write() also checks actual bytes.
       const projectedBytes = bytes + replacements * (Buffer.byteLength(newString) - Buffer.byteLength(oldString));
       if (projectedBytes > PLUGIN_SOURCE_LIMITS.maxFileBytes) fail('PLUGIN_SOURCE_TOO_LARGE', 'An edited draft file may contain at most 1 MiB.');
-      return { ...await write(id, file, parts.join(newString)), replacements };
-    }),
-    delete: ({ id, path: file }, options = {}) => locked(id, async () => {
-      const current = await read(id, file);
+      return { ...await write({ ctx, id, file, content: parts.join(newString) }), replacements };
+    } }),
+    delete: ({ id, path: file }, options = {}) => locked({ ctx, id, action: async () => {
+      const current = await read({ ctx, id, file });
       if (options.expectedDigest !== undefined && current.digest !== options.expectedDigest) fail('PLUGIN_SOURCE_CHANGED', 'The draft file changed while awaiting approval. Nothing was deleted; review it again.');
       const target = path.join(draft(id), file);
       await confined(root, target);
       await unlink(target);
       return { deleted: true as const };
-    }),
+    } }),
 
   };
 }
 
-function draftPublicationOperations(ctx: DraftOperations): Pick<PluginSourcePort, 'seal' | 'rollback' | 'isSealedHere'> {
-  const { required, root, draft, marker, locked, versions, snapshot, publish } = ctx;
+function draftPublicationOperations(ctx: DraftContext): Pick<PluginSourcePort, 'seal' | 'rollback' | 'isSealedHere'> {
+  const { required, root, draft, marker } = ctx;
   return {
-    seal: ({ id }, _options = {}) => locked(id, async () => publish(id, await snapshot(draft(id)))),
-    rollback: ({ id }, _options = {}) => locked(id, async () => {
-      const previous = (await versions(id))[1];
+    seal: ({ id }, _options = {}) => locked({ ctx, id, action: async () => publish({ ctx, id, files: await snapshot({ ctx, location: draft(id) }) }) }),
+    rollback: ({ id }, _options = {}) => locked({ ctx, id, action: async () => {
+      const previous = (await versions({ ctx, id }))[1];
       if (!previous) fail('PLUGIN_SOURCE_NO_ROLLBACK', 'No previous installed version is available.');
-      return publish(id, await snapshot(path.join(root, id, previous)), previous);
-    }),
+      return publish({ ctx, id, files: await snapshot({ ctx, location: path.join(root, id, previous) }) }, { rollbackFrom: previous });
+    } }),
     isSealedHere: async ({ id, version }, _options = {}) => {
       safeId(id);
-      if (required.builtInIds.some(builtIn => builtIn.toLowerCase() === id) || !await exists({ target: root })) return false;
+      if (required.builtInIds.some(builtIn => builtIn.toLowerCase() === id) || !await pathExists({ target: root })) return false;
       // Provenance and installed packages are immutable and published by rename. A read needs
       // no source lock; enabling during a seal must not fail with PLUGIN_SOURCE_BUSY.
       if (!semver.valid(version) || !/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(version)) return false;
       const provenance = marker(id, version);
       await confined(root, provenance);
-      if (!await exists({ target: provenance })) return false;
+      if (!await pathExists({ target: provenance })) return false;
       const parent = path.dirname(provenance);
       const markers = await snapshotSitePluginPackage({ sourceDir: parent }, PLUGIN_SOURCE_LIMITS);
       const digest = JSON.parse(markers.get(path.basename(provenance))!.toString('utf8')).digest;
-      return digest === digestSitePluginSnapshot({ files: await snapshot(path.join(root, id, version)) });
+      return digest === digestSitePluginSnapshot({ files: await snapshot({ ctx, location: path.join(root, id, version) }) });
     },
 
   };
 }
 
-function draftApprovalOperations(ctx: DraftOperations): Pick<PluginSourcePort, 'readApproval' | 'recordApproval'> {
+function draftApprovalOperations(ctx: DraftContext): Pick<PluginSourcePort, 'readApproval' | 'recordApproval'> {
   const { root, approval } = ctx;
   return {
     // Lock-free like isSealedHere: rename-published, and enabling during a seal must not fail BUSY.
     readApproval: async ({ id }, _options = {}) => {
       safeId(id);
-      if (!await exists({ target: root })) return undefined;
+      if (!await pathExists({ target: root })) return undefined;
       await confined(root, approval(id));
-      if (!await exists({ target: approval(id) })) return undefined;
+      if (!await pathExists({ target: approval(id) })) return undefined;
       // A damaged record means "not approved": the owner is simply asked again.
       let parsed: unknown;
       try { parsed = JSON.parse(await readFile(approval(id), 'utf8')).capabilities; } catch { return undefined; }
@@ -437,16 +400,5 @@ function draftApprovalOperations(ctx: DraftOperations): Pick<PluginSourcePort, '
  */
 export function createPluginSourceService(required: PluginSourceDeps, optional: { temporaryDir?: string; lockPorts?: Pick<FileLockPortOptions, 'clock' | 'process' | 'hostname'> } = {}): PluginSourcePort {
   const ctx = createDraftContext(required, optional);
-  const locked = createDraftLock(ctx);
-  const versions = createDraftVersionReader(ctx);
-  const snapshot = createDraftSnapshotReader(ctx);
-  const putDraft = createDraftInstaller(ctx);
-  const open = createDraftOpener(ctx, { snapshot, versions, putDraft });
-  const write = createDraftWriter(ctx, { snapshot });
-  const read = createDraftReader(ctx, { snapshot });
-  const validate = createDraftValidator(ctx);
-  const reloadAndPrune = createDraftReload(ctx);
-  const publish = createDraftPublisher(ctx, { validate, versions, reloadAndPrune });
-  const operations = { ...ctx, locked, versions, snapshot, putDraft, open, write, read, validate, publish, reloadAndPrune };
-  return { ...draftFileOperations(operations), ...draftEditOperations(operations), ...draftPublicationOperations(operations), ...draftApprovalOperations(operations) };
+  return { ...draftFileOperations(ctx), ...draftEditOperations(ctx), ...draftPublicationOperations(ctx), ...draftApprovalOperations(ctx) };
 }

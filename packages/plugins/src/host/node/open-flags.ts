@@ -6,7 +6,7 @@
 import { lstat, type FileHandle } from "node:fs/promises";
 
 /** The subset of `fs.constants` the read-only, no-follow open needs. */
-export interface OpenFlagConstants {
+interface OpenFlagConstants {
   readonly O_RDONLY: number;
   readonly O_NOFOLLOW?: number | undefined;
 }
@@ -32,13 +32,13 @@ export async function readAtMost({ handle, maxBytes }: { handle: FileHandle; max
   return buffer.subarray(0, offset);
 }
 
-/** Count symlink entries as present; only a missing path is absence, never a native I/O failure. */
-export async function exists({ target }: { target: string }, _optional: Record<string, never> = {}): Promise<boolean> {
+/** Observe links themselves; only a missing path counts as absent. Other filesystem faults reject. */
+export async function pathExists({ target }: { target: string }, _optional: Record<string, never> = {}): Promise<boolean> {
   try {
     await lstat(target);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw error;
   }
 }

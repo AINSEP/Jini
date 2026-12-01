@@ -8,7 +8,8 @@ import { type PluginDiscoveryRecord } from '../discovery-types.js';
 import { type PluginInstallInput, type PluginInstallerPort, type PluginInstallPreview } from '../node/install.js';
 import { type PluginSourcePort } from '../node/source-drafts.js';
 
-export type PluginFamily = 'site-runtime' | 'agent-plugin';
+import type { PluginFamily } from '../../runtime/agent-tools.js';
+export type { PluginFamily } from '../../runtime/agent-tools.js';
 export interface SetEnabledRequest {
   readonly family: PluginFamily;
   readonly pluginId: string;

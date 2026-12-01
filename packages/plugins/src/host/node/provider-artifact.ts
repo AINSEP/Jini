@@ -25,9 +25,7 @@ export async function loadProviderPluginArtifact<H extends HookPoints>(required:
   try {
     const loaded = await loadPlugin({ ...required.load, providerContributions: { registry: contributions, isSelected: () => true } });
     if (!loaded.loaded) throw new Error(`provider artifact load failed: ${loaded.reason}`);
-    const resource = await host.initialize({ contract: required.contract, id: required.id, input: required.input }, {
-      ...(optional.factoryOptions === undefined ? {} : { factoryOptions: optional.factoryOptions }),
-    });
+    const resource = await host.initialize({ contract: required.contract, id: required.id, input: required.input }, optional);
     if (!resource) throw new Error('provider artifact did not supply the selected provider');
     return { port: resource.port, dispose: () => host.dispose({}) };
   } catch (error) {

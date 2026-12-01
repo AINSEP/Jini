@@ -16,12 +16,10 @@ import type { PluginCapability } from "../manifest.js";
  * manifest on the server side; the worker never reads a manifest itself. */
 export interface Tier2PluginRef {
   readonly pluginId: string;
-  /** Absolute file path or `file:` URL of the code the worker imports (a site plugin's integrity-
-   * checked module snapshot, a built-in's own file). */
+  /** Absolute file path or `file:` URL of the host-registered code the worker imports. */
   readonly entryPath: string;
-  /** Canonical package root from the host's registration, mapped onto the worker entry (a site
-   * snapshot's root, or a built-in's declared sourceDir). Required for the worker to apply an import
-   * policy; without it a policy-carrying worker refuses the import. Absent from older hosts. */
+  /** Canonical package root from the host's registration. Required for the worker to apply an
+   * import policy; without it a policy-carrying worker refuses the import. Absent from older hosts. */
   readonly packageRoot?: string;
   readonly capabilities: readonly PluginCapability[];
   readonly hooks: readonly string[];
@@ -51,7 +49,7 @@ export type Tier2CallRunner = (request: Tier2Request) => Promise<Tier2Reply>;
 
 const FAILURE_STAGES: ReadonlySet<string> = new Set<Tier2FailureStage>(["import", "export", "setup", "hook"]);
 
-function invalidReply(): Error {
+export function invalidReply(): Error {
   return new Error("invalid tier-2 worker reply");
 }
 

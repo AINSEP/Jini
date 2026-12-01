@@ -42,19 +42,13 @@ export function createPluginInstaller<E, O>({ state }: RuntimeArgs<E, O>, _optio
   };
 }
 
-/** Callbacks for one row: only this workspace's rows touch live runtime state; other workspaces just re-seal. */
-function activationCallbacks<E, O>({ state, here }: RuntimeArgs<E, O> & { here: boolean }, _options = {}) {
-  if (!here) return { onEnabled: async () => {} };
-  return { onEnabled: (pluginId: string) => onPluginEnabled({ state, pluginId }) };
-}
-
 async function reloadActivation<E, O>({ state, row, id, discovery }: RuntimeArgs<E, O> & {
   row: Awaited<ReturnType<PluginActivationRepoPort["listAll"]>>[number]; id: string; discovery: readonly PluginDiscoveryRecord[];
 }, _options = {}): Promise<void> {
   const here = row.workspaceId === state.required.workspaceId;
   try {
     await setPluginEnabled({ deps: { clock: state.required.clock, repo: state.required.activationRepo, discovery,
-      ...activationCallbacks({ state, here }) },
+      ...(here ? { onEnabled: (pluginId: string) => onPluginEnabled({ state, pluginId }) } : {}) },
       input: { workspaceId: row.workspaceId, pluginId: id, enabled: true } });
   } catch (error) {
     if (here) await restoreReloadedPlugin({ state, id, workspaceId: row.workspaceId });

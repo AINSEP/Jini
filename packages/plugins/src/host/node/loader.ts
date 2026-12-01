@@ -34,7 +34,6 @@ import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import type { PluginManifest } from "../manifest.js";
 import type { PluginSdkBinding, PluginModuleImportPort, VerifyDigestPort, PluginTierPolicy } from "../ports.js";
 import type { HookPoints } from "@jini-ai/core/contracts/plugin-sdk";
-export { attachLoadedPlugin } from "../attach-loaded-plugin.js";
 
 /** A packaged artifact's file layout is fixed: `jini.plugin.json` + `server/index.mjs` at
  * the plugin root. `entryPath` is always `<pluginRoot>/server/index.mjs`, so the root two

@@ -1,3 +1,4 @@
+import { pathExists, readAtMost } from "./open-flags.js";
 import { PluginInstallError } from '../plugin-tool-errors.js';
 import { readPluginIdentity, assertPluginIdentityAvailable } from "@jini-ai/core/plugin-directory";
 /** Local-install environment consent is host-owned; archiveReader owns zip-slip/decompression
@@ -6,7 +7,6 @@ import { readPluginIdentity, assertPluginIdentityAvailable } from "@jini-ai/core
  * Installation inspects JSON and bytes only: importing code belongs exclusively to enable.
  * Staging is a sibling of discovery's root, on the same filesystem, so partial copies never list.
  */
-import { exists, readAtMost } from "./open-flags.js";
 import { constants, type Stats } from "node:fs";
 import { lstat, realpath, readdir, readFile, open, mkdir, mkdtemp, writeFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
@@ -67,7 +67,7 @@ function assertRealDirectory(info: Stats, message: string): void {
 }
 /** Activation callbacks share this guard; the activation service compensates a rejected enable. */
 export async function assertPluginInstallIdle(required: { installDir: string }, _optional: Record<string, never> = {}): Promise<void> {
-  if (await exists({ target: path.resolve(required.installDir) + "-install-lock" })) fail("PLUGIN_INSTALL_BUSY", "Another install is in progress.");
+  if (await pathExists({ target: path.resolve(required.installDir) + "-install-lock" })) fail("PLUGIN_INSTALL_BUSY", "Another install is in progress.");
 }
 
 /** Snapshot limits capped at the installer ceilings; a caller may only tighten them. */
@@ -269,15 +269,15 @@ async function assertSlotAvailable(required: { manifest: PluginManifest; entries
   const { manifest, root, deps } = required;
   const id = manifest.id.toLowerCase();
   if (required.entries.some((name) => name.toLowerCase() === id && name !== manifest.id)) fail("PLUGIN_ID_CONFLICT", "A plugin id differs only by letter case.");
-  if (await exists({ target: path.join(path.dirname(root), path.basename(root) + "-trash", manifest.id) })) fail("PLUGIN_IN_TRASH", "Restore or delete this plugin in Trash first.");
-  const versionExists = await exists({ target: path.join(root, manifest.id, manifest.version) });
+  if (await pathExists({ target: path.join(path.dirname(root), path.basename(root) + "-trash", manifest.id) })) fail("PLUGIN_IN_TRASH", "Restore or delete this plugin in Trash first.");
+  const versionExists = await pathExists({ target: path.join(root, manifest.id, manifest.version) });
   if ((!deps.versionAppend || versionExists) && (await deps.repo.listAll()).some((row) => row.pluginId.toLowerCase() === id && row.enabled)) fail("PLUGIN_ENABLED", "Turn the plugin off in every workspace first.");
 }
 
 /** The latest installed version this package upgrades from; downgrades and silent re-installs are refused. */
 async function latestInstalledVersion(required: { manifest: PluginManifest; input: PluginInstallInput; slot: string; deps: PluginInstallDeps }): Promise<string | undefined> {
   const { manifest, slot, deps } = required;
-  if (!(await exists({ target: slot }))) return undefined;
+  if (!(await pathExists({ target: slot }))) return undefined;
   assertRealDirectory(await lstat(slot), "Installed plugin directory must not be a link.");
   const versions = await readInstalledVersions(slot);
   const latest = versions.sort(semver.rcompare)[0];
@@ -397,7 +397,7 @@ async function writeStagedVersion(required: { versionDir: string; files: Map<str
 /** Swaps the staged version in; on failure the replaced copy is put back before rethrowing. */
 async function swapVersion(required: { versionDir: string; liveVersion: string; backup: string }): Promise<void> {
   const { versionDir, liveVersion, backup } = required;
-  const replaced = await exists({ target: liveVersion });
+  const replaced = await pathExists({ target: liveVersion });
   if (replaced) await rename(liveVersion, backup);
   try { await rename(versionDir, liveVersion); }
   catch (error) {
@@ -413,7 +413,7 @@ async function publishStaged(
 ): Promise<void> {
   const { live, staging, manifest } = required;
   const stagedSlot = path.join(staging, "new");
-  if (!(await exists({ target: live }))) { await rename(stagedSlot, live); return; }
+  if (!(await pathExists({ target: live }))) { await rename(stagedSlot, live); return; }
   await swapVersion({ versionDir: path.join(stagedSlot, manifest.version), liveVersion: path.join(live, manifest.version), backup: path.join(staging, "old") });
   // Publish first, retire old versions second: discovery always sees a complete upgrade.
   if (required.versionAppend) return;
@@ -432,7 +432,7 @@ export async function installSitePlugin(required: PluginInstallInput & { expecte
   if (preview.digest !== required.expectedDigest) fail("PLUGIN_CHANGED_SINCE_PREVIEW", "Package changed since preview. Review it again.");
   optional.signal?.throwIfAborted();
   for (const target of [root, root + "-staging", root + "-trash"]) {
-    if (await exists({ target })) assertRealDirectory(await lstat(target), "Install, staging and Trash roots must be real directories.");
+    if (await pathExists({ target: target })) assertRealDirectory(await lstat(target), "Install, staging and Trash roots must be real directories.");
   }
   return withPluginInstallLock({ root, run: async () => {
     let staging: string | undefined;
