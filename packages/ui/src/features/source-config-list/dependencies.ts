@@ -12,7 +12,7 @@
  * hook/component tests and any host's local dev/demo needs.
  */
 import { fakeLatencyDelay, type FakeLatencyDelay } from '../../utils/fake-latency.js';
-import type { AddSourceInput, AddSourceResult, SourceConfigItem, SourceFieldValues, SourceTestResult, SourceUpdateInput } from './types.js';
+import type { AddSourceInput, AddSourceResult, SourceConfigItem, SourceTestResult, SourceUpdateInput } from './types.js';
 import type { SourceConfigDependencies, SourceConfigPort } from './ports.js';
 
 export interface FakeSourceConfigPortOptions<TSource extends SourceConfigItem> {
@@ -32,7 +32,7 @@ export interface FakeSourceConfigPortOptions<TSource extends SourceConfigItem> {
   /** Called by the fake's `refreshSource` (when enabled) to compute the refreshed value. Defaults to returning the stored source unchanged. */
   onRefresh?: (source: TSource) => TSource;
   /** Called by the fake's `testSource` (when enabled). `id` is `undefined` when testing the add-form's unsaved draft. Defaults to always-ok. */
-  onTest?: (id: string | undefined, draft: SourceFieldValues | undefined, source: TSource | undefined) => SourceTestResult;
+  onTest?: (id: string | undefined, source: TSource | undefined) => SourceTestResult;
   /** Called by the fake's `updateSource` (when enabled) to merge a patch onto the stored source. Defaults to a plain shallow merge (`fields` merged key-by-key, everything else replaced). */
   onUpdate?: (source: TSource, patch: SourceUpdateInput) => TSource;
 }
@@ -78,9 +78,9 @@ function createTestSource<TSource extends SourceConfigItem>(
   { store, delay }: FakeStore<TSource>,
   { onTest }: Pick<FakeSourceConfigPortOptions<TSource>, 'onTest'>,
 ): NonNullable<SourceConfigPort<TSource>['testSource']> {
-  return (id: string | undefined, draft?: SourceFieldValues): Promise<SourceTestResult> => {
+  return (id: string | undefined): Promise<SourceTestResult> => {
     const source = id === undefined ? undefined : store.find((s) => s.id === id);
-    return delay({ value: onTest ? onTest(id, draft, source) : { ...DEFAULT_TEST_RESULT } });
+    return delay({ value: onTest ? onTest(id, source) : { ...DEFAULT_TEST_RESULT } });
   };
 }
 

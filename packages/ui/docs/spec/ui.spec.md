@@ -25,7 +25,6 @@ React components use one props object; event callbacks retain their currently de
 | Assets and resources | Asset/file/resource DTOs and action/data ports | Toolbar/card/body/row composition; consumers own statuses, ids, selection side effects and downloads |
 | ViewerShell/version manager/HTML viewer | File/preview/version data and host action callbacks | Viewport controls, file actions, comment side panel/dock, markdown split/code/media bodies; version transport and clipboard ports |
 | List-detail, mention, schedule, palette/launcher, revisions, dropzone | Items/configuration/selection and declared callback/port inputs | Render callbacks and labels; scheduling/navigation/history/import semantics remain consumer-owned |
-| SketchEditor | scene, fileName, onSceneChange(scene,options?), onSave(scene?) | Engine port, export/clear/open callbacks, save state, theme hook and DOM/menu/tooltip/localization overrides |
 | InteractiveHtmlEditor | html, onChange(html) | ref flush handle, protection predicate, canvas CSS/wrapper/style assets, embed placeholders and className |
 | McpUiHost | HTML, sandboxProxyUrl and title | tool/link/size/event callbacks, host context/info, session key, timeout, wrapper class/height controls |
 | Interactive providers | Props accepted by each exported manifest's Zod schema | Table row callback, button/form callbacks and chart/field presentation; caller must validate wire props before direct rendering |
@@ -40,7 +39,6 @@ The root feature inventory is in `api.spec.md`; family members use their exporte
 - TabbedDialog renders each tab's panel as supplied and only mounts the active panel. chromeExtra sits beside fullscreen/close controls. Labels customize generic chrome; tab title/subtitle/label remain consumer data.
 - ArtifactView calls a matching renderer slot with `{file,match}` before its built-in renderer switch. Annotation wraps either slot output or built-in output when enabled. File manifest and content are independent inputs; missing match renders the fallback UI.
 - Source-config optional port methods control the visibility of refresh/trust/edit/test actions. Similar optional execution/install/location capabilities determine their controls; a missing method is not a failed attempt.
-- Sketch engine DI replaces the actual Excalidraw canvas/menu/export engine. save/export callbacks own persistence. Editor DOM overrides are editor-specific display adapters, not a global translation service.
 - HTML editor's initial HTML, protection predicate, canvas styling and embed-descriptor callback are mount-time inputs. Remount to switch documents/configuration. onChange reports edited output; await handle.flush before a save that must include an open RTE session. Canvas decorations/styles/wrapper are display aids and excluded from saved content.
 - A2UI fallback is used without a root. Missing/cyclic/unsupported nodes get visible placeholders. Dynamic template lists are unimplemented. Registry components receive props and an onRowClick shim; other provider action callbacks are not universally translated to interpreter actions.
 

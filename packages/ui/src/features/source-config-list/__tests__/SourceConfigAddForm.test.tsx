@@ -91,10 +91,6 @@ describe('SourceConfigAddForm', () => {
     expect(screen.getByLabelText('Trust level')).toHaveValue('trusted');
   });
 
-  it('renders a custom cancelLabel on the Cancel button', () => {
-    render(<SourceConfigAddForm {...baseProps({ onCancel: vi.fn(), cancelLabel: 'Close' })} />);
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-  });
 
   it('renders no Cancel button when onCancel is omitted', () => {
     render(<SourceConfigAddForm {...baseProps()} />);

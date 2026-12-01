@@ -212,13 +212,6 @@ the archived provenance ledger for full per-section provenance:
   the new `react/{hooks,components}/` layout described above. See
   the archived provenance ledger for the full breakdown, including a confirmed
   duplicate with `FileViewer.tsx`'s (not-yet-ported) viewport controls.
-- `src/features/sketch-editor/` — `SketchEditor.tsx`'s Excalidraw-integration
-  shim (2026-07-17), per the god-components-extraction-plan.md Consolidation
-  map §B: theme sync, dirty/save/export orchestration, and a DOM-enhancement
-  toolkit for embedding `@excalidraw/excalidraw`. The first feature to use
-  the **new** `react/{hooks,components}/` layout described above, and the
-  first to take a real third-party UI-library dependency (not just
-  browser/DOM primitives).
 - `src/features/asset-grid/` — a generic `AssetGrid<TAsset>` ported from
   `LibrarySection.tsx` (2026-07-17), per
   `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s Consolidation map:

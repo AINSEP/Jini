@@ -5,7 +5,7 @@
 // which holds only under Node's default (non-jsdom) environment — this
 // package's package-wide default is jsdom, which always defines `document`.
 // Splitting this assertion into its own `node`-environment file (matching
-// this package's own `features/sketch-editor/dom.ssr.test.ts` precedent) exercises
+// the DOM SSR test pattern) exercises
 // the real SSR guard instead of a source change or a suppression comment.
 // See `070311a07^:packages/ui/src/renderers/source-map.md`.
 import { describe, expect, it } from 'vitest';

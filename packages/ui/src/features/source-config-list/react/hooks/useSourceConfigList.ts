@@ -12,7 +12,6 @@ import {
 import type {
   SourceActionKind,
   SourceConfigItem,
-  SourceFieldValues,
   SourceTestResult,
   SourceUpdateInput,
 } from '../../types.js';
@@ -47,7 +46,7 @@ export interface SourceConfigListController<TSource extends SourceConfigItem> {
    * pending/result state for that case is tracked under
    * {@link DRAFT_TEST_SCOPE} instead of a real item id.
    */
-  test: (id: string | undefined, draft?: SourceFieldValues) => Promise<void>;
+  test: (id: string | undefined) => Promise<void>;
   /**
    * Patches an existing source's `label`/`enabled`/`fields` (see `ports.ts`'s
    * `updateSource` doc comment). No-op when the port has no `updateSource`.
@@ -118,7 +117,7 @@ function useSourceTester<TSource extends SourceConfigItem>(
   const [testResults, setTestResults] = useState<Record<string, SourceTestResult>>({});
 
   const test = useCallback(
-    async (id: string | undefined, draft?: SourceFieldValues) => {
+    async (id: string | undefined) => {
       if (!port.testSource) return;
       const key = id ?? DRAFT_TEST_SCOPE;
       await runPending({
@@ -126,7 +125,7 @@ function useSourceTester<TSource extends SourceConfigItem>(
         key,
         kind: 'test',
         task: async () => {
-        const result = await port.testSource!(id, draft);
+        const result = await port.testSource!(id);
         setTestResults((current) => ({ ...current, [key]: result }));
       },
       });

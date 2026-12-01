@@ -9,7 +9,7 @@ export const MASKED_VALUE_MIN_MASK_LENGTH = 6;
 
 /**
  * Pseudo-id used to key pending/result tracking for a "test before save"
- * call on the add-form's unsaved draft (`testSource(undefined, draft)`),
+ * call on the add-form's unsaved draft (`testSource(undefined)`),
  * which has no persisted item id yet. A dedicated scope keeps this draft
  * mutation separate from actions on already-saved sources.
  */

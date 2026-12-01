@@ -1,9 +1,9 @@
+import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { useEffect, useRef, type ChangeEvent } from 'react';
 import type { AgentHandleProps } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
 import { SecretInput, SecretTextarea } from '../../../../react/components/SecretInput.js';
 import { useSecretReveal as useSecretInputReveal } from '../../../../react/kit.js';
-import { sourceConfigAgentProps } from '../../agent-handles.js';
 import { maskFieldValue } from '../../rules.js';
 import type { SourceFieldSpec } from '../../types.js';
 
@@ -80,17 +80,17 @@ export function SourceConfigField({ spec, value, error, disabled = false, idPref
     disabled,
     'aria-invalid': Boolean(error) || undefined,
     'aria-describedby': errorId,
-    ...sourceConfigAgentProps({ base: agentHandle, role: 'field', label: fieldLabel }),
+    ...agentHandleProps({}, { base: agentHandle, role: 'field', label: fieldLabel }),
     onChange: (event) => onChange(event.target.value),
   };
   // Labelled by the field it reveals, not by the live "Show"/"Hide" on its face: an agent label is
   // stable page ontology, so it must not flip every time the toggle is clicked.
-  const revealAgentProps = sourceConfigAgentProps({ base: agentHandle,
+  const revealAgentProps = agentHandleProps({}, { base: agentHandle,
     role: 'button',
     label: t('Show or hide {label}', { label: fieldLabel }),
     action: 'reveal',
   });
-  const reveal: RevealToggleProps = { revealed, disabled, agentProps: revealAgentProps, onToggle: toggleRevealed };
+  const reveal: RevealToggleProps = { revealed, agentProps: revealAgentProps, onToggle: toggleRevealed };
 
   return (
     <div className="jini-ui-source-config-field">
@@ -124,8 +124,7 @@ type SharedControlProps = {
 
 interface RevealToggleProps {
   revealed: boolean;
-  disabled: boolean;
-  agentProps: ReturnType<typeof sourceConfigAgentProps>;
+  agentProps: ReturnType<typeof agentHandleProps>;
   onToggle: () => void;
 }
 

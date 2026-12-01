@@ -294,20 +294,6 @@
     "value": 81
   },
   {
-    "file": "packages/ui/src/features/skills/react/components/SkillRow.tsx",
-    "function": "SkillRow",
-    "line": 74,
-    "rule": "max-lines-per-function",
-    "value": 89
-  },
-  {
-    "file": "packages/ui/src/features/skills/react/hooks/useSkillsTab.ts",
-    "function": "useSkillsTab",
-    "line": 98,
-    "rule": "max-lines-per-function",
-    "value": 260
-  },
-  {
     "file": "packages/ui/src/react/components/CustomSelect.tsx",
     "function": "CustomSelect",
     "line": 494,

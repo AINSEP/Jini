@@ -1,13 +1,5 @@
-// Assembled "External MCP servers" tab: OD as an MCP *client*. Built on top
-// of `features/source-config-list`'s generic `SourceConfigList` primitive
-// rather than mounting `SourceConfigListView` directly, because that view
-// renders its add-form unconditionally inline — OD's own chrome hides the
-// form behind an "Add server" button until clicked (see
-// `od-settings-external-mcp.png` vs `od-settings-external-mcp-customform.png`
-// in the parity handoff screenshots), which the generic view has no prop for.
-// This file wires the same two feature hooks
-// (`useWiredSourceConfigList`/`useWiredSourceConfigAddForm`) itself and adds
-// the header/toggle/footer chrome around them instead.
+// Assembled External MCP tab. The panel composes the source hooks, form, and cards
+// with its own Add server toggle, header, and footer.
 //
 // Known, disclosed gap versus the OD reference: the origin add-server form
 // also has a "Display name (optional)" field and a "Need help? Map your MCP
@@ -120,7 +112,7 @@ export function ExternalMcpTab({
           canTest={list.capabilities.canTest}
           testing={list.isPending(DRAFT_TEST_SCOPE, 'test')}
           {...draftTestResultProps}
-          onTest={() => void list.test(undefined, addForm.values)}
+          onTest={() => void list.test(undefined)}
           addLabel="Add server"
         />
       ) : null}

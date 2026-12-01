@@ -592,7 +592,7 @@ describe('useResizableSplitPane', () => {
   describe('readSavedWidth/saveWidth SSR guards', () => {
     // Stubbed within this same jsdom file, rather than a separate
     // `@vitest-environment node` companion file: a prior version used a
-    // separate-environment file (matching features/sketch-editor/dom.ssr
+    // separate-environment file (matching the DOM SSR
     // .test.ts's precedent) and proved via statement-level coverage that
     // the guard genuinely executed (the code after it provably did not
     // run), but V8's branch-level counter still misreported that path as

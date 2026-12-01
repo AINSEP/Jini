@@ -87,7 +87,7 @@ export interface SourceConfigPort<TSource extends SourceConfigItem = SourceConfi
   refreshSource?(id: string): Promise<TSource | null>;
   setTrust?(id: string, trust: string): Promise<TSource | null>;
   updateSource?(id: string, patch: SourceUpdateInput): Promise<TSource | null>;
-  testSource?(id: string | undefined, draft?: SourceFieldValues): Promise<SourceTestResult>;
+  testSource?(id: string | undefined): Promise<SourceTestResult>;
 }
 export interface SourceConfigDependencies<TSource extends SourceConfigItem = SourceConfigItem> { port: SourceConfigPort<TSource> }
 

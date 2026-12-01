@@ -241,37 +241,28 @@ describe('useSourceConfigList', () => {
       expect(result.current.testResults).toEqual({});
     });
 
-    it('stores the result keyed by source id, and forwards an optional draft', async () => {
+    it('stores the result keyed by source id, and forwards the saved id', async () => {
       const testSource = vi.fn().mockResolvedValue({ ok: true, message: 'reached', latencyMs: 12 });
       const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]), testSource });
       const { result } = renderHook(() => useSourceConfigList({ port }));
       await waitFor(() => expect(result.current.sources).toEqual([SEED]));
       await act(async () => {
-        await result.current.test('a', { url: 'https://draft.example' });
+        await result.current.test('a');
       });
-      expect(testSource).toHaveBeenCalledWith('a', { url: 'https://draft.example' });
+      expect(testSource).toHaveBeenCalledWith('a');
       expect(result.current.testResults.a).toEqual({ ok: true, message: 'reached', latencyMs: 12 });
     });
 
-    /**
-     * Regression for the audit finding that "test before save" (testing the
-     * add-form's unsaved draft, which has no item id yet) was unrepresentable:
-     * the port contract already accepted an optional `draft`, but every call
-     * site assumed an already-persisted `id`. `id === undefined` is the real
-     * "no persisted item yet" case (mirrors real OD's `testProviderInline`,
-     * which calls its test endpoint with only the current form field values,
-     * never an id) — result/pending state for it is tracked under the
-     * `DRAFT_TEST_SCOPE` pseudo-id rather than a real source id.
-     */
+    // Undefined IDs retain independent pending/result state for the save-first response.
     it('tests an unsaved draft (no id) and stores the result under the draft scope, not mixed with any real source id', async () => {
       const testSource = vi.fn().mockResolvedValue({ ok: false, message: 'invalid key', latencyMs: 3 });
       const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]), testSource });
       const { result } = renderHook(() => useSourceConfigList({ port }));
       await waitFor(() => expect(result.current.sources).toEqual([SEED]));
       await act(async () => {
-        await result.current.test(undefined, { apiKey: 'sk-draft' });
+        await result.current.test(undefined);
       });
-      expect(testSource).toHaveBeenCalledWith(undefined, { apiKey: 'sk-draft' });
+      expect(testSource).toHaveBeenCalledWith(undefined);
       expect(result.current.testResults['__draft__']).toEqual({ ok: false, message: 'invalid key', latencyMs: 3 });
       expect(result.current.testResults.a).toBeUndefined();
     });
@@ -284,7 +275,7 @@ describe('useSourceConfigList', () => {
       await waitFor(() => expect(result.current.sources).toEqual([SEED]));
       let testPromise!: Promise<void>;
       act(() => {
-        testPromise = result.current.test(undefined, { apiKey: 'sk-draft' });
+        testPromise = result.current.test(undefined);
       });
       expect(result.current.isPending('__draft__', 'test')).toBe(true);
       expect(result.current.isPending('a', 'test')).toBe(false);
