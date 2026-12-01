@@ -78,8 +78,8 @@ export function OtherCredentialEntry({ store, row, controller, deps }: { store: 
  *  `F06 option B`). */
 function OtherCredentialEntryBody({ store, row, controller, deps }: { store: OtherCredentialStoreInfo; row: OtherCredentialRowState | undefined; controller: OtherCredentialsController; deps: Parameters<typeof OtherCredentialEntry>[0]["deps"] }) {
   if (row === undefined) return <OtherCredentialPlaceholderRow store={store} t={controller.t} />;
-  if (store.supportsReplace) return <OtherCredentialReplaceableRow row={row} controller={controller} deps={deps} />;
-  return <OtherCredentialStaticRow row={row} controller={controller} deps={deps} />;
+  const variant = store.supportsReplace ? "replaceable" : "static";
+  return <OtherCredentialConfiguredRow key={variant} variant={variant} row={row} controller={controller} deps={deps} />;
 }
 
 /** @param handleSuffix - Distinguishes this deep link from every other row's — a bare store id for
@@ -143,83 +143,74 @@ function OtherCredentialRemoveButton({ row, translate, dialogRef, deps }: { row:
   );
 }
 
-/** Configured, but this store does not support inline Replace (`external-mcp`
- *  — see `rules.ts`'s `OtherCredentialStoreInfo.supportsReplace` doc for why) — just the value fact,
- *  Remove, and the deep link, no disclosure to expand. Remove asks first, through the same
- *  {@link OtherCredentialRemoveDialog} the replaceable row uses: this store is the most
- *  destructive on the page (an External MCP delete loses a sealed OAuth secret for good), and this button used to fire on the first click. */
-function OtherCredentialStaticRow({ row, controller, deps }: { row: OtherCredentialRowState; controller: OtherCredentialsController; deps: Parameters<typeof OtherCredentialEntry>[0]["deps"] }) {
+/** Both layouts share the same explicit confirmation before removing a stored credential. */
+function OtherCredentialConfiguredRow({ variant, row, controller, deps }: {
+  variant: "replaceable" | "static";
+  row: OtherCredentialRowState;
+  controller: OtherCredentialsController;
+  deps: Parameters<typeof OtherCredentialEntry>[0]["deps"];
+}) {
   const translate = controller.t;
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const handleSuffix = rowHandleBase({ row });
+  const replaceable = variant === "replaceable";
+  const actions = (
+    <>
+      <DeepLink store={row.store} handleSuffix={handleSuffix} t={translate} />
+      <OtherCredentialRemoveButton row={row} translate={translate} dialogRef={dialogRef} deps={deps} />
+    </>
+  );
   return (
-    <div className="access-tokens-row access-tokens-row-done access-tokens-row-static">
-      <div className="access-tokens-row-summary">
-        <span className="access-tokens-row-marker access-tokens-row-marker-done" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m5 12 4 4L19 6" /></svg>
-        </span>
-        <span className="access-tokens-row-fact">{row.valueFact}</span>
-        {row.updatedAt ? (
-          <span className="access-tokens-row-summary-meta">
-            {translate("saved")} {formatTimestamp({ iso: row.updatedAt }, { viewerTimeZone: deps.VIEWER_TIME_ZONE })}
-          </span>
-        ) : null}
-      </div>
-      <div className="access-tokens-row-actions">
-        <DeepLink store={row.store} handleSuffix={rowHandleBase({ row })} t={translate} />
-        <OtherCredentialRemoveButton row={row} translate={translate} dialogRef={dialogRef} deps={deps} />
-      </div>
-      <OtherCredentialRemoveDialog ref={dialogRef} row={row} controller={controller} t={translate} deps={deps} />
+    <div className={replaceable ? "access-tokens-row" : "access-tokens-row access-tokens-row-done access-tokens-row-static"}>
+      {replaceable ? (
+        <div className="access-tokens-row-block">
+          <OtherCredentialMaskedField row={row} id={`security-other-credential-${handleSuffix}`} t={translate} viewerTimeZone={deps.VIEWER_TIME_ZONE} />
+          <div className="access-tokens-row-actions access-tokens-row-actions-top">{actions}</div>
+        </div>
+      ) : (
+        <>
+          <OtherCredentialSummary row={row} t={translate} viewerTimeZone={deps.VIEWER_TIME_ZONE} />
+          <div className="access-tokens-row-actions">{actions}</div>
+        </>
+      )}
+      <OtherCredentialRemoveDialog ref={dialogRef} row={row} controller={controller} deps={deps} />
     </div>
   );
 }
 
-/** Configured, and this store supports retyping the key on its own dedicated screen (`DeepLink`) —
- *  always rendered open, no accordion: unlike Tier 1's `TokenRow`, there is no inline form here worth
- *  hiding behind a click. The Access token field shown below is the same masked `row.valueFact` the
- *  summary line already carries, rendered `disabled` — a natural, familiar "this is set, go elsewhere
- *  to change it" cue, not an editable draft. Deliberately carries no `agentHandle()` — a disabled
- *  field tagged as fillable would have an assistant try to type into it, find it inert, and get stuck;
- *  the `DeepLink` below is the one actionable path to actually change this value, same as a person
- *  reading this row would use. */
-function OtherCredentialReplaceableRow({ row, controller, deps }: { row: OtherCredentialRowState; controller: OtherCredentialsController; deps: Parameters<typeof OtherCredentialEntry>[0]["deps"] }) {
-  const translate = controller.t;
-  const dialogRef = useRef<HTMLDialogElement>(null);
+type OtherCredentialValueProps = { row: OtherCredentialRowState; t: Translate; viewerTimeZone: string | undefined };
+
+function OtherCredentialSummary({ row, t, viewerTimeZone }: OtherCredentialValueProps) {
   return (
-    <div className="access-tokens-row">
-      {/* One shared block, not two independent rows — `align-items: stretch` in a column-direction
-          inline-flex makes the (naturally narrow) token field stretch to match the actions row's own
-          content width below it, so both edges line up instead of the field looking arbitrarily
-          short next to a wider button group. */}
-      <div className="access-tokens-row-block">
-        <div className="access-tokens-row-fields access-tokens-row-fields-top">
-          <div className="field">
-            <label className="field-label" htmlFor={`security-other-credential-${rowHandleBase({ row })}`}>
-              {translate("Access token")}
-              {row.updatedAt ? (
-                <span className="access-tokens-row-summary-meta access-tokens-field-label-meta">
-                  {translate("saved")} {formatTimestamp({ iso: row.updatedAt }, { viewerTimeZone: deps.VIEWER_TIME_ZONE })}
-                </span>
-              ) : null}
-            </label>
-            {/* `type="text"`, not `"password"` — `row.valueFact` is already a pre-masked display
-                string (leading dots + last 4 real characters); a password-type input would mask the
-                last 4 a second time, hiding the one part of this value that's meant to stay visible. */}
-            <input
-              id={`security-other-credential-${rowHandleBase({ row })}`}
-              className="access-tokens-row-field-disabled"
-              type="text"
-              autoComplete="off"
-              value={row.valueFact}
-              disabled
-            />
-          </div>
-        </div>
-        <div className="access-tokens-row-actions access-tokens-row-actions-top">
-          <DeepLink store={row.store} handleSuffix={rowHandleBase({ row })} t={translate} />
-          <OtherCredentialRemoveButton row={row} translate={translate} dialogRef={dialogRef} deps={deps} />
-        </div>
+    <div className="access-tokens-row-summary">
+      <span className="access-tokens-row-marker access-tokens-row-marker-done" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="m5 12 4 4L19 6" /></svg>
+      </span>
+      <span className="access-tokens-row-fact">{row.valueFact}</span>
+      {row.updatedAt ? (
+        <span className="access-tokens-row-summary-meta">
+          {t("saved")} {formatTimestamp({ iso: row.updatedAt }, { viewerTimeZone })}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** The value is already masked. A disabled text field leaves the permitted tail visible. */
+function OtherCredentialMaskedField({ row, id, t, viewerTimeZone }: OtherCredentialValueProps & { id: string }) {
+  return (
+    <div className="access-tokens-row-fields access-tokens-row-fields-top">
+      <div className="field">
+        <label className="field-label" htmlFor={id}>
+          {t("Access token")}
+          {row.updatedAt ? (
+            <span className="access-tokens-row-summary-meta access-tokens-field-label-meta">
+              {t("saved")} {formatTimestamp({ iso: row.updatedAt }, { viewerTimeZone })}
+            </span>
+          ) : null}
+        </label>
+        <input id={id} className="access-tokens-row-field-disabled" type="text" autoComplete="off" value={row.valueFact} disabled />
       </div>
-      <OtherCredentialRemoveDialog ref={dialogRef} row={row} controller={controller} t={translate} deps={deps} />
     </div>
   );
 }
@@ -236,9 +227,10 @@ function OtherCredentialReplaceableRow({ row, controller, deps }: { row: OtherCr
  * Confirm button carries no `agentHandle`, same destructive-action boundary Tier 1's own confirm
  * dialog draws.
  */
-const OtherCredentialRemoveDialog = forwardRef<HTMLDialogElement, { row: OtherCredentialRowState; controller: OtherCredentialsController; t: Translate;
+const OtherCredentialRemoveDialog = forwardRef<HTMLDialogElement, { row: OtherCredentialRowState; controller: OtherCredentialsController;
   deps: Parameters<typeof OtherCredentialEntry>[0]["deps"]; }>(
-  function OtherCredentialRemoveDialog({ row, controller, t: translate, deps }, ref) {
+  function OtherCredentialRemoveDialog({ row, controller, deps }, ref) {
+    const translate = controller.t;
     const locale = deps.useAdminLocaleHook();
     const { close, confirm } = deps.useOtherCredentialRemoveDialogHook({ ref, row, controller });
     // `aria-labelledby`, not left implicit — same fix, same reasoning, as Tier 1's own

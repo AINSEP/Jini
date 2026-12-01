@@ -118,34 +118,6 @@ function IntegrationCreateForm(props: {
   );
 }
 
-/** The delete-webhook confirm dialog. Stays mounted unconditionally (driven by `open`), matching
- *  the `ConfirmDialog` convention `@jini-ai/admin/comments/react`'s `QueuePurgeDialog` also follows. */
-function IntegrationDeleteDialog(props: {
-  locale: string;
-  translate: IntegrationsProps["translate"];
-  kit: IntegrationsProps["kit"];
-  deleteWebhookBody: IntegrationsProps["deleteWebhookBody"];
-  pendingDelete: { label: string } | null;
-  deleting: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const { locale, translate: t, kit: { ConfirmDialog }, deleteWebhookBody } = props;
-  return (
-    <ConfirmDialog
-      open={props.pendingDelete !== null}
-      agentHandle="integrations-delete-webhook"
-      title={t({ locale: locale, key: "Delete webhook?" })}
-      body={props.pendingDelete ? deleteWebhookBody({ locale: locale, label: props.pendingDelete.label }) : null}
-      confirmLabel={t({ locale: locale, key: "Delete" })}
-      destructive
-      pending={props.deleting}
-      onConfirm={props.onConfirm}
-      onCancel={props.onCancel}
-    />
-  );
-}
-
 export function Integrations({ useIntegrationsHook, kit, ServerLabel, translate, actionsForWebhookLabel, deleteWebhookBody }: IntegrationsProps) {
   const {
     subscriptions, error, formOpen, setFormOpen, label, setLabel, targetUrl, setTargetUrl, topics, setTopics, saving, formError, pendingDelete, setPendingDelete,
@@ -155,36 +127,12 @@ export function Integrations({ useIntegrationsHook, kit, ServerLabel, translate,
   if (error) return <div className="notice error">{error}</div>;
   if (!subscriptions) return <div className="notice">{t({ key: "Loading integrations…" })}</div>;
 
-  // Subscription ids are stable and unique, so they disambiguate one row's menu from another's —
-  // same reasoning as every other list on this workstream.
-  const rowMenuHandles = buildAgentListHandles({ prefix: "integrations-row", ids: subscriptions.map((subscription) => subscription.id) }
-  );
+  const { ConfirmDialog } = kit;
+  const rowMenuHandles = buildAgentListHandles({ prefix: "integrations-row", ids: subscriptions.map((subscription) => subscription.id) });
 
   return (
     <div className="integrations-tab-body">
-      {/* No `page`/`page-header` of its own since 2026-09-10: this component is a TAB BODY under a
-          single page shell — first `DeveloperApi.tsx`'s (that file is now retired), now
-          `features/providers/Providers.tsx`'s, which draws the kicker, title and description for
-          the whole Integrations page. A tab body that re-declared a page title directly beneath
-          the page title it sits under would read as a rendering bug — the same reason
-          `AccessTokensTab`/`SiteKeyTab` are headerless under `Security.tsx`'s one shell. The
-          description this header used to carry ("Send webhook notifications to external services
-          when content on this site changes.") is not lost — it moved to the tab's own intro line
-          below, where it still explains the tab without competing with the page title.
-
-          The "Add webhook" control moved with it, from `page-actions` into this row. Same button,
-          same handle, same behaviour — only its position changed.
-
-          Withheld while `formOpen` (2026-09-13): with Cancel now living next to Create at the
-          form's own bottom (see `IntegrationCreateForm`'s doc comment), a second "Cancel" up here
-          would be a duplicate control floating over an intro line that no longer has a form of its
-          own to open.
-
-          Capped at `form-measure` (2026-09-13, owner: "the intro sentence, the button, and the
-          card all have different widths" — the intro paragraph ran the tab body's full width while
-          the create form and the empty-state card both stop at 42rem, so the three read as three
-          unrelated objects rather than one column). Same measure, same reason `IntegrationCreateForm`
-          and the empty-state `card` below already use it. */}
+      {/* Providers owns the page heading. The intro, form and empty state share the same width. */}
       {renderIntegrationsIntro({ t, formOpen, setFormOpen })}
 
       {formOpen ? (
@@ -205,13 +153,15 @@ export function Integrations({ useIntegrationsHook, kit, ServerLabel, translate,
       ) : null}
 
       {renderIntegrationsTable({ subscriptions, t, rowMenuHandles, locale, onTogglePause, setPendingDelete, kit, ServerLabel, translate, actionsForWebhookLabel })}
-      <IntegrationDeleteDialog
-        translate={translate}
-        kit={kit}
-        deleteWebhookBody={deleteWebhookBody}
-        locale={locale}
-        pendingDelete={pendingDelete}
-        deleting={deleting}
+      {/* Keep the dialog mounted so it can handle the full open/close cycle. */}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        agentHandle="integrations-delete-webhook"
+        title={translate({ locale, key: "Delete webhook?" })}
+        body={pendingDelete ? deleteWebhookBody({ locale, label: pendingDelete.label }) : null}
+        confirmLabel={translate({ locale, key: "Delete" })}
+        destructive
+        pending={deleting}
         onConfirm={onDelete}
         onCancel={() => setPendingDelete(null)}
       />

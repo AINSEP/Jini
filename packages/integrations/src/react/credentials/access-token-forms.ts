@@ -1,4 +1,5 @@
-import type { AdminPublishConnectionInput, AdminPublishCredentialProviderId, AdminCustomCredentialCategoryId } from "@jini-ai/core/contracts/site/api-security-api-types";
+import type { AdminPublishConnectionInput, AdminPublishCredentialProviderId } from "@jini-ai/core/contracts/site/api-security-api-types";
+import type { AdminPublishTargetCredentialSpec, AdminPublishTargetField } from "@jini-ai/core/contracts/site/deployment-admin";
 import type { SourceControlConnectionInput as AdminSourceControlConnectionInput } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
 import type { trimChars } from "@jini-ai/core/primitives";
@@ -8,18 +9,10 @@ type AccessTokenFormFields = {
   readonly name: string; readonly token: string; readonly values: Readonly<Record<string, string>>; readonly username: string;
 };
 type AccessTokenProviderInfo = {
-  readonly kind: "publish" | "source-control" | "custom"; readonly providerId: string; readonly label: string;
-  readonly vendorLabel: string; readonly purposeLabel: string; readonly category: AdminCustomCredentialCategoryId; readonly tokenPageUrl: string;
-  readonly scopeGuidanceKey: string; readonly tokenLabel?: string; readonly username?: "optional"; readonly unlisted?: true;
-  readonly publishCredential?: { help?: string; userHelp?: string; vendorLabel?: string; tokenField: string; tokenPageUrl?: string; fields: { name: string; label: string; required?: boolean; help?: string; userHelp?: string; secret?: true }[] };
-  readonly extraFields: readonly { name: string; label: string; required?: boolean; help?: string; userHelp?: string; secret?: true }[];
+  readonly publishCredential?: AdminPublishTargetCredentialSpec;
+  readonly extraFields: readonly AdminPublishTargetField[];
 };
 type AccessTokenRow = { readonly kind: "publish" | "source-control" | "custom"; readonly name: string; readonly username?: string; readonly worksFor?: string[] };
-
-/** Whether the provider's required extra fields are filled. @complexity O(f). */
-function accessTokenRequiredFieldsFilled(fields: AccessTokenFormFields, info: AccessTokenProviderInfo, deps: Parameters<typeof accessTokenRowReadyToSave>[0]["deps"]): boolean {
-  return deps.requiredFieldsFilled({ fields: info.extraFields, values: fields.values });
-}
 
 /** Whether a token form has enough typed to save — a non-empty Name (new here; neither origin store's
  *  own form ever asked for one) PLUS whatever `info` says this provider cannot function without
@@ -30,7 +23,7 @@ function accessTokenRequiredFieldsFilled(fields: AccessTokenFormFields, info: Ac
 export function accessTokenRowReadyToSave({ fields, info, deps }: { fields: AccessTokenFormFields; info: AccessTokenProviderInfo; deps: { requiredFieldsFilled: (required: { fields: AccessTokenProviderInfo["extraFields"]; values: Readonly<Record<string, string>> }) => boolean } }, _optional: Record<string, never> = {}): boolean {
   if (fields.name.trim() === "") return false;
   if (fields.token.trim() === "") return false;
-  return accessTokenRequiredFieldsFilled(fields, info, deps);
+  return deps.requiredFieldsFilled({ fields: info.extraFields, values: fields.values });
 }
 
 /**
@@ -60,11 +53,9 @@ export function accessTokenReplaceReadyToSave(
   },
   _options = {},
 ): boolean {
-  if (fields.name.trim() === "") return false;
-  const nameChanged = fields.name.trim() !== currentName.trim();
-  const hasToken = fields.token.trim() !== "";
-  if (!hasToken) return nameChanged;
-  return accessTokenRequiredFieldsFilled(fields, info, deps);
+  if (fields.token.trim() !== "") return accessTokenRowReadyToSave({ fields, info, deps });
+  const name = fields.name.trim();
+  return name !== "" && name !== currentName.trim();
 }
 
 /**
@@ -167,7 +158,7 @@ export function accessTokenExistingRowReadyToSave(
       customCredentialReplaceReadyToSave: (required: { fields: AccessTokenFormFields; currentName: string; currentUsername: string | undefined }) => boolean;
     };
     fields: AccessTokenFormFields;
-    row: Pick<AccessTokenRow, "kind" | "name" | "username" | "worksFor">;
+    row: AccessTokenRow;
     info: AccessTokenProviderInfo;
   },
   _options = {},
