@@ -20,7 +20,7 @@ export interface ObjectUrlPort {
 }
 
 /** The platform's Blob URLs, or `undefined` where they do not exist (jsdom, non-browser hosts). */
-export function platformObjectUrls(): ObjectUrlPort | undefined {
+function platformObjectUrls(): ObjectUrlPort | undefined {
   if (!canCreateObjectUrl()) return undefined;
   return { create: (file) => URL.createObjectURL(file), revoke: (url) => URL.revokeObjectURL(url) };
 }
@@ -38,7 +38,7 @@ export function sentAttachmentThumbnailSource(
   return getSource({ path: attachment.path });
 }
 
-export interface SentAttachmentThumbnail {
+interface SentAttachmentThumbnail {
   /** Object URL to put in the `<img>`, or `undefined` to render the filename chip. */
   thumbnailUrl: string | undefined;
   /** The `<img>`'s `onError`: an undecodable file falls back to the chip instead of a broken image. */

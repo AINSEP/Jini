@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type Cl
 import { useComposerHistoryKeys } from '../hooks/useComposerHistoryKeys.hooks.js';
 import type { ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome } from '../slots.js';
 import type { ComposerProps } from './Composer.js';
-import { appendComposerDiscovery, composerDiscoveryMenuPosition, composerSlashMenuPosition, filterComposerDiscovery, parseComposerSlashQuery, replaceComposerSlashTrigger, resolveComposerSlashInvocation, resolveComposerSlashKeyAction } from './composer-discovery.js';
+import { appendComposerDiscovery, composerDiscoveryMenuPosition, composerSlashMenuPosition, filterComposerDiscovery, parseComposerSlashQuery, resolveComposerSlashInvocation, resolveComposerSlashKeyAction } from './composer-discovery.js';
 
 function reportComposerHostEffectFailure({ effectName, error }: { effectName: string; error: unknown }, { report: logger = createConsoleLogger({ prefix: '' }) }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
   logger.error({ message: `[@jini-ai/chat] Composer ${effectName} host effect failed:` }, { error });
@@ -213,7 +213,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
 
     let expectedDraft = composer.draft;
     if (!item.command) {
-      expectedDraft = replaceComposerSlashTrigger({ draft: composer.draft, insertText: item.insertText ?? item.label });
+      expectedDraft = item.insertText ?? item.label;
       composer.setDraft(expectedDraft);
     }
     setDismissedSlashDraft(null);

@@ -66,7 +66,7 @@ function showSafely(
   { text, redact, maxChars }: { text: string | null; redact: RedactUserText; maxChars: number },
   _optional = {},
 ): string | null {
-  return text === null ? null : truncate(redact({ text: text }).text, maxChars);
+  return text === null ? null : truncateToolText({ text: redact({ text: text }).text, max: maxChars });
 }
 
 /** The unredacted output text to show, or the note explaining why there is none. */
@@ -139,6 +139,6 @@ function serializeInput(input: unknown): string | null {
   return orFallbackSync({ work: () => JSON.stringify(input, null, 2) ?? null, fallback: null, step: 'Format tool input for display' });
 }
 
-function truncate(text: string, max: number): string {
+export function truncateToolText({ text, max }: { text: string; max: number }): string {
   return text.length <= max ? text : text.slice(0, max - 1) + '…';
 }

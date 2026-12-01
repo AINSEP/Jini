@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { replaceComposerSlashTrigger, resolveComposerSlashKeyAction } from '../composer-discovery.js';
-
-describe('replaceComposerSlashTrigger', () => {
-  it('replaces a whole-draft slash token with the insert text', () => {
-    expect(replaceComposerSlashTrigger({ draft: '/mcp supa', insertText: '/mcp supabase ' })).toBe('/mcp supabase ');
-  });
-
-  it('leaves a draft that is not a slash token untouched', () => {
-    expect(replaceComposerSlashTrigger({ draft: 'hello /mcp', insertText: '/mcp ' })).toBe('hello /mcp');
-  });
-});
+import { resolveComposerSlashKeyAction } from '../composer-discovery.js';
 
 describe('resolveComposerSlashKeyAction', () => {
   it.each([

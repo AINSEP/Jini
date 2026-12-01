@@ -199,7 +199,7 @@ describe('useChatPane', () => {
   it('populates the attachment preview cache through the real attach path (drag-drop/file-picker), not just when the cache function is called directly', async () => {
     // Reproduces the owner-reported bug: `AttachmentPreviewModal` always says "a preview is not
     // available" because ChatPane's actual attach path (this hook's own `addAttachments`, which
-    // both drag-drop and the file picker call — see `ChatPane.tsx`'s `resolveDropTargetProps`/
+    // both drag-drop and the file picker call — see `ChatPaneComposerArea`'s upload-port gate/
     // `resolveComposerAttachmentPicker`) never wrote to `attachment-preview-cache.ts`. Only
     // `useComposer.ts`'s OWN `addAttachments` did that, and nothing in production calls it. A test
     // that called `cacheAttachmentPreviewSource` directly would pass whether or not this hook wires
@@ -1195,7 +1195,6 @@ describe('useChatPane', () => {
     });
   });
 });
-
 
 // Owner, 2026-10-27: the composer empties at send, not at acceptance; adoption must not refill it.
 it('empties the draft at send and keeps it empty while the new conversation is adopted', async () => {

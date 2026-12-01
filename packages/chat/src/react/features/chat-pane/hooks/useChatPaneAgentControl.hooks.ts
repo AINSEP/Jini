@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import { useChatSurfaces } from '../../../surfaces.js';
-import { CHAT_PANE_AGENT_TOOLS } from '../agent-tools.js';
+import { CHAT_CAPABILITIES } from '@jini-ai/chat';
 import type { ChatPaneAgentBridgeAccess, ChatPaneAgentToolAction } from '../types.js';
 import { definedProps } from '../../../util/defined-props.js';
 import type { UseChatPaneResult } from './useChatPane.hooks.js';
@@ -268,7 +268,7 @@ export function useChatPaneAgentControl({ pane }: { pane: UseChatPaneResult }, o
     }) : undefined;
     if (modelContext) {
       const controller = new AbortController();
-      for (const tool of CHAT_PANE_AGENT_TOOLS) {
+      for (const tool of CHAT_CAPABILITIES) {
         // `registerTool` is async per the draft IDL, and a polyfill may return undefined instead.
         // Normalize both, then swallow: registration is best-effort, and a rejected one must not
         // surface as an unhandled rejection from a React effect.
@@ -287,7 +287,7 @@ export function useChatPaneAgentControl({ pane }: { pane: UseChatPaneResult }, o
         // Aborting the signal is the spec cleanup path; unregisterTool is optional for polyfills.
         controller.abort();
         if (modelContext.unregisterTool) {
-          for (const tool of CHAT_PANE_AGENT_TOOLS) modelContext.unregisterTool({ name: tool.id });
+          for (const tool of CHAT_CAPABILITIES) modelContext.unregisterTool({ name: tool.id });
         }
       });
     }

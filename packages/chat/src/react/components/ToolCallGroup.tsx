@@ -6,7 +6,7 @@ import { Icon } from './Icon.js';
 
 /** Hooks ToolCallGroup calls; defaults to the real ones, a test hands in fakes. */
 export const defaultToolCallGroupHooks = { useToolCallGroup, useT };
-export type ToolCallGroupHooks = typeof defaultToolCallGroupHooks;
+type ToolCallGroupHooks = typeof defaultToolCallGroupHooks;
 
 /**
  * One turn's tool cards folded into a single line ("Used 3 tools ▸") that opens on click — the

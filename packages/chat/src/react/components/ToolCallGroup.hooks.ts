@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useT } from '../hooks/context.js';
 import { summarizeToolGroup, toolGroupLabel, type ToolDisplayRow } from '../tool-call-display.js';
 
-export interface ToolCallGroupState {
+interface ToolCallGroupState {
   /** Whether the turn's tool cards are showing under the line. Starts closed. */
   open: boolean;
   toggle: () => void;

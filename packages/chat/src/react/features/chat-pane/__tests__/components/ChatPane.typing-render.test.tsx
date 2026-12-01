@@ -45,7 +45,6 @@ describe('ChatPane typing', () => {
         initialMessages={transcript}
         conversationId="c1"
         placeholder="Ask"
-        projectFileNames={new Set(['index.html'])}
       />,
     );
     expect(screen.getByTestId('probe')).toBeInTheDocument();

@@ -36,9 +36,7 @@ describe('index barrel', () => {
   it('re-exports the presentational components', () => {
     expect(typeof barrel.TodoCard).toBe('function');
     expect(typeof barrel.ToolCard).toBe('function');
-    expect(typeof barrel.QuestionForm).toBe('object'); // forwardRef component
-    expect(typeof barrel.QuestionsPanel).toBe('function');
-    expect(typeof barrel.NextStepActions).toBe('function');
+    expect(typeof barrel.QuestionForm).toBe('function');
     expect(typeof barrel.Markdown).toBe('function');
     // Memoized to avoid re-rendering unchanged transcript content on composer keystrokes.
     expect(typeof barrel.MessageRow).toBe('object');

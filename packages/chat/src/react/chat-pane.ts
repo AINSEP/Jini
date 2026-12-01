@@ -18,7 +18,6 @@
  */
 export {
   AgentRuntimePicker,
-  CHAT_PANE_AGENT_TOOLS,
   ChatPane,
   createDaemonAttachmentUploader,
   createMcpUiToolCaller,
@@ -42,9 +41,6 @@ export type {
   ChatPaneAgentOption,
   ChatPaneAgentSelection,
   ChatPaneAgentToolAction,
-  ChatPaneAgentToolDef,
-  ChatPaneAgentToolInputSchema,
-  ChatPaneAgentToolRisk,
   ChatPaneAttachmentUploadOptions,
   ChatPaneComposerHandle,
   ChatPaneProps,

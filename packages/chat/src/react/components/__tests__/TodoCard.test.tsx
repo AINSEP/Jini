@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { TodoCard } from '../TodoCard.js';
 
 describe('TodoCard', () => {
@@ -23,16 +23,6 @@ describe('TodoCard', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  });
-
-  it('shows the dismiss button only once every todo is complete, and calls onDismiss', async () => {
-    const onDismiss = vi.fn();
-    const { rerender } = render(<TodoCard todos={[{ content: 'a', status: 'in_progress' }]} onDismiss={onDismiss} />);
-    expect(screen.queryByText('Done')).not.toBeInTheDocument();
-
-    rerender(<TodoCard todos={[{ content: 'a', status: 'completed' }]} onDismiss={onDismiss} />);
-    await userEvent.click(screen.getByText('Done'));
-    expect(onDismiss).toHaveBeenCalled();
   });
 
   it('shows the in-progress todo\'s activeForm as the collapsed-header current label', async () => {

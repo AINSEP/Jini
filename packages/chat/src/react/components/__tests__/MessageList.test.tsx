@@ -234,75 +234,23 @@ describe('MessageList', () => {
     });
   });
 
-  it('marks the active question-form message interactive and routes submit with its message id', () => {
-    const withForm: ChatMessage[] = [{ id: 'a1', role: 'assistant', content: '<question-form id="q" title="T">\n{"questions":[{"id":"x","label":"X","type":"text"}]}\n</question-form>', runStatus: 'running' }];
-    const onSubmit = vi.fn();
-    render(<MessageList messages={withForm} activeQuestionFormMessageId="a1" onQuestionFormSubmit={onSubmit} />);
-    expect(screen.getByText('T')).toBeInTheDocument();
-  });
-
-  it('actually invokes the per-message onQuestionFormSubmit wrapper with the owning message id when the form is submitted', async () => {
-    const withForm: ChatMessage[] = [
-      { id: 'a1', role: 'assistant', content: '<question-form id="q" title="T">\n{"questions":[{"id":"x","label":"X","type":"text"}]}\n</question-form>', runStatus: 'running' },
-    ];
-    const onSubmit = vi.fn();
-    render(<MessageList messages={withForm} activeQuestionFormMessageId="a1" onQuestionFormSubmit={onSubmit} />);
-    await userEvent.type(screen.getByRole('textbox'), 'my answer');
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(onSubmit).toHaveBeenCalledWith('a1', expect.any(String), expect.objectContaining({ x: 'my answer' }));
-  });
-
-  it('forwards questionFormSubmittedAnswersByMessageId for the message that has a recorded submission', () => {
-    const withForm: ChatMessage[] = [
-      { id: 'a1', role: 'assistant', content: '<question-form id="q" title="T">\n{"questions":[{"id":"x","label":"X","type":"text"}]}\n</question-form>', runStatus: 'succeeded' },
-    ];
-    render(<MessageList messages={withForm} questionFormSubmittedAnswersByMessageId={{ a1: { x: 'already answered' } }} />);
-    expect(screen.getByDisplayValue('already answered')).toBeInTheDocument();
-  });
-
-  it('forwards projectFileNames and onRequestOpenFile down to MessageRow/ToolCard', async () => {
-    const withTool: ChatMessage[] = [
-      {
-        id: 'a2',
-        role: 'assistant',
-        content: '',
-        events: [
-          { kind: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'known.txt' } },
-          { kind: 'tool_result', toolUseId: 't1', content: 'contents', isError: false },
-        ],
-        runStatus: 'succeeded',
-      },
-    ];
-    const onRequestOpenFile = vi.fn();
-    render(<MessageList messages={withTool} projectFileNames={new Set(['known.txt'])} onRequestOpenFile={onRequestOpenFile} />);
-    // fc592b9f mounts tool details on expansion; opening a file starts by opening its card.
-    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
-    const readButton = screen.getByRole('button', { name: 'Read known.txt' });
-    expect(readButton).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.click(readButton);
-    expect(readButton).toHaveAttribute('aria-expanded', 'true');
-    const openButton = screen.getByRole('button', { name: 'Open' });
-    await userEvent.click(openButton);
-    expect(onRequestOpenFile).toHaveBeenCalledWith('known.txt');
-  });
-
   it('forwards a custom renderAttachment down to MessageRow for user-message attachment chips', () => {
     const withAttachment: ChatMessage[] = [{ id: 'u1', role: 'user', content: 'see attached', attachments: [{ path: '/a.png', name: 'a.png', kind: 'image' }] }];
     render(<MessageList messages={withAttachment} renderAttachment={(a) => <span data-testid="custom-chip">{a.name.toUpperCase()}</span>} />);
     expect(screen.getByTestId('custom-chip')).toHaveTextContent('A.PNG');
   });
 
-  describe('pendingPrompt', () => {
+  describe('pendingPrompts', () => {
     // Regression coverage for the queued-turn strip's move from a banner bolted above the
     // composer (ChatPane's old `ChatPaneQueuedPrompt`) into the transcript itself, as the newest
     // entry — matching Claude Code/ChatGPT's own pending-turn UX.
     it('renders nothing when nothing is queued', () => {
-      render(<MessageList messages={messages} pendingPrompt={null} />);
+      render(<MessageList messages={messages} pendingPrompts={[]} />);
       expect(screen.queryByTestId('chat-pane-queued')).not.toBeInTheDocument();
     });
 
     it('renders the queued text as the newest transcript entry, after every real message', () => {
-      const { container } = render(<MessageList messages={messages} pendingPrompt={{ text: 'third turn', onCancel: () => {} }} />);
+      const { container } = render(<MessageList messages={messages} pendingPrompts={[{ id: 'queue-1', text: 'third turn', onCancel: () => {} }]} />);
       const el = container.querySelector('.jini-message-list') as HTMLDivElement;
       expect(el.lastElementChild).toHaveAttribute('data-testid', 'chat-pane-queued');
       expect(screen.getByText('third turn')).toBeInTheDocument();
@@ -312,17 +260,17 @@ describe('MessageList', () => {
 
     it('invokes onCancel from the transcript entry\'s own cancel affordance', async () => {
       const onCancel = vi.fn();
-      render(<MessageList messages={messages} pendingPrompt={{ text: 'third turn', onCancel }} />);
+      render(<MessageList messages={messages} pendingPrompts={[{ id: 'queue-1', text: 'third turn', onCancel }]} />);
       await userEvent.click(screen.getByTitle('Cancel queued message'));
       expect(onCancel).toHaveBeenCalledTimes(1);
     });
 
     it('never mints a message id or writes the pending turn into the messages array it was given', () => {
-      // `pendingPrompt` is pane-local queue state, not a `ChatMessage` — asserting there is no
+      // `pendingPrompts` is pane-local queue state, not a `ChatMessage` — asserting there is no
       // `data-message-id` on the queued row (unlike every real MessageRow) is what actually proves
       // it never got treated as one; a fabricated id here could collide with a real persisted
       // message once the turn is actually sent.
-      const { container } = render(<MessageList messages={messages} pendingPrompt={{ text: 'third turn', onCancel: () => {} }} />);
+      const { container } = render(<MessageList messages={messages} pendingPrompts={[{ id: 'queue-1', text: 'third turn', onCancel: () => {} }]} />);
       const queuedEl = screen.getByTestId('chat-pane-queued');
       expect(queuedEl).not.toHaveAttribute('data-message-id');
       expect(container.querySelectorAll('[data-message-id]')).toHaveLength(messages.length);

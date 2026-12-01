@@ -9,7 +9,7 @@
  * ```
  *
  * That one line is the whole wire-up for composer drag-and-drop and the file picker — `ChatPane`
- * gates both on `uploadAttachments` being present (see `ChatPane.tsx`'s `resolveDropTargetProps`).
+ * gates both on `uploadAttachments` being present (see `ChatPaneComposerArea`'s upload-port gate).
  *
  * **Why the client enforces quotas at all**, when the daemon enforces them anyway: a user who drags
  * in a 400 MB video should be told immediately, not after the browser has finished streaming it to
