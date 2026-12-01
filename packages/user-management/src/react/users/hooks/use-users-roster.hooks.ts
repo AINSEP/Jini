@@ -131,16 +131,11 @@ export function createUsersCapabilities({ users, roles, ownPrincipalId, effectiv
   return { ownProfile, rowCapabilities, canRenameUser };
 }
 
-export function useUsersRename({ port, queryScope, translate, canRenameUser, ownProfile }: UsersDependencies & ReturnType<typeof createUsersCapabilities>, { useChangeUsername = useChangeUsernameDefault }: { useChangeUsername?: typeof useChangeUsernameDefault } = {}) {
+export function useUsersRename({ port, queryScope, translate, canRenameUser }: UsersDependencies & ReturnType<typeof createUsersCapabilities>, { useChangeUsername = useChangeUsernameDefault }: { useChangeUsername?: typeof useChangeUsernameDefault } = {}) {
   const changeUsername = useChangeUsername({ port, queryScope, translate, canRename: canRenameUser });
-  const canRenameOwnProfile = ownProfile !== null && canRenameUser(ownProfile);
-  /** Profile and row actions enter the same guarded dialog; the view only renders affordances. */
-  function openOwnRename() {
-    if (ownProfile) changeUsername.open({ user: ownProfile });
-  }
   function renameUserHandler({ user }: { user: AdminIdentityUser }, _options: Record<string, never> = {}) {
     return canRenameUser(user) ? (target: AdminIdentityUser) => changeUsername.open({ user: target }) : undefined;
   }
 
-  return { changeUsername, canRenameOwnProfile, openOwnRename, renameUserHandler };
+  return { changeUsername, renameUserHandler };
 }

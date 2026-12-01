@@ -1,13 +1,6 @@
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { UUID } from "@jini-ai/core/primitives";
-import {
-  inAuthorizedIdentityTransaction,
-  assertCallerHasAnyPermission,
-  assertGrantClamp,
-  assertOwnerTargetMayBeModified,
-  principalHoldsOwnerWildcard,
-  countActiveOwnerWildcardPrincipals,
-} from "./grant-service.js";
+import { inAuthorizedIdentityTransaction, assertCallerHasAnyPermission, assertGrantClamp, assertOwnerTargetMayBeModified, principalHoldsOwnerWildcard, countActiveOwnerWildcardPrincipals, findAssignableTargetOrThrow } from "./grant-service.js";
 import { validatePasswordPolicy } from "./password-policy.js";
 import { normalizeUsername } from "./username.js";
 import { isKnownPermission } from "../core/permissions.js";
@@ -148,12 +141,9 @@ export async function enablePrincipal(required: {
     callerPrincipalId: input.callerPrincipalId,
     permissions: [USER_MANAGE],
     execute: async () => {
-      const target = await deps.repos.principals.findById({ workspaceId: input.workspaceId, id: input.principalId });
-      if (!target) throw new IdentityNotFoundError({ message: `principal '${input.principalId}' was not found` });
-
-      if (target.kind !== "user") {
-        throw new IdentityValidationError({ message: `ENABLE_PRINCIPAL target must be a human (kind='user') principal, got kind='${target.kind}'` });
-      }
+      const target = await findAssignableTargetOrThrow({
+        deps, workspaceId: input.workspaceId, principalId: input.principalId, transitionName: "ENABLE_PRINCIPAL",
+      });
 
       await assertOwnerTargetMayBeModified({
         deps,
@@ -435,6 +425,16 @@ export async function updateRole(required: {
   return { role: updated };
 }
 
+/** Callers supply their exact refusal and keep this lookup at the original validation boundary. */
+async function findEditablePolicy({ deps, workspaceId, policyId, refusal }: {
+  deps: AuthServiceDeps; workspaceId: UUID; policyId: UUID; refusal: string;
+}): Promise<PolicyRecord> {
+  const policy = await deps.repos.policies.findById({ workspaceId, id: policyId });
+  if (!policy) throw new IdentityNotFoundError({ message: `policy '${policyId}' was not found` });
+  if (policy.isBuiltin || policy.isFrozen) throw new IdentityValidationError({ message: refusal });
+  return policy;
+}
+
 /**
  * `UPDATE_POLICY` (feature.spec.md ). Gated by `role.manage`. A built-in or
  * `is_frozen` target is refused `VALIDATION_ERROR` — the frozen-policy half mirrors
@@ -459,12 +459,9 @@ export async function updatePolicy(required: {
     permissions: [ROLE_MANAGE],
   });
 
-  const target = await deps.repos.policies.findById({ workspaceId: input.workspaceId, id: input.policyId });
-  if (!target) throw new IdentityNotFoundError({ message: `policy '${input.policyId}' was not found` });
-  if (target.isBuiltin || target.isFrozen) {
-    // See docs/decisions/DR-002-grant-authority-and-admin-safety.md for the invariant behind this refusal; keep external identifiers out of caller-facing messages.
-    throw new IdentityValidationError({ message: "a built-in or frozen policy cannot be renamed/re-described" });
-  }
+  const target = await findEditablePolicy({
+    deps, workspaceId: input.workspaceId, policyId: input.policyId, refusal: "a built-in or frozen policy cannot be renamed/re-described",
+  });
 
   if (input.name === undefined && input.description === undefined) {
     throw new IdentityValidationError({ message: "at least one of name or description is required" });
@@ -555,12 +552,9 @@ export async function deletePolicy(required: {
     callerPrincipalId: input.callerPrincipalId,
     permissions: [ROLE_MANAGE],
     execute: async () => {
-      const target = await deps.repos.policies.findById({ workspaceId: input.workspaceId, id: input.policyId });
-      if (!target) throw new IdentityNotFoundError({ message: `policy '${input.policyId}' was not found` });
-      if (target.isBuiltin || target.isFrozen) {
-        // See docs/decisions/DR-002-grant-authority-and-admin-safety.md for the invariant behind this refusal; keep external identifiers out of caller-facing messages.
-        throw new IdentityValidationError({ message: "a built-in or frozen policy cannot be deleted" });
-      }
+      await findEditablePolicy({
+        deps, workspaceId: input.workspaceId, policyId: input.policyId, refusal: "a built-in or frozen policy cannot be deleted",
+      });
 
       const [roleRefs, principalRefs] = await Promise.all([
         deps.repos.rolePolicies.listByPolicyId({ workspaceId: input.workspaceId, policyId: input.policyId }),
@@ -613,12 +607,9 @@ export async function writePolicyPermission(required: {
         throw new PermissionUnknownError({ message: `permission '${input.permission}' is not in the registered catalog` });
       }
 
-      const policy = await deps.repos.policies.findById({ workspaceId: input.workspaceId, id: input.policyId });
-      if (!policy) throw new IdentityNotFoundError({ message: `policy '${input.policyId}' was not found` });
-      if (policy.isBuiltin || policy.isFrozen) {
-        // See docs/decisions/DR-002-grant-authority-and-admin-safety.md for the invariant behind this refusal; keep external identifiers out of caller-facing messages.
-        throw new IdentityValidationError({ message: "cannot write a permission onto a built-in or frozen policy" });
-      }
+      await findEditablePolicy({
+        deps, workspaceId: input.workspaceId, policyId: input.policyId, refusal: "cannot write a permission onto a built-in or frozen policy",
+      });
 
       await assertGrantClamp({
         deps,
@@ -677,12 +668,9 @@ export async function removePolicyPermission(required: {
     callerPrincipalId: input.callerPrincipalId,
     permissions: [ROLE_MANAGE],
     execute: async () => {
-      const policy = await deps.repos.policies.findById({ workspaceId: input.workspaceId, id: input.policyId });
-      if (!policy) throw new IdentityNotFoundError({ message: `policy '${input.policyId}' was not found` });
-      if (policy.isBuiltin || policy.isFrozen) {
-        // See docs/decisions/DR-002-grant-authority-and-admin-safety.md for the invariant behind this refusal; keep external identifiers out of caller-facing messages.
-        throw new IdentityValidationError({ message: "cannot remove a permission from a built-in or frozen policy" });
-      }
+      await findEditablePolicy({
+        deps, workspaceId: input.workspaceId, policyId: input.policyId, refusal: "cannot remove a permission from a built-in or frozen policy",
+      });
 
       const rows = await deps.repos.policyPermissions.listByPolicyId({
         workspaceId: input.workspaceId,

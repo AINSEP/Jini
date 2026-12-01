@@ -1,3 +1,4 @@
+import { saveUnscopedPermission } from "../server/unscoped-permission.js";
 import type { IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
 import type { PolicyPermissionRepoPort, PolicyRepoPort, RolePolicyRepoPort, RoleRepoPort } from "../core/index.js";
 
@@ -146,16 +147,7 @@ async function grantToRoleBindings(
 
     const held = await deps.policyPermissions.listByPolicyId({ workspaceId, policyId: policy.id });
     if (!held.some((row) => row.permission === grant.permission)) {
-      await deps.policyPermissions.save({
-        id: deps.idGen.newId(),
-        workspaceId,
-        policyId: policy.id,
-        permission: grant.permission,
-        // Unscoped, exactly as every seeded built-in grant is — a `resourceType` here would make
-        // the row match only one `entityType` and turn a missing grant into a subtler one.
-        resourceType: null,
-        constraintJson: null,
-      });
+      await saveUnscopedPermission({ policyPermissions: deps.policyPermissions, idGen: deps.idGen, workspaceId, policyId: policy.id, permission: grant.permission });
       granted += 1;
     }
   }

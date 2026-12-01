@@ -23,9 +23,8 @@ export * from "./auth-challenge.js";
 
 export { buildIdentityRegistrations, identityDerivedRisk, type IdentityToolDeps } from "./agent-tool-registrations.js";
 
-export { defaultUserManagementMessages, type UserManagementMessages } from "./messages.js";
 export { resolveOwnerResetTarget, issueRecoveryCodes, recoverOwner, resetOwnerPassword, type RecoveryCodeStore, type OwnerRecoveryDeps } from './recovery-codes.js';
-export { readHiddenPassword, ownerResetPassword } from './owner-reset-input.js';
+export { ownerResetPassword } from './owner-reset-input.js';
 export * from './mfa/ports.js';
 export * from './mfa/service.js';
 export * from './mfa/totp-adapter.js';

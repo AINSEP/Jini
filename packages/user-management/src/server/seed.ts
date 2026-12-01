@@ -3,10 +3,10 @@ import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
 import type {
   IdentityRepos,
   PasswordHasherPort,
-  PrincipalRepoPort,
 } from "@jini-ai/core/contracts/site/user-management";
+import { saveUnscopedPermission } from "./unscoped-permission.js";
 import { normalizeUsername } from "./username.js";
-import { IdentityNotFoundError, IdentityValidationError } from "../core/errors.js";
+import { IdentityNotFoundError } from "../core/errors.js";
 import { type PrincipalRecord, type UserRecord } from "@jini-ai/core/contracts/site/user-management";
 
 /**
@@ -194,14 +194,12 @@ export interface SeedIdentityInput {
 }
 
 export interface SeedIdentityOptions {
-  ownerEmail?: string | undefined;
   /** Stable bootstrap binding persisted by the host. Never derive this from a mutable login/title. */
   seededOwnerPrincipalId?: UUID | undefined;
 }
 
 export interface SeedIdentityResult {
   ownerPrincipalId: UUID;
-  systemPrincipalId: UUID;
 }
 
 /**
@@ -297,14 +295,7 @@ async function ensurePolicyPermissions(required: {
 
   for (const permission of permissions) {
     if (held.has(permission)) continue;
-    await deps.repos.policyPermissions.save({
-      id: deps.idGen.newId(),
-      workspaceId,
-      policyId,
-      permission,
-      resourceType: null,
-      constraintJson: null,
-    });
+    await saveUnscopedPermission({ policyPermissions: deps.repos.policyPermissions, idGen: deps.idGen, workspaceId, policyId, permission });
   }
 }
 
@@ -314,7 +305,7 @@ async function seedBuiltinRoleWithPolicy(required: {
   workspaceId: UUID;
   name: string;
   permissions: readonly string[];
-}): Promise<{ roleId: UUID; policyId: UUID }> {
+}): Promise<{ roleId: UUID }> {
   const { deps, workspaceId, name, permissions } = required;
 
   const roleId = await ensureBuiltinRole({ deps, workspaceId, name });
@@ -327,7 +318,7 @@ async function seedBuiltinRoleWithPolicy(required: {
   }
 
   await ensurePolicyPermissions({ deps, workspaceId, policyId, permissions });
-  return { roleId, policyId };
+  return { roleId };
 }
 
 /**
@@ -421,12 +412,12 @@ async function findExistingOwnerUser(required: {
   return seededOwnerUser;
 }
 
-/** Write the `system` principal (reusing an interrupted seed's) and the disabled legacy actor; returns the system id. */
-async function ensureSystemPrincipals(required: { deps: SeedIdentityDeps; workspaceId: UUID; nowIso: string }): Promise<UUID> {
+/** Write the `system` principal (reusing an interrupted seed's) and the disabled legacy actor. */
+async function ensureSystemPrincipals(required: { deps: SeedIdentityDeps; workspaceId: UUID; nowIso: string }): Promise<void> {
   const { deps, workspaceId, nowIso } = required;
   // Reuse the system principal a prior interrupted seed may already have written: `principals` has
   // no unique index on kind, so a blind re-insert would leave TWO non-legacy system principals and
-  // `seedIdentity`'s early-return branch picking between them by list order.
+  // later boots picking between them by list order.
   const existingSystem = await findSystemPrincipal({ deps, workspaceId });
   const systemPrincipalId = existingSystem?.id ?? deps.idGen.newId();
   if (!existingSystem) {
@@ -451,7 +442,6 @@ async function ensureSystemPrincipals(required: { deps: SeedIdentityDeps; worksp
     disabledAt: nowIso,
     createdAt: nowIso,
   });
-  return systemPrincipalId;
 }
 
 /** Write the owner principal, its user row, and its owner-role link — the seed's final writes, in that order. */
@@ -460,11 +450,10 @@ async function createOwner(required: {
   workspaceId: UUID;
   ownerUsername: string;
   ownerPassword: string;
-  ownerEmail: string | undefined;
   ownerRoleId: UUID;
   nowIso: string;
 }): Promise<UUID> {
-  const { deps, workspaceId, ownerUsername, ownerPassword, ownerEmail, ownerRoleId, nowIso } = required;
+  const { deps, workspaceId, ownerUsername, ownerPassword, ownerRoleId, nowIso } = required;
   // Hashed BEFORE the owner principal row is written, not inline in the `users.save` below.
   // argon2id is deliberately slow, which made it by far the widest window in this un-awaited,
   // non-transactional sequence for a process to exit between the principal insert and the user
@@ -485,7 +474,6 @@ async function createOwner(required: {
     principalId: ownerPrincipalId,
     workspaceId,
     username: ownerUsername,
-    email: ownerEmail,
     passwordHash: ownerPasswordHash,
   });
   // `principal_roles` carries no unique index either — same converge-don't-duplicate rule as the
@@ -546,14 +534,10 @@ export async function seedIdentity(required: {
     // The owner user alone is NOT proof the seed finished — its role link is written after it. See
     // `ensureOwnerRoleBinding`: on a healthy workspace this is one read and no write.
     await ensureOwnerRoleBinding({ deps, workspaceId, ownerPrincipalId: existingOwnerUser.principalId });
-    const existingSystem = await findSystemPrincipal({ deps, workspaceId });
-    return {
-      ownerPrincipalId: existingOwnerUser.principalId,
-      systemPrincipalId: existingSystem?.id ?? LEGACY_USER_LOCAL_PRINCIPAL_ID,
-    };
+    return { ownerPrincipalId: existingOwnerUser.principalId };
   }
 
-  const systemPrincipalId = await ensureSystemPrincipals({ deps, workspaceId, nowIso });
+  await ensureSystemPrincipals({ deps, workspaceId, nowIso });
   const { roleId: ownerRoleId } = await seedBuiltinRoleWithPolicy({
     deps,
     workspaceId,
@@ -569,35 +553,8 @@ export async function seedIdentity(required: {
     workspaceId,
     ownerUsername,
     ownerPassword: input.ownerPassword,
-    ownerEmail: input.ownerEmail,
     ownerRoleId,
     nowIso,
   });
-  return { ownerPrincipalId, systemPrincipalId };
-}
-
-/**
- * Ensure a credential-free user principal, using externalId as its stable principal ID.
- * @param required Repository, clock and caller identity; strings are trimmed and limited to 255 characters.
- * @param optional Workspace scope (defaults to "local" for single-owner hosts).
- * @returns The inserted or existing row, preserving existing names and disabled status.
- * @throws IdentityValidationError for invalid input or an adapter without atomic insertion.
- */
-export async function ensurePrincipal(required: {
-  principalRepo: PrincipalRepoPort; externalId: string; displayName: string; clock: Clock;
-}, optional: { workspaceId?: UUID } = {}): Promise<PrincipalRecord> {
-  const { principalRepo, externalId, displayName, clock } = required;
-  const { workspaceId = "local" } = optional;
-  for (const [name, value] of Object.entries({ externalId, displayName, workspaceId })) {
-    if (typeof value !== "string" || !value.trim() || value.trim().length > 255) {
-      throw new IdentityValidationError({ message: `${name} must contain 1–255 trimmed characters` });
-    }
-  }
-  if (!principalRepo.insertIfAbsent) {
-    throw new IdentityValidationError({ message: "ensurePrincipal requires atomic principalRepo.insertIfAbsent" });
-  }
-  return principalRepo.insertIfAbsent({ record: {
-    id: externalId.trim(), workspaceId: workspaceId.trim(), kind: "user",
-    displayName: displayName.trim(), status: "active", createdAt: kernelNowIso({ clock }),
-  } });
+  return { ownerPrincipalId };
 }

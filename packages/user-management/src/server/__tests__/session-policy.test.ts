@@ -1,12 +1,10 @@
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { expect, test } from "vitest";
-import { createSessionForPrincipal, login, validateSession, type AuthServiceDeps } from "../auth-service.js";
-import { defaultUserManagementMessages } from "../messages.js";
+import { createSessionForPrincipal, validateSession, type AuthServiceDeps } from "../auth-service.js";
 import { createTransactionalInMemoryIdentityRepos } from "../repo.memory-transactions.js";
 import { InMemoryPrincipalRepo, InMemoryUserRepo, InMemorySessionRepo, InMemoryRoleRepo,
   InMemoryPolicyRepo, InMemoryPolicyPermissionRepo, InMemoryRolePolicyRepo,
   InMemoryPrincipalRoleRepo, InMemoryPrincipalPolicyRepo } from "../repo.memory.js";
-import { AuthInvalidCredentialsError } from "../../core/errors.js";
 
 const epochMs = Date.parse("2026-10-02T00:00:00.000Z");
 function fixture(): AuthServiceDeps {
@@ -39,12 +37,6 @@ test.each([0, -1, NaN, Infinity])("invalid session lifetime %s refuses persisten
   const deps = fixture();
   await expect(createSessionForPrincipal({ deps, input: { workspaceId: "scope", principalId: "p" } }, { sessionTtlMs })).rejects.toThrow(RangeError);
   expect(await deps.repos.sessions.findByTokenHash({ workspaceId: "scope", tokenHash: "digest:bearer" })).toBeNull();
-});
-// REGRESSION: fails if login ignores its messages option.
-test("authentication copy is replaceable without changing the refusal class", async () => {
-  const messages = { ...defaultUserManagementMessages, invalidCredentials: "Credentials rejected" };
-  await expect(login({ deps: fixture(), input: { workspaceId: "scope", username: "", password: "" } }, { messages }))
-    .rejects.toMatchObject({ constructor: AuthInvalidCredentialsError, message: messages.invalidCredentials });
 });
 // PARITY: a bearer minted in one tenant never validates in another tenant.
 test("sessions retain repository tenant isolation", async () => {

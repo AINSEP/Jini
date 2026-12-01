@@ -19,8 +19,8 @@ function depsOf(h: TraceHarness): SeedIdentityDeps {
   return { repos: h.repos, hasher: h.hasher, clock: h.clock, idGen: h.idGen };
 }
 
-async function freshSeed(h: TraceHarness, optional: { ownerEmail?: string } = {}): Promise<{ ownerPrincipalId: string; systemPrincipalId: string }> {
-  const result = await seedIdentity({ deps: depsOf(h), input: INPUT }, optional);
+async function freshSeed(h: TraceHarness): Promise<{ ownerPrincipalId: string }> {
+  const result = await seedIdentity({ deps: depsOf(h), input: INPUT });
   h.calls.length = 0;
   return result;
 }
@@ -48,7 +48,7 @@ async function permsOfRole(h: TraceHarness, name: string): Promise<string[]> {
 describe("fresh seed", () => {
   test("exact write order: system, legacy, owner/admin/editor/viewer roles, hash, owner principal, user, role link", async () => {
     const h = buildTraceHarness();
-    const result = await seedIdentity({ deps: depsOf(h), input: INPUT }, { ownerEmail: "o@example.test" });
+    const result = await seedIdentity({ deps: depsOf(h), input: INPUT });
     const adminCount = (await permsOfRole(h, "admin")).length;
     const editorCount = (await permsOfRole(h, "editor")).length;
     expect(adminCount).toBe(45);
@@ -73,10 +73,10 @@ describe("fresh seed", () => {
       "policies.findByName",
       "policyPermissions.listByPolicyId",
     ]);
-    expect(result).toEqual({ ownerPrincipalId: expect.any(String), systemPrincipalId: "id-1" });
+    expect(result).toEqual({ ownerPrincipalId: expect.any(String) });
 
     const user = await h.repos.users.findByPrincipalId({ workspaceId: WORKSPACE, principalId: result.ownerPrincipalId });
-    expect(user).toEqual({ principalId: result.ownerPrincipalId, workspaceId: WORKSPACE, username: "admin", email: "o@example.test", passwordHash: "hash:pw", version: 1 });
+    expect(user).toEqual({ principalId: result.ownerPrincipalId, workspaceId: WORKSPACE, username: "admin", passwordHash: "hash:pw", version: 1 });
     const principals = await h.repos.principals.list({ workspaceId: WORKSPACE });
     expect(principals.map((p) => [p.id, p.kind, p.status, p.displayName])).toEqual([
       ["id-1", "system", "active", "System"],
@@ -96,8 +96,7 @@ describe("fresh seed", () => {
   test("an interrupted seed's system principal is reused, not duplicated", async () => {
     const h = buildTraceHarness();
     await h.repos.principals.save({ id: "sys-old", workspaceId: WORKSPACE, kind: "system", displayName: "Old System", status: "active", createdAt: "x" });
-    const result = await seedIdentity({ deps: depsOf(h), input: INPUT });
-    expect(result.systemPrincipalId).toBe("sys-old");
+    await seedIdentity({ deps: depsOf(h), input: INPUT });
     const systems = (await h.repos.principals.list({ workspaceId: WORKSPACE })).filter((p) => p.kind === "system");
     expect(systems.map((p) => p.id)).toEqual(["sys-old", "user-local"]);
     // Reused as-is: the prior row is not rewritten.
@@ -107,8 +106,8 @@ describe("fresh seed", () => {
   test("a legacy user-local row alone does not count as the system principal", async () => {
     const h = buildTraceHarness();
     await h.repos.principals.save({ id: "user-local", workspaceId: WORKSPACE, kind: "system", displayName: "L", status: "disabled", createdAt: "x" });
-    const result = await seedIdentity({ deps: depsOf(h), input: INPUT });
-    expect(result.systemPrincipalId).toBe("id-1");
+    await seedIdentity({ deps: depsOf(h), input: INPUT });
+    expect((await h.repos.principals.list({ workspaceId: WORKSPACE })).filter(p => p.kind === "system").map(p => p.id)).toEqual(["user-local", "id-1"]);
   });
 
   test("an existing owner role link for the new principal is not duplicated", async () => {
@@ -167,21 +166,21 @@ describe("resume onto partial built-in rows", () => {
 });
 
 describe("already-seeded workspace", () => {
-  test("healthy owner (by username): one role read, one roster read, no writes", async () => {
+  test("healthy owner (by username): one role read, no writes", async () => {
     const h = buildTraceHarness();
     const first = await freshSeed(h);
     const again = await seedIdentity({ deps: depsOf(h), input: { ...INPUT, ownerPassword: "different" } });
     expect(again).toEqual(first);
-    expect(h.calls).toEqual(["users.findByUsername", "principalRoles.listByPrincipalId", "principals.list"]);
+    expect(h.calls).toEqual(["users.findByUsername", "principalRoles.listByPrincipalId"]);
   });
 
-  test("no non-legacy system principal: falls back to the legacy user-local id", async () => {
+  test("completed owner with only a legacy actor stays unchanged", async () => {
     const h = buildTraceHarness();
     await h.repos.principals.save({ id: "user-local", workspaceId: WORKSPACE, kind: "system", displayName: "L", status: "disabled", createdAt: "x" });
     await h.repos.principals.save({ id: "p-own", workspaceId: WORKSPACE, kind: "user", displayName: "O", status: "active", createdAt: "x" });
     await h.repos.users.save({ version: 1, principalId: "p-own", workspaceId: WORKSPACE, username: "admin", passwordHash: "h" });
     await h.repos.principalRoles.save({ id: "l", workspaceId: WORKSPACE, principalId: "p-own", roleId: "anything" });
-    expect(await seedIdentity({ deps: depsOf(h), input: INPUT })).toEqual({ ownerPrincipalId: "p-own", systemPrincipalId: "user-local" });
+    expect(await seedIdentity({ deps: depsOf(h), input: INPUT })).toEqual({ ownerPrincipalId: "p-own" });
   });
 
   test("owner holding NO role is repaired: owner role converged and linked", async () => {
@@ -190,8 +189,8 @@ describe("already-seeded workspace", () => {
     await h.repos.users.save({ version: 1, principalId: "p-own", workspaceId: WORKSPACE, username: "admin", passwordHash: "h" });
     h.calls.length = 0;
     const result = await seedIdentity({ deps: depsOf(h), input: INPUT });
-    expect(h.calls).toEqual(["users.findByUsername", "principalRoles.listByPrincipalId", ...rolePass(1), "principalRoles.save", "principals.list"]);
-    expect(result).toEqual({ ownerPrincipalId: "p-own", systemPrincipalId: "user-local" });
+    expect(h.calls).toEqual(["users.findByUsername", "principalRoles.listByPrincipalId", ...rolePass(1), "principalRoles.save"]);
+    expect(result).toEqual({ ownerPrincipalId: "p-own" });
     const links = await h.repos.principalRoles.listByPrincipalId({ workspaceId: WORKSPACE, principalId: "p-own" });
     const ownerRole = await h.repos.roles.findByName({ workspaceId: WORKSPACE, name: "owner" });
     expect(links.map((l) => l.roleId)).toEqual([ownerRole!.id]);
@@ -213,7 +212,7 @@ describe("already-seeded workspace", () => {
     h.calls.length = 0;
     const result = await seedIdentity({ deps: depsOf(h), input: INPUT }, { seededOwnerPrincipalId: "p-bound" });
     expect(result.ownerPrincipalId).toBe("p-bound");
-    expect(h.calls).toEqual(["users.findByPrincipalId", "principalRoles.listByPrincipalId", "principals.list"]);
+    expect(h.calls).toEqual(["users.findByPrincipalId", "principalRoles.listByPrincipalId"]);
   });
 
   test("bound seededOwnerPrincipalId with no user row refuses and writes nothing", async () => {

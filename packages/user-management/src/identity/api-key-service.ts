@@ -36,7 +36,7 @@ import type { ApiKeyRecord, ApiKeyRepoPort, ApiKeySecretHasherPort } from "./api
  *    policy therefore cannot grow an already-issued key.
  * 2. **A key never out-ranks its issuer** (INV-07). Every permission the snapshot would confer
  *    must be held UNCONSTRAINED by the caller, or issuance is refused with no rows written.
- *    Issuance shares the grant-service clamp used by role and policy assignment.
+ *    The shared `assertGrantClamp` enforces the same rule for API keys, roles and policies.
  */
 
 /** Post-trim bounds shared by `displayName` and `label` (api.spec §1, both `1..255`). */
@@ -51,8 +51,6 @@ export interface ApiKeyServiceDeps extends AuthServiceDeps {
   apiKeys: ApiKeyRepoPort;
   secretHasher: ApiKeySecretHasherPort;
 }
-
-// Repo-bag assembly and its sharing rationale now live in Jini user-management/server (grant-service.ts).
 
 /** Trim-and-bound one of the two name fields, or throw `IdentityValidationError`. */
 function requireBoundedName({ value, field }: { value: unknown; field: string }, _options = {}): string {
