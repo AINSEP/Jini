@@ -202,3 +202,39 @@ it('refuses a download response with no content disposition instead of assuming 
   const store = hosting.createPeerShareDelivery({ peer, http: http(() => response).http }).store;
   expect(await store.verify({ key: KEY, url: `${PEER_BASE}/${KEY}`, bytes: 7, present: true })).toBe(false);
 });
+
+it('uses the default logger for an unexpected runtime fault and still selects object storage', async () => {
+  const { hosting } = fixture();
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const object = { provider: 'bucket-store', binding: 'bucket-a', store: {} as never };
+  try {
+    const chosen = await hosting.resolveShareDelivery({
+      peer: async () => undefined, http: http(() => attachment(7)).http,
+      runtime: () => { throw new Error('https://user:private-key@bad-origin.test'); },
+      objectStore: async () => object,
+    });
+    expect(chosen).toBe(object);
+    expect(warning.mock.calls).toEqual([[
+      '[site-share] runtime share delivery is misconfigured; falling back to object storage or a private ZIP.',
+      { code: 'UNEXPECTED' },
+    ]]);
+  } finally {
+    warning.mockRestore();
+  }
+});
+
+it('deletes a peer artifact successfully with the supplied cancellation signal', async () => {
+  const calls: unknown[] = [];
+  const signal = new AbortController().signal;
+  const hosting = createShareHosting<ShareHostingRegistry, SharePeerDeps>({
+    callPeer: async input => { calls.push(input); }, peerUrl: ({ baseUrl, path }) => baseUrl + path,
+    receiveArtifact: async () => { throw new Error('peer deletion must not receive a local artifact'); },
+    tokenPattern: '[A-Za-z]{4}', artifactFilePattern: '[a-z0-9-]+\\.pkg\\.zip',
+    serverProvider: PROVIDER, publicOriginSetting: SETTING,
+  });
+  const store = hosting.createPeerShareDelivery({ peer, http: http(() => attachment(7)).http }).store;
+  await store.delete({ key: KEY }, { signal });
+  expect(calls).toEqual([{ deps: peer, request: {
+    method: 'DELETE', path: '/api/admin/v1/workspaces/ws%2F1/site-shares/artifacts/abcd/site.pkg.zip', signal,
+  } }]);
+});

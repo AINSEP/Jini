@@ -105,3 +105,25 @@ it('resolves the first numbered page by default and keeps JSON author fields wit
   expect(json?.format).toBe('json');
   expect(JSON.parse(json!.body)).toEqual({ items: [{ title: 'One', href: '/one', date: '2026-01-02T00:00:00Z', dateLabel: 'Jan 2, 2026', cover: null, terms: [], author: 'Ada' }], nextCursor: null });
 });
+
+it('starts other listing keys at zero and emits HTML batch links when there is no card template', async () => {
+  const posts: PublicPostRecord[] = ['one', 'two', 'three'].map(slug => ({
+    id: slug, slug, title: slug, workspaceId: 'w', kind: 'post', bodyFormat: 'html', bodyJson: {},
+    bodyHtml: '', status: 'published', updatedAt: '2026-01-02T00:00:00Z', version: 1,
+  }));
+  const read = vi.fn(async ({ offset, limit }: { offset: number; limit: number }) => ({ posts: posts.slice(offset, offset + limit) }));
+  const media = vi.fn(async () => new Map());
+  const result = await resolvePostPreviewsForRender({ deps: {
+    workspaceId: 'w', listingBatch: { pagePath: '/blog', key: 7, after: 1 }, listingPage: undefined, deriveExcerpt,
+    listPublishedPostPreviews: read, decidePostMemberAccess: () => ({ allowed: true }),
+    postPreviewsBatchSize: () => 1, isPagedPostPreviewsMarker: () => false,
+    resolveMediaAssetMetadataForRender: media, resolveMediaTransformVersionsForRender: async () => new Map(),
+    siteTimeZoneDep: () => ({}), postPublicPath: ({ slug }) => '/' + slug, featuredImageView,
+    resolveAssignedTermsForRender: async () => [], listingState: createListingRequestState({}),
+  }, pageHtml: `<div data-jini-listing="7" data-embed-config='{"type":"post-previews"}'></div><div data-jini-listing="8" data-embed-config='{"type":"post-previews"}'></div>`, pagePath: '/blog' });
+  expect(result?.previews).toEqual([]);
+  expect(result?.batches.get(7)).toEqual({ items: [{ title: 'two', href: '/two', dateIso: '2026-01-02T00:00:00Z', dateLabel: 'Jan 2, 2026', featuredImage: null }], nextHref: '/blog/_more/7/2' });
+  expect(result?.batches.get(8)).toEqual({ items: [{ title: 'one', href: '/one', dateIso: '2026-01-02T00:00:00Z', dateLabel: 'Jan 2, 2026', featuredImage: null }], nextHref: '/blog/_more/8/1' });
+  expect(read.mock.calls).toEqual([[{ offset: 1, limit: 2 }], [{ offset: 0, limit: 2 }]]);
+  expect(media).toHaveBeenCalledExactlyOnceWith({ post: undefined }, { listed: [posts[1], posts[0]] });
+});

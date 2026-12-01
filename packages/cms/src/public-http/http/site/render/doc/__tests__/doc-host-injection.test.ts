@@ -205,6 +205,18 @@ it("accepts the largest supported whole-second YouTube start offset", () => {
   expect(render({ node: { type: "youtube", attrs: { src: "yt", start: 999999 } } })).toContain('src="https://www.youtube-nocookie.com/embed/ABC123?start=999999"');
 });
 
+it("gives an unresolved managed media ref a default label when no alt was authored", () => {
+  expect(render({ node: { type: "media", attrs: { assetId: "a7", transformName: "missing" } } })).toBe(
+    '<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Media</span></figure>',
+  );
+});
+
+it("renders the unavailable-video placeholder for a YouTube node without attributes", () => {
+  expect(render({ node: { type: "youtube" } })).toBe(
+    '<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Video unavailable</span></figure>',
+  );
+});
+
 it("ignores non-node values inside a document without hiding adjacent valid text", () => {
   expect(render({ node: { type: "doc", content: [null, 7, [], { type: "paragraph", content: [{ type: "text", text: "Kept" }] }, false] } })).toBe("<p>Kept</p>");
 });

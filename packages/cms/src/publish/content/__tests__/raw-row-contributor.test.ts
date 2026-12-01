@@ -292,3 +292,63 @@ it('reports a deleted selection and does not inspect live rows with denied colum
     pk: { id: 'gone' }, values: { id: 'gone', title: 'Hidden', secret: 'sensitive' } });
   expect(await f.handler.inspect({ id: 'widgets:{"id":"gone"}' })).toBeNull();
 });
+
+it('refuses a private value column before reading the live schema or writing a row', async () => {
+  const f = setup({ ...allow, policy: { ...allow.policy,
+    checkRawTable: ({ columns }) => columns.includes('title') ? 'Titles cannot be sent by hand.' : null,
+  } }, { a: 'old' }, ['a']);
+  const columns = vi.fn(f.rows.port.columns);
+  f.rows.port.columns = columns;
+  expect(await f.pack()).toEqual([]);
+  expect(await f.handler.listSkipped!()).toEqual([{
+    entityType: 'raw-row', id: 'widgets:{"id":"a"}', label: 'widgets:{"id":"a"}', reason: 'Titles cannot be sent by hand.',
+  }]);
+  expect(columns.mock.calls).toEqual([]);
+  expect([...f.rows.store]).toEqual([['a', 'old']]);
+});
+
+it.each([undefined, {}])('packs nothing when a wired backstop has no row selection (%j)', async selection => {
+  const f = setup(allow, { a: 'old' }, ['a']);
+  const { selection: _selection, ...backstop } = f.deps.backstop!;
+  const handler = f.bound.contributeRawRowPublish().build({ ...f.deps,
+    backstop: { ...backstop, ...(selection === undefined ? {} : { selection }) },
+  });
+  const read = vi.fn(f.rows.port.read);
+  f.rows.port.read = read;
+  const packed: PackedEntity[] = [];
+  for await (const entity of handler.pack()) packed.push(entity);
+  expect(packed).toEqual([]);
+  expect(await handler.listSkipped!()).toEqual([]);
+  expect(read.mock.calls).toEqual([]);
+  expect([...f.rows.store]).toEqual([['a', 'old']]);
+});
+
+it('rejects a blocked apply and undo without touching the row', async () => {
+  const f = setup(allow, { a: 'old' }, ['a']);
+  const [entity] = await f.pack();
+  const invalid = { ...entity!, contentHash: 'tampered' };
+  const transaction = vi.fn(f.rows.port.transaction);
+  f.rows.port.transaction = transaction;
+  await expect(f.handler.apply({ entity: invalid, principalId: 'u', idempotencyKey: 'tampered' })).rejects.toMatchObject({
+    constructor: PublishContentApplyRowError, rowOutcome: 'blocked', message: 'The raw row does not match its checked content hash.',
+  });
+  expect(await f.bound.undoRawRow({ deps: f.deps, entity: invalid, before: null, afterHash: entity!.contentHash }))
+    .toBe('The raw row does not match its checked content hash.');
+  expect(transaction.mock.calls).toEqual([]);
+  expect([...f.rows.store]).toEqual([['a', 'old']]);
+  expect(await f.deps.changeSets!.listByWorkspace({ workspaceId: 'ws' })).toEqual([]);
+});
+
+it.each(['changeSets', 'authorize', 'outbox'] as const)('requires the %s command port before starting a transaction', async missing => {
+  const f = setup(allow, { a: 'old' }, ['a']);
+  const [entity] = await f.pack();
+  const { [missing]: _missing, ...deps } = f.deps;
+  const handler = f.bound.contributeRawRowPublish().build(deps);
+  const transaction = vi.fn(f.rows.port.transaction);
+  f.rows.port.transaction = transaction;
+  await expect(handler.apply({ entity: entity!, principalId: 'u', idempotencyKey: 'missing-port' }))
+    .rejects.toThrow('The raw row command gateway is not wired.');
+  expect(transaction.mock.calls).toEqual([]);
+  expect([...f.rows.store]).toEqual([['a', 'old']]);
+  expect(await f.deps.changeSets!.listByWorkspace({ workspaceId: 'ws' })).toEqual([]);
+});

@@ -6,6 +6,25 @@ import { useStoredKeyDiscovery, useTypedKeyDiscovery } from "../use-visitor-cred
 import type { ByokConfig, ExecutionPort, ModelDiscoveryState } from "../visitor-credential-form-port.js";
 
 const baseline: ByokConfig = { protocol: "openai", providerId: "test", apiKey: "", baseUrl: "https://provider.test/v1", model: "" };
+
+it("leaves stored-key discovery idle when the transport cannot list models", async () => {
+  const testConnection = vi.fn<ExecutionPort["testConnection"]>(async () => ({ ok: true }));
+  const describeProbeError = vi.fn(({ fallback }: { e: unknown; fallback: string }) => fallback);
+  const { result, unmount } = renderHook(() => {
+    const { inputs, discovery, modelDraft } = useDraft(baseline, { testConnection });
+    const storedEndpointMismatch = useRef(false);
+    useStoredKeyDiscovery({ ...inputs, storedIsSet: true, storedEndpointMismatch, describeProbeError });
+    return { discovery, modelDraft };
+  });
+  try {
+    await act(async () => {});
+    expect(result.current).toEqual({ discovery: { status: "idle" }, modelDraft: baseline });
+    expect(testConnection.mock.calls).toEqual([]);
+    expect(describeProbeError.mock.calls).toEqual([]);
+  } finally {
+    unmount();
+  }
+});
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;

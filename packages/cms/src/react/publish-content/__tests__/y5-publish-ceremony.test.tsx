@@ -837,3 +837,49 @@ test('an overwrite response cannot replace planning started through a retained h
   expect(result.current.phase).toMatchObject({ kind: 'planned', plan: { planId: 'latest-plan', planHash: 'latest-hash' } });
   expect(h.port.executePublish.mock.calls).toEqual([]);
 });
+
+test('a retained confirm action cannot send a plan after its peer selection was cleared', async () => {
+  const h = ceremony();
+  const { result } = renderHook(() => h.useConfirm({ onCancel: () => {}, t: identity, confirmArmDelayMs: 0 }));
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  await act(async () => result.current.onPrimary());
+  expect(result.current.phase.kind).toBe('planned');
+  const confirmReviewedPlan = result.current.onPrimary;
+  act(() => result.current.onSelectPeer({ peerId: '' }));
+  await act(async () => confirmReviewedPlan());
+  expect(result.current.selectedPeerId).toBeNull();
+  expect(result.current.phase.kind).toBe('idle');
+  expect(h.port.planPublish.mock.calls).toEqual([[{ peerId: 'live' }]]);
+  expect(h.port.confirmPublish.mock.calls).toEqual([]);
+  expect(h.port.executePublish.mock.calls).toEqual([]);
+});
+
+test('a refused reviewed plan cannot be confirmed even if its host calls the disabled action', async () => {
+  const h = ceremony();
+  const refused = { ...h.plan, details: { ...report, refused: true, refusalReason: 'Hash versions differ' } };
+  h.port.planPublish.mockResolvedValueOnce(refused);
+  const { result } = renderHook(() => h.useConfirm({ onCancel: () => {}, t: identity, confirmArmDelayMs: 0 }));
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  await act(async () => result.current.onPrimary());
+  expect(result.current.phase).toEqual({ kind: 'planned', plan: refused });
+  await act(async () => result.current.onPrimary());
+  expect(result.current.phase).toEqual({ kind: 'planned', plan: refused });
+  expect(h.port.planPublish.mock.calls).toEqual([[{ peerId: 'live' }]]);
+  expect(h.port.confirmPublish.mock.calls).toEqual([]);
+  expect(h.port.executePublish.mock.calls).toEqual([]);
+});
+
+test('calling the primary action after completion cannot confirm or execute a second time', async () => {
+  const h = ceremony();
+  const { result } = renderHook(() => h.useConfirm({ onCancel: () => {}, t: identity, confirmArmDelayMs: 0 }));
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  await act(async () => result.current.onPrimary());
+  expect(result.current.phase.kind).toBe('planned');
+  await act(async () => result.current.onPrimary());
+  await waitFor(() => expect(result.current.phase.kind).toBe('done'));
+  await act(async () => result.current.onPrimary());
+  expect(result.current.phase.kind).toBe('done');
+  expect(h.port.planPublish.mock.calls).toEqual([[{ peerId: 'live' }]]);
+  expect(h.port.confirmPublish.mock.calls).toEqual([[{ peerId: 'live', planId: 'plan', planHash: 'hash' }]]);
+  expect(h.port.executePublish.mock.calls).toEqual([[{ peerId: 'live', bundleId: 'bundle', confirmationToken: 'confirmed' }]]);
+});
