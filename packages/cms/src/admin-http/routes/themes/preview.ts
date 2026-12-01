@@ -69,12 +69,12 @@ export interface ThemePreviewRouteDeps {
 }
 
 /** The server-neutral raw route (K1 §9.3), structurally an http-kit `RawRouteSpec`. */
-export interface ThemePreviewRawRoute<Deps extends ThemePreviewRouteDeps = ThemePreviewRouteDeps> {
+interface ThemePreviewRawRoute {
   readonly method: "get";
   readonly path: string;
   readonly bufferedReply: "redirect";
   handle(
-    required: { readonly raw: RouteInputContext; readonly deps: Deps; readonly context: ThemeRoutePrincipal | undefined; readonly authorize: JsonRouteAuthorize },
+    required: { readonly raw: RouteInputContext; readonly deps: ThemePreviewRouteDeps; readonly context: ThemeRoutePrincipal | undefined; readonly authorize: JsonRouteAuthorize },
     optional: { readonly signal: AbortSignal },
   ): Promise<Response>;
 }

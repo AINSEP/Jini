@@ -59,10 +59,10 @@ export interface HeldBackFailureDeps {
 export interface HeldBackCheckResult { themeId: string; passes: boolean; digest?: string | null; [field: string]: unknown }
 
 /** The themes list: what site import held back, plus the notice when the chosen theme is among it. */
-export interface HeldBackListing { themes: readonly unknown[]; chosenThemeHeldBack: unknown }
+interface HeldBackListing { themes: readonly unknown[]; chosenThemeHeldBack: unknown }
 
 /** What the check's passing result offers the approval card to confirm. */
-export interface HeldBackPlan { planId: string; planHash: string }
+interface HeldBackPlan { planId: string; planHash: string }
 
 /** The error `/restore/approval` and `/restore` raise when the approval step was skipped. */
 const APPROVAL_REQUIRED_MESSAGE = "Approve restoring this theme on the approval card first.";
@@ -100,13 +100,13 @@ function stringField(body: Record<string, unknown>, key: string): string {
 }
 
 /** The deps `GET held-back-themes` reads. */
-export interface HeldBackListRouteDeps extends HeldBackFailureDeps {
+interface HeldBackListRouteDeps extends HeldBackFailureDeps {
   /** Lists the held-back themes and whether the workspace's chosen theme is among them. */
   listHeldBack: () => Promise<HeldBackListing> | HeldBackListing;
 }
 
 /** The deps `POST held-back-themes/check` reads. */
-export interface HeldBackCheckRouteDeps<TPrincipal extends ThemeRoutePrincipal> extends HeldBackFailureDeps {
+interface HeldBackCheckRouteDeps<TPrincipal extends ThemeRoutePrincipal> extends HeldBackFailureDeps {
   /** The fresh re-check of one held-back theme. */
   checkTheme: (required: { themeId: string }) => HeldBackCheckResult;
   /** Mints the plan the approval card confirms, for the asker; called only for a passing check. */
@@ -114,13 +114,13 @@ export interface HeldBackCheckRouteDeps<TPrincipal extends ThemeRoutePrincipal> 
 }
 
 /** The deps `POST held-back-themes/restore/approval` reads. */
-export interface HeldBackApprovalRouteDeps<TPrincipal extends ThemeRoutePrincipal> extends HeldBackFailureDeps {
+interface HeldBackApprovalRouteDeps<TPrincipal extends ThemeRoutePrincipal> extends HeldBackFailureDeps {
   /** Confirms the plan for the asker (the gateway refuses an agent) and returns the single-use token. */
   confirmRestore: (required: { principal: TPrincipal; planId: string; planHash: string }) => Promise<{ confirmationToken: string }>;
 }
 
 /** The deps `POST held-back-themes/restore` reads. */
-export interface HeldBackRestoreRouteDeps<TPrincipal extends ThemeRoutePrincipal> extends HeldBackFailureDeps {
+interface HeldBackRestoreRouteDeps<TPrincipal extends ThemeRoutePrincipal> extends HeldBackFailureDeps {
   /** Redeems the token (spending it), then moves the theme; answers the move's result. */
   restoreTheme: (required: { principal: TPrincipal; themeId: string; approvedDigest: string; confirmationToken: string }) => Promise<unknown>;
   /** Asks the host's preview pipeline to re-capture card previews after a successful restore. */
@@ -128,13 +128,13 @@ export interface HeldBackRestoreRouteDeps<TPrincipal extends ThemeRoutePrincipal
 }
 
 /** The input `POST held-back-themes/check` parses. */
-export interface HeldBackCheckInput { themeId: string }
+interface HeldBackCheckInput { themeId: string }
 
 /** The input `POST held-back-themes/restore/approval` parses; `decision` stays raw so only `"approve"` mints. */
-export interface HeldBackApprovalInput { decision: unknown; planId: string; planHash: string }
+interface HeldBackApprovalInput { decision: unknown; planId: string; planHash: string }
 
 /** The input `POST held-back-themes/restore` parses. */
-export interface HeldBackRestoreInput { themeId: string; approvedDigest: string; confirmationToken: string }
+interface HeldBackRestoreInput { themeId: string; approvedDigest: string; confirmationToken: string }
 
 /**
  * GET — the themes list: what site import held back. Gated on `theme.set`.

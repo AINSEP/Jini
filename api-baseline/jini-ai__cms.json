@@ -2335,14 +2335,12 @@
  "./admin-http/routes/taxonomy/list": {
   "types": "./dist/admin-http/routes/taxonomy/list.d.ts",
   "symbols": {
-   "TaxonomyListRouteDeps": "interface:724d3fbec1",
    "taxonomyListRoute": "variable:9cfb99bc07"
   }
  },
  "./admin-http/routes/taxonomy/merge-confirm": {
   "types": "./dist/admin-http/routes/taxonomy/merge-confirm.d.ts",
   "symbols": {
-   "TaxonomyMergeConfirmOutput": "interface:e75d4c3c03",
    "TaxonomyMergeConfirmRouteDeps": "interface:f0ea81952d",
    "taxonomyMergeConfirmRoute": "variable:f7004ebfc0"
   }
@@ -2350,7 +2348,6 @@
  "./admin-http/routes/taxonomy/merge-execute": {
   "types": "./dist/admin-http/routes/taxonomy/merge-execute.d.ts",
   "symbols": {
-   "TaxonomyMergeExecuteOutput": "interface:38bf3191fd",
    "TaxonomyMergeExecuteRouteDeps": "interface:307df051b4",
    "taxonomyMergeExecuteRoute": "variable:4cc47be5c3"
   }
@@ -2358,7 +2355,6 @@
  "./admin-http/routes/taxonomy/merge-plan": {
   "types": "./dist/admin-http/routes/taxonomy/merge-plan.d.ts",
   "symbols": {
-   "TaxonomyMergePlanOutput": "interface:7d39ad9951",
    "TaxonomyMergePlanRouteDeps": "interface:af523feaea",
    "taxonomyMergePlanRoute": "variable:facc0aec6b"
   }
@@ -2366,8 +2362,6 @@
  "./admin-http/routes/taxonomy/rename-term": {
   "types": "./dist/admin-http/routes/taxonomy/rename-term.d.ts",
   "symbols": {
-   "TaxonomyRenameTermInput": "interface:8fb473a00c",
-   "TaxonomyRenameTermRouteDeps": "interface:e5c9a75bad",
    "taxonomyRenameTermRoute": "variable:1f2c033e97"
   }
  },
@@ -2375,9 +2369,6 @@
   "types": "./dist/admin-http/routes/themes/duplicate.d.ts",
   "symbols": {
    "THEME_DUPLICATE_ERROR_STATUS": "variable:4e57d22571",
-   "ThemeDuplicateEnvelope": "interface:6d95b42756",
-   "ThemeDuplicateFn": "type:0e3ef59c42",
-   "ThemeDuplicateInput": "interface:4b0aed2533",
    "ThemeDuplicateRefusalCode": "type:42920a2b25",
    "ThemeDuplicateRouteDeps": "interface:240355155a",
    "themeDuplicateRoute": "variable:987565d269"
@@ -2397,7 +2388,6 @@
   "types": "./dist/admin-http/routes/themes/explore-file-copy.d.ts",
   "symbols": {
    "ThemeFileCopyRouteDeps": "interface:6f7493cd10",
-   "ThemeFileDescribeDeps": "interface:a84ee424e9",
    "themeFileCopyRoute": "variable:2b474f08d4"
   }
  },
@@ -2413,7 +2403,6 @@
  "./admin-http/routes/themes/explore-file-get": {
   "types": "./dist/admin-http/routes/themes/explore-file-get.d.ts",
   "symbols": {
-   "ThemeFileGetResponse": "type:2178a851a3",
    "ThemeFileGetRouteDeps": "interface:a60306a2e1",
    "themeFileGetRoute": "variable:b1d4b0a4b4"
   }
@@ -2438,7 +2427,6 @@
  "./admin-http/routes/themes/explore-file-reset": {
   "types": "./dist/admin-http/routes/themes/explore-file-reset.d.ts",
   "symbols": {
-   "ThemeFileResetResponse": "type:2f745de78d",
    "ThemeFileResetRouteDeps": "interface:36c8f75896",
    "themeFileResetRoute": "variable:7bf054e5d0"
   }
@@ -2446,8 +2434,6 @@
  "./admin-http/routes/themes/explore-page-publish": {
   "types": "./dist/admin-http/routes/themes/explore-page-publish.d.ts",
   "symbols": {
-   "ThemePagePublishInput": "interface:ffc208a4b0",
-   "ThemePagePublishResult": "interface:aee66cdedc",
    "ThemePagePublishRouteDeps": "interface:b50ad45468",
    "themePagePublishRoute": "variable:7a4b8ab5a5"
   }
@@ -2455,7 +2441,6 @@
  "./admin-http/routes/themes/explore-save-original": {
   "types": "./dist/admin-http/routes/themes/explore-save-original.d.ts",
   "symbols": {
-   "ThemeSaveOriginalOutcome": "type:176c9c8e9f",
    "ThemeSaveOriginalRouteDeps": "interface:e0690ec6b3",
    "themeSaveOriginalRoute": "variable:7a4edb06af"
   }
@@ -2468,7 +2453,6 @@
    "ExploreWriteScope": "interface:44fe23de6b",
    "ThemeExplorePrincipal": "interface:ff85992c59",
    "ThemeFileErrorDeps": "interface:caef42addd",
-   "authorizeThemeExplore": "function:8e5c5a9a37",
    "bodyRecord": "function:1827db6e27",
    "bodyStringField": "function:92d95dd68e",
    "findExploreTheme": "function:bf83aaf9c6",
@@ -2484,19 +2468,10 @@
    "HELD_BACK_ERROR_STATUS": "variable:5bf22834b5",
    "HELD_BACK_READ_PERMISSION": "variable:5587dba0d2",
    "HELD_BACK_RESTORE_PERMISSION": "variable:49034eb602",
-   "HeldBackApprovalInput": "interface:174de921e8",
-   "HeldBackApprovalRouteDeps": "interface:8336043e3a",
-   "HeldBackCheckInput": "interface:78d1831506",
    "HeldBackCheckResult": "interface:3886446bd5",
-   "HeldBackCheckRouteDeps": "interface:68270a0934",
    "HeldBackErrorCode": "type:cc3a6a4665",
    "HeldBackFailureDeps": "interface:b03a67d60d",
    "HeldBackGatewayFailure": "interface:6e3587baf3",
-   "HeldBackListRouteDeps": "interface:51865bd6f0",
-   "HeldBackListing": "interface:52baf7431a",
-   "HeldBackPlan": "interface:3fe32aa83f",
-   "HeldBackRestoreInput": "interface:5ca8f9fbbe",
-   "HeldBackRestoreRouteDeps": "interface:191a0e9ae4",
    "HeldBackServiceFailure": "interface:fb0cc06e4f",
    "heldBackApprovalRoute": "function:612518944a",
    "heldBackCheckRoute": "function:0ae5de3682",
@@ -2517,7 +2492,6 @@
   "types": "./dist/admin-http/routes/themes/preview.d.ts",
   "symbols": {
    "ThemePreviewCaptureQueue": "interface:8c7fe4de2f",
-   "ThemePreviewRawRoute": "interface:edd4207fbe",
    "ThemePreviewRouteDeps": "interface:8422f1995e",
    "ThemePreviewRouteTheme": "interface:c7057bf818",
    "themePreviewRoute": "variable:2c71a6d55e"
@@ -2526,29 +2500,21 @@
  "./admin-http/routes/trash/items": {
   "types": "./dist/admin-http/routes/trash/items.d.ts",
   "symbols": {
-   "AdminTrashMoveEnvelope": "interface:f54708328e",
    "TrashMoveFn": "type:6d2af7d3f6",
-   "TrashMoveOutcome": "type:44965430fd",
-   "TrashMoveRouteDeps": "interface:a1e0c17b5c",
    "trashMoveRoute": "variable:387ffa9c7e"
   }
  },
  "./admin-http/routes/trash/list": {
   "types": "./dist/admin-http/routes/trash/list.d.ts",
   "symbols": {
-   "AdminTrashListEnvelope": "interface:4684a53e92",
-   "TrashListInput": "interface:9bf5bcea97",
    "TrashListRouteDeps": "interface:ba4c63e21d",
    "TrashPostDisplayKindsFn": "type:19c10b6c79",
-   "TrashUserLister": "interface:7d94839533",
-   "TrashVisibilityFilterFn": "type:3e4b0bc186",
    "trashListRoute": "variable:e803d2eb77"
   }
  },
  "./admin-http/routes/trash/purge": {
   "types": "./dist/admin-http/routes/trash/purge.d.ts",
   "symbols": {
-   "AdminTrashPurgeEnvelope": "interface:fa14cc2523",
    "TrashPurgeRouteDeps": "interface:dc48f331f6",
    "trashPurgeRoute": "variable:6a9d5ce280"
   }
@@ -2556,7 +2522,6 @@
  "./admin-http/routes/trash/restore": {
   "types": "./dist/admin-http/routes/trash/restore.d.ts",
   "symbols": {
-   "AdminTrashRestoreEnvelope": "interface:35f461f0ec",
    "TrashRestoreRouteDeps": "interface:272f209cfb",
    "trashRestoreRoute": "variable:eea9fff1fa"
   }
@@ -2616,7 +2581,6 @@
  "./admin-http/routes/widgets/create": {
   "types": "./dist/admin-http/routes/widgets/create.d.ts",
   "symbols": {
-   "WidgetCreateBody": "interface:c99d062310",
    "WidgetCreateRouteDeps": "interface:f50655049f",
    "widgetCreateRoute": "variable:86848eb3c0"
   }
@@ -2649,15 +2613,12 @@
   "types": "./dist/admin-http/routes/widgets/get-by-id.d.ts",
   "symbols": {
    "WidgetGetResponse": "interface:5f7c8bc78b",
-   "WidgetGetRouteDeps": "interface:7a2d812197",
    "widgetGetRoute": "variable:9a01f49f97"
   }
  },
  "./admin-http/routes/widgets/list": {
   "types": "./dist/admin-http/routes/widgets/list.d.ts",
   "symbols": {
-   "WidgetListQuery": "interface:96b497ada8",
-   "WidgetListResponse": "interface:eb329638f8",
    "WidgetListRouteDeps": "interface:3bb9cb1c3a",
    "widgetListRoute": "variable:9fa1385bdd"
   }
@@ -2666,12 +2627,7 @@
   "types": "./dist/admin-http/routes/widgets/preview.d.ts",
   "symbols": {
    "WIDGET_PREVIEW_RESPONSE_HEADERS": "variable:a56e1f5b25",
-   "WidgetErrorMapFn": "type:ae90d8ff4e",
    "WidgetPreviewInput": "interface:855d827d1b",
-   "WidgetPreviewOutput": "interface:43b6989d9f",
-   "WidgetPreviewPrincipal": "interface:2209529cf2",
-   "WidgetPreviewRawInput": "interface:f139044422",
-   "WidgetPreviewRenderFn": "type:9629f8c13a",
    "WidgetPreviewRouteDeps": "interface:6514e1c77a",
    "parseWidgetPreviewBody": "function:15769a03a1",
    "widgetPreviewRoute": "variable:37fe82348c"
@@ -2721,7 +2677,6 @@
   "types": "./dist/admin-http/routes/widgets/update.d.ts",
   "symbols": {
    "WidgetUpdateInput": "interface:5879d97ea4",
-   "WidgetUpdateRouteDeps": "interface:09608ba204",
    "widgetUpdateRoute": "variable:7bb6392ed4"
   }
  },

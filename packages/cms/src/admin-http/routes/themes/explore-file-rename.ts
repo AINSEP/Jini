@@ -5,7 +5,7 @@ import type { ThemeExploreFileEntry } from "./explore-detail.js";
 import type { ThemeFileCopyRouteDeps } from "./explore-file-copy.js";
 import type { ThemeFileIdentityLockDeps, ThemeFileIdentityLockRefusal } from "./explore-file-delete.js";
 import {
-  authorizeThemeExplore, bodyStringField, findExploreTheme, rejectMissingThemeFile, rejectThemeFileError, themeIdParam,
+  bodyStringField, findExploreTheme, rejectMissingThemeFile, rejectThemeFileError, themeIdParam,
   type ExploreTheme, type ExploreThemeLookupDeps, type ThemeExplorePrincipal, type ThemeFileErrorDeps,
 } from "./explore-shared.js";
 
@@ -48,7 +48,7 @@ function renameInTheme({ deps, theme, sourcePath, name }: { deps: ThemeFileRenam
   const nameError = validateRenameTargetName({ name });
   if (nameError) rejectRoute({ status: 400, error: nameError, code: "INVALID_NAME" });
   const existingPaths = new Set(deps.listThemeFiles({ theme }));
-  rejectMissingThemeFile({ existingPaths, path: sourcePath });
+  rejectMissingThemeFile({ exists: existingPaths.has(sourcePath), path: sourcePath });
   const slash = sourcePath.lastIndexOf("/");
   const destPath = slash === -1 ? name : `${sourcePath.slice(0, slash)}/${name}`;
   const refusal = deps.renameThemeFileIfChanged({ theme, sourcePath, destPath, name, existingPaths });
@@ -66,8 +66,7 @@ export const themeFileRenameRoute = defineJsonRoute<{ themeId: string; path: str
     name: bodyStringField({ body: raw.body, field: "name" }),
   } }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeThemeExplore({ authorize });
-    const theme = findExploreTheme({ deps, themeId: input.themeId });
+    const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     try {
       const destPath = renameInTheme({ deps, theme, sourcePath: input.path, name: input.name });
       return ok({ value: { ...deps.describeThemeFile({ theme, path: destPath }), renamedFrom: input.path } });

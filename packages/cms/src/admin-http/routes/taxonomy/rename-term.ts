@@ -15,14 +15,14 @@ import {
 
 /** The deps this route reads: the write deps, with a taxonomy repo that also opens the shared
  *  transaction the rename runs in. */
-export interface TaxonomyRenameTermRouteDeps extends TaxonomyWriteRouteDeps {
+interface TaxonomyRenameTermRouteDeps extends TaxonomyWriteRouteDeps {
   taxonomyRepo: TaxonomyRepoPort & TransactionalRepoPort;
   /** The rename reads the whole term row (`findByIdFull`), so parent and status survive it. */
   termRepo: TaxonomyWriteRouteDeps["termRepo"] & ImportableTermRepoPort;
 }
 
 /** The term to rename and its new name. */
-export interface TaxonomyRenameTermInput { termId: string; newName: string }
+interface TaxonomyRenameTermInput { termId: string; newName: string }
 
 /**
  * @file design-spec.md §2.3/§2.8 — `PUT /api/admin/v1/taxonomy/terms/:id` (renames a term,

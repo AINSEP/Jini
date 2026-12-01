@@ -1,3 +1,4 @@
+import type { GatedConfirmResult } from "@jini-ai/core/contracts/site/gated-results";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { confirmMergeTerm } from "../../../taxonomy/index.js";
@@ -9,15 +10,12 @@ export interface TaxonomyMergeConfirmRouteDeps {
   gatewayConfirm: MergeGatewayConfirmFn;
 }
 
-/** What a successful confirm answers. */
-export interface TaxonomyMergeConfirmOutput { confirmationToken: string }
-
 /**
  * `POST /api/admin/v1/taxonomy/terms/:id/merge/confirm` — step 2 of the merge ceremony. `:id` is
  * not read (the plan id and hash identify the plan). Gated inside the gateway, never through the
  * host authorize port; the principal is read before the body is checked, as the hand-written route did.
  */
-export const taxonomyMergeConfirmRoute = defineJsonRoute<{ planId: string; planHash: string }, TaxonomyMergeConfirmOutput, TaxonomyMergeConfirmRouteDeps, TaxonomyRoutePrincipal>({
+export const taxonomyMergeConfirmRoute = defineJsonRoute<{ planId: string; planHash: string }, GatedConfirmResult, TaxonomyMergeConfirmRouteDeps, TaxonomyRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/taxonomy/terms/:id/merge/confirm",
   parse: (raw) => {

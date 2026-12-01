@@ -597,7 +597,7 @@ classifier (which also names `sign-in-unavailable` and `sender-not-configured`, 
 and guards in `./admin-http/routes/trash/shared` and the screen row DTO in `./admin-http/http/trash`. The host binds the
 product policy as required deps: `authorizeEntry` (the Trash entry gate, answering `{ permission, allowed, reason }`),
 `mayActOn`/`filterVisible` (per-kind permission and visibility), `moveToTrash` (the generic single-item move, answering
-`TrashMoveOutcome`), `userRepo.list` (the "Deleted by" usernames) and `loadPostDisplayKinds` (post/page subtype by id). The
+Core’s `MoveToTrashOutcome`), `userRepo.list` (the "Deleted by" usernames) and `loadPostDisplayKinds` (post/page subtype by id). The
 specs own the HTTP contract: query clamping, selection validation after the entry gate, 403/404/409 bodies, per-item outcomes.
 
 `./admin-http/routes/skills/{files,install,set-enabled,uninstall,guidance}`: server-neutral specs gated by

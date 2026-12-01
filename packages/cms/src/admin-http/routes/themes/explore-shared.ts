@@ -50,7 +50,7 @@ export interface ThemeFileErrorDeps {
  * never named an entity id). A mount without an authorizer is a wiring bug, so it fails closed.
  * @complexity O(1) plus the injected authorizer.
  */
-export async function authorizeThemeExplore({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<void> {
+async function authorizeThemeExplore({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<void> {
   if (!authorize) throw new Error("theme explore admin route has no authorizer");
   await authorize({ permission: "theme.set", entityType: "presentation" });
 }
@@ -62,10 +62,11 @@ export function themeIdParam(params: Record<string, string | undefined>): string
 
 /**
  * Resolves `:themeId` to a discovered theme, or refuses with the routes' standard code-less 404 —
- * every route starts with this exact lookup, after authorization.
- * @complexity O(1) plus the injected lookup.
+ * every route starts with this exact authorization and lookup sequence.
+ * @complexity O(1) plus the injected authorization and lookup.
  */
-export function findExploreTheme<TTheme extends ExploreTheme>({ deps, themeId }: { deps: ExploreThemeLookupDeps<TTheme>; themeId: string }, _optional: Record<string, never> = {}): TTheme {
+export async function findExploreTheme<TTheme extends ExploreTheme>({ deps, themeId, authorize }: { deps: ExploreThemeLookupDeps<TTheme>; themeId: string; authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<TTheme> {
+  await authorizeThemeExplore({ authorize });
   const theme = deps.findTheme({ themeId });
   if (!theme) rejectRoute({ status: 404, error: `theme '${themeId}' was not found` });
   return theme;
@@ -106,6 +107,6 @@ export function themePathInput(raw: { params: Record<string, string | undefined>
 }
 
 /** Refuses a missing file with the routes' shared 404 `FILE_NOT_FOUND` body. @complexity O(1). */
-export function rejectMissingThemeFile({ existingPaths, path }: { existingPaths: ReadonlySet<string>; path: string }, _optional: Record<string, never> = {}): void {
-  if (!existingPaths.has(path)) rejectRoute({ status: 404, error: `file '${path}' was not found in this theme`, code: "FILE_NOT_FOUND" });
+export function rejectMissingThemeFile({ exists, path }: { exists: boolean; path: string }, _optional: Record<string, never> = {}): void {
+  if (!exists) rejectRoute({ status: 404, error: `file '${path}' was not found in this theme`, code: "FILE_NOT_FOUND" });
 }

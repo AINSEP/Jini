@@ -20,7 +20,7 @@ export const THEME_DUPLICATE_ERROR_STATUS: Readonly<Record<ThemeDuplicateRefusal
 };
 
 /** The route's input after the body's coercion rules. */
-export interface ThemeDuplicateInput { sourceThemeId: string; newName: string; newId: string | undefined }
+interface ThemeDuplicateInput { sourceThemeId: string; newName: string; newId: string | undefined }
 
 /**
  * The host's duplication service: copies one discovered theme into a new folder and rescans, so the
@@ -28,7 +28,7 @@ export interface ThemeDuplicateInput { sourceThemeId: string; newName: string; n
  * did not load). Throws a refusal the host's {@link ThemeDuplicateRouteDeps.duplicateThemeErrorCode}
  * recognizes.
  */
-export type ThemeDuplicateFn = (
+type ThemeDuplicateFn = (
   required: { sourceThemeId: string; newName: string },
   optional: { newId?: string | undefined },
 ) => {
@@ -37,7 +37,7 @@ export type ThemeDuplicateFn = (
 };
 
 /** The 201 body: the copy's identity, its source, how many files were copied, and the refreshed catalogue. */
-export interface ThemeDuplicateEnvelope {
+interface ThemeDuplicateEnvelope {
   theme: { id: string; name: string; tier: string; status: string; errors: readonly string[] };
   sourceThemeId: string;
   files: number;

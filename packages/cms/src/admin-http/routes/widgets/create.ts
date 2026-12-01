@@ -16,7 +16,7 @@ export interface WidgetCreateRouteDeps {
 }
 
 /** This route's validated POST body shape. */
-export interface WidgetCreateBody {
+interface WidgetCreateBody {
   widgetType: WidgetTypeKey;
   title: string;
   config: Record<string, unknown>;

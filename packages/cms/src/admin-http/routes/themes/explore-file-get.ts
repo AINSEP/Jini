@@ -1,12 +1,12 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import {
-  authorizeThemeExplore, findExploreTheme, rejectThemeFileError, themeIdParam,
+  findExploreTheme, rejectThemeFileError, themeIdParam,
   type ExploreTheme, type ExploreThemeLookupDeps, type ThemeExplorePrincipal, type ThemeFileErrorDeps,
 } from "./explore-shared.js";
 
 /** One file's source: a physical file, or a read-only source the theme inherits from its bundle. */
-export type ThemeFileGetResponse = { path: string; content: string } | { path: string; content: string; inherited: true; editable: false };
+type ThemeFileGetResponse = { path: string; content: string } | { path: string; content: string; inherited: true; editable: false };
 
 /** The deps this route reads. */
 export interface ThemeFileGetRouteDeps extends ExploreThemeLookupDeps, ThemeFileErrorDeps {
@@ -24,8 +24,7 @@ export const themeFileGetRoute = defineJsonRoute<{ themeId: string; path: string
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId/file",
   parse: (raw) => ok({ value: { themeId: themeIdParam(raw.params), path: String((raw.query as Record<string, unknown>).path ?? "") } }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeThemeExplore({ authorize });
-    const theme = findExploreTheme({ deps, themeId: input.themeId });
+    const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     const { path } = input;
     const inherited = theme.inheritedTemplateSources ?? {};
     if (Object.hasOwn(inherited, path)) return ok({ value: { path, content: inherited[path] as string, inherited: true as const, editable: false as const } });

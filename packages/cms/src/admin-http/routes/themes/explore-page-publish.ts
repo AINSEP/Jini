@@ -2,12 +2,12 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import {
-  authorizeThemeExplore, bodyRecord, bodyStringField, findExploreTheme, rejectThemeFileError, themeIdParam,
+  bodyRecord, bodyStringField, findExploreTheme, rejectThemeFileError, themeIdParam,
   type ExploreThemeLookupDeps, type ThemeExplorePrincipal, type ThemeFileErrorDeps,
 } from "./explore-shared.js";
 
 /** What the host's page-publication service answers: the page, its new state and the full list. */
-export interface ThemePagePublishResult { page: string; published: boolean; publishedPages: string[] }
+interface ThemePagePublishResult { page: string; published: boolean; publishedPages: string[] }
 
 /** The deps this route reads: the theme lookup, the host publication service and its error class. */
 export interface ThemePagePublishRouteDeps extends ExploreThemeLookupDeps, ThemeFileErrorDeps {
@@ -18,7 +18,7 @@ export interface ThemePagePublishRouteDeps extends ExploreThemeLookupDeps, Theme
 }
 
 /** The parsed body: `published` stays unknown until the theme exists, as the host validated it. */
-export interface ThemePagePublishInput { themeId: string; page: string; published: unknown }
+interface ThemePagePublishInput { themeId: string; page: string; published: unknown }
 
 /**
  * POST — publish or unpublish one of a static theme's own pages.
@@ -42,8 +42,7 @@ export const themePagePublishRoute = defineJsonRoute<ThemePagePublishInput, Them
     published: bodyRecord({ body: raw.body }).published,
   } }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeThemeExplore({ authorize });
-    const theme = findExploreTheme({ deps, themeId: input.themeId });
+    const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     if (typeof input.published !== "boolean") rejectRoute({ status: 400, error: "published must be a boolean", code: "INVALID_BODY" });
     try {
       return ok({ value: deps.setThemePagePublished({ themeId: theme.manifest.id, page: input.page, published: input.published }) });

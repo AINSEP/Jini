@@ -3,7 +3,7 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { ThemeFileWriteDeps } from "./explore-file-put.js";
 import {
-  authorizeThemeExplore, findExploreTheme, rejectThemeFileError, themePathInput,
+  findExploreTheme, rejectThemeFileError, themePathInput,
   type ExploreTheme, type ExploreThemeLookupDeps, type ThemeExplorePrincipal, type ThemeFileErrorDeps,
 } from "./explore-shared.js";
 
@@ -25,7 +25,7 @@ export interface ThemeFileResetRouteDeps extends ExploreThemeLookupDeps, ThemeFi
 }
 
 /** The two reset outcomes: the whole generated release, or one file. */
-export type ThemeFileResetResponse =
+type ThemeFileResetResponse =
   | { scope: "release"; restoredFiles: unknown }
   | { scope: "file"; path: string; wasModified: boolean; bytes: number; content: string | null };
 
@@ -97,8 +97,7 @@ export const themeFileResetRoute = defineJsonRoute<{ themeId: string; path: stri
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId/file/reset",
   parse: (raw) => ok({ value: themePathInput(raw) }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeThemeExplore({ authorize });
-    const theme = findExploreTheme({ deps, themeId: input.themeId });
+    const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     try {
       return ok({ value: resetThemeFile({ deps, theme, path: input.path }) });
     } catch (err) {

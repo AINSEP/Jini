@@ -1,3 +1,4 @@
+import type { MoveToTrashOutcome } from "@jini-ai/core/contracts/site/cms-trash";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -5,35 +6,23 @@ import type { TrashActor, TrashEntityType } from "../../../trash/index.js";
 import { trashActorId, type TrashBodyInput, type TrashRoutePrincipal } from "./shared.js";
 
 /**
- * Outcome of one move. `version` is the entity's version AFTER the flip (`null` for a kind with no
- * version column) — the same success shape `TrashPort.trash` answers.
- */
-export type TrashMoveOutcome =
-  | { ok: true; version: number | null }
-  | { ok: false; reason: "unknown-type" }
-  | { ok: false; reason: "not-found" }
-  | { ok: false; reason: "forbidden"; permission: string }
-  | { ok: false; reason: "version-changed" }
-  | { ok: false; reason: "blocked"; code: string; count: number };
-
-/**
  * Moves one entity of any trashable kind into the Trash. Injected because the kind registry, the
  * live-row read, the self-moving kinds and the per-kind permission are all the host's: the function
  * resolves the kind, checks that kind's own permission for the actor, and answers in
- * {@link TrashMoveOutcome}.
+ * {@link MoveToTrashOutcome}.
  */
-export type TrashMoveFn = (required: { workspaceId: string; entityType: TrashEntityType; entityId: string; actor: TrashActor }) => Promise<TrashMoveOutcome>;
+export type TrashMoveFn = (required: { workspaceId: string; entityType: TrashEntityType; entityId: string; actor: TrashActor }) => Promise<MoveToTrashOutcome>;
 
 /** The deps this route reads. */
-export interface TrashMoveRouteDeps {
+interface TrashMoveRouteDeps {
   workspaceId: string;
   moveToTrash: TrashMoveFn;
 }
 
 /** The success envelope. */
-export interface AdminTrashMoveEnvelope { ok: true; version: number | null }
+interface AdminTrashMoveEnvelope { ok: true; version: number | null }
 
-type Refusal = Exclude<TrashMoveOutcome, { ok: true }>;
+type Refusal = Exclude<MoveToTrashOutcome, { ok: true }>;
 type RefusalContext = { entityType: string; principalId: string };
 
 /**

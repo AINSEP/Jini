@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import {
-  authorizeThemeExplore, findExploreTheme, rejectMissingThemeFile, rejectThemeFileError, themePathInput,
+  findExploreTheme, rejectMissingThemeFile, rejectThemeFileError, themePathInput,
   type ExploreTheme, type ExploreThemeLookupDeps, type ThemeExplorePrincipal, type ThemeFileErrorDeps,
 } from "./explore-shared.js";
 
@@ -41,13 +41,12 @@ export const themeFileDeleteRoute = defineJsonRoute<{ themeId: string; path: str
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId/file/delete",
   parse: (raw) => ok({ value: themePathInput(raw) }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeThemeExplore({ authorize });
-    const theme = findExploreTheme({ deps, themeId: input.themeId });
+    const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     const { path } = input;
     try {
       const lockError = deps.checkFileIdentityChange({ theme, path, action: "deleted" });
       if (lockError) rejectRoute({ status: lockError.status, error: lockError.error, code: lockError.code });
-      rejectMissingThemeFile({ existingPaths: new Set(deps.listThemeFiles({ theme })), path });
+      rejectMissingThemeFile({ exists: deps.listThemeFiles({ theme }).includes(path), path });
       deps.trashThemeFile({ theme, path });
     } catch (err) {
       return rejectThemeFileError({ err, deps });

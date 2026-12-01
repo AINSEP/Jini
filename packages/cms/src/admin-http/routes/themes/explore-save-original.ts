@@ -2,12 +2,12 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import {
-  authorizeThemeExplore, findExploreTheme, rejectThemeFileError, themeIdParam,
+  findExploreTheme, rejectThemeFileError, themeIdParam,
   type ExploreTheme, type ExploreThemeLookupDeps, type ThemeExplorePrincipal, type ThemeFileErrorDeps,
 } from "./explore-shared.js";
 
 /** The host save's outcome: saved, or refused with its own message and code (`ORIGINAL_EXISTS`, …). */
-export type ThemeSaveOriginalOutcome = { ok: true } | { ok: false; message: string; code: string };
+type ThemeSaveOriginalOutcome = { ok: true } | { ok: false; message: string; code: string };
 
 /** The deps this route reads: the theme lookup and the host's save-as-original service. */
 export interface ThemeSaveOriginalRouteDeps extends ExploreThemeLookupDeps, ThemeFileErrorDeps {
@@ -26,8 +26,7 @@ export const themeSaveOriginalRoute = defineJsonRoute<{ themeId: string }, { the
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId/original",
   parse: (raw) => ok({ value: { themeId: themeIdParam(raw.params) } }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeThemeExplore({ authorize });
-    const theme = findExploreTheme({ deps, themeId: input.themeId });
+    const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     let saved: ThemeSaveOriginalOutcome;
     try {
       saved = deps.saveThemeAsOriginal({ theme });
