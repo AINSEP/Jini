@@ -44,14 +44,6 @@ interface AgentPluginListRow {
 }
 
 
-function toAgentPluginListRow(required: {
-  plugin: InstalledPluginRevision;
-  exports: readonly PluginExportRow[] }, _options = {}): AgentPluginListRow {
-  const p = required.plugin;
-  return { pluginId: p.pluginId, version: p.version ?? null, archiveDigest: p.archiveDigest, skills: p.skills.map((s) => s.name), exports: required.exports };
-}
-
-
 /** Isolates the complete agent-plugin read so its failure cannot break the runtime-plugin list. */
 async function listAgentPluginsForResponse<Description>(routeDeps: PluginManagementToolsRequired<Description>): Promise<readonly (AgentPluginListRow | Pick<ReturnType<PluginLifecycleToolsPort['searchCandidate']>, 'pluginId' | 'enabled' | 'description'>)[]> {
   try {
@@ -59,7 +51,10 @@ async function listAgentPluginsForResponse<Description>(routeDeps: PluginManagem
     const inactive = await routeDeps.agentPlugins.inactivePluginIds?.({ strict: false }, {}) ?? new Set<string>();
     const exports = await routeDeps.pluginExports?.catalog({ workspaceId: routeDeps.workspaceId }).catch(() => new Map());
     return installed.map(plugin => {
-      if (!inactive.has(plugin.pluginId)) return toAgentPluginListRow({ plugin, exports: exports?.get(plugin.pluginId) ?? [] });
+      if (!inactive.has(plugin.pluginId)) {
+        const pluginExports = exports?.get(plugin.pluginId) ?? [];
+        return { pluginId: plugin.pluginId, version: plugin.version ?? null, archiveDigest: plugin.archiveDigest, skills: plugin.skills.map((s) => s.name), exports: pluginExports };
+      }
       const visible = routeDeps.agentPlugins.searchCandidate({ candidate: { ...plugin, enabled: false, keywords: [], skills: [], mcpServerIds: [] } });
       return { pluginId: visible.pluginId, enabled: false, description: visible.description };
     });
