@@ -44,22 +44,6 @@ function MemoryViewSwitch({ topTab, onTopTabChange, agentHandle, t }: HeaderProp
   );
 }
 
-function MemoryEditorButtons({ agentHandle, t }: { agentHandle: string | undefined; t: ReturnType<typeof useT> }) {
-  // The host supplies no editor controller; keep its disabled, named reference controls.
-  return (
-    <>
-      <button type="button" className="jini-ui-memory-icon-btn" disabled aria-label={t('Add memory')} title={t('Add memory')}
-        {...agentHandleProps({}, { base: agentHandle, action: 'add', role: 'button', label: t('Add memory') })}>
-        <Icon name="plus" size={14} />
-      </button>
-      <button type="button" className="jini-ui-memory-icon-btn" disabled aria-label={t('Advanced')} title={t('Advanced')}
-        {...agentHandleProps({}, { base: agentHandle, action: 'advanced', role: 'button', label: t('Advanced') })}>
-        <Icon name="settings" size={14} />
-      </button>
-    </>
-  );
-}
-
 function MemoryHeader(props: HeaderProps) {
   const { enabled, onToggleEnabled, agentHandle, t } = props;
   return (
@@ -70,7 +54,16 @@ function MemoryHeader(props: HeaderProps) {
       </div>
       <div className="jini-ui-memory-panel-head-controls">
         <MemoryViewSwitch {...props} />
-        <MemoryEditorButtons agentHandle={agentHandle} t={t} />
+        {/* The host supplies no editor controller; keep its disabled, named reference controls. */}
+        {([
+          { label: 'Add memory', action: 'add', icon: 'plus' },
+          { label: 'Advanced', action: 'advanced', icon: 'settings' },
+        ] as const).map(({ label, action, icon }) => (
+          <button key={action} type="button" className="jini-ui-memory-icon-btn" disabled aria-label={t(label)} title={t(label)}
+            {...agentHandleProps({}, { base: agentHandle, action, role: 'button', label: t(label) })}>
+            <Icon name={icon} size={14} />
+          </button>
+        ))}
         <label className="jini-ui-toggle-switch memory-panel-master-toggle" title={enabled ? t('On') : t('Off')}>
           <input type="checkbox" aria-label={t('Enable memory')} checked={enabled}
             onChange={(event) => onToggleEnabled(event.target.checked)}
