@@ -560,29 +560,24 @@ function chunkEvent(raw: string | undefined, channel: string, carry?: RunFrameCa
   const chunk = asString({ value: (frame.payload as { chunk?: unknown } | null)?.chunk });
   if (carry) carry.openEchoChannels ??= new Set();
   const open = carry?.openEchoChannels;
-  const { kept, statuses, droppedAny } = splitChunk({ chunk, channel }, { open });
-  const line = droppedAny ? kept : chunk;
+  const { kept: line, statuses } = splitChunk({ chunk, channel }, { open });
   return line.length > 0 ? [{ kind: "raw", line }, ...statuses] : statuses;
 }
 
-/** A chunk's non-echo text and heartbeat statuses, and whether any echo piece was dropped. */
+/** A chunk's non-echo text and heartbeat statuses. Kept pieces rejoin verbatim when none are echoes. */
 function splitChunk(
   { chunk, channel }: { chunk: string; channel: string },
   { open }: { open?: Set<string> | undefined } = {},
-): { kept: string; statuses: AgentEvent[]; droppedAny: boolean } {
+): { kept: string; statuses: AgentEvent[] } {
   const statuses: AgentEvent[] = [];
   let kept = "";
-  let droppedAny = false;
   chunk.split(/(?<=\n)/).forEach((piece, index) => {
-    if (isEchoPiece({ piece, channel, first: index === 0 }, { open })) {
-      droppedAny = true;
-      return;
-    }
+    if (isEchoPiece({ piece, channel, first: index === 0 }, { open })) return;
     const status = pieceStatus(piece);
     if (status) statuses.push(status);
     kept += piece;
   });
-  return { kept, statuses, droppedAny };
+  return { kept, statuses };
 }
 
 /** Whether a piece belongs to an echo line, updating which channels are mid-way through one. */

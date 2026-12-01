@@ -1,5 +1,5 @@
 
-import type { ChatMessage } from '../../core/messages.js';
+import type { ChatMessage, ChatRunStatus } from '../../core/messages.js';
 import { assistantContentFromEvents } from '../../core/assistant-content.js';
 import type { ChatTransport } from '../../core/transport.js';
 import type { BrowserSessionStore } from '../browser/session-store.js';
@@ -29,7 +29,8 @@ function createReplyHandlers({ reply, abort, isCurrent, clearActive, getState, s
   let failed = false;
   let settled = false;
   const current = () => isCurrent() && !settled;
-  const updateReply = (next: ChatMessage, { persist = false }: { persist?: boolean } = {}) => {
+  const updateReply = ({ runStatus }: { runStatus: ChatRunStatus }, { persist = false }: { persist?: boolean } = {}) => {
+    const next: ChatMessage = { ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus };
     const state = getState();
     setState({ state: { ...state, messages: state.messages.map(message => message.id === reply.id ? next : message) } });
     publish({ persist });
@@ -39,7 +40,7 @@ function createReplyHandlers({ reply, abort, isCurrent, clearActive, getState, s
     failed = true;
     const state = { ...getState(), error: 'The message could not be sent to the agent; send it again.' };
     setState({ state });
-    updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus: 'failed' });
+    updateReply({ runStatus: 'failed' });
   };
   const done = (final: AgentEvent[]) => {
     if (!current()) return;
@@ -48,14 +49,13 @@ function createReplyHandlers({ reply, abort, isCurrent, clearActive, getState, s
     events = final;
     setState({ state: { ...getState(), busy: false } });
     const completedStatus = abort.signal.aborted ? 'canceled' : 'succeeded';
-    updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events],
-      runStatus: failed ? 'failed' : completedStatus }, { persist: true });
+    updateReply({ runStatus: failed ? 'failed' : completedStatus }, { persist: true });
   };
   const handlers: Parameters<ChatTransport['startRun']>[1] = {
     onEvent(event) {
       if (!current()) return;
       events = [...events, event];
-      updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus: failed ? 'failed' : 'running' });
+      updateReply({ runStatus: failed ? 'failed' : 'running' });
     },
     onError: fail,
     onDone: done,
