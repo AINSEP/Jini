@@ -7,9 +7,9 @@ import type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
 export type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
 
 /** Schedule after settlement and reject stale callbacks after cancellation. */
-function createSchedulingLoop<Result>(input: {
-  scheduler: Scheduler; firstDelayMs: number; callback: () => Promise<Result>;
-  nextDelayMs: (result: Result | undefined) => number; onError: (error: unknown) => void;
+function createSchedulingLoop(input: {
+  scheduler: Scheduler; callback: () => Promise<number>;
+  batchSize: number; intervalMs: number; onError: (error: unknown) => void;
 }): OutboxDrainer {
   let stopped = false;
   let generation = 0;
@@ -30,16 +30,16 @@ function createSchedulingLoop<Result>(input: {
   };
   /** Report failure in isolation, then select the next delay after the complete callback settles. */
   const run = async (): Promise<void> => {
-    let result: Result | undefined;
-    try { result = await input.callback(); }
+    let claimed = 0;
+    try { claimed = await input.callback(); }
     catch (error) {
       try { input.onError(error); } catch {
         // The loop must outlive a reporter that throws; the drain error itself is already lost to it.
       }
     }
-    schedule(input.nextDelayMs(result));
+    schedule(claimed >= input.batchSize ? 0 : input.intervalMs);
   };
-  schedule(input.firstDelayMs);
+  schedule(0);
   return {
     async stop() {
       if (!stopped) { stopped = true; timer?.cancel(); }
@@ -86,11 +86,10 @@ export function startOutboxDrainer<Event extends EventEnvelope>(
       await optional.queueMetrics.metric({ name: 'outbox.queue_depth', value }, { kind: 'gauge' });
     } catch {} finally { inFlight = false; }
   }
-  return createSchedulingLoop({ scheduler: required.scheduler, firstDelayMs: 0,
+  return createSchedulingLoop({ scheduler: required.scheduler, batchSize: policy.batchSize, intervalMs, onError,
     callback: async () => {
       const claimed = await processOutbox(required, policy);
       void sampleQueueDepth();
       return claimed;
-    },
-    nextDelayMs: claimed => (claimed ?? 0) >= policy.batchSize ? 0 : intervalMs, onError });
+    } });
 }
