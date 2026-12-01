@@ -241,7 +241,6 @@ describe('ChatPane', () => {
         conversationId="conversation-1"
         initialDraft="Initial draft"
         workingDirectory={null}
-        projectFileNames={new Set(['index.ts'])}
         composerSlots={{ mentionSources: [] }}
         onRescanAgents={() => {}}
         className="host-position"
@@ -1189,7 +1188,6 @@ it('hides prior automatic plugin usage immediately when the host chooses Off', (
   rerender(<ChatPane transport={transport} agents={agents} conversationId="plugins-off-chat" initialMessages={initialMessages} agentPluginsMode="off" />);
   expect(screen.queryByText('Using:')).not.toBeInTheDocument();
 });
-
 
 describe('ChatPane accepted input recording', () => {
   it.each(['normal', 'answer', 'steer', 'queue', 'interrupt'] as const)(

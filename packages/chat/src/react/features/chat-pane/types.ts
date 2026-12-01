@@ -143,7 +143,7 @@ export interface ChatPaneAgentBridgeAccess {
   respondError: (invocationId: string, message: string) => Promise<void>;
 }
 
-/** Enables the chat pane's agent-control surface (`agent-tools.ts`'s `CHAT_PANE_AGENT_TOOLS`). */
+/** Enables the chat pane's agent-control surface (`@jini-ai/chat`'s `CHAT_CAPABILITIES`). */
 export interface ChatPaneAgentControlOptions {
   /** Defaults to `false` — agent control is opt-in. */
   enabled?: boolean;
@@ -366,7 +366,6 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
    * @default 'below'
    */
   workingDirectoryControlPlacement?: 'below' | 'composer' | 'none';
-  projectFileNames?: ReadonlySet<string>;
   /**
    * Transcript display choices (a host's chat settings, 2026-10-11), passed straight to
    * `MessageList`: how tool calls show (`'show'` default, `'collapsed'` one line per turn, `'hidden'`
@@ -385,7 +384,6 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   ) => Promise<ChatAttachment[]>;
   attachmentAccept?: string;
   disabled?: boolean;
-  runtimePickerPlacement?: RuntimePickerPlacement;
   /**
    * `footerAccessories` AND `leadingAccessories` are both excluded here for the same reason:
    * `ChatPane` itself always owns both ends of the composer's slot row. The footer is always the
@@ -438,9 +436,7 @@ export interface ByokRuntimeSummary {
   /**
    * Brand-mark id for `AgentIcon`, e.g. `'gemini'`.
    *
-   * Host-supplied rather than derived here from `providerLabel`, because which brand assets exist
-   * is a fact about the HOST's asset directory (`agentIconBasePath`), not about the provider. A
-   * package-side guess would render a broken image for any host that ships a different set.
+   * Supplied explicitly because the provider label does not identify a bundled brand mark.
    * Omitted means "no mark available", and the picker falls back to a generic API glyph rather
    * than to the selected CLI's logo, which would name the wrong runtime.
    */
@@ -474,5 +470,4 @@ export interface AgentRuntimePickerProps {
   /** Persists a model chosen from the BYOK row. Supplying it (with `byokRuntime.models`) is what
    *  makes that row an editable picker rather than a read-only value. */
   onByokModelChange?: (model: string) => void;
-  agentIconBasePath?: string;
 }

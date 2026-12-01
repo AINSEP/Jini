@@ -15,10 +15,6 @@ export function canonicalizeQuestionValue({ q, value }: { q: QuestionFormType['q
   return formOptionValueForLabel({ question: q, labelOrValue: value });
 }
 
-export function shouldRenderCustomChoice(q: QuestionFormType['questions'][number]): boolean {
-  return q.allowCustom !== false;
-}
-
 export function questionValueIsKnown({ q, value }: { q: QuestionFormType['questions'][number]; value: string }, _optional = {}): boolean {
   if (q.options?.some((option) => option.value === value || option.label === value)) return true;
   if (q.cards?.some((card) => card.id === value || card.label === value)) return true;

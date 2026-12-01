@@ -27,7 +27,7 @@ export function sentAttachmentThumbnailSource(
   return getSource({ path: attachment.path });
 }
 
-export interface SentAttachmentThumbnail {
+interface SentAttachmentThumbnail {
   /** Object URL to put in the `<img>`, or `undefined` to render the filename chip. */
   thumbnailUrl: string | undefined;
   /** The `<img>`'s `onError`: an undecodable file falls back to the chip instead of a broken image. */

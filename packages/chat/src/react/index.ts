@@ -87,7 +87,6 @@ export type {
 // instead of a standing "just in case" export nobody asked for.
 export {
   AgentRuntimePicker,
-  CHAT_PANE_AGENT_TOOLS,
   ChatPane,
   createDaemonAttachmentUploader,
   createMcpUiToolCaller,
@@ -111,9 +110,6 @@ export type {
   ChatPaneAgentOption,
   ChatPaneAgentSelection,
   ChatPaneAgentToolAction,
-  ChatPaneAgentToolDef,
-  ChatPaneAgentToolInputSchema,
-  ChatPaneAgentToolRisk,
   ChatPaneAttachmentUploadOptions,
   ChatPaneComposerHandle,
   ChatPaneProps,
@@ -304,11 +300,7 @@ export { MidRunUserMessage, midRunUserMessageSlotKey, registerMidRunUserMessageR
 export { ExtEventErrorBoundary } from './components/ExtEventErrorBoundary.js';
 export type { ExtEventErrorBoundaryProps } from './components/ExtEventErrorBoundary.js';
 export { QuestionForm } from './components/QuestionForm.js';
-export type { QuestionFormProps, QuestionFormHandle, QuestionFormFileSubmission } from './components/QuestionForm.js';
-export { QuestionsPanel } from './components/QuestionsPanel.js';
-export type { QuestionsPanelProps } from './components/QuestionsPanel.js';
-export { NextStepActions } from './components/NextStepActions.js';
-export type { NextStepAction, NextStepActionsProps } from './components/NextStepActions.js';
+export type { QuestionFormProps, QuestionFormFileSubmission } from './components/QuestionForm.js';
 export { Markdown } from './components/Markdown.js';
 export type { MarkdownProps } from './components/Markdown.js';
 export { currentOrigin, isOwnLinkHref } from './components/own-link.js';

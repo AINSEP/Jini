@@ -2,11 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '../../../../__t
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  AgentRuntimePicker,
-  runtimeOptionLabel,
-  runtimePopoverPosition,
-} from '../../components/AgentRuntimePicker.js';
+import { AgentRuntimePicker } from '../../components/AgentRuntimePicker.js';
+import { runtimeOptionLabel, runtimePopoverPosition } from "../../hooks/useAgentRuntimePicker.hooks.js";
 import { RuntimeRescanFooter, runtimeAgentStatus } from '../../components/RuntimePickerSections.js';
 import { runtimeDropUpPosition } from '../../hooks/useRuntimeDropUp.hooks.js';
 import { I18nContext } from '../../../../hooks/context.js';
@@ -482,22 +479,6 @@ describe('AgentRuntimePicker', () => {
       expect(within(trigger).queryByText('Claude Code')).not.toBeInTheDocument();
     });
 
-    it('serves the provider mark from a host-vendored icon directory when agentIconBasePath is set', () => {
-      render(
-        <AgentRuntimePicker
-          agents={agents}
-          value={{ agentId: 'claude' }}
-          onChange={() => {}}
-          executionMode="api"
-          apiModeAvailable
-          byokRuntime={{ providerLabel: 'Google Gemini', model: 'gemini-2.5-flash-lite', iconId: 'gemini' }}
-          agentIconBasePath="/vendor-icons"
-        />,
-      );
-      const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
-      expect(trigger.querySelector('img')).toHaveAttribute('src', '/vendor-icons/gemini.svg');
-    });
-
     it('offers the model picker with nothing chosen and no "set a model" warning when no model is configured yet', async () => {
       render(
         <AgentRuntimePicker
@@ -768,16 +749,6 @@ describe('AgentRuntimePicker', () => {
    * per-agent projection of that def-level fact; this only asserts the picker's own reaction to it,
    * not the derivation itself (covered by `registry.test.ts`).
    */
-  it('serves the CLI marks on the trigger and in the agent list from a host-vendored icon directory', async () => {
-    render(
-      <AgentRuntimePicker agents={agents} value={{ agentId: 'codex' }} onChange={() => {}} agentIconBasePath="/vendor-icons" />,
-    );
-    const trigger = screen.getByRole('button', { name: 'Choose AI runtime' });
-    expect(trigger.querySelector('img')).toHaveAttribute('src', '/vendor-icons/codex.svg');
-    await userEvent.click(trigger);
-    const radio = screen.getByRole('radio', { name: /Claude Code/ });
-    expect(radio.querySelector('img')).toHaveAttribute('src', '/vendor-icons/claude.svg');
-  });
 
   it('badges a runtime that cannot receive tools, and leaves tool-capable ones unbadged', async () => {
     const mixedAgents: ChatPaneAgent[] = [
@@ -851,7 +822,6 @@ describe('AgentRuntimePicker model names before the live list', () => {
     expect(menu).not.toHaveTextContent('Offline fallback');
   });
 });
-
 
 it('offers the selected model effort levels with the advertised Default and normalizes model changes', async () => {
   const onChange = vi.fn();

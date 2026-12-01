@@ -7,7 +7,6 @@ describe('features/chat-pane barrel', () => {
     expect(chatPane.defaultChatPaneSelection).toBeTypeOf('function');
     expect(chatPane.orderChatPaneAgents).toBeTypeOf('function');
     expect(chatPane.resolveChatPaneSelection).toBeTypeOf('function');
-    expect(chatPane.CHAT_PANE_AGENT_TOOLS).toBeInstanceOf(Array);
     expect(chatPane.createDaemonAttachmentUploader).toBeTypeOf('function');
     expect(chatPane.createMcpUiToolCaller).toBeTypeOf('function');
     expect(chatPane.useChatPane).toBeTypeOf('function');

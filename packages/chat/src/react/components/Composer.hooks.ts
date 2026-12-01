@@ -4,7 +4,7 @@ import { useComposerHistoryKeys } from '../hooks/useComposerHistoryKeys.hooks.js
 import type { ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome } from '../slots.js';
 import { runChatHostEffect } from '../hooks/run-chat-host-effect.js';
 import type { ComposerProps } from './Composer.js';
-import { appendComposerDiscovery, composerDiscoveryMenuPosition, composerSlashMenuPosition, filterComposerDiscovery, parseComposerSlashQuery, replaceComposerSlashTrigger, resolveComposerSlashInvocation, resolveComposerSlashKeyAction } from './composer-discovery.js';
+import { appendComposerDiscovery, composerDiscoveryMenuPosition, composerSlashMenuPosition, filterComposerDiscovery, parseComposerSlashQuery, resolveComposerSlashInvocation, resolveComposerSlashKeyAction } from './composer-discovery.js';
 
 /** Coordinate composer menus, keyboard handling, attachments, and host effects. */
 export function useComposerView({ composer, slots, attachmentPicker, workingDirectory, onChangeWorkingDirectory, disabled, sendDisabled, onInterrupt, onSend }: {
@@ -166,7 +166,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
 
     let expectedDraft = composer.draft;
     if (!item.command) {
-      expectedDraft = replaceComposerSlashTrigger({ draft: composer.draft, insertText: item.insertText ?? item.label });
+      expectedDraft = item.insertText ?? item.label;
       composer.setDraft(expectedDraft);
     }
     setDismissedSlashDraft(null);

@@ -4,7 +4,7 @@ import { useT } from '../hooks/context.js';
 import { useSentAttachmentThumbnail } from './SentAttachment.hooks.js';
 import type { ObjectUrlPort } from './attachment-object-url.hooks.js';
 
-export interface SentAttachmentButtonProps {
+interface SentAttachmentButtonProps {
   attachment: ChatAttachment;
   /** Opens the row's preview modal for this attachment. */
   onOpen: (attachment: ChatAttachment) => void;
@@ -15,8 +15,8 @@ export interface SentAttachmentButtonProps {
 }
 
 /** Hooks SentAttachmentButton calls; defaults to the real ones, a test hands in fakes. */
-export const defaultSentAttachmentButtonHooks = { useT, useSentAttachmentThumbnail };
-export type SentAttachmentButtonHooks = typeof defaultSentAttachmentButtonHooks;
+const defaultSentAttachmentButtonHooks = { useT, useSentAttachmentThumbnail };
+type SentAttachmentButtonHooks = typeof defaultSentAttachmentButtonHooks;
 
 /**
  * One attachment on a sent user message: a small image thumbnail when this browser still holds the

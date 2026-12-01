@@ -23,28 +23,24 @@ import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
 import { useAttachmentGallery } from './AttachmentGallery.hooks.js';
 
 interface PendingPrompt {
-  id?: string;
+  id: string;
   text: string;
   folders?: string[];
   attachments?: ChatAttachment[];
   onCancel: () => void;
 }
 
-export interface MessageListProps extends Pick<MessageRowProps, 'projectFileNames' | 'onRequestOpenFile' | 'renderAttachment' | 'showUsageTotal' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'sendingLabel'> {
+export interface MessageListProps extends Pick<MessageRowProps, 'renderAttachment' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'sendingLabel'> {
   messages: ChatMessage[];
   isStreaming?: boolean;
   /** Mirrors `useConversation().scrollIntent` — when `true`, this component scrolls to the bottom on mount/update. */
   scrollIntent?: boolean;
   /** Called once the auto-scroll has run, mirroring `useConversation().acknowledgeScroll`. */
   onScrolled?: () => void;
-  activeQuestionFormMessageId?: string | null;
-  questionFormSubmittedAnswersByMessageId?: Record<string, Record<string, string | string[]>>;
-  onQuestionFormSubmit?: (messageId: string, text: string, answers: Record<string, string | string[]>) => void;
   /**
    * MOVE: Pending inputs render as the newest transcript entries, never persisted ChatMessages.
-   * Their accepted ids identify cancellations; the singular prop remains a host compatibility seam.
+   * Their accepted ids identify cancellations and stable row identity.
    */
-  pendingPrompt?: PendingPrompt | null;
   pendingPrompts?: readonly PendingPrompt[];
 }
 
@@ -57,7 +53,7 @@ function renderMessageRow(
     isStreaming: boolean;
     usageSummary: ChatUsageSummary | undefined;
   },
-  { activeQuestionFormMessageId, questionFormSubmittedAnswersByMessageId, onQuestionFormSubmit, ...rowProps }: Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled' | 'pendingPrompt' | 'pendingPrompts'> = {},
+  rowProps: Omit<MessageListProps, 'messages' | 'isStreaming' | 'scrollIntent' | 'onScrolled' | 'pendingPrompts'> = {},
 ) {
   const runStreaming = isLast && isStreaming && !isTerminalRunStatus({ status: message.runStatus });
   return (
@@ -71,29 +67,24 @@ function renderMessageRow(
       runStreaming={runStreaming}
       runSending={sending}
       runSucceeded={message.runStatus === 'succeeded'}
-      questionFormInteractive={message.id === activeQuestionFormMessageId}
-      {...(questionFormSubmittedAnswersByMessageId?.[message.id] !== undefined ? { questionFormSubmittedAnswers: questionFormSubmittedAnswersByMessageId[message.id] } : {})}
-      {...(onQuestionFormSubmit !== undefined ? { onQuestionFormSubmit: (text: string, answers: Record<string, string | string[]>) => onQuestionFormSubmit(message.id, text, answers) } : {})}
     />
   );
 }
 
 /** Hooks MessageList calls; defaults to the real ones, a test hands in fakes. */
-export const defaultMessageListHooks = { useConversationUsage, useMessageListAutoScroll };
-export type MessageListHooks = typeof defaultMessageListHooks;
+const defaultMessageListHooks = { useConversationUsage, useMessageListAutoScroll };
+type MessageListHooks = typeof defaultMessageListHooks;
 
 /**
  * Memoized: the pane re-renders on every composer keystroke, and re-rendering a long transcript
  * (hundreds of tool rows, MCP-UI cards, markdown) per key made typing lag (owner report
- * 2026-10-08). Callers must pass stable props — `ChatPane` memoizes `pendingPrompts` and
- * `projectFileNames` for exactly this.
+ * 2026-10-08). Callers must pass stable props — `ChatPane` memoizes `pendingPrompts` for exactly this.
  */
 export const MessageList = memo(function MessageList({
   messages: sourceMessages,
   isStreaming = false,
   scrollIntent = false,
   onScrolled,
-  pendingPrompt,
   pendingPrompts,
   hooks = defaultMessageListHooks, ...rowProps
 }: MessageListProps & { hooks?: MessageListHooks | undefined }) {
@@ -123,8 +114,8 @@ export const MessageList = memo(function MessageList({
         isStreaming,
         usageSummary: usageByMessage.get(message.id),
       }, rowProps))}
-      {(pendingPrompts ?? (pendingPrompt ? [pendingPrompt] : [])).map((prompt, index) => (
-        <QueuedMessage key={prompt.id ?? index} prompt={prompt} renderAttachment={rowProps.renderAttachment} />
+      {(pendingPrompts ?? []).map((prompt) => (
+        <QueuedMessage key={prompt.id} prompt={prompt} renderAttachment={rowProps.renderAttachment} />
       ))}
       {awayFromLatest ? <JumpArrow direction="down" onJump={jumpToLatest} />
         : scrollable ? <JumpArrow direction="up" onJump={jumpToTop} /> : null}

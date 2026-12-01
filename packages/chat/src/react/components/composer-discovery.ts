@@ -10,11 +10,11 @@ export interface ComposerDiscoveryMatch {
 /**
  * A parsed `/command` or `/command argument…` token, anchored to the WHOLE draft (`^...$`) —
  * matching non-null means the draft contains nothing but the trigger, which is what keeps
- * {@link replaceComposerSlashTrigger}'s whole-draft replacement safe with no separate span to
+ * whole-draft replacement safe with no separate span to
  * track (verified across three independent designs in the 2026-08-12 debate: a `[start, end]`
  * tuple is always `[0, draft.length]` under this grammar and would be dead generality).
  */
-export interface ComposerSlashQuery {
+interface ComposerSlashQuery {
   command: string;
   /**
    * `null` until a separator (one or more spaces) is typed after the command word; from then on
@@ -89,7 +89,7 @@ export function filterComposerDiscovery(
   return matches;
 }
 
-export type ComposerSlashResolution =
+type ComposerSlashResolution =
   | {
       /**
        * The command word is not yet complete, or a required argument hasn't been typed yet.
@@ -140,18 +140,13 @@ export function resolveComposerSlashInvocation(
   return { type: 'invoke', argument: query.argument };
 }
 
-/** Replaces the complete active slash token; callers only invoke this after the parser matches. */
-export function replaceComposerSlashTrigger({ draft, insertText }: { draft: string; insertText: string }): string {
-  return parseComposerSlashQuery({ draft }) === null ? draft : insertText;
-}
-
 /** Adds a menu-selected resource to an existing prompt without concatenating words. */
 export function appendComposerDiscovery({ draft, insertText }: { draft: string; insertText: string }): string {
   if (draft.trim() === '') return insertText;
   return `${draft.trimEnd()} ${insertText}`;
 }
 
-export type ComposerSlashKeyAction =
+type ComposerSlashKeyAction =
   | { type: 'move'; offset: -1 | 1 }
   | { type: 'select' }
   | { type: 'dismiss' }
@@ -168,7 +163,7 @@ export function resolveComposerSlashKeyAction({ key, shiftKey }: { key: string; 
 
 /** The subset of `DOMRect` the popover-positioning math below actually reads, so a caller (or a
  *  test) can pass a plain object instead of constructing every read-only `DOMRect` accessor. */
-export interface ComposerMenuAnchorRect {
+interface ComposerMenuAnchorRect {
   top: number;
   left: number;
   width: number;

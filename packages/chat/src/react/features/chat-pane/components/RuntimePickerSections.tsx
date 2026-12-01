@@ -5,7 +5,6 @@ import { InfoTip } from '@jini-ai/ui/admin-widgets';
 import { assessNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
 import { modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
 import { friendlyModelLabel, pickerModelValue, pickerCatalogNote, pickerModelOptions, shortModelLabel } from '../model-options.js';
-import { definedProps } from '../../../util/defined-props.js';
 import { RuntimeDropUp } from './RuntimeDropUp.js';
 import { defaultChatPaneSelection, resolveChatPaneSelection } from '../rules.js';
 import type { ChatPaneAgent, ChatPaneAgentSelection, ByokRuntimeSummary } from '../types.js';
@@ -110,7 +109,6 @@ interface RuntimeAgentListProps {
   orderedAgents: readonly ChatPaneAgent[];
   value: ChatPaneAgentSelection;
   onChange: (selection: ChatPaneAgentSelection) => void;
-  agentIconBasePath?: string;
   t: (key: string) => string;
 }
 
@@ -119,7 +117,6 @@ export function RuntimeAgentList({
   orderedAgents,
   value,
   onChange,
-  agentIconBasePath,
   t,
 }: RuntimeAgentListProps): ReactNode {
   const noteIdPrefix = useId();
@@ -137,7 +134,6 @@ export function RuntimeAgentList({
           active={agent.id === value.agentId}
           noteId={agent.fullCliAccessNote ? `${noteIdPrefix}-${agent.id}-note` : undefined}
           onChange={onChange}
-          agentIconBasePath={agentIconBasePath}
           t={t}
         />
       ))}
@@ -153,11 +149,10 @@ interface RuntimeAgentRowProps {
   /** Set when the agent has a `fullCliAccessNote`: the radio is described by the note's text. */
   noteId: string | undefined;
   onChange: (selection: ChatPaneAgentSelection) => void;
-  agentIconBasePath?: string | undefined;
   t: (key: string) => string;
 }
 
-function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, agentIconBasePath, t }: RuntimeAgentRowProps): ReactNode {
+function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, t }: RuntimeAgentRowProps): ReactNode {
   // The note's icon is a control of its own, so it sits beside the radio, never inside it.
   return (
     <div className="jini-runtime-agent-row">
@@ -176,7 +171,6 @@ function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, agentI
           id={agent.id}
           size={20}
           className="jini-runtime-agent-icon"
-          {...definedProps({ source: { basePath: agentIconBasePath } })}
         />
         <span className="jini-runtime-agent__copy">
           <strong>{agent.name}</strong>

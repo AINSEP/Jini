@@ -16,13 +16,12 @@ import { Icon } from './Icon.js';
 export interface TodoCardProps {
   todos: TodoItem[];
   runStreaming?: boolean;
-  onDismiss?: () => void;
   useTHook?: typeof useT;
 }
 
-export function TodoCard({ todos, runStreaming, onDismiss, useTHook = useT }: TodoCardProps) {
+export function TodoCard({ todos, runStreaming, useTHook = useT }: TodoCardProps) {
   const t = useTHook();
-  const { defaultExpanded, inProgressTodo, done, allComplete } = todoProgress({ todos }, { runStreaming });
+  const { defaultExpanded, inProgressTodo, done } = todoProgress({ todos }, { runStreaming });
   const [overrideExpanded, setOverrideExpanded] = useState<boolean | null>(null);
   const expanded = overrideExpanded ?? defaultExpanded;
 
@@ -48,7 +47,6 @@ export function TodoCard({ todos, runStreaming, onDismiss, useTHook = useT }: To
             {expanded ? <Icon name="chevron-down" size={11} /> : <Icon name="chevron-right" size={11} />}
           </span>
         </button>
-        <TodoDismissButton onDismiss={onDismiss} allComplete={allComplete} t={t} />
       </div>
       <div className={`accordion-collapsible${expanded ? ' open' : ''}`}>
         <div className="jini-accordion-collapsible-inner">
@@ -68,24 +66,12 @@ export function TodoCard({ todos, runStreaming, onDismiss, useTHook = useT }: To
   );
 }
 
-/** The "Done" action; only a fully completed list the host can dismiss shows it. */
-function TodoDismissButton({ onDismiss, allComplete, t }: { onDismiss: (() => void) | undefined; allComplete: boolean; t: ReturnType<typeof useT> }) {
-  if (!onDismiss || !allComplete) return null;
-  return (
-    <button type="button" className="jini-op-todo-done" onClick={() => onDismiss()} title={t('Dismiss')}>
-      {t('Done')}
-    </button>
-  );
-}
-
 function todoProgress({ todos }: { todos: TodoItem[] }, { runStreaming = false }: { runStreaming?: boolean | undefined } = {}) {
   const hasPending = todos.some((todo) => todo.status === 'pending' || todo.status === 'in_progress');
   const defaultExpanded = todos.length > 0 && (hasPending || runStreaming);
   const inProgressTodo = todos.find((todo) => todo.status === 'in_progress');
-  const completed = todos.filter((todo) => todo.status === 'completed').length;
   const done = todos.filter((todo) => todo.status === 'completed' || todo.status === 'in_progress').length;
-  const allComplete = todos.length > 0 && completed === todos.length;
-  return { defaultExpanded, inProgressTodo, done, allComplete };
+  return { defaultExpanded, inProgressTodo, done };
 }
 
 function todoLabel({ todo }: { todo: TodoItem }, _options = {}): string {

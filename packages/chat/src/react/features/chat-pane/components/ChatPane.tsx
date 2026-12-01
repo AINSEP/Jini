@@ -64,7 +64,7 @@ function resolveRuntimeAccessView(
 type ChatPaneDefaultedProp =
   | 'agents' | 'runtimeStatusPollMs' | 'variant' | 'scanningAgents' | 'daemonOnline' | 'executionMode'
   | 'apiModeAvailable' | 'suggestions' | 'workingDirectoryControlPlacement' | 'toolCallDisplay'
-  | 'showUsageLine' | 'showThinking' | 'agentPluginsMode' | 'disabled' | 'runtimePickerPlacement';
+  | 'showUsageLine' | 'showThinking' | 'agentPluginsMode' | 'disabled';
 
 export type ResolvedChatPaneProps = ChatPaneProps & Required<Pick<ChatPaneProps, ChatPaneDefaultedProp>>;
 
@@ -85,7 +85,6 @@ const CHAT_PANE_DEFAULTS: Required<Pick<ChatPaneProps, ChatPaneDefaultedProp>> =
   showThinking: false,
   agentPluginsMode: 'auto',
   disabled: false,
-  runtimePickerPlacement: 'up',
 };
 
 function applyChatPaneDefaults(props: ChatPaneProps): ResolvedChatPaneProps {
@@ -229,7 +228,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
   const slots = buildChatPaneSlots({ surfaceSlots: surface.composerSlots, embed: surface.embed, renderRuntimePicker: () => (
     <AgentRuntimePicker agentHandle={base ? `${base}-runtime` : false} agents={runtimeView.agents} value={pane.selection}
       onChange={pane.setSelection} {...definedProps({ source: { onRescan: runtimeView.rescanAgents } })}
-      scanning={runtimeView.scanningAgents} daemonOnline={runtimeView.daemonOnline} placement={p.runtimePickerPlacement}
+      scanning={runtimeView.scanningAgents} daemonOnline={runtimeView.daemonOnline}
       executionMode={p.executionMode} apiModeAvailable={p.apiModeAvailable} {...definedProps({ source: {
         onExecutionModeChange: p.onExecutionModeChange, byokRuntime: p.byokRuntime, onByokModelChange: p.onByokModelChange, nativeToolPolicy: p.nativeToolPolicy,
       } })} />

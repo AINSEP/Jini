@@ -6,7 +6,7 @@ import type { ComposerSlots } from '../../../slots.js';
 import { definedProps } from '../../../util/defined-props.js';
 import type { ChatPaneProps, ChatPaneWorkingDirectoryAccess } from '../types.js';
 import type { UseChatPaneResult } from '../hooks/useChatPane.hooks.js';
-import type { ChatPaneFileDropTargetProps, UseChatPaneFileDropResult } from '../hooks/useChatPaneFileDrop.hooks.js';
+import type { UseChatPaneFileDropResult } from '../hooks/useChatPaneFileDrop.hooks.js';
 import { chatPaneSendBlockerNeedsNotice, describeChatPaneSendBlocker } from '../rules.js';
 type WorkingDirectoryControlPlacement = 'below' | 'composer' | 'none';
 
@@ -55,18 +55,6 @@ function ChatPaneWorkingDirectoryBlock({
   // In every case but `'none'`, the trigger this defers to already covers both "nothing set yet"
   // and "a value is set", so this block has nothing left to render.
   return null;
-}
-
-/** `uploadAttachments === undefined` gates BOTH of these — a temporarily-disabled composer still
- * consumes a file drop so the browser cannot navigate away to the local file (see
- * `useChatPaneFileDrop`'s module doc), so the drop handlers stay attached even when the picker
- * itself is hidden. Shared here so `ChatPaneComposerArea` pays for the branch once, at module
- * scope, instead of per call site. */
-function resolveDropTargetProps(
-  uploadAttachments: ChatPaneProps['uploadAttachments'],
-  fileDrop: UseChatPaneFileDropResult,
-): ChatPaneFileDropTargetProps | Record<string, never> {
-  return uploadAttachments === undefined ? {} : fileDrop.targetProps;
 }
 
 function resolveComposerAttachmentPicker(
@@ -183,14 +171,15 @@ export function ChatPaneComposerArea({
       className={`jini-chat-pane__drop-target${fileDrop.draggingFiles ? ' is-dragging-files' : ''}`}
       data-testid="chat-pane-file-drop-target"
       data-dragging-files={fileDrop.draggingFiles ? 'true' : 'false'}
-      {...resolveDropTargetProps(uploadAttachments, fileDrop)}
+      // A disabled composer still consumes drops to prevent browser navigation to a file.
+      {...(uploadAttachments === undefined ? {} : fileDrop.targetProps)}
     >
       {fileDrop.draggingFiles ? (
         <span className="jini-chat-pane__drop-announcement" role="status">
           {t('Drop files to attach')}
         </span>
       ) : null}
-      <ChatPaneComposerBlocker pane={pane} t={t} sendDisabledReasonId={sendDisabledReasonId}
+      <ChatPaneComposerBlocker uploadsPending={pane.sendBlocker === 'uploads-pending'} sendDisabledReasonId={sendDisabledReasonId}
         sendDisabledReason={sendDisabledReason} showsNotice={showsNotice} />
       <Composer
         report={report}
@@ -220,13 +209,13 @@ export function ChatPaneComposerArea({
   );
 }
 
-function ChatPaneComposerBlocker({ pane, t, sendDisabledReasonId, sendDisabledReason, showsNotice }: {
-  pane: UseChatPaneResult; t: (key: string) => string; sendDisabledReasonId: string;
+function ChatPaneComposerBlocker({ uploadsPending, sendDisabledReasonId, sendDisabledReason, showsNotice }: {
+  uploadsPending: boolean; sendDisabledReasonId: string;
   sendDisabledReason: string | undefined; showsNotice: boolean;
 }): ReactNode {
   return showsNotice ? (
         <div id={sendDisabledReasonId} className="jini-chat-pane__status jini-chat-pane__blocker" role="status">
-          {pane.sendBlocker === 'uploads-pending' ? <Icon name="spinner" size={13} /> : null}
+          {uploadsPending ? <Icon name="spinner" size={13} /> : null}
           <span>{sendDisabledReason}</span>
         </div>
   ) : null;
