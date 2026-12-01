@@ -81,3 +81,14 @@ test('namespace creators and mixed exports preserve runtime edges while shadowed
   assert.deepEqual(createTypeScriptImportReader({ compiler: ts }).imports({ file: 'built.ts', source }),
     ['node:module', 'namespace-created', 'global-created', 'mixed', 'namespace', 'empty']);
 });
+
+test('an unbound ordinary factory does not create a CommonJS loader', () => {
+  const source = [
+    'const local = makeClient(import.meta.url);',
+    'local("not-a-module");',
+    'makeClient("not-a-module-either");',
+    'const load = createRequire(import.meta.url);',
+    'load("real-module");',
+  ].join('\n');
+  assert.deepEqual(createTypeScriptImportReader({ compiler: ts }).imports({ file: 'built.ts', source }), ['real-module']);
+});

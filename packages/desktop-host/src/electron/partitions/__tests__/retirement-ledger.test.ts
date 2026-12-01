@@ -163,3 +163,15 @@ it('prunes expired invalidations without an aside and retains legacy terminal ro
   expect(w.ledger.readStrict()).toEqual({ state: 'ok', records: [{ ...legacy, state: 'invalidated' }] });
   expect(first.id).not.toBe(legacy.id);
 });
+
+it('leaves unreadable retirement evidence intact when pruning is requested', () => {
+  const w = ledger();
+  const original = w.ledger.append({ candidate: candidate() });
+  w.store.raw = { state: 'unreadable', text: '{"v":1,' };
+  w.clock.ms += 91 * DAY;
+  expect(w.ledger.pruneTerminal({ unresolvedAsideIds: [] })).toEqual({ pruned: 0 });
+  expect(w.ledger.readStrict()).toEqual({ state: 'unknown', reason: 'ledger unreadable' });
+  expect(w.store.raw).toEqual({ state: 'unreadable', text: '{"v":1,' });
+  expect(w.store.value).toEqual({ v: 1, profile: PROFILE, records: [original] });
+  expect(w.store.quarantined).toBe(0);
+});

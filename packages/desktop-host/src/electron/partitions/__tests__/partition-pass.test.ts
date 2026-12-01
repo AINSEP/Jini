@@ -671,3 +671,48 @@ it('a non-Error maintenance failure is reported without stopping the partition p
   expect(report).toMatchObject({ result: 'done', removed: [], skipped: [{ name: A, reason: 'maintenance-failed (storage offline)' }] });
   expect(w.fs.files.get(`${ROOT}/${A}/Cookies`)).toBe('jar');
 });
+
+it('a fresh tracked claim at the cache fence preserves ambiguous cache and sign-ins', async () => {
+  const w = world(), self = proc(w, 100);
+  w.fs.tree(`${ROOT}/${B}`, { Cookies: 'jar', 'Cache/x': 'cached', 'Code Cache/y': 'compiled' });
+  let fenced = false;
+  w.fs.gate = async (op, target) => {
+    if (op === 'rename' && target.endsWith('/target.json') &&
+      [...w.fs.files.values()].some(data => data.includes(`"target":"${B}"`))) {
+      fenced = true;
+      w.tracked.names = [B];
+    }
+  };
+  const report = await pass(w, self);
+  expect(fenced).toBe(true);
+  expect(report).toMatchObject({ result: 'done', removed: [], cacheCleared: [], kept: [{ partition: B, reason: 'held' }] });
+  expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cookies` })).toBe('jar');
+  expect(await w.fs.readFile({ path: `${ROOT}/${B}/Cache/x` })).toBe('cached');
+  expect(await w.fs.readFile({ path: `${ROOT}/${B}/Code Cache/y` })).toBe('compiled');
+  expect(w.fs.dirs.has(ASIDE)).toBe(false);
+});
+
+it('unknown holders after a fresh tracked claim keep retirement pending with a held reason', async () => {
+  const w = world(), self = proc(w, 100);
+  retire(w);
+  const readHolders = self.readHoldersStrict;
+  let fenced = false;
+  self.readHoldersStrict = async () => fenced
+    ? { state: 'unknown', reason: 'holder store unreadable' } : readHolders();
+  w.fs.gate = async (op, target) => {
+    if (op === 'rename' && target.endsWith('/target.json') &&
+      [...w.fs.files.values()].some(data => data.includes(`"target":"${A}"`))) {
+      fenced = true;
+      w.tracked.names = [A];
+    }
+  };
+  try {
+    const report = await pass(w, self);
+    expect(fenced).toBe(true);
+    expect(report).toMatchObject({ result: 'done', removed: [], kept: [{ partition: A, reason: 'held' }] });
+    expect(record(w)).toMatchObject([{ partition: A, state: 'pending', lastReason: 'held' }]);
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cookies` })).toBe('jar');
+    expect(await w.fs.readFile({ path: `${ROOT}/${A}/Cache/x` })).toBe('c');
+    expect(w.fs.dirs.has(ASIDE)).toBe(false);
+  } finally { self.readHoldersStrict = readHolders; }
+});

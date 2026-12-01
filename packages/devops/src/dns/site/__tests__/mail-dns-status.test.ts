@@ -7,6 +7,18 @@ import { verifyDomainDns } from '../dns-changes.js';
 
 const verdict = { state: 'verified', domain: hostname, providerId: 'mailer' } as const;
 
+test('an unknown provider verdict with an explicitly unset domain exposes null and preserves its refusal', async () => {
+  const { deps } = dnsFixture();
+  const provider: SenderDomainVerification = { state: 'unknown', providerId: 'mailer', reason: 'Domain lookup unavailable' };
+  // A JavaScript provider may include an optional key whose value is undefined.
+  Object.defineProperty(provider, 'domain', { value: undefined, enumerable: true });
+  const result = await readMailDnsStatus({}, {
+    ...deps, senderDomainVerification: async () => provider, mailRequirements: async () => null,
+  });
+  expect(result).toEqual({ state: 'requirements_unavailable', senderDomain: null, providerId: 'mailer',
+    providerVerification: provider, untrusted: true, message: 'Domain lookup unavailable' });
+});
+
 test('without a discovered zone an outside record keeps its full host name in the unknown evidence', async () => {
   const f = dnsFixture({ ns: {} });
   const name = 'mail.other.test';

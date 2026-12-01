@@ -117,6 +117,29 @@ test("precheck refuses kind changes, unusable slugs, competing holders and trash
   expect(await f.repo.listRevisions({ workspaceId: "destination", postId: "story" })).toEqual([]);
 });
 
+test("precheck refuses a destination moved to trash between its two repository reads", async () => {
+  const existing = { ...source, workspaceId: "destination" };
+  const f = fixture([existing]);
+  const findById = f.repo.findById.bind(f.repo);
+  let reads = 0;
+  const read = vi.spyOn(f.repo, 'findById').mockImplementation(async input => {
+    const row = await findById(input);
+    // Model a concurrent trash write after the factory's read but before the contributor's read.
+    if (++reads === 1 && row) await f.repo.save({ ...row, deletedAt: now });
+    return row;
+  });
+  try {
+    const handler = contributePostPublish(policy).build(f.deps);
+    expect(await handler.precheck({ entity: entity() })).toBe(
+      "post 'story' is in the trash at this destination — restore it before publishing over it, or publishing would resurrect it as live content",
+    );
+    expect(read.mock.calls).toEqual([[key], [key]]);
+    expect(await findById(key)).toEqual({ ...existing, deletedAt: now });
+    expect(await f.repo.listRevisions({ workspaceId: "destination", postId: "story" })).toEqual([]);
+    expect(await f.changes.listByWorkspace({ workspaceId: "destination" })).toEqual([]);
+  } finally { read.mockRestore(); }
+});
+
 test("apply transfers access and presentation while preserving destination-local metadata on update", async () => {
   const f = fixture();
   const handler = contributePostPublish(policy).build(f.deps);

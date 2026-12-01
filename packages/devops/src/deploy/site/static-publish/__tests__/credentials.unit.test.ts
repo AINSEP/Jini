@@ -1,8 +1,26 @@
 import assert from 'node:assert/strict';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import type { DigestCryptoPort } from '@jini-ai/core/records';
 import { composePublishCredentialSource, type DbPublishCredentialSourceDeps } from '../credentials.js';
 import { createDbPublishCredentialSource, createEnvPublishCredentialSource, projectConnectionForPublish, redactDeployTargetMessage, toDeployTargetCredential } from "../credentials.js";
 import { credentialFixture, credentialSpec } from "./credential.fixture.js";
+
+test('self-hosted composition uses the injected digest port for environment verification bases', async () => {
+  const f = credentialFixture();
+  const digest = vi.fn<DigestCryptoPort['subtle']['digest']>(async () => new Uint8Array(32).fill(0xab).buffer);
+  const source = composePublishCredentialSource({
+    workspaceId: 'workspace-7', executionMode: 'self-hosted-cli', dbDeps: f.dbDeps,
+    env: { PRIMARY_KEY: ' env-only ', PUBLISH_ACCOUNT: ' operator ' }, crypto: { subtle: { digest } },
+  });
+  const input = { workspaceId: 'workspace-7', target: 'host' };
+  const basis = { kind: 'env', fingerprint: 'ab'.repeat(32) };
+  expect(await source.resolve(input)).toEqual({ ok: true, token: 'env-only', account: 'operator', basis });
+  expect(await source.isConfigured(input)).toEqual({ configured: true, basis });
+  expect(digest.mock.calls).toEqual([
+    ['SHA-256', new TextEncoder().encode('["env-only",[["account","operator"]]]')],
+    ['SHA-256', new TextEncoder().encode('["env-only",[["account","operator"]]]')],
+  ]);
+});
 
 test('an explicit unavailable connection never falls back to environment credentials', async () => {
   const dbDeps = { describeCredential: async () => null, resolveForPublish: async () => null,
