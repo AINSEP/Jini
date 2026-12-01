@@ -27,7 +27,7 @@ import type {
   NotifyConfig,
 } from "./types.js";
 
-import { resolveFormCollectionPlan, validateFormProviderSelection, type FormCollectionRegistry } from "./provider.js";
+import { resolveFormCollectionPlan, validateFormProviderSelection, type FormCollectionRegistry } from "../core/form-collection.js";
 import type { FormAuthoring, HtmlFormDefinitionRecord } from "./fields-json.js";
 
 export interface FormWriteServiceDeps {
@@ -69,12 +69,8 @@ export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MIN_NAME_LENGTH = 1;
 export const MAX_NAME_LENGTH = 200;
 
-function defaultNotify(): NotifyConfig {
-  return { enabled: false, recipients: [] };
-}
-
 function validateNotify(notify: NotifyConfig | undefined): NotifyConfig {
-  const resolved = notify ?? defaultNotify();
+  const resolved = notify ?? { enabled: false, recipients: [] };
   if (!Array.isArray(resolved.recipients)) {
     throw new FormFieldValidationError({
       message: "notify.recipients must be an array", fieldErrors: [
@@ -252,59 +248,60 @@ function updatedFormFields(existing: FormDefinitionRecord, patch: UpdateFormDefi
   return fields;
 }
 
+/** Runs either edit under the gateway's authorization and transaction, before reading the row. */
+async function saveFormDefinitionUpdate(
+  { deps, input, summary, edit }: {
+    deps: FormWriteServiceDeps;
+    input: SetFormDefinitionStatusRequired["input"] | UpdateFormDefinitionRequired["input"];
+    summary: string;
+    edit: (required: { existing: FormDefinitionRecord }) => { definition: HtmlFormDefinitionRecord; expectedVersion: number };
+  },
+  optional: FormWriteOptional = {},
+): Promise<{ definition: FormDefinitionRecord }> {
+  const { result } = await deps.executeCommand({
+    deps: formCommandDeps({ deps }, { outbox: optional.outbox }),
+    command: {
+      workspaceId: input.workspaceId, actor: input.actor, summary,
+      idempotencyKey: optional.idempotencyKey, permission: deps.permission,
+    },
+    mutation: {
+      entityType: "form_definition", entityId: input.formId, operation: "update",
+      captureInverse: async () => null,
+      execute: async () => {
+        const existing = await requireFormDefinition({ repo: deps.repo, workspaceId: input.workspaceId, formId: input.formId });
+        const edited = edit({ existing });
+        const definition: HtmlFormDefinitionRecord = {
+          ...edited.definition, updatedAt: kernelNowIso({ clock: deps.clock }), version: existing.version + 1,
+        };
+        // Editors supply their basis; status flips and legacy edits compare against this read.
+        await deps.repo.update(definition, { expectedVersion: edited.expectedVersion });
+        return { definition };
+      },
+    },
+  });
+  return result;
+}
+
 export async function updateFormDefinition(
   required: UpdateFormDefinitionRequired,
   optional: UpdateFormDefinitionOptional = {}
 ): Promise<{ definition: FormDefinitionRecord }> {
   if (optional.authoring) return updateAuthoredFormDefinition(required, optional);
   const { deps, input } = required;
-
-  const { result } = await deps.executeCommand({
-    deps: formCommandDeps({ deps }, { outbox: optional.outbox }),
-    command: {
-      workspaceId: input.workspaceId,
-      actor: input.actor,
-      summary: `Update form definition '${input.formId}'`,
-      idempotencyKey: optional.idempotencyKey,
-      permission: deps.permission,
+  return saveFormDefinitionUpdate({
+    deps, input, summary: `Update form definition '${input.formId}'`,
+    edit: ({ existing }) => {
+      const name = input.patch.name !== undefined ? input.patch.name : existing.name;
+      if (input.patch.name !== undefined) validateNameAndSlug(name, existing.slug, deps.reservedSlugs);
+      const fields = updatedFormFields(existing, input.patch);
+      const notify = input.patch.notify !== undefined ? validateNotify(input.patch.notify) : existing.notify;
+      assertProvider({ provider: input.patch.provider, stored: (existing as HtmlFormDefinitionRecord).provider, slug: existing.slug, providers: deps.formCollectionProviders?.() });
+      return {
+        definition: { ...existing, name, fields, ...(input.patch.provider ? { provider: input.patch.provider } : {}), notify, slug: existing.slug },
+        expectedVersion: optional.expectedVersion ?? existing.version,
+      };
     },
-    mutation: {
-      entityType: "form_definition",
-      entityId: input.formId,
-      operation: "update",
-      captureInverse: async () => null,
-      execute: async () => {
-        const existing = await requireFormDefinition({ repo: deps.repo, workspaceId: input.workspaceId, formId: input.formId });
-
-        const name = input.patch.name !== undefined ? input.patch.name : existing.name;
-        if (input.patch.name !== undefined) {
-          validateNameAndSlug(name, existing.slug, deps.reservedSlugs);
-        }
-
-        const fields = updatedFormFields(existing, input.patch);
-
-        const notify = input.patch.notify !== undefined ? validateNotify(input.patch.notify) : existing.notify;
-        assertProvider({ provider: input.patch.provider, stored: (existing as HtmlFormDefinitionRecord).provider, slug: existing.slug, providers: deps.formCollectionProviders?.() });
-
-        const definition: HtmlFormDefinitionRecord = {
-          ...existing,
-          name,
-          fields,
-          ...(input.patch.provider ? { provider: input.patch.provider } : {}),
-          notify,
-          slug: existing.slug,
-          updatedAt: kernelNowIso({ clock: deps.clock }),
-          version: existing.version + 1,
-        };
-        // The editor's basis when sent; otherwise this request's own read, so a basis-less (legacy
-        // API) edit still cannot write its whole row over an edit that landed after that read.
-        await deps.repo.update(definition, { expectedVersion: optional.expectedVersion ?? existing.version });
-        return { definition };
-      },
-    },
-  });
-
-  return result;
+  }, optional);
 }
 
 export interface SetFormDefinitionStatusRequired {
@@ -323,38 +320,10 @@ export async function setFormDefinitionStatus(
   optional: FormWriteOptional = {}
 ): Promise<{ definition: FormDefinitionRecord }> {
   const { deps, input } = required;
-
-  const { result } = await deps.executeCommand({
-    deps: formCommandDeps({ deps }, { outbox: optional.outbox }),
-    command: {
-      workspaceId: input.workspaceId,
-      actor: input.actor,
-      summary: `Set form definition '${input.formId}' status to '${input.status}'`,
-      idempotencyKey: optional.idempotencyKey,
-      permission: deps.permission,
-    },
-    mutation: {
-      entityType: "form_definition",
-      entityId: input.formId,
-      operation: "update",
-      captureInverse: async () => null,
-      execute: async () => {
-        const existing = await requireFormDefinition({ repo: deps.repo, workspaceId: input.workspaceId, formId: input.formId });
-        const definition: HtmlFormDefinitionRecord = {
-          ...existing,
-          status: input.status,
-          updatedAt: kernelNowIso({ clock: deps.clock }),
-          version: existing.version + 1,
-        };
-        // The flip writes the whole row it read; comparing against that read keeps it from reverting
-        // a field edit that landed in between (the flip itself needs no editor basis: E2).
-        await deps.repo.update(definition, { expectedVersion: existing.version });
-        return { definition };
-      },
-    },
-  });
-
-  return result;
+  return saveFormDefinitionUpdate({
+    deps, input, summary: `Set form definition '${input.formId}' status to '${input.status}'`,
+    edit: ({ existing }) => ({ definition: { ...existing, status: input.status }, expectedVersion: existing.version }),
+  }, optional);
 }
 
 export interface FormWriteOptional {

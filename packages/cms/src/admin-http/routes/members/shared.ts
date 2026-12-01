@@ -2,7 +2,7 @@ import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/
 import type { ListPage } from "@jini-ai/core/list-page";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import type { AdminMemberSource } from "../../http/members.js";
+import type { AdminMemberResponse } from "../../http/members.js";
 
 /**
  * @file Shared guards and error mapping for the `members` admin route specs.
@@ -23,9 +23,9 @@ export interface MemberRoutePrincipal { id: string }
  * branded-id parameter types assignable.
  */
 export interface MemberReadPort {
-  findById(required: { workspaceId: string; id: string }): Promise<AdminMemberSource | null>;
+  findById(required: { workspaceId: string; id: string }): Promise<AdminMemberResponse | null>;
   /** Members ordered by id, one keyset page; a cursor the list did not issue is refused (`ToolInputError`). */
-  list(required: { workspaceId: string }, optional?: { limit?: number; cursor?: string | null }): Promise<ListPage<AdminMemberSource>>;
+  list(required: { workspaceId: string }, optional?: { limit?: number; cursor?: string | null }): Promise<ListPage<AdminMemberResponse>>;
 }
 
 /**

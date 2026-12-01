@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { trashMoveRoute, type TrashMoveFn, type TrashMoveOutcome } from "../items.js";
+import type { MoveToTrashOutcome } from "@jini-ai/core/contracts/site/cms-trash";
+import { trashMoveRoute, type TrashMoveFn } from "../items.js";
 import { PRINCIPAL, raw, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
 
 const run = (body: unknown, moveToTrash: TrashMoveFn, context: { id: string } | null = PRINCIPAL) =>
@@ -34,7 +35,7 @@ describe("trashMoveRoute", () => {
     expect(asked).toEqual([{ workspaceId: WORKSPACE_ID, entityType: " theme ", entityId: " i ", actor: { principalId: PRINCIPAL.id } }]);
   });
 
-  const refusals: [TrashMoveOutcome, number, Record<string, unknown>][] = [
+  const refusals: [MoveToTrashOutcome, number, Record<string, unknown>][] = [
     [{ ok: false, reason: "unknown-type" }, 404, { error: "'form' is not a kind the Trash can hold", code: "TRASH_UNKNOWN_TYPE" }],
     [{ ok: false, reason: "not-found" }, 404, { error: "item was not found", code: "NOT_FOUND" }],
     [{ ok: false, reason: "forbidden", permission: "admin.forms.manage" }, 403, {

@@ -1,3 +1,6 @@
+import type { CommentStatus, CommentsSettings as SharedCommentsSettings } from "@jini-ai/core/contracts/site/comments-providers";
+export type { CommentStatus } from "@jini-ai/core/contracts/site/comments-providers";
+
 /**
  * @file `AdminCommentsPort` — the moderation queue for visitor-submitted comments, plus the
  * site-wide comments configuration.
@@ -20,8 +23,6 @@
  * `AdminMediaPort.deleteMedia`. Do not fold `purge` into `CommentModerationAction`; it is
  * deliberately not one of the four.
  */
-
-export type CommentStatus = "pending" | "approved" | "spam" | "trash";
 
 /** A comment as it appears in the moderation queue. */
 export interface AdminComment {
@@ -60,16 +61,7 @@ export interface AdminCommentsQueuePage {
   readonly nextCursor: string | null;
 }
 
-export interface CommentsSettings {
-  readonly enabled: boolean;
-  readonly requireModeration: boolean;
-  readonly maxDepth: number;
-  /** `null` means comments never auto-close by age. A host's own "never" sentinel, if it has one
-   *  internally, should never be sent to or expected from this port directly — always `null`. */
-  readonly closeAfterDays: number | null;
-  readonly spamAutoRejectScore: number;
-  readonly maxPerIpPerHour: number;
-}
+export interface CommentsSettings extends Readonly<SharedCommentsSettings> {}
 
 /** The four real per-comment moderation actions — see the file header for why `purge` is not a
  *  fifth member of this union. */

@@ -1,8 +1,8 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { withCredentialStoreErrors, type CredentialRouteInput } from "../credential-routes-shared.js";
+import { credentialCreateInput, credentialRouteInput, defaultCredentialRows, withCredentialStoreErrors, type CredentialRouteInput } from "../credential-routes-shared.js";
 import {
-  authorizePublishCredentials, parsePublishCredential, publishCredentialRows, PUBLISH_CREDENTIALS_BASE_PATH, verifyIfConnectionChanged,
+  authorizePublishCredentials, PUBLISH_CREDENTIALS_BASE_PATH, verifyIfConnectionChanged,
   type PreparePublishCredentialInvalidation, type PublishCredentialBaseDeps, type PublishCredentialVerification, type PublishCredentialView,
   type VerifyPublishCredential,
 } from "./shared.js";
@@ -22,29 +22,16 @@ export interface PublishCredentialCreateRouteDeps extends PublishCredentialBaseD
   verifyAfterSave: VerifyPublishCredential;
 }
 
-/** Only a project-bound create starts non-default (it is attached next); a site row, including
- *  every create where no project store is open, keeps the store's first-row auto-default.
- *  `scope`: "site" = only for this site; omitted = the project store when one is attached. */
-function createInput({ deps, body }: { deps: PublishCredentialCreateRouteDeps; body: Record<string, unknown> }, _optional: Record<string, never> = {}): PublishCredentialCreateInput {
-  return {
-    workspaceId: deps.workspaceId,
-    label: body.label,
-    connection: body.connection,
-    isDefault: body.isDefault ?? (body.scope !== "site" && deps.hasProjectStore() ? false : undefined),
-    worksFor: body.worksFor,
-    scope: body.scope,
-  };
-}
-
 export const publishCredentialCreateRoute = defineJsonRoute<CredentialRouteInput, { credential: PublishCredentialView; verification?: PublishCredentialVerification }, PublishCredentialCreateRouteDeps, unknown>({
   method: "post",
   path: PUBLISH_CREDENTIALS_BASE_PATH,
-  parse: parsePublishCredential,
+  parse: credentialRouteInput,
   handle: async ({ input, deps, authorize }) => {
     await authorizePublishCredentials({ authorize });
-    const value = await withCredentialStoreErrors({ rows: publishCredentialRows({ deps }), run: async () => {
+    const value = await withCredentialStoreErrors({ rows: defaultCredentialRows({ deps }), run: async () => {
       const invalidate = await deps.prepareInvalidation();
-      const credential = await deps.createCredential(createInput({ deps, body: input.body }));
+      const { scope, ...create } = credentialCreateInput({ deps, body: input.body });
+      const credential = await deps.createCredential({ ...create, worksFor: input.body.worksFor, scope });
       if (credential.scope === "project") await deps.useProjectKey({ keyId: credential.id });
       invalidate({ after: credential });
       // The store always requires a connection, so this always verifies; kept as the same explicit

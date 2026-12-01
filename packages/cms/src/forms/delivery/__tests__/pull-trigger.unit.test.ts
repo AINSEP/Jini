@@ -3,7 +3,7 @@
  * only, and `stop()` refuses new runs while waiting for live ones.
  */
 import { describe, expect, test } from "vitest";
-import { createFormPullTrigger } from "../index.js";
+import { createFormPullTrigger } from "../pull-trigger.js";
 
 function gate() {
   let open!: () => void;

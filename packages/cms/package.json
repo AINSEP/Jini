@@ -85,7 +85,6 @@
       "./react/posts/editor/notices/PostEditorSlugCollisionWarning": "browser",
       "./react/pages/PageExternalChangeBanner": "browser",
       "./react/media": "browser",
-      "./core/tools": "universal",
       "./trash": "universal",
       "./trash/site/adapters/plugin": "universal",
       "./trash/site/adapters/theme": "universal",
@@ -126,7 +125,6 @@
       "./media/cover-image": "node",
       "./forms": "universal",
       "./forms/field-length-caps": "universal",
-      "./forms/email-sender": "universal",
       "./forms/html": "node",
       "./forms/sql": "node",
       "./forms/express": "node",
@@ -188,7 +186,6 @@
       "./admin-http/routes/system/assistant-daemon": "universal",
       "./admin-http/routes/system/module-status": "universal",
       "./admin-http/http/entity-not-live": "universal",
-      "./admin-http/routes/assistant/execution-request-fields": "universal",
       "./admin-http/routes/settings/preview-feed-access": "universal",
       "./admin-http/sea-runtime": "node",
       "./public-http/http/site/render/media-playback-copy": "universal",
@@ -236,7 +233,6 @@
       "./forms/site/import-remote-submissions": "universal",
       "./forms/site/mail-outbox-readiness": "universal",
       "./forms/destinations/pull": "universal",
-      "./forms/destinations/select": "universal",
       "./comments/site/comment-targets": "universal",
       "./admin-http/http/forms": "node",
       "./comments/site/ip-hash-salt": "node",
@@ -338,7 +334,6 @@
       "./admin-http/routes/site/profile": "universal",
       "./admin-http/routes/redirects/create": "universal",
       "./admin-http/http/plugin-hook-error": "universal",
-      "./admin-http/http/forms-write-error": "universal",
       "./admin-http/routes/posts/autosave": "universal",
       "./admin-http/routes/posts/create": "universal",
       "./admin-http/routes/posts/update": "universal",
@@ -643,8 +638,6 @@
       "./media/publish-ports": "universal",
       "./redirects/publish-ports": "universal",
       "./navigation/publish-ports": "universal",
-      "./forms/publish-ports": "universal",
-      "./content-types/publish-ports": "universal",
       "./taxonomy/publish-ports": "universal",
       "./entries/publish-ports": "universal",
       "./widgets/publish-ports": "universal",
@@ -731,7 +724,6 @@
       "./react/publish-content/PublishSectionButton": "browser",
       "./publish/content/ui/PublishContentReportRow": "browser",
       "./posts/revision-thinning": "universal",
-      "./admin-http/routes/posts/revision-thinning": "universal",
       "./forms/destinations/connection-port": "universal",
       "./forms/destinations/port": "universal",
       "./media/site-generation/provider-credential-save": "universal",
@@ -874,7 +866,6 @@
       "./react/publish-content/hooks/publish-content-confirm.rules": "universal",
       "./react/publish-content/hooks/use-publish-content-confirm.hooks": "browser",
       "./core/days-remaining": "universal",
-      "./admin-http/routes/external-mcp/provider-refusal": "universal",
       "./publish/content/peer-transport-error": "universal",
       "./publish/trust/handshake-error": "universal"
     },
@@ -1197,7 +1188,6 @@
         "./public-http/routes/site/pages/render-context/taxonomy": "widgets",
         "./publish/content/content-references": "widgets",
         "./admin-http/http/forms": "forms",
-        "./admin-http/http/forms-write-error": "forms",
         "./admin-http/http/menus": "navigation",
         "./admin-http/routes/menus/get-by-id": "navigation",
         "./admin-http/routes/menus/list": "navigation",
@@ -1445,11 +1435,6 @@
       "types": "./dist/core/days-remaining.d.ts",
       "import": "./dist/core/days-remaining.js",
       "default": "./dist/core/days-remaining.js"
-    },
-    "./admin-http/routes/external-mcp/provider-refusal": {
-      "types": "./dist/admin-http/routes/external-mcp/provider-refusal.d.ts",
-      "import": "./dist/admin-http/routes/external-mcp/provider-refusal.js",
-      "default": "./dist/admin-http/routes/external-mcp/provider-refusal.js"
     },
     "./publish/content/peer-transport-error": {
       "types": "./dist/publish/content/peer-transport-error.d.ts",
@@ -1806,11 +1791,6 @@
       "import": "./dist/presentation/index.js",
       "default": "./dist/presentation/index.js"
     },
-    "./core/tools": {
-      "types": "./dist/core/tools/index.d.ts",
-      "import": "./dist/core/tools/index.js",
-      "default": "./dist/core/tools/index.js"
-    },
     "./media/import": {
       "types": "./dist/media/import/index.d.ts",
       "import": "./dist/media/import/index.js",
@@ -2041,11 +2021,6 @@
       "import": "./dist/forms/field-length-caps.js",
       "default": "./dist/forms/field-length-caps.js"
     },
-    "./forms/email-sender": {
-      "types": "./dist/forms/email-sender.d.ts",
-      "import": "./dist/forms/email-sender.js",
-      "default": "./dist/forms/email-sender.js"
-    },
     "./forms/html": {
       "types": "./dist/forms/html/index.d.ts",
       "import": "./dist/forms/html/index.js",
@@ -2057,9 +2032,9 @@
       "default": "./dist/forms/sql/index.js"
     },
     "./forms/express": {
-      "types": "./dist/forms/express/index.d.ts",
-      "import": "./dist/forms/express/index.js",
-      "default": "./dist/forms/express/index.js"
+      "types": "./dist/forms/express/handler.d.ts",
+      "import": "./dist/forms/express/handler.js",
+      "default": "./dist/forms/express/handler.js"
     },
     "./comments": {
       "types": "./dist/comments/index.d.ts",
@@ -2067,14 +2042,14 @@
       "default": "./dist/comments/index.js"
     },
     "./comments/sql": {
-      "types": "./dist/comments/sql/index.d.ts",
-      "import": "./dist/comments/sql/index.js",
-      "default": "./dist/comments/sql/index.js"
+      "types": "./dist/comments/sql/repo.d.ts",
+      "import": "./dist/comments/sql/repo.js",
+      "default": "./dist/comments/sql/repo.js"
     },
     "./comments/express": {
-      "types": "./dist/comments/express/index.d.ts",
-      "import": "./dist/comments/express/index.js",
-      "default": "./dist/comments/express/index.js"
+      "types": "./dist/comments/express/submit-handler.d.ts",
+      "import": "./dist/comments/express/submit-handler.js",
+      "default": "./dist/comments/express/submit-handler.js"
     },
     "./redirects": {
       "types": "./dist/redirects/index.d.ts",
@@ -2330,11 +2305,6 @@
       "types": "./dist/admin-http/http/entity-not-live.d.ts",
       "import": "./dist/admin-http/http/entity-not-live.js",
       "default": "./dist/admin-http/http/entity-not-live.js"
-    },
-    "./admin-http/routes/assistant/execution-request-fields": {
-      "types": "./dist/admin-http/routes/assistant/execution-request-fields.d.ts",
-      "import": "./dist/admin-http/routes/assistant/execution-request-fields.js",
-      "default": "./dist/admin-http/routes/assistant/execution-request-fields.js"
     },
     "./admin-http/routes/settings/preview-feed-access": {
       "types": "./dist/admin-http/routes/settings/preview-feed-access.d.ts",
@@ -2630,11 +2600,6 @@
       "types": "./dist/forms/destinations/pull.d.ts",
       "import": "./dist/forms/destinations/pull.js",
       "default": "./dist/forms/destinations/pull.js"
-    },
-    "./forms/destinations/select": {
-      "types": "./dist/forms/destinations/select.d.ts",
-      "import": "./dist/forms/destinations/select.js",
-      "default": "./dist/forms/destinations/select.js"
     },
     "./comments/site/comment-targets": {
       "types": "./dist/comments/site/comment-targets.d.ts",
@@ -3135,11 +3100,6 @@
       "types": "./dist/admin-http/routes/redirects/create.d.ts",
       "import": "./dist/admin-http/routes/redirects/create.js",
       "default": "./dist/admin-http/routes/redirects/create.js"
-    },
-    "./admin-http/http/forms-write-error": {
-      "types": "./dist/admin-http/http/forms-write-error.d.ts",
-      "import": "./dist/admin-http/http/forms-write-error.js",
-      "default": "./dist/admin-http/http/forms-write-error.js"
     },
     "./admin-http/http/plugin-hook-error": {
       "types": "./dist/admin-http/http/plugin-hook-error.d.ts",
@@ -4611,16 +4571,6 @@
       "import": "./dist/navigation/publish-ports.js",
       "default": "./dist/navigation/publish-ports.js"
     },
-    "./forms/publish-ports": {
-      "types": "./dist/forms/publish-ports.d.ts",
-      "import": "./dist/forms/publish-ports.js",
-      "default": "./dist/forms/publish-ports.js"
-    },
-    "./content-types/publish-ports": {
-      "types": "./dist/content-types/publish-ports.d.ts",
-      "import": "./dist/content-types/publish-ports.js",
-      "default": "./dist/content-types/publish-ports.js"
-    },
     "./taxonomy/publish-ports": {
       "types": "./dist/taxonomy/publish-ports.d.ts",
       "import": "./dist/taxonomy/publish-ports.js",
@@ -5050,11 +5000,6 @@
       "types": "./dist/posts/revision-thinning.d.ts",
       "import": "./dist/posts/revision-thinning.js",
       "default": "./dist/posts/revision-thinning.js"
-    },
-    "./admin-http/routes/posts/revision-thinning": {
-      "types": "./dist/admin-http/routes/posts/revision-thinning.d.ts",
-      "import": "./dist/admin-http/routes/posts/revision-thinning.js",
-      "default": "./dist/admin-http/routes/posts/revision-thinning.js"
     },
     "./forms/destinations/connection-port": {
       "types": "./dist/forms/destinations/connection-port.d.ts",

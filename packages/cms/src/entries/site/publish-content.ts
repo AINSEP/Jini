@@ -1,3 +1,4 @@
+import { toKernelOutbox } from "../../core/kernel-outbox.js";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
 
 import { PublishContentApplyRowError } from "../../publish/transfer/apply-errors.js";
@@ -17,7 +18,6 @@ import {
   EntrySlugConflictError,
   ForbiddenError,
   importEntry,
-  toEntryOutbox,
   VersionConflictError,
   type EntryStatus,
 } from "@jini-ai/cms/entries";
@@ -80,7 +80,7 @@ async function writeCollectionEntry({ ports, deps, workspaceId, id, state, expec
           clock: deps.clock,
           // Preserve Jini's entry scope along with the gateway's publish-type stamp.
           authorize: adaptLegacyAuthorize({ authorize: gateway.authorize }),
-          outbox: toEntryOutbox({ outbox: gateway.outbox, clock: deps.clock, idGen: deps.idGen, workspaceId }),
+          outbox: toKernelOutbox({ outbox: gateway.outbox, clock: deps.clock, idGen: deps.idGen, workspaceId }),
         },
         input: {
           actorId: principalId,

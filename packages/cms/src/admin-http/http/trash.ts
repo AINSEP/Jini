@@ -1,18 +1,9 @@
 import { daysRemaining } from "../../core/days-remaining.js";
-import type { TrashItem } from "../../trash/index.js";
+import { SYSTEM_ACTOR_PRINCIPAL_ID, type TrashItem } from "../../trash/ports.js";
 
 /**
  * @file The admin Trash screen's row shape, moved with the list route.
  */
-
-/**
- * The principal id the boot-time widget adoption writes as its actor
- * (`../../widgets/write-service.ts`'s `ADOPTION_ACTOR`) — today the only non-human actor the
- * Trash records. No user account can ever hold this id, so a row bearing it can never be a
- * real, since-removed user account; `actorIsSystem` lets the admin UI tell the two apart instead of
- * both collapsing into "Deleted user".
- */
-const SYSTEM_ACTOR_PRINCIPAL_ID = "system";
 
 /** One row of the admin Trash screen. */
 export interface AdminTrashRow {

@@ -3,7 +3,8 @@ import type { OutboxPort, OutboxRecord } from '@jini-ai/core/contracts/events';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
 import { InMemoryWorkspaceRepo, WorkspaceNotFoundError, type WorkspaceRepoPort } from '../../../../workspace/index.js';
-import { parseWorkspaceCreateBody, workspaceCreateFailure, workspaceCreateRoute, type WorkspaceCreateRouteDeps } from '../create.js';
+import { workspaceCreateFailure } from '../deps.js';
+import { parseWorkspaceCreateBody, workspaceCreateRoute, type WorkspaceCreateRouteDeps } from '../create.js';
 
 const BASE = '/api/admin/v1/workspaces';
 const existing = { id: 'existing', name: 'Existing', slug: 'acme', createdAt: '2026-01-01T00:00:00.000Z', version: 1 };

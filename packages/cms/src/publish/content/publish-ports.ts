@@ -4,7 +4,7 @@ import type { PostPublishPorts } from "../../posts/post-publish-ports.js";
 import type { MediaPublishPorts } from "../../media/publish-ports.js";
 import type { RedirectPublishPorts } from "../../redirects/publish-ports.js";
 import type { MenuPublishPorts } from "../../navigation/publish-ports.js";
-import type { FormPublishPorts } from "../../forms/publish-ports.js";
+import type { FormPublishPorts } from "../../forms/ports.js";
 import type { ContentTypePublishPorts } from "../../content-types/publish-ports.js";
 import type { TaxonomyPublishPorts } from "../../taxonomy/publish-ports.js";
 import type { EntryPublishPorts } from "../../entries/publish-ports.js";

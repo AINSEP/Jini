@@ -680,11 +680,13 @@
  "./contracts/content-types": {
   "types": "./dist/contracts/content-types.d.ts",
   "symbols": {
+   "COLLECTION_DISPLAYABLE_FIELD_KINDS": "variable:abbd649b9b",
    "ContentTypeFieldDef": "interface:076dcc82a6",
    "ContentTypeFieldKind": "type:4af0e30562",
    "ContentTypeRecord": "interface:1af07f54fa",
    "ContentTypeStatus": "type:1c59857e8b",
-   "IndexableFieldKind": "type:02961ffd8c"
+   "IndexableFieldKind": "type:02961ffd8c",
+   "humanizeFieldName": "function:2f921dfc74"
   }
  },
  "./contracts/credentials": {
@@ -1709,6 +1711,7 @@
  "./contracts/site/cms-forms": {
   "types": "./dist/contracts/site/cms-forms.d.ts",
   "symbols": {
+   "FORM_DELIVERY_LEDGER_CODES": "variable:953834f37b",
    "FieldDescriptor": "type:1ace20be77",
    "FieldType": "type:31a4c82f13",
    "FormDefinitionRecord": "interface:8e29d51f66",
@@ -1716,7 +1719,7 @@
    "FormDefinitionStatus": "type:85f8c75575",
    "FormDeliveryBinding": "interface:ebce7cdd99",
    "FormDeliveryConnectionPort": "type:d9b3e14ea6",
-   "FormDeliveryErrorCode": "type:7a8e9e5ca1",
+   "FormDeliveryErrorCode": "type:63c2edd6c0",
    "FormDeliveryJobStatus": "interface:c2bfeaa7fd",
    "FormDeliveryState": "type:4a3b059a0c",
    "FormDestinationCredential": "interface:48803bce99",
@@ -1745,7 +1748,9 @@
    "AdminMailStatusDto": "type:f9764f0536",
    "AdminMailSuppressionRemovalPreviewDto": "interface:b04bd241b5",
    "AdminMailTestSendDto": "interface:fb6ae2eb93",
-   "AdminMailTestSendOutcomeDto": "interface:79214b500c"
+   "AdminMailTestSendOutcomeDto": "interface:79214b500c",
+   "MailProviderCredentialInput": "interface:485eee3b64",
+   "MailProviderOperationCode": "type:6ff9643a82"
   }
  },
  "./contracts/site/cms-media": {
@@ -1805,8 +1810,7 @@
    "AdminMenuStatus": "type:e32996a7ee",
    "AdminMenuTargetDto": "type:e190812bd9",
    "AdminMenuTermTargetDto": "interface:92e299b2c5",
-   "AdminMenuUrlTargetDto": "interface:6895186605",
-   "AdminTrashMenuEnvelope": "interface:7f1face6df"
+   "AdminMenuUrlTargetDto": "interface:6895186605"
   }
  },
  "./contracts/site/cms-plugins": {
@@ -1900,6 +1904,7 @@
   "types": "./dist/contracts/site/cms-trash.d.ts",
   "symbols": {
    "AdminTrashItemDto": "interface:500c1095d0",
+   "AdminTrashMoveEnvelope": "interface:be2af69535",
    "AdminTrashPageDto": "interface:4a9993bb0c",
    "AdminTrashPurgeOutcome": "type:e08b1503c2",
    "AdminTrashPurgeReportDto": "interface:4fe3fd1e60",

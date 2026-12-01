@@ -124,7 +124,7 @@ function toReportedError(event: Extract<BrowserTelemetryEvent, { type: "error" }
 }
 
 /** Hands one sanitized event to its port. Ports never throw by contract; this never awaits them. */
-export function forwardBrowserTelemetry({ deps, event, principalId }: { deps: AdminBrowserTelemetryDeps; event: BrowserTelemetryEvent; principalId: string }, _optional: Record<string, never> = {}): void {
+function forwardBrowserTelemetry({ deps, event, principalId }: { deps: AdminBrowserTelemetryDeps; event: BrowserTelemetryEvent; principalId: string }, _optional: Record<string, never> = {}): void {
   if (event.type === "pageview") {
     void deps.tracker.capture({ name: "admin_pageview", userId: principalId }, { properties: { route: event.route } });
     return;

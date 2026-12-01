@@ -13,7 +13,7 @@ import {
 } from "./shared.js";
 
 /** The deps this route reads: the update service's collaborators plus the host's raw-HTML policy. */
-export interface MenuUpdateTreeRouteDeps extends Pick<UpdateMenuTreeDeps, "clock" | "idGen" | "outbox"> {
+interface MenuUpdateTreeRouteDeps extends Pick<UpdateMenuTreeDeps, "clock" | "idGen" | "outbox"> {
   /** Words a classified error for the caller (see {@link OutwardErrorMessage}). */
   outwardErrorMessage: OutwardErrorMessage;
   workspaceId: string;
@@ -26,7 +26,7 @@ export interface MenuUpdateTreeRouteDeps extends Pick<UpdateMenuTreeDeps, "clock
 }
 
 /** The PUT body's fields plus the path id. `items` is absent only on an HTML-mode write. */
-export interface MenuUpdateTreeInput {
+interface MenuUpdateTreeInput {
   menuId: string;
   items: NavItemNode[] | undefined;
   expectedVersion: number;

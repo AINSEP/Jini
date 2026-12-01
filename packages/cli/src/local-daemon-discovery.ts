@@ -45,7 +45,7 @@ function resolveRegistryPathFromOptions(options: LocalDaemonDiscoveryOptions): s
  * process's pid is still alive (a stale record left behind by a daemon that crashed rather than
  * shut down cleanly is never trusted — see `readLiveDaemonRegistryRecord`), and returns its
  * `url`. Resolves to `null` (never rejects) when no live record is found, so `resolveDaemonUrl`
- * falls through to its own `defaultUrl`/error exactly as if no `discover` had been supplied at
+ * reports no resolved URL exactly as if no `discover` had been supplied at
  * all — a missing or stale local daemon is an ordinary, expected outcome here, not a failure.
  *
  * @throws Synchronously, at build time (not when the returned probe is later called), when

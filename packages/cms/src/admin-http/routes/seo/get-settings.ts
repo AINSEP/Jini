@@ -5,10 +5,10 @@ import type { SeoSettings } from "../../../seo/types.js";
 import { authorizeSeo, type SeoRoutePrincipal } from "./shared.js";
 
 /** Reads the workspace's `seo.*` settings. Injected: the settings ledger mapping is the host's. */
-export type SeoSettingsReadFn = (required: { workspaceId: string }) => Promise<SeoSettings>;
+type SeoSettingsReadFn = (required: { workspaceId: string }) => Promise<SeoSettings>;
 
 /** The deps this route reads. */
-export interface SeoGetSettingsRouteDeps {
+interface SeoGetSettingsRouteDeps {
   workspaceId: string;
   seoReady: PromiseLike<unknown>;
   readSeoSettings: SeoSettingsReadFn;

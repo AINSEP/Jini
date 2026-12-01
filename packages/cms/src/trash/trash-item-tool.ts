@@ -47,7 +47,7 @@ import {
   type AgentToolDefinition,
   type ToolMetadataById,
 } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 // `ToolInputError` so a refusal reaches the model with its message intact rather than as a redacted
 // 500 — see `features/comments/tool-registrations.ts`'s identical import.

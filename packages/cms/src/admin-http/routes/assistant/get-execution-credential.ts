@@ -3,10 +3,10 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { assistantActorId, type AssistantRoutePrincipal } from "./shared.js";
 
 /** Reads the caller's own execution credential safe view. Injected: the sealed store is the host's. */
-export type ExecutionCredentialReadFn = (required: { workspaceId: string; principalId: string }) => Promise<unknown>;
+type ExecutionCredentialReadFn = (required: { workspaceId: string; principalId: string }) => Promise<unknown>;
 
 /** The deps this route reads. */
-export interface AssistantGetExecutionCredentialRouteDeps {
+interface AssistantGetExecutionCredentialRouteDeps {
   workspaceId: string;
   readExecutionCredential: ExecutionCredentialReadFn;
 }

@@ -8,11 +8,7 @@ import type { Clock, Result } from "@jini-ai/core/primitives";
  * which domain function each tool id runs, and therefore what it actually costs — lives next to
  * those functions. `assistant/tool-registrations.ts` only assembles what every domain returns.
  *
- * Scope: 6 of 7 entries are wired — the 5 non-cleanup mutations plus the read-only
- * `collections_content_type_list`. `collections_plan_cleanup`/`collections_execute_cleanup` are
- * declared unwired — the destructive token-gated ceremony, whose mapping is deferred per this
- * catalog's own deferred list. `ToolRegistry.list()` will not show them, which is intentional: no silent stub
- * registrations that could look like a bug if ever actually invoked.
+ * Scope: the five schema/lifecycle mutations and the read-only listing are wired.
  *
  * `ToolPolicy.authorize` is a pass-through for every entry here (see `buildDomainRegistrations`).
  * For the five mutations, that is the "one evaluator" rule: each domain entrypoint —
@@ -26,19 +22,16 @@ import type { Clock, Result } from "@jini-ai/core/primitives";
  * expectations from the catalog itself — so a future tool wired here whose handler does NOT
  * self-enforce fails rather than silently inheriting the pass-through.
  *
- * `collections_content_type_list` is the exception: `listContentTypes` (`list.ts`) is a pure
- * pass-through read with no `authorize()` call of its own — exactly like the host app's `src/server/inbound/admin-http/routes/content-types/list.ts`,
- * which checks `admin.collections.read` in the route BEFORE calling it. Its handler
- * below does the identical explicit `requireToolPermission` check, in the route's place, the same
- * pattern `comments/tool-registrations.ts` uses for `comments_list_moderation_queue`.
+ * The listing handler checks `admin.collections.read` before calling the injected read port,
+ * matching the HTTP listing route's authorization order.
  */
 import type { AuthorizeFn, OutboxPort } from "@jini-ai/core/contracts/events";
 import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, decorateWithSchema, fromResult, indexCatalogById, requireInputRecord, requireNoInput, requireNumber, requireString } from "@jini-ai/core/registration-kit";
 import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { contentTypesAgentToolCatalog } from "./agent-tools.js";
 import { parseContentTypeFieldDefs } from "./field-defs.js";
-import { listContentTypes, type ContentTypeListPort } from "./list.js";
+import type { ContentTypeListPort } from "./list.js";
 import { deprecateContentType, reactivateContentType, tombstoneContentType, type LifecycleTransitionInput, type TeardownIndexProvisionerPort } from "./lifecycle.js";
 import { toContentTypeOutbox } from "./repo.memory.js";
 import type { ContentTypeFieldDef, ContentTypeRecord } from "./types.js";
@@ -67,16 +60,13 @@ export interface ContentTypesToolDeps {
   reservedContentTypeKeys?: ReadonlySet<string>;
 }
 
-/** Descriptors for the 2 cleanup tools this pass does not wire — see file header. */
-const UNWIRED_CONTENT_TYPES_TOOL_IDS: ReadonlySet<string> = new Set(["collections_plan_cleanup", "collections_execute_cleanup"]);
-
 /**
  * This wiring layer's OWN risk classification, authored from what each handler below actually
  * calls — deliberately a second, independent source rather than a read of the catalog's own
  * `sideEffects` field. See `DerivedRiskByToolId` in the kit for why that independence matters.
  */
 export const contentTypesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
-  // -> listContentTypes (list.ts): one repo.listByWorkspace read, no write of any kind.
+  // -> repo.listByWorkspace: one read, no write of any kind.
   ["collections_content_type_list", "none"],
   // -> registerContentType (write-service.ts): repo.save + appendRevision in one tx.
   ["collections_content_type_define", MUTATES_DURABLE_STATE],
@@ -213,7 +203,7 @@ export function buildContentTypesRegistrations(routeDeps: ContentTypesToolDeps):
     collections_content_type_list: async (ctx) => {
       requireNoInput({ input: ctx.input });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.collections.read" }, { entityType: "content-type" });
-      const { items } = await listContentTypes({ repo: routeDeps.contentTypeRepo, workspaceId: routeDeps.workspaceId });
+      const items = await routeDeps.contentTypeRepo.listByWorkspace({ workspaceId: routeDeps.workspaceId });
       return { contentTypes: items.map(toContentTypeView) };
     },
     collections_content_type_define: createContentTypeDefinitionHandler(routeDeps),
@@ -244,5 +234,5 @@ export function buildContentTypesRegistrations(routeDeps: ContentTypesToolDeps):
     catalog: CATALOG_BY_ID,
     handlers,
     derivedRisk: contentTypesDerivedRisk,
-  }, { unwiredToolIds: UNWIRED_CONTENT_TYPES_TOOL_IDS });
+  });
 }

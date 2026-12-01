@@ -1,9 +1,7 @@
 import type { DomainEvent, OutboxRecord } from "@jini-ai/core/contracts/events";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import {
-  type FormDeliveryQueuedJob, type FormDeliveryPlan, type FormDeliveryPlanPort,
-  type FormDeliveryJobStatus, formDeliveryStatusFromOutbox,
-} from "../delivery/index.js";
+import { type FormDeliveryQueuedJob, type FormDeliveryPlan, type FormDeliveryPlanPort } from "../delivery/types.js";
+import { type FormDeliveryJobStatus, formDeliveryStatusFromOutbox } from "../delivery/status.js";
 import { DELIVERY_STATUS_MAX_LIMIT } from "../delivery-status-limits.js";
 import type { Generated, Insertable, Kysely } from "kysely";
 
@@ -173,7 +171,7 @@ export class SqlFormDeliveryRepo implements FormDeliveryPlanPort {
     const jobs = await kernel.run(db => db.withTables<Record<string, JobRow & PlanRow & OutboxRow>>().selectFrom(`${this.required.tables.jobs} as j`)
       .innerJoin(`${this.required.tables.plans} as p`, join => join.onRef("p.workspace_id", "=", JOB_WORKSPACE_ID).onRef("p.submission_id", "=", JOB_SUBMISSION_ID))
       .innerJoin(`${this.required.tables.outboxEvents} as o`, "o.id", "j.job_id")
-      .select(["o.id", "o.event_json", "o.status"])
+      .select(["o.id", "o.event_json"])
       .where(JOB_WORKSPACE_ID, "=", workspaceId).where(column, "=", id).execute());
     for (const job of jobs) {
       await kernel.run(db => db.withTables<Record<string, OutboxRow>>().updateTable(this.required.tables.outboxEvents).set(purgedJobEvent(job)).where("id", "=", job.id).execute());

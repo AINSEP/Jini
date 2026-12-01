@@ -21,9 +21,6 @@ import {
   type TaxonomyWriteRouteDeps,
 } from "./shared.js";
 
-/** The deps this route reads. */
-export type TaxonomyCreateTermRouteDeps = TaxonomyWriteRouteDeps;
-
 /** The validated create-term request: the owning taxonomy, the name and an optional parent. */
 export interface TaxonomyCreateTermInput { taxonomyId: string; name: string; parentId: string | null }
 
@@ -37,7 +34,7 @@ const CREATE_TERM_REFUSALS: readonly TaxonomyErrorRefusal[] = [
  * @file design-spec.md §2.3/§2.8 — `POST /api/admin/v1/taxonomy/:taxonomyId/terms` (creates a
  * term, AC-03/AC-13/EC-04). Gated by `admin.taxonomy.manage`.
  */
-export const taxonomyCreateTermRoute = defineJsonRoute<TaxonomyCreateTermInput, { term: Term }, TaxonomyCreateTermRouteDeps, TaxonomyRoutePrincipal>({
+export const taxonomyCreateTermRoute = defineJsonRoute<TaxonomyCreateTermInput, { term: Term }, TaxonomyWriteRouteDeps, TaxonomyRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/taxonomy/:taxonomyId/terms",
   parse: (raw) => {

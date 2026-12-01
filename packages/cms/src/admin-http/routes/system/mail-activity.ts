@@ -4,7 +4,7 @@ import type { AdminMailSuppressionRemovalPreviewDto } from "@jini-ai/core/contra
 import type { MailCaptureClearAnswer, MailCaptureClearPlan, MailCaptureClearRequest, MailCaptureClearResult } from "@jini-ai/core/contracts/mail";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { mailActorId, type MailRoutePrincipal } from "./mail-shared.js";
+import { bodyRecord, mailActorId, type MailRoutePrincipal } from "./mail-shared.js";
 
 /**
  * @file The Email page's **What uses email** and **Recent sends and failures**: thin adapters over
@@ -111,11 +111,6 @@ async function withActivityFailures<T>(
 async function requireStatusPermission({ deps, principalId }: { deps: MailStatusPermissionDeps; principalId: string }, _optional: Record<string, never> = {}): Promise<void> {
   const auth = await deps.checkPermission({ principalId, permission: deps.statusPermission });
   if (!auth.allowed) rejectForbidden({ permission: deps.statusPermission, reason: auth.reason });
-}
-
-/** The body as a plain object; anything else (none, an array, a scalar) is an empty one. @complexity O(1). */
-function bodyRecord({ body }: { body: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> {
-  return (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
 }
 
 /** `GET .../system/mail-uses`: what uses email, gated by the status permission. @complexity O(1) plus the injected report. */

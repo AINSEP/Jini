@@ -9,7 +9,7 @@ import {
 } from "./execution-shared.js";
 
 /** The detection snapshot the host answers: the current inventory plus whether a background scan is still running. */
-export interface ExecutionDetectionSnapshot {
+interface ExecutionDetectionSnapshot {
   agents: readonly ExecutionDetectedAgent[];
   discoveryPending: boolean;
 }
@@ -18,8 +18,7 @@ export interface ExecutionDetectionSnapshot {
 export type DetectAgentsFn = (required: { force: boolean }, optional?: Record<string, never>) => Promise<ExecutionDetectionSnapshot>;
 
 /** The deps this route reads: the host's assistant-management permission and its detection boundary. */
-export interface AssistantDetectAgentsRouteDeps {
-  workspaceId: string;
+interface AssistantDetectAgentsRouteDeps {
   manageAssistantPermission: string;
   detectAgents: DetectAgentsFn;
 }

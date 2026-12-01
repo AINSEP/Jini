@@ -57,10 +57,10 @@ export function encodeFormFlashCookieValue({ payload }: { payload: FormFlashPayl
   const truncatedEntries = Object.entries(payload.values).map(
     ([field, value]) => [field, value.slice(0, FORM_FLASH_MAX_FIELD_VALUE_LENGTH)] as const
   );
-  for (let keep = truncatedEntries.length; keep >= 0; keep--) {
+  for (let keep = truncatedEntries.length; keep > 0; keep--) {
     const json = JSON.stringify({ slug: payload.slug, values: Object.fromEntries(truncatedEntries.slice(0, keep)) });
     if (Buffer.byteLength(json, "utf8") <= FORM_FLASH_MAX_COOKIE_BYTES) {
-      return keep > 0 ? json : undefined;
+      return json;
     }
   }
   return undefined;

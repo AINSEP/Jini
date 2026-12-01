@@ -29,7 +29,7 @@ import type { AgentToolSideEffect, ToolHandler, ToolRegistration, HostReadVocabu
 import type { AuthorizeFn, EventBusPort, OutboxPort } from "@jini-ai/core/contracts/events";
 import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import { requireExpectedVersion, versionConflictRule } from "@jini-ai/core/optimistic-concurrency";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { getSeoAgentToolCatalog, type AgentToolDefinition } from "./agent-tools.js";
 import { SeoFieldValidationError, SeoInvalidCanonicalUrlError, SeoSettingsValidationError } from "./errors.js";
 import { analyzeEntry, getEntryMeta, type GetEntryMetaDeps } from "./seo.js";

@@ -1,8 +1,8 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/media';
-import { adaptLegacyAuthorize } from "../../core/tools/index.js";
+import { adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";
 import { ToolInputError } from "@jini-ai/core";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type AgentToolDefinition as SharedAgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
-import { requireToolPermission } from "../../core/tools/index.js";
+import { requireToolPermission } from "@jini-ai/core/tool-permissions";
 import type { ImageCodecPort } from "../index.js";
 
 import type { ToolContributor } from "@jini-ai/core";

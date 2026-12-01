@@ -15,14 +15,7 @@
  * numeric suffix: `Landing sample — xai` -> `Landing sample — xai 2`; copy again -> `... 3`. Never
  * `Copy of ...`, which produces `Copy of Copy of X` on a second copy and is untranslatable.
  *
- * ## `deriveAvailableName` — the collision-search loop
- *
- * Generalizes `Jini packages/cms/src/forms/duplicate-slug.ts`'s `deriveAvailableFormSlug` loop (bounded suffix
- * search, an injected `isTaken`, a BASE that shrinks to make room for the suffix rather than the
- * suffix itself) so the one loop is shared rather than reinvented for names: `deriveAvailableFormSlug`
- * now delegates here for its own hyphenated, length-capped slug search (see that file), and every
- * `content_duplicate` resource handler calls it directly (via {@link deriveDuplicateName} below) for
- * the plain, space-suffixed NAME search this file's header describes.
+ * The collision-search loop lives in `@jini-ai/core/naming`, shared with form and post slug policy.
  *
  * ## `deriveDuplicateName` — the trailing-number rule
  *
@@ -46,7 +39,6 @@
  * before the space, so a bare `"2"` (nothing to strip) does not match.
  */
 import {
-  deriveAvailableName as findAvailableName,
   deriveDuplicateName as findDuplicateName,
   type NamingPolicy,
 } from "@jini-ai/core/naming";
@@ -79,43 +71,8 @@ function namingPolicy(options: CopyNamingPolicy & {
 }
 
 /**
- * Bounded suffix search over candidate names: tries `base` itself, then `withSuffix(base, 2)`,
- * `withSuffix(base, 3)`, … until `isTaken` reports one free.
- *
- * @param required.base - The first candidate tried, unmodified.
- * @param options.isTaken - Whether a candidate is already in use. This loop makes no distinction
- * between "taken" and "otherwise unusable" — fold in any other skip rule (a reserved word, a format
- * check) by also returning `true` for it, mirroring how `duplicate-slug.ts` folds in its reserved-slug
- * and pattern checks.
- * @param options.withSuffix - REQUIRED host policy: builds every candidate after the first (the owner's
- * examples above use a plain space-separated number). A host with a differently-shaped candidate space
- * (`duplicate-slug.ts` uses a hyphenated, length-capped one) injects its own.
- * @param options.exhaustionMessage - REQUIRED host wording of the generic exhaustion error.
- * @param options.onExhausted - Called instead of throwing the generic exhaustion error once every
- * attempt is taken, so a caller can raise its own domain-specific message (e.g. "give the copy an
- * explicit slug" rather than "...an explicit name"). Must throw; if it returns, the generic error is
- * thrown anyway.
- * @returns The first candidate `isTaken` reports free.
- * @throws {Error} If {@link MAX_SUFFIX_ATTEMPTS} candidates are all taken and no `onExhausted` is
- * given (or it returns without throwing).
- * @complexity O(k) `isTaken` calls, where k is the number of colliding candidates, bounded at
- * {@link MAX_SUFFIX_ATTEMPTS}.
- */
-export function deriveAvailableName(required: { base: string }, options: CopyNamingPolicy & {
-  isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
-  onExhausted?: () => never;
-}): Promise<string> {
-  const onExhausted = options.onExhausted;
-  return findAvailableName({ ...required, ...namingPolicy(options) }, {
-    maxAttempts: MAX_SUFFIX_ATTEMPTS,
-    ...(onExhausted ? { onExhausted: () => onExhausted() } : {}),
-  });
-}
-
-/**
  * Derives `content_duplicate`'s default copy name for any resource, applying the trailing-number
- * rule from this file's header to decide what to search from, then delegating the actual search to
- * {@link deriveAvailableName}.
+ * rule from this file's header to decide what to search from, then delegating the actual search to Core naming.
  *
  * The source's own name is never returned: it is definitionally taken (the source row itself still
  * holds it), so the first real candidate a caller sees is always a suffixed one.
@@ -124,12 +81,12 @@ export function deriveAvailableName(required: { base: string }, options: CopyNam
  * @param options.isTaken - Whether a candidate name already exists in this resource — see this file's
  * header for why every current caller answers this with a single `list()` scan rather than a
  * `findByTitle` port method.
- * @param options.withSuffix - REQUIRED host suffix policy, see {@link deriveAvailableName}.
- * @param options.exhaustionMessage - REQUIRED host exhaustion wording, see {@link deriveAvailableName}.
+ * @param options.withSuffix - REQUIRED host suffix policy, see {@link CopyNamingPolicy}.
+ * @param options.exhaustionMessage - REQUIRED host exhaustion wording, see {@link CopyNamingPolicy}.
  * @returns A name `isTaken` reports free.
  * @throws {Error} If {@link MAX_SUFFIX_ATTEMPTS} candidates are all taken.
  * @complexity One extra `isTaken` call (the trailing-number check, only when the source name matches
- * {@link TRAILING_NUMBER_PATTERN}) plus {@link deriveAvailableName}'s own O(k).
+ * {@link TRAILING_NUMBER_PATTERN}) plus Core naming's O(k) search.
  */
 export function deriveDuplicateName(required: { sourceName: string }, options: CopyNamingPolicy & {
   isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
@@ -140,3 +97,9 @@ export function deriveDuplicateName(required: { sourceName: string }, options: C
  * untranslatable "Copy of Copy of" titles. The post/page, form and media ports lack findByTitle,
  * so callers deliberately use one list scan for isTaken at the current small workspace scale;
  * revisit that lookup choice if those collections grow into thousands. */
+
+/** The injected search after the host binds its suffix and exhaustion policy. */
+export type DuplicateNameSearch = (
+  required: Parameters<typeof deriveDuplicateName>[0],
+  options: Pick<Parameters<typeof deriveDuplicateName>[1], "isTaken">,
+) => ReturnType<typeof deriveDuplicateName>;

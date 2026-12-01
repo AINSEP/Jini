@@ -7,7 +7,7 @@ import { formsActorId, FORMS_MANAGE, type FormsRoutePrincipal } from "./shared.j
 
 /** The deps this route reads. `authorize` is the host's RBAC decision itself (not the guard port):
  *  this route answers its own 403 copy, so it reads the decision rather than letting the port refuse. */
-export interface FormsProvidersRouteDeps {
+interface FormsProvidersRouteDeps {
   workspaceId: string;
   authorize: AuthorizeFn;
   formCollectionProviders?: (() => FormCollectionRegistry) | undefined;

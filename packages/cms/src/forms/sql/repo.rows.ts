@@ -58,13 +58,6 @@ export function toDefinitionRow(record: FormDefinitionRecord, _optional: Record<
   };
 }
 
-/** The columns `update()` writes: everything but the key and `version`. */
-export function updatableDefinitionColumns(row: ReturnType<typeof toDefinitionRow>, _optional: Record<string, never> = {}) {
-  const rest: Omit<typeof row, "id" | "workspace_id" | "version"> = { ...row };
-  for (const key of ["id", "workspace_id", "version"]) Reflect.deleteProperty(rest, key);
-  return rest;
-}
-
 /** One `form_submissions` row as a {@link FormSubmissionRecord}. */
 export function toSubmissionRecord(row: FormSubmissionRow, _optional: Record<string, never> = {}): FormSubmissionRecord {
   return {

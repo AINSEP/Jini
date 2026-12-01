@@ -17,7 +17,6 @@
  * INTERFACES + TYPES ONLY — no feature logic lives here.
  */
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
-import type { DomainEvent } from "@jini-ai/core/contracts/events";
 import type {
   CommentRecord,
   CommentStatus,
@@ -25,20 +24,12 @@ import type {
   ModerationAction,
   ModerationLogEntry,
   ModerationQueuePage,
-  CommentThreadNode,
   SpamVerdict,
 } from "./types.js";
 
 /** Every read/write is workspace-scoped; all methods async. */
 export interface CommentRepoPort {
   findById(required: { workspaceId: UUID; id: UUID }, optional?: Record<string, never>): Promise<CommentRecord | null>;
-
-  /** Public/threaded read for the widget — approved-only unless `includeStatuses` is passed. */
-  listThreadForEntry(required: {
-    workspaceId: UUID;
-    entryId: UUID;
-    includeStatuses?: readonly CommentStatus[];
-  }, optional?: Record<string, never>): Promise<CommentThreadNode[]>;
 
   /** The moderation queue: filter by status, keyset-paginated.
    *  @throws {ToolInputError} `invalid cursor` when `cursor` names no comment in the workspace. */
@@ -51,7 +42,7 @@ export interface CommentRepoPort {
   }, optional?: Record<string, never>): Promise<ModerationQueuePage>;
 
   /** Count for a status (e.g. the pending badge) — derived, not a denormalized column in v1. */
-  countByStatus(required: { workspaceId: UUID; entryId?: UUID; status: CommentStatus }, optional?: Record<string, never>): Promise<number>;
+  countByStatus(required: { workspaceId: UUID; status: CommentStatus }, optional?: Record<string, never>): Promise<number>;
 
   /**
    * Insert a new comment through the typed chokepoint.
@@ -66,10 +57,6 @@ export interface CommentRepoPort {
    * @example repo.create({ record }, { submitLog })
    */
   create(required: { record: CommentRecord }, optional?: { submitLog?: ModerationLogEntry }): Promise<void>;
-
-  /** The append-only audit trail for one comment, oldest-first (admin "history" view; also how
-   * OQ-3's ingress-time `submit` row is verified in tests). */
-  listModerationLog(required: { workspaceId: UUID; commentId: UUID }, optional?: Record<string, never>): Promise<ModerationLogEntry[]>;
 
   /**
    * OCC status flip + audit-log append, executed by CORE as ONE atomic unit — the multi-table,
@@ -114,13 +101,6 @@ export interface CommentRepoPort {
 export interface SpamCheckPort {
   /** Classify a submission. Adapters: local heuristic (now) / external service (plausible next). */
   check(submission: CommentSubmission, optional?: Record<string, never>): Promise<SpamVerdict>;
-
-  /** Feed a moderator ham/spam correction back to the classifier; no-op locally. */
-  report?(required: {
-    workspaceId: UUID;
-    comment: CommentRecord;
-    verdict: "ham" | "spam";
-  }, optional?: Record<string, never>): Promise<void>;
 }
 
 /**
@@ -180,11 +160,3 @@ export type CommentEventName =
   | "comments.marked_spam"
   | "comments.trashed"
   | "comments.purged";
-
-export interface CommentEventPayload {
-  commentId: UUID;
-  entryId: UUID;
-  status: CommentStatus;
-}
-
-export type CommentDomainEvent = DomainEvent<CommentEventPayload> & { name: CommentEventName };

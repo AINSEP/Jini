@@ -40,11 +40,11 @@ Entry writes persist row, revision and optional watermark in the host transactio
 
 Import preserves supplied ID and transferred entry state. `expectedVersion:undefined` requires absence; a numeric version requires a matching existing row. Existing entry type cannot change. A deprecated owning type permits import; a missing or tombstoned type is rejected. These version checks depend on host concurrency controls; the package does not implement a database compare-and-swap statement.
 
-## Lifecycle and irreversible cleanup
+## Content-type lifecycle
 
-Content types move active → deprecated → active, or deprecated → tombstone. Tombstone is terminal until cleanup; a fresh register cannot reclaim the key. Tombstoning records time and tears down queryable indexes. Domain rows/revisions, index effects and event enqueue are not one package-wide transaction.
+Content types move active → deprecated → active, or deprecated → tombstone. Tombstone is terminal; a fresh register cannot reclaim the key. Tombstoning records time and tears down queryable indexes. Domain rows/revisions, index effects and event enqueue are not one package-wide transaction.
 
-Cleanup planning authorizes read permission, then requires a tombstoned type, at least 30 days since tombstone, and a truthy export reference, in that order. It forwards a plan request to the injected gateway. The export reference is checked for presence but not verified or forwarded as plan evidence. Execution delegates token/actor/staleness checks to the gateway first; rejection performs no local removal. Success invokes transactional scoped removal. The cleanup repository is bound by the host to the correct tenant; removal input itself contains no workspace ID. The module provides no token issuer, TTL or confirmation implementation.
+The unused cleanup workflow and its catalog records were retired in w2-061. This package exposes no collection removal workflow. Any future reintroduction must retain human-only confirmation and the gated-mutation protections recorded in DR-002.
 
 ## Settings
 

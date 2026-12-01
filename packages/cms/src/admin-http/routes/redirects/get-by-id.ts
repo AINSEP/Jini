@@ -6,7 +6,7 @@ import { toAdminRedirectResponse, type AdminRedirectResponse } from "../../http/
 import { authorizeRedirectsManage, type RedirectRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. */
-export interface RedirectGetRouteDeps {
+interface RedirectGetRouteDeps {
   workspaceId: string;
   redirectRepo: Pick<RedirectRepoPort, "findById">;
 }

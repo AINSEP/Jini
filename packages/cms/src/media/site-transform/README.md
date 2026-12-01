@@ -12,25 +12,25 @@ bytes out. Rationale for the split lives in
   decodes: `inspectImage` and `renderOutputs`. The host supplies the adapter (for example one
   backed by `sharp`); this module never imports an image library.
 - `source: Buffer`, the original bytes the host already read from its blob store.
-- Optional `limits?: Partial<ImageLimits>` to tighten the defaults in `IMAGE_LIMITS`.
+- Optional `limits` overrides to tighten the defaults in `IMAGE_LIMITS`.
 - The optional peer `@cfworker/json-schema`, which validates `OUTPUT_SCHEMA`.
 
 **What it provides** (single subpath, no barrel).
-- `normalizeOutputs`, `renderOutputs`, `inspectImage`, `encodeIco`
-- `OUTPUT_SCHEMA` (a JSON Schema the host can reuse as its tool's input schema), `IMAGE_LIMITS`,
-  `IMAGE_FORMATS`, `IMAGE_CONTENT_TYPES`
-- `ImageTransformError` and the types `ImageOutput`, `RenderedImage`, `ImageFormat`, `ImageLimits`
+- `normalizeOutputs`, `renderOutputs`, `inspectImage`
+- `OUTPUT_SCHEMA` (a JSON Schema the host can reuse as its tool's input schema), `IMAGE_LIMITS`
+- `ImageTransformError` and the type `RenderedImage`
 
-It writes nothing. The host decides where each `RenderedImage.path` goes and persists the bytes.
+It writes nothing. The example returns the rendered files; the registered tool below handles
+approved persistence through the injected asset destination.
 
 ```ts
-import { IMAGE_CONTENT_TYPES, ImageTransformError, normalizeOutputs, renderOutputs }
+import { ImageTransformError, normalizeOutputs, renderOutputs }
   from "@jini-ai/cms/media/site-transform/image-ops";
 
 try {
   const outputs = normalizeOutputs({ outputs: args.outputs }); // validates before any decode
   const rendered = await renderOutputs({ source: Buffer.from(bytes), outputs, imageCodec });
-  for (const { path, bytes: out, format } of rendered) await hostStore.save({ path, bytes: out, contentType: IMAGE_CONTENT_TYPES[format] });
+  return rendered;
 } catch (error) {
   if (error instanceof ImageTransformError) return hostToolRefusal(error.message); // a caller-fixable input
   throw error;

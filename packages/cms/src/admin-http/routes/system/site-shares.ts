@@ -1,3 +1,4 @@
+import { jsonReply } from "../../raw-json-reply.js";
 import type { JsonRouteAuthorize, RawRouteInputContext, RouteBodyRefusal } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
@@ -85,11 +86,6 @@ export interface SiteShareRoute {
 const SITE_SHARE_RESPONSE_HEADERS: Readonly<Record<string, string>> = Object.freeze({ "Cache-Control": "no-store" });
 const ROOT = "/api/admin/v1/workspaces/:workspaceId/site-shares";
 const ZIP_LOCAL_FILE_HEADER = 0x04034b50;
-
-/** `res.json(body)`'s bytes and type. @complexity O(n) in the body. */
-function jsonReply({ status, body }: { status: number; body: unknown }, _optional: Record<string, never> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
-}
 
 /** One route's work once its gates passed. */
 type SiteShareWork = (required: SiteShareHandleArgs & { backend: SiteShareRouteBackend; principal: SiteSharePrincipal | undefined }) => Promise<Response>;

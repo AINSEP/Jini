@@ -95,7 +95,7 @@ const EVENT_NAME_BY_ACTION: Partial<Record<ModerationAction, CommentEventName>> 
   trash: "comments.trashed",
 };
 
-// Inline object literal at the enqueue() call site (not a `CommentDomainEvent`-typed
+// Inline object literal at the enqueue() call site (not a live event-object
 // intermediate) — see ingress.ts's identical note on why: TS only infers a
 // `Record<string, unknown>`-compatible index signature for a FRESH literal argument.
 async function emitEvent(

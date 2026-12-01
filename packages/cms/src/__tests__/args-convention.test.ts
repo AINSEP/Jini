@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseContentTypeFieldDefs } from "../content-types/field-defs.js";
-import { validateIdentifierGrammar, mapFieldKindToCast } from "../content-types/index-provisioning.js";
+import { validateIdentifierGrammar } from "../content-types/index-provisioning.js";
 import { EntryFieldValidationError } from "../entries/errors.js";
 import { parseMediaHtmlAttributes } from "../media/html-attributes.js";
 import { InMemoryMediaRepo } from "../media/repo.memory.js";
@@ -19,7 +19,6 @@ describe("existing CMS APIs use required and optional argument objects", () => {
     expect(parseContentTypeFieldDefs({ value: [] })).toEqual({ ok: true, value: [] });
     expect(validateIdentifierGrammar({ value: "safe_key" })).toBe(true);
     expect(validateIdentifierGrammar({ value: "bad;drop" })).toBe(false);
-    expect(mapFieldKindToCast({ kind: "integer" })).toBe("INTEGER");
   });
 
   it("retains error details and empty memory repositories", async () => {

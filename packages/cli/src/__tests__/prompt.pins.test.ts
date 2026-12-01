@@ -7,7 +7,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PayloadTooLargeError, readBodyFromFlags, readPromptFromFlags } from '../prompt.js';
+import { PayloadTooLargeError, readPromptFromFlags } from '../prompt.js';
 
 const dirs: string[] = [];
 async function fileWith(text: string): Promise<string> {
@@ -48,22 +48,5 @@ describe('prompt pins: readPromptFromFlags', () => {
     const result = await readPromptFromFlags({ flags: { 'prompt-file': 'p.txt' } }, { maxBytes: 1, readFile: async ({ path }) => { seen.push(path); return 'way more than one byte'; } });
     expect(result).toBe('way more than one byte');
     expect(seen).toEqual(['p.txt']);
-  });
-});
-
-describe('prompt pins: readBodyFromFlags', () => {
-  it('reads a default file exactly at maxBytes', async () => {
-    const path = await fileWith('abc');
-    await expect(readBodyFromFlags({ flags: { 'body-file': path } }, { maxBytes: 3 })).resolves.toBe('abc');
-  });
-
-  it('rejects a default file one byte over maxBytes, naming the limit and path', async () => {
-    const path = await fileWith('abcd');
-    await expect(readBodyFromFlags({ flags: { 'body-file': path } }, { maxBytes: 3 })).rejects.toThrow(`file exceeded the 3-byte limit: ${path}`);
-  });
-
-  it('rejects a default file read whose signal is already aborted', async () => {
-    const path = await fileWith('abc');
-    await expect(readBodyFromFlags({ flags: { 'body-file': path } }, { signal: AbortSignal.abort() })).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

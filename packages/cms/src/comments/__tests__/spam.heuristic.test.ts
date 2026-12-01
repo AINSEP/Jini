@@ -3,7 +3,6 @@ import { test } from "vitest";
 
 import { HeuristicSpamCheck } from "../spam.heuristic.js";
 import type { CommentSubmission } from "../types.js";
-import type { SpamCheckPort } from "../ports.js";
 
 function submission(overrides: Partial<CommentSubmission> = {}): CommentSubmission {
   return {
@@ -49,18 +48,6 @@ test("a short body with a link scores higher than the same short body without on
   const withoutLink = await check.check(submission({ bodyRaw: "nice!" }));
   const withLink = await check.check(submission({ bodyRaw: "nice! https://x.com" }));
   assert.ok(withLink.score > withoutLink.score);
-});
-
-test("report() is a documented no-op that does not throw", async () => {
-  // Typed as the port: callers reach report() through SpamCheckPort, whose signature takes the input.
-  const check: SpamCheckPort = new HeuristicSpamCheck();
-  await assert.doesNotReject(() =>
-    check.report!({
-      workspaceId: "workspace-1",
-      comment: {} as never,
-      verdict: "spam",
-    })
-  );
 });
 
 test("long bodies add risk only beyond 4000 characters and only with a link or spam keyword", async () => {

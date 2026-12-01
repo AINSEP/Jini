@@ -1,5 +1,5 @@
 import { ToolInputError } from "@jini-ai/core";
-import { defineJsonRoute, ok, routeReply, type JsonRouteAuthorize, type JsonRouteSpec, type RouteReply } from "@jini-ai/core/contracts/server";
+import { ok, routeReply, type JsonRouteAuthorize, type JsonRouteSpec, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { SkillRoutePrincipal } from "./shared.js";
@@ -17,7 +17,7 @@ import type { SkillRoutePrincipal } from "./shared.js";
  */
 
 /** The installed skills of the served workspace, projected by the host; the route serializes them as given. */
-export type ManagedSkillsListFn = (required?: Record<string, never>, optional?: Record<string, never>) => Promise<readonly unknown[]>;
+type ManagedSkillsListFn = (required?: Record<string, never>, optional?: Record<string, never>) => Promise<readonly unknown[]>;
 
 /** The deps this route reads. */
 export interface SkillListRouteDeps {
@@ -26,10 +26,10 @@ export interface SkillListRouteDeps {
 }
 
 /** The listing body. */
-export interface SkillListEnvelope { skills: readonly unknown[] }
+interface SkillListEnvelope { skills: readonly unknown[] }
 
 /** The one request header the route reads: the client's cached validators. */
-export interface SkillListInput { ifNoneMatch: string | undefined }
+interface SkillListInput { ifNoneMatch: string | undefined }
 
 type SkillListSpec = JsonRouteSpec<SkillListInput, RouteReply<SkillListEnvelope>, SkillListRouteDeps, SkillRoutePrincipal> & { readHeaders: readonly string[] };
 
@@ -71,7 +71,9 @@ async function listSkills({ deps }: { deps: SkillListRouteDeps }, _optional: Rec
   }
 }
 
-const listSpec = defineJsonRoute<SkillListInput, RouteReply<SkillListEnvelope>, SkillListRouteDeps, SkillRoutePrincipal>({
+/** The listing spec, opted into the one request header it reads. */
+export const skillListRoute: SkillListSpec = {
+  readHeaders: ["if-none-match"],
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/skills",
   parse: (raw) => ok({ value: { ifNoneMatch: raw.headers?.["if-none-match"] } }),
@@ -85,7 +87,4 @@ const listSpec = defineJsonRoute<SkillListInput, RouteReply<SkillListEnvelope>, 
     if (input.ifNoneMatch?.split(",").some((tag) => tag.trim() === etag)) return ok({ value: routeReply<SkillListEnvelope>({ status: 304, headers }) });
     return ok({ value: routeReply<SkillListEnvelope>({ status: 200, body, headers }) });
   },
-});
-
-/** The listing spec, opted into the one request header it reads. */
-export const skillListRoute: SkillListSpec = { ...listSpec, readHeaders: ["if-none-match"] };
+};

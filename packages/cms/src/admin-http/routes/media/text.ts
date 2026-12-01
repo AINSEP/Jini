@@ -1,4 +1,4 @@
-import { defineJsonRoute, ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
+import { ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { DocumentTextExtractionError } from "../../../media/document-text.js";
@@ -31,13 +31,21 @@ function parseTextOffset({ rawOffset }: { rawOffset: unknown }, _optional: Recor
   return Number(rawOffset);
 }
 
+/** Private source text is never cached or content-sniffed, whatever the answer (the 404/403/500 too). */
+export const MEDIA_TEXT_RESPONSE_HEADERS: Readonly<Record<string, string>> = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
+
+/** The text spec plus its static response headers (an http-kit opt-in core's spec type does not name). */
+export type MediaTextRouteSpec = JsonRouteSpec<{ mediaId: string; rawOffset: unknown }, unknown, MediaTextRouteDeps, MediaRoutePrincipal> & {
+  responseHeaders: Readonly<Record<string, string>>;
+};
+
 /**
  * Private source reads share Library tools' 64 KiB UTF-8 paging policy. Authorize before bytes: the
  * check names the asset (`media.read` on `media` + its id), then the offset is checked, then the host
  * reader pages. The denial body (`media.read is required`, no `details`) is the host mount's `forbidden`
  * reply; every answer, refusals included, carries {@link MEDIA_TEXT_RESPONSE_HEADERS}.
  */
-const textSpec = defineJsonRoute<{ mediaId: string; rawOffset: unknown }, unknown, MediaTextRouteDeps, MediaRoutePrincipal>({
+export const mediaTextRoute: MediaTextRouteSpec = {
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/media/:mediaId/text",
   parse: (raw) => ok({ value: { mediaId: mediaIdParam({ params: raw.params }), rawOffset: raw.query.offset } }),
@@ -50,14 +58,5 @@ const textSpec = defineJsonRoute<{ mediaId: string; rawOffset: unknown }, unknow
       return rejectMediaError({ err, mappings: TEXT_READ_ERRORS, outwardErrorMessage: deps.outwardErrorMessage });
     }
   },
-});
-
-/** Private source text is never cached or content-sniffed, whatever the answer (the 404/403/500 too). */
-export const MEDIA_TEXT_RESPONSE_HEADERS: Readonly<Record<string, string>> = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
-
-/** The text spec plus its static response headers (an http-kit opt-in core's spec type does not name). */
-export type MediaTextRouteSpec = JsonRouteSpec<{ mediaId: string; rawOffset: unknown }, unknown, MediaTextRouteDeps, MediaRoutePrincipal> & {
-  responseHeaders: Readonly<Record<string, string>>;
+  responseHeaders: MEDIA_TEXT_RESPONSE_HEADERS,
 };
-
-export const mediaTextRoute: MediaTextRouteSpec = { ...textSpec, responseHeaders: MEDIA_TEXT_RESPONSE_HEADERS };

@@ -43,13 +43,7 @@ export const FORM_SLUG_MAX_LENGTH = 64;
  */
 const FALLBACK_SLUG = "form";
 
-/**
- * Route sentinel the admin Forms editor reserves for its own create-mode URL — re-stated from
- * `write-service.ts`'s private `RESERVED_SLUGS` because it is private there. A derived slug landing
- * on it is treated as taken rather than rejected: the caller never chose it, so suffixing is the
- * right repair, and `createFormDefinition` would reject it outright a moment later anyway.
- */
-// The host supplies this reserved set; its admin create-route sentinel remains host policy.
+// The host supplies its reserved slugs, including the admin create-route sentinel.
 
 /**
  * Converts a form name into the longest `SLUG_PATTERN`-satisfying slug it can, or `""` when the name

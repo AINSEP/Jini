@@ -1,3 +1,5 @@
+import { elements } from "./form-tree.js";
+import { attribute } from "../../html/site/source-edits.js";
 /** HTML authoring adapter. Unsanitized, admin/owner trusted markup, like HTML Pages.
  * parse5 supplies real HTML semantics (comments/scripts are never mistaken for inputs).
  * Prototype belongs in @jini-ai/cms/forms later; its published release lacks HTML authoring. */
@@ -12,23 +14,6 @@ type Element = DefaultTreeAdapterMap["element"];
 
 function invalid(reason: string): never {
   throw new FormFieldValidationError({ message: reason, fieldErrors: [{ field: "html", reason }] });
-}
-
-function elements(nodes: readonly Node[]): Element[] {
-  const found: Element[] = [];
-  const stack = [...nodes].reverse();
-  while (stack.length) {
-    const node = stack.pop()!;
-    if (!("tagName" in node)) continue;
-    found.push(node);
-    // Templates are inert and do not contribute successful controls.
-    if (node.tagName !== "template") stack.push(...[...node.childNodes].reverse());
-  }
-  return found;
-}
-
-function attr(element: Element, name: string): string | undefined {
-  return element.attrs.find((item) => item.name === name)?.value;
 }
 
 /** Native `type="url"` refuses scheme-less domains (owner bug 2026-10-13); the registry's text control keeps URL hints. */
@@ -70,12 +55,12 @@ function groupLabel({ element }: { element: Element }): string | undefined {
  * discards dangling outer form closers. Both attribute ranges come from parse5, not a regex
  * that could mistake a script string for a control. No attribute value is synthesized here. */
 function serializeAuthoredRequired({ fragment, html }: { fragment: DefaultTreeAdapterMap["documentFragment"]; html: string }): string {
-  const required = elements(fragment.childNodes).filter((element) => attr(element, "required") !== undefined)
+  const required = elements({ nodes: fragment.childNodes }).filter((element) => attribute({ node: element, name: "required" }) !== undefined)
     .map((element) => element.sourceCodeLocation?.attrs?.required)
     .map((location) => location ? html.slice(location.startOffset, location.endOffset) : undefined);
   let output = serialize(fragment);
-  const generated = elements(parseFragment(output, { sourceCodeLocationInfo: true }).childNodes)
-    .filter((element) => attr(element, "required") !== undefined);
+  const generated = elements({ nodes: parseFragment(output, { sourceCodeLocationInfo: true }).childNodes })
+    .filter((element) => attribute({ node: element, name: "required" }) !== undefined);
   for (let index = generated.length - 1; index >= 0; index--) {
     // The reverse loop indexes only elements in the generated array.
     const location = generated[index]!.sourceCodeLocation?.attrs?.required;
@@ -88,7 +73,7 @@ function serializeAuthoredRequired({ fragment, html }: { fragment: DefaultTreeAd
  * Upgrade them on read so bare domains stop being blocked without an owner re-save; other markup is untouched. */
 export function upgradeLegacyUrlControls({ html }: { html: string }, _optional: Record<string, never> = {}): string {
   const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
-  const legacy = elements(fragment.childNodes).filter((element) => element.tagName === "input" && attr(element, "type")?.toLowerCase() === "url");
+  const legacy = elements({ nodes: fragment.childNodes }).filter((element) => element.tagName === "input" && attribute({ node: element, name: "type" })?.toLowerCase() === "url");
   if (legacy.length === 0) return html;
   legacy.forEach(toUrlTextControl);
   return serializeAuthoredRequired({ fragment, html });
@@ -137,7 +122,7 @@ function columnName({ element, inputType }: { element: Element; inputType: strin
     removeAttributes(element, ["name"]); // Buttons are actions, not submission columns.
     return undefined;
   }
-  const name = attr(element, "name");
+  const name = attribute({ node: element, name: "name" });
   if (!name) return undefined;
   if (RESERVED_NAMES.includes(name)) invalid(`Reserved field name '${name}'`);
   if (element.tagName !== "input") return name;
@@ -154,7 +139,7 @@ function addGroupOption({ element, inputType, existing, name }: { element: Eleme
   // Radio/checkbox controls share a successful-control name by design; collect their allowed
   // values rather than admitting arbitrary strings as the old HTML compatibility view did.
   if (!GROUP_JOINS.get(inputType)?.includes(existing.type)) invalid(`Duplicate field name '${name}'`);
-  const value = attr(element, "value") ?? "on";
+  const value = attribute({ node: element, name: "value" }) ?? "on";
   if (existing.type === "checkbox") {
     existing.type = "checkbox-group";
     existing.options = [{ value: existing.checkboxValue ?? "on", label: existing.label }];
@@ -164,15 +149,15 @@ function addGroupOption({ element, inputType, existing, name }: { element: Eleme
   }
   const parentLabel = wrappingLabel(element);
   existing.options!.push({ value, label: (parentLabel && labelText(parentLabel)) || value });
-  existing.required = existing.required || attr(element, "required") !== undefined;
+  existing.required = existing.required || attribute({ node: element, name: "required" }) !== undefined;
 }
 
 /** Map a control to its registry type; URL-hinted text inputs count as URL fields. */
 function controlType({ element, inputType }: { element: Element; inputType: string }): FieldDescriptor["type"] {
-  if (element.tagName === "select") return attr(element, "multiple") !== undefined ? "multi-select" : "select";
+  if (element.tagName === "select") return attribute({ node: element, name: "multiple" }) !== undefined ? "multi-select" : "select";
   if (element.tagName === "textarea") return "textarea";
-  if (inputType === "checkbox" && attr(element, "role") === "switch") return "toggle";
-  if (inputType === "url" || inputType === "text" && attr(element, "inputmode") === FIELD_TYPE_REGISTRY.url.attributes.inputmode) return "url";
+  if (inputType === "checkbox" && attribute({ node: element, name: "role" }) === "switch") return "toggle";
+  if (inputType === "url" || inputType === "text" && attribute({ node: element, name: "inputmode" }) === FIELD_TYPE_REGISTRY.url.attributes.inputmode) return "url";
   return inputFieldType(inputType);
 }
 
@@ -185,19 +170,19 @@ function inputFieldType(inputType: string): FieldDescriptor["type"] {
 /** The allowlist a select or radio control declares; other controls have none. */
 function controlChoices({ element, inputType, label, name }: { element: Element; inputType: string; label: Element | undefined; name: string }): FieldDescriptor["options"] {
   if (element.tagName === "select") {
-    return elements(element.childNodes).filter((child) => child.tagName === "option")
-      .map((option) => ({ value: attr(option, "value") ?? labelText(option), label: labelText(option) }))
+    return elements({ nodes: element.childNodes }).filter((child) => child.tagName === "option")
+      .map((option) => ({ value: attribute({ node: option, name: "value" }) ?? labelText(option), label: labelText(option) }))
       .filter((option) => option.value !== "");
   }
   if (inputType !== "radio") return undefined;
-  const value = attr(element, "value") ?? "on";
+  const value = attribute({ node: element, name: "value" }) ?? "on";
   return [{ value, label: label ? labelText(label) || name : value }];
 }
 
 /** A radio group's legend wins; then the control's label text, aria-label, and finally its name. */
 function fieldLabel({ element, type, label, name }: { element: Element; type: FieldDescriptor["type"]; label: Element | undefined; name: string }): string {
   const legend = type === "radio" ? groupLabel({ element }) : undefined;
-  return legend ?? ((label ? labelText(label) : attr(element, "aria-label")) || name);
+  return legend ?? ((label ? labelText(label) : attribute({ node: element, name: "aria-label" })) || name);
 }
 
 /** Authored constraint attributes, in the key order earlier releases stored them. */
@@ -205,13 +190,13 @@ function constraintFields({ element, type }: { element: Element; type: FieldDesc
   const numeric = type === "number" || type === "range";
   const bound = (value: string): string | number => numeric ? Number(value) : value;
   return {
-    ...ifPresent(attr(element, "placeholder"), (placeholder) => ({ placeholder })),
-    ...ifPresent(attr(element, "pattern"), (pattern) => ({ pattern })),
-    ...ifPresent(attr(element, "min"), (min) => ({ min: bound(min) })),
-    ...ifPresent(attr(element, "max"), (max) => ({ max: bound(max) })),
-    ...ifPresent(attr(element, "minlength"), (minLength) => ({ minLength: Number(minLength) })),
-    ...ifPresent(attr(element, "step"), (step) => ({ step: Number(step) })),
-    ...ifPresent(type === "file" ? attr(element, "accept") : undefined, (accept) => ({ accept: accept.split(",").map((item) => item.trim()) })),
+    ...ifPresent(attribute({ node: element, name: "placeholder" }), (placeholder) => ({ placeholder })),
+    ...ifPresent(attribute({ node: element, name: "pattern" }), (pattern) => ({ pattern })),
+    ...ifPresent(attribute({ node: element, name: "min" }), (min) => ({ min: bound(min) })),
+    ...ifPresent(attribute({ node: element, name: "max" }), (max) => ({ max: bound(max) })),
+    ...ifPresent(attribute({ node: element, name: "minlength" }), (minLength) => ({ minLength: Number(minLength) })),
+    ...ifPresent(attribute({ node: element, name: "step" }), (step) => ({ step: Number(step) })),
+    ...ifPresent(type === "file" ? attribute({ node: element, name: "accept" }) : undefined, (accept) => ({ accept: accept.split(",").map((item) => item.trim()) })),
   };
 }
 
@@ -219,9 +204,9 @@ function constraintFields({ element, type }: { element: Element; type: FieldDesc
 function describeControl({ element, inputType, name, labels }: { element: Element; inputType: string; name: string; labels: readonly Element[] }): FieldDescriptor {
   // Earlier Jini releases stored only boolean checkboxes and forced the native "on" wire value.
   // Record attribute presence instead: authored strings survive while no-value boxes stay boolean.
-  const checkboxValue = inputType === "checkbox" ? attr(element, "value") : undefined;
-  const id = attr(element, "id");
-  const label = labels.find((item) => id !== undefined && attr(item, "for") === id) ?? wrappingLabel(element);
+  const checkboxValue = inputType === "checkbox" ? attribute({ node: element, name: "value" }) : undefined;
+  const id = attribute({ node: element, name: "id" });
+  const label = labels.find((item) => id !== undefined && attribute({ node: item, name: "for" }) === id) ?? wrappingLabel(element);
   const type = controlType({ element, inputType });
   // Keep URL validation on text controls, and remove legacy native scheme validation on save.
   if (type === "url") toUrlTextControl(element);
@@ -230,9 +215,9 @@ function describeControl({ element, inputType, name, labels }: { element: Elemen
     id: name,
     label: fieldLabel({ element, type, label, name }),
     type,
-    required: attr(element, "required") !== undefined,
+    required: attribute({ node: element, name: "required" }) !== undefined,
     ...(checkboxValue !== undefined && type === "checkbox" ? { checkboxValue } : {}),
-    ...ifPresent(attr(element, "maxlength"), (maxLength) => ({ maxLength: Number(maxLength) })),
+    ...ifPresent(attribute({ node: element, name: "maxlength" }), (maxLength) => ({ maxLength: Number(maxLength) })),
     ...(choices ? { options: choices } : {}),
     ...constraintFields({ element, type }),
   };
@@ -247,14 +232,14 @@ export function deriveHtmlForm(
 ): { mode: "html"; html: string; fields: FieldDescriptor[] } {
   if (typeof html !== "string" || html.length > 200_000) invalid("HTML must be a string of at most 200000 characters");
   const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
-  const all = elements(fragment.childNodes);
+  const all = elements({ nodes: fragment.childNodes });
   unwrapOuterForm(all);
   const labels = all.filter((element) => element.tagName === "label");
   const fields = new Map<string, FieldDescriptor>();
   for (const element of all) {
     // A submit button's overrides or a control's `form` attribute must not bypass our endpoint.
     removeAttributes(element, TRANSPORT_OVERRIDES);
-    const inputType = (attr(element, "type") ?? "text").toLowerCase();
+    const inputType = (attribute({ node: element, name: "type" }) ?? "text").toLowerCase();
     const name = columnName({ element, inputType });
     if (name === undefined) continue;
     const existing = fields.get(name);

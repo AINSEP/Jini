@@ -48,7 +48,7 @@ export function pluginIdParam({ params }: { params: Record<string, string | unde
 }
 
 /** A lifecycle error that carries its own stable code and a plain, path-free message. */
-export interface AgentPluginCodedError { readonly message: string; readonly code: string }
+interface AgentPluginCodedError { readonly message: string; readonly code: string }
 
 /**
  * The host's error classes set-enabled maps, as `instanceof` predicates bound by the registrar from
@@ -73,13 +73,13 @@ export interface AgentPluginSetEnabledErrorPredicates {
 export interface AgentPluginSetEnabledCopy { readonly activationsUnreadable: string; readonly activationsBusy: string }
 
 /** The two set-enabled refusals whose real cause (it may name host paths) stays server-side. */
-export type AgentPluginSetEnabledHostFault = "activationsUnreadable" | "activationsBusy";
+type AgentPluginSetEnabledHostFault = "activationsUnreadable" | "activationsBusy";
 
 /**
  * The structured facts set-enabled reports for a host-fault refusal. The host owns the log label
  * and message format; this package only says what happened.
  */
-export interface AgentPluginSetEnabledRefusalDiagnostic {
+interface AgentPluginSetEnabledRefusalDiagnostic {
   readonly pluginId: string;
   readonly refusal: AgentPluginSetEnabledHostFault;
   /** The caught error's own message, for the server log only (never the response body). */
@@ -89,78 +89,36 @@ export interface AgentPluginSetEnabledRefusalDiagnostic {
 /** The host's sink for {@link AgentPluginSetEnabledRefusalDiagnostic}s (the host formats and logs them). */
 export type AgentPluginSetEnabledDiagnosticSink = (required: AgentPluginSetEnabledRefusalDiagnostic) => void;
 
-type SetEnabledRefusal = (required: { error: AgentPluginCodedError & { readonly providerPluginId?: string }; copy: AgentPluginSetEnabledCopy }) => { status: number; body: Record<string, unknown> };
-
-/**
- * One `catch` rung: the predicate it asks, the refusal it answers, and — for the two host-fault
- * rungs only — that its cause is reported to the host's diagnostic sink.
- */
-type SetEnabledErrorRung =
-  | { readonly kind: AgentPluginSetEnabledHostFault; readonly refusal: SetEnabledRefusal; readonly diagnose: true }
-  | { readonly kind: Exclude<keyof AgentPluginSetEnabledErrorPredicates, AgentPluginSetEnabledHostFault>; readonly refusal: SetEnabledRefusal; readonly diagnose?: undefined };
-
-const ownCodeConflict: SetEnabledErrorRung["refusal"] = ({ error }) => ({ status: 409, body: { code: error.code, error: error.message } });
-
-/**
- * set-enabled's ladder, in the hand-written order:
- *
- * - `AgentPluginNotInstalledError`: `setAgentPluginEnabled` re-asserts the installed precondition
- *   independently of the handler's own `candidates` lookup, so a package removed between the two
- *   reads lands here rather than as an opaque 500 — the same 404 the pre-check produces, for the
- *   same reason.
- * - `AgentPluginActivationsUnreadableError`: t91 F1.1 (2026-09-16) — the activations file exists
- *   but could not be read. Nothing was written — `setAgentPluginEnabled` refuses before any write,
- *   per `activation.ts`'s "Writers never rewrite what they could not read". The host path stays in
- *   the server log only; the response body carries the fixed, path-free E2 text.
- * - `AgentPluginActivationsBusyError`: t91 R2 (2026-09-16) — another host process (API, agent
- *   daemon, or the `agent-plugin:activation` CLI) held the cross-process write lock and the wait
- *   timed out, or this process lost the lock before it could commit. Nothing was written either
- *   way — see `activation.ts`'s `lockedActivationsWrite`. The host lock path stays in the server
- *   log only; the response body is fixed and path-free, like the UNREADABLE case above.
- * - Anything else: opaque 500, matching every other route in this admin surface.
- */
-const SET_ENABLED_ERROR_RUNGS: readonly SetEnabledErrorRung[] = [
-  { kind: "toolAccessLowering", refusal: ({ error }) => ({ status: 503, body: { error: error.message, code: error.code } }) },
-  // Not for this host (enable only), or an interrupted update awaits boot recovery
-  // (PLUGIN_UPDATE_PENDING): both conflicts with the installed state, never a 500.
-  { kind: "hostIncompatible", refusal: ownCodeConflict },
-  { kind: "update", refusal: ownCodeConflict },
-  // A "Soon" plugin is locked off (`features/agent-plugins/soon-lock.ts`); nothing was written.
-  { kind: "notReady", refusal: ownCodeConflict },
-  // A provider plugin's assistant face: its provider plugin's switch decides; nothing was written.
-  { kind: "linked", refusal: ({ error }) => ({ status: 409, body: { code: error.code, error: error.message, providerPluginId: error.providerPluginId } }) },
-  { kind: "notInstalled", refusal: ({ error }) => ({ status: 404, body: { error: error.message, code: "AGENT_PLUGIN_NOT_FOUND" } }) },
-  {
-    kind: "activationsUnreadable", diagnose: true,
-    refusal: ({ copy }) => ({ status: 409, body: {
-      error: copy.activationsUnreadable,
-      code: "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE",
-    } }),
+/** Activation-store failures never expose host paths; only the diagnostic sink receives the cause. */
+function rejectActivationFault(
+  { error, pluginId, isError, diagnose, copy }: {
+    error: unknown; pluginId: string; isError: AgentPluginSetEnabledErrorPredicates; diagnose: AgentPluginSetEnabledDiagnosticSink; copy: AgentPluginSetEnabledCopy;
   },
-  {
-    kind: "activationsBusy", diagnose: true,
-    refusal: ({ copy }) => ({ status: 409, body: {
-      error: copy.activationsBusy,
-      code: "AGENT_PLUGIN_ACTIVATIONS_BUSY",
-    } }),
-  },
-];
+  _optional: Record<string, never> = {},
+): never {
+  if (isError.activationsUnreadable(error)) {
+    diagnose({ pluginId, refusal: "activationsUnreadable", causeMessage: error.message });
+    throw new RouteRefusalError({ status: 409, body: { error: copy.activationsUnreadable, code: "AGENT_PLUGIN_ACTIVATIONS_UNREADABLE" } });
+  }
+  if (isError.activationsBusy(error)) {
+    diagnose({ pluginId, refusal: "activationsBusy", causeMessage: error.message });
+    throw new RouteRefusalError({ status: 409, body: { error: copy.activationsBusy, code: "AGENT_PLUGIN_ACTIVATIONS_BUSY" } });
+  }
+  throw error;
+}
 
-/**
- * Refuses with the first matching rung (reporting the two host-fault rungs' real cause to the
- * injected `diagnose` sink); anything unmapped — including a refusal thrown earlier in the
- * handler — is rethrown unchanged, so the host's error port answers it.
- * @complexity O(n) in the rung count, a fixed list of eight.
- */
+/** Ordered first-match refusals; the independent installed check catches removal after the initial read. */
 export function rejectSetEnabledError(
   { error, pluginId, isError, diagnose, copy }: {
     error: unknown; pluginId: string; isError: AgentPluginSetEnabledErrorPredicates; diagnose: AgentPluginSetEnabledDiagnosticSink; copy: AgentPluginSetEnabledCopy;
   },
   _optional: Record<string, never> = {},
 ): never {
-  const rung = SET_ENABLED_ERROR_RUNGS.find((candidate) => isError[candidate.kind](error));
-  if (!rung) throw error;
-  const coded = error as AgentPluginCodedError & { readonly providerPluginId?: string };
-  if (rung.diagnose) diagnose({ pluginId, refusal: rung.kind, causeMessage: coded.message });
-  throw new RouteRefusalError(rung.refusal({ error: coded, copy }));
+  if (isError.toolAccessLowering(error)) throw new RouteRefusalError({ status: 503, body: { error: error.message, code: error.code } });
+  if (isError.hostIncompatible(error) || isError.update(error) || isError.notReady(error)) {
+    throw new RouteRefusalError({ status: 409, body: { code: error.code, error: error.message } });
+  }
+  if (isError.linked(error)) throw new RouteRefusalError({ status: 409, body: { code: error.code, error: error.message, providerPluginId: error.providerPluginId } });
+  if (isError.notInstalled(error)) throw new RouteRefusalError({ status: 404, body: { error: error.message, code: "AGENT_PLUGIN_NOT_FOUND" } });
+  return rejectActivationFault({ error, pluginId, isError, diagnose, copy });
 }

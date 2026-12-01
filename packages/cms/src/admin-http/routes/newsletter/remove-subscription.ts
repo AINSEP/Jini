@@ -1,11 +1,11 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { toDataResponse, type NewsletterSubscription } from "../../http/newsletter.js";
+import type { NewsletterSubscription } from "../../http/newsletter.js";
 import { rejectSubscriptionNotFound, type NewsletterSubscriptionReader, type NewsletterUnsubscribeSubscriptionFn } from "./subscriptions.js";
-import { admitNewsletterRequest, newsletterIdParam, newsletterListIdParam, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
+import { admitNewsletterRequest, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the base newsletter deps, the one subscription lookup and the host's bound `unsubscribeSubscription`. */
-export interface NewsletterRemoveSubscriptionRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterRemoveSubscriptionRouteDeps extends NewsletterRouteBaseDeps {
   newsletterSubscriptionRepo: NewsletterSubscriptionReader;
   unsubscribeSubscription: NewsletterUnsubscribeSubscriptionFn;
 }
@@ -27,12 +27,12 @@ export interface NewsletterRemoveSubscriptionRouteDeps extends NewsletterRouteBa
 export const newsletterRemoveSubscriptionRoute = defineJsonRoute<{ listId: string; id: string }, { data: NewsletterSubscription }, NewsletterRemoveSubscriptionRouteDeps, NewsletterRoutePrincipal>({
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/newsletter/lists/:listId/subscriptions/:id",
-  parse: (raw) => ok({ value: { listId: newsletterListIdParam(raw.params), id: newsletterIdParam(raw.params) } }),
+  parse: (raw) => ok({ value: { listId: String(raw.params.listId), id: String(raw.params.id) } }),
   handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" });
     const existing = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: input.id });
     if (!existing || existing.listId !== input.listId) rejectSubscriptionNotFound({ id: input.id });
     const { subscription } = await deps.unsubscribeSubscription({ workspaceId: deps.workspaceId, id: input.id });
-    return ok({ value: toDataResponse({ data: subscription }) });
+    return ok({ value: { data: subscription } });
   } }),
 });

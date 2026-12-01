@@ -12,31 +12,9 @@ export interface DuplicateFormRequired {
   input: { principalId: string; id: string; overrides: { title?: string; slug?: string; status?: string } };
 }
 
-/**
- * Forms' `"form"` implementation of `content_duplicate` — see
- * the host's duplicate-resource registry for the contract, and
- * the post tools' `duplicatePostOrPage` for the sibling `"post"`/`"page"`
- * one. This is the resource that proves the generic tool's seam is real rather than a post-shaped
- * hole with a `resource` parameter bolted on: it gates on `admin.forms.manage`, NOT the
- * `content.write` post/page use, so a caller permitted to copy a page is not thereby permitted to
- * copy a form.
- *
- * No separate upfront read check, unlike `duplicatePostOrPage`'s `content.read` one: reading a form
- * definition IS `admin.forms.manage` in this domain (`forms_list_definitions` gates on exactly that
- * permission), which `content_duplicate`'s own outer gate has already established before this runs.
- * A second identical check would be a forbidden duplicate evaluator.
- *
- * What is copied: `name` (defaulting to the source's own name with a numeric suffix — see
- * the host's numeric-suffix name search (`deps.deriveDuplicateName`) for the owner's ruling — never
- * `"Copy of <source name>"`), every field descriptor, and the notify config — all deep-copied, so
- * editing the copy can never reach back into the source row. `slug` is derived FROM that (possibly
- * numbered) name (see `duplicate-slug.ts` for why Forms needs derivation where Posts does not), so
- * `"Contact Us 2"` yields `"contact-us-2"` and the two stay in step.
- *
- * @complexity O(f) in the source's field count, plus one `formDefinitionRepo.list()` scan for the
- * default name (skipped entirely when the caller supplies an explicit `overrides.title` — see
- * {@link deriveDefaultDuplicateFormName}) plus one repo read per slug candidate tried.
- */
+/** Forms use `admin.forms.manage`, already checked by the duplicate command's outer gate.
+ * The host derives the copy's name; slug uniqueness includes Trash. Fields and notifications
+ * are copied into a fresh row, and a disabled source keeps its status. */
 /**
  * Derives `content_duplicate`'s default name for a form copy — see
  * the host's numeric-suffix name search (`deps.deriveDuplicateName`) for the owner's ruling.

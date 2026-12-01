@@ -89,7 +89,7 @@ export function createCmsSettingsService(required: {
  * Unknown operations return their name. Earlier non-register writes are not rolled back by later failures.
  * @complexity O(item count) time/space plus CMS effects; this batch is not atomic.
  */
-async function applyDefinitions(required: {
+export async function applyDefinitions(required: {
   deps: SettingsWriteServiceDeps; items: readonly unknown[]; callerPrincipalId: string; authWorkspaceId: string;
 }): Promise<DefinitionResult> {
   const { deps, items, callerPrincipalId, authWorkspaceId } = required;

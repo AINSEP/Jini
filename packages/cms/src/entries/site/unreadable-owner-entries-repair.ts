@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { TrashAdapter } from "../../trash/ports.js";
 
 /**
@@ -45,10 +46,6 @@ export interface OwnerEntryRow {
   fields_json: string;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Whether `fieldsJson`'s envelope has at least one `ext` namespace and none of them is `owner`.
  * A missing or non-object envelope, or an empty `ext`, is not this defect and returns `false`.
@@ -57,8 +54,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  */
 export function isMismatchedOwnerEnvelope(required: { fieldsJson: unknown; owner: string }, _optional: Record<string, never> = {}): boolean {
   const { fieldsJson, owner } = required;
-  if (!isPlainObject(fieldsJson) || !isPlainObject(fieldsJson.ext)) return false;
-  const namespaces = Object.keys(fieldsJson.ext);
+  const fields = { value: fieldsJson };
+  if (!isNonArrayRecord(fields)) return false;
+  const ext = { value: fields.value.ext };
+  if (!isNonArrayRecord(ext)) return false;
+  const namespaces = Object.keys(ext.value);
   return namespaces.length > 0 && !namespaces.includes(owner);
 }
 

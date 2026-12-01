@@ -6,10 +6,9 @@ import { ToolInputError } from "@jini-ai/core";
 import { writeDuringOthersRollback } from "../../core/__tests__/support/concurrent-rollback.js";
 
 import { InMemoryCommentRepo } from "../repo.memory.js";
-import { commentRepoFor } from "../sql/index.js";
+import { InspectedSqlCommentRepo, type InspectedCommentRepo } from "./support/inspected-comment-repo.js";
 import { eachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
-import type { CommentRepoPort } from "../ports.js";
 import type { CommentRecord } from "../types.js";
 
 /**
@@ -46,7 +45,7 @@ function makeComment(overrides: Partial<CommentRecord> = {}): CommentRecord {
 const sqlAdapters = eachDialect({
   tables: tableNames,
   createTables,
-  make: (db) => ({ repo: commentRepoFor({ kernel: db, tables }, {}), db }),
+  make: (db) => ({ repo: new InspectedSqlCommentRepo({ kernel: db, tables }, {}), db }),
 }, {});
 
 // PGlite's WASM startup and fixture DDL belong to setup, not the rollback test's 5-second budget.
@@ -83,7 +82,7 @@ for (const adapter of sqlAdapters) {
   });
 }
 
-function runSuite(label: string, makeRepo: () => CommentRepoPort | Promise<CommentRepoPort>) {
+function runSuite(label: string, makeRepo: () => InspectedCommentRepo | Promise<InspectedCommentRepo>) {
   test(`[${label}] approved public pages are entry/workspace scoped, bounded and keyset-paginated`, async () => {
     const repo = await makeRepo();
     for (const comment of [
@@ -107,28 +106,6 @@ function runSuite(label: string, makeRepo: () => CommentRepoPort | Promise<Comme
     await repo.create({ record: makeComment() }, {});
     const found = await repo.findById({ workspaceId: WORKSPACE_ID, id: "comment-1" });
     assert.deepEqual(found, makeComment());
-  });
-
-  test(`[${label}] listThreadForEntry builds nested replies, approved-only by default`, async () => {
-    const repo = await makeRepo();
-    await repo.create({ record: makeComment({ id: "root", status: "approved" }) }, {});
-    await repo.create({ record: makeComment({ id: "reply-1", parentId: "root", threadRootId: "root", depth: 1, status: "approved" }) }, {});
-    await repo.create({ record: makeComment({ id: "pending-reply", parentId: "root", threadRootId: "root", depth: 1, status: "pending" }) }, {});
-
-    const thread = await repo.listThreadForEntry({ workspaceId: WORKSPACE_ID, entryId: "entry-1" });
-    assert.equal(thread.length, 1);
-    assert.ok(thread[0]);
-    assert.equal(thread[0].comment.id, "root");
-    assert.equal(thread[0].replies.length, 1, "the pending reply is excluded (approved-only default)");
-    assert.ok(thread[0].replies[0]);
-    assert.equal(thread[0].replies[0].comment.id, "reply-1");
-  });
-
-  test(`[${label}] listThreadForEntry honors includeStatuses`, async () => {
-    const repo = await makeRepo();
-    await repo.create({ record: makeComment({ id: "root", status: "pending" }) }, {});
-    const thread = await repo.listThreadForEntry({ workspaceId: WORKSPACE_ID, entryId: "entry-1", includeStatuses: ["pending"] });
-    assert.equal(thread.length, 1);
   });
 
   test(`[${label}] listModerationQueue is scoped by status and keyset-paginated`, async () => {
@@ -191,7 +168,7 @@ function runSuite(label: string, makeRepo: () => CommentRepoPort | Promise<Comme
     assert.deepEqual(page2.items.map((c) => c.id), ["c-2", "c-3"]);
   });
 
-  test(`[${label}] countByStatus scopes by workspace, status, and optionally entryId`, async () => {
+  test(`[${label}] countByStatus scopes by workspace and status`, async () => {
     const repo = await makeRepo();
     await repo.create({ record: makeComment({ id: "a", entryId: "entry-1" }) }, {});
     await repo.create({ record: makeComment({ id: "b", entryId: "entry-2" }) }, {});
@@ -200,7 +177,7 @@ function runSuite(label: string, makeRepo: () => CommentRepoPort | Promise<Comme
     await repo.create({ record: makeComment({ id: "foreign-2", workspaceId: "workspace-2", entryId: "entry-2" }) }, {});
 
     assert.equal(await repo.countByStatus({ workspaceId: WORKSPACE_ID, status: "pending" }), 2);
-    assert.equal(await repo.countByStatus({ workspaceId: WORKSPACE_ID, status: "pending", entryId: "entry-1" }), 1);
+    assert.equal(await repo.countByStatus({ workspaceId: WORKSPACE_ID, status: "approved" }), 1);
     assert.equal(await repo.countByStatus({ workspaceId: "workspace-2", status: "pending" }), 2);
   });
 

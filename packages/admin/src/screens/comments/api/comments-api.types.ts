@@ -1,5 +1,5 @@
-/** Mirrors `src/comments/types.ts`'s `CommentStatus` (ADR-031, SPEC-033/035/036). */
-export type CommentStatus = "pending" | "approved" | "spam" | "trash";
+import type { CommentStatus } from "@jini-ai/core/contracts/site/comments-providers";
+export type { CommentStatus } from "@jini-ai/core/contracts/site/comments-providers";
 
 /** Mirrors `src/comments/types.ts`'s `CommentRecord` — the moderation-queue row shape as
  * serialized over the wire (the queue route returns `CommentRecord[]` verbatim, no DTO layer). */

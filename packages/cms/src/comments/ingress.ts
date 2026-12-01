@@ -53,7 +53,6 @@ const MAX_BODY_LENGTH = 10_000;
 const MAX_LINKS = 5;
 
 export interface EntryLookupResult {
-  id: UUID;
   /** True when the entry itself is closed to new comments (per-entry override or `closeAfterDays`). */
   commentsClosed: boolean;
 }
@@ -210,7 +209,7 @@ function buildSubmitLogEntry(deps: CommentIngressDeps, record: CommentRecord, no
 }
 
 async function enqueueSubmittedEvent(deps: CommentIngressDeps, record: CommentRecord, now: string): Promise<void> {
-  // Inline object literal (not a `CommentDomainEvent`-typed intermediate) — matches this
+  // Inline object literal (serialized at the enqueue boundary) — matches this
   // codebase's established `outbox.enqueue()` call-site convention (e.g.
   // `packages/cms/src/entries/write-service.ts`): TS only infers a `Record<string, unknown>`-
   // compatible index signature for a FRESH object literal argument, not for a value already

@@ -117,15 +117,8 @@ export async function runCancelCommand({ args, resolveBaseUrl: resolveBaseUrlPor
 /** Cap on total buffered-but-not-yet-frame-terminated SSE text — a daemon that never sends a blank-line frame terminator must not grow this without bound (retains the historical 10 MiB-sized text cap; TextDecoder output is measured in UTF-16 units). */
 const MAX_SSE_BUFFER_CHARS = 10 * 1024 * 1024;
 
-/** One parsed SSE frame: the `data:` line(s) joined, plus optional `id`/`event` fields. */
-interface SseFrame {
-  readonly id?: string;
-  readonly event?: string;
-  readonly data: string;
-}
-
 /** Reads complete records; this adapter releases the lock without canceling the host's body. */
-async function* readSseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<SseFrame> {
+async function* readSseFrames({ body }: { body: ReadableStream<Uint8Array> }): AsyncGenerator<string> {
   const reader = body.getReader();
   async function* chunks(): AsyncGenerator<Uint8Array> {
     for (;;) {
@@ -139,8 +132,7 @@ async function* readSseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<
       flushFinalFrame: false, maxBufferChars: MAX_SSE_BUFFER_CHARS,
     })) {
       if (frame.dataLines.length === 0) continue;
-      yield { ...(frame.id !== undefined ? { id: frame.id } : {}),
-        ...(frame.event !== null ? { event: frame.event } : {}), data: frame.data };
+      yield frame.data;
     }
   } finally {
     reader.releaseLock();
@@ -148,9 +140,9 @@ async function* readSseFrames(body: ReadableStream<Uint8Array>): AsyncGenerator<
 }
 
 /** True when a parsed SSE frame's `data` is the canonical `RunProtocolEvent` terminal `'end'` event. */
-function isTerminalEventFrame(frame: SseFrame): boolean {
+function isTerminalEventFrame({ data }: { data: string }): boolean {
   try {
-    const parsed = JSON.parse(frame.data) as { kind?: unknown };
+    const parsed = JSON.parse(data) as { kind?: unknown };
     return parsed.kind === 'end';
   } catch {
     return false;
@@ -173,7 +165,7 @@ export async function watchRunEvents({ baseUrl, runId, args }: { baseUrl: string
 
   const resp = await fetchImpl(`${baseUrl}/api/runs/${encodeURIComponent(runId)}/events`, { headers });
   if (!resp.ok || resp.body === null) {
-    return structuredHttpFailure({ resp }, { fallbackCode: 'daemon-not-running', ...errorOptions({ deps }) });
+    return structuredHttpFailure({ resp }, errorOptions({ deps }));
   }
   try {
     await writeEventsUntilEnd({ body: resp.body, write });
@@ -193,9 +185,9 @@ function resumeHeaders(args: readonly string[]): Record<string, string> {
 
 /** Writes one control-sequence-stripped NDJSON line per SSE frame, stopping after the terminal `'end'` event or when the stream closes. */
 async function writeEventsUntilEnd({ body, write }: { body: ReadableStream<Uint8Array>; write: (requiredArgs: { text: string }) => void }): Promise<void> {
-  for await (const frame of readSseFrames(body)) {
-    write({ text: `${stripControlSequences({ text: frame.data })}\n` });
-    if (isTerminalEventFrame(frame)) return;
+  for await (const data of readSseFrames({ body })) {
+    write({ text: `${stripControlSequences({ text: data })}\n` });
+    if (isTerminalEventFrame({ data })) return;
   }
 }
 

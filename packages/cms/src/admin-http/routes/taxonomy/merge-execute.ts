@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { executeMergeTerm } from "../../../taxonomy/index.js";
 import {
-  MERGE_PRINCIPAL_KIND, mergeBody, mergeFromTermId, rejectMergeError, rejectMergeValidation,
+  MERGE_PRINCIPAL_KIND, mergeBody, rejectMergeError, rejectMergeValidation,
   type MergeGatewayExecuteFn,
 } from "./merge-shared.js";
 import { taxonomyPrincipal, type TaxonomyRoutePrincipal } from "./shared.js";
@@ -13,7 +13,7 @@ export interface TaxonomyMergeExecuteRouteDeps {
 }
 
 /** What a successful execute answers. */
-export interface TaxonomyMergeExecuteOutput { mergedCount: number }
+interface TaxonomyMergeExecuteOutput { mergedCount: number }
 
 /**
  * `POST /api/admin/v1/taxonomy/terms/:id/merge/execute` — step 3 of the merge ceremony. `:id` is
@@ -29,7 +29,7 @@ export const taxonomyMergeExecuteRoute = defineJsonRoute<{ fromTermId: string; i
     if (typeof intoTermId !== "string" || typeof confirmationToken !== "string") {
       rejectMergeValidation({ error: "'intoTermId' and 'confirmationToken' (strings) are required" });
     }
-    return ok({ value: { fromTermId: mergeFromTermId({ params: raw.params }), intoTermId, confirmationToken } });
+    return ok({ value: { fromTermId: String(raw.params.id), intoTermId, confirmationToken } });
   },
   handle: async ({ input, deps, context }) => {
     const principal = taxonomyPrincipal({ context });

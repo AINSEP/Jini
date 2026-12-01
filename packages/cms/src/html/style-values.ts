@@ -74,10 +74,15 @@ export function safeAspectRatio({ value }: { value: string }, _optional = {}): s
  */
 const CSS_COLOR_PATTERN = /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]{1,20}|(?:rgb|rgba|hsl|hsla|oklch)\([0-9.%,\s/]{1,80}\))$/;
 
-export function safeCssColor({ value }: { value: JsonValue | undefined }, _optional = {}): string | null {
+/** All four allowlists require nonempty strings; normalize once before matching. */
+function trimmedMatch({ value, pattern }: { value: JsonValue | undefined; pattern: RegExp }): string | null {
   if (typeof value !== "string") return null;
-  const color = value.trim();
-  return CSS_COLOR_PATTERN.test(color) ? color : null;
+  const text = value.trim();
+  return pattern.test(text) ? text : null;
+}
+
+export function safeCssColor({ value }: { value: JsonValue | undefined }, _optional = {}): string | null {
+  return trimmedMatch({ value, pattern: CSS_COLOR_PATTERN });
 }
 
 /**
@@ -95,9 +100,7 @@ export function safeCssColor({ value }: { value: JsonValue | undefined }, _optio
 const CSS_FONT_FAMILY_PATTERN = /^[a-zA-Z0-9\s,'".-]{1,200}$/;
 
 export function safeCssFontFamily({ value }: { value: JsonValue | undefined }, _optional = {}): string | null {
-  if (typeof value !== "string") return null;
-  const fontFamily = value.trim();
-  return fontFamily.length > 0 && CSS_FONT_FAMILY_PATTERN.test(fontFamily) ? fontFamily : null;
+  return trimmedMatch({ value, pattern: CSS_FONT_FAMILY_PATTERN });
 }
 
 /**
@@ -109,9 +112,7 @@ export function safeCssFontFamily({ value }: { value: JsonValue | undefined }, _
 const CSS_LENGTH_PATTERN = /^\d{1,4}(\.\d{1,3})?(px|em|rem|%|pt|vh|vw)?$/;
 
 export function safeCssLength({ value }: { value: JsonValue | undefined }, _optional = {}): string | null {
-  if (typeof value !== "string") return null;
-  const length = value.trim();
-  return CSS_LENGTH_PATTERN.test(length) ? length : null;
+  return trimmedMatch({ value, pattern: CSS_LENGTH_PATTERN });
 }
 
 /**
@@ -129,7 +130,5 @@ export function safeCssLength({ value }: { value: JsonValue | undefined }, _opti
 const LANGUAGE_CLASS_PATTERN = /^[a-zA-Z0-9-]{1,32}$/;
 
 export function safeLanguageClass({ value }: { value: JsonValue | undefined }, _optional = {}): string | null {
-  if (typeof value !== "string") return null;
-  const language = value.trim();
-  return LANGUAGE_CLASS_PATTERN.test(language) ? language : null;
+  return trimmedMatch({ value, pattern: LANGUAGE_CLASS_PATTERN });
 }

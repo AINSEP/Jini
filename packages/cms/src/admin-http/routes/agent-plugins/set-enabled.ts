@@ -2,18 +2,17 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { AdminAgentPluginSetEnabledEnvelope } from "@jini-ai/core/contracts/site/cms-agent-plugins";
 
-import { agentPluginLifecycleFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
+import { agentPluginRowFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
 import {
   agentPluginActorId, authorizeAgentPlugins, pluginIdParam, rejectSetEnabledError,
   type AgentPluginCandidatesLoader, type AgentPluginRoutePrincipal, type AgentPluginSetEnabledCopy, type AgentPluginSetEnabledDiagnosticSink, type AgentPluginSetEnabledErrorPredicates,
 } from "./shared.js";
 
 /** The host's shared lifecycle owner: verifies the id is installed here, then writes the activation record. */
-export type SetAgentPluginEnabledFn = (required: { pluginId: string; enabled: boolean; actor: string }) => Promise<{ readonly enabled: boolean; readonly warnings?: readonly string[] | undefined }>;
+type SetAgentPluginEnabledFn = (required: { pluginId: string; enabled: boolean; actor: string }) => Promise<{ readonly enabled: boolean; readonly warnings?: readonly string[] | undefined }>;
 
 /** The deps this route reads. Every host collaborator is injected and bound by the registrar. */
-export interface AgentPluginSetEnabledRouteDeps {
-  workspaceId: string;
+interface AgentPluginSetEnabledRouteDeps {
   loadCandidates: AgentPluginCandidatesLoader;
   setEnabled: SetAgentPluginEnabledFn;
   /** Best-effort provisioning of the plugin's auto-admitted MCP servers; the host logs, never throws. */
@@ -27,7 +26,7 @@ export interface AgentPluginSetEnabledRouteDeps {
 }
 
 /** The PATCH input: the path id and the validated switch. */
-export interface AgentPluginSetEnabledInput { pluginId: string; enabled: boolean }
+interface AgentPluginSetEnabledInput { pluginId: string; enabled: boolean }
 
 /**
  * `AGENT_PLUGIN_SET_ENABLED` — `PATCH /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId`
@@ -172,18 +171,10 @@ function updatedRow(
   return {
     warnings,
     agentPlugin: {
-      pluginId: candidate.pluginId,
       id: candidate.id,
       provides: candidate.provides,
-      displayName: candidate.displayName ?? null,
-      summary: candidate.summary ?? null,
-      version: candidate.version ?? null,
-      description: candidate.description ?? null,
-      keywords: candidate.keywords,
       enabled,
-      ...agentPluginLifecycleFields({ candidate }),
-      skills: candidate.skills,
-      mcpServerIds: candidate.mcpServerIds,
+      ...agentPluginRowFields({ candidate }),
     },
   };
 }

@@ -19,7 +19,8 @@ it('keeps exports and entry runtime metadata synchronized', () => {
   expect(manifest.jini.entries['./forms/result-query']).toBe('universal');
   expect(manifest.jini.entries['./forms/result-flash']).toBe('universal');
   expect(manifest.jini.entries['./themes/preview/refresh']).toBe('node');
-  expect(manifest.jini.entries['./core/tools']).toBe('universal');
+  expect(Object.hasOwn(manifest.exports, './core/tools')).toBe(false);
+  expect(Object.hasOwn(manifest.jini.entries, './core/tools')).toBe(false);
   expect(manifest.jini.entries['./media/import']).toBe('universal');
   expect(manifest.jini.entries['./media/cover-image']).toBe('node');
   // REGRESSION: fails if the removed server entry is restored in either manifest map.
@@ -52,8 +53,8 @@ it('keeps the folded domain entries and optional adapter peers explicit', () => 
   expect(manifest.jini.entries["./comments/sql"]).toBe("node");
   expect(manifest.jini.entries["./comments/express"]).toBe("node");
   expect(manifest.exports["./comments"]).toEqual({types: "./dist/comments/index.d.ts", import: "./dist/comments/index.js", default: "./dist/comments/index.js"});
-  expect(manifest.exports["./comments/sql"]).toEqual({types: "./dist/comments/sql/index.d.ts", import: "./dist/comments/sql/index.js", default: "./dist/comments/sql/index.js"});
-  expect(manifest.exports["./comments/express"]).toEqual({types: "./dist/comments/express/index.d.ts", import: "./dist/comments/express/index.js", default: "./dist/comments/express/index.js"});
+  expect(manifest.exports["./comments/sql"]).toEqual({types: "./dist/comments/sql/repo.d.ts", import: "./dist/comments/sql/repo.js", default: "./dist/comments/sql/repo.js"});
+  expect(manifest.exports["./comments/express"]).toEqual({types: "./dist/comments/express/submit-handler.d.ts", import: "./dist/comments/express/submit-handler.js", default: "./dist/comments/express/submit-handler.js"});
   expect(manifest.jini.isolation.domains.comments).toEqual(["src/comments"]);
   assert.ok(manifest.peerDependenciesMeta["kysely"]);
   expect(manifest.peerDependenciesMeta["kysely"].optional).toBe(true);

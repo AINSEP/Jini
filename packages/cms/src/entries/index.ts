@@ -12,7 +12,6 @@
  */
 export type {
   EntryStatus,
-  EntryFieldsJson,
   EntryRecord,
   OwningContentType,
   ActorIdentityInput,
@@ -20,13 +19,12 @@ export type {
 
 export type { EntryListPort } from "./list.js";
 export type { EntryPublishReadPort, TrashableEntryRecord } from "./publish-read-port.js";
-export { listEntries } from "./list.js";
 
 export type {
   FieldValidationError,
   ValidateFieldsResult,
 } from "./field-validation.js";
-export { validateFieldsAgainstSchema, selectVisibleEntryFields } from "./field-validation.js";
+export { validateFieldsAgainstSchema } from "./field-validation.js";
 
 /**
  * These are exported as **values**, not types: callers catch them with `instanceof`. Because this
@@ -50,9 +48,8 @@ export {
 } from "./errors.js";
 export { entryWriteErrorStatus } from "./write-error-status.js";
 
-export type { EntryLifecycleOp, EntryLifecycleHandler } from "./lifecycle-dispatch.js";
+export type { EntryLifecycleOp } from "./lifecycle-dispatch.js";
 export {
-  ENTRY_LIFECYCLE_OP_NAMES,
   ENTRY_LIFECYCLE_OPS,
   parseEntryLifecycleOp,
 } from "./lifecycle-dispatch.js";
@@ -77,7 +74,8 @@ export { createEntry, updateEntry, publishEntry, unpublishEntry, importEntry } f
  * concrete adapter implements the port directly, and the in-memory implementation is the reference
  * a consumer tests against before it has one.
  */
-export { InMemoryEntryRepo, toEntryOutbox } from "./repo.memory.js";
+export { InMemoryEntryRepo } from "./repo.memory.js";
+export { toKernelOutbox as toEntryOutbox } from "../core/kernel-outbox.js";
 
 /**
  * The in-memory repository that also models the Trash (a trashed row is hidden from every read and shown by the `findAny*`
@@ -100,9 +98,7 @@ export {
  * the shape is the contract, so no host type needs to be named here.
  */
 export {
-  buildEntriesRegistrations,
   entriesDeps,
-  entriesDerivedRisk,
   type EntriesToolDeps,
 } from "./tool-registrations.js";
 
@@ -113,4 +109,4 @@ export {
  * entry point exports the ports they compose against.
  */
 
-export { wentLiveSinceSave, goLiveEvent, announcePendingGoLive, announceDueGoLives, type GoLiveRow, type GoLiveCandidatesPort } from "./go-live.js";
+export { announcePendingGoLive, announceDueGoLives, type GoLiveRow, type GoLiveCandidatesPort } from "./go-live.js";

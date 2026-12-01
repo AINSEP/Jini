@@ -1,3 +1,4 @@
+import type { AdminTrashMoveEnvelope } from "@jini-ai/core/contracts/site/cms-trash";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { trashWidgetInstance, type TrashWidgetInstanceRequired } from "../../../widgets/index.js";
@@ -14,12 +15,10 @@ export interface WidgetTrashRouteDeps {
   widgetsDeps: () => TrashWidgetInstanceRequired["deps"];
 }
 
-export interface WidgetTrashResponse { trashed: true; id: string; version: number | null }
-
 /** POST move a widget instance to the Trash — `widgets.delete`-gated, never blocked by references
  * (EC-07). Kept for existing callers; the admin's Delete goes through `POST .../trash/items`. A
  * permanent delete is the Trash's purge (there is no widget purge route any more). */
-export const widgetTrashRoute = defineJsonRoute<{ id: string }, WidgetTrashResponse, WidgetTrashRouteDeps, WidgetRoutePrincipal>({
+export const widgetTrashRoute = defineJsonRoute<{ id: string }, AdminTrashMoveEnvelope, WidgetTrashRouteDeps, WidgetRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/widgets/:id/trash",
   parse: (raw) => ok({ value: { id: String(raw.params.id) } }),

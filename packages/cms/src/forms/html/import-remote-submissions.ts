@@ -1,3 +1,4 @@
+import type { RemoteFormSubmission } from "../destination-contracts.js";
 import type { Clock, IdGenerator } from "@jini-ai/core/primitives";
 import { readSubmissionEvidence, submissionEvidenceDefinition } from "../submission-evidence.js";
 import { retainedSubmissionIp } from "../submission-ip-retention.js";
@@ -20,13 +21,8 @@ import { FORM_LONG_TEXT_MAX_CHARS, capSubmissionFieldLengths, fieldMaxChars } fr
  */
 
 /** One stored remote submission, before validation. Structurally the deploy target's row shape. */
-export interface RemoteSubmissionInput {
-  readonly id: string;
+export interface RemoteSubmissionInput extends Omit<RemoteFormSubmission, "seq"> {
   readonly evidence?: unknown;
-  readonly formSlug: string;
-  readonly answers: Readonly<Record<string, unknown>>;
-  readonly submittedAt: string;
-  readonly ip: string | null;
 }
 
 /** The dedupe receipt store. `claim` is atomic: false means this remote row was already imported. */
@@ -42,8 +38,6 @@ export interface ImportRemoteSubmissionsDeps {
   readonly outbox: FormOutboxPort;
   readonly clock: Clock;
   readonly idGen: IdGenerator;
-  /** Trusted destination adapter's consent evidence; never infer analytics consent from answers. */
-  readonly readAnalyticsProvenance?: (required: { item: RemoteSubmissionInput }) => object | undefined;
 }
 
 export interface RemoteImportResult {
@@ -141,7 +135,6 @@ async function importOne(
   const definition = capSubmissionFieldLengths({ definition: htmlView, body: { ...item.answers } });
   const validation = validateSubmissionPayload({ definition, body: { ...item.answers } });
   const data = validation.valid ? validation.data : declaredAnswers({ definition: htmlView, answers: item.answers });
-  const analyticsProvenance = deps.readAnalyticsProvenance?.({ item });
   const now = new Date(deps.clock.nowMs()).toISOString();
   const submissionId = deps.idGen.newId();
   const write = async (): Promise<boolean> => {
@@ -149,7 +142,7 @@ async function importOne(
     await deps.submissionRepo.create({ id: submissionId, workspaceId, formDefinitionId: definition.id, data, ...(evidence ? { evidence } : {}), sourceIp: retainedSubmissionIp({ sourceIp: item.ip, submittedAt: submittedAt({ value: item.submittedAt, now }), now: deps.clock.nowMs() }), submittedAt: submittedAt({ value: item.submittedAt, now }), ...(validation.valid ? {} : { validation: { status: "invalid" as const, fieldErrors: validation.fieldErrors } }) });
     // An invalid row is kept for review only: notifications and webhooks fire for accepted submissions.
     if (validation.valid) await deps.outbox.enqueue({ id: deps.idGen.newId(), name: "form.submission.received", occurredAt: now, workspaceId, aggregateId: submissionId,
-      payload: { workspaceId, formDefinitionId: definition.id, submissionId, deliveryMode: "remote_import", ...(analyticsProvenance ? { analyticsProvenance } : {}) } });
+      payload: { workspaceId, formDefinitionId: definition.id, submissionId, deliveryMode: "remote_import" } });
     return true;
   };
   // Called as a method, never detached: the SQL store's `transaction` reads `this.kernel`.

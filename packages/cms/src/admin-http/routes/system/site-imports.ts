@@ -1,18 +1,16 @@
 /**
- * @file The framework-neutral decisions behind the admin site-import routes: which step a request
- * belongs to, how a failed step maps to its HTTP answer, the fixed refusal bodies of the shared gate,
+ * @file The framework-neutral decisions behind the admin site-import routes: how a failed step maps to its HTTP
+ * answer, the fixed refusal bodies of the shared gate,
  * the owner-setup response contract and the owner-setup body check.
  *
  * Registration uses neutral request facts and injected socket/body-parser effects. This module sees plain values only. The host's refusal
  * class and byte formatter are injected as {@link SiteImportFailureCollaborators}.
  */
 
-import { defineJsonRoute, err, ok, type Result } from '@jini-ai/core/contracts/server';
+import { err, ok, type Result } from '@jini-ai/core/contracts/server';
 import type { SiteImportPage, SiteImportPageInput, SiteImportSource, SiteImportView } from '@jini-ai/core/contracts/site/site-import-history';
 
-export type SiteImportListQuery = { cursor?: string };
-export interface SiteImportListPrincipal { principalId: string }
-export interface SiteImportListRouteDeps {
+interface SiteImportListRouteDeps {
   listPage: (required: SiteImportPageInput, optional?: Record<string, never>) => Promise<SiteImportPage>;
 }
 
@@ -23,15 +21,7 @@ export function parseSiteImportListQuery({ query }: { query: Record<string, unkn
   return ok({ value: query.cursor === undefined ? {} : { cursor: query.cursor as string } });
 }
 
-export const siteImportListRouteSpec = defineJsonRoute<SiteImportListQuery, SiteImportPage, SiteImportListRouteDeps, SiteImportListPrincipal>({
-  method: 'get',
-  path: '/api/admin/v1/workspaces/:workspaceId/site-imports',
-  parse: ({ query }) => parseSiteImportListQuery({ query }),
-  async handle({ input, deps, context }) {
-    if (!context?.principalId) return err({ error: { code: 'UNAUTHORIZED', message: 'Authentication required.' } });
-    return ok({ value: await deps.listPage({ ...input, principalId: context.principalId }, {}) });
-  },
-});
+const SITE_IMPORTS_PATH = "/api/admin/v1/workspaces/:workspaceId/site-imports";
 
 /** One HTTP answer: status plus the JSON body. */
 export interface SiteImportReply {
@@ -55,14 +45,6 @@ export interface SiteImportIncident {
   readonly field: "message";
 }
 
-const STEPS: Readonly<Record<string, string>> = {
-  "GET ": "Import history",
-  "POST ": "Archive verification",
-  "POST /uploads": "ZIP upload",
-  "GET /:importId/owner": "Import owner setup",
-  "POST /:importId/owner": "Imported site creation",
-};
-
 /** Body-parser refusals that are bad uploads (400), keyed by the parser's error `type`. */
 const PARSER_MESSAGES: ReadonlyMap<string, string> = new Map([
   ["encoding.unsupported", "send an uncompressed request body."],
@@ -72,18 +54,6 @@ const PARSER_MESSAGES: ReadonlyMap<string, string> = new Map([
 ]);
 
 const OWNER_BODY_KEYS: readonly string[] = ["adminPassword", "savedKeysPassword"];
-
-/**
- * Each import boundary reports its own step while keeping provider diagnostics private.
- *
- * @param method - the request's HTTP method.
- * @param routePath - the matched route's registered path (empty when none matched).
- * @complexity O(1).
- */
-export function importStep({ method, routePath }: { method: string; routePath: string }, _optional = {}): string {
-  const suffix = routePath.split("site-imports")[1] ?? "";
-  return STEPS[`${method} ${suffix}`] ?? "Site import";
-}
 
 /**
  * Maps a failed import step onto its HTTP answer: refusals and parser errors are 4xx. `undefined`
@@ -166,7 +136,7 @@ export function parseOwnerSetupBody({ body }: { body: unknown }, _optional = {})
   return { input: { adminPassword: fields.adminPassword, ...(fields.savedKeysPassword === undefined ? {} : { savedKeysPassword: fields.savedKeysPassword }) } };
 }
 
-export async function importSiteBackup({ backend, body, parseInput, principalId, signal }: {
+async function importSiteBackup({ backend, body, parseInput, principalId, signal }: {
   backend: { importBackup: (required: { principalId: string; source: SiteImportSource; displayName?: string; requestId?: string }, optional?: { signal?: AbortSignal }) => Promise<SiteImportView> };
   body: () => unknown;
   parseInput: (required: { input: unknown }, optional?: Record<string, never>) => { source: SiteImportSource; displayName?: string; requestId?: string };
@@ -178,7 +148,7 @@ export async function importSiteBackup({ backend, body, parseInput, principalId,
   return backend.importBackup({ ...input, principalId: principal }, { signal: signal() });
 }
 
-export function readSiteImportOwner({ backend, principalId, importId }: {
+function readSiteImportOwner({ backend, principalId, importId }: {
   backend: { get: (required: { principalId: string; importId: string }) => SiteImportView };
   principalId: () => string; importId: () => string;
 }, _optional = {}) {
@@ -214,9 +184,26 @@ export function createSiteImportUploadLane(required: { uploadDeadlineMs: number;
   };
 }
 
-export function answerSiteImportFailure({ error: caught, step, request, required }: {
+/** Facts injected by the host for each import request. */
+interface SiteImportRequestFacts {
+  workspaceId: () => string; principalId: () => string;
+  authorize: (params: { principalId: string; workspaceId: string; permission: string; entityType: string }) => Promise<boolean>;
+  requireSession: (required: { message: string; permission: string }) => boolean;
+  noStore: (headers: Readonly<Record<string, string>>) => void;
+  json: (body: unknown, status: number) => void;
+  failure: (error: unknown, options: SiteImportIncident | { code: string; message: string; status: number; field: "message" }) => void;
+  body: () => unknown; query: () => Record<string, unknown>; importId: () => string;
+  origin: () => string | undefined; protocol: () => string; host: () => string | undefined;
+  parseZip: (options: { type: "application/zip"; limit: number; inflate: false }) => Promise<void>;
+  parseForm: (options: { extended: false; limit: "8kb" }) => Promise<void>;
+  isBuffer: (value: unknown) => value is Uint8Array;
+  onClose: (callback: () => void) => void; onAborted: (callback: () => void) => void; writableEnded: () => boolean;
+  destroy: () => void; setIdleTimeout: (milliseconds: number, callback: () => void) => void;
+}
+
+function answerSiteImportFailure({ error: caught, step, request, required }: {
   error: unknown; step: string;
-  request: Parameters<Parameters<Parameters<typeof registerSiteImportRoutes>[0]["mount"]>[0]["handle"]>[0];
+  request: SiteImportRequestFacts;
   required: Parameters<typeof registerSiteImportRoutes>[0];
 }, _optional = {}): void {
   let error = caught;
@@ -233,21 +220,7 @@ export function answerSiteImportFailure({ error: caught, step, request, required
 
 export function registerSiteImportRoutes(required: {
   workspaceId: string;
-  mount(required: { method: "get" | "post"; path: string; handle: (request: {
-    workspaceId: () => string; principalId: () => string;
-    authorize: (params: { principalId: string; workspaceId: string; permission: string; entityType: string }) => Promise<boolean>;
-    requireSession: (required: { message: string; permission: string }) => boolean;
-    noStore: (headers: Readonly<Record<string, string>>) => void;
-    json: (body: unknown, status: number) => void;
-    failure: (error: unknown, options: SiteImportIncident | { code: string; message: string; status: number; field: "message" }) => void;
-    body: () => unknown; query: () => Record<string, unknown>; importId: () => string;
-    origin: () => string | undefined; protocol: () => string; host: () => string | undefined;
-    parseZip: (options: { type: "application/zip"; limit: number; inflate: false }) => Promise<void>;
-    parseForm: (options: { extended: false; limit: "8kb" }) => Promise<void>;
-    isBuffer: (value: unknown) => value is Uint8Array;
-    onClose: (callback: () => void) => void; onAborted: (callback: () => void) => void; writableEnded: () => boolean;
-    destroy: () => void; setIdleTimeout: (milliseconds: number, callback: () => void) => void;
-  }) => Promise<void> }): void;
+  mount(required: { method: "get" | "post"; path: string; handle: (request: SiteImportRequestFacts) => Promise<void> }): void;
   backend: () => (Parameters<typeof importSiteBackup>[0]["backend"] & Parameters<typeof readSiteImportOwner>[0]["backend"] & NonNullable<ReturnType<Parameters<typeof completeSiteImportOwner>[0]["backend"]>> & SiteImportListRouteDeps & { upload(required: { principalId: string; archive: Uint8Array }): Promise<unknown> }) | undefined;
   parseInput: Parameters<typeof importSiteBackup>[0]["parseInput"];
   refusal: Parameters<typeof completeSiteImportOwner>[0]["refusal"];
@@ -268,7 +241,7 @@ export function registerSiteImportRoutes(required: {
 /** Common headers, workspace match, authorization and backend-availability gate; returns the backend or `false` after answering. */
 async function gateImport({ required, request, step, permission }: {
   required: Parameters<typeof registerSiteImportRoutes>[0];
-  request: Parameters<Parameters<Parameters<typeof registerSiteImportRoutes>[0]["mount"]>[0]["handle"]>[0];
+  request: SiteImportRequestFacts;
   step: string; permission: string;
 }, _optional = {}) {
   request.noStore({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer" });
@@ -289,7 +262,7 @@ async function gateImportOwner(input: Omit<Parameters<typeof gateImport>[0], "pe
   return backend;
 }
 
-function requestSignal(request: Parameters<Parameters<Parameters<typeof registerSiteImportRoutes>[0]["mount"]>[0]["handle"]>[0]) {
+function requestSignal(request: SiteImportRequestFacts) {
   const controller = new AbortController();
   request.onAborted(() => controller.abort());
   request.onClose(() => { if (!request.writableEnded()) controller.abort(); });
@@ -297,7 +270,7 @@ function requestSignal(request: Parameters<Parameters<Parameters<typeof register
 }
 
 function registerListAndImportRoutes(required: Parameters<typeof registerSiteImportRoutes>[0], _optional = {}): void {
-  const root = siteImportListRouteSpec.path;
+  const root = SITE_IMPORTS_PATH;
   required.mount({ method: "get", path: root, handle: async request => {
     try {
       const backend = await gateImport({ required, request, step: required.steps.list, permission: "system.read" });
@@ -305,10 +278,8 @@ function registerListAndImportRoutes(required: Parameters<typeof registerSiteImp
       const principalId = request.principalId();
       // Authorization precedes query interpretation.
       const parsed = parseSiteImportListQuery({ query: request.query() });
-      if (!parsed.ok) { request.json({ code: "INVALID_CURSOR", message: "Import history failed: This list of imports changed. Reload it to see the newest imports." }, 400); return; }
-      const result = await siteImportListRouteSpec.handle({ input: parsed.value, deps: { listPage: input => backend.listPage(input) }, context: { principalId } });
-      if (result.ok) request.json(result.value, 200);
-      else request.json({ code: "INVALID_CURSOR", message: "Import history failed: This list of imports changed. Reload it to see the newest imports." }, 400);
+      if (!parsed.ok || !principalId) { request.json({ code: "INVALID_CURSOR", message: "Import history failed: This list of imports changed. Reload it to see the newest imports." }, 400); return; }
+      request.json(await backend.listPage({ ...parsed.value, principalId }), 200);
     } catch (error) { answerSiteImportFailure({ required, request, error, step: required.steps.list }); }
   } });
   required.mount({ method: "post", path: root, handle: async request => {
@@ -322,7 +293,7 @@ function registerListAndImportRoutes(required: Parameters<typeof registerSiteImp
 }
 
 function registerUploadRoute(required: Parameters<typeof registerSiteImportRoutes>[0], lane: ReturnType<typeof createSiteImportUploadLane>): void {
-  required.mount({ method: "post", path: siteImportListRouteSpec.path + "/uploads", handle: async request => {
+  required.mount({ method: "post", path: SITE_IMPORTS_PATH + "/uploads", handle: async request => {
     try {
       if (!await gateImport({ required, request, step: required.steps.upload, permission: "system.write" })) return;
       if (!lane.admit(request)) return;
@@ -336,7 +307,7 @@ function registerUploadRoute(required: Parameters<typeof registerSiteImportRoute
 }
 
 function registerOwnerRoutes(required: Parameters<typeof registerSiteImportRoutes>[0], _optional = {}): void {
-  const path = siteImportListRouteSpec.path + "/:importId/owner";
+  const path = SITE_IMPORTS_PATH + "/:importId/owner";
   required.mount({ method: "get", path, handle: async request => {
     try {
       const backend = await gateImportOwner({ required, request, step: required.steps.ownerGet });

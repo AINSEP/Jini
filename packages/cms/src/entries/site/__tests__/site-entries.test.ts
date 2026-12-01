@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { COLLECTION_LIST_FAQ_PAGE, COLLECTION_LIST_LAYOUTS, isCollectionListLayout } from "../contracts.js";
-import { entryPublicHref, humanizeFieldName, parseCollectionListConfig, DEFAULT_COLLECTION_LIST_LIMIT, MAX_COLLECTION_LIST_LIMIT } from "../public-list.js";
+import { entryPublicHref, humanizeFieldName, parseCollectionListConfig } from "../public-list.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/entries";
 import { contributeEntriesTools } from "../tool-registrations.js";
 import { extractHtmlEntryRefs } from "../../../widgets/entry-refs-extractor.js";
@@ -27,9 +27,11 @@ describe("site entries surface", () => {
     expect(entryPublicHref({ _typeKey: "post", _slug: "hello" })).toBeNull();
   });
 
-  it("exposes collection-list limits and the config parser", () => {
-    expect(DEFAULT_COLLECTION_LIST_LIMIT).toBe(6);
-    expect(MAX_COLLECTION_LIST_LIMIT).toBe(24);
+  it("defaults and bounds the collection-list parser limit", () => {
+    const defaults = parseCollectionListConfig({ contentType: collection, config: {} });
+    const capped = parseCollectionListConfig({ contentType: collection, config: { limit: 100 } });
+    expect(defaults.ok && defaults.query.limit).toBe(6);
+    expect(capped.ok && capped.query.limit).toBe(24);
     expect(typeof parseCollectionListConfig).toBe("function");
   });
 

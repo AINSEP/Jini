@@ -46,7 +46,7 @@ export function parseListingBatchPath({ path }: { path: string }, _optional: Rec
   const [, page = '', rawKey = '', rawAfter = '', json] = match;
   const key = Number(rawKey);
   const after = Number(rawAfter);
-  if (isRefusedPage({ page }) || isOutOfBounds({ key, after })) return undefined;
+  if (isRefusedPage({ page }) || key > LISTING_KEY_MAX || after > LISTING_AFTER_MAX) return undefined;
   return { pagePath: page === '' ? '/' : page, key, after, ...(json ? { format: 'json' as const } : {}) };
 }
 
@@ -55,9 +55,4 @@ export function parseListingBatchPath({ path }: { path: string }, _optional: Rec
 export function isRefusedPage({ page }: { page: string }, _optional: Record<string, never> = {}): boolean {
   const segments = page.split('/').filter(Boolean);
   return RESERVED_FIRST_SEGMENTS.has(segments[0] ?? '') || segments.some((segment) => REFUSED_SEGMENTS.has(segment));
-}
-
-/** A key past {@link LISTING_KEY_MAX} or a cursor past {@link LISTING_AFTER_MAX}. @complexity O(1). */
-function isOutOfBounds({ key, after }: { key: number; after: number }, _optional: Record<string, never> = {}): boolean {
-  return key > LISTING_KEY_MAX || after > LISTING_AFTER_MAX;
 }

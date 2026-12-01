@@ -6,7 +6,7 @@ import { toAdminMenuListResponse } from "../../http/menus.js";
 import { authorizeMenus, type MenuRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. */
-export interface MenuListRouteDeps {
+interface MenuListRouteDeps {
   workspaceId: string;
   menuRepo: Pick<MenuRepoPort, "list">;
 }

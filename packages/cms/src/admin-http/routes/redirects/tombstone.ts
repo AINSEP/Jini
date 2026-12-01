@@ -6,7 +6,7 @@ import { toAdminRedirectResponse, type AdminRedirectResponse } from "../../http/
 import { authorizeRedirectsManage, redirectActorId, type RedirectRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. */
-export interface RedirectTombstoneRouteDeps {
+interface RedirectTombstoneRouteDeps {
   workspaceId: string;
   redirectsWriteDeps: RedirectsWriteDeps;
 }

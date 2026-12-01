@@ -1,3 +1,4 @@
+import { COLLECTION_DISPLAYABLE_FIELD_KINDS, humanizeFieldName } from "@jini-ai/core/contracts/content-types";
 import { useFetchQuery } from "../../../react/kit.js";
 import type { QueryKey } from "@jini-ai/core/fetch";
 import { useCallback, useRef, useState } from "react";
@@ -25,11 +26,8 @@ import type { isAbortError as coreIsAbortError } from '@jini-ai/core/text';
  * same 20-link cap, same `{ ...props.config, links: next }` shape passed to `onChange`.
  *
  * `useRecentEntriesConfig` (Collections plan A1, 2026-09-23) is `RecentEntriesConfigFields`'s own
- * config-mutation logic — Collection/Sort/Layout/Columns/Fields/Filter — plus the two hand-copies
- * (`COLLECTION_DISPLAYABLE_FIELD_KINDS`, `humanizeFieldName`) it and the component share, copied
- * from the host public site's entries list module for the same reason `lib/api.ts`'s
- * `CONTENT_TYPE_FIELD_KINDS` is hand-copied: that module is server-only and cannot be imported
- * into this browser bundle.
+ * config-mutation logic — Collection/Sort/Layout/Columns/Fields/Filter. Display kinds and labels
+ * come from the shared core content-type contract leaf shared with public rendering.
  */
 
 export interface SocialLink {
@@ -79,40 +77,7 @@ export function useSocialLinksConfig(
   return { links, updateLink, removeLink, addLink };
 }
 
-/**
- * Field kinds the "Collection list" widget's Sort/Fields/Filter controls offer — mirrors
- * the host public site's entries list module's (unexported)
- * `DEFAULT_DISPLAYABLE_FIELD_KINDS`. Hand-copied on purpose, same precedent as `lib/api.ts`'s own
- * `CONTENT_TYPE_FIELD_KINDS` doc: this admin package cannot import that server-only website code.
- * `relation`/`json` fields are left out — C3's renderer doesn't show them by default either.
- */
-export const COLLECTION_DISPLAYABLE_FIELD_KINDS: ReadonlySet<ContentTypeFieldKind> = new Set([
-  "text",
-  "integer",
-  "real",
-  "boolean",
-  "datetime",
-]);
-
-/**
- * the host public site's entries list module's `humanizeFieldName`, hand-copied for the
- * same reason as {@link COLLECTION_DISPLAYABLE_FIELD_KINDS} — turns a declared field name
- * (`"docs_page"`, `"publishedAt"`) into a label (`"Docs page"`, `"Published at"`) for the
- * Fields/Sort/Filter controls.
- */
-export function humanizeFieldName({ name }: { name: string }, _options: Record<string, never> = {}): string {
-  const words = name
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .split(/[_-\s]+/)
-    .filter((word) => word.length > 0)
-    .map((word) => word.toLowerCase());
-
-  if (words.length === 0) return "";
-  // `words` is non-empty here, so the default never applies; it only satisfies indexed-access checks.
-  const [first = "", ...rest] = words;
-  const capitalizedFirst = first.charAt(0).toUpperCase() + first.slice(1);
-  return rest.length > 0 ? `${capitalizedFirst} ${rest.join(" ")}` : capitalizedFirst;
-}
+export { COLLECTION_DISPLAYABLE_FIELD_KINDS, humanizeFieldName } from "@jini-ai/core/contracts/content-types";
 
 /** A `where` value coerced from the filter row's raw text input, per the target field's kind —
  *  booleans and numbers travel as their real JS type (matches `CollectionWhereClause.value`'s

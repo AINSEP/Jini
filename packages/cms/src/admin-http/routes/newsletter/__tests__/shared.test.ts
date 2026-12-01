@@ -19,7 +19,6 @@ import { newsletterScheduleCampaignRoute } from "../schedule-campaign.js";
 import { newsletterSendCampaignRoute } from "../send-campaign.js";
 import { newsletterSendTestCampaignRoute } from "../send-test-campaign.js";
 import { newsletterUpdateCampaignRoute } from "../update-campaign.js";
-import { toDataResponse } from "../../../http/newsletter.js";
 import { allDeps, fakeCampaign, MappedTestError, PRINCIPAL, recordingAuthorize, refusalOf } from "./helpers.js";
 
 /** @file The rules every newsletter route shares: one permission on its own entity type (never an entity id,
@@ -44,7 +43,7 @@ const ROUTES: ReadonlyArray<{ name: string; route: AnyRoute; input: unknown; per
   { name: "archive-list", route: newsletterArchiveListRoute, input: { id: "list-1" }, permission: "admin.newsletter.list.manage", entityType: "newsletter_list" },
   { name: "list-subscriptions", route: newsletterListSubscriptionsRoute, input: { listId: "list-1", query: {} }, permission: "admin.newsletter.subscriber.read", entityType: "newsletter_subscription" },
   { name: "create-subscription", route: newsletterCreateSubscriptionRoute, input: { listId: "list-1", subscriberId: "member-1", source: "admin" }, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" },
-  { name: "import-subscriptions", route: newsletterImportSubscriptionsRoute, input: { listId: "list-1", subscriberIds: ["member-1"] }, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" },
+  { name: "import-subscriptions", route: newsletterImportSubscriptionsRoute, input: { listId: "list-1", subscribers: [{ subscriberId: "member-1", source: "import" }] }, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" },
   { name: "remove-subscription", route: newsletterRemoveSubscriptionRoute, input: { listId: "list-1", id: "sub-1" }, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" },
   { name: "resend-confirmation", route: newsletterResendConfirmationRoute, input: { id: "sub-1" }, permission: "admin.newsletter.subscriber.manage", entityType: "newsletter_subscription" },
 ];
@@ -90,11 +89,5 @@ describe.each(ROUTES)("newsletter $name route", ({ route, input, permission, ent
 
   it("fails closed when the host mounted it without an authorizer", async () => {
     await expect(run(route, { input, deps: allDeps(() => null) })).rejects.toThrow(/no authorizer/);
-  });
-});
-
-describe("toDataResponse", () => {
-  it("retains every data value, including false and null", () => {
-    expect(toDataResponse({ data: { id: "campaign-8", enabled: false, optional: null } })).toEqual({ data: { id: "campaign-8", enabled: false, optional: null } });
   });
 });

@@ -2,7 +2,7 @@ import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { Clock } from "@jini-ai/core/primitives";
 
 import type { KernelOutboxAdapterDeps } from "../../../core/kernel-outbox.js";
-import { adaptLegacyAuthorize } from "../../../core/tools/index.js";
+import { adaptLegacyAuthorize } from "@jini-ai/core/tool-permissions";
 import { toContentTypeOutbox, type ContentTypeRepoPort, type IndexProvisionerPort } from "../../../content-types/index.js";
 
 /**

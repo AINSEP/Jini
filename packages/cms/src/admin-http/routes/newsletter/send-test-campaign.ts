@@ -1,22 +1,22 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { admitNewsletterRequest, newsletterIdParam, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
+import { admitNewsletterRequest, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** One test-send outcome as the host's send pipeline reports it. */
-export interface NewsletterTestSendResult { email: string; outcome: "sent" | "failed"; error: string | null; errorCode?: string }
+interface NewsletterTestSendResult { email: string; outcome: "sent" | "failed"; error: string | null; errorCode?: string }
 
 /** One test-send outcome on the wire. */
-export interface NewsletterTestSendResultDto { address: string; ok: boolean; errorCode: string | null; message?: string | null }
+interface NewsletterTestSendResultDto { address: string; ok: boolean; errorCode: string | null; message?: string | null }
 
 /** The host's `sendTestCampaign`, deps already bound. */
-export type NewsletterSendTestCampaignFn = (
+type NewsletterSendTestCampaignFn = (
   required: { workspaceId: string; campaignId: string; testAddresses: readonly string[] },
   optional?: Record<string, never>,
 ) => Promise<{ results: readonly NewsletterTestSendResult[] }>;
 
 /** The deps this route reads: the base newsletter deps and the host's bound `sendTestCampaign`. */
-export interface NewsletterSendTestCampaignRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterSendTestCampaignRouteDeps extends NewsletterRouteBaseDeps {
   sendTestCampaign: NewsletterSendTestCampaignFn;
 }
 
@@ -41,7 +41,7 @@ export const newsletterSendTestCampaignRoute = defineJsonRoute<{ id: string; tes
     if (!Array.isArray(body.testAddresses) || !body.testAddresses.every((a: unknown) => typeof a === "string")) {
       rejectRoute({ status: 400, error: "testAddresses must be an array of email strings", code: "VALIDATION_ERROR" });
     }
-    return ok({ value: { id: newsletterIdParam(raw.params), testAddresses: body.testAddresses as string[] } });
+    return ok({ value: { id: String(raw.params.id), testAddresses: body.testAddresses as string[] } });
   },
   handle: ({ input, deps, authorize }) => runNewsletterRoute({ mapError: deps.mapNewsletterError, run: async () => {
     await admitNewsletterRequest({ authorize, deps, permission: "admin.newsletter.campaign.send_test", entityType: "newsletter_campaign" });

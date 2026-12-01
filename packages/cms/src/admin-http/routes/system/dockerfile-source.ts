@@ -1,5 +1,6 @@
 import type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/cms-system-deploy";
-import { defineJsonRoute, ok, routeReply, type JsonRouteAuthorize, type JsonRouteSpec, type RouteReply } from '@jini-ai/core/contracts/server';
+import { requireAdminAuthorize } from "../../authorize.js";
+import { defineJsonRoute, ok, routeReply, type JsonRouteSpec, type RouteReply } from '@jini-ai/core/contracts/server';
 
 /**
  * @file Admin Deployment panel → Dockerfile tab backend.
@@ -77,12 +78,6 @@ function toResponseBody({ snapshot }: { snapshot: DockerfileSourceSnapshot }, _o
   return { exists: snapshot.exists, contents: snapshot.contents };
 }
 
-/** The handler's own authorizer; a spec mounted without one is a wiring bug and fails closed. */
-function requireAuthorize({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): JsonRouteAuthorize {
-  if (!authorize) throw new Error('dockerfile-source route has no authorizer');
-  return authorize;
-}
-
 /** Validates the write request's JSON body. Never throws — every malformed shape maps to a
  *  `{ error }` result the route turns into a `400`, mirroring `export-site.ts`'s
  *  `parseTriggerRequestBody`. `contents` is the ONLY field this route reads from the BODY — there is
@@ -107,7 +102,7 @@ export const dockerfileReadRoute: DockerfileReadSpec = defineJsonRoute<Record<st
   path: DOCKERFILE_PATH,
   parse: () => ok({ value: {} }),
   handle: async ({ deps, authorize }) => {
-    await requireAuthorize({ authorize })({ permission: 'system.read', entityType: ENTITY_TYPE });
+    await requireAdminAuthorize({ authorize, message: "dockerfile-source route has no authorizer" })({ permission: 'system.read', entityType: ENTITY_TYPE });
     const snapshot = deps.read({});
     return ok({ value: routeReply({ status: 200, body: toResponseBody({ snapshot }), headers: { ETag: snapshot.etag } }) });
   },
@@ -137,7 +132,7 @@ const writeSpec = defineJsonRoute<DockerfileWriteInput, DockerfileReply, Dockerf
   path: DOCKERFILE_PATH,
   parse: (raw) => ok({ value: { ifMatch: raw.headers?.['if-match'], body: raw.body } }),
   handle: async ({ input, deps, authorize }) => {
-    await requireAuthorize({ authorize })({ permission: 'system.write', entityType: ENTITY_TYPE });
+    await requireAdminAuthorize({ authorize, message: "dockerfile-source route has no authorizer" })({ permission: 'system.write', entityType: ENTITY_TYPE });
     return ok({ value: writeReply({ input, deps }) });
   },
 });

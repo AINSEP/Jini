@@ -5,9 +5,9 @@
  * `@jini-ai/cms/admin-http/routes/agent-plugins/*`) and any client mirror read the same shapes
  * without the client depending on CMS. Serialization stays in CMS; only the declarations sit in Core.
  *
- * Core cannot import CMS, so the lifecycle projection is restated structurally here. CMS's
+ * CMS derives its fixed lifecycle fields from this contract. CMS's
  * `admin-http/http/__tests__/agent-plugins.test.ts` pins it against `agentPluginLifecycleFields`'s
- * return type in both directions; keep the two sides identical.
+ * return type in both directions, including host-owned conditional fields.
  *
  * Host-owned value sets (a maturity, an origin, a connection status, a skill summary, a package
  * file entry, the reader's caps) are opaque here: the host's read model decides them, and the

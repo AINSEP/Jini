@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { externalMcpListRoute, type ExternalMcpListRouteDeps } from "../list.js";
+import { externalMcpListRoute } from "../list.js";
 import { describeOwnershipFor, PERMISSION_CALL, PRINCIPAL, raw, recordingAuthorize, signal, WORKSPACE_ID } from "./helpers.js";
+
+type ExternalMcpListRouteDeps = Parameters<typeof externalMcpListRoute.handle>[0]["deps"];
 
 function deps(overrides: Partial<ExternalMcpListRouteDeps> = {}): ExternalMcpListRouteDeps & { asked: unknown[] } {
   const asked: unknown[] = [];

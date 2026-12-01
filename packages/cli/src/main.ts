@@ -72,6 +72,7 @@ import { registerDaemonCommands } from './daemon-command.js';
 import { defaultExit, defaultWrite, defaultWriteErr } from './daemon-call-deps.js';
 import { resolveDaemonUrl, type ResolveDaemonUrlOptions } from './daemon-url.js';
 import { exitWithStructuredError } from './errors.js';
+import { splitFlagToken } from './flags.js';
 import { createLocalDaemonDiscovery } from './local-daemon-discovery.js';
 import { registerRunCommands } from './run-command.js';
 import { renderUsage } from './usage.js';
@@ -131,7 +132,7 @@ function partitionGlobalArgv(argv: readonly string[]): PartitionedArgv {
     // Loop is bounded by argv.length, so this index is always in range —
     // noUncheckedIndexedAccess types it as possibly-undefined regardless.
     const token = argv[i]!;
-    const match = matchGlobalFlag(token);
+    const match = matchGlobalFlag({ token });
     if (match === null) {
       rest.push(token);
       continue;
@@ -151,12 +152,10 @@ function partitionGlobalArgv(argv: readonly string[]): PartitionedArgv {
 const GLOBAL_FLAG_SET: ReadonlySet<string> = new Set(GLOBAL_FLAG_NAMES);
 
 /** Recognizes `--<global>` / `--<global>=<value>`; `null` for any token that is not one of this binary's own global flags. */
-function matchGlobalFlag(token: string): { key: GlobalFlagName; inlineValue: string | undefined } | null {
+function matchGlobalFlag({ token }: { token: string }): { key: GlobalFlagName; inlineValue: string | undefined } | null {
   if (!token.startsWith('--')) return null;
-  const eq = token.indexOf('=');
-  const key = eq >= 0 ? token.slice(2, eq) : token.slice(2);
-  if (!GLOBAL_FLAG_SET.has(key)) return null;
-  return { key: key as GlobalFlagName, inlineValue: eq >= 0 ? token.slice(eq + 1) : undefined };
+  const { key, inlineValue } = splitFlagToken({ token });
+  return GLOBAL_FLAG_SET.has(key) ? { key: key as GlobalFlagName, inlineValue } : null;
 }
 
 /** Builds a `resolveDaemonUrl`-backed `resolveBaseUrl` closure from this binary's own parsed global flags. */
@@ -251,7 +250,6 @@ export async function main({ argv }: { argv: readonly string[] }, deps: MainDeps
     if (exitCalled) throw error;
     const message = error instanceof Error ? error.message : String(error);
     exitWithStructuredError({ code: 'invalid-flag', message }, { write: writeErr, exit });
-    return;
   }
   reportUnmatchedDispatch(result, ports);
 }

@@ -8,7 +8,7 @@ import { authorizePlugins, pluginIdParam, requireDiscovered, type PluginErrorCla
 export type PluginHookFailure = Error & { readonly pluginId: string };
 
 /** The unsaved entry one plugin's `beforeSave` filter runs on. */
-export interface PluginPreviewEntry {
+interface PluginPreviewEntry {
   id: string; workspaceId: string; title: string; metaDescription?: string; slug: string;
   status: "draft"; bodyJson: Readonly<Record<string, unknown>>; ext: Record<string, never>;
 }

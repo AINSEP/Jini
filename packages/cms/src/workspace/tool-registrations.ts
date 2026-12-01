@@ -16,7 +16,7 @@
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { requireExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, requireNoInput, requireString, ToolInputError, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { getWorkspaceAgentToolCatalog } from "./agent-tools.js";
 import { updateWorkspace } from "./update.js";
 import { WorkspaceNotFoundError, type WorkspaceRecord, type WorkspaceRepoPort } from "./create.js";

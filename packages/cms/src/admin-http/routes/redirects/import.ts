@@ -1,14 +1,12 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { importRedirects, type CreateRedirectInput, type RedirectsWriteDeps } from "../../../redirects/index.js";
+import { MAX_IMPORT_BATCH_SIZE, importRedirects, type CreateRedirectInput, type RedirectsWriteDeps } from "../../../redirects/index.js";
 import { toAdminRedirectImportResponse, type AdminRedirectImportResponse } from "../../http/redirects.js";
 import { authorizeRedirectsManage, redirectActorId, type RedirectRoutePrincipal } from "./shared.js";
 
-const MAX_IMPORT_BATCH_SIZE = 500;
-
 /** The deps this route reads. */
-export interface RedirectImportRouteDeps {
+interface RedirectImportRouteDeps {
   workspaceId: string;
   redirectsWriteDeps: RedirectsWriteDeps;
 }

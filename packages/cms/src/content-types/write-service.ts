@@ -52,8 +52,7 @@ import { type ActorIdentityInput, type ActorPrincipalKind, type ContentTypeField
  */
 
 /**
- * Matches every other feature's chokepoint `AuthorizeFn` shape structurally — no shared import,
- * kept decoupled. `entityType`/`entityId` let `registerContentType`/`updateContentTypeFields`
+ * Uses Core's authorization contract while keeping the domain's public `AuthorizeFn` alias. `entityType`/`entityId` let `registerContentType`/`updateContentTypeFields`
  * (and `lifecycle.ts`'s three transitions, which import this same type) pass
  * `entityType: "content-type"` — matching every fronting HTTP route's own
  * `entityType: "content-type"` pre-check. See `entries/write-service.ts`'s identical `AuthorizeFn`
@@ -61,8 +60,8 @@ import { type ActorIdentityInput, type ActorPrincipalKind, type ContentTypeField
  * `resource_scope_mismatch` even though the route's pre-check allowed it, and why this chokepoint —
  * not the route — is the one that must stay at least as expressive.
  */
-export type { AuthorizationPort as AuthorizeFn } from '../core/authorization.js';
-import type { AuthorizationPort as AuthorizeFn } from '../core/authorization.js';
+export type { AuthorizationPort as AuthorizeFn } from "@jini-ai/core/tool-permissions";
+import type { AuthorizationPort as AuthorizeFn } from "@jini-ai/core/tool-permissions";
 
 export interface ContentTypeRevisionInput {
   contentTypeKey: string;
@@ -163,10 +162,6 @@ const RESERVED_CONTENT_TYPE_KEYS: ReadonlySet<string> = new Set(["post", "page"]
 /** Per-type cap on `queryable` fields (queryable-index sprawl mitigation). */
 const QUERYABLE_FIELD_CAP = 20;
 
-function countQueryableFields(fields: ContentTypeFieldDef[]): number {
-  return fields.filter((f) => f.queryable).length;
-}
-
 /**
  * Register-only key guards, in binding order: key grammar (guard 1) -> owner grammar (guard 1b)
  * -> reserved key (guard 2, legacy then host-reserved). Returns `null` when all pass.
@@ -223,7 +218,7 @@ function fieldSchemaError(required: { key: string; fields: ContentTypeFieldDef[]
     return new StorageOnlyFieldNotQueryableError({ message: `field '${storageOnly.name}' has storage-only kind '${storageOnly.kind}' and cannot be queryable` });
   }
   // Guard 5: queryable-field cap, submitted array alone.
-  if (countQueryableFields(fields) > QUERYABLE_FIELD_CAP) {
+  if (fields.filter((field) => field.queryable).length > QUERYABLE_FIELD_CAP) {
     return new QueryableFieldCapExceededError({ message: `content type '${key}' submits more than ${QUERYABLE_FIELD_CAP} queryable fields` });
   }
   return null;
@@ -235,8 +230,8 @@ function fieldSchemaError(required: { key: string; fields: ContentTypeFieldDef[]
  *
  * @complexity O(1) — three port calls.
  */
-async function persistWithRevision(required: {
-  deps: ContentTypeWriteServiceDeps;
+export async function persistWithRevision(required: {
+  deps: { repo: ContentTypeRepoPort; watermark?: WatermarkPort };
   input: ActorIdentityInput & { workspaceId: string; key: string };
   op: ContentTypeRevisionInput["op"];
   row: ContentTypeRecord;

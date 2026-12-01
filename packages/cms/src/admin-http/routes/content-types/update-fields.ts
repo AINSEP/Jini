@@ -8,16 +8,16 @@ import { authorizeCollections, collectionsBody, collectionsPrincipal, rejectVali
 import { contentTypeWriteDeps, type ContentTypeWriteRouteDeps } from "./shared.js";
 
 /** The deps this route reads. */
-export interface ContentTypeUpdateFieldsRouteDeps extends ContentTypeWriteRouteDeps, CollectionsOutwardErrorDeps {
+interface ContentTypeUpdateFieldsRouteDeps extends ContentTypeWriteRouteDeps, CollectionsOutwardErrorDeps {
   /** The host's field-schema writer (the shared write service, or a host wrapper around it). */
   updateContentTypeFields: (required: UpdateContentTypeFieldsRequired) => ReturnType<typeof updateContentTypeFields>;
 }
 
 /** The content type's key plus the untyped PUT body. */
-export interface ContentTypeUpdateFieldsInput extends CollectionsRouteBody { key: string }
+interface ContentTypeUpdateFieldsInput extends CollectionsRouteBody { key: string }
 
 /** What a successful update answers. */
-export type ContentTypeUpdateFieldsOutput = OkValue<Awaited<ReturnType<typeof updateContentTypeFields>>>;
+type ContentTypeUpdateFieldsOutput = OkValue<Awaited<ReturnType<typeof updateContentTypeFields>>>;
 
 /**
  * @file design-spec.md §1.9 — `PUT /api/admin/v1/content-types/:key/fields` (full-replace of a

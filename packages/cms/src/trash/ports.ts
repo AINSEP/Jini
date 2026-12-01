@@ -10,6 +10,9 @@ import type { RecordedActor } from "@jini-ai/core/contracts/events";
 
 export type { TrashActor } from "@jini-ai/core/contracts/site/cms-trash";
 
+/** Boot-time widget adoption persists this exact id; Trash views use it to distinguish system rows from deleted users. */
+export const SYSTEM_ACTOR_PRINCIPAL_ID = "system";
+
 export type TrashEntityType = string;
 
 export type { TrashDisplay } from "@jini-ai/core/contracts/site/cms-trash";

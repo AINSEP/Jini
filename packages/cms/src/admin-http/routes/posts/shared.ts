@@ -21,7 +21,7 @@ export interface ContentWriteRoutePrincipal { id: string }
 export interface ContentEntry { readonly version: number }
 
 /** The gateway's collaborators, all required here (the host decides, explicitly). */
-export type ContentCommandDeps = Required<Pick<ExecuteCommandDeps, "clock" | "idGen" | "changeSets" | "outbox" | "authorize">>;
+type ContentCommandDeps = Required<Pick<ExecuteCommandDeps, "clock" | "idGen" | "changeSets" | "outbox" | "authorize">>;
 
 /** Fields every content write route reads. Callbacks taking the host's entry are methods (the host's record type is wider). */
 export interface ContentWriteBaseDeps {
@@ -40,7 +40,7 @@ export type ContentErrorTest = (required: { err: unknown }) => boolean;
 export type ContentInverse = Awaited<ReturnType<CommandMutation<unknown>["captureInverse"]>>;
 
 /** The request header these routes opt into (`readHeaders`), lower-cased as the host hands it over. */
-export const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
+const IDEMPOTENCY_KEY_HEADER = "idempotency-key";
 
 /** The `Idempotency-Key` header; an empty value is absent, as the host's `req.get(…) || undefined` read it. @complexity O(1). */
 export function idempotencyKeyOf({ headers }: { headers: Readonly<Record<string, string>> | undefined }, _optional: Record<string, never> = {}): string | undefined {
@@ -59,7 +59,7 @@ export function contentWriteActorId({ context, family }: { context: ContentWrite
 }
 
 /** One content-write command: the envelope fields plus the mutation, whose entity type is always `post`. */
-export interface ContentCommand<T extends { post: ContentEntry }> extends Pick<CommandMutation<T>, "entityId" | "operation" | "captureInverse" | "execute" | "rollback"> {
+interface ContentCommand<T extends { post: ContentEntry }> extends Pick<CommandMutation<T>, "entityId" | "operation" | "captureInverse" | "execute" | "rollback"> {
   readonly actorId: string;
   readonly idempotencyKey: string | undefined;
   readonly summary: string;
@@ -84,7 +84,7 @@ export async function runContentCommand<T extends { post: ContentEntry }>(
 }
 
 /** One `catch` rung: which thrown error it answers, with which status and body. */
-export interface ContentErrorRung {
+interface ContentErrorRung {
   readonly matches: ContentErrorTest;
   readonly status: number;
   readonly body: (required: { err: unknown }) => object;
@@ -111,6 +111,29 @@ export function messageRung({ matches, status }: { matches: ContentErrorTest; st
   const { code } = optional;
   return { matches, status, body: ({ err }) => (code === undefined ? { error: messageOf(err) } : { error: messageOf(err), code }) };
 }
+
+/** Shared delete refusals: not-found before conflict, including a lost compare-and-set. */
+export function contentDeleteRungs(
+  { errors }: { errors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest } },
+  _optional: Record<string, never> = {},
+): ContentErrorRung[] {
+  return [
+    FORBIDDEN_RUNG, DUPLICATE_RUNG,
+    messageRung({ matches: errors.isNotFound, status: 404 }, { code: "ENTRY_NOT_FOUND" }),
+    messageRung({ matches: errors.isConflict, status: 409 }, { code: "ENTRY_CONFLICT" }),
+  ];
+}
+
+/**
+ * Not found, then the lost compare-and-set (2026-09-20: the trash write can lose a race with another
+ * save; the version-conflict subclass answers here too). This route is a NEW endpoint, so its codes
+ * follow errors.spec.md §1. No plugin hook runs on a delete.
+ */
+export const contentDeleteRungs = ({ errors }: { errors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest } }) => [
+  FORBIDDEN_RUNG, DUPLICATE_RUNG,
+  messageRung({ matches: errors.isNotFound, status: 404 }, { code: "ENTRY_NOT_FOUND" }),
+  messageRung({ matches: errors.isConflict, status: 409 }, { code: "ENTRY_CONFLICT" }),
+];
 
 /**
  * Refuses with the first matching rung (a plugin hook's refusal first, when the route saves through
@@ -139,14 +162,14 @@ export type EntryIdLookupFn = (required: { workspaceId: string; idOrSlug: string
  * @complexity O(1) plus the injected lookup.
  */
 export async function resolveEntryId(
-  { deps, rawParam }: { deps: { workspaceId: string; findPostId: EntryIdLookupFn; postErrors: { isNotFound: ContentErrorTest } }; rawParam: string },
+  { workspaceId, findPostId, isNotFound, rawParam }: { workspaceId: string; findPostId: EntryIdLookupFn; isNotFound: ContentErrorTest; rawParam: string },
   _optional: Record<string, never> = {},
 ): Promise<string> {
   try {
-    return await deps.findPostId({ workspaceId: deps.workspaceId, idOrSlug: rawParam });
+    return await findPostId({ workspaceId, idOrSlug: rawParam });
   } catch (err) {
     // A missing post keeps the existing raw-id lookup and not-found response.
-    if (deps.postErrors.isNotFound({ err })) return rawParam;
+    if (isNotFound({ err })) return rawParam;
     throw err;
   }
 }
@@ -192,7 +215,7 @@ export async function handleContentCreate(
 }
 
 /** An entry as the page routes see it: the version plus the kind the page check reads. */
-export interface ContentEntryWithKind extends ContentEntry { readonly kind?: string }
+interface ContentEntryWithKind extends ContentEntry { readonly kind?: string }
 
 /** The two page-route deps the page-kind check reads. */
 export interface PageLookupDeps {

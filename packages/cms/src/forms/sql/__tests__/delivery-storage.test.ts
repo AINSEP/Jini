@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import { test } from 'vitest';
 import type { DomainEvent } from '@jini-ai/core/contracts/events';
 import { describeEachDialect, type ContentKernel } from '../../../core/__tests__/support/dialect-matrix.js';
-import { FORM_DELIVERY_EVENT, type FormDeliveryPlan, type FormDeliveryQueuedJob } from '../../delivery/index.js';
+import { FORM_DELIVERY_EVENT, type FormDeliveryPlan, type FormDeliveryQueuedJob } from "../../delivery/types.js";
 import { SqlFormDeliveryRepo } from '../form-delivery-repo.js';
 import { SqlFormPullLeaseRepo } from '../form-pull-lease-repo.js';
 import { SqlFormSubmissionReceiptRepo } from '../form-submission-receipt-repo.js';

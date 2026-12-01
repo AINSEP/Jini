@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { deriveAvailableName, deriveDuplicateName, MAX_SUFFIX_ATTEMPTS } from "../derive-available-name.js";
+import { deriveDuplicateName, MAX_SUFFIX_ATTEMPTS } from "../derive-available-name.js";
+import { deriveAvailableName } from "@jini-ai/core/naming";
 
 /**
- * @file Certifies the shared collision-search loop (`deriveAvailableName`) and the
- * `content_duplicate` naming policy built on top of it (`deriveDuplicateName`) — the module the
- * host's post, form and media duplicate tools all call for their DEFAULT copy title/name, and its
- * form-slug search delegates to.
+ * @file Certifies Core's collision-search loop and the CMS numbered-copy binding used by
+ * the host's post, form and media duplicate tools. Both paths retain the explicit CMS attempt bound.
  *
  * `deriveDuplicateName`'s trailing-number rule is the load-bearing, easy-to-get-wrong case: whether a
  * trailing integer on the source's own name is read as an existing copy counter (and stripped before
@@ -36,32 +35,32 @@ function takenSet(...names: string[]) {
 // ---------------------------------------------------------------------------------------------
 
 test("deriveAvailableName returns the base unmodified when it is free", async () => {
-  assert.equal(await deriveAvailableName({ base: "Landing" }, { ...copyPolicy, isTaken: neverTaken() }), "Landing");
+  assert.equal(await deriveAvailableName({ base: "Landing", ...copyPolicy, isTaken: neverTaken() }, { maxAttempts: MAX_SUFFIX_ATTEMPTS }), "Landing");
 });
 
 test("deriveAvailableName defaults to a space-separated numeric suffix, skipping every taken candidate", async () => {
   const isTaken = takenSet("Landing", "Landing 2", "Landing 3");
-  assert.equal(await deriveAvailableName({ base: "Landing" }, { ...copyPolicy, isTaken }), "Landing 4");
+  assert.equal(await deriveAvailableName({ base: "Landing", ...copyPolicy, isTaken }, { maxAttempts: MAX_SUFFIX_ATTEMPTS }), "Landing 4");
 });
 
 test("deriveAvailableName builds candidates with the INJECTED withSuffix (mutation: derive-available-name-ignores-injected-suffix)", async () => {
   const isTaken = takenSet("post");
   const withSuffix = ({ base, suffix }: { base: string; suffix: number }) => `${base}~copy#${suffix}`;
-  assert.equal(await deriveAvailableName({ base: "post" }, { ...copyPolicy, isTaken, withSuffix }), "post~copy#2");
+  assert.equal(await deriveAvailableName({ base: "post", ...copyPolicy, isTaken, withSuffix }, { maxAttempts: MAX_SUFFIX_ATTEMPTS }), "post~copy#2");
   assert.equal(await deriveDuplicateName({ sourceName: "post" }, { ...copyPolicy, isTaken, withSuffix }), "post~copy#2");
 });
 
 test("deriveAvailableName and deriveDuplicateName throw the INJECTED exhaustion wording (mutation: derive-available-name-ignores-injected-wording)", async () => {
   const exhaustionMessage = ({ base, maxAttempts }: { base: string; maxAttempts: number }) => `injected<${base}|${maxAttempts}>`;
   const isTaken = async () => true;
-  await assert.rejects(deriveAvailableName({ base: "x" }, { ...copyPolicy, isTaken, exhaustionMessage }), { message: `injected<x|${MAX_SUFFIX_ATTEMPTS}>` });
+  await assert.rejects(deriveAvailableName({ base: "x", ...copyPolicy, isTaken, exhaustionMessage }, { maxAttempts: MAX_SUFFIX_ATTEMPTS }), { message: `injected<x|${MAX_SUFFIX_ATTEMPTS}>` });
   await assert.rejects(deriveDuplicateName({ sourceName: "x" }, { ...copyPolicy, isTaken, exhaustionMessage }), { message: `injected<x|${MAX_SUFFIX_ATTEMPTS}>` });
 });
 
 test("deriveAvailableName gives up after MAX_SUFFIX_ATTEMPTS rather than looping forever", async () => {
   const attempted: string[] = [];
   await assert.rejects(
-    deriveAvailableName({ base: "x" }, { ...copyPolicy, isTaken: async ({ candidate }) => { attempted.push(candidate); return true; } }),
+    deriveAvailableName({ base: "x", ...copyPolicy, isTaken: async ({ candidate }) => { attempted.push(candidate); return true; } }, { maxAttempts: MAX_SUFFIX_ATTEMPTS }),
     new RegExp(`no free name.*after ${MAX_SUFFIX_ATTEMPTS} attempts`),
   );
   assert.deepEqual(attempted, ["x", ...Array.from({ length: 999 }, (_, i) => `x ${i + 2}`)]);
@@ -70,10 +69,9 @@ test("deriveAvailableName gives up after MAX_SUFFIX_ATTEMPTS rather than looping
 test("deriveAvailableName calls onExhausted instead of the generic error when every candidate is taken", async () => {
   await assert.rejects(
     deriveAvailableName(
-      { base: "x" },
+      { base: "x", ...copyPolicy, isTaken: async () => true },
       {
-        ...copyPolicy,
-        isTaken: async () => true,
+        maxAttempts: MAX_SUFFIX_ATTEMPTS,
         onExhausted: () => {
           throw new Error("custom exhaustion message");
         },
@@ -124,10 +122,10 @@ test("a bare number with nothing to strip is treated as a literal name, not a co
 
 test("deriveAvailableName succeeds on the final permitted candidate", async () => {
   const attempted: string[] = [];
-  const result = await deriveAvailableName({ base: "x" }, { ...copyPolicy, isTaken: async ({ candidate }) => {
+  const result = await deriveAvailableName({ base: "x", ...copyPolicy, isTaken: async ({ candidate }) => {
     attempted.push(candidate);
     return candidate !== "x 1000";
-  } });
+  } }, { maxAttempts: MAX_SUFFIX_ATTEMPTS });
   assert.equal(result, "x 1000");
   assert.deepEqual(attempted, ["x", ...Array.from({ length: 999 }, (_, i) => `x ${i + 2}`)]);
 });

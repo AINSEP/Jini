@@ -1,3 +1,4 @@
+import type { MailProviderCredentialInput } from "@jini-ai/core/contracts/site/cms-mail";
 import type { ProviderDomainVerification } from "./api/mail-status-api.types.js";
 import type { MailFeedbackSetupReport } from "@jini-ai/core/contracts/site/platform-mail";
 import type { MailCaptureClearAnswer, MailProviderField, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
@@ -33,12 +34,6 @@ export interface MailProviderConfigurationReport {
   refusals: readonly string[];
 }
 
-export interface MailProviderCredentialInput {
-  token?: string;
-  username?: string;
-  baseUrl?: string;
-}
-
 // --- DNS (`features/domain-dns/mail-dns-status.ts`) -----------------------------------------
 
 export type MailDnsRecordStatus = "Checking" | "Matches" | "Missing" | "Mismatch" | "Pending" | "Unknown" | "TimedOut";
@@ -54,7 +49,6 @@ interface MailDnsRecordView {
   priority?: number;
   note?: string;
 }
-
 
 export interface MailDnsStatus {
   state: "checked" | "no_sender" | "no_provider" | "verification_unavailable" | "requirements_unavailable" | "requirements_failed" | "check_failed";

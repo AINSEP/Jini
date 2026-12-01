@@ -1,16 +1,15 @@
 import { expect, it, vi } from 'vitest';
-import { withinRateLimit, externalMcpErrorStatus } from '../route-helpers.js';
+import { runWithExternalMcpRateLimit, externalMcpErrorStatus } from '../route-helpers.js';
 
 it('refuses the probe before its protected work and keeps its own budget copy', async () => {
   const order: string[] = [];
   const proceed = vi.fn();
-  const allowed = await withinRateLimit({ deps: {
+  await runWithExternalMcpRateLimit({ deps: {
     check: async () => { order.push('limit'); return { allowed: false, retryAfterSeconds: 7 }; },
     retryAfter: value => { expect(value).toBe('7'); order.push('retry'); },
     json: (body, status) => { expect(status).toBe(429); expect(body).toEqual({ error: 'too many probe attempts', code: 'RATE_LIMIT_EXCEEDED', details: { retryAfterSeconds: 7 } }); order.push('json'); },
     message: 'too many probe attempts',
-  } });
-  if (allowed) proceed();
+  }, run: proceed });
   expect(proceed).not.toHaveBeenCalled();
   expect(order).toEqual(['limit', 'retry', 'json']);
 });

@@ -15,9 +15,9 @@ export interface WidgetListRouteDeps {
 }
 
 /** The optional list filters, as the query carries them. */
-export interface WidgetListQuery { widgetType?: string; includeInactive: boolean }
+interface WidgetListQuery { widgetType?: string; includeInactive: boolean }
 
-export interface WidgetListResponse { widgets: WidgetInstanceEntry[]; skippedCount?: number; skippedIds?: string[] }
+interface WidgetListResponse { widgets: WidgetInstanceEntry[]; skippedCount?: number; skippedIds?: string[] }
 
 /**
  * GET the widget instance library (SPEC-043 REQ-04), `widgets.read`-gated. Defaults to

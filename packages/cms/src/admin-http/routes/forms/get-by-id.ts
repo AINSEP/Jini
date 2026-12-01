@@ -4,14 +4,11 @@ import { toAdminFormDefinitionResponse, type AdminFormDefinitionDto } from "../.
 import { resolveFormDefinitionByIdOrSlug, type ResolveFormDefinitionDeps } from "./resolve-definition.js";
 import { authorizeForms, FORMS_MANAGE, rejectFormDefinitionNotFound, routeParam, type FormsRoutePrincipal } from "./shared.js";
 
-/** The deps this route reads. */
-export type FormsGetRouteDeps = ResolveFormDefinitionDeps;
-
 /** The `:formId` param: a slug or an id. */
-export interface FormsGetInput { formId: string }
+interface FormsGetInput { formId: string }
 
 /** GET one form definition by id (`FORMS_GET_DEFINITION`, REQ-04). */
-export const formsGetRoute = defineJsonRoute<FormsGetInput, { data: AdminFormDefinitionDto }, FormsGetRouteDeps, FormsRoutePrincipal>({
+export const formsGetRoute = defineJsonRoute<FormsGetInput, { data: AdminFormDefinitionDto }, ResolveFormDefinitionDeps, FormsRoutePrincipal>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/forms/:formId",
   parse: (raw) => ok({ value: { formId: routeParam({ params: raw.params, name: "formId" }) } }),

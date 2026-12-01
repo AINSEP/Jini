@@ -1,6 +1,5 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMediaDto, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
-import { decodeStrictBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
@@ -8,9 +7,9 @@ import { MAX_DOCUMENT_BYTES } from "../../../media/document-ingress.js";
 import { documentContentType } from "../../../media/document-types.js";
 import { parseOptionalStringField } from "../../../media/metadata-fields.js";
 import { resolveUploadContentType } from "../../../media/site/upload-content-type.js";
-import { MediaConflictError, MediaUploadSizeError, MediaValidationError, type MediaKind, type MediaRecord } from "../../../media/types.js";
+import { MediaUploadSizeError, MediaValidationError, type MediaKind, type MediaRecord } from "../../../media/types.js";
 import type { MediaStoredDescriber } from "./replace.js";
-import { assertBase64UploadSize, authorizeMedia, MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION, mediaActorId, rejectMediaError, type MediaErrorMapping, type MediaRoutePrincipal } from "./shared.js";
+import { authorizeMedia, decodeMediaUploadBase64, MEDIA_CONFLICT, MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION, mediaActorId, rejectMediaError, type MediaErrorMapping, type MediaRoutePrincipal } from "./shared.js";
 
 /** An upload request's fields after {@link parseUploadRequestFields}. */
 export interface UploadRequestFields {
@@ -109,12 +108,7 @@ function decodeUploadPayload(
     const fileBytes = Math.floor(dataBase64.length / 4) * 3 - (dataBase64.endsWith("==") ? 2 : dataBase64.endsWith("=") ? 1 : 0);
     throw new MediaUploadSizeError({ message: "document exceeds the 50 MiB limit", fileBytes, limitBytes: MAX_DOCUMENT_BYTES });
   }
-  assertBase64UploadSize({ value: dataBase64, limitBytes: maxJsonUploadBytes });
-  // `decodeStrictBase64`, not `Buffer.from(x, "base64")`: the latter never throws (it skips
-  // characters outside the alphabet instead of refusing them), so a bare try/catch around it can
-  // never fire — see that function's own header.
-  const bytes = decodeStrictBase64({ value: dataBase64 });
-  if (!bytes) throw new MediaValidationError({ message: "dataBase64 is not valid base64" });
+  const bytes = decodeMediaUploadBase64({ value: dataBase64, limitBytes: maxJsonUploadBytes });
   // Trust sniffed bytes rather than the client label. HTML/unknown bytes are rejected;
   // uploadMedia sanitizes accepted SVG before hashing/storage.
   const verified = kind === "document" ? documentContentType({ filename }) : resolveUploadContentType({ bytes, declaredContentType: contentType });
@@ -149,7 +143,7 @@ async function persistUpload(
  *  slug; the durable repo enforces uniqueness with `MediaConflictError` (409). Otherwise a validation
  *  failure is 400 and anything else rethrown for the host's private 500. */
 const UPLOAD_ERRORS: readonly MediaErrorMapping[] = [
-  { matches: ({ err }, _o = {}) => err instanceof MediaConflictError, status: 409 },
+  MEDIA_CONFLICT,
   MEDIA_UPLOAD_SIZE,
   MEDIA_VALIDATION,
 ];

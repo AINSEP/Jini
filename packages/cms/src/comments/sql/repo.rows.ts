@@ -1,6 +1,6 @@
 import type { Insertable, Selectable } from "kysely";
 
-import type { CommentRecord, CommentStatus, ModerationAction, ModerationLogEntry } from "../types.js";
+import type { CommentRecord, CommentStatus, ModerationLogEntry } from "../types.js";
 
 /**
  * @file Row types and mapping for the host's comments tables declared through the plugin data-module seam, shared by
@@ -105,19 +105,5 @@ export function toLogRow(entry: ModerationLogEntry, _optional: Record<string, ne
     to_status: entry.toStatus,
     at: entry.at,
     note: entry.note,
-  };
-}
-
-export function toLogEntry(row: Selectable<ModerationLogTableRow>, _optional: Record<string, never> = {}): ModerationLogEntry {
-  return {
-    id: row.id,
-    workspaceId: row.workspace_id,
-    commentId: row.comment_id,
-    actorPrincipalId: row.actor_principal_id,
-    action: row.action as ModerationAction,
-    fromStatus: row.from_status as CommentStatus | null,
-    toStatus: row.to_status as CommentStatus,
-    at: row.at,
-    note: row.note,
   };
 }

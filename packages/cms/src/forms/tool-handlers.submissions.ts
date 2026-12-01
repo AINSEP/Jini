@@ -1,13 +1,10 @@
 import { ToolInputError, optionalString, requireInputRecord, requireString, type ToolHandler } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
-import { DELIVERY_STATUS_MAX_LIMIT } from "./delivery-status-limits.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
+import { DELIVERY_STATUS_MAX_LIMIT, SUBMISSIONS_MAX_LIMIT, SUBMISSIONS_DEFAULT_LIMIT } from "./delivery-status-limits.js";
 import { FormDefinitionNotFoundError, FormSubmissionNotFoundError } from "./errors.js";
+import { findSubmissionScopedToDefinition } from "./submission-lookup.js";
 import type { FormSubmissionRecord } from "./types.js";
 import type { FormsHandlerArgs, FormsToolDeliveryStatusRow } from "./tool-handlers.types.js";
-
-const SUBMISSIONS_DEFAULT_LIMIT = 50;
-const SUBMISSIONS_MIN_LIMIT = 1;
-const SUBMISSIONS_MAX_LIMIT = 100;
 
 /** What a submission tool returns to the model — see {@link toFormSubmissionView}. */
 interface FormSubmissionToolView {
@@ -48,21 +45,9 @@ function toFormSubmissionView(record: FormSubmissionRecord): FormSubmissionToolV
  *  below), so this throws `ToolInputError` directly rather than a domain error class a predicate
  *  would need to recognize — same shape every other unwrapped ad-hoc validator in this codebase
  *  uses (e.g. the taxonomy tools' `termIds` check). */
-function requireSubmissionsLimit(input: Record<string, unknown>): number {
-  if (input.limit === undefined) return SUBMISSIONS_DEFAULT_LIMIT;
-  const limit = input.limit;
-  if (typeof limit !== "number" || !Number.isInteger(limit) || limit < SUBMISSIONS_MIN_LIMIT || limit > SUBMISSIONS_MAX_LIMIT) {
-    throw new ToolInputError({ message: `'limit' must be an integer between ${SUBMISSIONS_MIN_LIMIT} and ${SUBMISSIONS_MAX_LIMIT}` });
-  }
-  return limit;
-}
-
-/** Reads `limit` for the unfinished-deliveries listing; same unwrapped `ToolInputError` shape as
- *  {@link requireSubmissionsLimit}. */
-function requireDeliveryStatusLimit(input: Record<string, unknown>): number {
-  const limit = input.limit ?? DELIVERY_STATUS_MAX_LIMIT;
-  if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > DELIVERY_STATUS_MAX_LIMIT) {
-    throw new ToolInputError({ message: `'limit' must be an integer between 1 and ${DELIVERY_STATUS_MAX_LIMIT}` });
+function requireStrictLimit({ limit, max }: { limit: unknown; max: number }): number {
+  if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > max) {
+    throw new ToolInputError({ message: `'limit' must be an integer between 1 and ${max}` });
   }
   return limit;
 }
@@ -90,7 +75,7 @@ export const formsListSubmissionsHandler = ({ deps }: FormsHandlerArgs, _optiona
     // A bare Error cannot match that allowlist without broadening it to expose every error.
     if (!definition) throw new FormDefinitionNotFoundError({ message: `form definition '${formId}' was not found` });
 
-    const limit = requireSubmissionsLimit(input);
+    const limit = requireStrictLimit({ limit: input.limit === undefined ? SUBMISSIONS_DEFAULT_LIMIT : input.limit, max: SUBMISSIONS_MAX_LIMIT });
     // A non-string cursor is refused, not read as "no cursor" and page 1 (the HTTP route already refuses it).
     const cursor = optionalString({ input, key: "cursor" });
     const page = await deps.formSubmissionRepo.listByDefinition({
@@ -112,8 +97,8 @@ export const formsGetSubmissionHandler = ({ deps }: FormsHandlerArgs, _optional 
       permission: "admin.forms.submissions.read",
     }, { entityType: "form_submission", entityId: submissionId });
 
-    const submission = await deps.formSubmissionRepo.findById({ workspaceId: deps.workspaceId, id: submissionId });
-    if (!submission || submission.formDefinitionId !== formId) {
+    const submission = await findSubmissionScopedToDefinition({ deps, definitionId: formId, submissionId });
+    if (!submission) {
       // Same reasoning as `forms_list_submissions` above. Note this arm deliberately answers
       // "not found" for a submission that EXISTS under a different definition — the cross-form
       // probe is refused with the same text as a genuine miss, and surfacing the real reason
@@ -126,7 +111,7 @@ export const formsGetSubmissionHandler = ({ deps }: FormsHandlerArgs, _optional 
 export const formsDeliveryStatusHandler = ({ deps }: FormsHandlerArgs, _optional = {}): ToolHandler => async (ctx) => {
     const input = requireInputRecord({ input: ctx.input });
     const submissionId = optionalString({ input, key: "submissionId" });
-    const limit = requireDeliveryStatusLimit(input);
+    const limit = requireStrictLimit({ limit: input.limit ?? DELIVERY_STATUS_MAX_LIMIT, max: DELIVERY_STATUS_MAX_LIMIT });
     await requireToolPermission({
       authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
       workspaceId: deps.workspaceId,

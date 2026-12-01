@@ -1,7 +1,8 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { toAdminDeliveryResponse, type AdminWebhookDeliveryResponse } from "../../http/integrations.js";
+import { toAdminDeliveryResponse } from "../../http/integrations.js";
+import type { AdminWebhookDeliveryResponse } from "@jini-ai/core/contracts/site/cms-integrations";
 import { authorizeIntegrations, subscriptionIdParam, type WebhookDeliveryReadPort, type WebhookSubscriptionReadPort } from "./shared.js";
 
 /** The deps this route reads: the workspace, the subscription lookup and the delivery log read. */

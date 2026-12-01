@@ -216,3 +216,5 @@ export type TrashAuthorizeFn = (params: {
   entityId?: string | undefined;
 }) => Promise<{ allowed: boolean; reason: string }>;
 
+/** A successful move to Trash: the affected entity and the resulting version. */
+export interface AdminTrashMoveEnvelope { trashed: true; id: string; version: number | null }

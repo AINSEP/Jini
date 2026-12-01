@@ -15,17 +15,17 @@ import { LISTING_SEE_MORE_SCRIPT } from './see-more-script.js';
  *   item; without one it keeps loading server-rendered HTML batches.
  */
 
-export const LISTING_SEE_MORE_ATTRIBUTE = 'data-jini-see-more';
-
 const SEE_MORE_IN_OPEN_TAG = /(<[a-z][a-z0-9-]*\b[^<>]*?\s)data-jini-see-more(?:=(?:""|''))?(?=[\s/>])/gi;
 const LISTING_KEY_ATTRIBUTE = /(?:^|\s)data-jini-listing="(\d+)"/;
 const SCRIPT_MARKER = 'data-jini-see-more-script';
 
-function escapeAttribute(value: string): string {
+/** Keep the four-entity wire format; Core's text escaper also encodes apostrophes. */
+export function escapeListingAttribute({ value }: { value: string }): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-function decodeAttribute(value: string): string {
+/** Decode ampersands last so authored entity-like link text is decoded exactly once. */
+export function decodeListingAttribute({ value }: { value: string }): string {
   return value.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 }
 
@@ -56,7 +56,7 @@ export function renderListingMore(
   { key, href }: { key: number; href: string },
   { label = 'See more', loadingLabel = 'Loading…' }: { label?: string; loadingLabel?: string } = {}
 ): string {
-  return `<button type="button" class="jini-see-more" data-jini-more="${key}" data-jini-more-href="${escapeAttribute(href)}" data-jini-loading="${escapeAttribute(loadingLabel)}" hidden>${escapeAttribute(label)}</button>`;
+  return `<button type="button" class="jini-see-more" data-jini-more="${key}" data-jini-more-href="${escapeListingAttribute({ value: href })}" data-jini-loading="${escapeListingAttribute({ value: loadingLabel })}" hidden>${escapeListingAttribute({ value: label })}</button>`;
 }
 
 /** Adds the one inline see-more script before `</body>` when the page carries a see-more button and
@@ -73,7 +73,7 @@ function moreHrefsIn(html: string, key?: number): string[] {
   for (const [tag] of html.matchAll(/<button\b[^<>]*\bdata-jini-more="(\d+)"[^<>]*>/g)) {
     if (key !== undefined && !tag.includes(`data-jini-more="${key}"`)) continue;
     const href = /\bdata-jini-more-href="([^"]*)"/.exec(tag)?.[1];
-    if (href !== undefined) hrefs.push(decodeAttribute(href));
+    if (href !== undefined) hrefs.push(decodeListingAttribute({ value: href }));
   }
   return hrefs;
 }

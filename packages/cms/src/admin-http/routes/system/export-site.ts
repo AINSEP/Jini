@@ -1,4 +1,5 @@
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
+import { requireAdminAuthorize } from "../../authorize.js";
+import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import { RouteRefusalError, rejectRoute } from '@jini-ai/core/errors/route-refusal';
 
 /**
@@ -51,12 +52,6 @@ interface ExportTriggerOptions { clean: boolean; basePath?: string }
 
 const EXPORT_PATH = '/api/admin/v1/workspaces/:workspaceId/system/export';
 
-/** The handler's own authorizer; a spec mounted without one is a wiring bug and fails closed. */
-function requireAuthorize({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): JsonRouteAuthorize {
-  if (!authorize) throw new Error('export-site route has no authorizer');
-  return authorize;
-}
-
 /** A field present with the wrong type refuses with its message; absent or `undefined` passes. */
 function refuseWrongType({ raw, field, type }: { raw: Record<string, unknown>; field: string; type: 'boolean' | 'string' }, _optional: Record<string, never> = {}): void {
   if (field in raw && raw[field] !== undefined && typeof raw[field] !== type) rejectRoute({ status: 400, error: `'${field}' must be a ${type}` });
@@ -88,7 +83,7 @@ export const exportSiteTriggerRoute = defineJsonRoute<{ body: unknown }, ExportR
   path: EXPORT_PATH,
   parse: (raw) => ok({ value: { body: raw.body } }),
   handle: async ({ input, deps, context, authorize }) => {
-    await requireAuthorize({ authorize })({ permission: 'system.export', entityType: 'site-export' });
+    await requireAdminAuthorize({ authorize, message: "export-site route has no authorizer" })({ permission: 'system.export', entityType: 'site-export' });
     // No `await` between this check and `startRun` below — this stretch runs synchronously on the
     // event loop, so two concurrent POSTs cannot both observe "idle" (the single-flight guarantee).
     // A host agent tool that triggers the same run follows the identical no-await-in-between shape
@@ -112,7 +107,7 @@ export const exportSiteStatusRoute = defineJsonRoute<Record<string, never>, Expo
   path: EXPORT_PATH,
   parse: () => ok({ value: {} }),
   handle: async ({ deps, authorize }) => {
-    await requireAuthorize({ authorize })({ permission: 'system.read', entityType: 'site-export' });
+    await requireAdminAuthorize({ authorize, message: "export-site route has no authorizer" })({ permission: 'system.read', entityType: 'site-export' });
     return ok({ value: deps.getRunSnapshot() });
   },
 });

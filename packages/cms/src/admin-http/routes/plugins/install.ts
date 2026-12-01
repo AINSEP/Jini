@@ -5,7 +5,7 @@ const conflicts: ReadonlySet<string> = new Set(['PLUGIN_SHADOWS_BUILT_IN', 'PLUG
 const REVIEWED_DIGEST = /^sha256-[a-f0-9]{64}$/;
 const INPUT_INVALID = 'PLUGIN_INSTALL_INPUT_INVALID';
 type InstallRoute = { zip: boolean; preview: boolean };
-export interface InstallRefusal { readonly status: number; readonly code: string; readonly error: string }
+interface InstallRefusal { readonly status: number; readonly code: string; readonly error: string }
 type InstallOptions = Readonly<Record<string, unknown>>;
 
 const LOCAL_INSTALL_DISABLED: InstallRefusal = { status: 403, code: 'PLUGIN_LOCAL_INSTALL_DISABLED', error: 'Local folder installs are disabled on this server.' };
@@ -24,7 +24,7 @@ function readFolderSource({ source }: { source: unknown }, _optional = {}): { ok
   return { ok: true, sourceDir: folder.path };
 }
 
-export function zipParserRefusal({ error, uploadLimitText }: { error: unknown; uploadLimitText: string }, _optional = {}): InstallRefusal {
+function zipParserRefusal({ error, uploadLimitText }: { error: unknown; uploadLimitText: string }, _optional = {}): InstallRefusal {
   return error !== null && typeof error === 'object' && 'type' in error && error.type === 'entity.too.large'
     ? { status: 413, code: 'PLUGIN_PACKAGE_TOO_LARGE', error: uploadLimitText }
     : { status: 400, code: 'PLUGIN_ARCHIVE_INVALID', error: 'ZIP upload could not be read.' };
@@ -76,7 +76,7 @@ async function handleInstall({ raw, route, deps, context, authorize }: {
   return routeReply({ status: route.preview ? 200 : 201, body: { plugin: result } });
 }
 
-export function pluginInstallErrorStatus({ code }: { code: string }, _optional = {}): number {
+function pluginInstallErrorStatus({ code }: { code: string }, _optional = {}): number {
   if (code === 'PLUGIN_INSTALL_RECOVERY_REQUIRED') return 500;
   return conflicts.has(code) ? 409 : 400;
 }
@@ -141,7 +141,7 @@ export function respondInstallFailure({ error, deps }: { error: unknown; deps: {
 }
 
 /** The host's failure writer for every plugin-install route (JSON and raw ZIP alike). */
-export type PluginInstallFailureWriter = (facts: { error: unknown; principalId: () => string; json: (body: unknown, status: number) => void; incident: (error: unknown, options: { operation: string; code: string }) => void }) => void;
+type PluginInstallFailureWriter = (facts: { error: unknown; principalId: () => string; json: (body: unknown, status: number) => void; incident: (error: unknown, options: { operation: string; code: string }) => void }) => void;
 
 /** Local sources are explicitly opt-in, even for admins. ZIP parsing follows authorization. */
 export function registerPluginInstallRoutes<Parser>(required: {

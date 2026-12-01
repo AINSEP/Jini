@@ -4,7 +4,7 @@ import { ToolInputError } from "@jini-ai/core/tool-input-errors";
  * @file Typed error surface for the `content-types` package.
  *
  * Purpose:
- * Every rejection this package's write-service/lifecycle/cleanup/index-provisioning modules
+ * Every rejection this package's write-service/lifecycle/index-provisioning modules
  * produce is one of these classes, never a bare `Error`/string, so callers (routes, agent tools,
  * tests) can branch on `instanceof` or on `.name` without parsing a message.
  *
@@ -21,10 +21,7 @@ import { ToolInputError } from "@jini-ai/core/tool-input-errors";
  * mapping of that failure (`@jini-ai/http-kit`'s `delegated-tools.ts`) redacts it to a 500
  * `INTERNAL_ERROR` — so a model calling `collections_content_type_define` on a key that already
  * exists never sees "use collections_content_type_update_fields", only an opaque failure it cannot
- * act on. `CleanupNotEligibleError` is the one exception: `collections_plan_cleanup`/
- * `collections_execute_cleanup` are declared but not yet wired to any handler
- * (`tool-registrations.ts`'s `UNWIRED_CONTENT_TYPES_TOOL_IDS`), so nothing reaches a model through
- * it today — left as plain `Error` until that wiring exists and it can be verified the same way.
+ * act on.
  *
  * Architectural role:
  * `features/content-types` domain logic. Depends on `@jini-ai/core` only for the `ToolInputError`
@@ -195,18 +192,5 @@ export class ContentTypeLifecycleError extends ToolInputError {
     const { message } = requiredArgs;
     super({ message: message });
     this.name = "ContentTypeLifecycleError";
-  }
-}
-
-/** `planCleanup` eligibility-gate rejection; `reason` is one of a closed, ordered set. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
-export class CleanupNotEligibleError extends Error {
-  readonly reason: string;
-
-  constructor(requiredArgs: { reason: string }, optionalArgs: { message?: string } = {}) {
-    const { reason } = requiredArgs;
-    const { message } = optionalArgs;
-    super(message ?? `cleanup is not eligible: ${reason}`);
-    this.name = "CleanupNotEligibleError";
-    this.reason = reason;
   }
 }

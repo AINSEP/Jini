@@ -22,22 +22,6 @@
 /** Lifecycle states a stored member can be in — the members library's `MemberStatus`. */
 export type AdminMemberStatus = "pending" | "active" | "disabled" | "trash";
 
-/**
- * The member fields the serializer reads. Everything else a stored record carries (`note`, `fields`,
- * `credentialsRevokedAt`, …) is simply not named here, so it cannot be forwarded by accident.
- */
-export interface AdminMemberSource {
-  id: string;
-  workspaceId: string;
-  email: string;
-  name?: string | undefined;
-  status: AdminMemberStatus;
-  emailVerifiedAt?: string | undefined;
-  createdAt: string;
-  updatedAt: string;
-  version: number;
-}
-
 /** Admin-facing shape of a member. */
 export interface AdminMemberResponse {
   id: string;
@@ -69,7 +53,7 @@ export interface AdminMemberListResponse {
  * @complexity O(1).
  * @overallScore 100
  */
-export function toAdminMemberResponse(member: AdminMemberSource): AdminMemberResponse {
+export function toAdminMemberResponse(member: AdminMemberResponse): AdminMemberResponse {
   return {
     id: member.id,
     workspaceId: member.workspaceId,

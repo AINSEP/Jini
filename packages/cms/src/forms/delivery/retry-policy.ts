@@ -1,22 +1,15 @@
+import type { OutboxRetryPolicy } from "@jini-ai/core/contracts/site/events-outbox";
 /**
  * @file Retry policy for delivery jobs, in the shape the outbox worker's per-event resolver
  * accepts. The backoff curve is injected: the host chooses it (typically its outgoing-webhook
  * schedule, which is longer than the in-process default), and this package stays independent of
  * whichever package owns that curve.
  */
-import { FORM_DELIVERY_LEDGER_CODES, FormDeliveryError } from "./errors.js";
+import { FORM_DELIVERY_LEDGER_CODES } from "@jini-ai/core/contracts/site/cms-forms";
+import { FormDeliveryError } from "./errors.js";
 
-/** Structurally compatible with the outbox `OutboxRetryPolicy`, declared locally so forms does
- * not depend on the infra package. */
-export interface FormDeliveryRetryPolicy {
-  readonly maxAttempts: number;
-  backoffMs(required: { attempts: number; random: () => number; error: unknown }): number;
-  retryable(required: { error: unknown }): boolean;
-  /** The closed list the outbox worker may store in `lastError`, and the code of one failure.
-   * The worker stores `codeOf(...)` only when it is in `codes`; any other failure (a worker
-   * timeout, a storage error) stores its class label, which the status view reads as `delivery-failed`. */
-  readonly failureCodes: { readonly codes: readonly string[]; codeOf(required: { error: unknown }): string | undefined };
-}
+/** Forms always supplies the outbox's retry predicate and safe failure-code allowlist. */
+export type FormDeliveryRetryPolicy = Required<OutboxRetryPolicy>;
 
 /**
  * Builds the delivery retry policy: an explicit non-retryable {@link FormDeliveryError} goes

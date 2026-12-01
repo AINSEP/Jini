@@ -5,7 +5,7 @@ import { toAdminFormDefinitionListResponse, type AdminFormDefinitionDto } from "
 import { authorizeForms, FORMS_MANAGE, type FormsRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. */
-export interface FormsListRouteDeps {
+interface FormsListRouteDeps {
   workspaceId: string;
   formDefinitionRepo: Pick<FormDefinitionRepoPort, "list">;
 }

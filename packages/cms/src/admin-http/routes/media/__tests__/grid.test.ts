@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
 
 import type { MediaRecord } from "../../../../media/types.js";
-import { mediaGridRoute, parseMediaGridInput, type MediaGridRouteDeps } from "../grid.js";
+import { mediaGridRoute, type MediaGridRouteDeps } from "../grid.js";
 import { fakeMedia, fakeMediaDto, PRINCIPAL, recordingAuthorize, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
 
 const COUNTS: Record<MediaGridTab, number> = { all: 7, images: 5, videos: 1, trash: 2 };
@@ -177,12 +177,19 @@ describe("mediaGridRoute", () => {
   });
 });
 
-describe("parseMediaGridInput", () => {
+/** Exercises the retained route parser, including its workspace input. */
+function parseGridQuery({ query }: { query: Record<string, unknown> }) {
+  const parsed = mediaGridRoute.parse({ body: {}, params: {}, query });
+  if (!parsed.ok) throw new Error("parse failed");
+  return parsed.value;
+}
+
+describe("mediaGridRoute.parse", () => {
   it("defaults the limit to 50 and bounds it to 1..100", () => {
-    expect(parseMediaGridInput({ query: { tab: "all", orderBy: "created" } })).toEqual({ tab: "all", orderBy: "created", limit: 50 });
-    expect(parseMediaGridInput({ query: { tab: "trash", orderBy: "alphabetical", limit: "0" } }).limit).toBe(1);
-    expect(parseMediaGridInput({ query: { tab: "videos", orderBy: "created", limit: "500" } }).limit).toBe(100);
-    expect(parseMediaGridInput({ query: { tab: "images", orderBy: "created", limit: "7" } }).limit).toBe(7);
+    expect(parseGridQuery({ query: { tab: "all", orderBy: "created" } })).toEqual({ workspaceId: "", tab: "all", orderBy: "created", limit: 50 });
+    expect(parseGridQuery({ query: { tab: "trash", orderBy: "alphabetical", limit: "0" } }).limit).toBe(1);
+    expect(parseGridQuery({ query: { tab: "videos", orderBy: "created", limit: "500" } }).limit).toBe(100);
+    expect(parseGridQuery({ query: { tab: "images", orderBy: "created", limit: "7" } }).limit).toBe(7);
   });
 
   it.each([
@@ -199,7 +206,7 @@ describe("parseMediaGridInput", () => {
     [{ tab: "all", orderBy: "created", cursor: "a".repeat(2000) }, "the cursor is not valid"],
     [{ tab: "all", orderBy: "created", itemId: "" }, "itemId must not be empty"],
   ])("refuses %j with a plain 400", async (query, error) => {
-    expect(await refusalOf(() => parseMediaGridInput({ query }))).toEqual({ status: 400, body: { error } });
+    expect(await refusalOf(() => parseGridQuery({ query }))).toEqual({ status: 400, body: { error } });
   });
 
   it("parses a request without a :workspaceId param to the empty workspace id", () => {
@@ -208,7 +215,7 @@ describe("parseMediaGridInput", () => {
 
   it("refuses an exact lookup combined with a cursor", async () => {
     const { page } = await call(deps(), { tab: "all", orderBy: "created", limit: "1" });
-    expect(await refusalOf(() => parseMediaGridInput({ query: { tab: "all", orderBy: "created", itemId: "m1", cursor: page.nextCursor } }))).toEqual({
+    expect(await refusalOf(() => parseGridQuery({ query: { tab: "all", orderBy: "created", itemId: "m1", cursor: page.nextCursor } }))).toEqual({
       status: 400, body: { error: "itemId cannot be combined with a cursor" },
     });
   });
@@ -218,6 +225,6 @@ it.each([
   { field: "cursor", value: ["resume-a", "resume-b"], message: "the cursor is not valid" },
   { field: "itemId", value: ["m1", "m2"], message: "itemId must not be empty" },
 ])("rejects a multi-valued $field instead of silently selecting one value", async ({ field, value, message }) => {
-  expect(await refusalOf(() => parseMediaGridInput({ query: { tab: "all", orderBy: "created", [field]: value } })))
+  expect(await refusalOf(() => parseGridQuery({ query: { tab: "all", orderBy: "created", [field]: value } })))
     .toStrictEqual({ status: 400, body: { error: message } });
 });

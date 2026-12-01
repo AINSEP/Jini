@@ -1,3 +1,5 @@
+import { trimCharsEnd } from "@jini-ai/core/primitives";
+
 /**
  * @file The single chokepoint deciding WHICH key a BYOK probe sends and WHERE it sends it, shared by
  * `test-connection.ts` and `list-models.ts`.
@@ -175,7 +177,7 @@ export async function resolveProbeCredential(
  *   endpoint string, not the caller's, so the bytes sent are the ones the server approved.
  * @complexity O(1) — two string normalizations and one comparison.
  */
-function resolveStoredCredentialAgainstItsOwnEndpoint({ stored, requestedBaseUrl, subject }: { stored: { apiKey: string; baseUrl: string | null } | null; requestedBaseUrl: string; subject: string }, _optional = {}): ProbeCredentialResolution {
+function resolveStoredCredentialAgainstItsOwnEndpoint({ stored, requestedBaseUrl, subject }: { stored: StoredProbeCredential | null; requestedBaseUrl: string; subject: string }, _optional = {}): ProbeCredentialResolution {
   if (!stored) {
     return { ok: true, apiKey: "", baseUrl: requestedBaseUrl };
   }

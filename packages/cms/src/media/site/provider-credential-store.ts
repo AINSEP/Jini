@@ -183,14 +183,9 @@ export function rethrowAsValidation<T>({ run, credentialInputMessage }: { run: (
   }
 }
 
-/** An exact (never alias-resolved) non-built-in id the injected registry holds. @complexity O(m). */
-function isPluginProviderId({ providerId, catalog, builtInProviderIds }: { providerId: string; catalog: MediaProviderIdCatalog | undefined; builtInProviderIds: ReadonlySet<string> }, _optional: Record<string, never> = {}): boolean {
-  return !builtInProviderIds.has(providerId) && catalog?.findProvider({ id: providerId })?.id === providerId;
-}
-
 /** Built-in ids, or a plugin vendor id the injected registry holds. @complexity O(m). */
 function isKnownProviderId({ providerId, catalog, builtInProviderIds }: { providerId: string; catalog: MediaProviderIdCatalog | undefined; builtInProviderIds: ReadonlySet<string> }, _optional: Record<string, never> = {}): boolean {
-  return builtInProviderIds.has(providerId) || isPluginProviderId({ providerId, catalog, builtInProviderIds });
+  return builtInProviderIds.has(providerId) || catalog?.findProvider({ id: providerId })?.id === providerId;
 }
 
 function assertKnownProviderId({ providerId, policy, catalog, builtInProviderIds, credentialInputMessage }: { providerId: string; policy: MediaProviderCredentialPolicy; catalog: MediaProviderIdCatalog | undefined; builtInProviderIds: ReadonlySet<string>; credentialInputMessage: MediaProviderCredentialWriteDeps["credentialInputMessage"] }, _optional = {}): void {
@@ -368,12 +363,13 @@ export async function saveMediaProviderCredentials(
       throw new MediaProviderCredentialStaleError("media provider set changed since it was read");
     }
     const existingByProviderId = new Map(existingRows.map((row) => [row.providerId, row]));
-    const upserts = entries.map(([providerId, entry]) =>
-      buildProviderUpsertRow({ workspaceId: input.workspaceId, providerId, entry,
-        existing: existingByProviderId.get(providerId), now, vaultPolicy: deps.vaultPolicy,
-        // A migrated legacy key applies only while the snapshot still has no canonical row.
-        fresh: sealedByProviderId.get(providerId) ?? (existingByProviderId.has(providerId) ? undefined : migratedByProviderId.get(providerId)) })
-    );
+    const upserts = entries.map(([providerId, entry]) => {
+      const existing = existingByProviderId.get(providerId);
+      return buildProviderUpsertRow({ workspaceId: input.workspaceId, providerId, entry,
+        existing, now, vaultPolicy: deps.vaultPolicy,
+        // Repository rows are concrete objects; a canonical row shadows migrated legacy keys.
+        fresh: sealedByProviderId.get(providerId) ?? (existing ? undefined : migratedByProviderId.get(providerId)) });
+    });
     return {
       upserts,
       // A plugin vendor's row is never tombstoned by omission: the admin tab renders only built-in
@@ -489,8 +485,8 @@ export async function resolveMediaProviderCredential(
 /** The FIRST STORED row among the provider's credential ids, not the first that decrypts: a canonical
  *  row wins even with no key. A provider without legacy ids keeps its single exact-provider read. */
 async function selectStoredCredentialId({ vault, workspaceId, providerId, deps }: { vault: VaultRepoPort; workspaceId: string; providerId: string; deps: Pick<MediaProviderCredentialResolveDeps, "vaultPolicy"> }, _optional = {}): Promise<string | null> {
-  const { readIds } = resolveMediaCredentialIds({ providerId, policy: deps.vaultPolicy });
-  if (readIds.length === 1) return readIds[0] ?? providerId;
+  const { writeId, readIds } = resolveMediaCredentialIds({ providerId, policy: deps.vaultPolicy });
+  if (readIds.length === 1) return writeId;
   for (const id of readIds) {
     if ((await vault.list(mediaVaultScope({ workspaceId, providerId: id, policy: deps.vaultPolicy })))[0]) return id;
   }

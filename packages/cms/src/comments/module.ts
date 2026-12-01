@@ -36,14 +36,7 @@
  * comment, never `create`). Fixing it here closes every write call site, not just the one this
  * audit started from.
  *
- * Also checked the READ side for the same class of leak (does the public read path show comments
- * on an unpublished entry, not just accept new ones on it): `CommentRepoPort.listThreadForEntry`
- * has zero route call sites anywhere in this codebase today — grepped for every reference; the only
- * hits are its own port declaration, its two adapter implementations, and `repo.contract.test.ts`.
- * There is no live public comment-read route yet (the origin-isolated widget
- * remains deferred — "no host exists yet" per the original spec's own
- * Scope Note). So there is nothing to fix on the read side today; flagged here as a note for
- * whoever builds that route next, not a bug in the current tree.
+ * Public rendering reads bounded approved pages through the built-in provider.
  *
  */
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
@@ -128,7 +121,6 @@ export function createCommentsModule(deps: CommentsModuleDeps, _optional: Record
     if (!entry) return null;
     const settings = await deps.getSettings(required.workspaceId);
     return {
-      id: required.entryId,
       commentsClosed: !isEntryOpenForComments(entry, settings.closeAfterDays, nowIso({ clock: deps.clock })),
     };
   };

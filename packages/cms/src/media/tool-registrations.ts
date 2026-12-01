@@ -38,7 +38,7 @@ import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, withSchemaOnRejection } from "@jini-ai/core/registration-kit";
 import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 import type { AgentToolSideEffect, ToolHandler, ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { mediaAgentToolCatalog } from "./agent-tools.js";
 import { buildConvertVideoRegistrations, type VideoConversionToolOptions } from "./convert-video-tool.js";
 import { MediaValidationError, rollbackUploadedMedia, trashMedia, updateMediaMetadata, uploadMedia, type UploadMediaInput } from "./media-service.js";

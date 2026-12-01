@@ -1,8 +1,9 @@
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
+import { createModerationLogEntry } from "../moderation-log.js";
 import type { CommentRepoPort } from "../ports.js";
-import { type CommentTables, type ModerationLogTables, toLogEntry, toLogRow, toRecord, toRow } from "./repo.rows.js";
-import type { CommentRecord, CommentStatus, CommentThreadNode, ModerationAction, ModerationLogEntry, ModerationQueuePage } from "../types.js";
+import { type CommentTables, type ModerationLogTables, toLogRow, toRecord, toRow } from "./repo.rows.js";
+import type { CommentRecord, CommentStatus, ModerationAction, ModerationLogEntry, ModerationQueuePage } from "../types.js";
 import type { Kysely } from "kysely";
 
 /**
@@ -14,11 +15,6 @@ import type { Kysely } from "kysely";
  * its moderation-log row runs in `kernel.transaction`, and a read-then-write (moderate, purge)
  * takes `lockKey` on the comment first so two moderators cannot interleave on Postgres.
  */
-
-const buildThread = (comments: readonly CommentRecord[], parentId: string | null): CommentThreadNode[] =>
-  comments
-    .filter((c) => c.parentId === parentId)
-    .map((comment) => ({ comment, replies: buildThread(comments, comment.id) }));
 
 /** Host-supplied identifiers, quoted by Kysely; no product table defaults. */
 export interface CommentSqlTables { comments: string; moderationLog: string }
@@ -45,27 +41,6 @@ export class SqlCommentRepo implements CommentRepoPort {
         .executeTakeFirst()
     );
     return row ? toRecord(row) : null;
-  }
-
-  async listThreadForEntry(required: {
-    workspaceId: string;
-    entryId: string;
-    includeStatuses?: readonly CommentStatus[];
-  }, _optional: Record<string, never> = {}): Promise<CommentThreadNode[]> {
-    const statuses = [...(required.includeStatuses ?? ["approved"])];
-    if (statuses.length === 0) return [];
-    const rows = await this.kernel.run((db) =>
-      db
-        .withTables<CommentTables>()
-        .selectFrom(this.tables.comments)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("entry_id", "=", required.entryId)
-        .where("status", "in", statuses)
-        .orderBy("created_at", "asc")
-        .execute()
-    );
-    return buildThread(rows.map((row) => toRecord(row)), null);
   }
 
   /** Keyset page over `(created_at, id)`, fetching `limit + 1` rows to learn whether more follow.
@@ -107,15 +82,14 @@ export class SqlCommentRepo implements CommentRepoPort {
     return { items: page, nextCursor: hasMore && last ? encodeKeysetCursor(last) : null };
   }
 
-  async countByStatus(required: { workspaceId: string; entryId?: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
+  async countByStatus(required: { workspaceId: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
     const row = await this.kernel.run((db) => {
-      let query = db
+      const query = db
         .withTables<CommentTables>()
         .selectFrom(this.tables.comments)
         .select((eb) => eb.fn.countAll().as("n"))
         .where("workspace_id", "=", required.workspaceId)
         .where("status", "=", required.status);
-      if (required.entryId !== undefined) query = query.where("entry_id", "=", required.entryId);
       return query.executeTakeFirst();
     });
     // Postgres returns a COUNT as a bigint string. An aggregate with no GROUP BY yields exactly
@@ -141,21 +115,6 @@ export class SqlCommentRepo implements CommentRepoPort {
         db.withTables<ModerationLogTables>().insertInto(this.tables.moderationLog).values(toLogRow(submitLog)).execute()
       );
     });
-  }
-
-  async listModerationLog(required: { workspaceId: string; commentId: string }, _optional: Record<string, never> = {}): Promise<ModerationLogEntry[]> {
-    const rows = await this.kernel.run((db) =>
-      db
-        .withTables<ModerationLogTables>()
-        .selectFrom(this.tables.moderationLog)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("comment_id", "=", required.commentId)
-        .orderBy("at", "asc")
-        .orderBy("id", "asc")
-        .execute()
-    );
-    return rows.map((row) => toLogEntry(row));
   }
 
   async applyModeration(required: {
@@ -193,17 +152,10 @@ export class SqlCommentRepo implements CommentRepoPort {
         return { ok: false, reason: "conflict", currentVersion: latest?.version } as const;
       }
 
-      const log: ModerationLogEntry = {
-        id: logId,
-        workspaceId: required.workspaceId,
-        commentId: required.id,
-        actorPrincipalId: required.actorPrincipalId,
-        action: required.action,
-        fromStatus: current.status,
-        toStatus: required.toStatus,
-        at: required.at,
-        note: required.note,
-      };
+      const log = createModerationLogEntry({
+        id: logId, input: required, action: required.action,
+        fromStatus: current.status, toStatus: required.toStatus,
+      });
       await this.kernel.run((db) => db.withTables<ModerationLogTables>().insertInto(this.tables.moderationLog).values(toLogRow(log)).execute());
       const record = await this.findById({ workspaceId: required.workspaceId, id: required.id });
       return { ok: true, record: record!, log } as const;
@@ -222,17 +174,10 @@ export class SqlCommentRepo implements CommentRepoPort {
       const current = await this.findById({ workspaceId: required.workspaceId, id: required.id });
       if (!current) return { ok: false, reason: "not-found" } as const;
 
-      const log: ModerationLogEntry = {
-        id: `${required.id}-${required.at}-purge`,
-        workspaceId: required.workspaceId,
-        commentId: required.id,
-        actorPrincipalId: required.actorPrincipalId,
-        action: "purge",
-        fromStatus: current.status,
-        toStatus: current.status,
-        at: required.at,
-        note: required.note,
-      };
+      const log = createModerationLogEntry({
+        id: `${required.id}-${required.at}-purge`, input: required, action: "purge",
+        fromStatus: current.status, toStatus: current.status,
+      });
       await this.kernel.run((db) =>
         db
           .withTables<CommentTables>()

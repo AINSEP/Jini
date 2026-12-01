@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ContentTypeFieldDef } from "../../content-types/types.js";
-import { selectVisibleEntryFields, validateFieldsAgainstSchema } from "../field-validation.js";
+import { validateFieldsAgainstSchema } from "../field-validation.js";
 
 /**
  * @file Boundary pins for `validateFieldsAgainstSchema`: every envelope-shape refusal, the scalar
@@ -146,25 +146,5 @@ describe("error ordering", () => {
     const bag = Object.create({ t: "inherited" }) as Record<string, unknown>;
     const result = validateFieldsAgainstSchema({ schema: [def("t", "text", true)], fieldsJson: { ext: { site: bag } } });
     expect(result.fieldErrors).toEqual([{ field: "t", reason: "required field is missing" }]);
-  });
-});
-
-describe("selectVisibleEntryFields envelope tolerance", () => {
-  const contentType = { fields: [def("title", "text")] };
-
-  it("returns an empty projection for a non-object fieldsJson", () => {
-    expect(selectVisibleEntryFields({ entry: { fieldsJson: "x" }, contentType })).toEqual({});
-  });
-
-  it("returns an empty projection for a non-object ext", () => {
-    expect(selectVisibleEntryFields({ entry: { fieldsJson: { ext: null } }, contentType })).toEqual({});
-  });
-
-  it("returns an empty projection for an array site bag", () => {
-    expect(selectVisibleEntryFields({ entry: { fieldsJson: { ext: { site: ["title"] } } }, contentType })).toEqual({});
-  });
-
-  it("reads only the site namespace, never another owner's bag", () => {
-    expect(selectVisibleEntryFields({ entry: { fieldsJson: { ext: { widget: { title: "w" } } } }, contentType })).toEqual({});
   });
 });

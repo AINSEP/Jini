@@ -59,27 +59,24 @@ export async function ensureCoreMediaTransform(
   _optional: Record<string, never> = {},
 ): Promise<{ definition: TransformDefinitionRecord }> {
   const { deps, input } = required;
-  const definitions = new Map<string, TransformDefinitionRecord>();
-  // One find-or-create path for both names: restarts must not mint either transform's version.
+  const { definition } = await ensureTransform({ deps, workspaceId: input.workspaceId,
+    transform: { name: CORE_PUBLIC_TRANSFORM_NAME, params: { format: "webp" } } });
+  // Resolve public first; a later failure must retain the existing registration order.
   for (const transform of [
-    { name: CORE_PUBLIC_TRANSFORM_NAME, params: { format: "webp" as const } },
     { name: "og", params: { format: "jpeg" as const, width: 1200, height: 630, fit: "cover" as const, quality: 82 } },
     { name: "thumb", params: { format: "webp" as const, width: 640 } },
   ]) {
-    const existing = await getLatestTransformDefinition({
-      deps: { transformRepo: deps.transformRepo },
-      input: { workspaceId: input.workspaceId, name: transform.name },
-    });
-    if (existing) {
-      definitions.set(transform.name, existing);
-      continue;
-    }
-    const { definition } = await registerTransform({
-      deps, input: { workspaceId: input.workspaceId, ...transform, owner: "core" },
-    });
-    definitions.set(transform.name, definition);
+    await ensureTransform({ deps, workspaceId: input.workspaceId, transform });
   }
-  // The fixed list above always resolves public; preserve this function's existing return contract.
-  const definition = definitions.get(CORE_PUBLIC_TRANSFORM_NAME)!;
   return { definition };
+}
+
+/** Find-or-create retains latest-version semantics without minting versions on restart. */
+async function ensureTransform({ deps, workspaceId, transform }: {
+  deps: RegisterTransformDeps; workspaceId: UUID;
+  transform: Pick<Parameters<typeof registerTransform>[0]["input"], "name" | "params">;
+}, _optional = {}): Promise<{ definition: TransformDefinitionRecord }> {
+  const existing = await getLatestTransformDefinition({ deps: { transformRepo: deps.transformRepo },
+    input: { workspaceId, name: transform.name } });
+  return existing ? { definition: existing } : registerTransform({ deps, input: { workspaceId, ...transform, owner: "core" } });
 }

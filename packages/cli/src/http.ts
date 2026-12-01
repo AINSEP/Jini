@@ -1,4 +1,3 @@
-import { defaultWriteErr, defaultExit } from './daemon-call-deps.js';
 /**
  * @module http
  *
@@ -10,7 +9,8 @@ import { defaultWriteErr, defaultExit } from './daemon-call-deps.js';
  * contract from `errors.ts`.
  */
 
-import { DEFAULT_CLI_EXIT_CODES, exitWithStructuredError, structuredErrorData, type ExitCodeTable } from './errors.js';
+import { DEFAULT_CLI_EXIT_CODES, exitWithStructuredError, structuredErrorData, type StructuredErrorOptions, type ExitCodeTable } from './errors.js';
+import { defaultWriteErr } from './daemon-call-deps.js';
 import { sanitizeDaemonUrlForDisplay } from './daemon-url.js';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 
@@ -172,16 +172,12 @@ interface DaemonRequestInit {
 }
 
 /** The `{write, exit, exitCodes?}` options every structured exit in this module shares. */
-interface StructuredExitOptions {
-  readonly write: (requiredArgs: { text: string }) => void;
-  readonly exit: (requiredArgs: { code: number }) => never;
-  readonly exitCodes?: ExitCodeTable;
-}
+type StructuredExitOptions = Pick<StructuredErrorOptions, 'write' | 'exit' | 'exitCodes'>;
 
 function structuredExitOptions(options: PostJsonToDaemonOptions): StructuredExitOptions {
   return {
-    write: options.write ?? defaultWriteErr,
-    exit: options.exit ?? defaultExit,
+    ...(options.write !== undefined ? { write: options.write } : {}),
+    ...(options.exit !== undefined ? { exit: options.exit } : {}),
     ...(options.exitCodes !== undefined ? { exitCodes: options.exitCodes } : {}),
   };
 }

@@ -1,8 +1,9 @@
+import type { MailProviderCredentialInput } from "@jini-ai/core/contracts/site/cms-mail";
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import type { AdminAgentPluginRow } from "@jini-ai/core/contracts/site/cms-agent-plugins";
 
-import type { EmailApi, MailProviderConfiguration, MailProviderConfigurationReport, MailProviderCredentialInput } from "../email-api.types.js";
+import type { EmailApi, MailProviderConfiguration, MailProviderConfigurationReport } from "../email-api.types.js";
 import { errorMessage, type EmailLoadApiError, type LoadView, type useLoad } from "./email-load.hooks.js";
 
 /**

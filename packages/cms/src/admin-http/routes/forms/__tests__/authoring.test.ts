@@ -1,8 +1,10 @@
 import { isRouteReply } from "@jini-ai/core/contracts/server";
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
 import { describe, expect, it } from "vitest";
-import { formsAuthoringRoute, type FormsAuthoringRouteDeps } from "../authoring.js";
+import { formsAuthoringRoute } from "../authoring.js";
 import { denyingAuthorize, fakeDefinition, PRINCIPAL, raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./helpers.js";
+
+type FormsAuthoringRouteDeps = Parameters<typeof formsAuthoringRoute.handle>[0]["deps"];
 
 type Writes = { calls: Array<{ input: unknown; optional: unknown }> };
 

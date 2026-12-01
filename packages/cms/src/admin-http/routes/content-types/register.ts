@@ -8,13 +8,13 @@ import { authorizeCollections, collectionsBody, collectionsPrincipal, rejectVali
 import { contentTypeWriteDeps, type ContentTypeWriteRouteDeps } from "./shared.js";
 
 /** The deps this route reads. */
-export interface ContentTypeRegisterRouteDeps extends ContentTypeWriteRouteDeps, CollectionsOutwardErrorDeps {
+interface ContentTypeRegisterRouteDeps extends ContentTypeWriteRouteDeps, CollectionsOutwardErrorDeps {
   /** The host's registrar: the shared write service, with whatever host-reserved keys it pins. */
   registerContentType: (required: RegisterContentTypeRequired) => ReturnType<typeof registerContentType>;
 }
 
 /** What a successful register answers (201). */
-export type ContentTypeRegisterOutput = OkValue<Awaited<ReturnType<typeof registerContentType>>>;
+type ContentTypeRegisterOutput = OkValue<Awaited<ReturnType<typeof registerContentType>>>;
 
 /**
  * design-spec.md §1.3/§1.9 — `POST /api/admin/v1/content-types` (creates a Collection's

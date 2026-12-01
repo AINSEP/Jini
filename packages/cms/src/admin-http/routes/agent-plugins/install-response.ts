@@ -1,4 +1,4 @@
-import { agentPluginLifecycleFields, type AgentPluginLifecycleFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
+import { agentPluginRowFields, type AgentPluginRowFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
 import type { AgentPluginInstallRefusal } from "./install.js";
 import type { AgentPluginSetEnabledErrorPredicates } from "./shared.js";
 
@@ -112,16 +112,8 @@ export function knownInstallRefusal(
 }
 
 /** The installed plugin's row, as the list route reports it. */
-export type InstalledAgentPluginRow<C extends AgentPluginRowCandidate> = AgentPluginLifecycleFields<C> & {
-  readonly pluginId: string;
-  readonly displayName: string | null;
-  readonly summary: string | null;
-  readonly version: string | null;
-  readonly description: string | null;
-  readonly keywords: C["keywords"];
+type InstalledAgentPluginRow<C extends AgentPluginRowCandidate> = AgentPluginRowFields<C> & {
   readonly enabled: boolean;
-  readonly skills: C["skills"];
-  readonly mcpServerIds: C["mcpServerIds"];
 };
 
 /**
@@ -133,15 +125,7 @@ export type InstalledAgentPluginRow<C extends AgentPluginRowCandidate> = AgentPl
 export function installedAgentPluginRow<C extends AgentPluginRowCandidate>({ candidate }: { candidate: C | undefined }, _optional = {}): InstalledAgentPluginRow<C> | null {
   if (!candidate) return null;
   return {
-    pluginId: candidate.pluginId,
-    displayName: candidate.displayName ?? null,
-    summary: candidate.summary ?? null,
-    version: candidate.version ?? null,
-    description: candidate.description ?? null,
-    keywords: candidate.keywords,
     enabled: candidate.enabled,
-    ...agentPluginLifecycleFields({ candidate }),
-    skills: candidate.skills,
-    mcpServerIds: candidate.mcpServerIds,
+    ...agentPluginRowFields({ candidate }),
   };
 }

@@ -18,7 +18,7 @@ import { buildDomainRegistrations, indexCatalogById, isRecord, optionalBoolean, 
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { forbiddenRule, withModelFacingErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
 import { ForbiddenError } from "../core/commands/command.js";
-import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
+import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { getRedirectsAgentToolCatalog, MANAGE_REDIRECTS_PERMISSION } from "./agent-tools.js";
 import type { RedirectHitSink, RedirectRepoPort } from "./ports.js";
 import { createRedirect, importRedirects, listRedirects, MAX_IMPORT_BATCH_SIZE, tombstoneRedirect, updateRedirect, type RedirectsWriteDeps } from "./redirects.js";

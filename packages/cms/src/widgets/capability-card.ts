@@ -1,4 +1,4 @@
-import type { CapabilityCard } from "../contracts/capability-card.js";
+import type { GuideTopic as CapabilityCard } from "@jini-ai/core/contracts/site/agentic-core";
 
 /** What the host binds into the Widgets card: its permission id, inspect tool names and admin screen. */
 export interface WidgetsCapabilityCardHost {

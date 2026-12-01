@@ -15,13 +15,13 @@ import { authorizeComments, commentsActorId, type CommentsRoutePrincipal } from 
  */
 
 /** The deps these routes read. */
-export interface CommentsModerateRouteDeps {
+interface CommentsModerateRouteDeps {
   workspaceId: string;
   commentWriteService: Pick<CommentWriteService, "applyModeration" | "purge">;
 }
 
 /** The comment id plus the untyped body, validated only after authorization (403 before 400). */
-export interface CommentsModerateInput { commentId: string; body: unknown }
+interface CommentsModerateInput { commentId: string; body: unknown }
 
 interface ActionSpec {
   path: string;
@@ -44,10 +44,8 @@ const ACTIONS: readonly ActionSpec[] = [
 ];
 
 function parseExpectedVersion({ raw }: { raw: unknown }, _optional = {}): number | null {
-  let n: number;
-  if (typeof raw === "number") n = raw;
-  else if (typeof raw === "string") n = Number(raw);
-  else return null;
+  if (typeof raw !== "number" && typeof raw !== "string") return null;
+  const n = Number(raw);
   return Number.isInteger(n) && n >= 0 ? n : null;
 }
 

@@ -10,7 +10,7 @@ import { formsActorId, type FormsRoutePrincipal } from "./shared.js";
 import { rejectFormsWriteError } from "./write-error.js";
 
 /** This route's writable POST fields. */
-export type FormsCreateFields = {
+type FormsCreateFields = {
   name: string;
   slug: string;
   fields: FieldDescriptor[];
@@ -18,15 +18,15 @@ export type FormsCreateFields = {
 } & FormAuthoring;
 
 /** The parsed POST body plus the `Idempotency-Key` header (empty = absent). */
-export interface FormsCreateInput { form: FormsCreateFields; idempotencyKey: string | undefined }
+interface FormsCreateInput { form: FormsCreateFields; idempotencyKey: string | undefined }
 
 /** The host's audited create write (its permission, reserved slugs, authoring and command gateway are bound by the host). */
-export type FormsCreateDefinitionFn = (required: {
+type FormsCreateDefinitionFn = (required: {
   input: FormsCreateFields & { workspaceId: string; actor: { id: string; kind: "user" }; idempotencyKey: string | undefined };
 }) => Promise<{ definition: FormDefinitionRecord }>;
 
 /** The deps this route reads. */
-export interface FormsCreateRouteDeps {
+interface FormsCreateRouteDeps {
   /** Words a classified error for the caller (see {@link OutwardErrorMessage}). */
   outwardErrorMessage: OutwardErrorMessage;
   workspaceId: string;

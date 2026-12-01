@@ -1,8 +1,7 @@
 /**
  * @file The public post-kind vocabulary. Types only.
  *
- * Additive copy of `PublicPostKind` from `@jini-ai/cms/core` (`core/post-vocabulary.ts`). Cms keeps
- * its identical declaration and export until the paired cutover.
+ * Canonical public kind contract, also re-exported through `@jini-ai/cms/core`.
  *
  * A host whose storage holds more kinds than the public ones (for example a kind that is stored
  * beside posts but only ever read by its own authoring surface) extends {@link PublicPostKind} in

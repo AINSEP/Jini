@@ -72,12 +72,9 @@ async function readObservedImage<Media extends MediaRecord>({ deps, media }: { d
 
 function checkedDescription({ result }: { result: unknown }, _optional = {}): string {
   const text = typeof result === "object" && result !== null && "description" in result ? result.description : undefined;
-  if (typeof text !== "string" || !text.trim() || text.trim().length > MEDIA_MAX_DESCRIPTION_LENGTH) throw new CaptureFailure({ reason: "invalid-description" });
-  return text.trim();
-}
-
-function checkCaptureCancellation({ signal }: { signal?: AbortSignal | undefined }, _optional = {}): void {
-  signal?.throwIfAborted();
+  const description = typeof text === "string" ? text.trim() : "";
+  if (!description || description.length > MEDIA_MAX_DESCRIPTION_LENGTH) throw new CaptureFailure({ reason: "invalid-description" });
+  return description;
 }
 
 function captureFailureReason({ error, fallback, signal }: { error: unknown; fallback: FailureReason; signal?: AbortSignal | undefined }, _optional = {}): FailureReason {
@@ -100,19 +97,19 @@ export async function captureUploadedImageDescription<Media extends MediaRecord>
   if (!saveIfVersion) return { media, descriptionCapture: { status: "failed", reason: "conditional-write-unavailable" } };
   let failure: FailureReason = "image-bytes-unavailable";
   try {
-    checkCaptureCancellation(optional);
+    optional.signal?.throwIfAborted();
     await requireCapturePermission({ port, media, principalId, permission: "media.read" });
     await requireCapturePermission({ port, media, principalId, permission: "media.update" });
     const { bytes, observed } = await readObservedImage({ deps, media });
     const contentType = sniffContentType({ bytes });
     if (!contentType.startsWith("image/")) return { media, descriptionCapture: { status: "skipped", reason: "not-image" } };
-    checkCaptureCancellation(optional);
+    optional.signal?.throwIfAborted();
     failure = "description-unavailable";
     const result = await port.describe({ bytes, contentType }, optional.signal ? { signal: optional.signal } : {});
     const description = checkedDescription({ result });
-    checkCaptureCancellation(optional);
+    optional.signal?.throwIfAborted();
     await requireCapturePermission({ port, media, principalId, permission: "media.update" });
-    checkCaptureCancellation(optional);
+    optional.signal?.throwIfAborted();
     failure = "metadata-write-unavailable";
     const expectedVersion = media.version;
     const record = { ...observed, description, version: expectedVersion + 1, updatedAt: nowIso({ clock: deps.clock }) };

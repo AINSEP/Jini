@@ -8,16 +8,16 @@ import { authorizeCollections, collectionsBody, collectionsPrincipal, rejectVali
 import { contentTypeWriteDeps, type ContentTypeWriteRouteDeps } from "./shared.js";
 
 /** The deps this route reads. */
-export interface ContentTypeLifecycleRouteDeps extends ContentTypeWriteRouteDeps, OutboxDrainDeps, CollectionsOutwardErrorDeps {
+interface ContentTypeLifecycleRouteDeps extends ContentTypeWriteRouteDeps, OutboxDrainDeps, CollectionsOutwardErrorDeps {
   /** Tombstone tears the content type's queryable-field indexes down. */
   contentTypeIndexProvisioner: IndexProvisionerPort & TeardownIndexProvisionerPort;
 }
 
 /** The content type's key plus the untyped POST body. */
-export interface ContentTypeLifecycleInput extends CollectionsRouteBody { key: string }
+interface ContentTypeLifecycleInput extends CollectionsRouteBody { key: string }
 
 /** What a successful transition answers. */
-export type ContentTypeLifecycleOutput = OkValue<Awaited<ReturnType<(typeof CONTENT_TYPE_LIFECYCLE_OPS)[ContentTypeLifecycleOp]>>>;
+type ContentTypeLifecycleOutput = OkValue<Awaited<ReturnType<(typeof CONTENT_TYPE_LIFECYCLE_OPS)[ContentTypeLifecycleOp]>>>;
 
 /**
  * design-spec.md §1.3/§1.9 — `POST /api/admin/v1/content-types/:key/lifecycle` (Deprecate /

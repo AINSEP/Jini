@@ -1,3 +1,4 @@
+import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { OwnerGrantBody, OwnerGrantPolicy } from "./assistant-owner-grant.js";
@@ -10,22 +11,19 @@ import type { OwnerGrantBody, OwnerGrantPolicy } from "./assistant-owner-grant.j
 
 export const ASSISTANT_PERMANENT_DELETES_PATH = "/api/admin/v1/workspaces/:workspaceId/system/assistant-permanent-deletes";
 
-/** The stored grant: the master switch and the tools it allows. */
-export interface PermanentDeletesGrant { enabled: boolean; allowedToolIds: string[] }
-
 /** The deps this grant reads (host-bound). */
 export interface AssistantPermanentDeletesRouteDeps {
   grant: { namespace: string; key: string; writeReason: string };
   /** Every supported permanent-delete tool id; anything else is refused. */
   permanentDeleteToolIds: readonly string[];
-  readPolicy(): Promise<PermanentDeletesGrant>;
+  readPolicy(): Promise<AssistantPermanentDeletesPolicy>;
 }
 
 const BODY_KEYS = ["enabled", "allowedToolIds", "riskAcknowledged"];
 
 /** Reject the complete selection before any receipt or value write; never silently discard bad ids.
  * @complexity O(k·n) for k requested ids over n supported tools (both small and bounded). */
-function parsePermanentDeletesGrant({ body, toolIds }: { body: OwnerGrantBody; toolIds: readonly string[] }, _optional = {}): PermanentDeletesGrant {
+function parsePermanentDeletesGrant({ body, toolIds }: { body: OwnerGrantBody; toolIds: readonly string[] }, _optional = {}): AssistantPermanentDeletesPolicy {
   const allowedToolIds = body.allowedToolIds;
   const validKeys = !Object.keys(body).some((key) => !BODY_KEYS.includes(key));
   const validIds = Array.isArray(allowedToolIds) && allowedToolIds.length <= toolIds.length
@@ -38,7 +36,7 @@ function parsePermanentDeletesGrant({ body, toolIds }: { body: OwnerGrantBody; t
 
 /** The permanent-delete grant policy (acknowledged enable, workspace scope).
  * @complexity O(1) construction. */
-export function assistantPermanentDeletesGrant(deps: AssistantPermanentDeletesRouteDeps, _optional: Record<string, never> = {}): OwnerGrantPolicy<PermanentDeletesGrant> {
+export function assistantPermanentDeletesGrant(deps: AssistantPermanentDeletesRouteDeps, _optional: Record<string, never> = {}): OwnerGrantPolicy<AssistantPermanentDeletesPolicy> {
   return {
     ...deps.grant,
     validationError: "enabled must be a boolean; enabling permanent deletes requires riskAcknowledged: true.",

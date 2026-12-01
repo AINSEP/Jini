@@ -1,3 +1,4 @@
+import { FORM_ATTACHMENT_SPACE_MESSAGE } from "../retry-messages.js";
 import { formRetryFields } from "../stale-form.js";
 import { repopulateFormRetryHtml } from "../html/retry-draft.js";
 import { randomUUID } from "node:crypto";
@@ -6,8 +7,7 @@ import type { Request, Response } from "express";
 import { FormDefinitionNotFoundError, FormRateLimitExceededError, FormSubmissionValidationError, FormSubmissionTooFastError, FormAttachmentSpaceError, FormSchemaChangedError, FORM_SUBMISSION_TOO_FAST_MESSAGE, FORM_SCHEMA_CHANGED_MESSAGE } from "../errors.js";
 import { renderHtmlForm, escapeFormHtml } from "../html-render.js";
 import { FORM_ATTEMPT_FIELD } from "../submission-attempts.js";
-import type { FieldDescriptor, FormSubmissionRedirectResult, FormTransportFailure } from "../types.js";
-import { DEFAULT_FORM_TRANSPORT_FAILURE_COPY, type FormTransportFailureCopy } from "../validation-messages.js";
+import type { FieldDescriptor, FormSubmissionRedirectResult } from "../types.js";
 import type { FormDefinitionRepoPort } from "../ports.js";
 import type { SubmitFormInput } from "../submit-service.js";
 
@@ -32,8 +32,8 @@ export interface CreateFormSubmitHandlerRequired {
   targetRefusalReason: (target: string) => string | null;
 }
 
-/** A parser refusal needs only result routing: no submission, repository, IP or body access. */
-export type FormTransportFailureResultDeps = Pick<CreateFormSubmitHandlerRequired, "resultCodec" | "targetRefusalReason">;
+/** Result redirects use only the host codec and safe target policy. */
+type FormRedirectDeps = Pick<CreateFormSubmitHandlerRequired, "resultCodec" | "targetRefusalReason">;
 
 /**
  * @file Public submission route for `forms` (`FORMS_POST_SUBMIT`).
@@ -58,13 +58,6 @@ export type FormTransportFailureResultDeps = Pick<CreateFormSubmitHandlerRequire
  * wiped (2026-08-31 fix) — see `http/site/form-render.ts`'s "Validation flash cookie" section for why
  * this travels via a cookie rather than the query string.
  */
-
-/** Leave values intact so the server validator rejects oversize input instead of silently
- * accepting truncated answers. The transport's JSON/urlencoded/multipart parsers bound memory.
- * Unknown keys and duplicate scalar controls remain visible to the domain validator. */
-function boundBody(body: unknown): Record<string, unknown> {
-  return (body ?? {}) as Record<string, unknown>;
-}
 
 /** True for a real browser's form-POST navigation (`Accept: text/html,...`); false for the
  *  fetch/XHR/API caller shape every pre-existing test in this file already sends (`*\/*`, or no
@@ -109,7 +102,7 @@ function resolveSameOriginRedirectBase(req: Request, targetRefusalReason: Create
  *  cleared (so resubmitting doesn't accumulate stale ones from an earlier visit) and `result`'s own
  *  freshly encoded in their place. */
 function redirectWithFormResult(
-  { req, res, result, deps }: { req: Request; res: Response; result: FormSubmissionRedirectResult; deps: FormTransportFailureResultDeps }, _optional = {},
+  { req, res, result, deps }: { req: Request; res: Response; result: FormSubmissionRedirectResult; deps: FormRedirectDeps }, _optional = {},
 ): void {
   const target = resolveSameOriginRedirectBase(req, deps.targetRefusalReason);
   deps.resultCodec.clearResultQueryParams(target.searchParams);
@@ -233,7 +226,7 @@ function outcomeForError(slug: string, err: unknown): FormSubmitOutcome {
 }
 
 function sendFormSubmitOutcome(
-  { req, res, outcome, deps }: { req: Request; res: Response; outcome: FormSubmitOutcome; deps: FormTransportFailureResultDeps }, _optional = {},
+  { req, res, outcome, deps }: { req: Request; res: Response; outcome: FormSubmitOutcome; deps: FormRedirectDeps }, _optional = {},
 ): void {
   if (wantsHtmlResponse(req)) {
     redirectWithFormResult({ req, res, result: outcome.redirectResult, deps });
@@ -242,45 +235,18 @@ function sendFormSubmitOutcome(
   res.status(outcome.json.status).json(outcome.json.body);
 }
 
-/** Hosts classify their parser's malformed/size/parameter failures and stop middleware dispatch
- * after calling this entry point. Never pass raw parser errors as public copy. Native POSTs reuse
- * the normal safe PRG path; APIs retain 400/413. Partial bodies cannot safely be flashed or sent.
- * @complexity O(redirect URL bytes); no persistence, domain submission or body decoding. */
-export function sendFormTransportFailure(
-  { req, res, failure, deps }: { req: Request; res: Response; failure: FormTransportFailure; deps: FormTransportFailureResultDeps },
-  { copy = DEFAULT_FORM_TRANSPORT_FAILURE_COPY }: { copy?: FormTransportFailureCopy } = {},
-): void {
-  res.set("Cache-Control", "no-store");
-  const oversized = failure === "too-large";
-  sendFormSubmitOutcome({ req, res, deps, outcome: {
-    redirectResult: { kind: failure, slug: String(req.params.slug ?? "") },
-    json: { status: oversized ? 413 : 400, body: {
-      code: oversized ? "FORMS_TRANSPORT_TOO_LARGE" : "FORMS_TRANSPORT_MALFORMED", error: copy[failure],
-    } },
-  } });
-}
-
-/** Registers `POST /forms/:slug/submit`. Must be registered BEFORE the site `/:slug` catch-all.
- *
- * `express.urlencoded` is mounted on THIS route's own POST registration (not a global `app.ts`
- * mount — same scoping precedent as `template-preview.ts`'s `POST` handler) because a real,
- * JavaScript-disabled `<form method="post">` — the exact case this file's Post/Redirect/Get fix
- * exists for — always encodes its body as `application/x-www-form-urlencoded`, which `app.ts`'s
- * blanket `express.json()` cannot parse; without this, every field on a genuine browser submission
- * would silently arrive as missing, failing REQUIRED-field validation on every real, non-JS
- * submission regardless of the redirect fix. A `fetch`/JSON caller (every pre-existing test in this
- * file) is unaffected — Express dispatches to whichever parser matches the request's actual
- * `Content-Type`, so mounting both here is additive, never a double-parse of the same request.
+/** Handles a submission after the host's bounded body parsers.
  * `attachmentSpaceMessage` is trusted host-authored copy; caught errors never supply public copy. */
 export function createFormSubmitHandler(
   deps: CreateFormSubmitHandlerRequired,
   optional: { report?: Pick<Logger, "error">; attachmentSpaceMessage?: string } = {},
 ): (req: Request, res: Response) => Promise<void> {
   const logger = optional.report ?? createConsoleLogger({ prefix: "site/forms-submit" });
-  const attachmentSpaceMessage = optional.attachmentSpaceMessage ?? "There is no room for another attachment. Your answers are kept below. Your form has not been sent.";
+  const attachmentSpaceMessage = optional.attachmentSpaceMessage ?? FORM_ATTACHMENT_SPACE_MESSAGE;
   return async (req, res) => {
     const slug = String(req.params.slug ?? "");
-    const body = boundBody(req.body);
+    // Parsers bound memory; preserve values and duplicate keys for domain validation.
+    const body = (req.body ?? {}) as Record<string, unknown>;
     const sourceIp = deps.resolveClientIp(req);
 
     try {
@@ -289,7 +255,7 @@ export function createFormSubmitHandler(
       });
       sendFormSubmitOutcome({ req, res, outcome: outcomeForSuccess(slug, result), deps });
     } catch (err) {
-      if (await sendDirectRetry({ req, res, deps, slug, error: err }, { attachmentSpaceMessage })) return;
+      if (sendDirectRetry({ req, res, slug, error: err }, { attachmentSpaceMessage })) return;
       if (isFlashableFailure({ error: err }) && wantsHtmlResponse(req)) {
         try {
           await setFormFlashCookieForValidationFailure(req, res, deps, slug, body);
@@ -310,7 +276,7 @@ function isFlashableFailure({ error }: { error: unknown }, _optional: Record<str
 
 /** A direct uncached page keeps every validated non-file answer, bypassing cookie limits.
  * @complexity O(fields + answer bytes), no extra reads. @overallScore 98: files require reselection. */
-async function sendAttachmentRetry({ req, res, deps, slug, error }: { req: Request; res: Response; deps: CreateFormSubmitHandlerRequired; slug: string; error: FormAttachmentSpaceError }, { message }: { message: string }): Promise<void> {
+function sendAttachmentRetry({ req, res, slug, error }: { req: Request; res: Response; slug: string; error: FormAttachmentSpaceError }, { message }: { message: string }): void {
   res.set("Cache-Control", "no-store");
   if (!wantsHtmlResponse(req)) { res.status(507).json({ code: error.code, error: message, answers: error.answers }); return; }
   const fields = error.fields.map(field => ({ ...field, default: field.type === "file" ? undefined : error.answers[field.id] })) as FieldDescriptor[];
@@ -334,9 +300,9 @@ function sendSchemaRetry({ req, res, slug, error }: { req: Request; res: Respons
 
 /** Retries that retain answers directly never redirect or write flash cookies.
  * @complexity O(1) dispatch, with bounded rendering owned by each retry response. */
-async function sendDirectRetry({ req, res, deps, slug, error }: { req: Request; res: Response; deps: CreateFormSubmitHandlerRequired; slug: string; error: unknown }, { attachmentSpaceMessage }: { attachmentSpaceMessage: string }): Promise<boolean> {
+function sendDirectRetry({ req, res, slug, error }: { req: Request; res: Response; slug: string; error: unknown }, { attachmentSpaceMessage }: { attachmentSpaceMessage: string }): boolean {
   if (error instanceof FormSchemaChangedError) { sendSchemaRetry({ req, res, slug, error }); return true; }
-  if (error instanceof FormAttachmentSpaceError) { await sendAttachmentRetry({ req, res, deps, slug, error }, { message: attachmentSpaceMessage }); return true; }
+  if (error instanceof FormAttachmentSpaceError) { sendAttachmentRetry({ req, res, slug, error }, { message: attachmentSpaceMessage }); return true; }
   return false;
 }
 

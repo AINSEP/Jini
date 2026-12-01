@@ -1,6 +1,6 @@
+import type { AdminTrashMoveEnvelope } from "@jini-ai/core/contracts/site/cms-trash";
 import type {
-  AdminAssignLocationEnvelope, AdminMenuBindingDto, AdminMenuDto, AdminMenuEnvelope, AdminMenuItemDto, AdminMenuListEnvelope,
-  AdminTrashMenuEnvelope,
+  AdminAssignLocationEnvelope, AdminMenuDto, AdminMenuEnvelope, AdminMenuItemDto, AdminMenuListEnvelope,
 } from "@jini-ai/core/contracts/site/cms-menus";
 
 import type { MenuHtmlAuthoring, NavItemNode, NavLocationBindingRow, NavMenuEntry, NavMenuMode } from "../../navigation/index.js";
@@ -59,24 +59,20 @@ export function toAdminMenuListResponse({ menus }: { menus: NavMenuEntry[] }, _o
   return { menus: menus.map((menu) => toAdminMenuDto({ menu })) };
 }
 
-/** Only the four wire fields, whatever else the row carries. @complexity O(1). */
-export function toAdminMenuBindingDto({ binding }: { binding: NavLocationBindingRow }, _optional: Record<string, never> = {}): AdminMenuBindingDto {
-  return { workspaceId: binding.workspaceId, locationKey: binding.locationKey, menuId: binding.menuId, boundAt: binding.boundAt };
-}
-
 export function toAdminAssignLocationResponse(required: {
   menu: NavMenuEntry;
   binding: NavLocationBindingRow;
   displacedMenu: NavMenuEntry | null;
 }, _optional: Record<string, never> = {}): AdminAssignLocationEnvelope {
+  const { binding } = required;
   return {
     menu: toAdminMenuDto({ menu: required.menu }),
-    binding: toAdminMenuBindingDto({ binding: required.binding }),
+    binding: { workspaceId: binding.workspaceId, locationKey: binding.locationKey, menuId: binding.menuId, boundAt: binding.boundAt },
     displacedMenu: required.displacedMenu ? toAdminMenuDto({ menu: required.displacedMenu }) : null,
   };
 }
 
-export function toAdminTrashMenuResponse(required: { id: string; version: number | null }, _optional: Record<string, never> = {}): AdminTrashMenuEnvelope {
+export function toAdminTrashMenuResponse(required: { id: string; version: number | null }, _optional: Record<string, never> = {}): AdminTrashMoveEnvelope {
   return { trashed: true, id: required.id, version: required.version };
 }
 

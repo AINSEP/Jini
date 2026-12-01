@@ -3,7 +3,7 @@ import { rejectRoute, RouteRefusalError } from "@jini-ai/core/errors/route-refus
 
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "../../../publish/transfer/artifact-format.js";
 import { stageBundle, type StageBundleDeps } from "../../../publish/transfer/bundle-staging.js";
-import type { PublishRoutePrincipal } from "./transport-shared.js";
+import { authorizePublishContent, principalOf, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * @file Task 6 of the publish-content (Publish Content) feature —
@@ -223,10 +223,8 @@ async function authorizedPrincipalId(
   { authorize, context }: { authorize: JsonRouteAuthorize | undefined; context: PublishRoutePrincipal | undefined },
   _optional: Record<string, never> = {},
 ): Promise<string> {
-  if (!authorize) throw new Error("publish-content admin route has no authorizer");
-  await authorize({ permission: "publish_content.apply" });
-  if (!context) throw new Error("publish-content admin route has no authenticated principal");
-  return context.id;
+  await authorizePublishContent({ authorize, permission: "publish_content.apply" });
+  return principalOf({ context }).id;
 }
 
 /** `POST .../publish-content/bundles` — authorize, validate, the door checks, then stage (201). */

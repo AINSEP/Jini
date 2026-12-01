@@ -14,9 +14,8 @@
  *   `permanent-delete` contributor (owner Q1, 2026-10-01). This catalog owns reversible moderation;
  *   that contributor owns the confirmation card and `comments.delete.force` gate.
  * - No tool wraps `CommentIngressPolicy.submit` (the public visitor-submission path) or any
- *   spam-classifier feedback (`SpamCheckPort.report`) — those are not admin/operator surfaces at
- *   all, they are the anonymous-visitor ingress boundary and a classifier-training seam
- *   respectively; there is no "admin UI section" for either for this catalog to mirror.
+ *   spam classification — those belong to the anonymous-visitor ingress boundary,
+ *   with no admin UI section for this catalog to mirror.
  *
  * A residual risk worth naming rather than hiding: `Jini packages/user-management/src/server/agent-tools.ts`'s own header notes an
  * assistant is reachable by prompt injection through ordinary operator content, and names "a
@@ -43,19 +42,9 @@
  * validators. Performs no I/O and no enforcement itself.
  */
 
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import type { AgentToolDefinition } from "@jini-ai/core";
 import { MAX_DEPTH_CEILING, MAX_PER_IP_PER_HOUR_CEILING } from "./settings-limits.js";
 import { COMMENT_STATUSES } from "./types.js";
-
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "mints-token";
-
-export type AgentToolActorClassRule = "confirmer-must-equal-own-delegatedBy" | "user-only" | "none";
-
-/**
- * JSON Schema for this tool's `input`, published to the model via `ToolDescriptor.inputSchema`
- * (`assistant/tool-registrations.ts`, which refuses to wire any tool lacking one).
- */
-export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
 
 /** A comment's id, as returned by the moderation queue read's `items[].id`. */
 const COMMENT_ID_SCHEMA = {

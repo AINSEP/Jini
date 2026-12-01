@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { VersionConflictError } from "../errors.js";
-import { InMemoryEntryRepo, toEntryOutbox } from "../repo.memory.js";
+import { InMemoryEntryRepo } from "../repo.memory.js";
+import { toEntryOutbox } from "../index.js";
 import type { EntryRecord } from "../types.js";
 
 /**

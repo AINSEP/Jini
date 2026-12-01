@@ -1,6 +1,9 @@
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-import type { ExecutionDetectedAgent, ProbeCredentialRequest, ProbeCredentialResolution } from "../execution-shared.js";
+import type { ExecutionDetectedAgent, ResolveProbeCredentialFn } from "../execution-shared.js";
+import type { ProbeCredentialResolution } from "../stored-credential-probe.js";
+
+type ProbeCredentialRequest = Parameters<ResolveProbeCredentialFn>[0];
 
 /** @file Shared fakes for the assistant execution-probe spec tests. */
 

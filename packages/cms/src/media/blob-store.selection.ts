@@ -23,14 +23,7 @@ export type MediaStoreCredential = NonNullable<ObjectStoreCreateInput["credentia
 
 /** One env selector a bundled provider declares (structurally an object-store
  *  env declaration): `required` lists the variables in their operator-facing order. */
-export interface MediaStoreEnvDeclaration {
-  readonly providerId: string;
-  readonly selector: string;
-  readonly settings: Readonly<Record<string, string>>;
-  readonly credentialFields: Readonly<Record<string, string>>;
-  readonly secret: string;
-  readonly required: readonly string[];
-}
+export type MediaStoreEnvDeclaration = import("@jini-ai/platform/object-store").ObjectStoreEnvDeclaration;
 
 /** The env override, resolved synchronously: unset, local, or a complete config for the provider
  *  whose declaration owns the selector. */

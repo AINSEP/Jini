@@ -8,7 +8,7 @@ host writes. Architecture and the injection rules: [extraction plan](../../../..
 
 ## Wiring
 
-**Outward error copy.** `update` (and `formsWriteErrorAnswer` / `rejectFormsWriteError`` refuse a classified domain error with the status, code and details decided here, but take the `error` text from the REQUIRED `outwardErrorMessage` deps field (`../../http/outward-error-message.ts`). The host binds it at the mount; this engine code never forwards stored error text itself.
+**Outward error copy.** `update` (and `rejectFormsWriteError`) refuse a classified domain error with the status, code and details decided here, but take the `error` text from the REQUIRED `outwardErrorMessage` deps field (`../../http/outward-error-message.ts`). The host binds it at the mount; this engine code never forwards stored error text itself.
 
 **Provides** (one subpath per file):
 
@@ -25,7 +25,7 @@ host writes. Architecture and the injection rules: [extraction plan](../../../..
 | `./admin-http/routes/forms/delete-submission` | `formsDeleteSubmissionRoute` (bare 204) | `FormsDeleteSubmissionRouteDeps` |
 | `./admin-http/routes/forms/pull-submissions` | `formsPullSubmissionsRoute`, `FormsPullFailedError` | `FormsPullSubmissionsRouteDeps` |
 | `./admin-http/routes/forms/resolve-definition` | `resolveFormDefinitionByIdOrSlug` (slug first, id second) | `ResolveFormDefinitionDeps` |
-| `./admin-http/routes/forms/write-error` | `formsWriteErrorAnswer` / `rejectFormsWriteError` (forms/core write error -> status + body) | — |
+| `./admin-http/routes/forms/write-error` | `rejectFormsWriteError` (forms/core write error -> HTTP refusal) | — |
 
 **Idempotency.** `create` and `authoring` read the `Idempotency-Key` header: the host mounts them with `{ ...spec, readHeaders: ["idempotency-key"] }`; an empty value is no key. `create` makes no `authorize` call — the host's `createFormDefinition` runs the command gateway, which authorizes `admin.forms.manage` itself; `authoring` authorizes first (`guarded`), `delete-submission` authorizes `admin.forms.submissions.delete` (`direct`).
 
