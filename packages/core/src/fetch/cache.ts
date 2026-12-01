@@ -216,17 +216,14 @@ export class FetchQueryCache {
       const pendingRead = entry.pendingRead;
       entry.pending = undefined;
       entry.pendingRead = undefined;
-      this.reloadInvalidated(entry, pendingRead);
+      if (entry.observers.size) {
+        const observer = entry.observers.values().next().value as QueryObserver | undefined;
+        if (observer) void this.load({ entry, fetch: observer.fetch, staleTime: observer.staleTime }, { force: true });
+      } else if (pendingRead) {
+        // An awaiting loader still needs an answer even if no observer is mounted.
+        void this.load({ entry, ...pendingRead });
+      }
     }
-  }
-
-  private reloadInvalidated(entry: CacheEntry, pendingRead: CacheEntry['pendingRead']): void {
-    if (entry.observers.size) {
-      this.refresh(entry);
-      return;
-    }
-    // An awaiting loader still needs an answer even if no observer is mounted.
-    if (pendingRead) void this.load({ entry, ...pendingRead });
   }
 
   onFocus(): void {
@@ -284,11 +281,6 @@ export class FetchQueryCache {
     if (entry.pending) return entry.pending as Promise<T>;
     if (entry.state.data === undefined && entry.state.error !== null) throw entry.state.error;
     return entry.state.data as T;
-  }
-
-  private refresh(entry: CacheEntry): void {
-    const observer = entry.observers.values().next().value as QueryObserver | undefined;
-    if (observer) void this.load({ entry: entry, fetch: observer.fetch, staleTime: observer.staleTime }, { force: true });
   }
 
   private publish(entry: CacheEntry, state: QueryState): void {

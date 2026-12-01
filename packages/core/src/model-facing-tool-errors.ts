@@ -370,11 +370,7 @@ function describeValueForLog({ value, vocabulary }: { readonly value: unknown; r
  * @complexity O(registered classes).
  */
 export function describeErrorParts(required: { err: unknown }, _optional: Record<string, never> = {}): ErrorLogParts {
-  return partsFor({ err: required.err, vocabulary: BUILT_IN_VOCABULARY });
-}
-
-function partsFor({ err, vocabulary }: { readonly err: unknown; readonly vocabulary: ErrorVocabulary }): ErrorLogParts {
-  return readErrorParts({ value: err, vocabulary });
+  return readErrorParts({ value: required.err, vocabulary: BUILT_IN_VOCABULARY });
 }
 
 /**
@@ -424,7 +420,7 @@ export function createErrorDescriber(required: ErrorDescriberVocabulary, _option
   if (classes.some(entry => !CLASS_LABEL.test(entry.label))) throw new TypeError("createErrorDescriber: a class label must be an identifier.");
   const vocabulary: ErrorVocabulary = { codes: new Set([...LOGGABLE_CODES, ...codes]), classes: [...classes] };
   return {
-    describeErrorParts: (args, _optional = {}) => partsFor({ err: args.err, vocabulary }),
+    describeErrorParts: (args, _optional = {}) => readErrorParts({ value: args.err, vocabulary }),
     describeErrorForLog: (args, _optional = {}) => lineFor({ err: args.err, vocabulary }),
   };
 }
