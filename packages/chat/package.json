@@ -36,6 +36,7 @@
       "./server/ag-ui/resume": "universal",
       "./server/ag-ui/run-input": "universal",
       "./server/run-finalizer": "universal",
+      "./server/turn-dedupe": "universal",
       "./react/embed": "browser",
       "./transports/fetch-sse": "universal",
       "./transports/http": "universal",
@@ -200,6 +201,11 @@
       "types": "./dist/core/ag-ui/run-input.d.ts",
       "import": "./dist/core/ag-ui/run-input.js",
       "default": "./dist/core/ag-ui/run-input.js"
+    },
+    "./server/turn-dedupe": {
+      "types": "./dist/server/turn-dedupe.d.ts",
+      "import": "./dist/server/turn-dedupe.js",
+      "default": "./dist/server/turn-dedupe.js"
     },
     "./server/run-finalizer": {
       "types": "./dist/server/run-finalizer/entry.d.ts",
@@ -454,6 +460,9 @@
       ],
       "server/ag-ui/run-input": [
         "./dist/core/ag-ui/run-input.d.ts"
+      ],
+      "server/turn-dedupe": [
+        "./dist/server/turn-dedupe.d.ts"
       ],
       "server/run-finalizer": [
         "./dist/server/run-finalizer/entry.d.ts"

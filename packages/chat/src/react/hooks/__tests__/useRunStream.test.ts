@@ -689,3 +689,109 @@ it('cancels the latest checkpoint run when a durable reply advances to another s
   await act(() => result.current.cancelAndWait());
   expect(transport.stoppedRunIds).toEqual(['next-segment']);
 });
+
+describe('duplicate attempt settlement', () => {
+  it('settles once without an empty successful reply and ignores all later callbacks', async () => {
+    const transport = createFakeChatTransport();
+    const onDuplicate = vi.fn();
+    const { result } = renderHook(() => useRunStream({ transport }, { onDuplicate }));
+    await act(() => result.current.start({ history: [], userMessageId: 'user-1', attemptId: 'attempt-1' }));
+    const { handlers, input } = transport.calls[0]!;
+    act(() => handlers.onDuplicate?.({ outcome: 'duplicate' }));
+    expect(result.current.status).toBe('duplicate');
+    expect(result.current.isStreaming).toBe(false);
+    expect(result.current.events).toEqual([]);
+    expect(result.current.error).toBeNull();
+    expect(result.current.runId).toBeNull();
+    expect(input.signal.aborted).toBe(true);
+    act(() => {
+      handlers.onDuplicate?.({ outcome: 'duplicate' });
+      handlers.onDone([]);
+      handlers.onError(new Error('late error'));
+      handlers.onEvent({ kind: 'text', text: 'late reply' });
+      handlers.onToolInputDelta?.('tool', 'name', 'late');
+      handlers.onCheckpoint?.({ id: 'reply', role: 'assistant', content: 'late', runId: 'late', runStatus: 'running' });
+    });
+    expect(result.current.status).toBe('duplicate');
+    expect(result.current.events).toEqual([]);
+    expect(result.current.toolInputDeltas).toEqual({});
+    expect(onDuplicate).toHaveBeenCalledExactlyOnceWith({ outcome: 'duplicate', attemptId: 'attempt-1' });
+    await act(() => result.current.cancelAndWait());
+    expect(transport.stoppedRunIds).toEqual([]);
+  });
+
+  it('reports the typed duplicate outcome even if detaching rejects a pending start', async () => {
+    const transport = createFakeChatTransport();
+    transport.startRun = async (_input, handlers) => {
+      handlers.onDuplicate?.({ outcome: 'duplicate' });
+      throw new Error('subscription aborted');
+    };
+    const onDuplicate = vi.fn();
+    const { result } = renderHook(() => useRunStream({ transport }, { onDuplicate }));
+    await act(async () => {
+      expect(await result.current.start({ history: [], attemptId: 'attempt-1' })).toBeNull();
+    });
+    expect(onDuplicate).toHaveBeenCalledExactlyOnceWith({ outcome: 'duplicate', attemptId: 'attempt-1' });
+    expect(result.current.status).toBe('duplicate');
+    expect(result.current.error).toBeNull();
+  });
+
+  it('does not let an old duplicate callback settle a new start or a reset', async () => {
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useRunStream({ transport }));
+    await act(() => result.current.start({ history: [] }));
+    const old = transport.calls[0]!.handlers;
+    await act(() => result.current.start({ history: [] }));
+    act(() => old.onDuplicate?.({ outcome: 'duplicate' }));
+    expect(result.current.status).toBe('streaming');
+    const current = transport.calls[1]!.handlers;
+    act(() => result.current.reset());
+    act(() => current.onDuplicate?.({ outcome: 'duplicate' }));
+    expect(result.current.status).toBe('idle');
+  });
+});
+
+it('ignores a compatibility runId returned after synchronous duplicate settlement', async () => {
+  const transport = createFakeChatTransport();
+  transport.startRun = async (_input, handlers) => {
+    handlers.onDuplicate?.({ outcome: 'duplicate' });
+    return { runId: 'already-admitted-attempt' };
+  };
+  const { result } = renderHook(() => useRunStream({ transport }));
+  await act(async () => { expect(await result.current.start({ history: [] })).toBeNull(); });
+  expect(result.current.status).toBe('duplicate');
+  expect(result.current.runId).toBeNull();
+  expect(result.current.error).toBeNull();
+});
+
+it('ignores duplicate settlement from an unmounted subscription', async () => {
+  const transport = createFakeChatTransport();
+  const onDuplicate = vi.fn();
+  const { result, unmount } = renderHook(() => useRunStream({ transport }, { onDuplicate }));
+  await act(() => result.current.start({ history: [] }));
+  unmount();
+  transport.calls[0]!.handlers.onDuplicate?.({ outcome: 'duplicate' });
+  expect(onDuplicate).not.toHaveBeenCalled();
+});
+
+it('keeps a pending duplicate outcome local when a newer start supersedes it', async () => {
+  const transport = createFakeChatTransport();
+  const first = cancellationDeferred<{ runId: string }>();
+  const startRun = transport.startRun;
+  let calls = 0;
+  transport.startRun = async (input, handlers) => {
+    if (++calls === 1) {
+      handlers.onDuplicate?.({ outcome: 'duplicate' });
+      return first.promise;
+    }
+    return startRun(input, handlers);
+  };
+  const { result } = renderHook(() => useRunStream({ transport }));
+  let firstStart!: ReturnType<typeof result.current.start>;
+  act(() => { firstStart = result.current.start({ history: [], attemptId: 'old' }); });
+  await act(() => result.current.start({ history: [], attemptId: 'new' }));
+  await act(async () => { first.resolve({ runId: 'ignored' }); expect(await firstStart).toBeNull(); });
+  expect(result.current.status).toBe('streaming');
+  expect(result.current.runId).toBe('run-1');
+  expect(transport.stoppedRunIds).toEqual([]);
+});

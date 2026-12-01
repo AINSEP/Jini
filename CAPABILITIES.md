@@ -267,6 +267,7 @@ state · [README](packages/chat/README.md)
 | `@jini-ai/chat/core/ag-ui` | Project chat/run events into AG-UI and close interrupted message boundaries. | `createAgUiTranslationState`, `translateAgentEventToAgUi`, `closeAgUiRun` | universal | none yet |
 | `@jini-ai/chat/server/ag-ui/run-input` | Parse and bound an inbound AG-UI run request: history, ids, forwarded agent and tab binding. | `resolveAgUiRunInput`, `resolveAgUiMessages` | universal | none yet |
 | `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` | universal | none yet |
+| `@jini-ai/chat/server/turn-dedupe` | Bound process-local admission by scope, user turn and provider attempt; release unspent failures and acknowledge repeated delivery. | `createTurnDedupe`, `TurnDedupePort`, `TurnAdmission` | universal | V2: pending adoption |
 | `@jini-ai/chat/server/run-finalizer` | Finalize assistant runs with injected ledger, clock and daemon ports. | `createAssistantRunFinalizer` | universal | none yet |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` | browser | none yet |
 | `@jini-ai/chat/transports/fetch-sse` | Fetch/SSE chat transport over an injected decoder and frame mapping. | `buildJsonChatRequest`, `mapJsonChatSseFrame`, `createFetchSseTransport` | universal | none yet |

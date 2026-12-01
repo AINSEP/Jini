@@ -504,3 +504,81 @@ describe('queued cancellation handoff', () => {
     expect(result.current.messages.at(-1)?.runStatus).toBe('running');
   });
 });
+
+describe('attempt identity and duplicate settlement', () => {
+  it('keeps user identity for explicit Retry after failure and allocates a new attempt each time', async () => {
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useConversation({ transport }));
+    await act(() => result.current.sendMessage('same text'));
+    const userId = result.current.messages[0]!.id;
+    const firstAttempt = transport.calls[0]!.input.attemptId;
+    expect(transport.calls[0]!.input.userMessageId).toBe(userId);
+    expect(firstAttempt).toBe(result.current.messages[1]!.id);
+    act(() => transport.fail(new Error('provider failed')));
+    await act(() => result.current.retry(result.current.messages[1]!.id));
+    expect(transport.calls[1]!.input.userMessageId).toBe(userId);
+    expect(transport.calls[1]!.input.attemptId).toBe(result.current.messages[1]!.id);
+    expect(transport.calls[1]!.input.attemptId).not.toBe(firstAttempt);
+    expect(result.current.messages.filter(message => message.role === 'user')).toHaveLength(1);
+    act(() => transport.finish());
+    await act(() => result.current.retry(result.current.messages[1]!.id));
+    expect(transport.calls[2]!.input.userMessageId).toBe(userId);
+    expect(new Set(transport.calls.map(call => call.input.attemptId)).size).toBe(3);
+    act(() => transport.finish());
+    await act(() => result.current.sendMessage('same text'));
+    expect(transport.calls[3]!.input.userMessageId).not.toBe(userId);
+  });
+
+  it('removes a duplicate initial reply while retaining one accepted user and no error', async () => {
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useConversation({ transport }));
+    await act(() => result.current.sendMessage('question'));
+    const user = result.current.messages[0]!;
+    const handlers = transport.calls[0]!.handlers;
+    act(() => handlers.onDuplicate?.({ outcome: 'duplicate' }));
+    expect(result.current.messages).toEqual([{ ...user, inputPending: false }]);
+    expect(result.current.isStreaming).toBe(false);
+    expect(result.current.error).toBeNull();
+    expect(result.current.sendError).toBeNull();
+    act(() => { handlers.onDuplicate?.({ outcome: 'duplicate' }); handlers.onDone([]); });
+    expect(result.current.messages).toHaveLength(1);
+  });
+
+  it('restores the known reply when a speculative Retry is a duplicate and fences stale callbacks', async () => {
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useConversation({ transport }));
+    await act(() => result.current.sendMessage('question'));
+    act(() => { transport.emit({ kind: 'text', text: 'known reply' }); transport.finish(); });
+    const known = result.current.messages;
+    await act(() => result.current.retry(known[1]!.id));
+    const duplicate = transport.calls[1]!.handlers;
+    act(() => duplicate.onDuplicate?.({ outcome: 'duplicate' }));
+    expect(result.current.messages).toEqual(known);
+    expect(result.current.isStreaming).toBe(false);
+    await act(() => result.current.retry(known[1]!.id));
+    act(() => { duplicate.onDuplicate?.({ outcome: 'duplicate' }); duplicate.onError(new Error('late')); });
+    act(() => transport.emit({ kind: 'text', text: 'fresh retry' }));
+    expect(result.current.messages).toHaveLength(2);
+    expect(result.current.messages[1]!.content).toBe('fresh retry');
+    expect(result.current.error).toBeNull();
+  });
+});
+
+it('accepts a queued receipt once when synchronous duplicate acknowledgement detaches the start', async () => {
+  const transport = createFakeChatTransport();
+  transport.startRun = async (_input, handlers) => {
+    handlers.onDuplicate?.({ outcome: 'duplicate' });
+    handlers.onDuplicate?.({ outcome: 'duplicate' });
+    throw new Error('subscription aborted');
+  };
+  const onAccepted = vi.fn();
+  const { result } = renderHook(() => useConversation({ transport }));
+  const inputs = [{ id: 'queued-id', text: 'question', folders: ['/kept'] }];
+  const attachments = [{ path: '/image.png', name: 'image.png', kind: 'image' as const }];
+  await act(() => result.current.sendMessage('question', { acceptedInputs: inputs, folders: ['/kept'], attachments, onAccepted }));
+  expect(result.current.messages).toHaveLength(1);
+  expect(result.current.messages[0]).toMatchObject({ id: 'queued-id', role: 'user', inputPending: false, folders: ['/kept'], attachments });
+  expect(onAccepted).toHaveBeenCalledExactlyOnceWith({ inputs });
+  expect(result.current.sendError).toBeNull();
+  expect(result.current.isStreaming).toBe(false);
+});
