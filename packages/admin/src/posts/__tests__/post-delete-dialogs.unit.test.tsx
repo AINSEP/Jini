@@ -2,7 +2,7 @@
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { render, screen, within } from "../../__tests__/fetch-query-support.js";
-import { PostsTrashConfirm } from "../PostsTrashConfirm.js";
+import { ListTrashConfirm } from "../../react/components/ConfirmDialog/ListTrashConfirm.js";
 import { PostDeleteConfirmDialog } from "../editor/PostDeleteConfirmDialog.js";
 import type { AdminPost } from "../api/posts-api.types.js";
 
@@ -38,19 +38,20 @@ it.each([
   expect(onConfirm.mock.calls).toEqual([[]]);
 });
 
-it("identifies the selected post and only disables trash confirmation while that row is saving", async () => {
+it.each(["posts-delete", "pages-delete"])("identifies the selected row and only disables its trash confirmation (%s)", async (agentHandle) => {
   const user = userEvent.setup();
   const removePost = vi.fn(async () => {});
   const setPendingDelete = vi.fn();
-  const props = { removePost, setPendingDelete, t };
-  const view = render(<PostsTrashConfirm {...props} pendingDelete={null} rowSavingId={null} />);
+  const props = { onConfirm: removePost, onCancel: () => setPendingDelete(null), t, agentHandle };
+  const view = render(<ListTrashConfirm {...props} pendingDelete={null} rowSavingId={null} />);
   expect(screen.queryByRole("dialog")).toBeNull();
-  view.rerender(<PostsTrashConfirm {...props} pendingDelete={post} rowSavingId={post.id} />);
+  view.rerender(<ListTrashConfirm {...props} pendingDelete={post} rowSavingId={post.id} />);
   const dialog = within(screen.getByRole("dialog", { name: "Move to trash?" }));
   expect(dialog.getByText('Move "April dispatch" to trash? It will disappear from the site and from this list.')).toBeVisible();
   const confirm = dialog.getByRole("button", { name: "Move to trash" });
+  expect(confirm).toHaveAttribute("data-agent-element", `${agentHandle}-confirm`);
   expect(confirm).toBeDisabled();
-  view.rerender(<PostsTrashConfirm {...props} pendingDelete={post} rowSavingId="other-post" />);
+  view.rerender(<ListTrashConfirm {...props} pendingDelete={post} rowSavingId="other-post" />);
   await user.click(dialog.getByRole("button", { name: "Cancel" }));
   expect(setPendingDelete.mock.calls).toEqual([[null]]);
   await user.click(confirm);

@@ -301,17 +301,12 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/admin/media/adapters/http` | Adapt host HTTP transport to the media API. | `createHttpMediaApi` | universal | Tovu: admin |
 | `@jini-ai/admin/media/adapters/memory` | In-memory media assets/providers for fixtures and previews. | `createMemoryMediaApi`, `createMemoryMediaProviders` | universal | none yet |
 | `@jini-ai/admin/media/conformance` | Media API conformance scenarios; explicit validation helper. | `runMediaApiConformance` | universal | none yet |
-| `@jini-ai/admin/contracts/*` | Focused framework-free editor/menu/domain contracts; wildcard import family. | `credentialManagementToken`, `mediaPickerToken`, `playgroundRenderTargetToken` | universal | Tovu: admin |
+| `@jini-ai/admin/contracts/*` | Focused framework-free editor/menu/domain contracts; wildcard import family. | `credentialManagementToken`, `mediaPickerToken` | universal | Tovu: admin |
 | `@jini-ai/admin/security` | Credential/access-token/root-key module and controllers; host owns secure operations. | `securityModule`, `securityMessagesEn`, `createAccessTokensController` | universal | none yet |
 | `@jini-ai/admin/security/react` | React security panels over injected security ports. | `security`, `useSecurityPorts` | browser | none yet |
 | `@jini-ai/admin/security/adapters/http` | HTTP adapters for tokens, other credentials and root keys. | `createHttpSecurityApi`, `createHttpOtherCredentials`, `createHttpRootKey` | universal | none yet |
 | `@jini-ai/admin/security/adapters/memory` | In-memory security APIs for fixtures and previews. | `createMemorySecurityApi`, `createMemoryOtherCredentials`, `createMemoryRootKey` | universal | none yet |
 | `@jini-ai/admin/security/conformance` | Security API conformance scenarios; explicit validation helper. | `runSecurityApiConformance` | universal | none yet |
-| `@jini-ai/admin/playground` | Playground target/state controller and module with mount-readiness rules. | `playgroundModule`, `createPlaygroundController`, `canMountPlayground` | universal | none yet |
-| `@jini-ai/admin/playground/react` | React playground module view with injected target ports. | `playground`, `usePlaygroundPorts` | browser | none yet |
-| `@jini-ai/admin/playground/adapters/http` | Advertise the playground's HTTP support contract. | `playgroundHttpSupport` | universal | none yet |
-| `@jini-ai/admin/playground/adapters/memory` | In-memory playground target adapter. | `createMemoryPlaygroundTargets` | universal | none yet |
-| `@jini-ai/admin/playground/conformance` | Playground API conformance scenarios; explicit validation helper. | `runPlaygroundApiConformance` | universal | none yet |
 | `@jini-ai/admin/source-control` | Source-control module, provider/credential models and controller. | `sourceControlModule`, `createSourceControlController`, `sourceControlApiToken` | universal | none yet |
 | `@jini-ai/admin/source-control/react` | React repository/source-control settings module. | `sourceControl`, `useSourceControlPorts` | browser | none yet |
 | `@jini-ai/admin/source-control/adapters/http` | Adapt host HTTP transport to source-control operations. | `createHttpSourceControlApi` | universal | none yet |

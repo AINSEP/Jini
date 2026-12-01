@@ -16,7 +16,7 @@ host's rich-text editor stay in the host for now. See
 - `PostVersionConflictBanner` takes `versionConflictMessage: (conflict) => string`.
   - Both are generic over the host's basis and conflict types. The wording is host-owned
     interpolated copy.
-- `ToolbarOverflowMenu` takes `overflow: ToolbarOverflowState` (`{ open, toggle }`). The host's
+- `ToolbarOverflowMenu` takes `overflow: Pick<ToolbarOverflowController, "open" | "toggle">`. The host's
   measuring hook passes its whole controller.
 - `PostAuthorFields` takes `author`, `setAuthor`, `showAuthor` and `setShowAuthor`. The host's
   editor hook owns that state, dirty tracking and persistence; the component holds none.
@@ -35,7 +35,7 @@ host's rich-text editor stay in the host for now. See
 - `PostsListPort` (`hooks/posts-list-port.hooks`) is the interface the host's list hook is given;
   the host binds its request client into it.
 - `PostEditorTemplatePicker` takes a required `ViewTemplateButton` component
-  (`PostEditorViewTemplateButtonProps`: `disabled`, `onClick`, `t`, `agentHandleId`); the host binds
+  (`ViewTemplateButtonProps` from `shell/components/TemplateSource/ViewTemplateButton`: `disabled`, `onClick`, `t`, `agentHandleId`); the host binds
   the button it shares with its page editor. It emits `.jini-editor-template-picker`.
 - `PostUrlDialog` takes `dialog: PostUrlDialogView` (the host's rich-text URL-dialog controller, read
   structurally) and `t`. The host loads its domain-dialog stylesheet and
@@ -50,7 +50,7 @@ host's rich-text editor stay in the host for now. See
   segmented-tab, footer and secondary-button chrome.
 - `ToolbarCharacterCount` takes `state: { characterCount }` and `t`; it emits
   `.jini-post-toolbar__count`.
-- `createPostsApi` (`api/posts-api`) takes the host's authenticated `request` (`PostsRequestFn`),
+- `createPostsApi` (`api/posts-api`) takes the host's authenticated `request` (`PostsApiDeps["request"]`),
   `workspaceId`, the API `base` path, `siteUrl` (absolute-URL escape for the template-preview
   iframe) and `bodyFitsKeepalive` (the keepalive body-size check). The host binds it once and hands
   the client to its list/editor ports.
@@ -74,7 +74,7 @@ host's rich-text editor stay in the host for now. See
   `@jini-ai/admin/posts/post-url-dialog.css`
 - `PostSettingsDialog`, `PostSettingsDialogProps` at `@jini-ai/admin/posts/PostSettingsDialog`
 - `ToolbarCharacterCount` at `@jini-ai/admin/posts/editor/toolbar/ToolbarCharacterCount`
-- `createPostsApi`, `PostsApi`, `PostsApiDeps`, `PostsRequestFn`, `PostAutosaveDraft` at
+- `createPostsApi`, `PostsApiDeps` at
   `@jini-ai/admin/posts/api/posts-api`
 - `PostEditorTemplateModalGate` and its props types at
   `@jini-ai/admin/posts/editor/template/PostEditorTemplateModalGate`
@@ -123,6 +123,4 @@ import { PostPublishAtField } from "@jini-ai/admin/posts/PostPublishingFields";
 - Host feature modules (`rules`, hooks, API DTOs)
 - Any custom hook (a hook has to arrive as a required prop)
 
-### Moved from the host admin app (w5-admin)
-
-- `Posts.hooks` — `createPostsTranslator` takes the host's dictionary lookup as required `translate({ locale, key })`.
+The Posts screen binds the selected locale directly to the host's injected `translate({ locale, key })` lookup.

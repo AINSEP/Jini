@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  PostEditorTemplatePicker,
-  type PostEditorViewTemplateButtonProps,
-} from '../editor/template/PostEditorTemplatePicker.js';
+import { PostEditorTemplatePicker } from '../editor/template/PostEditorTemplatePicker.js';
+import type { ViewTemplateButtonProps } from '../../shell/components/TemplateSource/ViewTemplateButton.js';
 
 /** `t` is injected; prefixing proves every visible label goes through it. */
 const t = (text: string) => `~${text}`;
 
-function FakeViewTemplateButton({ disabled, onClick, agentHandleId }: PostEditorViewTemplateButtonProps) {
+function FakeViewTemplateButton({ disabled, onClick, agentHandleId }: ViewTemplateButtonProps) {
   return <button type="button" data-fake-view={agentHandleId} disabled={disabled} onClick={onClick}>view</button>;
 }
 

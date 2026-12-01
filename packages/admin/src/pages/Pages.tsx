@@ -1,7 +1,7 @@
 import { createPagesTabSelect } from "./Pages.hooks.js";
 import { DataTable, type DataTableColumn } from "../react/components/DataTable.js";
 import { RowMenu } from "../react/components/RowMenu/RowMenu.js";
-import { ConfirmDialog } from "../react/components/ConfirmDialog/ConfirmDialog.js";
+import { ListTrashConfirm } from "../react/components/ConfirmDialog/ListTrashConfirm.js";
 import type { DataTableSortDirection, DataTableSortState } from "../core/data-table/types.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { useState, type ComponentType, type ReactNode } from "react";
@@ -170,7 +170,7 @@ export function Pages<Row extends PageListRow, Theme extends PagesThemeTabContro
       ) : (
         <ThemePagesTab controller={themePages} t={t} />
       )}
-      <PagesDeleteConfirm t={t} pendingDelete={pendingDelete} rowSavingId={rowSavingId} removePage={removePage} setPendingDelete={setPendingDelete} />
+      <ListTrashConfirm t={t} pendingDelete={pendingDelete} rowSavingId={rowSavingId} onConfirm={removePage} onCancel={() => setPendingDelete(null)} agentHandle="pages-delete" />
     </div>
   );
 }
@@ -229,33 +229,6 @@ function PagesMineTab<Row extends PageListRow>(
         columns={columns}
       />
     </>
-  );
-}
-
-/** The soft-delete confirmation — stays mounted unconditionally (see `ConfirmDialog`'s own doc);
- *  `pendingDelete` drives `open`, and `pending` is THIS row's in-flight delete. */
-function PagesDeleteConfirm<Row extends PageListRow>(
-  { t, pendingDelete, rowSavingId, removePage, setPendingDelete }:
-    { t: Translate } & Pick<PagesController<Row>, "pendingDelete" | "rowSavingId" | "removePage" | "setPendingDelete">
-) {
-  return (
-    <ConfirmDialog
-      open={pendingDelete !== null}
-      agentHandle="pages-delete"
-      title={t("Move to trash?")}
-      body={
-        pendingDelete ? (
-          <p>
-            {t("Move")} &quot;{pendingDelete.title}&quot; {t("to trash? It will disappear from the site and from this list.")}
-          </p>
-        ) : null
-      }
-      confirmLabel={t("Move to trash")}
-      destructive
-      pending={pendingDelete !== null && rowSavingId === pendingDelete.id}
-      onConfirm={removePage}
-      onCancel={() => setPendingDelete(null)}
-    />
   );
 }
 
