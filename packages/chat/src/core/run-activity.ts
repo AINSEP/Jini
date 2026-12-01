@@ -17,9 +17,10 @@
  * - `code: 'tool_progress'`, `data: { elapsedSeconds }` — a tool call is still running.
  * - `code: 'thinking'` — the model is reasoning (keeps the idle timer honest).
  */
+import { withoutUndefined } from '@jini-ai/core/records';
 import { a2uiSurfaceIdOf, displayOnlySurfaceIdOf } from '@jini-ai/protocol/a2ui';
 import { isDelegatedWrapperToolName } from './tool-events.js';
-import { MID_RUN_USER_MESSAGE_EVENT_NAME } from './turn-usage.js';
+import { isReplyBoundary } from './turn-usage.js';
 import { SURFACE_QUESTION_META_KEY } from './question-answer.js';
 import { recordedSurfaceAnswers } from './accepted-input.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -159,7 +160,7 @@ function scanStatus(
 
 function scanEvent(scan: Scan, event: AgentEvent, index: number): void {
   // Queue acceptance/consumption is user input, not new agent activity. Neither restarts its clock.
-  if (event.kind === 'ext' && event.name === MID_RUN_USER_MESSAGE_EVENT_NAME) return;
+  if (isReplyBoundary({ event })) return;
   if (WORK_EVENT_KINDS.has(event.kind)) scan.lastWorkIndex = index;
   if (isVisible(event)) {
     scan.lastVisible = { index, kind: event.kind };
@@ -206,19 +207,11 @@ function scanCard({ scan, event, index }: {
   if (typeof html === 'string' && /<form\b|data-mcpui-action\s*=/i.test(html)) scan.standaloneCardIndex = index;
 }
 
-/** `{ a: 1, b: undefined }` → `{ a: 1 }`, so optional activity fields are absent rather than undefined. */
-function definedFields<T extends Record<string, unknown>>(
-  { fields }: { fields: T },
-  _optional: {} = {},
-): { [K in keyof T]?: Exclude<T[K], undefined> } {
-  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
-}
-
 function retryingActivity({ data }: { data: unknown }, _optional: {} = {}): RunActivity {
   return {
     kind: 'retrying',
-    ...definedFields({
-      fields: {
+    ...withoutUndefined({
+      source: {
         attempt: numberField(data, 'attempt'),
         maxAttempts: numberField(data, 'maxAttempts'),
         service: stringField(data, 'service'),
@@ -242,7 +235,7 @@ function openToolSignal(
     activity: {
       kind: 'running-tool',
       tool: humanizeToolName({ name: newestOpen.name }, { input: newestOpen.input }),
-      ...definedFields({ fields: { reportedSeconds: reported } }),
+      ...withoutUndefined({ source: { reportedSeconds: reported } }),
     },
     key,
   };

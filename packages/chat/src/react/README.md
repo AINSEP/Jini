@@ -22,7 +22,7 @@ The framework-free chat vocabulary lives in this package's `./core` subpath.
   run against a `ChatTransport`) and `useConversation(options)` (history-aware: sends a message,
   tracks the in-flight run, appends the result). Supporting hooks: `useComposer` (draft text,
   attachments, mention popover), `useToolTimeline`, `useExtEventGroups`, `usePinnedTodos`,
-  `useQuestionForms`, `useArtifactStream`, `useChatFabDrag`.
+  `useQuestionForms`, `useChatFabDrag`.
 - **The `ChatTransport` port** — `ChatTransport`, `RunHandlers`, `StartRunInput`, `RunContext`,
   `FeedbackChange`, `OnFeedback` are re-exported from `@jini-ai/chat-core` (which owns them since
   2026-07-29) so existing imports from this package keep working; prefer importing them from

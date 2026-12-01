@@ -58,8 +58,6 @@ All functions below require only their listed values; no I/O collaborator is sup
 | `deriveToolStatus({ result, runStreaming }: { result: ToolResultEvent \| undefined; runStreaming: boolean }, { runSucceeded = false }: { runSucceeded?: (boolean) \| undefined } = {})` | `ToolStatus` |
 | `toRenderProps({ use, result, runStreaming }: { use: ToolUseEvent; result: ToolResultEvent \| undefined; runStreaming: boolean }, { runSucceeded = false }: { runSucceeded?: (boolean) \| undefined } = {})` | `ToolRenderProps` |
 | `isTodoWriteToolName({ name }: { name: string })` / `parseTodoWriteInput({ input }: { input: unknown })` | `boolean` / `TodoItem[]` |
-| `latestTodosFromEvents({ events }: { events: AgentEvent[] \| undefined })` / `unfinishedTodosFromEvents({ events }: { events: AgentEvent[] \| undefined })` | `TodoItem[]` |
-| `latestTodoWriteInputFromMessages({ messages }: { messages: ReadonlyArray<{ events?: AgentEvent[] \| undefined }> \| undefined })`; alias `latestTodoWriteInput` | `unknown \| null` |
 | `latestTodoWriteInputForPinnedCard(messages: readonly M[] \| undefined)` | `unknown \| null`; M includes events, runStatus, endedAt |
 | `splitOnQuestionForms({ input }: { input: string })` | `FormSegment[]` |
 | `findFirstQuestionForm({ input }: { input: string })` | `{form: QuestionForm; raw: string} \| null` |
@@ -71,7 +69,6 @@ All functions below require only their listed values; no I/O collaborator is sup
 | `assistantContentFromEvents({ events }: { events: E })` / `legacyAssistantContentFromEvents({ events }: { events: readonly AgentEvent[] \| undefined })` | `string` |
 | `mergeAdjacentTextEvents({ events }: { events: E })` | `AgentEvent[]` |
 | `latestUserPromptFromHistory({ history }: { history: ChatMessage[] })` | `string` |
-| `sanitizePriorAssistantTurn({ content }: { content: string }, { persistedArtifactFiles = [] }: { persistedArtifactFiles?: (ReadonlyArray<PersistedArtifactFileRef>) \| undefined } = {})` | `string` |
 | `buildTranscript({ history }: { history: ChatMessage[] }, options: BuildTranscriptOptions = {})` | `string` |
 | `deriveConversationTitle({ prompt }: { prompt: string })` | `string` |
 | `humanizeToolName({ name }: { name: string }, { input }: { input?: (unknown) \| undefined } = {})` | `string` |
@@ -85,22 +82,9 @@ Core constants are `CHAT_RUN_STATUSES`, `ASSISTANT_STEP_SEPARATOR`, `RUN_ACTIVIT
 
 | Current signature | Return |
 |---|---|
-| `createArtifactParser()` | `{feed(delta: string): Generator<ArtifactEvent>; flush(): Generator<ArtifactEvent>}` |
-| `parseArtifacts({ content }: { content: string })` | `ArtifactEvent[]` |
-| `stripArtifact({ content }: { content: string })` / `stripRecoveredHtmlFallbackForDisplay({ content }: { content: string }, { sourceText = content }: { sourceText?: (string) \| undefined } = {})` | `string` |
-| `matchPersistedArtifactFile({ attrs, persistedFiles }: { attrs: Record<string, string>; persistedFiles: ReadonlyArray<PersistedArtifactFileRef> })` | `PersistedArtifactFileRef \| null` |
-| `summarizeArtifactsForTranscript({ content, persistedFiles }: { content: string; persistedFiles: ReadonlyArray<PersistedArtifactFileRef> })` | `string` |
-| `splitStreamingArtifact({ content }: { content: string })` | `{head: string; live: StreamingArtifact \| null}` |
-| `validateHtmlArtifact({ content }: { content: string })` | `{ok: true} \| {ok: false; reason: string}` |
-| `artifactManifestNameFor({ entry }: { entry: string })` / `serializeArtifactManifest({ manifest }: { manifest: ArtifactManifest })` | `string` |
-| `createHtmlArtifactManifest(input: {entry: string; title: string; metadata?: Record<string,unknown>; sourceSkillId?: string; designSystemId?: string \| null})` | `ArtifactManifest` |
-| `parseArtifactManifest({ raw }: { raw: string })` / `inferLegacyManifest(input: {entry: string; title?: string; metadata?: Record<string,unknown>})` | `ArtifactManifest \| null` |
-| `resolveHtmlPointerArtifactTarget(input: HtmlPointerArtifactTargetInput)` | `string \| null` |
-| `recoverHtmlArtifactFromPrecedingDocument({ artifactHtml, identifier, sourceText }: RecoverHtmlArtifactInput)` | `string \| null` |
-| `resolvePersistedArtifactHtml(input: RecoverHtmlArtifactInput)` | `string` |
-| `recoverStandaloneHtmlDocument({ sourceText }: { sourceText: string \| null \| undefined })` / `recoverHtmlDocumentFromMarkdownFence({ sourceText }: { sourceText: string \| null \| undefined })` | `string \| null` |
+| `stripArtifact({ content }: { content: string })` | `string` |
 
-The two structural input types for pointer/recovery are defined in [pointer.ts](../../src/core/util/pointer.ts) and [recover.ts](../../src/core/util/recover.ts). Internal markdown-range and attribute parsers are excluded by the public artifact barrel.
+Artifact manifest types remain public. Internal Markdown-range and attribute parsers are excluded by the public artifact barrel.
 
 Minimal core wiring (root and `/core` are equivalent):
 
@@ -191,7 +175,6 @@ React entry points additionally export the props/results/slot types named by the
 | `useExtEventGroups({ events }: { events: AgentEvent[] \| undefined }, { slotOf = (name) => name }: { slotOf?: ((name: string, data: unknown) => string) \| undefined } = {})` | `ExtEventGroup[]` |
 | `usePinnedTodos({ messages }: { messages: ReadonlyArray<ChatMessage> \| undefined })` / `useQuestionForms({ messages }: { messages: ReadonlyArray<ChatMessage> \| undefined })` | `UsePinnedTodosResult` / `UseQuestionFormsResult` |
 | `parseSubmittedAnswers({ form, userMessageContent }: { form: QuestionForm; userMessageContent: string })` | `QuestionFormAnswers \| null` |
-| `useArtifactStream({ content }: { content: string }, { registry }: { registry?: (RendererRegistry) \| undefined } = {})` | `UseArtifactStreamResult` |
 | `useChatFabDrag({ onClick }: { onClick: () => void })` / `clampChatFabToViewport(position, size: {width; height})` | `UseChatFabDragResult` / `ChatFabPosition` |
 | `useLatestOperation()` / `normalizeOperationError({ error }: { error: unknown })` | `LatestOperation` / `Error` |
 | `useT()` / `useI18n()` / `useAnalytics()` / `useProjectContext()` | translation function / `I18nAdapter` / `AnalyticsAdapter` / optional `ProjectContextValue` |
@@ -266,13 +249,11 @@ subpaths are listed in package exports rather than folded into the root React/co
 
 `./server/run-finalizer`: `createAssistantRunFinalizer({ledger,daemon,clock: Clock,scheduler,runIdClassifier,notices,onError}, {reconnectDelayMs = 2000,maxReconnects = 30,checkpointIntervalMs = 1000} = {})`. Methods are `watch({principalId,conversationId,message}): void`, `idle({}): Promise<void>`, `activeCount({}): number`. Ledger checkpoint(RunProgress)/settle(RunSettlement) must atomically refuse foreign runs/terminal rows; daemon openEvents/runStatus take `{runId,principalId}`; scheduler schedule({task,delayMs})/cancel({handle})/sleep({delayMs}) and classifier isDaemonRunId({runId}) are required. RunRef/RunProgress/RunSettlement and these ports/options/result interfaces are exported. [Source](../../src/server/run-finalizer/entry.ts).
 
-`./transports/fetch-sse`: `createFetchSseTransport(args: FetchSseTransportArgs, options: FetchSseTransportOptions = {}): ChatTransport`. Args require endpoint/agentId/native fetch/ids({})/decode({source})/requestBuilder/frameMapper/history message/count limits and no-user/missing-body/request-failed copy; options supply createAbortController/onLifecycle. `buildJsonChatRequest({message,history,...request})` creates POST JSON; `mapJsonChatSseFrame({frame,directiveEventName,streamError})` returns optional event/error/done. DecodedSseFrame, SseDecoderPort, HistoryTurn, FetchSseRequest and FetchSseFrameResult are exported. Returned methods preserve ChatTransport's existing positional ABI. [Source](../../src/embed-widget/transports/fetch-sse.ts).
-
 `./browser/session-store`: `createBrowserSessionStore({storage,transcriptKey,actionKey,maxMessages,maxBytes,validateMessage}): BrowserSessionStore`. Native storage uses getItem/setItem/removeItem. load({}) returns `{open,messages}`, save({state}), clear({}), enqueue({action}) and drain({}) manage a bounded transcript and single queued action. Keys must be nonempty/distinct; maxMessages is a nonnegative safe integer, maxBytes a safe integer at least 28. SessionStoragePort/PersistedEmbedState/BrowserSessionStoreArgs are exported. [Source](../../src/embed-widget/browser/session-store.ts).
 
 `./browser/page-actions`: `isQueuedPageAction({value})`, `isPageActionDirective({value})`, `extractPageActions({events,directiveEventName})`, `splitPageActions({actions})`, `findTargetElement({title,root,selection})` and `createBrowserPageActions(args: BrowserPageActionsArgs)`. Required args are root, selection selectors, allowPath/navigate/reducedMotion/scroll ports, timers, highlightClass/fadeAnimationName and nonnegative finite cleanupFallbackMs. Returned PageActionPort exposes allows({action}), navigate({action}), execute({action}), clearHighlight({}); BrowserPageActionController adds applyHighlight/scrollToElement({element}). ResolvedPageTarget, PageAction/NavigateAction/NonNavigateAction, DirectiveCarryingEvent, SplitPageActions, TargetSelectionPolicy and PageActionTimerPort are exported. [Source](../../src/embed-widget/browser/page-actions.ts).
 
-`./react/embed` exports EmbedChatWidget(EmbedChatWidgetArgs), EmbedChatHeader(EmbedChatHeaderArgs) and `mountEmbedChat({element,widget,surfaces}): {unmount({}):void}` (surfaces: ChatSurfaces, required). Widget args require agent, copy, transport, session, pageActions, directiveEventName, keyboard and scheduleFrame({callback}) returning cancellation. Copy types EmbedChatCopy/EmbedHeaderCopy and EscapeKeyPort are exported; EscapeKeyPort.subscribe({onEscape}) returns unsubscribe. [UI](ui.spec.md).
+`./react/embed` exports `EmbedChatHeader`, its `EmbedChatHeaderArgs`, `EmbedHeaderCopy` and `EscapeKeyPort` types, and `useEmbedChatDialog`. Hosts compose the header and dialog hook into their own widget. [UI](ui.spec.md).
 
 ## Supplementary public contracts
 
@@ -301,7 +282,6 @@ These names are also reachable through the current export map. Parameter declara
 | `AgentRuntimePickerProps`, `ByokRuntimeSummary`, `ChatPaneActivity`, `ChatPaneAgentBridgeAccess`, `ChatPaneAgentControlOptions`, `ChatPaneAgentOption`, `ChatPaneAgentToolAction`, `ChatPaneAgentToolDef`, `ChatPaneAgentToolInputSchema`, `ChatPaneAgentToolRisk`, `ChatPaneComposerHandle`, `ChatPaneProps`, `ChatPaneRunContext`, `ChatPaneRunContextInput`, `ChatPaneRuntimeAccess`, `ChatPaneVariant`, `ChatPaneWorkingDirectoryAccess`, `McpUiToolCallRequest`, `RuntimePickerPlacement`, `UseChatPaneRuntimeInventoryResult`, `UseChatPaneWorkingDirectoryOptions`, `UseChatPaneWorkingDirectoryResult` | type; [index.ts](../../src/react/features/chat-pane/index.ts) |
 | `ArtifactExportKind`, `ArtifactKind`, `ArtifactRendererId`, `ArtifactStatus` | type; [types.ts](../../src/core/util/types.ts) |
 | `ArtifactFile`, `ArtifactRenderContext`, `ArtifactRenderMatch`, `ArtifactRenderer` | type; [artifact-types.ts](../../src/react/artifact-types.ts) |
-| `ArtifactStreamItem` | type; [useArtifactStream.ts](../../src/react/hooks/useArtifactStream.ts) |
 | `AssistantRunFinalizer`, `AssistantRunFinalizerArgs`, `AssistantRunFinalizerOptions` | interface; [entry.ts](../../src/server/run-finalizer/entry.ts) |
 | `AttachmentTrayProps` | type; [AttachmentTray.tsx](../../src/react/components/AttachmentTray.tsx) |
 | `CapabilityDef`, `CapabilityInputSchema`, `CapabilityRisk` | type; [index.ts](../../../agentic/src/index.ts) |
@@ -315,7 +295,6 @@ These names are also reachable through the current export map. Parameter declara
 | `ExtEventErrorBoundary` | class; [ExtEventErrorBoundary.tsx](../../src/react/components/ExtEventErrorBoundary.tsx) |
 | `ExtEventErrorBoundaryProps` | type; [ExtEventErrorBoundary.tsx](../../src/react/components/ExtEventErrorBoundary.tsx) |
 | `ExtEventRenderProps`, `ExtEventRenderer` | type; [ext-event-renderer-registry.ts](../../src/react/ext-event-renderer-registry.ts) |
-| `HtmlArtifactValidationResult` | type; [validate.ts](../../src/core/util/validate.ts) |
 | `JiniChatProviderProps` | type; [JiniChatProvider.tsx](../../src/react/components/JiniChatProvider.tsx) |
 | `MarkdownProps` | type; [Markdown.tsx](../../src/react/components/Markdown.tsx) |
 | `McpUiSurfaceCardProps` | type; [McpUiSurfaceCard.tsx](../../src/react/components/McpUiSurfaceCard.tsx) |
@@ -338,4 +317,4 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./core`, `./react`, `./react/chat-pane`, `./react/styles/reference.css`, `./store`, `./store/sqlite`, `./store/pglite`, `./store/postgres`, `./store/legacy`, `./store/legacy/sqlite`, `./core/run-events`, `./core/ag-ui`, `./core/ag-ui/reduction`, `./server/ag-ui`, `./server/ag-ui/resume`, `./server/ag-ui/run-input`, `./transports/ag-ui`, `./core/assistant-client/ag-ui-approval-relay`, `./server/run-finalizer`, `./react/embed`, `./transports/fetch-sse`, `./browser/session-store`, `./browser/page-actions`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./core`, `./react`, `./react/chat-pane`, `./react/styles/reference.css`, `./store`, `./store/sqlite`, `./store/pglite`, `./store/postgres`, `./store/legacy`, `./store/legacy/sqlite`, `./core/run-events`, `./core/ag-ui`, `./core/ag-ui/reduction`, `./server/ag-ui`, `./server/ag-ui/resume`, `./server/ag-ui/run-input`, `./transports/ag-ui`, `./core/assistant-client/ag-ui-approval-relay`, `./server/run-finalizer`, `./react/embed`, `./browser/session-store`, `./browser/page-actions`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

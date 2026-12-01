@@ -36,7 +36,6 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Outbox contracts / delivery worker | `@jini-ai/cms/core` | OutboxPort; worker exists in infra/src/events but has no public export: resolve publication with Coordinator |
 | Inbound SSE decoding | `@jini-ai/agent-runtime/providers/sse-decode` | `decodeSseStream`, `decodeSseFrames` |
 | Outbound SSE / HTTP route packs | `@jini-ai/http-kit` | mountPackHttp; shared SSE helpers |
-| Fetch/SSE chat transport | `@jini-ai/chat/transports/fetch-sse` | `createFetchSseTransport` |
 | Streaming tool turns / provider adapters | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |
 | OAuth + PKCE / device grants / refresh | `@jini-ai/oauth` | `createPkcePair`, `refreshAccessToken` |
 | MCP server federation and reload | `@jini-ai/mcp/federation` | `buildFederatedMcpRegistrations`, `createFederationReloadCoordinator` |
@@ -269,7 +268,6 @@ state · [README](packages/chat/README.md)
 | `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` | universal | none yet |
 | `@jini-ai/chat/server/run-finalizer` | Finalize assistant runs with injected ledger, clock and daemon ports. | `createAssistantRunFinalizer` | universal | none yet |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` | browser | none yet |
-| `@jini-ai/chat/transports/fetch-sse` | Fetch/SSE chat transport over an injected decoder and frame mapping. | `buildJsonChatRequest`, `mapJsonChatSseFrame`, `createFetchSseTransport` | universal | none yet |
 | `@jini-ai/chat/browser/session-store` | Persist embed/session state through browser storage ports. | `createBrowserSessionStore` | browser | none yet |
 | `@jini-ai/chat/browser/frontend-session-bridge` | Framework-free, scoped page-control transport shared by React and vanilla hosts. | `createFrontendSessionBridge`, `openFetchFrontendStream` | browser | Tovu: site-chat |
 

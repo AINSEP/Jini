@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 import { installLazyChatLoader, loadChatAssets } from '../../browser/lazy-loader.js';
 
-function setup(options: { resume?: boolean; deepLink?: boolean; preload?: boolean; load?: () => Promise<void> } = {}) {
+function setup(options: { resume?: boolean; deepLink?: boolean; load?: () => Promise<void> } = {}) {
   const button = document.createElement('button');
   document.body.replaceChildren(button);
   let loads = 0;
   let opens = 0;
-  const loader = installLazyChatLoader({ button, resume: options.resume ?? false, deepLink: options.deepLink ?? false, preload: options.preload ?? false,
+  const loader = installLazyChatLoader({ button, resume: options.resume ?? false, deepLink: options.deepLink ?? false,
     loadingLabel: 'Loading chat', retryLabel: 'Retry chat',
     load: async () => { loads++; await options.load?.(); }, open: () => { opens++; } });
   return { button, loader, counts: () => ({ loads, opens }) };
@@ -55,17 +55,6 @@ describe('lazy visitor loader', () => {
     expect(fixture.counts()).toEqual({ loads: 1, opens: 1 });
     fixture.loader.dispose({});
   });
-  it('preloads queued effects without opening, but an activation during preload opens once', async () => {
-    const closed = setup({ preload: true });
-    await closed.loader.activate({ open: false });
-    expect(closed.counts()).toEqual({ loads: 1, opens: 0 });
-    closed.loader.dispose({});
-    const activated = setup({ preload: true });
-    activated.button.click();
-    await activated.loader.activate({});
-    expect(activated.counts()).toEqual({ loads: 1, opens: 1 });
-    activated.loader.dispose({});
-  });
   it('keeps a failed load retryable and removes listeners on disposal', async () => {
     let attempts = 0;
     const fixture = setup({ load: async () => { if (++attempts === 1) throw new Error('offline'); } });
@@ -91,7 +80,6 @@ describe('lazy visitor loader', () => {
     expect(document.head.children).toHaveLength(0);
   });
 });
-
 
 it('keeps the visible retry control when opening a mounted widget throws', async () => {
   const button = document.createElement('button');
@@ -157,19 +145,7 @@ for (const deepLink of [false, true]) it(`distinguishes restored focus from expl
   const focuses: boolean[] = [];
   const loader = installLazyChatLoader({ button, resume: !deepLink, deepLink, loadingLabel: 'Loading', retryLabel: 'Retry',
     load: async () => {}, open: ({ focus }) => { focuses.push(focus ?? false); } });
-  await loader.activate({ open: false, focus: false });
+  await loader.activate({ focus: false });
   expect(focuses).toEqual([deepLink]);
   loader.dispose({});
-});
-
-
-it('does not reopen a ready widget when only preloading is requested', async () => {
-  const f = setup();
-  try {
-    await f.loader.activate({});
-    await f.loader.activate({ open: false });
-    expect(f.counts()).toEqual({ loads: 1, opens: 1 });
-    await f.loader.activate({});
-    expect(f.counts()).toEqual({ loads: 1, opens: 2 });
-  } finally { f.loader.dispose({}); }
 });

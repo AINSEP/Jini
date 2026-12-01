@@ -37,7 +37,6 @@
       "./server/ag-ui/run-input": "universal",
       "./server/run-finalizer": "universal",
       "./react/embed": "browser",
-      "./transports/fetch-sse": "universal",
       "./transports/http": "universal",
       "./transports/ag-ui": "universal",
       "./browser/session-store": "browser",
@@ -207,9 +206,9 @@
       "default": "./dist/server/run-finalizer/entry.js"
     },
     "./react/embed": {
-      "types": "./dist/embed-widget/react/embed.d.ts",
-      "import": "./dist/embed-widget/react/embed.js",
-      "default": "./dist/embed-widget/react/embed.js"
+      "types": "./dist/embed-widget/react/header.d.ts",
+      "import": "./dist/embed-widget/react/header.js",
+      "default": "./dist/embed-widget/react/header.js"
     },
     "./transports/ag-ui": {
       "types": "./dist/core/assistant-client/ag-ui-transport.d.ts",
@@ -220,11 +219,6 @@
       "types": "./dist/core/assistant-client/entry.d.ts",
       "import": "./dist/core/assistant-client/entry.js",
       "default": "./dist/core/assistant-client/entry.js"
-    },
-    "./transports/fetch-sse": {
-      "types": "./dist/embed-widget/transports/fetch-sse.d.ts",
-      "import": "./dist/embed-widget/transports/fetch-sse.js",
-      "default": "./dist/embed-widget/transports/fetch-sse.js"
     },
     "./browser/session-store": {
       "types": "./dist/embed-widget/browser/session-store.d.ts",
@@ -459,16 +453,13 @@
         "./dist/server/run-finalizer/entry.d.ts"
       ],
       "react/embed": [
-        "./dist/embed-widget/react/embed.d.ts"
+        "./dist/embed-widget/react/header.d.ts"
       ],
       "transports/ag-ui": [
         "./dist/core/assistant-client/ag-ui-transport.d.ts"
       ],
       "transports/http": [
         "./dist/core/assistant-client/entry.d.ts"
-      ],
-      "transports/fetch-sse": [
-        "./dist/embed-widget/transports/fetch-sse.d.ts"
       ],
       "browser/session-store": [
         "./dist/embed-widget/browser/session-store.d.ts"

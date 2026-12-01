@@ -74,7 +74,6 @@ export interface FrontendSessionBridgeOptions {
   readonly runInvocations?: { readonly begin: FrontendRunInvocationBegin };
 }
 
-/** The host supplies its origin and stream transport; native fetch defaults may be overridden. */
 /**
  * Claims one run-delivered invocation on the server before this surface acts on it. Resolves
  * `true` only when the live binding granted the claim. Host composition supplies authentication
@@ -88,6 +87,7 @@ export interface FrontendSessionBridgeArgs {
   readonly endpointPrefix?: string;
   readonly headers?: () => Record<string, string>;
   readonly openStream: (args: { url: string; headers?: Record<string, string> }) => Pick<EventSource, 'addEventListener' | 'close'>;
+  /** Supply fetch or request; no ambient browser request is used. */
   readonly fetch?: typeof globalThis.fetch;
   readonly request?: (args: { url: string; init: RequestInit; timeoutMs: number }) => Promise<Response>;
 }
@@ -357,12 +357,11 @@ function createResponder(
   };
 }
 
-/** 0.6.x compatibility: fetch was optional for published hosts;
- * remove when fetch injection becomes required in the next minor.
- * The only caller (`respond`) never passes its own signal, so the deadline is the whole signal. */
+/** Prefer the host request adapter; otherwise use its fetch with the existing deadline. */
 function resolveSend({ request, fetch }: { request: FrontendSessionBridgeArgs['request'] | undefined; fetch: FrontendSessionBridgeArgs['fetch'] | undefined }): NonNullable<FrontendSessionBridgeArgs['request']> {
-  return request ?? (({ url, init, timeoutMs }) =>
-    (fetch ?? globalThis.fetch)(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }));
+  if (request) return request;
+  if (!fetch) throw new Error('Frontend session responses require an injected request or fetch');
+  return ({ url, init, timeoutMs }) => fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
 }
 
 function createReadySignal(): { ready: Promise<Attached>; resolveReady: (value: Attached) => void; rejectReady: (error: unknown) => void } {
@@ -486,19 +485,19 @@ export function createFrontendSessionBridge(
 /** Authenticated streaming replacement for EventSource when credentials belong in headers.
  * Uses the shared SSE decoder; reconnect creates a new attachment and clears the old token.
  * O(stream bytes), bounded frame buffer; close aborts fetch/readers and the reconnect timer. */
-// 0.6.x compatibility: existing hosts may omit fetch;
-// remove when fetch injection becomes required in the next minor.
 export function openFetchFrontendStream({ url, headers }: { url: string; headers: () => Record<string, string> },
-  { fetch: send = globalThis.fetch, reconnectMs = 1000 }: { fetch?: typeof globalThis.fetch; reconnectMs?: number } = {},
+  options: { fetch?: typeof globalThis.fetch } = {},
 ): Pick<EventSource, 'addEventListener' | 'close'> {
+  const send = options.fetch;
+  if (!send) throw new Error('Frontend streams require an injected fetch');
   const events = new EventTarget();
   const abort = new AbortController();
   let retry: ReturnType<typeof setTimeout> | undefined;
-  let delay = reconnectMs;
+  let delay = 1000;
   async function connect(): Promise<void> {
     const { retryable } = await attemptFrontendStream({
       send, url, headers, signal: abort.signal, events,
-      onDelivered: () => { delay = reconnectMs; }, // A delivered event proves the connection recovered.
+      onDelivered: () => { delay = 1000; }, // A delivered event proves the connection recovered.
     });
     if (abort.signal.aborted) return;
     events.dispatchEvent(new Event('error'));

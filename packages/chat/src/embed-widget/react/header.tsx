@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEmbedChatHeader } from './header.hooks.js';
+export { useEmbedChatDialog } from './dialog.hooks.js';
 
 export interface EmbedHeaderCopy {
   readonly eyebrow: string;

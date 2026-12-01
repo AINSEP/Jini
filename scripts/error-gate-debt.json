@@ -640,11 +640,6 @@
     "value": 4
   },
   {
-    "file": "packages/chat/src/embed-widget/transports/fetch-sse.ts",
-    "rule": "catch-reads-error",
-    "value": 5
-  },
-  {
     "file": "packages/chat/src/react/components/AttachmentPreviewModal.hooks.ts",
     "rule": "catch-reads-error",
     "value": 1
