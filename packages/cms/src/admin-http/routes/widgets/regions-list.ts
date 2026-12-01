@@ -1,6 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { parseWidgetAreaPayload, type WidgetReadServiceDeps, type WidgetRegionBindingRepoPort, type WidgetRegionBindingRow } from "../../../widgets/index.js";
+import { type WidgetReadServiceDeps, type WidgetRegionBindingRepoPort, type WidgetRegionBindingRow } from "../../../widgets/index.js";
+import { listWidgetRegionsWithCounts } from "../../../widgets/region-views.js";
 import { rejectWidgetError } from "../../http/widgets.js";
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { authorizeWidgets, type WidgetRoutePrincipal } from "./shared.js";
@@ -31,14 +32,7 @@ export const widgetRegionsListRoute = defineJsonRoute<Record<string, never>, Wid
   handle: async ({ deps, authorize }) => {
     try {
       await authorizeWidgets({ authorize, permission: "widgets.read" });
-      const bindings = await deps.widgetBindingRepo.listByWorkspace({ workspaceId: deps.workspaceId });
-      const regions = await Promise.all(
-        bindings.map(async (binding) => {
-          const areaEntry = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: binding.areaEntryId });
-          const placementCount = areaEntry ? parseWidgetAreaPayload({ fieldsJson: areaEntry.fieldsJson }).doc.placements.length : 0;
-          return { ...binding, placementCount };
-        })
-      );
+      const regions = await listWidgetRegionsWithCounts({ deps });
       return ok({ value: { regions } });
     } catch (err) {
       return rejectWidgetError({ err, outwardErrorMessage: deps.outwardErrorMessage });

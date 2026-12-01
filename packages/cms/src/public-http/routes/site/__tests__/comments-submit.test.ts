@@ -1,7 +1,7 @@
 import type { CommentsProviderAdapter, CommentsProviderRegistry } from "@jini-ai/core/contracts/site/comments-providers";
 import { describe, expect, it, vi } from "vitest";
 
-import { createCommentSubmitHandler } from "../../../../comments/express/index.js";
+import { createCommentSubmitHandler } from "../../../../comments/express/submit-handler.js";
 import type { CommentSubmission } from "../../../../comments/types.js";
 import { commentFormReturnTo, commentProviderIngress, isSameOriginCommentPost, registerCommentsSubmitRoute } from "../comments-submit.js";
 

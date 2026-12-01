@@ -136,12 +136,6 @@ export interface SpamVerdict {
   provider: string;
 }
 
-/** One node of a threaded read projection returned to the widget/admin. */
-export interface CommentThreadNode {
-  comment: CommentRecord;
-  replies: CommentThreadNode[];
-}
-
 /** A page of the moderation queue (keyset-paginated query shape). */
 export interface ModerationQueuePage {
   items: CommentRecord[];
@@ -202,4 +196,3 @@ export const COMMENTS_PLUGIN_ID = "comments";
  * `submit` log row is valid even in the narrow boot window before that seed completes.
  */
 export const COMMENTS_INGRESS_SYSTEM_PRINCIPAL_ID = "system-comments-ingress";
-

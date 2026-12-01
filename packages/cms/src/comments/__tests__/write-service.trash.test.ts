@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { SqlCommentRepo as SqliteCommentRepo, commentRepoFor } from "../sql/index.js";
+import { SqlCommentRepo as SqliteCommentRepo, commentRepoFor } from "../sql/repo.js";
 import { eachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
 

@@ -1,3 +1,4 @@
+import { toMsClock } from "@jini-ai/core/primitives";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, JsonValue, UUID } from "@jini-ai/core/primitives";
 import type { PrincipalRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import {
@@ -89,7 +90,7 @@ export async function ensureCommentsSettingDefinitions(
   input: EnsureCommentsSettingDefinitionsInput
 ): Promise<void> {
   await ensureSettingDefinitions(
-    { ...deps, clock: jiniClock({ clock: deps.clock }), principals: deps.createPrincipalLookup({ repo: deps.principals }) },
+    { ...deps, clock: toMsClock({ clock: deps.clock }), principals: deps.createPrincipalLookup({ repo: deps.principals }) },
     { namespace: COMMENTS_NAMESPACE, definitions: COMMENTS_DEFINITIONS, ownerKind: "site", ...input },
   );
 }
@@ -187,21 +188,13 @@ function assertBoundedInteger(
   }
 }
 
-/** A fractional field constrained to an inclusive range, reported as one message. @complexity O(1). */
-function assertNumberInRange({ value, spec }: { value: unknown; spec: { minimum: number; maximum: number; message: string } }, _optional = {}): void {
-  if (typeof value !== "number" || value < spec.minimum || value > spec.maximum) {
-    throw new CommentsSettingsValidationError(spec.message);
-  }
-}
-
 /** Domain-owned field mapping and validation in observable first-error/write order.
  * Each rule accepts unknown because parsed request bodies must be checked at runtime.
- * The declaration also owns sentinel normalization, so validation and writes use the same keys. */
+ * The staging pass uses these same keys and converts only the close-window sentinel. */
 const COMMENTS_PATCH_FIELDS: ReadonlyArray<{
   field: keyof CommentsSettings;
   key: CommentsSettingKey;
   validate: (required: { value: unknown }, optional?: Record<string, never>) => void;
-  normalize?: (required: { value: JsonValue }, optional?: Record<string, never>) => JsonValue;
 }> = [
   { field: "enabled", key: "enabled", validate: ({ value }, _optional = {}) => assertBoolean({ value, field: "enabled" }) },
   { field: "requireModeration", key: "require_moderation", validate: ({ value }, _optional = {}) => assertBoolean({ value, field: "requireModeration" }) },
@@ -209,15 +202,15 @@ const COMMENTS_PATCH_FIELDS: ReadonlyArray<{
     field: "maxDepth", minimum: 0, maximum: MAX_DEPTH_CEILING, shapeMessage: "maxDepth must be a non-negative integer",
   } }) },
   // `null` is legal ("never closes"), so it skips the number rules entirely.
-  // Wraps the sentinel only on write; see `CLOSE_AFTER_DAYS_NEVER_SENTINEL` for why it cannot collide.
+  // The staging pass wraps its sentinel only on write, after every field has passed validation.
   { field: "closeAfterDays", key: "close_after_days", validate: ({ value }, _optional = {}) => {
     if (value !== null) assertBoundedInteger({ value, spec: {
       field: "closeAfterDays", minimum: 0, shapeMessage: "closeAfterDays must be a non-negative integer or null",
     } });
-  }, normalize: ({ value }, _optional = {}) => value ?? CLOSE_AFTER_DAYS_NEVER_SENTINEL },
-  { field: "spamAutoRejectScore", key: "spam_auto_reject_score", validate: ({ value }, _optional = {}) => assertNumberInRange({ value, spec: {
-    minimum: 0, maximum: 1, message: "spamAutoRejectScore must be a number in [0,1]",
-  } }) },
+  } },
+  { field: "spamAutoRejectScore", key: "spam_auto_reject_score", validate: ({ value }, _optional = {}) => {
+    if (typeof value !== "number" || value < 0 || value > 1) throw new CommentsSettingsValidationError("spamAutoRejectScore must be a number in [0,1]");
+  } },
   { field: "maxPerIpPerHour", key: "max_per_ip_per_hour", validate: ({ value }, _optional = {}) => assertBoundedInteger({ value, spec: {
     field: "maxPerIpPerHour", minimum: 1, maximum: MAX_PER_IP_PER_HOUR_CEILING, shapeMessage: "maxPerIpPerHour must be a positive integer",
   } }) },
@@ -246,12 +239,12 @@ export async function setCommentsSettings(
   const writes: Array<{ key: CommentsSettingKey; value: JsonValue }> = [];
   for (const spec of COMMENTS_PATCH_FIELDS) {
     const value = input.patch[spec.field];
-    if (value !== undefined) writes.push({ key: spec.key, value: spec.normalize ? spec.normalize({ value }) : value });
+    if (value !== undefined) writes.push({ key: spec.key, value: spec.field === "closeAfterDays" ? value ?? CLOSE_AFTER_DAYS_NEVER_SENTINEL : value });
   }
 
   for (const write of writes) {
     await set({
-      deps: { repo: deps.settingsRepo, clock: jiniClock({ clock: deps.clock }), ids: deps.ids, authorize: deps.authorize, principals: deps.createPrincipalLookup({ repo: deps.principals }) },
+      deps: { repo: deps.settingsRepo, clock: toMsClock({ clock: deps.clock }), ids: deps.ids, authorize: deps.authorize, principals: deps.createPrincipalLookup({ repo: deps.principals }) },
       input: {
         namespace: COMMENTS_NAMESPACE,
         key: write.key,
@@ -273,9 +266,4 @@ export async function setCommentsSettings(
   }
 
   return getCommentsSettings({ settingsRepo: deps.settingsRepo }, { workspaceId: input.workspaceId });
-}
-
-/** ISO-clock adapter; the shared clock contract/rationale lives in Jini core/primitives. */
-function jiniClock({ clock }: { clock: ClockPort | { nowIso(): string } }, _optional = {}): ClockPort {
-  return "nowMs" in clock ? clock : { nowMs: () => Date.parse(clock.nowIso()) };
 }
