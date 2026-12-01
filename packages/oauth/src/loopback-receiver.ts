@@ -108,11 +108,6 @@ function readOutcome(requiredArgs: Parameters<typeof readLoopbackCallback>[0]): 
     }
 }
 
-/** `readLoopbackCallback` checks state before anything else and is the only source of this code here. */
-function isWrongState(outcome: CallbackOutcome): boolean {
-    return 'error' in outcome && outcome.error.code === 'OAUTH_INVALID_STATE';
-}
-
 function reply(res: ServerResponse, status: number, page: string): Promise<void> {
     return new Promise(resolve => { res.writeHead(status, CLOSE_PAGE_HEADERS).end(page, resolve); });
 }
@@ -199,7 +194,8 @@ function loopbackRequestHandler(state: LoopbackAttempt, context: {
         const outcome = readOutcome({ query: route.query, expectedState: state.expectedState!, callbackFields });
         // Not this attempt's callback (a local process or a page probing ports): answer it and keep
         // the slot armed, so it cannot end the sign-in; the bound and the timeout still close it.
-        if (isWrongState(outcome)) {
+        // readLoopbackCallback checks state first and is the only source of this code here.
+        if ('error' in outcome && outcome.error.code === 'OAUTH_INVALID_STATE') {
             state.wrongStateRequests += 1;
             if (state.wrongStateRequests < MAX_WRONG_STATE_REQUESTS) {
                 void reply(res, 400, FAILED_PAGE);

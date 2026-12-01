@@ -30,10 +30,6 @@
  */
 /** Typed failure vocabulary. Only the two device-polling states are retryable; descriptions from remote providers are never used as error text. */
 export type OAuthErrorCode = "OAUTH_PROVIDER_UNREACHABLE" | "OAUTH_PROVIDER_REJECTED" | "OAUTH_INVALID_STATE" | "OAUTH_INVALID_GRANT" | "OAUTH_AUTHORIZATION_PENDING" | "OAUTH_SLOW_DOWN" | "OAUTH_ACCESS_DENIED" | "OAUTH_EXPIRED_TOKEN" | "OAUTH_UNSUPPORTED_GRANT" | "OAUTH_MALFORMED_RESPONSE" | "OAUTH_RESOURCE_MISMATCH" | "OAUTH_UNSAFE_ENDPOINT" | "OAUTH_INVALID_REQUEST" | "OAUTH_AUTHORIZATION_CANCELLED" | "OAUTH_AUTHORIZATION_EXPIRED";
-const RETRYABLE_CODES: ReadonlySet<OAuthErrorCode> = new Set<OAuthErrorCode>([
-    "OAUTH_AUTHORIZATION_PENDING",
-    "OAUTH_SLOW_DOWN",
-]);
 export interface OAuthErrorOptions {
     readonly providerErrorCode?: string;
     readonly retryAfterSeconds?: number;
@@ -53,7 +49,7 @@ export class OAuthError extends Error {
         super(message, options.cause === undefined ? undefined : { cause: options.cause });
         this.name = "OAuthError";
         this.code = code;
-        this.retryable = RETRYABLE_CODES.has(code);
+        this.retryable = code === "OAUTH_AUTHORIZATION_PENDING" || code === "OAUTH_SLOW_DOWN";
         this.operatorAction = operatorAction;
         this.providerErrorCode = options.providerErrorCode;
         this.retryAfterSeconds = options.retryAfterSeconds;
@@ -100,7 +96,9 @@ export async function adaptOAuthResponse({ response }: { readonly response: Resp
     const body = await response.json() as Record<string, unknown> | null;
     if (body !== null && typeof body === 'object') project?.(body);
     normalizeProviderError({ body });
-    return Response.json(body, { status: oauthResponseStatus({ body, response }, successStatus === undefined ? {} : { successStatus }) });
+    const status = typeof body?.error === 'string' ? 400
+        : response.ok ? successStatus ?? response.status : response.status;
+    return Response.json(body, { status });
 }
 
 /** Bound protocol identifiers before upstream decoding; never retain arbitrary provider text. */
@@ -108,9 +106,4 @@ function normalizeProviderError({ body }: { body: Record<string, unknown> | null
     if (typeof body?.error === 'string'
         && (body.error.length === 0 || body.error.length > 64 || /[^a-z0-9_]/i.test(body.error)))
         body.error = 'invalid_provider_error';
-}
-function oauthResponseStatus({ body, response }: { body: Record<string, unknown> | null; response: Response },
-    { successStatus }: { successStatus?: number } = {}): number {
-    if (typeof body?.error === 'string') return 400;
-    return response.ok ? successStatus ?? response.status : response.status;
 }
