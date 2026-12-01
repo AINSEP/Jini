@@ -156,7 +156,7 @@ const MCP_DELIVERY_BUILDERS: Record<McpBridgeMechanism, McpDeliveryBuilder> = {
  * without any of their own files being touched.
  *
  * @param input.cwd - The run's working directory; only `'config-file'` uses it, to place this
- * run's own config file (see {@link mcpJsonPathForRun}) — never `cwd/.mcp.json` itself.
+ * run's own config file (see {@link buildClaudeMcpDelivery}) — never `cwd/.mcp.json` itself.
  * @param input.runId - Scopes the bridge child to this run.
  * @param input.mechanism - The runtime's bound delivery mechanism, or `undefined` for a def with no native MCP transport.
  * @param input.options - The host's bridge options, or `undefined` when the host never configured injection.

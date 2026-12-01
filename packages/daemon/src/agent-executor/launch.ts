@@ -1351,7 +1351,7 @@ async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorSc
   const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
 
   // Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
-  // `mcpJsonPathForRun`) before spawn so the `--mcp-config <path>` argv buildArgs just produced
+  // `buildClaudeMcpDelivery`) before spawn so the `--mcp-config <path>` argv buildArgs just produced
   // points at a real file. Skipped entirely for the other four mechanisms and whenever no bridge
   // was resolved at all. `writtenMcpJsonPath` is set only once the write actually happens, so
   // `cleanupStagedFiles` knows there is a live-token file to remove afterward.

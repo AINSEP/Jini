@@ -27,13 +27,18 @@ function isVelaChatModelId(modelId: string): boolean {
 
 export function parseVelaModelJson({ stdout }: { stdout: string }, _optional: Record<string, never> = {}
 ): RuntimeModelOption[] {
-  const data = parseVelaModelJsonData({ stdout });
-  return collectChatModels(data.map((item) => {
+  const seen = new Set<string>();
+  const models: RuntimeModelOption[] = [];
+  for (const item of parseVelaModelJsonData({ stdout })) {
     const rawId = item && typeof item === 'object'
       ? (item as { id?: unknown }).id
       : null;
-    return typeof rawId === 'string' ? rawId.trim() : '';
-  }));
+    const id = typeof rawId === 'string' ? rawId.trim() : '';
+    if (!id || seen.has(id) || !isVelaChatModelId(id)) continue;
+    seen.add(id);
+    models.push({ id, label: id });
+  }
+  return models;
 }
 
 /** Validates the `{ source, data: [...] }` envelope and returns its `data` array. */
@@ -58,21 +63,9 @@ function parseVelaModelJsonData({ stdout }: { stdout: string }): unknown[] {
   return data;
 }
 
-/** First occurrence of each non-empty chat model id, in discovered order. */
-function collectChatModels(ids: ReadonlyArray<string | null>): RuntimeModelOption[] {
-  const seen = new Set<string>();
-  const models: RuntimeModelOption[] = [];
-  for (const id of ids) {
-    if (!id || seen.has(id) || !isVelaChatModelId(id)) continue;
-    seen.add(id);
-    models.push({ id, label: id });
-  }
-  return models;
-}
-
 export const amrAgentDef = {
   // UNVERIFIED live integration locally; source/category and limits are documented in model-discovery-adapters.ts.
-  ...createAgentModelDiscovery('amr', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => amrAgentDef.fallbackModels, parse: ({ stdout }) => parseVelaModelJson({ stdout: 'remote' }) }),
+  ...createAgentModelDiscovery('amr', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => amrAgentDef.fallbackModels, parse: parseVelaModelJson }),
   id: 'amr',
   name: 'AMR',
   bin: 'vela',

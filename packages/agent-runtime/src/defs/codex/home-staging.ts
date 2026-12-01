@@ -144,7 +144,7 @@ async function prepareCodexHomeForRun(
 ): Promise<PreparedCodexHome> {
   // Stricter than `@jini-ai/agent-runtime`'s `prepareAgentLogFile`/`preparePromptFileForAgent`
   // labels (which keep dots): this prefix stages a directory that ends up holding a copied Codex
-  // login credential, so it gets `mcpJsonPathForRun`'s tighter discipline instead — dots stripped
+  // login credential, so it gets `buildClaudeMcpDelivery`'s tighter discipline instead — dots stripped
   // too, not just path separators, so a run id like `../../etc/evil` cannot leave even a cosmetic
   // `..` substring in the mkdtemp prefix.
   const safeRunId = runId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80) || 'run';
