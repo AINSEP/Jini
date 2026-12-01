@@ -224,6 +224,45 @@ it("keeps owner-only refusal in the unblock dialog and does not remove or claim 
   expect(removeSuppression.mock.calls).toEqual([[{ address: "blocked@example.test", scope: "bulk", reason: "Verified bounce" }]]);
 });
 
+it("keeps a failed unblock confirmation visible and retries the same reviewed plan", async () => {
+  const user = userEvent.setup();
+  let active = true;
+  let confirmations = 0;
+  const removeSuppression = vi.fn<EmailApi["removeSuppression"]>(async (input, options) => {
+    if (input.address !== blocked.address || input.scope !== "bulk" || input.reason !== "Verified bounce") throw new ApiError(400, "Unexpected removal");
+    if (!options) return { removed: false, confirmationRequired: true, plan: {
+      ...input, suppressionReason: "bounced", suppressedAt: stamp, revision: "reviewed-plan", warnings: ["Mail can resume immediately."],
+    } };
+    if (options.confirm?.revision !== "reviewed-plan") throw new ApiError(409, "Unexpected plan revision");
+    if (++confirmations === 1) throw new ApiError(503, "Removal temporarily unavailable");
+    active = false;
+    return { removed: true };
+  });
+  setup({ listSuppressions: async () => ({ items: active ? [blocked] : [], nextCursor: null, empty: active ? null : "none_recorded" }), removeSuppression }, "blocked");
+  await screen.findByText("blocked@example.test");
+  await user.click(rowFor("blocked@example.test").getByRole("button", { name: "Unblock" }));
+  const reason = within(screen.getByRole("dialog", { name: "Unblock an address" }));
+  await user.type(reason.getByRole("textbox", { name: "Reason (kept in the record)" }), "Verified bounce");
+  await user.click(reason.getByRole("button", { name: "Continue" }));
+  const confirm = within(await screen.findByRole("dialog", { name: "Unblock this address?" }));
+  expect(confirm.queryByRole("alert")).not.toBeInTheDocument();
+  await user.click(confirm.getByRole("button", { name: "Unblock" }));
+  expect(await confirm.findByRole("alert")).toHaveTextContent("Removal temporarily unavailable");
+  expect(confirm.getByText("Reason: Verified bounce")).toBeInTheDocument();
+  expect(screen.getByText("blocked@example.test", { exact: true })).toBeInTheDocument();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(confirm.getByRole("button", { name: "Unblock" })).toBeEnabled();
+  await user.click(confirm.getByRole("button", { name: "Unblock" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("blocked@example.test can get email again.");
+  await waitFor(() => expect(screen.queryByText("blocked@example.test", { exact: true })).not.toBeInTheDocument());
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(removeSuppression.mock.calls).toEqual([
+    [{ address: "blocked@example.test", scope: "bulk", reason: "Verified bounce" }],
+    [{ address: "blocked@example.test", scope: "bulk", reason: "Verified bounce" }, { confirm: { revision: "reviewed-plan" } }],
+    [{ address: "blocked@example.test", scope: "bulk", reason: "Verified bounce" }, { confirm: { revision: "reviewed-plan" } }],
+  ]);
+});
+
 it("describes active feedback webhooks, origin prerequisites and unsupported providers separately", async () => {
   setup({ readFeedback: async () => ({ available: true, providers: [
     { providerId: "one", label: "Relay", lanes: ["transactional"], supported: true, webhookUrl: "https://site.example.test/hooks/mail/one",

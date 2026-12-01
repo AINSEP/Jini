@@ -70,6 +70,21 @@ function deferred() {
 }
 const flush = async (rounds = 20) => { for (let i = 0; i < rounds; i += 1) await new Promise<void>(r => setImmediate(r)); };
 
+it.each(['persist:other', 'persist:site-not-a-managed-id', 'persist:site-0123456789abcdef0123456789abcdeg'])(
+  'refuses unmanaged partition %s before publishing an intent or opening a session', async partition => {
+    const w = world(), maintenance: string[] = [];
+    const self = proc(w, { maintenance });
+    self.interlock.registerHolder();
+    const pending = self.interlock.acquireSiteSession({ partition, subjectDir: '/sites/unsafe' });
+    await expect(pending).rejects.toBeInstanceOf(PartitionOpenRefusedError);
+    await expect(pending).rejects.toThrow(MESSAGES.refused);
+    expect(self.invalidated).toEqual([]);
+    expect(maintenance).toEqual([]);
+    expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ pid: 100, intents: [], held: [] }] });
+    expect(() => self.interlock.siteSession({ partition })).toThrow(PartitionNotHeldError);
+  },
+);
+
 async function claimsInsidePass(interlock: PartitionInterlock) {
   const result = await interlock.withPartitionWriter({ run: async ({ readClaims }) => readClaims() });
   if (result.state !== 'ran') throw new Error('writer did not run');

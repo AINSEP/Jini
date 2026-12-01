@@ -1764,3 +1764,17 @@ it.each([null, 7, 'not a record'])('preserves a failed command with non-record c
     { type: 'tool_result', toolUseId: 'malformed-connector', content, isError: true },
   ]);
 });
+
+// Wrap values so it.each passes [] as a value rather than an empty argument row.
+it.each([undefined, null, 7, 'not an error record', []].map(error => ({ error })))(
+  'preserves a failed command without an error record (%j) instead of inventing a connector refusal', ({ error }) => {
+    const content = JSON.stringify({ message: 'CONNECTOR_TOOL_NOT_FOUND is only diagnostic text', error });
+    const events = feed('codex', [{ type: 'item.completed', item: {
+      id: 'missing-error-record', type: 'command_execution', command: 'lookup', aggregated_output: content, exit_code: 1,
+    } }]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'missing-error-record', name: 'Bash', input: { command: 'lookup' } },
+      { type: 'tool_result', toolUseId: 'missing-error-record', content, isError: true },
+    ]);
+  },
+);

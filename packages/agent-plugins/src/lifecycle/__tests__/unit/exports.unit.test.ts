@@ -247,3 +247,11 @@ it('refuses a script URL with a password even when the username is empty and the
   expect(parse({ ...definition, scripts: ['https://:secret@allowed.example.test/widget.js'], externalHosts: { script: ['https://allowed.example.test'] } }))
     .toEqual({ ok: false, errors: ['exports.sign-in: scripts must be contained .js paths or https URLs on externalHosts.script'] });
 });
+
+// Wrap values so it.each passes [] as a value rather than an empty argument row.
+it.each([undefined, null, [], 'schema', { type: 'object' }, { type: 'object', properties: null }].map(props => ({ props })))(
+  'refuses a URL prop without declared schema properties (%j)', ({ props }) => {
+    expect(parse({ ...definition, props, urlProps: ['url'], externalHosts: { frame: ['https://frames.example'] } }))
+      .toEqual({ ok: false, errors: ['exports.sign-in: urlProps must name declared props and needs externalHosts.frame'] });
+  },
+);
