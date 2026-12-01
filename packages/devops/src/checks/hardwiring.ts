@@ -9,7 +9,7 @@ export interface HardwiringViolation {
   fingerprint: string;
 }
 
-export interface RuntimeImport { specifier: string; node: ts.Node }
+interface RuntimeImport { specifier: string; node: ts.Node }
 export interface HardwiringSource {
   file: string;
   source: string;
@@ -276,9 +276,7 @@ function mutableModuleState({ c, node, tree }: {
 function globalFetchCall(c: typeof ts, node: ts.Node): boolean {
   if (!c.isCallExpression(node)) return false;
   if (c.isIdentifier(node.expression)) return node.expression.text === 'fetch' && !hasLocalBinding({ c, node, id: 'fetch' });
-  if (!member({ c, node: node.expression, name: 'fetch' }) || !('expression' in node.expression)) return false;
-  const object = node.expression.expression as ts.Node;
-  return c.isIdentifier(object) && object.text === 'globalThis';
+  return isGlobalThisMember({ c, value: node.expression, id: 'fetch' });
 }
 
 function uncoveredDefault({ c, node, covered }: {
@@ -480,22 +478,13 @@ export function createHardwiringInspector({ compiler: c }: { compiler: typeof ts
     inspect: (input: HardwiringSource, _options: Record<string, never> = {}) => inspect({ c, input }),
     inspectPublicGraph: (required: Omit<Parameters<typeof inspectPublicGraph>[0], 'c'>, _options: Record<string, never> = {}) => inspectPublicGraph({ c, ...required }),
     parse: (required: { file: string; source: string }, _options: Record<string, never> = {}) => parse({ c, ...required }),
-    imports: ({ tree, includeTypeOnly }: { tree: ts.SourceFile; includeTypeOnly?: boolean }, _options: Record<string, never> = {}) =>
-      imports({ c, tree }, includeTypeOnly === undefined ? {} : { includeTypeOnly }),
-    exportedFunctions: (required: { tree: ts.SourceFile }, _options: Record<string, never> = {}) => exportedFunctions({ c, ...required }),
     envKey: ({ node }: { node: ts.Node }, _options: Record<string, never> = {}) => envKey(c, node),
     hasLocalBinding: ({ node, name }: { node: ts.Node; name: string }, _options: Record<string, never> = {}) => hasLocalBinding({ c, node, id: name }),
     // Shared with the env-access rules (env-access.ts), so both audits agree on what `process.env` and module scope mean.
     isProcessEnv: ({ node }: { node: ts.Node }, _options: Record<string, never> = {}) => env(c, node),
     isModuleScope: ({ node }: { node: ts.Node }, _options: Record<string, never> = {}) => moduleScope(c, node),
     violation: (required: { tree: ts.SourceFile; node: ts.Node; rule: string; reason: string; identity: string }, _options: Record<string, never> = {}) =>
-      violation({
-        tree: required.tree,
-        node: required.node,
-        rule: required.rule,
-        reason: required.reason,
-        identity: required.identity,
-      }),
+      violation(required),
   };
 }
 

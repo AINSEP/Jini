@@ -16,7 +16,7 @@
  */
 
 /**
- * Structural copy of the `@jini-ai/devops/deploy` `ArtifactStorePort` (a plugin cannot import the
+ * Structural copy of the `@jini-ai/core/contracts/site/devops-deploy` `ArtifactStorePort` (a plugin cannot import the
  * package that defines its host): the share-facing single-object store. The host proves the fit.
  * @typedef {{
  *   upload(required: { readonly key: string, readonly bytes: Uint8Array, readonly headers: Readonly<Record<string, string>> }, optional?: { signal?: AbortSignal }): Promise<{ url: string }>,

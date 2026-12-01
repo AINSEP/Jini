@@ -210,12 +210,13 @@ export function formatSummary({ gates, outcomes }: { gates: readonly GateEntry[]
   for (const gate of gates) {
     if (gate.enabled === false) {
       disabled += 1;
-    } else if (outcomes.get(gate.id) === 0) {
-      passed += 1;
-    } else {
-      failed += 1;
+      lines.push(summaryLine({ gate, outcome: undefined }));
+      continue;
     }
-    lines.push(summaryLine({ gate, outcome: outcomes.get(gate.id) }));
+    const outcome = outcomes.get(gate.id);
+    if (outcome === 0) passed += 1;
+    else failed += 1;
+    lines.push(summaryLine({ gate, outcome }));
   }
 
   lines.push("-".repeat(66));

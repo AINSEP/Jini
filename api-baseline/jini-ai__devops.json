@@ -715,7 +715,6 @@
  "./checks/live-verify-checks": {
   "types": "./dist/checks/live-verify-checks.d.ts",
   "symbols": {
-   "CheckLog": "interface:5dc8ff7fb1",
    "createCheckLog": "function:dd0ef74f80"
   }
  },
@@ -734,7 +733,6 @@
    "HardwiringSource": "interface:10a1ed9d2a",
    "HardwiringViolation": "interface:d82aab580a",
    "createHardwiringInspector": "function:417d246f35",
-   "createNodeEnvLoader": "function:6b54c5529e",
    "createNodeFilesystem": "function:e0dbff6be5",
    "createNodeProcessRunner": "function:9b0bd95283",
    "createNpmInstaller": "function:e08ee767bd",
@@ -749,7 +747,6 @@
  "./checks/published-types": {
   "types": "./dist/checks/published-types/index.d.ts",
   "symbols": {
-   "CheckLoggerPort": "interface:30311d5853",
    "CompileProject": "interface:d87c5b3e09",
    "DependencyManifest": "interface:122cda0085",
    "FilesystemPort": "interface:aea11d749e",
@@ -788,8 +785,6 @@
  "./deploy": {
   "types": "./dist/deploy/index.d.ts",
   "symbols": {
-   "ArtifactStorePort": "interface:bb2dc3636a",
-   "ArtifactUpload": "interface:e688309feb",
    "CheckForUpdateFromFeedOptions": "interface:ce25e073bc",
    "CompareSiteVersionsOptions": "interface:b52a32f6fd",
    "CreateDeployPublishToolRegistrationArgs": "interface:1b03ee417d",
@@ -844,7 +839,6 @@
    "DeployRequest": "interface:ec4e9f4af3",
    "DeployTarget": "interface:4b53e78b1f",
    "DeployTargetCreateContext": "interface:1a23404b6c",
-   "DeployTargetCredential": "type:ab3baf1da1",
    "DeployTargetCredentialSpec": "interface:ee70a55b7f",
    "DeployTargetDescriptor": "interface:d9c453427c",
    "DeployTargetEnvFallback": "interface:76c18a6494",

@@ -15,7 +15,7 @@ All subpaths declare the Node runtime. The root entry is a domain marker.
 | `./packaging/electron/typescript` | The host's TypeScript compiler module | `createTypeScriptImportReader` |
 | `./checks/published-types` | Projects, npm scope, filesystem, process runner and installer; scratch/shadow paths and compiler requests | `check`, `registryDependencies`, `parseDiagnosticBlocks`, `diagnosePublishedTypes` |
 | `./checks/coverage` | LCOV/root/source inventories, classifiers, thresholds, baseline/diff/source-reader ports | Parsing, floors, tier/diff, integrity, baseline and disk/runner inventory helpers |
-| `./checks/node` | Executable/runner for installation; Node adapter factories take `{}` when no inputs are needed | `createNodeFilesystem`, `createNodeProcessRunner`, `createNodeEnvLoader`, `createNpmInstaller` |
+| `./checks/node` | Executable/runner for installation; Node adapter factories take `{}` when no inputs are needed | `createNodeFilesystem`, `createNodeProcessRunner`, `createNpmInstaller` |
 | `./local-dev` | Complete environment-file path/filesystem/loader; listener command factory/runner | `loadRepoRootEnvFile`, `parseLsofListeners`, `listenersOn` |
 | `./local-dev/dev-proxy-upstream` | Proxy event emitter (`on('proxyRes' \| 'error')`) and the host's refusal `{ status, headers, body }` | `installUpstreamCloseHandling` |
 

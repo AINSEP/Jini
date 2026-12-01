@@ -16,7 +16,7 @@ export interface DeployOpsLogs {
   truncated: boolean;
 }
 export interface DeployOpsTargets { platform: string; targets: Array<{ id: string; name: string; state?: string }> }
-export interface DeployOpsInput { platform: string; target: string; credentialLabel?: string | undefined; runId?: string | undefined; branch?: string | undefined; limit?: number; org?: string | undefined; ref?: string }
+export interface DeployOpsInput { platform: string; target: string; credentialLabel?: string | undefined; runId?: string | undefined; branch?: string | undefined; limit?: number; org?: string | undefined }
 export interface DeployOpsResponse { status: number; json?: unknown; text: string; truncated?: boolean }
 /** A JSON write. The host serializes `body`; a module never sets headers or chooses the credential.
  *  DELETE is only bound for the secret-removal verb; every other verb's facade refuses it. */

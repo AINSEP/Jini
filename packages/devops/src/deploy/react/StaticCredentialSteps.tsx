@@ -265,7 +265,7 @@ function CredentialTokenPicker({
         {translate("This workspace has more than one saved")} <span translate="no">{row.label}</span>{" "}
         {translate(copy.pickerTokenNotice)}
       </p>
-      <CredentialSelectionError row={row} />
+      {row.selectError ? <p className="save-error" role="alert">{row.selectError}</p> : null}
     </div>
   );
 }
@@ -290,17 +290,5 @@ function SavedCredentialSummary({ row, saved, t: translate , kit, deps }: { row:
             </>
           ) : null}
         </span>
-  );
-}
-
-function CredentialSelectionError({ row }: { row: PublishCredentialRowState }, _optional = {}) {
-  return (
-    <>
-      {row.selectError ? (
-        <p className="save-error" role="alert">
-          {row.selectError}
-        </p>
-      ) : null}
-    </>
   );
 }

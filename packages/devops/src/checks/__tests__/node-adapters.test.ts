@@ -50,15 +50,14 @@ test('Node runner kills a child that outlives the caller-supplied timeout and re
   expect(result.stderr).toMatch(/Command failed/);
 });
 
-test('Node filesystem ensureDirectory creates missing parents and tolerates an existing directory, unlike createDirectory', () => {
+test('Node filesystem createDirectory requires existing parents and refuses collisions', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'devops-fs-'));
   scratch.push(root);
   const fs = createNodeFilesystem({});
-  const nested = path.join(root, 'a', 'b', 'c');
-  expect(() => fs.createDirectory({ path: nested })).toThrow(/ENOENT/);
-  fs.ensureDirectory({ path: nested });
-  expect(statSync(nested).isDirectory()).toBe(true);
-  expect(() => fs.ensureDirectory({ path: nested })).not.toThrow();
-  expect(fs.exists({ path: nested })).toBe(true);
-  expect(() => fs.createDirectory({ path: nested })).toThrow(/EEXIST/);
+  expect(() => fs.createDirectory({ path: path.join(root, 'missing', 'child') })).toThrow(/ENOENT/);
+  const child = path.join(root, 'child');
+  fs.createDirectory({ path: child });
+  expect(statSync(child).isDirectory()).toBe(true);
+  expect(fs.exists({ path: child })).toBe(true);
+  expect(() => fs.createDirectory({ path: child })).toThrow(/EEXIST/);
 });

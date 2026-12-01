@@ -5,42 +5,10 @@ import type { StaticExportController } from "./hooks/use-static-export.hooks.js"
 import { exportRunStatusLabelKey, runStatusTone } from "./rules.js";
 import type { StaticSiteTabProps } from "./StaticSiteTab.js";
 
-/** A line of text the reader is meant to take somewhere else, with a Copy button.
- *
- *  It hands over a shell command: monospace, rendered with a `$` prompt via CSS. There used to be
- *  two variants, because this tab once handed over two different KINDS of text — a shell command
- *  and a sentence to say to the assistant (a `prose` flag: UI face, no prompt). Sharing one
- *  component kept the copy affordance identical between them; the variant only changed what the
- *  box claimed the text was. The prose call sites (the per-publish-CLI "ask the assistant" lines)
- *  left with the CLI-first route on 2026-09-29, so the flag had no caller and was removed; bring
- *  it back with the first new prose call site.
- *
- *  Component-local state rather than a hook + port pair — there is nothing to inject, same
- *  carve-out `ThemeExplore.tsx`'s device-width/fullscreen state documents.
- *
- *  A denied clipboard permission is swallowed, same as everywhere else in this app: the text is
- *  visible and selectable in the block itself, so a failed copy degrades to "select it manually"
- *  rather than to an error the reader can do nothing about. */
-function CopyLine({
-  text,
-  copyLabel,
-  copiedLabel,
-  copyAccessibleName,
-  agentHandleId,
-  useCopyLine: useCopyLineHook,
-}: {
+/** The export command's copy control. Keep the injected hook and live copy feedback together. */
+function CopyExportCommand({ text, t, useCopyLine: useCopyLineHook }: {
   text: string;
-  copyLabel: string;
-  copiedLabel: string;
-  /** Distinguishes the several Copy buttons this tab now has. Two controls whose only accessible
-   *  name is "Copy" are ambiguous to anyone listing the page's buttons, and "Copy" is a substring of
-   *  each name passed here, which is what keeps the visible label a valid part of the accessible one
-   *  (WCAG 2.5.3 Label in Name). */
-  copyAccessibleName: string;
-  /** This component has several call sites in this tab (the export command, and one per publish
-   *  CLI's "ask the assistant" line) — the id is caller-supplied rather than a constant baked into
-   *  this component, same reason `copyAccessibleName` is. */
-  agentHandleId: string;
+  t: Translate;
   useCopyLine: StaticSiteTabProps["hooks"]["useWiredCopyToClipboard"];
 }, _optional = {}) {
   const { copied, copy } = useCopyLineHook();
@@ -54,10 +22,10 @@ function CopyLine({
         type="button"
         className="btn-secondary"
         onClick={() => void copy(text)}
-        aria-label={copyAccessibleName}
-        {...agentHandle({ handle: agentHandleId }, { role: "button", label: copyAccessibleName })}
+        aria-label={t("Copy the export command")}
+        {...agentHandle({ handle: "deployment-static-site-export-command-copy" }, { role: "button", label: t("Copy the export command") })}
       >
-        <span aria-live="polite">{copied ? copiedLabel : copyLabel}</span>
+        <span aria-live="polite">{copied ? t("Copied!") : t("Copy")}</span>
       </button>
     </div>
   );
@@ -70,9 +38,12 @@ function CopyLine({
  *  (two failed-count checks, one optional `outputDir`) counted directly in `ExportRunResult` pushed
  *  it to 11 — same reasoning `PublishPreviewAction`'s own doc gives for splitting the publish half of
  *  this tab. No behavior moved, only where the branches are counted. */
-function ExportRunCounts({ run, t: translate }: { run: AdminExportRunSnapshot; t: Translate }, _optional = {}) {
-  const counts = run.counts;
-  if (!counts) throw new Error("completed export run has no counts");
+// ExportRunResult admits counts before rendering this child.
+function ExportRunCounts({ counts, outputDir, t: translate }: {
+  counts: NonNullable<AdminExportRunSnapshot['counts']>;
+  outputDir: AdminExportRunSnapshot['outputDir'];
+  t: Translate;
+}, _optional = {}) {
   return (
     <div className="deployment-facts">
       <div className="deployment-fact">
@@ -89,11 +60,11 @@ function ExportRunCounts({ run, t: translate }: { run: AdminExportRunSnapshot; t
           {counts.assetsFailed > 0 ? `, ${counts.assetsFailed} ${translate("failed")}` : ""}
         </span>
       </div>
-      {run.outputDir ? (
+      {outputDir ? (
         <div className="deployment-fact">
           <span className="deployment-fact-label">{translate("Written to")}</span>
           <span className="deployment-fact-value">
-            <code translate="no">{run.outputDir}</code>
+            <code translate="no">{outputDir}</code>
           </span>
         </div>
       ) : null}
@@ -151,7 +122,7 @@ function ExportRunResult({ run, t: translate }: { run: AdminExportRunSnapshot; t
   if (run.status !== "completed" || !run.counts) return null;
   return (
     <>
-      <ExportRunCounts run={run} t={translate} />
+      <ExportRunCounts counts={run.counts} outputDir={run.outputDir} t={translate} />
       <ExportRunFailures run={run} t={translate} />
     </>
   );
@@ -250,13 +221,7 @@ function StaticExportCommand({ t: translate , deps, hooks }: { t: Translate } & 
         <p className="card-lead">
           {translate(copy.exportDescription)}
         </p>
-        <CopyLine useCopyLine={hooks.useWiredCopyToClipboard}
-          text={copy.exportCommand}
-          copyLabel={translate("Copy")}
-          copiedLabel={translate("Copied!")}
-          copyAccessibleName={translate("Copy the export command")}
-          agentHandleId="deployment-static-site-export-command-copy"
-        />
+        <CopyExportCommand useCopyLine={hooks.useWiredCopyToClipboard} text={copy.exportCommand} t={translate} />
         <p className="deployment-action-reason">
           {translate("Replace <dir> with the folder to write into. It is a required argument — there is no default.")}
         </p>

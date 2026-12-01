@@ -10,18 +10,11 @@
 /** Loose provider option bag; values need not be JSON-serializable. */
 export type UnknownRecord = Record<string, unknown>;
 
-/**
- * One file to publish, keyed by its deploy-relative path.
- *
- * `sourcePath` is optional provenance the caller may attach (e.g. the path
- * in its own file model) purely for diagnostics/logging — this package
- * never reads it.
- */
+/** One file to publish, keyed by its deploy-relative path. */
 export interface DeployFile {
   file: string;
   data: Buffer | Uint8Array | string;
   contentType?: string;
-  sourcePath?: string;
 }
 
 /**

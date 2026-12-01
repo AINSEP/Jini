@@ -28,7 +28,6 @@ export interface FilesystemPort extends SourceReaderPort {
   writeText(args: { path: string; text: string }): void;
   createTempDirectory(args: { parent: string; prefix: string }): string;
   createDirectory(args: { path: string }): void;
-  ensureDirectory(args: { path: string }): void;
   copyDirectory(args: { source: string; destination: string }): void;
   removeDirectory(args: { path: string }): void;
 }
@@ -36,8 +35,4 @@ export interface FilesystemPort extends SourceReaderPort {
 export interface PackageInstallerPort {
   /** Install the manifest already written in directory; return captured output, never exit. */
   install(args: { directory: string }): Promise<ProcessResult>;
-}
-
-export interface CheckLoggerPort {
-  log(args: { projectKey: string; status: string; message: string }): void;
 }

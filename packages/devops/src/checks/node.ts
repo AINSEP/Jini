@@ -1,7 +1,6 @@
-import { execFile, type ExecFileException } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { EnvLoaderPort } from '../local-dev/index.js';
 import type { FilesystemPort, PackageInstallerPort, ProcessRunnerPort } from './ports.js';
 
 // Parser is supplied by the caller, so this Node entry keeps TypeScript an optional peer.
@@ -19,7 +18,6 @@ export function createNodeFilesystem(_args: Record<string, never>, _optional: Re
     writeText: ({ path: file, text }) => { writeFileSync(file, text); },
     createTempDirectory: ({ parent, prefix }) => mkdtempSync(path.join(parent, prefix)),
     createDirectory: ({ path: dir }) => { mkdirSync(dir); },
-    ensureDirectory: ({ path: dir }) => { mkdirSync(dir, { recursive: true }); },
     copyDirectory: ({ source, destination }) => {
       // MOVE: The caller owns the reserved root; exclusive copy still protects every entry inside it.
       for (const entry of readdirSync(source)) {
@@ -30,25 +28,14 @@ export function createNodeFilesystem(_args: Record<string, never>, _optional: Re
   };
 }
 
-/** Uses Node's environment precedence: exported variables win over file values. Requires Node 20.12+. */
-export function createNodeEnvLoader(_args: Record<string, never>, _optional: Record<string, never> = {}): EnvLoaderPort {
-  return { load: ({ path: file }) => { process.loadEnvFile(file); } };
-}
-
 /** Shell-free runner; captures compiler output and reports signals/spawn failures as null exits. */
-/** 0 on success, the child's numeric exit status on failure, or null when it never exited normally. */
-function processExitCode(error: ExecFileException | null): number | null {
-  if (!error) return 0;
-  return typeof error.code === 'number' ? error.code : null;
-}
-
-export function createNodeProcessRunner(_args: Record<string, never>, { maxBuffer = 32 * 1024 * 1024, timeoutMs = 300_000 }: {
-  maxBuffer?: number; timeoutMs?: number;
+export function createNodeProcessRunner(_args: Record<string, never>, { timeoutMs = 300_000 }: {
+  timeoutMs?: number;
 } = {}): ProcessRunnerPort {
   return {
     run: ({ command, args, cwd }) => new Promise((resolve) => {
-      execFile(command, [...args], { cwd, encoding: 'utf8', maxBuffer, timeout: timeoutMs }, (error, stdout, stderr) => {
-        const exitCode = processExitCode(error);
+      execFile(command, [...args], { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: timeoutMs }, (error, stdout, stderr) => {
+        const exitCode = error ? (typeof error.code === 'number' ? error.code : null) : 0;
         resolve({ exitCode, stdout, stderr: stderr || error?.message || '' });
       });
     }),

@@ -15,14 +15,7 @@ import type { assertNotRedirected, redirectGuardInit } from '../core/redirect-gu
 import type { safeDnsLabel, safeProjectLabel } from './naming.js';
 import type { checkDeploymentUrl, normalizeDeploymentUrl, waitForReachableDeploymentUrl } from './reachability.js';
 import type { DeployError, DeployTarget, UnknownRecord } from '../core/deploy-types.js';
-import type { ArtifactStorePort } from '../core/artifact-store.js';
-
-/**
- * The resolved saved credential a module builds its target from: always a
- * `token`, plus whatever extra fields that host's credential carries (an
- * account id, bucket coordinates, ...).
- */
-export type DeployTargetCredential = { readonly token: string } & Readonly<Record<string, string | undefined>>;
+import type { ArtifactStorePort, DeployTargetCredential } from '@jini-ai/core/contracts/site/devops-deploy';
 
 /**
  * The per-call timeout classes the kit's `fetch` is used with. Same names as
