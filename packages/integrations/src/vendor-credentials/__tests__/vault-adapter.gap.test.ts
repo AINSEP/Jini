@@ -94,6 +94,108 @@ describe("updateAccountLabel", () => {
   });
 });
 
+/** Keep real vault CAS semantics while observing or faulting only the injected write port. */
+async function revisionFixture({ initial = row(), adapterPolicy = policy }: {
+  initial?: VaultRecord | null; adapterPolicy?: CredentialVaultAdapterPolicy;
+}) {
+  const memory = new InMemoryVaultRepo({});
+  if (initial) await memory.put({ record: initial, expectedRevision: null });
+  const patchMeta = vi.fn(memory.patchMeta.bind(memory));
+  const vault: VaultRepoPort = { find: memory.find.bind(memory), list: memory.list.bind(memory),
+    put: memory.put.bind(memory), delete: memory.delete.bind(memory), patchMeta };
+  return { memory, patchMeta, repo: new VendorCredentialSetVaultRepo({ vault, policy: adapterPolicy }) };
+}
+
+describe("updateAccountLabelIfRevision", () => {
+  const input = { workspaceId: "site", id: "v1", accountLabel: "new-account", expectedRevision: 1 };
+
+  it("patches only the account label at the probed revision and returns the committed revision", async () => {
+    const initial = row();
+    const { repo, memory, patchMeta } = await revisionFixture({ initial });
+    expect(await repo.updateAccountLabelIfRevision(input)).toEqual({ id: "v1", revision: 2 });
+    expect(patchMeta.mock.calls).toEqual([[{ workspaceId: "site", id: "v1", expectedRevision: 1,
+      patch: { accountLabel: "new-account" }, updatedAt: "t0" }]]);
+    expect(await memory.find({ workspaceId: "site", id: "v1" })).toEqual({
+      ...initial, revision: 2, meta: { ...initial.meta, accountLabel: "new-account" },
+    });
+    expect(await repo.findById({ workspaceId: "site", id: "v1" })).toMatchObject({ accountLabel: "new-account", sealed });
+  });
+
+  it("does not create a credential for a probe whose row has disappeared", async () => {
+    const { repo, memory, patchMeta } = await revisionFixture({ initial: null });
+    expect(await repo.updateAccountLabelIfRevision(input)).toBeNull();
+    expect(patchMeta.mock.calls).toEqual([]);
+    expect(await memory.find({ workspaceId: "site", id: "v1" })).toBeNull();
+  });
+
+  it("ignores a probe whose expected revision is older than the current row", async () => {
+    const { repo, memory, patchMeta } = await revisionFixture({});
+    await memory.patchMeta({ workspaceId: "site", id: "v1", expectedRevision: 1,
+      patch: { accountLabel: "rotated-account" }, updatedAt: "t1" });
+    const current = await memory.find({ workspaceId: "site", id: "v1" });
+    expect(current).toMatchObject({ revision: 2, meta: { accountLabel: "rotated-account" } });
+    expect(await repo.updateAccountLabelIfRevision(input)).toBeNull();
+    expect(patchMeta.mock.calls).toEqual([]);
+    expect(await memory.find({ workspaceId: "site", id: "v1" })).toEqual(current);
+  });
+
+  it("never patches a credential owned by another host even at the expected revision", async () => {
+    const initial = row({ ownerKey: "foreign" });
+    const { repo, memory, patchMeta } = await revisionFixture({ initial });
+    expect(await repo.updateAccountLabelIfRevision(input)).toBeNull();
+    expect(patchMeta.mock.calls).toEqual([]);
+    expect(await memory.find({ workspaceId: "site", id: "v1" })).toEqual(initial);
+  });
+
+  it("refuses an account label removed by the host metadata parser without changing the row", async () => {
+    const metaParsers = createVaultMetaParsers({}, { parsers: { vendor: ({ meta }) => {
+      if (typeof meta !== "object" || meta === null) throw new Error("meta must be an object");
+      return Object.fromEntries(Object.entries(meta).filter(([key, value]) =>
+        key !== "accountLabel" || (typeof value === "string" && value.trim() !== "")));
+    } } });
+    const { repo, memory, patchMeta } = await revisionFixture({ adapterPolicy: { ...policy, metaParsers } });
+    const result = repo.updateAccountLabelIfRevision({ ...input, accountLabel: "   " });
+    await expect(result).rejects.toBeInstanceOf(VaultError);
+    await expect(result).rejects.toMatchObject({ code: "invalid-meta" });
+    expect(patchMeta.mock.calls).toEqual([]);
+    expect(await memory.find({ workspaceId: "site", id: "v1" })).toEqual(row());
+  });
+
+  it("returns the existing revision without a write when the account label already matches", async () => {
+    const { repo, memory, patchMeta } = await revisionFixture({});
+    expect(await repo.updateAccountLabelIfRevision({ ...input, accountLabel: "acct" })).toEqual({ id: "v1", revision: 1 });
+    expect(patchMeta.mock.calls).toEqual([]);
+    expect(await memory.find({ workspaceId: "site", id: "v1" })).toEqual(row());
+  });
+
+  it("never retries a probe against a replacement key that wins the atomic write", async () => {
+    const { repo, memory, patchMeta } = await revisionFixture({});
+    const replacement = row({ revision: 2, sealed: { ...sealed, ciphertext: "replacement-key" },
+      meta: { credentialType: "vendor", worksFor: ["acme"], accountLabel: "replacement-account" }, updatedAt: "t1" });
+    patchMeta.mockImplementationOnce(async required => {
+      // Commit the rotation after the adapter's read, immediately before its compare-and-swap.
+      await memory.put({ record: replacement, expectedRevision: 1 });
+      return memory.patchMeta(required);
+    });
+    expect(await repo.updateAccountLabelIfRevision(input)).toBeNull();
+    expect(patchMeta.mock.calls).toEqual([[{ workspaceId: "site", id: "v1", expectedRevision: 1,
+      patch: { accountLabel: "new-account" }, updatedAt: "t0" }]]);
+    expect(await memory.find({ workspaceId: "site", id: "v1" })).toEqual(replacement);
+    expect(await repo.findById({ workspaceId: "site", id: "v1" })).toMatchObject({ accountLabel: "replacement-account", sealed: replacement.sealed });
+  });
+
+  it.each([new Error("disk full"), new VaultError({ code: "invalid-record" }), "storage disconnected"])(
+    "propagates a non-conflict patch failure unchanged: %s", async failure => {
+      const { repo, memory, patchMeta } = await revisionFixture({});
+      patchMeta.mockRejectedValueOnce(failure);
+      await expect(repo.updateAccountLabelIfRevision(input)).rejects.toBe(failure);
+      expect(patchMeta.mock.calls).toEqual([[{ workspaceId: "site", id: "v1", expectedRevision: 1,
+        patch: { accountLabel: "new-account" }, updatedAt: "t0" }]]);
+      expect(await memory.find({ workspaceId: "site", id: "v1" })).toEqual(row());
+    },
+  );
+});
+
 describe("vendor repo delete and listing", () => {
   it("delete removes an owned row at its current revision; a missing or foreign row is left alone", async () => {
     const vault: VaultRepoPort = { find: vi.fn().mockResolvedValueOnce(row({ revision: 6 })).mockResolvedValueOnce(null).mockResolvedValueOnce(row({ ownerKey: "foreign" })),
