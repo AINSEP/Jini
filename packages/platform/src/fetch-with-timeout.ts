@@ -255,9 +255,7 @@ export async function fetchWithTimeout(
  * Fetches and consumes text inside one timeout scope. The returned response keeps its metadata
  * and has a consumed body. No retries; other fetch/read errors propagate unchanged.
  * @throws {FetchTimeoutError} The timeout ends fetch or body consumption before caller abort.
- * @throws {RangeError} Invalid byte cap.
- * @throws {ResponseLimitExceededError} Observed bytes exceed the optional cap.
- * @throws {TypeError} Malformed UTF-8 when strict decoding is enabled.
+ * @throws {RangeError | TypeError} See {@link readFetchResponseText} for opt-in guards.
  * @complexity O(n) time and text storage for n response bytes, optionally capped.
  */
 export async function fetchTextWithTimeout(

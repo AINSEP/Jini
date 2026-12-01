@@ -57,6 +57,6 @@ function responseHeaders(response: HttpResponse): Headers {
   return resultHeaders;
 }
 
-function responseBody(response: HttpResponse): string | Buffer {
+function responseBody(response: HttpResponse): string | Buffer<ArrayBuffer> {
   return response.bodyBytes === undefined ? response.bodyText : Buffer.from(response.bodyBytes);
 }
