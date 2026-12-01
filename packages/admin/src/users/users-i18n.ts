@@ -1,3 +1,4 @@
+import { PEOPLE_TRANSLATIONS } from "../core/i18n-people.js";
 import { ADMIN_COMMON_I18N } from "../core/i18n-common.js";
 import { translationEntry } from "../shell/lib/translation-entry.js";
 import { mergeLocaleOverlays, createDictionaryTranslator } from '@jini-ai/core/text';
@@ -161,6 +162,7 @@ const OWNER_LABELS: Record<string, string> = {
 const USERS_DICT: Record<string, Record<string, string>> = mergeLocaleOverlays(
   { base: USERS_TRANSLATIONS },
   { overlays: [
+    PEOPLE_TRANSLATIONS,
     Object.fromEntries(Object.entries(OWNER_LABELS).map(([locale, owner]) => [locale, { Owner: owner }])),
     PASSWORD_FIELD_TRANSLATIONS,
     RESET_PASSWORD_INFO_TRANSLATIONS,

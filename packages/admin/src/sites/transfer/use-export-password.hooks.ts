@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** The one operation the reveal flow needs from the host's site-transfer client. */
 export interface ExportPasswordPort {
@@ -27,22 +27,18 @@ export function useExportPassword({ port, labels, canManageSavedKeys, identity, 
   const [revealingId, setRevealingId] = useState<string | null>(null);
   const [passwordCopied, setPasswordCopied] = useState(false);
   const generation = useRef(0);
+  // Keep the shared reset stable so the effect runs only when the reveal scope changes.
+  const hidePassword = useCallback(() => {
+    generation.current += 1;
+    setRevealedPassword(null);
+    setRevealingId(null);
+    setPasswordCopied(false);
+    setPasswordError(null);
+  }, []);
   useEffect(() => {
-    generation.current += 1;
-    setRevealedPassword(null);
-    setRevealingId(null);
-    setPasswordCopied(false);
-    setPasswordError(null);
+    hidePassword();
     return () => { generation.current += 1; };
-  }, [identity, canManageSavedKeys]);
-
-  function hidePassword() {
-    generation.current += 1;
-    setRevealedPassword(null);
-    setRevealingId(null);
-    setPasswordCopied(false);
-    setPasswordError(null);
-  }
+  }, [identity, canManageSavedKeys, hidePassword]);
 
   async function revealPassword({ shareId }: { shareId: string }, _revealOptional = {}) {
     if (!canManageSavedKeys) return;
@@ -58,7 +54,6 @@ export function useExportPassword({ port, labels, canManageSavedKeys, identity, 
       if (request === generation.current) setRevealingId(null);
     }
   }
-
   async function copyPassword() {
     if (!revealedPassword || !canManageSavedKeys) return;
     const request = generation.current;
@@ -67,6 +62,5 @@ export function useExportPassword({ port, labels, canManageSavedKeys, identity, 
     setPasswordCopied(copied);
     setPasswordError(copied ? null : labels.copyFailed);
   }
-
   return { revealedPassword: canManageSavedKeys ? revealedPassword : null, passwordError, revealingId, passwordCopied, revealPassword, copyPassword, hidePassword };
 }

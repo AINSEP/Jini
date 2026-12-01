@@ -30,13 +30,6 @@ export const STORED_KEY_OTHER_PROVIDER_COPY = "Your saved key is for a different
 /** {@link ProbeErrorDescribers.describeProbeError}'s copy for a stored key with no saved endpoint. Also a dictionary key. */
 export const STORED_KEY_NO_ENDPOINT_COPY = "Your saved key has no provider saved with it. Paste the key again to test it.";
 
-/** Mirrors `normalizeEndpoint` in the server's `stored-credential-probe.ts` (trim, strip trailing
- *  slashes, no case folding). The two must agree, or a screen and the server disagree about which
- *  endpoint a stored key belongs to. */
-function normalizeEndpoint({ baseUrl }: { baseUrl: string }, _options = {}): string {
-  return trimCharsEnd({ text: baseUrl.trim(), chars: "/" });
-}
-
 /**
  * True when a key is stored and the server recorded a DIFFERENT endpoint for it than the form's —
  * the provider-switch case. The server only lets a key it holds go to the endpoint it was saved for,
@@ -51,7 +44,7 @@ function normalizeEndpoint({ baseUrl }: { baseUrl: string }, _options = {}): str
 export function storedKeyIsForOtherEndpoint({ stored, baseUrl }: { stored: StoredCredentialEndpoint | null; baseUrl: string }, _options = {}): boolean {
   const storedBaseUrl = stored?.isSet ? stored.baseUrl?.trim() : "";
   if (!storedBaseUrl) return false;
-  return normalizeEndpoint({ baseUrl: storedBaseUrl }) !== normalizeEndpoint({ baseUrl });
+  return trimCharsEnd({ text: storedBaseUrl, chars: "/" }) !== trimCharsEnd({ text: baseUrl.trim(), chars: "/" });
 }
 
 /** A key a probe can use HERE — typed into the field, or stored on the server for this endpoint. A

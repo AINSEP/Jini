@@ -6,16 +6,11 @@
 export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   es: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You do not have permission to do that.": "No tienes permiso para hacer eso.",
     "It is still in use — remove that assignment/attachment first.": "Todavía está en uso; primero quita esa asignación o adjunto.",
     "That permission is not recognized.": "Ese permiso no se reconoce.",
-    "You cannot grant a permission you do not hold.": "No puedes otorgar un permiso que no posees.",
-    "Please correct the highlighted fields.": "Corrige los campos resaltados.",
-  People: "Personas",
   "Roles & Permissions": "Roles y permisos",
   "Loading roles & permissions…": "Cargando roles y permisos…",
 
-  Roles: "Roles",
   "Role name": "Nombre del rol",
   "Create role": "Crear rol",
   "No roles yet.": "Aún no hay roles.",
@@ -25,7 +20,6 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   "Actions for role": "Acciones para el rol",
   "Actions for policy": "Acciones para la política",
 
-  Policies: "Políticas",
   "Policy name": "Nombre de la política",
   "Description (optional)": "Descripción (opcional)",
   "Create policy": "Crear política",
@@ -71,16 +65,11 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   id: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You do not have permission to do that.": "Anda tidak memiliki izin untuk melakukan itu.",
     "It is still in use — remove that assignment/attachment first.": "Masih digunakan — hapus dulu penetapan/lampiran tersebut.",
     "That permission is not recognized.": "Izin itu tidak dikenali.",
-    "You cannot grant a permission you do not hold.": "Anda tidak dapat memberikan izin yang tidak Anda miliki.",
-    "Please correct the highlighted fields.": "Perbaiki kolom yang ditandai.",
-  People: "Orang",
   "Roles & Permissions": "Peran & Izin",
   "Loading roles & permissions…": "Memuat peran & izin…",
 
-  Roles: "Peran",
   "Role name": "Nama peran",
   "Create role": "Buat peran",
   "No roles yet.": "Belum ada peran.",
@@ -90,7 +79,6 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   "Actions for role": "Tindakan untuk peran",
   "Actions for policy": "Tindakan untuk kebijakan",
 
-  Policies: "Kebijakan",
   "Policy name": "Nama kebijakan",
   "Description (optional)": "Deskripsi (opsional)",
   "Create policy": "Buat kebijakan",
@@ -130,16 +118,11 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   de: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You do not have permission to do that.": "Sie haben keine Berechtigung dafür.",
     "It is still in use — remove that assignment/attachment first.": "Wird noch verwendet – entfernen Sie zuerst diese Zuweisung/Zuordnung.",
     "That permission is not recognized.": "Diese Berechtigung wird nicht erkannt.",
-    "You cannot grant a permission you do not hold.": "Sie können keine Berechtigung erteilen, die Sie selbst nicht besitzen.",
-    "Please correct the highlighted fields.": "Bitte korrigieren Sie die markierten Felder.",
-  People: "Personen",
   "Roles & Permissions": "Rollen & Berechtigungen",
   "Loading roles & permissions…": "Rollen & Berechtigungen werden geladen…",
 
-  Roles: "Rollen",
   "Role name": "Rollenname",
   "Create role": "Rolle erstellen",
   "No roles yet.": "Noch keine Rollen.",
@@ -149,7 +132,6 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   "Actions for role": "Aktionen für Rolle",
   "Actions for policy": "Aktionen für Richtlinie",
 
-  Policies: "Richtlinien",
   "Policy name": "Richtlinienname",
   "Description (optional)": "Beschreibung (optional)",
   "Create policy": "Richtlinie erstellen",
@@ -189,16 +171,11 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   "zh-CN": {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You do not have permission to do that.": "您没有执行此操作的权限。",
     "It is still in use — remove that assignment/attachment first.": "仍在使用中——请先移除该分配/关联。",
     "That permission is not recognized.": "无法识别该权限。",
-    "You cannot grant a permission you do not hold.": "您不能授予您自己都不具备的权限。",
-    "Please correct the highlighted fields.": "请更正高亮显示的字段。",
-  People: "人员",
   "Roles & Permissions": "角色与权限",
   "Loading roles & permissions…": "正在加载角色与权限…",
 
-  Roles: "角色",
   "Role name": "角色名称",
   "Create role": "创建角色",
   "No roles yet.": "暂无角色。",
@@ -208,7 +185,6 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   "Actions for role": "角色操作",
   "Actions for policy": "策略操作",
 
-  Policies: "策略",
   "Policy name": "策略名称",
   "Description (optional)": "描述（可选）",
   "Create policy": "创建策略",
@@ -248,16 +224,11 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   "zh-TW": {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You do not have permission to do that.": "您沒有執行此操作的權限。",
     "It is still in use — remove that assignment/attachment first.": "仍在使用中——請先移除該指派/關聯。",
     "That permission is not recognized.": "無法識別該權限。",
-    "You cannot grant a permission you do not hold.": "您不能授予您自己都不具備的權限。",
-    "Please correct the highlighted fields.": "請更正醒目提示的欄位。",
-  People: "人員",
   "Roles & Permissions": "角色與權限",
   "Loading roles & permissions…": "正在載入角色與權限…",
 
-  Roles: "角色",
   "Role name": "角色名稱",
   "Create role": "建立角色",
   "No roles yet.": "尚無角色。",
@@ -267,7 +238,6 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   "Actions for role": "角色操作",
   "Actions for policy": "政策操作",
 
-  Policies: "政策",
   "Policy name": "政策名稱",
   "Description (optional)": "描述（選填）",
   "Create policy": "建立政策",
@@ -307,16 +277,11 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   "pt-BR": {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You do not have permission to do that.": "Você não tem permissão para fazer isso.",
     "It is still in use — remove that assignment/attachment first.": "Ainda está em uso — remova essa atribuição/vínculo primeiro.",
     "That permission is not recognized.": "Essa permissão não é reconhecida.",
-    "You cannot grant a permission you do not hold.": "Você não pode conceder uma permissão que você mesmo não possui.",
-    "Please correct the highlighted fields.": "Corrija os campos destacados.",
-  People: "Pessoas",
   "Roles & Permissions": "Funções e permissões",
   "Loading roles & permissions…": "Carregando funções e permissões…",
 
-  Roles: "Funções",
   "Role name": "Nome da função",
   "Create role": "Criar função",
   "No roles yet.": "Ainda não há funções.",
@@ -326,7 +291,6 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   "Actions for role": "Ações para a função",
   "Actions for policy": "Ações para a política",
 
-  Policies: "Políticas",
   "Policy name": "Nome da política",
   "Description (optional)": "Descrição (opcional)",
   "Create policy": "Criar política",
@@ -366,16 +330,11 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   },
   ru: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You do not have permission to do that.": "У вас нет прав для этого действия.",
     "It is still in use — remove that assignment/attachment first.": "Всё ещё используется — сначала удалите это назначение/привязку.",
     "That permission is not recognized.": "Это право не распознано.",
-    "You cannot grant a permission you do not hold.": "Вы не можете предоставить право, которого у вас самих нет.",
-    "Please correct the highlighted fields.": "Исправьте выделенные поля.",
-  People: "Люди",
   "Roles & Permissions": "Роли и разрешения",
   "Loading roles & permissions…": "Загрузка ролей и разрешений…",
 
-  Roles: "Роли",
   "Role name": "Название роли",
   "Create role": "Создать роль",
   "No roles yet.": "Ролей пока нет.",
@@ -385,7 +344,6 @@ export const ROLES_TRANSLATIONS_A: Record<string, Record<string, string>> = {
   "Actions for role": "Действия для роли",
   "Actions for policy": "Действия для политики",
 
-  Policies: "Политики",
   "Policy name": "Название политики",
   "Description (optional)": "Описание (необязательно)",
   "Create policy": "Создать политику",

@@ -5,6 +5,8 @@
  * state lives in `widget-embed-extension.hooks.ts`.
  */
 
+import { isNonArrayRecord } from "@jini-ai/core/records";
+
 /** Widget types whose config is media content and so can be overridden per placement. */
 const PLACEMENT_CONTENT_TYPES: readonly string[] = ["media", "gallery"];
 
@@ -18,18 +20,16 @@ export interface PlacementContentDraft {
   content: Record<string, unknown>;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Seeds the draft when the dialog opens: an existing override is edited as-is; otherwise the
  * widget's saved config is the starting point, so choosing "Custom for this post" begins from what
  * the spot shows today instead of an empty list.
  */
 export function initialPlacementDraft(required: { attrsContent: unknown; widgetConfig: unknown }): PlacementContentDraft {
-  if (isRecord(required.attrsContent)) return { custom: true, content: required.attrsContent };
-  return { custom: false, content: isRecord(required.widgetConfig) ? { ...required.widgetConfig } : {} };
+  const override = { value: required.attrsContent };
+  if (isNonArrayRecord(override)) return { custom: true, content: override.value };
+  const config = { value: required.widgetConfig };
+  return { custom: false, content: isNonArrayRecord(config) ? { ...config.value } : {} };
 }
 
 /** The value written to `attrs.content` on Save: the override, or `null` to use the widget's. */

@@ -7,15 +7,11 @@ import { translationEntry } from "../../shell/lib/translation-entry.js";
 export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
   ru: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "Вы не можете предоставить право, которого у вас самих нет.",
-    "You do not have permission to do that.": "У вас нет прав для этого действия.",
     "That username is already in use.": "Это имя пользователя уже используется.",
     "The workspace must keep at least one active owner.": "В рабочей области должен остаться хотя бы один активный владелец.",
     "You cannot delete your own account.": "Вы не можете удалить собственную учётную запись.",
     "This user is in the Trash; restore them first.": "Этот пользователь находится в Корзине; сначала восстановите его.",
     "A user with this username is in the Trash; restore or delete them permanently first.": "Пользователь с этим именем уже находится в Корзине; сначала восстановите его или удалите окончательно.",
-    "Please correct the highlighted fields.": "Исправьте выделенные поля.",
-    People: "Люди",
     Users: "Пользователи",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "Учётные записи операторов с доступом к этой админ-панели — назначайте роли и политики или отключайте доступ.",
@@ -42,8 +38,6 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
 
     "No users yet.": "Пользователей пока нет.",
     "Create your first operator account to get started.": "Создайте свою первую учётную запись оператора, чтобы начать.",
-    Roles: "Роли",
-    Policies: "Политики",
 
     "Disable this user?": "Отключить этого пользователя?",
     "They will not be able to sign in until re-enabled.": "Он не сможет войти в систему, пока учётная запись не будет снова включена.",
@@ -73,15 +67,11 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
   },
   fa: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "شما نمی‌توانید مجوزی را که خودتان ندارید، اعطا کنید.",
-    "You do not have permission to do that.": "شما مجوز انجام این کار را ندارید.",
     "That username is already in use.": "این نام کاربری قبلاً استفاده شده است.",
     "The workspace must keep at least one active owner.": "فضای کاری باید حداقل یک مالک فعال داشته باشد.",
     "You cannot delete your own account.": "نمی‌توانید حساب خودتان را حذف کنید.",
     "This user is in the Trash; restore them first.": "این کاربر در زباله‌دان است؛ ابتدا آن را بازیابی کنید.",
     "A user with this username is in the Trash; restore or delete them permanently first.": "کاربری با این نام کاربری در حال حاضر در زباله‌دان است؛ ابتدا آن را بازیابی یا برای همیشه حذف کنید.",
-    "Please correct the highlighted fields.": "لطفاً فیلدهای برجسته‌شده را اصلاح کنید.",
-    People: "افراد",
     Users: "کاربران",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "حساب‌های اپراتور با دسترسی به این پنل مدیریت — نقش و خط‌مشی تعیین کنید یا دسترسی را غیرفعال کنید.",
@@ -108,8 +98,6 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
 
     "No users yet.": "هنوز کاربری وجود ندارد.",
     "Create your first operator account to get started.": "برای شروع، اولین حساب اپراتور خود را ایجاد کنید.",
-    Roles: "نقش‌ها",
-    Policies: "خط‌مشی‌ها",
 
     "Disable this user?": "این کاربر غیرفعال شود؟",
     "They will not be able to sign in until re-enabled.": "تا زمانی که دوباره فعال نشود، امکان ورود نخواهد داشت.",
@@ -139,15 +127,11 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
   },
   ar: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "لا يمكنك منح إذن لا تملكه أنت نفسك.",
-    "You do not have permission to do that.": "ليس لديك إذن للقيام بذلك.",
     "That username is already in use.": "اسم المستخدم هذا مستخدم بالفعل.",
     "The workspace must keep at least one active owner.": "يجب أن تحتفظ مساحة العمل بمالك نشط واحد على الأقل.",
     "You cannot delete your own account.": "لا يمكنك حذف حسابك الخاص.",
     "This user is in the Trash; restore them first.": "هذا المستخدم موجود في سلة المهملات؛ استعده أولاً.",
     "A user with this username is in the Trash; restore or delete them permanently first.": "يوجد بالفعل مستخدم بهذا الاسم في سلة المهملات؛ استعده أو احذفه نهائيًا أولاً.",
-    "Please correct the highlighted fields.": "يرجى تصحيح الحقول المميزة.",
-    People: "الأشخاص",
     Users: "المستخدمون",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "حسابات المشغّلين التي لديها وصول إلى لوحة الإدارة هذه — عيّن أدوارًا وسياسات، أو عطّل الوصول.",
@@ -174,8 +158,6 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
 
     "No users yet.": "لا يوجد مستخدمون بعد.",
     "Create your first operator account to get started.": "أنشئ أول حساب مشغّل لك للبدء.",
-    Roles: "الأدوار",
-    Policies: "السياسات",
 
     "Disable this user?": "تعطيل هذا المستخدم؟",
     "They will not be able to sign in until re-enabled.": "لن يتمكن من تسجيل الدخول حتى تتم إعادة تفعيل الحساب.",
@@ -205,15 +187,11 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
   },
   ja: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "自分が持っていない権限を付与することはできません。",
-    "You do not have permission to do that.": "この操作を行う権限がありません。",
     "That username is already in use.": "そのユーザー名は既に使用されています。",
     "The workspace must keep at least one active owner.": "ワークスペースには少なくとも1人のアクティブなオーナーが必要です。",
     "You cannot delete your own account.": "自分のアカウントは削除できません。",
     "This user is in the Trash; restore them first.": "このユーザーはゴミ箱に入っています。先に復元してください。",
     "A user with this username is in the Trash; restore or delete them permanently first.": "同じユーザー名のユーザーがすでにゴミ箱にあります。先に復元するか完全に削除してください。",
-    "Please correct the highlighted fields.": "強調表示されている項目を修正してください。",
-    People: "アカウント",
     Users: "ユーザー",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "この管理画面にアクセスできる運用担当者アカウントです。ロールやポリシーを割り当てたり、アクセスを無効にしたりできます。",
@@ -240,8 +218,6 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
 
     "No users yet.": "まだユーザーがいません。",
     "Create your first operator account to get started.": "最初の運用担当者アカウントを作成して開始しましょう。",
-    Roles: "ロール",
-    Policies: "ポリシー",
 
     "Disable this user?": "このユーザーを無効にしますか？",
     "They will not be able to sign in until re-enabled.": "再度有効にするまでサインインできなくなります。",
@@ -271,15 +247,11 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
   },
   ko: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "본인이 가지고 있지 않은 권한은 부여할 수 없습니다.",
-    "You do not have permission to do that.": "이 작업을 수행할 권한이 없습니다.",
     "That username is already in use.": "해당 사용자 이름은 이미 사용 중입니다.",
     "The workspace must keep at least one active owner.": "워크스페이스에는 활성 소유자가 최소 한 명 있어야 합니다.",
     "You cannot delete your own account.": "자신의 계정은 삭제할 수 없습니다.",
     "This user is in the Trash; restore them first.": "이 사용자는 휴지통에 있습니다. 먼저 복원하세요.",
     "A user with this username is in the Trash; restore or delete them permanently first.": "이 사용자 이름을 가진 사용자가 이미 휴지통에 있습니다. 먼저 복원하거나 영구 삭제하세요.",
-    "Please correct the highlighted fields.": "강조 표시된 항목을 수정해 주세요.",
-    People: "계정",
     Users: "사용자",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "이 관리자 화면에 접근할 수 있는 운영자 계정입니다 — 역할과 정책을 할당하거나 접근을 비활성화하세요.",
@@ -306,8 +278,6 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
 
     "No users yet.": "아직 사용자가 없습니다.",
     "Create your first operator account to get started.": "시작하려면 첫 운영자 계정을 생성하세요.",
-    Roles: "역할",
-    Policies: "정책",
 
     "Disable this user?": "이 사용자를 비활성화하시겠습니까?",
     "They will not be able to sign in until re-enabled.": "다시 활성화될 때까지 로그인할 수 없습니다.",
@@ -337,15 +307,11 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
   },
   pl: {
     // rules.ts's describeApiError overrides (C4) — untranslated until this pass.
-    "You cannot grant a permission you do not hold.": "Nie możesz nadać uprawnienia, którego sam nie posiadasz.",
-    "You do not have permission to do that.": "Nie masz uprawnień, aby to zrobić.",
     "That username is already in use.": "Ta nazwa użytkownika jest już zajęta.",
     "The workspace must keep at least one active owner.": "Przestrzeń robocza musi mieć co najmniej jednego aktywnego właściciela.",
     "You cannot delete your own account.": "Nie możesz usunąć własnego konta.",
     "This user is in the Trash; restore them first.": "Ten użytkownik znajduje się w Koszu; najpierw go przywróć.",
     "A user with this username is in the Trash; restore or delete them permanently first.": "Użytkownik o tej nazwie znajduje się już w Koszu; najpierw go przywróć lub usuń trwale.",
-    "Please correct the highlighted fields.": "Popraw zaznaczone pola.",
-    People: "Osoby",
     Users: "Użytkownicy",
     "Operator accounts with access to this admin — assign roles and policies, or disable access.":
       "Konta operatorów z dostępem do tego panelu administracyjnego — przypisuj role i zasady lub wyłączaj dostęp.",
@@ -372,8 +338,6 @@ export const USERS_TRANSLATIONS_B: Record<string, Record<string, string>> = {
 
     "No users yet.": "Nie ma jeszcze żadnych użytkowników.",
     "Create your first operator account to get started.": "Utwórz swoje pierwsze konto operatora, aby zacząć.",
-    Roles: "Role",
-    Policies: "Zasady",
 
     "Disable this user?": "Wyłączyć tego użytkownika?",
     "They will not be able to sign in until re-enabled.": "Nie będzie mógł się zalogować, dopóki konto nie zostanie ponownie włączone.",

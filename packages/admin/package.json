@@ -61,11 +61,6 @@
       "./playground/adapters/http": "universal",
       "./playground/adapters/memory": "universal",
       "./playground/conformance": "universal",
-      "./source-control": "universal",
-      "./source-control/react": "browser",
-      "./source-control/adapters/http": "universal",
-      "./source-control/adapters/memory": "universal",
-      "./source-control/conformance": "universal",
       "./agent-plugins": "universal",
       "./agent-plugins/react": "browser",
       "./agent-plugins/adapters/http": "universal",
@@ -1404,31 +1399,6 @@
       "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
       "import": "./dist/playground/conformance/playground-api.conformance.js",
       "default": "./dist/playground/conformance/playground-api.conformance.js"
-    },
-    "./source-control": {
-      "types": "./dist/source-control/index.d.ts",
-      "import": "./dist/source-control/index.js",
-      "default": "./dist/source-control/index.js"
-    },
-    "./source-control/react": {
-      "types": "./dist/source-control/react/index.d.ts",
-      "import": "./dist/source-control/react/index.js",
-      "default": "./dist/source-control/react/index.js"
-    },
-    "./source-control/adapters/http": {
-      "types": "./dist/source-control/adapters/http.d.ts",
-      "import": "./dist/source-control/adapters/http.js",
-      "default": "./dist/source-control/adapters/http.js"
-    },
-    "./source-control/adapters/memory": {
-      "types": "./dist/source-control/adapters/memory.d.ts",
-      "import": "./dist/source-control/adapters/memory.js",
-      "default": "./dist/source-control/adapters/memory.js"
-    },
-    "./source-control/conformance": {
-      "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
-      "import": "./dist/source-control/conformance/source-control-api.conformance.js",
-      "default": "./dist/source-control/conformance/source-control-api.conformance.js"
     },
     "./agent-plugins": {
       "types": "./dist/agent-plugins/index.d.ts",

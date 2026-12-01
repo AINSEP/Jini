@@ -7406,7 +7406,6 @@
   "types": "./dist/shell/lib/version-conflict.d.ts",
   "symbols": {
    "RequestErrorGuard": "type:f62e5167c8",
-   "SaveConflict": "interface:94c6f7f685",
    "VERSION_CONFLICT_MESSAGE": "variable:004278168d",
    "VersionConflict": "interface:a582ce7d51",
    "createVersionConflict": "function:bca7d1c04e"
@@ -7424,12 +7423,6 @@
    "AdminRequestOps": "type:d993659e1e",
    "VISITOR_TOOLS_CONFLICT_CODE": "variable:b716396090",
    "VISITOR_TOOLS_NAMESPACE": "variable:c155e5d355",
-   "VisitorToolConfigureInput": "interface:90aff98a42",
-   "VisitorToolLimits": "interface:d6b2d3da30",
-   "VisitorToolMode": "type:519ffe87b1",
-   "VisitorToolView": "interface:92ea1b9dca",
-   "VisitorToolsPort": "interface:360caca02e",
-   "VisitorToolsView": "interface:b7e98becff",
    "createVisitorToolsPort": "function:35dadc6a97"
   }
  },
@@ -7448,43 +7441,6 @@
    "ExportPasswordLabels": "interface:bfc5d95495",
    "ExportPasswordPort": "interface:7e48c0a867",
    "useExportPassword": "function:fc91136b80"
-  }
- },
- "./source-control": {
-  "types": "./dist/source-control/index.d.ts",
-  "symbols": {
-   "SourceControlApiPort": "interface:d3cae051d8",
-   "SourceControlConnection": "type:4bfea0e61f",
-   "SourceControlCredential": "interface:63eb3dba47",
-   "SourceControlCredentialInput": "interface:02d0ae7df6",
-   "SourceControlCredentialPatch": "interface:a33f600567",
-   "SourceControlDraft": "interface:a82f8be635",
-   "SourceControlField": "interface:56b31b8e81",
-   "SourceControlProvider": "interface:b335d53596",
-   "SourceControlProviderInfo": "interface:dc0aa7d2ba",
-   "SourceControlRequestOptions": "interface:9787cb3226",
-   "SourceControlState": "interface:ee337de83c",
-   "SourceControlTransportPort": "interface:827d44620a",
-   "buildSourceControlConnection": "function:171cdb0174",
-   "createSourceControlController": "function:9388c446d8",
-   "defaultSourceControlCredential": "function:3b5f3a0e37",
-   "sourceControlApiToken": "variable:61337d806d",
-   "sourceControlMessagesEn": "variable:f990149e34",
-   "sourceControlModule": "variable:314efd6c77",
-   "sourceControlProviders": "function:665cdbaeb9",
-   "sourceControlReady": "function:424ed5b17f"
-  }
- },
- "./source-control/adapters/http": {
-  "types": "./dist/source-control/adapters/http.d.ts",
-  "symbols": {
-   "createHttpSourceControlApi": "function:df9f4d122e"
-  }
- },
- "./source-control/adapters/memory": {
-  "types": "./dist/source-control/adapters/memory.d.ts",
-  "symbols": {
-   "createMemorySourceControlApi": "function:13f29c6a7b"
   }
  },
  "./source-control/api/source-control-api": {
@@ -7506,12 +7462,6 @@
    "AdminSourceControlProvidersSnapshot": "interface:cdf95c8251"
   }
  },
- "./source-control/conformance": {
-  "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
-  "symbols": {
-   "runSourceControlApiConformance": "function:4085a73ade"
-  }
- },
  "./source-control/host/hooks/source-control-credentials-port.hooks": {
   "types": "./dist/source-control/host/hooks/source-control-credentials-port.hooks.d.ts",
   "symbols": {
@@ -7523,14 +7473,6 @@
   "symbols": {
    "NavigateToRoute": "type:313e1519ad",
    "navigateSourceControlTab": "function:c31c52997d"
-  }
- },
- "./source-control/react": {
-  "types": "./dist/source-control/react/index.d.ts",
-  "symbols": {
-   "SourceControlControllerContext": "variable:3de95c885e",
-   "sourceControl": "function:c6c5b10301",
-   "useSourceControlPorts": "function:ec50a270ef"
   }
  },
  "./source-control/source-control-i18n": {
