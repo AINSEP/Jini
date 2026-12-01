@@ -9,7 +9,7 @@
  * uses to tell a deleted redirect from one an operator merely switched off.
  */
 import type { TrashAdapter, TrashMarkerResult, TrashPurgeOutcome } from "@jini-ai/cms/trash";
-import { compareAndDelete, flipMarker, lazyKernel } from "@jini-ai/cms/trash/site/adapters/marker-sql";
+import { compareAndDelete, flipMarker } from "@jini-ai/cms/trash/site/adapters/marker-sql";
 import type { MarkerStore } from "./marker-sql.js";
 import { loose } from "@jini-ai/cms/trash/sql";
 import { DYNAMIC_SET_LIMIT, RedirectValidationError } from "../../../core/redirect-wildcard-cap.js";
@@ -62,13 +62,12 @@ export function createRedirectTrashAdapter({ store, tables }: { store: MarkerSto
   const REDIRECTS_TABLE = tables.redirects;
   const REDIRECT_REVISIONS_TABLE = tables.revisions;
   const REDIRECT_HITS_TABLE = tables.hits;
-  const kernel = lazyKernel({ store });
   return {
     entityType: REDIRECT_ENTITY_TYPE,
 
     async hide(required): Promise<TrashMarkerResult> {
       return flipMarker({
-        kernel: kernel(),
+        kernel: store,
         table: REDIRECTS_TABLE,
         set: { status: REDIRECT_HIDDEN_STATUS, updated_at: required.at },
         from: { column: "status", op: "<>", value: REDIRECT_HIDDEN_STATUS },
@@ -79,20 +78,20 @@ export function createRedirectTrashAdapter({ store, tables }: { store: MarkerSto
     },
 
     async unhide(required): Promise<TrashMarkerResult> {
-      return restoreRedirectMarker({ kernel: kernel(), table: REDIRECTS_TABLE, required });
+      return restoreRedirectMarker({ kernel: store, table: REDIRECTS_TABLE, required });
     },
 
     /** @complexity O(r) for r revisions of the one redirect. */
     async purge(required): Promise<TrashPurgeOutcome> {
       return compareAndDelete({
-        kernel: kernel(),
+        kernel: store,
         table: REDIRECTS_TABLE,
         workspaceId: required.workspaceId,
         entityId: required.entityId,
         expectedVersion: required.expectedVersion,
         cascade: async ({ workspaceId, entityId }) => {
           for (const table of [REDIRECT_REVISIONS_TABLE, REDIRECT_HITS_TABLE]) {
-            await kernel().run((db) =>
+            await store.run((db) =>
               loose(db).deleteFrom(table).where("workspace_id", "=", workspaceId).where("redirect_id", "=", entityId).execute()
             );
           }

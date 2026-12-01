@@ -5,7 +5,7 @@
  * unparseable is still trashable and restorable.
  */
 import type { TrashAdapter, TrashMarkerResult, TrashPurgeOutcome } from "../../index.js";
-import { compareAndDelete, flipMarker, lazyKernel } from "./marker-sql.js";
+import { compareAndDelete, flipMarker } from "./marker-sql.js";
 import type { MarkerStore } from "./marker-sql.js";
 import { loose } from "../../sql/index.js";
 
@@ -29,34 +29,22 @@ type PostTrashAdapterDeps<DB> = {
  * @complexity O(1) to build.
  */
 export function createPostTrashAdapter<DB>({ store, tableExists }: PostTrashAdapterDeps<DB>, _optional: Record<string, never> = {}): TrashAdapter {
-  const kernel = lazyKernel({ store });
-  const cascade = createPostPurgeCascade({ kernel, tableExists });
+  const cascade = createPostPurgeCascade({ kernel: store, tableExists });
+  const transition = ({ input, hidden }: { input: Parameters<TrashAdapter["hide"]>[0]; hidden: boolean }): Promise<TrashMarkerResult> =>
+    flipMarker({
+      kernel: store,
+      table: POSTS_TABLE,
+      set: { deleted_at: hidden ? input.at : null, updated_at: input.at },
+      from: { column: "deleted_at", op: hidden ? "is" : "is not", value: null },
+      workspaceId: input.workspaceId,
+      entityId: input.entityId,
+      expectedVersion: input.expectedVersion,
+    });
   return {
     entityType: POST_ENTITY_TYPE,
 
-    async hide(required): Promise<TrashMarkerResult> {
-      return flipMarker({
-        kernel: kernel(),
-        table: POSTS_TABLE,
-        set: { deleted_at: required.at, updated_at: required.at },
-        from: { column: "deleted_at", op: "is", value: null },
-        workspaceId: required.workspaceId,
-        entityId: required.entityId,
-        expectedVersion: required.expectedVersion,
-      });
-    },
-
-    async unhide(required): Promise<TrashMarkerResult> {
-      return flipMarker({
-        kernel: kernel(),
-        table: POSTS_TABLE,
-        set: { deleted_at: null, updated_at: required.at },
-        from: { column: "deleted_at", op: "is not", value: null },
-        workspaceId: required.workspaceId,
-        entityId: required.entityId,
-        expectedVersion: required.expectedVersion,
-      });
-    },
+    hide: async input => transition({ input, hidden: true }),
+    unhide: async input => transition({ input, hidden: false }),
 
     /**
      * The revision ledger and the search projection go WITH the row.
@@ -71,7 +59,7 @@ export function createPostTrashAdapter<DB>({ store, tableExists }: PostTrashAdap
      */
     async purge(required): Promise<TrashPurgeOutcome> {
       return compareAndDelete({
-        kernel: kernel(),
+        kernel: store,
         table: POSTS_TABLE,
         workspaceId: required.workspaceId,
         entityId: required.entityId,
@@ -84,22 +72,22 @@ export function createPostTrashAdapter<DB>({ store, tableExists }: PostTrashAdap
 
 /** Removes dependent rows and lazily caches whether this backend has the search projection. */
 function createPostPurgeCascade<DB>({ kernel, tableExists }: {
-  kernel: () => MarkerStore<DB>;
+  kernel: MarkerStore<DB>;
   tableExists: PostTrashAdapterDeps<DB>["tableExists"];
 }): (required: { workspaceId: string; entityId: string }) => Promise<void> {
   // The search projection exists only where the database has a full-text index built on it (SQLite's
   // FTS5); asked once, on the first purge.
   let hasSearchDocument: Promise<boolean> | undefined;
   return async ({ workspaceId, entityId }) => {
-    await kernel().run((db) =>
+    await kernel.run((db) =>
       loose(db).deleteFrom(POST_REVISIONS_TABLE).where("workspace_id", "=", workspaceId).where("post_id", "=", entityId).execute()
     );
-    hasSearchDocument ??= tableExists({ kernel: kernel(), table: POST_SEARCH_DOCUMENT_TABLE }).catch((error: unknown) => {
+    hasSearchDocument ??= tableExists({ kernel, table: POST_SEARCH_DOCUMENT_TABLE }).catch((error: unknown) => {
       hasSearchDocument = undefined; // a failed probe is not an answer; ask again next time
       throw error;
     });
     if (await hasSearchDocument) {
-      await kernel().run((db) => loose(db).deleteFrom(POST_SEARCH_DOCUMENT_TABLE).where("post_id", "=", entityId).execute());
+      await kernel.run((db) => loose(db).deleteFrom(POST_SEARCH_DOCUMENT_TABLE).where("post_id", "=", entityId).execute());
     }
   };
 }
