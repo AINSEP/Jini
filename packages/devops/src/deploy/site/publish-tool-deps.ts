@@ -6,7 +6,6 @@ import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confir
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import type { SurfaceCardsPort, SurfaceCardSecretDeps, SurfaceCardSecretOptions, SecretCardForm, SurfaceOutcomeSpec } from '@jini-ai/core/contracts/cards';
 import type { PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
-import type { ToolFailureDiagnostic } from '@jini-ai/core/contracts/site/daemon-tool-recovery';
 import type { CredentialTokenHint } from '@jini-ai/core/contracts/site/secrets-credential-token';
 import type { UIResource } from '@jini-ai/core/contracts/site/protocol-mcp-ui';
 import type { LoadInstalledDeployTargets } from "@jini-ai/devops/deploy/site/deploy-targets/types";

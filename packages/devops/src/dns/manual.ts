@@ -157,6 +157,6 @@ export function createManualDnsProvider(required: { readonly resolver: Authorita
       const inventory = lookups.some(found => found.kind === 'unknown') ? 'unknown' as const : 'complete' as const;
       return providerOk({ value: { records, inventory } });
     },
-    instructions: (instructionsRequired, instructionsOptional = {}) => renderDnsInstructions(instructionsRequired, instructionsOptional),
+    instructions: renderDnsInstructions,
   };
 }

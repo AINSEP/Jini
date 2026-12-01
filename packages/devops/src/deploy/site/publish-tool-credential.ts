@@ -1,6 +1,6 @@
 import { PublishCredentialValidationError, isSecretField } from './publish-credentials/store-validation.js';
 import { requireStaticPublishTarget } from './publish-tool-execution.js';
-import { ToolInputError, requireInputRecord, type ToolHandler, type ToolRegistration } from '@jini-ai/core';
+import { ToolInputError, requireInputRecord, type ToolHandler } from '@jini-ai/core';
 import { adaptLegacyAuthorize } from '@jini-ai/core';
 import { nowIso as clockNowIso } from '@jini-ai/core/primitives';
 import type { StaticPublishToolDeps } from './publish-tool-deps.js';
