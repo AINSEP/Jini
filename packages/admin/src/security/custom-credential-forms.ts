@@ -57,7 +57,7 @@ export function customCredentialNameTaken({ rows, name }: { rows: readonly Acces
  * bare-username check into the shared gate would make a stray character typed into that field on a
  * rename-only Save incorrectly enable a `PUT` with nothing else to send. A custom row is the opposite:
  * `AccessTokenRow.username` (2026-09-01) is a REAL persisted, independently-editable fact, and
- * the host's `replaceCustomCredential` needs a Save button that lights up for
+ * the host's custom replacement path needs a Save button that lights up for
  * "operator only fixed the username" the exact way it already does for "operator only renamed it" —
  * the live incident this whole field exists for (a saved credential with a wrong/missing username,
  * token already correct).

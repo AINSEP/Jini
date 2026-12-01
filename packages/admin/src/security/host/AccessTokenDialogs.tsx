@@ -7,7 +7,7 @@ import { invalidAdditionalHosts } from "../credential-forms.rules.js";
 import { type AccessTokenProviderInfo } from "../access-token-providers.js";
 import type { AccessTokensController } from "./hooks/use-access-tokens.hooks.js";
 import type { AccessTokensTabBindings } from "./AccessTokensTab.js";
-import { WorksForField } from "./AccessTokenFields.js";
+import { TokenTextField, WorksForField } from "./AccessTokenFields.js";
 
 /**
  * Native `<dialog>` confirm — same `.confirm-dialog` foundation `styles.css:2880` documents (`[open]`-
@@ -107,12 +107,6 @@ function AdditionalHostsField({ value, onChange, translate }: { value: string; o
   );
 }
 
-/** Local API keys live in Shared Keys; this site's selection is only a grant/reference. */
-function CustomKeyStorageChoice({ controller }: { controller: AccessTokensController }) {
-
-  return <p className="field-hint">{controller.t(controller.projectKeysAvailable ? "Save to project and use on this site" : "This site only")}</p>;
-}
-
 /**
  * The "Add custom provider" form (`AccessTokensCategoryFilter`'s own button opens it) — a
  * standalone native `<dialog>`, not a per-provider `AddTokenForm` (this file's own header on why a
@@ -145,7 +139,9 @@ export const AddCustomCredentialDialog = forwardRef<HTMLDialogElement, { control
         {...agentHandle({ handle: "security-access-tokens-add-custom-dialog" }, { role: "region", label: "Add a custom provider not in the built-in list" })}
       >
         <h2 id={titleId}>{translate("Add custom provider")}</h2>
-        <CustomCredentialNameField controller={controller} form={form} translate={translate} />
+        <TokenTextField id="security-add-custom-name" label={<>{translate("Name")}<RequiredFieldMarker /></>} value={form.name}
+          onChange={name => controller.setCustomAddField({ name })} hint={translate("A short label so you can tell this apart from your other saved credentials.")}
+          handle="security-access-tokens-add-custom-name" handleLabel="This custom provider's display name, e.g. a registrar" />
         <CustomCredentialUrlField bindings={bindings} controller={controller} form={form} translate={translate} baseUrlInvalid={baseUrlInvalid} />
         <AdditionalHostsField
           value={form.additionalHosts}
@@ -153,9 +149,11 @@ export const AddCustomCredentialDialog = forwardRef<HTMLDialogElement, { control
           translate={translate}
         />
         <CustomCredentialTokenField SecretInput={bindings.kit.SecretInput} controller={controller} form={form} translate={translate} />
-        <CustomCredentialUsernameField controller={controller} form={form} translate={translate} />
+        <TokenTextField id="security-add-custom-username" label={translate("Username")} value={form.username}
+          onChange={username => controller.setCustomAddField({ username })} hint={translate("Optional — only needed if this provider authenticates a token against a username.")}
+          handle="security-access-tokens-add-custom-username" handleLabel="This provider's username, if it authenticates a token against one" />
         <CustomCredentialCategoryField bindings={bindings} controller={controller} form={form} translate={translate} />
-        <CustomKeyStorageChoice controller={controller} />
+        <p className="field-hint">{controller.t(controller.projectKeysAvailable ? "Save to project and use on this site" : "This site only")}</p>
         <WorksForField bindings={bindings} value={form.worksFor} options={controller.worksForOptions} onChange={worksFor => controller.setCustomAddField({ worksFor })} t={translate} />
         {form.error ? (
           <p className="save-error" role="alert">
@@ -182,25 +180,6 @@ function RemoveConfirmActions({ bindings, row, close, confirm, translate }: { bi
           <button type="button" className="btn-danger" onClick={confirm}>
             {translate(removeLabel)}
           </button>
-        </div>
-  );
-}
-
-function CustomCredentialNameField({ controller, form, translate }: { controller: AccessTokensController; form: AccessTokensController["customAddForm"]; translate: Translate }, _optional: Record<string, never> = {}) {
-  return (
-<div className="field">
-          <label className="field-label" htmlFor="security-add-custom-name">
-            {translate("Name")}
-            <RequiredFieldMarker />
-          </label>
-          <input
-            id="security-add-custom-name"
-            type="text"
-            value={form.name}
-            onChange={(e) => controller.setCustomAddField({ name: e.target.value })}
-            {...agentHandle({ handle: "security-access-tokens-add-custom-name" }, { role: "field", label: "This custom provider's display name, e.g. a registrar" })}
-          />
-          <p className="field-hint">{translate("A short label so you can tell this apart from your other saved credentials.")}</p>
         </div>
   );
 }
@@ -242,24 +221,6 @@ function CustomCredentialTokenField({ controller, form, translate, SecretInput }
             toggleAttrs={agentHandle({ handle: "security-access-tokens-add-custom-token-toggle" }, { role: "button", label: "Show or hide the access token" })}
           />
           <p className="field-hint">{translate("This will not be shown again for security purposes.")}</p>
-        </div>
-  );
-}
-
-function CustomCredentialUsernameField({ controller, form, translate }: { controller: AccessTokensController; form: AccessTokensController["customAddForm"]; translate: Translate }, _optional: Record<string, never> = {}) {
-  return (
-<div className="field">
-          <label className="field-label" htmlFor="security-add-custom-username">
-            {translate("Username")}
-          </label>
-          <input
-            id="security-add-custom-username"
-            type="text"
-            value={form.username}
-            onChange={(e) => controller.setCustomAddField({ username: e.target.value })}
-            {...agentHandle({ handle: "security-access-tokens-add-custom-username" }, { role: "field", label: "This provider's username, if it authenticates a token against one" })}
-          />
-          <p className="field-hint">{translate("Optional — only needed if this provider authenticates a token against a username.")}</p>
         </div>
   );
 }

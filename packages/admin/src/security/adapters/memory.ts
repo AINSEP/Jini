@@ -33,7 +33,6 @@ function memorySharedKeys({ sources }: { sources: readonly AdminCredentialCopySo
  * `projectKeysAvailable` adds project-key use and reports the flag on the custom store's snapshot. */
 export function createMemorySecurityApi({ providers = [], rows = [], executionMode, sharedKeys, projectKeysAvailable, siteName = 'this-site' }: { providers?: readonly CredentialProvider[]; rows?: readonly CredentialSummary[]; executionMode?: AdminPublishExecutionMode; sharedKeys?: { sources: readonly AdminCredentialCopySource[] }; projectKeysAvailable?: boolean; siteName?: string }, _optional = {}): SecurityApiPort {
   let items = rows.map(r => Object.freeze({ ...r })); let sequence = 0;
-  const nextSequence = () => { sequence += 1; return sequence; };
   function store(kind: CredentialKind): CredentialStorePort {
     function isDefaultFor({ patch, providerId }: { patch: CredentialPatch; providerId: string }, { initial }: { initial?: CredentialSummary | undefined } = {}) {
       if (kind === 'custom') return false;
@@ -59,7 +58,7 @@ export function createMemorySecurityApi({ providers = [], rows = [], executionMo
       /** Reads through this port's own `list`, so a replaced `list` (a failing store in a test) also governs the snapshot. */
       async snapshot(_r, o = {}) { return { rows: await this.list({}, o), ...(kind === 'publish' && executionMode ? { executionMode } : {}), ...(kind === 'custom' && projectKeysAvailable !== undefined ? { projectKeysAvailable } : {}) }; },
       async create(input, o = {}) { o.signal?.throwIfAborted(); if (!Object.values(input.connection).some(v => v.trim()) || !input.label.trim()) throw new Error('Incomplete credential');
-        const providerId = kind === 'custom' ? '' : input.connection.providerId ?? ''; check(input.label, providerId); return insert(project({ id: `credential-${nextSequence()}`, patch: input, providerId, label: input.label })); },
+        const providerId = kind === 'custom' ? '' : input.connection.providerId ?? ''; check(input.label, providerId); return insert(project({ id: `credential-${++sequence}`, patch: input, providerId, label: input.label })); },
       async update({ id, patch }, o = {}) { o.signal?.throwIfAborted(); const old = items.find(r => r.id === id && r.kind === kind); if (!old) throw new Error('Credential not found');
         const label = patch.label ?? old.label; check(label, old.providerId, id); return insert(project({ id, patch, providerId: old.providerId, label }, { initial: old })); },
       async remove({ id }, o = {}) { o.signal?.throwIfAborted(); const old = items.find(r => r.id === id && r.kind === kind); items = items.filter(r => !(r.id === id && r.kind === kind)); if (old?.isDefault) { const next = items.filter(r => r.kind === kind && r.providerId === old.providerId).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]; if (next) insert(Object.freeze({ ...next, isDefault: true })); } },

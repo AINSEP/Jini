@@ -1,6 +1,7 @@
 import type { AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor, AdminPublishTargetField } from "../deployment/api/deployment-api.types.js";
 import type { AdminSourceControlProviderDescriptor } from "../source-control/api/source-control-api.types.js";
 import { accessTokenCategoryLabel, type AccessTokenCategoryInfo } from "./access-token-categories.js";
+import { fieldsAroundToken } from "./credential-forms.rules.js";
 import type { AccessTokenKind, AccessTokenProviderRef, AccessTokenRow, AccessTokenRowCategoryId } from "./access-token-rows.js";
 
 /** The one id shared by the source-control token kind and its category. */
@@ -233,11 +234,5 @@ export function extraFieldsAroundToken({ info }: { info: AccessTokenProviderInfo
   before: readonly AdminPublishTargetField[];
   after: readonly AdminPublishTargetField[];
 } {
-  const declared = info.publishCredential?.fields ?? [];
-  const tokenIndex = declared.findIndex((field) => field.name === info.publishCredential?.tokenField);
-  const beforeNames = new Set(declared.slice(0, Math.max(tokenIndex, 0)).map((field) => field.name));
-  return {
-    before: info.extraFields.filter((field) => beforeNames.has(field.name)),
-    after: info.extraFields.filter((field) => !beforeNames.has(field.name)),
-  };
+  return fieldsAroundToken({ provider: { fields: info.publishCredential?.fields ?? [], tokenField: info.publishCredential?.tokenField } }, { extraFields: info.extraFields });
 }
