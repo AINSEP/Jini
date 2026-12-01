@@ -122,31 +122,13 @@ export function createJsonLineStream({ onMessage }: {
   onError?: (error: RangeError) => void;
 } = {}) {
   const state: JsonLineAccumulatorState = { pendingJson: '', pendingJsonLineCount: 0 };
-  const lines = createBoundedLineStream({
+  // The framer already exposes feed/flush. An incomplete JSON candidate stays
+  // ignored at EOF; only a new physical line can advance its classification.
+  return createBoundedLineStream({
     onLine: line => handleJsonLine({ state, line, onMessage }, { onError }),
     onOverflow: error => { resetPendingJson(state); onError(error); },
   });
 
-  return {
-    feed({ chunk }: { chunk: string }) {
-      lines.feed({ chunk });
-    },
-    flush() {
-      lines.flush();
-      // Any `pendingJson` still set at this point was, by construction, the
-      // most recent candidate `classifyJsonCandidate` judged structurally
-      // incomplete (an unclosed string/object/array) — the exact same
-      // judgment `JSON.parse` agrees with (verified by fuzz-testing 200k
-      // truncated-JSON candidates: zero cases where classify says
-      // 'incomplete' but JSON.parse would actually succeed), so a bare
-      // re-attempt at end-of-stream could never succeed. The origin file had
-      // a defensive `if (pendingJson && emit(pendingJson)) { pendingJson =
-      // '' }` here that was provably dead code; removed per this package's
-      // coverage-driven dead-branch discipline rather than left uncovered or
-      // suppressed. See archived provenance ledger.
-      // Ignore trailing non-JSON log lines on stdout.
-    },
-  };
 }
 
 export type JsonObjectScanFrame = { kind: 'object'; expect: 'keyOrEnd' | 'colon' | 'value' | 'commaOrEnd' };
