@@ -3,7 +3,7 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import { MediaPickerBridge } from "./MediaPickerBridge.js";
 import { useSeoCopy } from "../hooks/SeoPorts.hooks.js";
 import { useWiredMediaRefField, useMediaRefPresentation, handleSpread } from "../hooks/MediaRefField.hooks.js";
-import type { MediaRefFieldController } from "../hooks/MediaRefField.hooks.js";
+import type { MediaRefFieldController } from "../../models.js";
 
 import { interpolate } from '@jini-ai/core/text';
 /**

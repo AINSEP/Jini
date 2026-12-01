@@ -5,7 +5,6 @@ import { entryPickerOptions } from '../../rules.js';
 import type { EntryPickerController, SeoTranslator, SeoErrorFormatter } from '../../models.js';
 import type { AdminSeoPort } from '../../ports.js';
 import { useSeoOptions, useSeoPorts } from './SeoPorts.hooks.js';
-export type { EntryPickerController } from '../../models.js';
 export function useEntryPicker({ api }: { api: AdminSeoPort }, { t, describeError }: { t?: SeoTranslator | undefined; describeError?: SeoErrorFormatter | undefined } = {}): EntryPickerController {
   const query = useFetchQuery({ key: SEO_KEYS.choices, fetch: async () => {
     const [posts, pages] = await Promise.all([api.listSeoPosts({}), api.listSeoPages({})]);
