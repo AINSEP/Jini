@@ -13,7 +13,7 @@ import { type Translate, interpolate } from '@jini-ai/core/text';
 
 export const SOURCE_CONTROL_HREF = "/admin/source-control";
 
-export interface GitBackupCardProps {
+interface GitBackupCardProps {
   controller: GitBackupController;
   t: Translate;
   /** Core's `agentHandle`, injected by the host (never imported here). */

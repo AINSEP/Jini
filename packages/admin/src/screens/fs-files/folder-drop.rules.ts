@@ -4,7 +4,7 @@
  */
 
 /** Mirrors `errors.spec.md`'s `FolderDropError.reason` enum exactly. */
-export type FolderDropErrorReason = "not-a-directory" | "does-not-exist" | "endpoint-unreachable";
+type FolderDropErrorReason = "not-a-directory" | "does-not-exist" | "endpoint-unreachable";
 
 /** One notice shape at a time (`useState` holds at most one). `path-unavailable`: a folder was
  *  dropped but its OS path could not be read (a plain browser tab never exposes one), so the drop

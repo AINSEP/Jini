@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * hidden. Inside the desktop app the same route works, since its server is local too.
  */
 
-export interface UseNativeFolderPickerInput {
+interface UseNativeFolderPickerInput {
   /** Receives the chosen absolute path. Not called on Cancel. */
   readonly onPicked: (path: string) => void;
   /** Called once when the dialog could not be opened; the button hides itself at the same time. */

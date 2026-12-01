@@ -7,9 +7,9 @@
 
 /** The host's redirect effect: replaces browser history with `routePath` (or the host's legacy default
  *  when it is `undefined`) and notifies route subscribers after render. */
-export type UseIntegrationsRedirect = (required: { routePath?: string | undefined }, optional?: Record<string, never>) => void;
+type UseIntegrationsRedirect = (required: { routePath?: string | undefined }, optional?: Record<string, never>) => void;
 
-export interface IntegrationsRedirectProps {
+interface IntegrationsRedirectProps {
   /** Destination route path supplied by the migration adapter; `undefined` keeps the host hook's default. */
   routePath?: string | undefined;
   /** The host's redirect hook. Required: never defaulted to a hook this package owns. */

@@ -18,7 +18,7 @@ export type FormsModulePanelHook = (
 ) => { content: ReactNode };
 
 /** What the host injects into every forms panel. */
-export interface FormsPanelProps {
+interface FormsPanelProps {
   /** Custom hook: mounts a `forms.*` module page in the host admin scope. */
   useModulePanel: FormsModulePanelHook;
   /** The host's loading view while its admin scope is not ready; `editor` selects the editor copy. */

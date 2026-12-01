@@ -10,8 +10,8 @@ import { resolveActiveTabId } from '@jini-ai/core/text';
  * "View in Documents".
  */
 
-export const LIBRARY_TAB_IDS = ["upload", "documents"] as const;
-export type LibraryTabId = (typeof LIBRARY_TAB_IDS)[number];
+const LIBRARY_TAB_IDS = ["upload", "documents"] as const;
+type LibraryTabId = (typeof LIBRARY_TAB_IDS)[number];
 
 export function resolveLibraryTabId({ tabId }: { tabId: string | null | undefined }, _optional = {}): LibraryTabId {
   return resolveActiveTabId({ tabId: tabId, validIds: LIBRARY_TAB_IDS, defaultId: "upload" });
