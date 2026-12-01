@@ -5,9 +5,8 @@ import {
     ClientSecretBasic, ClientSecretPost, Configuration, None, ResponseBodyError,
     allowInsecureRequests, customFetch, genericGrantRequest, refreshTokenGrant,
 } from 'openid-client';
-import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs, OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 import { MAX_OAUTH_RESPONSE_BYTES } from './bounded-json.js';
-import { assertSafeProviderEndpoint } from './endpoint-safety.js';
 import { adaptOAuthResponse, mapProviderErrorCode, OAuthError } from './errors.js';
 import { createOAuthCustomFetch } from './guarded-transport.js';
 import type { OAuthClient, OAuthTokenSet, OAuthResource } from './ports.js';
@@ -51,7 +50,7 @@ export function createOAuthClientConfiguration({ client, endpoint, endpointName 
 export async function requestOAuthToken(requiredArgs: OAuthRequiredArgs<TokenRequestDeps & TokenRequestInput>,
     optionalArgs: OAuthOptionalArgs<TokenRequestDeps & TokenRequestInput> = {}): Promise<OAuthTokenSet> {
     const { tokenEndpoint, client, clock } = requiredArgs;
-    const endpoint = assertSafeProviderEndpoint({ raw: tokenEndpoint, label: 'token endpoint', guard: requiredArgs.guard });
+    const endpoint = requiredArgs.guard.assertSafeUrl({ raw: tokenEndpoint, label: 'token endpoint' });
     const params = new URLSearchParams(requiredArgs.params);
     applyResourceIndicators({ params, resource: optionalArgs.resource });
     const guardedFetch = createOAuthCustomFetch({

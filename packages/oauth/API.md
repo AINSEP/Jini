@@ -8,7 +8,7 @@ All entries use the Node runtime. Public operations take a required argument obj
 | `@jini-ai/oauth/testing` | Three independent memory store factories |
 | `@jini-ai/oauth/discovery-policy` | `createIssuerBoundDiscoveryPolicy`, `OAuthDiscoveryPolicy` |
 | `@jini-ai/oauth/dns-pinned-transport` | `createDnsPinnedOAuthTransport`, `DnsPinnedOAuthTransport`, `DnsPinnedOAuthTransportDeps` and DNS/address/dispatcher port types |
-| `@jini-ai/oauth/callback-page` | `renderOAuthCallbackPage`, `OAuthCallbackPageCopy`, `OAuthCallbackPageInput`, `OAuthCallbackPageOptions` |
+| `@jini-ai/oauth/callback-page` | `renderOAuthCallbackPage`, `OAuthCallbackPageCopy`, `OAuthCallbackPageInput` |
 | `@jini-ai/oauth/loopback-receiver` | `startLoopbackAuthorizationReceiver`, `MAX_CALLBACK_FIELDS`, `MAX_CALLBACK_FIELD_LENGTH`, `LoopbackAuthorizationReceiver`, `LoopbackAuthorizationResult`, `LoopbackReceiverOptions`, `LoopbackReceiverTimers` |
 
 The direct entries and root export the same implementations. The package depends on the kernel `@jini-ai/core`; hosts supply network policy, identity and persistence.
@@ -72,7 +72,7 @@ The names in the argument columns are fields of their respective objects. `http`
 
 ## Discovery policy and pinned transport
 
-`createIssuerBoundDiscoveryPolicy({})` returns `assertMetadata({ issuer, document })` and is the default discovery policy. Only explicit `metadataPolicy: "none"` disables binding; an alternate policy port may replace it. When the document supplies `issuer`, equality is exact; an omitted issuer retains the requested issuer fallback. Supplied authorization, token, registration and device endpoints must be absolute HTTPS URLs sharing the requested issuer's origin and containing no credentials. Missing endpoints retain discovery's existing handling. Policy rejection is terminal across fallback documents and advertised issuers.
+`createIssuerBoundDiscoveryPolicy({})` returns `assertMetadata({ issuer, document })` and is the default discovery policy. An alternate policy port may replace the default. When the document supplies `issuer`, equality is exact; an omitted issuer retains the requested issuer fallback. Supplied authorization, token, registration and device endpoints must be absolute HTTPS URLs sharing the requested issuer's origin and containing no credentials. Missing endpoints retain discovery's existing handling. Policy rejection is terminal across fallback documents and advertised issuers.
 
 Pass the policy in discovery's **second** object. It is opt-in, so prior discovery behavior remains until the host supplies it:
 

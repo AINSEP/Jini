@@ -2,7 +2,7 @@ import { OAUTH_PROTOCOL_ERROR_CODES } from './protocol-error-codes.js';
 import type { DynamicClientRegistrationDeps, DynamicClientRegistrationInput } from '@jini-ai/core/contracts/oauth';
 export type { DynamicClientRegistrationDeps, DynamicClientRegistrationInput } from '@jini-ai/core/contracts/oauth';
 import { defaultOAuthMessages } from './messages.js';
-import type { OAuthRequiredArgs, OAuthOptionalArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 import {
     dynamicClientRegistrationRequest, processDynamicClientRegistrationResponse,
     customFetch, allowInsecureRequests, ResponseBodyError, OperationProcessingError, RESPONSE_IS_NOT_CONFORM,
@@ -10,7 +10,6 @@ import {
 /** One-attempt RFC 7591 registration. Public clients use PKCE; a volunteered secret is returned for the application to protect. */
 import { assertOAuthAppOptions } from "./options.js";
 import { MAX_OAUTH_RESPONSE_BYTES, readOptionalString } from "./bounded-json.js";
-import { assertSafeProviderEndpoint } from "./endpoint-safety.js";
 import { adaptOAuthResponse, OAuthError } from "./errors.js";
 import type { OAuthClientAuthMethod, RegisteredOAuthClient } from "./ports.js";
 import { createOAuthCustomFetch } from './guarded-transport.js';
@@ -38,7 +37,7 @@ function resolveAuthMethod({ document }: { document: Record<string, unknown> },
 export async function registerOAuthClientDynamically(requiredArgs: OAuthRequiredArgs<DynamicClientRegistrationDeps & DynamicClientRegistrationInput>, optionalArgs: OAuthOptionalArgs<DynamicClientRegistrationDeps & DynamicClientRegistrationInput> = {}): Promise<RegisteredOAuthClient> {
     assertOAuthAppOptions(requiredArgs.options);
     const input = { ...optionalArgs, ...requiredArgs };
-    const endpoint = assertSafeProviderEndpoint({ raw: input.registrationEndpoint, label: 'registration endpoint', guard: input.guard });
+    const endpoint = input.guard.assertSafeUrl({ raw: input.registrationEndpoint, label: 'registration endpoint' });
     const guardedFetch = createOAuthCustomFetch({
         ...requiredArgs, timeoutMs: optionalArgs.timeoutMs ?? DEFAULT_REGISTRATION_TIMEOUT_MS,
         endpointLabel: 'registration endpoint', responseMessages: {

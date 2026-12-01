@@ -1,4 +1,4 @@
-import type { OAuthEmptyArgs } from '../args.js';
+import type { OAuthEmptyArgs } from '@jini-ai/core/contracts/oauth';
 import type { OAuthTokenSet, OAuthTokenStore } from '../ports.js';
 /** Single-process token store and compare-and-set leases. Production adapters own encryption and lease expiry. */
 export function createMemoryTokenStore(_requiredArgs: OAuthEmptyArgs): OAuthTokenStore {

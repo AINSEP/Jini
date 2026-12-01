@@ -7,7 +7,7 @@ const MAX_STORED_CHARS = 8_000_000;
 const MAX_RESULTS = 32;
 const SMALL_BLOCK_CHARS = 1024;
 
-export interface ToolResultPages {
+interface ToolResultPages {
   readonly tool: McpToolDef;
   project(required: { result: CallToolResult }, optional?: Record<string, never>): CallToolResult;
   clear(required: Record<string, never>, optional?: Record<string, never>): void;

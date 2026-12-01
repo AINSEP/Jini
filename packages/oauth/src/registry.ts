@@ -24,9 +24,8 @@ import type { OperatorOAuthProviderInput } from '@jini-ai/core/contracts/oauth';
 export type { OperatorOAuthProviderInput } from '@jini-ai/core/contracts/oauth';
 import type { OAuthProviderRegistry } from '@jini-ai/core/contracts/oauth';
 export type { OAuthProviderRegistry } from '@jini-ai/core/contracts/oauth';
-import type { OAuthRequiredArgs, OAuthOptionalArgs } from './args.js';
+import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 /** Provider descriptor validation and independent registries. No provider is registered as a module side effect. */
-import { assertSafeProviderEndpoint } from "./endpoint-safety.js";
 import { OAuthError } from "./errors.js";
 import type { OAuthGrantKind, OAuthProviderDescriptor, OAuthUrlGuard } from "./ports.js";
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -46,7 +45,7 @@ export function assertValidOAuthProvider({ descriptor, guard }: {
             operatorAction: "Declare at least one of the browser-redirect or device-code grants."
         });
     }
-    assertSafeProviderEndpoint({ raw: descriptor.tokenEndpoint, label: "token endpoint", guard });
+    guard.assertSafeUrl({ raw: descriptor.tokenEndpoint, label: "token endpoint" });
     if (descriptor.supportedGrants.includes("authorization_code")) {
         if (!descriptor.authorizationEndpoint) {
             throw new OAuthError({
@@ -54,7 +53,7 @@ export function assertValidOAuthProvider({ descriptor, guard }: {
                 operatorAction: "Add this provider's authorization endpoint URL."
             });
         }
-        assertSafeProviderEndpoint({ raw: descriptor.authorizationEndpoint, label: "authorization endpoint", guard });
+        guard.assertSafeUrl({ raw: descriptor.authorizationEndpoint, label: "authorization endpoint" });
     }
     if (descriptor.supportedGrants.includes("device_code")) {
         if (!descriptor.deviceAuthorizationEndpoint) {
@@ -63,7 +62,7 @@ export function assertValidOAuthProvider({ descriptor, guard }: {
                 operatorAction: "Add this provider's device authorization endpoint URL."
             });
         }
-        assertSafeProviderEndpoint({ raw: descriptor.deviceAuthorizationEndpoint, label: "device authorization endpoint", guard });
+        guard.assertSafeUrl({ raw: descriptor.deviceAuthorizationEndpoint, label: "device authorization endpoint" });
     }
 }
 export function buildOperatorOAuthProvider(requiredArgs: OAuthRequiredArgs<OperatorOAuthProviderInput> & {

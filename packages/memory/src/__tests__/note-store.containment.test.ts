@@ -65,7 +65,7 @@ describe('note ids are refused at the file-path boundary', () => {
     const d = dataDir();
     const store = createNoteStore(config);
     const entry = await store.upsertEntry({ dataDir: d, input: { id: '../escape', name: 'Hello World', type: 'user' } });
-    expect(entry.id).toBe(store.deriveId({ type: 'user', name: 'Hello World' }));
+    expect(entry.id).toBe('user_hello_world');
     expect(existsSync(join(d, 'escape.md'))).toBe(false);
   });
 });
@@ -143,14 +143,13 @@ describe('realpath containment', () => {
 });
 
 describe('read paths never create directories', () => {
-  it('readEntry, listEntries, readIndex, readConfig and listActiveEntries leave an empty data dir empty', async () => {
+  it('readEntry, listEntries, readIndex, readConfig leave an empty data dir empty', async () => {
     const d = dataDir();
     const store = createNoteStore(config);
     expect(await store.readEntry({ dataDir: d, id: 'x' })).toBeNull();
     expect(await store.listEntries({ dataDir: d })).toEqual([]);
     expect(await store.readIndex({ dataDir: d })).toContain('# Notes');
     expect(await store.readConfig({ dataDir: d })).toEqual({ enabled: true });
-    expect(await store.listActiveEntries({ dataDir: d })).toEqual([]);
     expect(existsSync(join(d, 'notes'))).toBe(false);
   });
 

@@ -44,18 +44,18 @@
  * responsibility ( Decision 4), not this generic wrapper's.
  * See docs/decisions/DR-002-protocol-resource-boundary.md.
  */
-import { batchOutcomeFor, normalizeToolInput, withNormalizationNotes, type ToolDescriptor } from '@jini-ai/core';
+import { batchOutcomeFor, isNonArrayRecord, normalizeToolInput, withNormalizationNotes, type ToolDescriptor } from '@jini-ai/core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { clampDeclaredBounds } from '@jini-ai/core/tool-input-repairs';
 import { unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { Validator, type Schema } from '@cfworker/json-schema';
 import { isPassthroughContentBlock, type CallToolResult, type Tool } from './adapters/sdk-wire.js';
-import { argumentShapeMessage, isRecord, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
+import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withArgumentContract, type McpToolArgumentContract } from './tool-arguments.js';
 import { safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
 import { scopeNestedSchemaRefs } from './schema-ref-scope.js';
 
 /** Why a described tool was not published as its own tool: a full list, a full schema budget, or no such descriptor. */
-export type ToolPublicationSkipReason = 'tool-limit' | 'schema-byte-limit' | 'not-found';
+type ToolPublicationSkipReason = 'tool-limit' | 'schema-byte-limit' | 'not-found';
 
 /** The outcome of publishing one described tool. */
 export type ToolPublication = { readonly wireName: string } | { readonly skipped: ToolPublicationSkipReason };
@@ -145,7 +145,7 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
  */
 function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown } {
   const checked = { value: payload };
-  if (!isRecord(checked)) return false;
+  if (!isNonArrayRecord(checked)) return false;
   const content = checked.value['content'];
   return Array.isArray(content) && content.every(block => isPassthroughContentBlock({ block }));
 }
@@ -174,7 +174,7 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
   if (isMcpContentEnvelope(payload)) {
     return { content: payload.content as CallToolResult['content'],
-      ...(isRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
+      ...(isNonArrayRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
       ...(isError ? { isError: true } : {}) };
   }
   // Compact on the wire: indentation made nested results ~2.5x larger for the model to read. A view
@@ -264,7 +264,7 @@ async function normalizeCallArguments(
   if (!tool.argumentNormalization?.schemaInput) return { args, notes: [] };
   const normalized = await normalizeToolInput({ input: args, registration: { descriptor: { id: tool.name, inputSchema: tool.inputSchema } } });
   const input = { value: normalized.input };
-  if (!isRecord(input)) throw new Error('normalization must produce one input object');
+  if (!isNonArrayRecord(input)) throw new Error('normalization must produce one input object');
   return { args: input.value, notes: normalized.notes };
 }
 

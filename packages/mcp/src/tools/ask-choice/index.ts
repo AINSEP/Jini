@@ -1,3 +1,4 @@
+import { SURFACE_EXCHANGE_ID_PARAM, SURFACE_DISMISSED_PARAM, SURFACE_TYPED_ANSWER_PARAM } from '@jini-ai/core';
 import { matchesOptions, parseQuestion, QuestionShapeError } from './question.js';
 import { ASK_CHOICE_INPUT_SCHEMA, ASK_CHOICE_INVOCATION_SCHEMA } from './schema.js';
 import type {
@@ -8,21 +9,17 @@ import type {
 export type * from './types.js';
 export { ASK_CHOICE_INPUT_SCHEMA } from './schema.js';
 export { createAskChoiceAnswerTicketStore } from './pending.js';
-export type { CustomAnswerCall, CustomAnswerCopy, CustomAnswerSplit } from './custom-answer.js';
+export type { CustomAnswerCall, CustomAnswerCopy } from './custom-answer.js';
 export {
   addCustomAnswerFields,
   CUSTOM_ANSWER_PARAM,
   CUSTOM_CHOICE_VALUE,
   customAnswerExchanges,
   mergeCustomAnswer,
-  splitCustomAnswer,
 } from './custom-answer.js';
 
 /** Existing callback wire keys; the tool's identity is supplied by the host. */
 export const ASK_CHOICE_ANSWER_TICKET_PARAM = '__askChoiceAnswerTicket';
-const SURFACE_EXCHANGE_ID_PARAM = '__exchangeId';
-const SURFACE_DISMISSED_PARAM = '__dismissed';
-const SURFACE_TYPED_ANSWER_PARAM = '__typedAnswer';
 
 function describeAnswer(params: Record<string, unknown>, messages: AskChoiceMessages): Record<string, unknown> {
   const choice = typeof params['choice'] === 'string' ? params['choice'] : undefined;

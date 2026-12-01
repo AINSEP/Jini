@@ -438,14 +438,12 @@
    "CUSTOM_CHOICE_VALUE": "variable:462a3c979c",
    "CustomAnswerCall": "interface:996a7282c8",
    "CustomAnswerCopy": "interface:01c295c1e4",
-   "CustomAnswerSplit": "interface:cea4b5aa1f",
    "addCustomAnswerFields": "function:a9b111b2dd",
    "askChoice": "function:c05b0f4955",
    "createAskChoiceAnswerTicketStore": "function:5b54777add",
    "createAskChoiceTool": "function:cd5b98c577",
    "customAnswerExchanges": "function:e2fcbfc041",
-   "mergeCustomAnswer": "function:d060e8ab6a",
-   "splitCustomAnswer": "function:d5c6b0f629"
+   "mergeCustomAnswer": "function:d060e8ab6a"
   }
  }
 }

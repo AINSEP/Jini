@@ -9,7 +9,7 @@
  * See docs/decisions/DR-005-proxy-argument-shapes.md.
  */
 import type { OutputUnit } from '@cfworker/json-schema';
-import { decodeToolInputObject, unwrapToolInputEnvelope } from '@jini-ai/core';
+import { decodeToolInputObject, isNonArrayRecord, unwrapToolInputEnvelope } from '@jini-ai/core';
 import { missingArgumentGuidance } from '@jini-ai/core/tool-input-repairs';
 import type { Tool } from './adapters/sdk-wire.js';
 
@@ -46,15 +46,6 @@ export function resolveMcpToolName(
   return name.startsWith('mcp__jini__') ? name.slice('mcp__jini__'.length) : name;
 }
 
-/** True for a plain JSON object (not `null`, not an array). */
-export function isRecord(
-  required: { value: unknown },
-  _optional: Record<string, never> = {},
-): required is { value: Record<string, unknown> } {
-  const { value } = required;
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
  * Renames each alias present in `args` to its canonical key, in place. An alias whose canonical key
  * already holds a different value is ambiguous and refused; an identical value collapses silently.
@@ -84,7 +75,7 @@ const CANONICAL_INTEGER = /^(?:0|[1-9]\d{0,14})$/;
 function coerceIntegerStrings({ args, properties }: { args: Record<string, unknown>; properties: Record<string, unknown> }): void {
   for (const [key, value] of Object.entries(args)) {
     const property = { value: properties[key] };
-    if (typeof value !== 'string' || !isRecord(property) || property.value.type !== 'integer') continue;
+    if (typeof value !== 'string' || !isNonArrayRecord(property) || property.value.type !== 'integer') continue;
     if (CANONICAL_INTEGER.test(value)) args[key] = Number(value);
   }
 }
@@ -95,7 +86,7 @@ function coerceIntegerStrings({ args, properties }: { args: Record<string, unkno
  */
 function foldExtraKeysIntoInput({ args, extraKeys }: { args: Record<string, unknown>; extraKeys: readonly string[] }): void {
   const checked = { value: Object.hasOwn(args, 'input') ? args.input : {} };
-  if (!isRecord(checked)) {
+  if (!isNonArrayRecord(checked)) {
     throw new Error("put the tool's own arguments inside `input`; replace `input` with a JSON object");
   }
   const input = checked.value;
@@ -116,7 +107,7 @@ function assertNoMisplacedInputKey({ args, schema }: { args: Record<string, unkn
   if (schema.additionalProperties !== false || schema.patternProperties) return;
   const properties = schema.properties ?? {};
   const input = { value: args.input };
-  if (!isRecord(input) || Object.hasOwn(properties, 'input')) return;
+  if (!isNonArrayRecord(input) || Object.hasOwn(properties, 'input')) return;
   const misplaced = Object.keys(input.value).find((key) => Object.hasOwn(properties, key));
   if (misplaced !== undefined) throw new Error(`move \`input.${misplaced}\` to top-level \`${misplaced}\``);
 }
@@ -148,7 +139,7 @@ export function normalizeToolArguments(
   _options: Record<string, never> = {},
 ): Record<string, unknown> {
   const checked = { value: rawArgs };
-  if (!isRecord(checked)) throw new Error('replace `arguments` with a JSON object');
+  if (!isNonArrayRecord(checked)) throw new Error('replace `arguments` with a JSON object');
   const args = argumentSource({ tool, rawArgs: checked.value });
   const properties = tool.inputSchema.properties ?? {};
   applyAliases({ args, aliases: tool.argumentNormalization?.aliases ?? {} });

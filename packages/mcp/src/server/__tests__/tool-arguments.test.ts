@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutputUnit } from '@cfworker/json-schema';
-import { argumentShapeMessage, isRecord, normalizeToolArguments } from '../tool-arguments.js';
+import { argumentShapeMessage, normalizeToolArguments } from '../tool-arguments.js';
 import type { McpToolDef } from '../tool-protocol.js';
 
 function unit(fields: Partial<OutputUnit>): OutputUnit {
@@ -49,12 +49,6 @@ describe('normalizeToolArguments', () => {
 
   it('refuses null arguments with a replace instruction', () => {
     expect(() => normalizeToolArguments({ tool, rawArgs: null })).toThrow(/^replace `arguments` with a JSON object$/);
-  });
-});
-
-describe('isRecord', () => {
-  it.each([[{}, true], [[], false], [null, false], ['x', false]])('classifies %j as %s', (value, expected) => {
-    expect(isRecord({ value })).toBe(expected);
   });
 });
 

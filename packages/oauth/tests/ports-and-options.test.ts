@@ -276,15 +276,6 @@ test('discovery follows an exact challenge, skips dead issuers and prefers chall
     expect(result.resourceScopes).toEqual(['read', 'offline_access']);
     expect(result.server.tokenEndpoint).toBe(TEST_PROVIDER.tokenEndpoint);
 });
-test('path-bearing issuers explicitly opt into bare metadata fallback after inserted and appended candidates', async () => {
-    const http = createFetchDouble([{ status: 404 }, { status: 404 }, { status: 404 },
-        { json: { issuer: 'https://auth.example.com/tenant', token_endpoint: TEST_PROVIDER.tokenEndpoint } }]);
-    const result = await fetchAuthorizationServerMetadata({
-        guard, fetchFn: http.fetchFn, issuer: 'https://auth.example.com/tenant'
-    }, { allowOriginFallback: true });
-    expect(result.issuer).toBe('https://auth.example.com/tenant');
-    expect(http.requests[3]!.url).toBe('https://auth.example.com/.well-known/oauth-authorization-server');
-});
 
 // REGRESSION: fails if reserved-parameter copy still interpolates productName instead of host messages.
 test('hosts replace prose while required registration identity stays wire data', async () => {
