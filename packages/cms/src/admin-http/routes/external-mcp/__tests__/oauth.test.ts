@@ -110,3 +110,56 @@ function providerErrorClasses(_required: Record<string, never>) {
   }
   return { apiConnection: ApiConnection, validation: Validation, reauth: Reauth, secretStoreUnconfigured: SecretStore, oauth: OAuth };
 }
+
+it.each([undefined, {}])("an omitted connect destination %j starts a browser-local hosted grant", async body => {
+  const beginConnect = vi.fn<Parameters<typeof externalMcpOAuthConnectRoute.handle>[0]["deps"]["beginConnect"]>(async () => ({
+    kind: "redirect_required", authorizationUrl: "https://provider.test/authorize", expiresAt: "2031-01-01T00:00:00Z",
+  }));
+  const requireSharedSession = vi.fn();
+  expect(await externalMcpOAuthConnectRoute.handle({ input: { serverId: "calendar", body }, context: { id: "owner-7" },
+    authorize: async () => {}, deps: { beginConnect, requireSharedSession, callbackUrl: ({ serverId }) => `https://host.test/${serverId}/callback`,
+      invalidDestination: () => new Error("Invalid destination") } })).toStrictEqual({ ok: true, value: {
+    auth: { kind: "redirect_required", authorizationUrl: "https://provider.test/authorize", expiresAt: "2031-01-01T00:00:00Z" },
+  } });
+  expect(beginConnect.mock.calls).toEqual([[{ serverId: "calendar", actorId: "owner-7", redirectUri: "https://host.test/calendar/callback", delivery: "hosted" }]]);
+  expect(requireSharedSession).not.toHaveBeenCalled();
+});
+
+it.each([null, "local", false, 1])("an invalid destination %j cannot start a grant", async destination => {
+  const beginConnect = vi.fn();
+  const requireSharedSession = vi.fn();
+  const invalid = new Error("Invalid destination");
+  await expect(externalMcpOAuthConnectRoute.handle({ input: { serverId: "calendar", body: { destination } }, context: { id: "owner-7" },
+    authorize: async () => {}, deps: { beginConnect, requireSharedSession, callbackUrl: () => "https://host.test/callback", invalidDestination: () => invalid } }))
+    .rejects.toBe(invalid);
+  expect(beginConnect).not.toHaveBeenCalled();
+  expect(requireSharedSession).not.toHaveBeenCalled();
+});
+
+it.each([{ params: {}, serverId: "" }, { params: { serverId: "calendar" }, serverId: "calendar" }])(
+  "parses the device-poll server and forwards it exactly once: $serverId", async ({ params, serverId }) => {
+    const parsed = await externalMcpOAuthPollRoute.parse({ params, query: {}, body: undefined });
+    expect(parsed).toStrictEqual({ ok: true, value: { serverId } });
+    if (!parsed.ok) throw new Error("device poll must parse");
+    const pollDeviceAuthorization = vi.fn(async () => ({ status: "pending" as const, retryAfterSeconds: 9 }));
+    expect(await externalMcpOAuthPollRoute.handle({ input: parsed.value, authorize: async () => {}, deps: { pollDeviceAuthorization } }))
+      .toStrictEqual({ ok: true, value: { status: "pending", retryAfterSeconds: 9 } });
+    expect(pollDeviceAuthorization.mock.calls).toEqual([[{ serverId }]]);
+  },
+);
+
+it("the browser hop preserves the empty missing-server value and binds only its own cookie", async () => {
+  const beginConnect = vi.fn<Parameters<typeof externalMcpBrowserSignInRoute.handle>[0]["deps"]["beginConnect"]>(async () => ({
+    kind: "redirect_required", authorizationUrl: "https://provider.test/authorize", expiresAt: "2031-01-01T00:00:00Z",
+  }));
+  const bindingCookie = vi.fn(() => "oauth-binding=browser-9; HttpOnly");
+  const response = await externalMcpBrowserSignInRoute.handle({ raw: { params: {}, query: {}, body: undefined }, context: { id: "owner-7" },
+    authorize: async () => {}, deps: { beginConnect, bindingCookie, makeBinding: () => "browser-9", callbackUrl: () => "https://host.test/callback",
+      deviceSignInRefusal: { error: "Use device sign-in", code: "MCP_DEVICE_SIGN_IN_REQUIRED" } } });
+  expect(beginConnect.mock.calls).toEqual([[{ serverId: "", actorId: "owner-7", redirectUri: "https://host.test/callback", browserBinding: "browser-9" }]]);
+  expect(response.status).toBe(302);
+  expect(Object.fromEntries(response.headers)).toEqual({ "cache-control": "no-store", "referrer-policy": "no-referrer",
+    "set-cookie": "oauth-binding=browser-9; HttpOnly", location: "https://provider.test/authorize" });
+  expect(bindingCookie.mock.calls).toEqual([[{ browserBinding: "browser-9" }]]);
+  expect(await response.text()).toBe("");
+});
