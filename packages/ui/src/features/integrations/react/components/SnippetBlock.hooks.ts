@@ -6,21 +6,16 @@ export function useSnippetBlock({ snippet }: { snippet: string }, _options = {})
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
-
   // Reset the "Copied" badge whenever the snippet changes (e.g. the user
   // switched clients) — otherwise a stale green check sits next to a
   // snippet they haven't actually copied.
   useEffect(() => {
     setCopied(false);
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
+    timerRef.current = null;
+    // Cleanup runs before the next snippet's reset and on unmount.
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, [snippet]);
 
   // No `if (!snippet) return` guard here (the origin has one — see
