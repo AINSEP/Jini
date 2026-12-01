@@ -83,17 +83,7 @@ export class InMemoryDatabaseLedgerRepo implements LedgerReadPort, BootLedgerPor
  * Backs a host's hermetic composition.
  */
 export class InMemoryRestorePointsRepo implements CreateRestorePointRepoPort, RestorePointListPort {
-  private readonly rows: Array<{
-    restorePointId: string;
-    idempotencyKey: string;
-    trigger: string;
-    createdAt: string;
-    createdBy: string;
-    costClass?: string;
-    kind?: string;
-    watermarkAtCapture?: number | null;
-    artifactRef?: string;
-  }> = [];
+  private readonly rows: Array<Parameters<InMemoryRestorePointsRepo["save"]>[0]> = [];
 
   async save(row: {
     restorePointId: string;
