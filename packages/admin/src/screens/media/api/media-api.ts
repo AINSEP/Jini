@@ -76,10 +76,11 @@ function createMediaProviderCalls({ request }: Pick<MediaApiDeps, "request">, _o
   };
 }
 
-/** Read a bounded grid page with the host's authenticated request. */
+/** Read a bounded grid page with the host's authenticated request.
+ * Paging fields are optional at the HTTP boundary, before the server supplies defaults. */
 function listMediaGrid({ request, view, page }: {
   request: MediaRequestFn; view: MediaGridView;
-  page: MediaGridPageRequest;
+  page: Partial<MediaGridPageRequest>;
 }, _optional = {}) {
   const query = new URLSearchParams({ tab: view.tab, orderBy: view.orderBy });
   if (page.limit !== undefined) query.set("limit", String(page.limit));
@@ -132,7 +133,7 @@ export function createMediaApi({ request, siteUrl }: MediaApiDeps, _optional: Re
   return {
     listMedia: () => request<{ media: AdminMedia[] }>({ path: `/workspaces/${WORKSPACE_ID}/media` }),
     ...createMediaProviderCalls({ request }),
-    listMediaGrid: (view: MediaGridView, page: MediaGridPageRequest = {}) => listMediaGrid({ request, view, page }),
+    listMediaGrid: (view: MediaGridView, page: Partial<MediaGridPageRequest> = {}) => listMediaGrid({ request, view, page }),
     /** Byte-serving URL for an asset's original file (MSG-05) — authenticated, same-origin, so a
      *  plain `<img src>`/`<video src>` sends the session cookie automatically with no `crossorigin`
      *  attribute needed. Not wrapped in `request()` like the rest of this file's methods: callers

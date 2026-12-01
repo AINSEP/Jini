@@ -1,7 +1,7 @@
 import { useAdminKitValues } from "../../../react/kit.js";
-import { useEditMediaModal as useAdminDialog, type EditMediaModalController } from "../../../screens/media/hooks/use-edit-media-modal.hooks.js";
+import { useEditMediaModal as useAdminDialog } from "../../../screens/media/hooks/use-edit-media-modal.hooks.js";
 
-export type MessageOverflowModalController = EditMediaModalController;
+export type MessageOverflowModalController = ReturnType<typeof useAdminDialog>;
 
 /** Bind the host's kit helpers to the shared native-dialog lifecycle. The existing exported
  * hook signature stays stable for host composition and injected component fakes. */

@@ -1,6 +1,5 @@
 import { escapeHtml } from '@jini-ai/core/text';
 import type { AdminMenuAuthoring, AdminMenuItem, AdminMenuMode } from "./api/menus-api.types.js";
-import { escapeHtml } from "@jini-ai/core/text";
 
 /** Same marker shape and attribute escaping as the forms Copy HTML embed control. */
 export function menuHtmlEmbed({ slug }: { slug: string }, _optional = {}): string {

@@ -40,5 +40,9 @@ const translations = {
 } satisfies Record<AdminTranslationLocale | "en", TranslationRow<typeof WEBMCP_KEYS>>;
 
 export const WEBMCP_DICT: LocaleDictionary = Object.fromEntries(
-  Object.entries(translations).map(([locale, values]) => [locale, Object.fromEntries(WEBMCP_KEYS.map((key, index) => [key, values[index]]))]),
+  Object.entries(translations).map(([locale, values]) => [locale, {
+    [WEBMCP_KEYS[0]]: values[0],
+    [WEBMCP_KEYS[1]]: values[1],
+    [WEBMCP_KEYS[2]]: values[2],
+  }]),
 );

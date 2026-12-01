@@ -20,7 +20,7 @@ export async function loadRootKeyTab(_required: Record<string, never> = {}, _opt
 }
 /** The Access Tokens tab with its view-model, editor and Shared Keys hooks bound as required inputs, and
  * the host's chip field (`ChipField`, a required feature-owned slot) passed through to the editor. */
-export async function loadAccessTokensTab({ ChipField }: { ChipField: SecurityChipField }, _optional: Record<string, never> = {}) {
+export async function loadAccessTokensTab({ ChipField }: { ChipField: SecurityChipField }, _optional: Record<string, never> = {}): Promise<{ default: ComponentType<TabViewProps> }> {
   const [{ AccessTokensTab }, { useAccessTokensTab }, { useCredentialEditor }, { useSharedKeysDialog }] = await Promise.all([import('./tabs/AccessTokensTab.js'), import('./hooks/AccessTokensTab.hooks.js'), import('./hooks/CredentialEditor.hooks.js'), import('./hooks/SharedKeysDialog.hooks.js')]);
   const hooks = { useAccessTokensTabHook: useAccessTokensTab, useCredentialEditorHook: useCredentialEditor, useSharedKeysDialogHook: useSharedKeysDialog };
   return { default: (props: TabViewProps) => createElement(AccessTokensTab, { ...props, ...hooks, ChipField }) };

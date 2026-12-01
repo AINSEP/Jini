@@ -107,13 +107,13 @@ function notificationsTab(props: SettingsUiView, _optional = {}): SettingsDialog
       ),
       panel: (
         <NotificationsTab
-          preferences={s.notifications.value as NotificationsPreferences}
+          preferences={s.notifications.value as NonNullable<typeof s.notifications.value>}
           // This tab emits a PATCH, not a whole object (unlike `PrivacyTab`
           // next door, which emits full state). Merging here rather than
           // teaching the slice about patches keeps the slice's diff base and
           // the stored shape the same type.
           onChange={(patch) =>
-            s.notifications.onChange({ ...(s.notifications.value as NotificationsPreferences), ...patch })
+            s.notifications.onChange({ ...(s.notifications.value as NonNullable<typeof s.notifications.value>), ...patch })
           }
           agentHandle="settings-notifications"
         />

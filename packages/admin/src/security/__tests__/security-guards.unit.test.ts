@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createOtherCredentialsController } from '../controllers/other-credentials.controller.js';
 import { createAccessTokensController } from '../controllers/access-tokens.controller.js';
-import { credentialStore, otherWritePermission } from '../rules.js';
-import { OTHER_STORES } from '../models.js';
+import { credentialStore, otherWritePermission, OTHER_STORES } from '../rules.js';
 import { securityModule } from '../security.module.js';
 import { createMemoryOtherCredentials, createMemoryPublishCredentials, createMemorySecurityApi } from '../adapters/memory.js';
 import { runPublishCredentialsConformance, runSecurityApiConformance } from '../conformance/security-api.conformance.js';
