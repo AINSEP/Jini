@@ -87,27 +87,17 @@ function SelectOptionRow({
 }
 
 function SelectPanel(props: {
-  panelRef: React.RefObject<HTMLDivElement | null>;
-  page?: string | undefined;
+  controller: ReturnType<typeof useSelectDropdown>;
   position: PanelPosition;
-  showSearch: boolean;
-  searchInputRef: React.RefObject<HTMLInputElement | null>;
-  query: string;
-  setQuery: (query: string) => void;
-  filtered: SelectOption[];
+  page: string | undefined;
   value: string;
-  highlightedIndex: number;
-  listboxId: string;
-  optionId: (index: number) => string;
-  setOptionRef: (index: number, el: HTMLLIElement | null) => void;
-  onHighlight: (index: number) => void;
-  onSelect: (option: SelectOption) => void;
-  onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => void;
+  setOptionRef: ReturnType<typeof useSelectOptionRef>;
   searchHandle?: string | undefined;
   optionHandles?: readonly string[] | undefined;
   t: Translate;
 }) {
-  const { panelRef, page, position, onKeyDown, searchHandle } = props;
+  const { panelRef, handlePanelKeyDown } = props.controller;
+  const { position, page, searchHandle } = props;
   const searchHandleProps = searchHandle ? agentHandle({ handle: searchHandle }, { role: "field", label: "Search the option list" }) : {};
   return (
     <div
@@ -116,7 +106,7 @@ function SelectPanel(props: {
       className="jini-ui-select-panel"
       style={{ left: position.left, width: position.width, top: position.top, bottom: position.bottom, maxHeight: position.maxHeight }}
       tabIndex={-1}
-      onKeyDown={onKeyDown}
+      onKeyDown={handlePanelKeyDown}
     >
       {renderSelectSearch(props, searchHandleProps)}
       {renderSelectOptions(props)}
@@ -125,7 +115,7 @@ function SelectPanel(props: {
 }
 
 function renderSelectSearch(
-  { showSearch, searchInputRef, query, setQuery, t }: Parameters<typeof SelectPanel>[0],
+  { controller: { showSearch, searchInputRef, query, setQuery }, t }: Parameters<typeof SelectPanel>[0],
   searchHandleProps: Record<string, unknown>,
 ): React.ReactNode {
   return showSearch ? (
@@ -143,7 +133,7 @@ function renderSelectSearch(
 }
 
 function renderSelectOptions(
-  { listboxId, filtered, value, highlightedIndex, optionId, setOptionRef, onHighlight, onSelect, optionHandles, t }: Parameters<typeof SelectPanel>[0],
+  { controller: { listboxId, filtered, highlightedIndex, optionId, setHighlightedIndex, selectOption }, value, setOptionRef, optionHandles, t }: Parameters<typeof SelectPanel>[0],
 ): React.JSX.Element {
   return (
       <ul className="jini-ui-select-list" role="listbox" id={listboxId}>
@@ -164,8 +154,8 @@ function renderSelectOptions(
                 isHighlighted={index === highlightedIndex}
                 optionId={optionId(index)}
                 setOptionRef={setOptionRef}
-                onHighlight={onHighlight}
-                onSelect={onSelect}
+                onHighlight={setHighlightedIndex}
+                onSelect={selectOption}
                 agentHandle={optionHandles?.[index]}
               />
             </Fragment>
@@ -179,22 +169,6 @@ export function resolveSelectTriggerLabel({ selectedOption, placeholder }: { sel
 ): { text: string; className: string } {
   if (selectedOption) return { text: selectedOption.label, className: "jini-ui-select-trigger-label" };
   return { text: placeholder ?? t("Select…"), className: "jini-ui-select-trigger-label is-placeholder" };
-}
-
-function resolveSelectTriggerActiveDescendant(
-  open: boolean,
-  highlightedIndex: number,
-  optionId: (index: number) => string,
-): string | undefined {
-  return open && highlightedIndex >= 0 ? optionId(highlightedIndex) : undefined;
-}
-
-function resolveSelectTriggerHandleProps(
-  base: string | undefined,
-  ariaLabel: string | undefined,
-  placeholder: string | undefined,
-): Record<string, unknown> {
-  return base ? agentHandle({ handle: base }, { role: "button", label: ariaLabel ?? placeholder ?? "Select an option" }) : {};
 }
 
 /** Hooks Select calls; defaults to the real ones, a test hands in fakes. */
@@ -217,7 +191,7 @@ export function Select({ hooks = defaultSelectHooks, useDropdown = useSelectDrop
   const setOptionRef = hooks.useSelectOptionRef({ optionRefs });
 
   const triggerLabel = resolveSelectTriggerLabel({ selectedOption: selectedOption, placeholder: placeholder }, { t: t });
-  const activeDescendant = resolveSelectTriggerActiveDescendant(open, highlightedIndex, optionId);
+  const activeDescendant = open && highlightedIndex >= 0 ? optionId(highlightedIndex) : undefined;
   // One handle per FILTERED option, recomputed as the search query narrows the list — an option
   // dropped by the current query has no rendered row to attach a handle to, so it is simply absent
   // this render rather than holding a handle nothing resolves to. `undefined` (not an empty array)
@@ -259,7 +233,7 @@ function renderSelectTrigger({
         disabled={disabled}
         onClick={() => (open ? closePanel({ refocusTrigger: false }) : openPanel())}
         onKeyDown={handleTriggerKeyDown}
-        {...resolveSelectTriggerHandleProps(base, ariaLabel, placeholder)}
+        {...(base ? agentHandle({ handle: base }, { role: "button", label: ariaLabel ?? placeholder ?? "Select an option" }) : {})}
       >
         <span className={triggerLabel.className}>{triggerLabel.text}</span>
         <span className="jini-ui-select-trigger-chevron" aria-hidden="true" />
@@ -268,33 +242,22 @@ function renderSelectTrigger({
 }
 
 function renderSelectPortal(
-  { open, position, panelRef, triggerRef, showSearch, searchInputRef, query, setQuery, filtered, highlightedIndex, listboxId, optionId, setHighlightedIndex, selectOption, handlePanelKeyDown }:
-    ReturnType<typeof useSelectDropdown>,
+  controller: ReturnType<typeof useSelectDropdown>,
   { value, setOptionRef, base, optionHandles, t, portalContainer, overlayContainer }: {
     value: string; setOptionRef: ReturnType<typeof useSelectOptionRef>; base: string | undefined;
     optionHandles: readonly string[] | undefined; t: Translate; portalContainer: SelectProps['portalContainer'];
     overlayContainer: ReturnType<typeof useOverlayContainer>;
   },
 ): React.ReactNode {
+  const { open, position, triggerRef } = controller;
   return open && position
         ? createPortal(
             <SelectPanel
-              panelRef={panelRef}
-              page={resolveSelectOriginPage({ trigger: triggerRef.current })}
+              controller={controller}
               position={position}
-              showSearch={showSearch}
-              searchInputRef={searchInputRef}
-              query={query}
-              setQuery={setQuery}
-              filtered={filtered}
+              page={resolveSelectOriginPage({ trigger: triggerRef.current })}
               value={value}
-              highlightedIndex={highlightedIndex}
-              listboxId={listboxId}
-              optionId={optionId}
               setOptionRef={setOptionRef}
-              onHighlight={setHighlightedIndex}
-              onSelect={selectOption}
-              onKeyDown={handlePanelKeyDown}
               searchHandle={base ? `${base}-search` : undefined}
               optionHandles={optionHandles}
               t={t}
