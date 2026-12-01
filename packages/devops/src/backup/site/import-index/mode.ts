@@ -43,15 +43,13 @@ function modeChecks({ state }: { state: Record<string, unknown> }): boolean[] {
   return [state.mode === 'indexed', ...recordedCutover, (state.firstIndexedWriteAt as number) > 0];
 }
 
-const modeFieldsValid = ({ state }: { state: Record<string, unknown> }): boolean => modeChecks({ state }).every(Boolean);
-
 /** Strict shape check: an exact key set and per-mode invariants. Nothing is salvaged from a near miss. */
 export function parseIndexState({ value }: { value: unknown }, _optional: Record<string, never> = {}): ImportIndexState | undefined {
   if (Object.prototype.toString.call(value) !== '[object Object]') return undefined;
   const state = value as Record<string, unknown>;
   if (Object.keys(state).sort().join() !== STATE_KEYS || state.schema !== IMPORT_INDEX_STATE_SCHEMA) return undefined;
   if (![state.cutoverAt, state.firstIndexedWriteAt, state.legacyRetiredAt].every(isTime)) return undefined;
-  return modeFieldsValid({ state }) ? state as ImportIndexState : undefined;
+  return modeChecks({ state }).every(Boolean) ? state as ImportIndexState : undefined;
 }
 
 export function readIndexState({ file, readJson }: {

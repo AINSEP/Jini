@@ -21,20 +21,15 @@ const UNMOVABLE = 'Imports are paused because the app could not move its import 
 
 export function payloadPaths({ root }: { root: string }, _optional: Record<string, never> = {}) {
   const dir = `${root}/payloads`;
+  const file = ({ id, suffix }: { id: string; suffix: string }, _optional: Record<string, never> = {}): string => {
+    if (!IMPORT_ID.test(id)) throw new SiteShareRefusal({ code: 'INVALID_INPUT', message: 'Invalid import or upload id.' });
+    return `${dir}/${id}${suffix}`;
+  };
   return {
     dir, marker: `${dir}/.namespace-v1`,
-    upload: ({ uploadId }: { uploadId: string }, _optional: Record<string, never> = {}) => {
-      if (!IMPORT_ID.test(uploadId)) throw new SiteShareRefusal({ code: 'INVALID_INPUT', message: 'Invalid import or upload id.' });
-      return `${dir}/${uploadId}.upload.zip`;
-    },
-    uploadMeta: ({ uploadId }: { uploadId: string }, _optional: Record<string, never> = {}) => {
-      if (!IMPORT_ID.test(uploadId)) throw new SiteShareRefusal({ code: 'INVALID_INPUT', message: 'Invalid import or upload id.' });
-      return `${dir}/${uploadId}.upload.json`;
-    },
-    stage: ({ importId }: { importId: string }, _optional: Record<string, never> = {}) => {
-      if (!IMPORT_ID.test(importId)) throw new SiteShareRefusal({ code: 'INVALID_INPUT', message: 'Invalid import or upload id.' });
-      return `${dir}/${importId}.stage`;
-    },
+    upload: ({ uploadId }: { uploadId: string }, _optional: Record<string, never> = {}) => file({ id: uploadId, suffix: '.upload.zip' }),
+    uploadMeta: ({ uploadId }: { uploadId: string }, _optional: Record<string, never> = {}) => file({ id: uploadId, suffix: '.upload.json' }),
+    stage: ({ importId }: { importId: string }, _optional: Record<string, never> = {}) => file({ id: importId, suffix: '.stage' }),
   };
 }
 
