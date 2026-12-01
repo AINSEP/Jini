@@ -5,6 +5,7 @@ import type { AgentExecutor, createAgentExecutor } from '../agent-executor.js';
 import type { EventLog } from '../event-log.js';
 import type { DaemonRouteHost } from '../http/route-host.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
+import type { ComponentCatalogQuery } from '../http/component-catalog.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
 import type { BridgeAuthDecision, CredentialCryptoPort } from '../run-credentials.js';
@@ -57,6 +58,9 @@ export interface AssistantBridgeAppPort {
 
 export interface AssistantHostRequired<Scope, Signals, Message> {
   app: AssistantBridgeAppPort;
+  /** Renderer-owned wire manifests. Omission leaves component routes unmounted and disables
+   * component discovery in the run's MCP launch. Schema conversion belongs to the host. */
+  componentCatalog?: ComponentCatalogQuery;
   identity: { principal: Principal; contextRef: string; auditWorkspaceId: string };
   run: {
     workDir: string;

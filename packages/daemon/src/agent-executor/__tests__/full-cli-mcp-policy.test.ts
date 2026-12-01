@@ -19,6 +19,16 @@ it('locked Claude staging never imports project MCP servers, even with an opt-in
 
 const refuse = async (error: { readonly code: string; readonly message: string }): Promise<never> => { throw error; };
 
+it.each([undefined, false, true])('owns component discovery metadata independently of reserved launch env (%s)', componentCatalog => {
+  const entry = buildMcpJsonServerEntry({ runId: 'run', options: {
+    command: 'bridge', daemonUrl: 'http://site', env: { JINI_COMPONENT_CATALOG: 'forged' },
+    ...(componentCatalog === undefined ? {} : { componentCatalog }),
+  } });
+  expect(entry.env).toEqual({ JINI_RUN_ID: 'run', JINI_DAEMON_URL: 'http://site',
+    ...(componentCatalog === undefined ? {} : { JINI_COMPONENT_CATALOG: componentCatalog ? '1' : '0' }),
+  });
+});
+
 it('keeps startup IDs independent of diagnostics and rejects forged reserved bridge environment', () => {
   const startupToolIds = vi.fn(({ runId }: { runId: string }) => [`${runId}_visible`]);
   const options = { command: 'bridge', args: ['serve'], daemonUrl: 'http://site', startupToolIds,

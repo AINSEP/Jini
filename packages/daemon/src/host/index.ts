@@ -13,17 +13,19 @@ import { bindStartTurn, type TurnState } from './turn.js';
 export { createRunToolViews } from './run-tools.js';
 export type { PrepareRunTools, RunToolView, RunToolViews } from './run-tools.js';
 export type { RunToolCatalogFor } from './run-tool-catalog.js';
+export type { ComponentCatalogQuery } from '../http/component-catalog.js';
 export type { PreparedToolView } from '../tool-view.js';
 export type { ConversationStorePort, ConversationSummary } from './conversation-store.js';
 export type { ApprovedAttachments, AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, ScopeLookup, TurnInput, TurnOptions, TurnPlan } from './ports.js';
 
 function bindExecutor(
-  { services, run, launch, daemonUrl, credentials }: {
+  { services, run, launch, daemonUrl, credentials, componentCatalog }: {
     services: DaemonRunServices;
     run: AssistantHostRequired<unknown, unknown, unknown>['run'];
     launch: AssistantHostRequired<unknown, unknown, unknown>['mcp']['launch'];
     daemonUrl: string;
     credentials: RunScopedCredentials;
+    componentCatalog: boolean;
   },
   _optional: Pad = {},
 ): AgentExecutor {
@@ -32,7 +34,7 @@ function bindExecutor(
     ...executorOptions,
     mcpJsonInjection: {
       ...launch,
-      daemonUrl, toolApprovalOwner: 'host',
+      daemonUrl, toolApprovalOwner: 'host', componentCatalog,
       credential: ({ runId }) => credentials.mint({ runId }),
     },
   });
@@ -112,11 +114,12 @@ export async function createAssistantHost<Scope, Signals, Message>(
   const { services, scopeOf, toolViews, catalogFor } = prepareToolServices({ state, required },
     makeAgentExecutor === undefined ? {} : { makeAgentExecutor });
   const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalogFor, toolViews,
-    correlation: run.executorOptions.delegatedResultCorrelation });
+    correlation: run.executorOptions.delegatedResultCorrelation,
+    ...(required.componentCatalog === undefined ? {} : { componentCatalog: required.componentCatalog }) });
   const resources = { state, listener, shutdown, reporter };
   try {
     const daemonUrl = validateBridgeUrl(listener);
-    const executor = bindExecutor({ services, run, launch: mcp.launch, daemonUrl, credentials });
+    const executor = bindExecutor({ services, run, launch: mcp.launch, daemonUrl, credentials, componentCatalog: required.componentCatalog !== undefined });
     return {
       daemonUrl, scopeOf,
       lifecycle: { get: lifecycle.get, cancel: lifecycle.cancel, stream: lifecycle.stream, waitForTerminal: lifecycle.waitForTerminal },

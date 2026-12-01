@@ -9,6 +9,13 @@ store with host-owned OAuth orchestration, and installation planning that regist
 here assumes a product layout — a caller injects the daemon URL, the tool list, and the fetch
 implementation.
 
+`assembleRunToolHost(input, { componentCatalog: false })` omits `search_components` and
+`describe_component` from both stdio and HTTP MCP surfaces when the daemon has no component
+catalog. Omission of this option preserves the existing tool list. The stdio binary accepts the
+equivalent trusted launch flag `JINI_COMPONENT_CATALOG=0` (disabled) or `1` (enabled); an unset
+flag preserves existing hosts, and any other value rejects startup. The simplified daemon host
+sets this flag from its injected `componentCatalog` port. It never probes routes to infer availability.
+
 ## Install
 
 ```sh

@@ -131,6 +131,21 @@ ongoing authorization remains the owning executor's responsibility. Discovering 
 grants permission to execute it. The bridge resolves both discovery routes from the live run
 bearer and releases the shared view when the run ends or the host closes.
 
+The same host accepts optional `componentCatalog: ComponentCatalogQuery` (also exported from
+`@jini-ai/daemon/host`). Supply a query over the manifests the renderer actually mounts, with
+`propsSchema` already converted to JSON Schema. The bridge mounts the existing
+`/api/components/search` and `/api/components/:id` routes behind its live-run bearer and
+same-origin guards. Search returns manifest summaries; describe preserves the injected full
+schema. Catalog errors use the route reporter without falling back to another catalog.
+
+Without `componentCatalog`, neither component route is mounted and the host sets
+`mcpJsonInjection.componentCatalog` to `false`. The existing launch-entry builder carries this
+as `JINI_COMPONENT_CATALOG=0`, so the MCP child omits `search_components` and
+`describe_component`. With a catalog the flag is `1`. Generic executor hosts may also set the
+optional injection flag themselves; HTTP preparation receives it alongside the existing startup
+metadata and should pass it to `assembleRunToolHost`. Omitting the flag on those older hosts
+preserves their existing MCP surface. Tool discovery and execution still use the run tool view.
+
 ## Provenance
 
 See the archived provenance ledger for per-file provenance and scope decisions. Apache-2.0.
