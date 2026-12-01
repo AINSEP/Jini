@@ -655,8 +655,8 @@ export type FailBeforeSpawn = (args: { readonly runId: string; readonly code: Ag
  *
  * **The no-double-delivery invariant.** `promptPrefix` is a non-empty string on exactly one path —
  * the universal fallback, the only strategy that carries the overlay *in the prompt text*. Every
- * declared strategy (`'append-flag'`, `'env-var'`, `'config-instructions-file'`) and every
- * suppressed case (no overlay, continuing a session) returns `''`, so a def that receives the
+ * supported native strategy and every absent-overlay case returns `''`. A denied native
+ * capability uses the delimited fallback, including on resumed sessions. A def that receives the
  * overlay through argv, an env var, or a staged config file never also receives it inline. A
  * transport therefore does not need to know which strategy applies: applying `promptPrefix`
  * unconditionally is correct precisely because the resolver already zeroed it where it must not
@@ -671,10 +671,12 @@ export interface SystemPromptOverlayDelivery {
   readonly promptPrefix: string;
   /** `promptPrefix` already applied to the prompt this resolver was handed. */
   readonly prompt: string;
-  /** Extra argv to append to `buildArgs`' own result — non-empty only for `'append-flag'`. */
+  /** Extra argv to append to `buildArgs`' own result for native flag/config delivery. */
   readonly extraArgs: readonly string[];
   /** Env vars to merge into the spawn env — non-empty only for `'env-var'`. */
   readonly envOverrides: Readonly<Record<string, string>>;
+  /** Plain-words diagnostic logged once per launch when a native capability is unavailable. */
+  readonly warning?: string;
 }
 
 /** {@link prepareSystemPromptOverlayFileIfNeeded}'s result. */

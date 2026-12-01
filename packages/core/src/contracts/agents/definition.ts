@@ -558,7 +558,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   //
   // Leave undefined (the default, and every def's behavior before this field existed) for the
   // universal fallback: the caller prefixes the overlay directly onto the composed prompt text,
-  // clearly delimited from the user's own request, before `buildArgs` ever sees it — no def code
+  // inside <system-instructions> before the user's request on EVERY turn, including resumes.
+  // This fallback has user-message priority; native system/developer delivery is preferred. No def code
   // change needed to receive it. The one thing a def with no declared strategy must still get
   // right in its own semantics is unaffected: this only changes what `buildArgs`'s `prompt`
   // argument already contains, not how the def uses it.
@@ -573,6 +574,10 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   //                   rejects an unknown flag with exit 1 — see `defs/claude/index.ts`'s own doc on this
   //                   exact hazard); omit it only for a flag already confirmed unconditionally
   //                   present (e.g. `pi`'s pre-existing, already-in-use `--append-system-prompt`).
+  //   'config-override' — a CLI config flag accepts key=<TOML string> for native instructions.
+  //                   The daemon quotes the overlay and sends it on every run, including resumes
+  //                   (Codex: -c developer_instructions=...). This adds developer instructions
+  //                   without replacing the runtime's built-in system prompt.
   //   'env-var'     — the CLI reads a dedicated env var as its own system-prompt-append hook
   //                   (`reasonix`'s `REASONIX_ACP_SYSTEM_APPEND` — see `defs/reasonix/index.ts`'s own
   //                   doc for why this shape, distinct from `append-flag`, exists at all: the
@@ -606,6 +611,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   //                   persisted session state.
   systemPromptDelivery?:
     | { readonly strategy: 'append-flag'; readonly flag: string; readonly capabilityKey?: string }
+    | { readonly strategy: 'config-override'; readonly flag: string; readonly key: string }
     | { readonly strategy: 'env-var'; readonly varName: string }
     | { readonly strategy: 'config-instructions-file'; readonly varName: string };
   /** Supports a command hook supplying short child startup context. */

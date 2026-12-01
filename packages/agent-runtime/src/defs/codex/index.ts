@@ -351,6 +351,8 @@ export function buildCodexArgs(
 export const codexAgentDef = {
   ...createAgentModelDiscovery('codex', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => codexAgentDef.fallbackModels, args: ['debug', 'models'], parse: parseCodexDebugModels }),
     id: 'codex',
+    // Native developer instructions are read from config on both exec and exec resume.
+    systemPromptDelivery: { strategy: 'config-override', flag: '-c', key: 'developer_instructions' },
     supportsNativeToolAccess: true,
     name: 'Codex CLI',
     bin: 'codex',

@@ -14,6 +14,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import {
   AGENT_DEFS,
+  createAgentRuntimeState,
+  ensureAgentCapabilities,
   attachAcpSession,
   attachPiRpcSession,
   getAgentDef,
@@ -27,6 +29,7 @@ import {
   type PromptAugmenter,
   type RuntimeAgentDef,
   type RuntimeBuildOptions,
+  type RuntimeCapabilityMap,
   type RuntimeLock,
   type RuntimeLockAcquireContext,
   type RuntimeLockHandoffContext,
@@ -3815,7 +3818,7 @@ describe('AgentExecutor — plain-format argv prompt-budget guard (aider/deepsee
 
   describe('argv prompt variants (argvPromptVariants)', () => {
     const OVERLAY = 'HOST OVERLAY';
-    const composed = (prompt: string) => `${OVERLAY}\n\n---\n\n${prompt}`;
+    const composed = (prompt: string) => `<system-instructions>\n${OVERLAY}\n</system-instructions>\n\n${prompt}`;
     const FULL = 'F'.repeat(40_000);
     const CATALOG = 'C'.repeat(10_000);
     const POINTER = 'P'.repeat(100);
@@ -5467,8 +5470,8 @@ describe('resolveSystemPromptOverlayDelivery', () => {
       // The one strategy that carries the overlay in the prompt text, so the one non-empty
       // `promptPrefix`. Every transport in `run()` applies this prefix verbatim; asserting `''`
       // on each of the other cases below is what pins the no-double-delivery invariant.
-      promptPrefix: 'Follow the house rules.\n\n---\n\n',
-      prompt: 'Follow the house rules.\n\n---\n\nWhat is the weather doing today?',
+      promptPrefix: '<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n',
+      prompt: '<system-instructions>\nFollow the house rules.\n</system-instructions>\n\nWhat is the weather doing today?',
       extraArgs: [],
       envOverrides: {},
     });
@@ -5476,27 +5479,27 @@ describe('resolveSystemPromptOverlayDelivery', () => {
 
   it('fallback: a def with no session memory gets the prefix on every turn, resumeSessionId or not', () => {
     const withResumeId = resolveSystemPromptOverlayDelivery({ ...base, resumeSessionId: 'sess-1' }, { capabilities: undefined });
-    expect(withResumeId.prompt.startsWith('Follow the house rules.')).toBe(true);
+    expect(withResumeId.prompt.startsWith('<system-instructions>\nFollow the house rules.')).toBe(true);
   });
 
   it('fallback: a resumesSessionViaCli def gets the prefix on its session-creating turn (no resumeSessionId yet)', () => {
     const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, }, { capabilities: undefined });
-    expect(delivery.prompt.startsWith('Follow the house rules.')).toBe(true);
+    expect(delivery.prompt.startsWith('<system-instructions>\nFollow the house rules.')).toBe(true);
   });
 
-  it('fallback: a resumesSessionViaCli def does NOT get the prefix once a resumeSessionId is present — avoids compounding it into the CLI-owned session history', () => {
+  it('fallback: a resumed CLI session receives the current instructions', () => {
     const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: 'sess-1' }, { capabilities: undefined });
-    expect(delivery).toEqual({ promptPrefix: '', prompt: base.prompt, extraArgs: [], envOverrides: {} });
+    expect(delivery).toEqual({ promptPrefix: '<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n', prompt: `<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n${base.prompt}`, extraArgs: [], envOverrides: {} });
   });
 
-  it('fallback: same resume-in-progress skip applies to resumesSessionViaAcpLoad defs (amr)', () => {
+  it('fallback: a resumed ACP session receives the current instructions', () => {
     const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaAcpLoad: true, resumeSessionId: 'acp-sess-1' }, { capabilities: undefined });
-    expect(delivery).toEqual({ promptPrefix: '', prompt: base.prompt, extraArgs: [], envOverrides: {} });
+    expect(delivery).toEqual({ promptPrefix: '<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n', prompt: `<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n${base.prompt}`, extraArgs: [], envOverrides: {} });
   });
 
   it("fallback: an empty-string resumeSessionId does not count as 'continuing a session'", () => {
     const delivery = resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: '' }, { capabilities: undefined });
-    expect(delivery.prompt.startsWith('Follow the house rules.')).toBe(true);
+    expect(delivery.prompt.startsWith('<system-instructions>\nFollow the house rules.')).toBe(true);
   });
 
   it("'append-flag': leaves the prompt untouched and appends the flag + overlay as extra argv", () => {
@@ -5512,7 +5515,7 @@ describe('resolveSystemPromptOverlayDelivery', () => {
     });
   });
 
-  it("'append-flag': pushed on every turn unconditionally, unlike the fallback — a resumed session still gets it", () => {
+  it("'append-flag': a resumed session still gets native instructions", () => {
     const delivery = resolveSystemPromptOverlayDelivery({
       ...base,
       systemPromptDelivery: { strategy: 'append-flag', flag: '--append-system-prompt' },
@@ -5535,7 +5538,7 @@ describe('resolveSystemPromptOverlayDelivery', () => {
       ...base,
       systemPromptDelivery: { strategy: 'append-flag', flag: '--append-system-prompt', capabilityKey: 'appendSystemPrompt' },
     }, { capabilities: { appendSystemPrompt: false } });
-    expect(gated).toEqual({ promptPrefix: '', prompt: base.prompt, extraArgs: [], envOverrides: {} });
+    expect(gated).toEqual({ promptPrefix: '<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n', prompt: `<system-instructions>\nFollow the house rules.\n</system-instructions>\n\n${base.prompt}`, extraArgs: [], envOverrides: {}, warning: 'The agent cannot accept its system prompt flag; sending system instructions before the user message instead.' });
   });
 
   it("'append-flag' with a capabilityKey never probed (`capabilities` is `undefined`): allowed by default, matching claude.ts's own pre-existing `agentCapabilities.get(id) || {}` — only an explicit `false` withholds the flag", () => {
@@ -6704,64 +6707,74 @@ interface OverlayDeliveryProbe {
   readonly configInstructionsFile: string | undefined;
 }
 
-/**
- * Drives one REAL registry def through the real `run()` with a `promptAugmenter` configured, and
- * returns every channel the prompt could have travelled on. No real subprocess, no real ACP/pi-rpc
- * handshake, and no real disk: the prompt-file and log-file stagers are faked so a `promptViaFile`
- * def's staged bytes can be read back without touching `os.tmpdir()`.
- *
- * @param def - A def from the live registry, passed verbatim. Deliberately not a `createFakeDef`
- * replica: the whole class of bug this block guards against is a real def's `buildArgs` discarding
- * its prompt argument, which a fake with a hand-written `buildArgs` cannot reproduce.
- * @complexity O(1) per call — one fake spawn, no I/O.
- */
-async function probeOverlayDelivery(
-  def: RuntimeAgentDef,
-  options: { readonly overlay?: string | null; readonly resumeSessionId?: string; readonly systemPromptOverlay?: string } = {},
-): Promise<OverlayDeliveryProbe> {
-  const eventLog = createInMemoryEventLog({});
-  const lifecycle = createRunLifecycle({ eventLog });
+interface OverlayProbeOptions {
+  readonly overlay?: string | null;
+  readonly resumeSessionId?: string;
+  readonly systemPromptOverlay?: string;
+  readonly capabilities?: RuntimeCapabilityMap;
+  readonly probeFailure?: boolean;
+}
+
+interface OverlayProbeState {
+  capabilities: RuntimeCapabilityMap | undefined;
+  acpPrompt: string | undefined;
+  piRpcPrompt: string | undefined;
+  promptFile: string | undefined;
+}
+
+/** Capture transport bytes while exposing capability results only after the launch probe. */
+function overlayProbeRuntime(def: RuntimeAgentDef, options: OverlayProbeOptions, state: OverlayProbeState): ReturnType<typeof agentRuntimeFixture> {
+  const runtimeState = createAgentRuntimeState({});
+  return agentRuntimeFixture({
+    capabilities: () => state.capabilities,
+    ensureAgentCapabilities: async required => {
+      if (!options.probeFailure) { state.capabilities = options.capabilities; return; }
+      await ensureAgentCapabilities(required, { state: runtimeState, probe: async () => { throw new Error('help probe failed'); } });
+      state.capabilities = runtimeState.capabilities.get(def.id);
+    },
+    resolveModelForLaunch: fixtureLaunchModel,
+    getAgentDef: ({ id }) => def.id === id ? def : null,
+    resolveAgentLaunch: () => ({
+      selectedPath: '/fake/bin', pathResolvedPath: '/fake/bin', configuredOverridePath: null,
+      launchPath: '/fake/bin', launchKind: 'selected', childPathPrepend: [], diagnostic: null,
+    }),
+    applyAgentLaunchEnv: ({ env }) => env,
+    preparePromptFileForAgent: async ({ def: promptFileDef, prompt }) => {
+      if (!promptFileDef?.promptViaFile) return null;
+      state.promptFile = prompt;
+      return { path: '/fake/staged/prompt.md', cleanup: async () => {} };
+    },
+    prepareAgentLogFile: async ({ def: logFileDef }) => logFileDef?.needsAgentLogFile
+      ? { path: '/fake/staged/agent.log', cleanup: async () => {} } : null,
+    attachAcpSession: ({ prompt }) => {
+      state.acpPrompt = prompt;
+      return { hasFatalError: () => false, getDurableSessionId: () => null, completedSuccessfully: () => true, abort: vi.fn() };
+    },
+    attachPiRpcSession: ({ prompt }) => {
+      state.piRpcPrompt = prompt;
+      return { hasFatalError: () => false, getLastSessionPath: () => null, abort: vi.fn() };
+    },
+  });
+}
+
+/** Run a real registry definition with fake processes/transports, then inspect every delivery channel. */
+async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeOptions = {}): Promise<OverlayDeliveryProbe> {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const child = createFakeChild(7100);
   const spawnCalls: SpawnCall[] = [];
-  let acpPrompt: string | undefined;
-  let piRpcPrompt: string | undefined;
-  let promptFile: string | undefined;
-
+  const state: OverlayProbeState = { capabilities: undefined, acpPrompt: undefined, piRpcPrompt: undefined, promptFile: undefined };
   const fakeSpawn = ((command: string, args: readonly string[], spawnOptions: unknown) => {
     spawnCalls.push({ command, args: [...args], options: spawnOptions as SpawnCall['options'] });
     queueMicrotask(() => child.emit('spawn'));
     return child as unknown as ChildProcess;
   }) as unknown as typeof nodeSpawn;
-
-  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: fakeSpawn, listProcessSnapshots: async () => [{ pid: child.pid ?? 0, ppid: 1, command: 'fake-bin' }], stopProcesses: async () => ({ alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }) }), agentRuntime: agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def.id === id ? def : null), resolveAgentLaunch: () =>
-      ({
-        selectedPath: '/fake/bin',
-        pathResolvedPath: '/fake/bin',
-        configuredOverridePath: null,
-        launchPath: '/fake/bin',
-        launchKind: 'selected',
-        childPathPrepend: [],
-        diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, preparePromptFileForAgent: (async ({ def: promptFileDef, prompt }: { def: RuntimeAgentDef | null | undefined; prompt: string }) => {
-      if (!promptFileDef?.promptViaFile) return null;
-      promptFile = prompt;
-      return { path: '/fake/staged/prompt.md', cleanup: async () => {} };
-    }) as unknown as typeof preparePromptFileForAgent, prepareAgentLogFile: (async ({ def: logFileDef }: { def: RuntimeAgentDef | null | undefined }) =>
-      logFileDef?.needsAgentLogFile
-        ? { path: '/fake/staged/agent.log', cleanup: async () => {} }
-        : null) as unknown as typeof prepareAgentLogFile, attachAcpSession: ((attachOptions: { prompt: string }) => {
-      acpPrompt = attachOptions.prompt;
-      return {
-        hasFatalError: () => false,
-        getDurableSessionId: () => null,
-        completedSuccessfully: () => true,
-        abort: vi.fn(),
-      } as AcpSessionController;
-    }) as unknown as typeof attachAcpSession, attachPiRpcSession: ((attachOptions: { prompt: string }) => {
-      piRpcPrompt = attachOptions.prompt;
-      return { hasFatalError: () => false, getLastSessionPath: () => null, abort: vi.fn() } as PiRpcSession;
-    }) as unknown as typeof attachPiRpcSession }) }, { promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
-
+  const executor = createAgentExecutor({
+    lifecycle, hostEnv: {}, agentRuntime: overlayProbeRuntime(def, options, state),
+    runtime: runtimeFixture({ spawn: fakeSpawn,
+      listProcessSnapshots: async () => [{ pid: child.pid ?? 0, ppid: 1, command: 'fake-bin' }],
+      stopProcesses: async () => ({ alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }),
+    }),
+  }, { promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
   const { run } = await lifecycle.start({ contextRef: `ctx-overlay-${def.id}` });
   const { resumeSessionId, systemPromptOverlay } = options;
   const runPromise = executor.run({ runId: run.id, agentId: def.id, prompt: OVERLAY_USER_PROMPT, cwd: '/work' }, {
@@ -6770,16 +6783,10 @@ async function probeOverlayDelivery(
   });
   await flushAsync();
   await runPromise;
-
-  const env = (spawnCalls[0]?.options.env ?? {}) as Record<string, string | undefined>;
-
+  const env = spawnCalls[0]?.options.env ?? {};
   return {
-    argv: spawnCalls[0]?.args ?? [],
-    env,
-    stdin: (child.stdin?.writes ?? []).join(''),
-    acpPrompt,
-    piRpcPrompt,
-    promptFile,
+    argv: spawnCalls[0]?.args ?? [], env, stdin: (child.stdin?.writes ?? []).join(''),
+    acpPrompt: state.acpPrompt, piRpcPrompt: state.piRpcPrompt, promptFile: state.promptFile,
     configInstructionsFile: await readConfigInstructionsFile(def, env),
   };
 }
@@ -6854,9 +6861,9 @@ function registryDef(id: string): RuntimeAgentDef {
 }
 
 describe('AgentExecutor — system-prompt overlay reaches the bytes each transport actually sends', () => {
-  // Transport 1 of 4: stdin. These 7 defs' `buildArgs` declares `_prompt` and discards it, so argv can
+  // Transport 1 of 4: stdin. These 6 defs' `buildArgs` declares `_prompt` and discards it, so argv can
   // never carry the overlay for them; the stdin write is the only channel there is.
-  it.each(['amp', 'codebuddy', 'codex', 'cursor-agent', 'mimo', 'qoder', 'qwen'])(
+  it.each(['amp', 'codebuddy', 'cursor-agent', 'mimo', 'qoder', 'qwen'])(
     'stdin transport (%s): the overlay is in the bytes written to the child stdin, ahead of the user prompt',
     async (id) => {
       const probe = await probeOverlayDelivery(registryDef(id));
@@ -6882,14 +6889,14 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     },
   );
 
-  it('ACP: the per-run overlay replaces the fallback on a new session but is not replayed on resume', async () => {
+  it('ACP: the per-run overlay reaches both new and resumed sessions', async () => {
     const def = registryDef('amr');
     const systemPromptOverlay = 'Instructions for this turn only.';
     const fresh = await probeOverlayDelivery(def, { systemPromptOverlay });
     const resumed = await probeOverlayDelivery(def, { systemPromptOverlay, resumeSessionId: 'prior-acp-session' });
 
-    expect(fresh.acpPrompt).toBe(`${systemPromptOverlay}\n\n---\n\n${OVERLAY_USER_PROMPT}`);
-    expect(resumed.acpPrompt).toBe(OVERLAY_USER_PROMPT);
+    expect(fresh.acpPrompt).toBe(`<system-instructions>\n${systemPromptOverlay}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}`);
+    expect(resumed.acpPrompt).toBe(fresh.acpPrompt);
     expect(totalOverlayDeliveries(fresh)).toBe(0); // Counts only the fallback text.
     expect(totalOverlayDeliveries(resumed)).toBe(0);
   });
@@ -6987,19 +6994,40 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     }
   });
 
-  // The deliberate exception documented on `resolveSystemPromptOverlayDelivery`'s fallback branch:
-  // a resume-capable def continuing an EXISTING session must not be re-prefixed, or the overlay
-  // compounds in that CLI's own persisted history turn after turn. Asserted here through the real
-  // transport rather than the resolver, because the transport is where the compounding would
-  // actually happen.
-  it('a resume-capable fallback def continuing an existing session is not re-prefixed on any channel', async () => {
-    const codex = registryDef('codex');
-    expect(codex.resumesSessionViaCli === true || codex.resumesSessionViaAcpLoad === true).toBe(true);
+  it('every runtime receives exactly one current overlay when continuing a session', async () => {
+    for (const def of AGENT_DEFS) {
+      const probe = await probeOverlayDelivery(def, { resumeSessionId: 'existing-session' });
+      expect(totalOverlayDeliveries(probe), def.id).toBe(1);
+    }
+  });
 
-    const probe = await probeOverlayDelivery(codex, { resumeSessionId: 'sess-existing-1' });
+  it.each([undefined, 'prior-thread'])('Codex native config keeps instructions out of user text (session %s)', async resumeSessionId => {
+    const probe = await probeOverlayDelivery(registryDef('codex'), { ...(resumeSessionId ? { resumeSessionId } : {}) });
+    const setting = `developer_instructions=${JSON.stringify(OVERLAY_TEXT)}`;
+    const index = probe.argv.indexOf(setting);
+    expect(index).toBeGreaterThan(0);
+    expect(probe.argv[index - 1]).toBe('-c');
+    expect(probe.stdin).toBe(OVERLAY_USER_PROMPT);
+    expect(totalOverlayDeliveries(probe)).toBe(1);
+  });
 
-    expect(probe.stdin).not.toContain(OVERLAY_TEXT);
-    expect(totalOverlayDeliveries(probe)).toBe(0);
+  it.each([
+    { resumeSessionId: undefined, probeFailure: false }, { resumeSessionId: 'prior-session', probeFailure: false },
+    { resumeSessionId: undefined, probeFailure: true }, { resumeSessionId: 'prior-session', probeFailure: true },
+  ])('a failed Claude probe falls back once and warns once (%j)', async ({ resumeSessionId, probeFailure }) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const probe = await probeOverlayDelivery(registryDef('claude'), {
+        capabilities: { appendSystemPrompt: false }, probeFailure, ...(resumeSessionId ? { resumeSessionId } : {}),
+      });
+      expect(probe.argv).not.toContain('--append-system-prompt');
+      const input = JSON.parse(probe.stdin.trim()) as { message: { content: Array<{ type: 'text'; text: string }> } };
+      expect(input.message.content).toEqual([{ type: 'text', text: `<system-instructions>\n${OVERLAY_TEXT}\n</system-instructions>\n\n${OVERLAY_USER_PROMPT}` }]);
+      expect(totalOverlayDeliveries(probe)).toBe(1);
+      expect(warn.mock.calls).toEqual([['The agent cannot accept its system prompt flag; sending system instructions before the user message instead.']]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

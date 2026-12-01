@@ -596,69 +596,39 @@ function hasSystemPromptOverlay(args: { overlay: string | null | undefined }, _o
   return typeof args.overlay === 'string' && args.overlay.length > 0;
 }
 
+function promptDelimitedOverlay({ overlay, prompt }: { overlay: string; prompt: string }): SystemPromptOverlayDelivery {
+  const promptPrefix = `<system-instructions>\n${overlay}\n</system-instructions>\n\n`;
+  return { promptPrefix, prompt: `${promptPrefix}${prompt}`, extraArgs: [], envOverrides: {} };
+}
+
 function appendFlagOverlay({ systemPromptDelivery, overlay, prompt }: {
   systemPromptDelivery: Extract<NonNullable<RuntimeAgentDef['systemPromptDelivery']>, { strategy: 'append-flag' }>;
   overlay: string; prompt: string;
 }, { capabilities }: { capabilities: RuntimeCapabilityMap | undefined }): SystemPromptOverlayDelivery {
   const capabilityKey = systemPromptDelivery.capabilityKey;
-  // `!== false`, not a truthiness check: mirrors `claude.ts`'s own pre-existing
-  // `agentCapabilities.get('claude') || {}` gate exactly (moved here, not changed) — an
-  // undetected/never-probed capability defaults to allowed, and only an EXPLICIT `false` (the
-  // `--help` probe ran and did not find the flag) withholds it. `capabilityKey === undefined`
-  // (e.g. `pi`'s existing `--append-system-prompt`, trusted unconditionally) always passes, same
-  // as an absent key.
-  const capabilityOk = capabilityKey === undefined || capabilities?.[capabilityKey] !== false;
-  return { promptPrefix: '', prompt, extraArgs: capabilityOk ? [systemPromptDelivery.flag, overlay] : [], envOverrides: {} };
-}
-
-function isContinuingOverlaySession({ resumesSessionViaCli, resumesSessionViaAcpLoad, resumeSessionId }: Pick<Parameters<typeof resolveSystemPromptOverlayDelivery>[0], 'resumesSessionViaCli' | 'resumesSessionViaAcpLoad' | 'resumeSessionId'>, _options = {}): boolean {
-  return (resumesSessionViaCli === true || resumesSessionViaAcpLoad === true) &&
-    typeof resumeSessionId === 'string' &&
-    resumeSessionId.length > 0;
+  // An unknown capability preserves the declared native path. An explicit denial must
+  // preserve the overlay too, without sending an unsupported flag to the CLI.
+  if (capabilityKey !== undefined && capabilities?.[capabilityKey] === false) {
+    return {
+      ...promptDelimitedOverlay({ overlay, prompt }),
+      warning: 'The agent cannot accept its system prompt flag; sending system instructions before the user message instead.',
+    };
+  }
+  return { promptPrefix: '', prompt, extraArgs: [systemPromptDelivery.flag, overlay], envOverrides: {} };
 }
 
 /**
- * **The single dispatch point from a computed system-prompt overlay to its delivery mechanism** —
- * see `RuntimeAgentDef.systemPromptDelivery`'s own doc for the declared shape. Pure and
- * synchronous, mirroring {@link buildMcpBridgeDelivery}'s "keyed off the declared strategy, never
- * off the def's id" contract: a def earns overlay delivery by declaring a strategy, not by being
- * named in this file. That is what makes every def with no declaration work via the fallback
- * without any of their own files being touched.
+ * Resolve this turn's overlay once for all prompt transports. Native system/developer channels
+ * take precedence. Without one, an explicit system-instructions section precedes the user text
+ * on every turn, including resumed sessions; prior history or compaction cannot substitute for
+ * the host's current instructions. This fallback still travels as a user message and cannot
+ * provide native system-role priority. CLI-owned history may retain earlier fallback sections;
+ * this resolver neither replays nor mutates that history.
  *
- * The fallback (no declared strategy — every def but `claude` today) prefixes the overlay directly
- * onto the composed prompt text, clearly delimited from the user's own request. It is gated on
- * session state, not merely on whether an overlay exists: a def that carries its own conversation
- * memory across spawns (`resumesSessionViaCli` / `resumesSessionViaAcpLoad`) persists whatever its
- * session-creating turn sends it — see `RuntimeContext.resumeSessionId`'s own doc: its presence on
- * a run means "continue a prior session", not "start one". Prefixing on every later turn of that
- * same session would therefore bake the overlay into the CLI's own stored history again and again,
- * compounding without bound turn over turn. So the fallback prefixes only when there is no resume
- * target yet (the session's own first turn, or a def with no session memory at all, which never
- * replays anything back at the CLI and so gets it on every turn).
- *
- * `'append-flag'` and `'env-var'` defs are the opposite case: the flag/env var is a fresh,
- * un-stored per-spawn directive — never part of what a resumed session replays — so it is set on
- * every turn unconditionally, exactly `claude`'s pre-existing (now-centralized) behavior before
- * this function existed.
- *
- * @param capabilities - This def's probed capabilities (`agentRuntime.defs.capabilities`), read by the caller when the
- * run launches, for an `'append-flag'` strategy's `capabilityKey`. `undefined` means not probed. The dispatch itself is keyed
- * off `systemPromptDelivery`, per this function's own doc above, never off the id.
- * @param input.systemPromptDelivery - The def's declared strategy, or `undefined` for the fallback.
- * @param input.resumesSessionViaCli - The def's own flag (see `RuntimeAgentDef`'s doc).
- * @param input.resumesSessionViaAcpLoad - The def's own flag (see `RuntimeAgentDef`'s doc).
- * @param input.overlay - The computed `PromptAugmenter.systemOverlay()` result. `null`/`undefined`/
- * empty short-circuits to "no delivery" — byte-identical to no `PromptAugmenter` configured at all.
- * @param input.prompt - The composed prompt `buildArgs` would otherwise receive verbatim.
- * @param input.resumeSessionId - This run's `RuntimeContext.resumeSessionId`; presence means an
- * existing session is being continued, not created.
- * @returns A {@link SystemPromptOverlayDelivery}: the prefix this run's prompt text must carry
- * (`''` unless the fallback applies), that prefix already applied to `input.prompt`, any extra argv
- * to append to whatever `buildArgs` itself returns, and any env var overrides to merge into the
- * spawn env (`{}` for every strategy but `'env-var'`). Every one of `run()`'s four prompt
- * transports consumes this same result — see the interface's own no-double-delivery note.
- * @complexity O(n) in the overlay/prompt lengths — string concatenation only, no I/O.
- * @overallScore 100/100
+ * Pure and synchronous: config-instructions-file staging happens separately. A failed native
+ * flag probe returns the prompt fallback and a warning for the launch to log once, even when
+ * argv budget selection composes several candidate prompts.
+ * The resume flags/id remain accepted for compatibility; they never suppress current rules.
  */
 export function resolveSystemPromptOverlayDelivery(input: {
   readonly systemPromptDelivery: RuntimeAgentDef['systemPromptDelivery'];
@@ -668,58 +638,27 @@ export function resolveSystemPromptOverlayDelivery(input: {
   readonly prompt: string;
   readonly resumeSessionId: string | null | undefined;
 }, { capabilities }: { capabilities: RuntimeCapabilityMap | undefined }): SystemPromptOverlayDelivery {
-  const { systemPromptDelivery, resumesSessionViaCli, resumesSessionViaAcpLoad, prompt, resumeSessionId } = input;
+  const { systemPromptDelivery, prompt } = input;
   if (!hasSystemPromptOverlay(input, {})) {
     return { promptPrefix: '', prompt, extraArgs: [], envOverrides: {} };
   }
   const overlay = input.overlay;
-
   if (systemPromptDelivery?.strategy === 'append-flag') {
     return appendFlagOverlay({ systemPromptDelivery, overlay, prompt }, { capabilities });
   }
-
+  if (systemPromptDelivery?.strategy === 'config-override') {
+    // JSON quoting produces a TOML basic string with escaped quotes, newlines and controls.
+    const value = `${systemPromptDelivery.key}=${JSON.stringify(overlay)}`;
+    return { promptPrefix: '', prompt, extraArgs: [systemPromptDelivery.flag, value], envOverrides: {} };
+  }
   if (systemPromptDelivery?.strategy === 'env-var') {
-    // No capability gate, unlike `'append-flag'`: an unrecognized env var is inert to a CLI (it
-    // simply never reads it), never a fatal "unknown option" exit — there is no equivalent hazard
-    // to probe-gate against here. Set verbatim, not merged with any existing value — a dedicated
-    // single-purpose var, not a shared config channel (see this field's own `types.ts` doc).
     return { promptPrefix: '', prompt, extraArgs: [], envOverrides: { [systemPromptDelivery.varName]: overlay } };
   }
-
   if (systemPromptDelivery?.strategy === 'config-instructions-file') {
-    // Delivered elsewhere, not here: unlike `'append-flag'`/`'env-var'`, this mechanism needs real
-    // filesystem I/O (staging the overlay to a temp file — `opencode`'s `instructions` array only
-    // accepts a file path or URL, confirmed live, never inline text), which this function's "pure
-    // and synchronous" contract cannot perform. `prepareSystemPromptOverlayFileIfNeeded` (a separate
-    // async phase in `run()`, gated on this same strategy check) stages the file, and
-    // `computeChildEnv` merges its path into the config document via `mergeEnvContentInstructions`.
-    // This branch's only job is to make sure the universal prefix fallback below does NOT ALSO run
-    // for a def that already has this strategy declared — the same "no double delivery" concern
-    // `imageDelivery`'s doc calls out for its own native-vs-fallback split.
+    // The async staging phase and computeChildEnv deliver this overlay through a config file.
     return { promptPrefix: '', prompt, extraArgs: [], envOverrides: {} };
   }
-
-  if (isContinuingOverlaySession({ resumesSessionViaCli, resumesSessionViaAcpLoad, resumeSessionId }, {})) {
-    return { promptPrefix: '', prompt, extraArgs: [], envOverrides: {} };
-  }
-
-  // KNOWN TRADE-OFF, deliberate: for a resume-capable def with no `'append-flag'`/`'env-var'`
-  // mechanism yet (`codex`, `codebuddy`, `opencode`, `amr` — all four presently on this fallback),
-  // the overlay is therefore only injected on the SESSION-CREATING turn, not every turn. A host
-  // whose `PromptAugmenter.systemOverlay()` result can change mid-conversation (e.g. a host that
-  // lets an operator edit its own stored instructions and re-reads them before every run — see
-  // `prompt-augmenter.ts`'s own doc for the seam) will see NO effect from such an edit until a NEW
-  // session starts for one of these four defs specifically — a real, silent limitation, not a
-  // theoretical one. This is the correct
-  // trade against the alternative (re-injecting every turn would bake the overlay into that def's
-  // own CLI-persisted session history again and again, compounding without bound) — do not change
-  // this gating to "fix" the staleness. The actual fix is giving each of the four its own
-  // `'append-flag'`-equivalent `systemPromptDelivery` (an argv flag or an env var, neither of which
-  // is part of what a resumed session replays), which removes this limitation entirely for that
-  // def. See `reasonix.ts`'s and `opencode.ts`'s module docs for the two already-identified,
-  // not-yet-wired native mechanisms.
-  const promptPrefix = `${overlay}\n\n---\n\n`;
-  return { promptPrefix, prompt: `${promptPrefix}${prompt}`, extraArgs: [], envOverrides: {} };
+  return promptDelimitedOverlay({ overlay, prompt });
 }
 
 /** A def with a SubagentStart hook gets one when this run allows subagents and has a temp dir and start context. */
@@ -768,13 +707,8 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
         ...(input.runtimeContext === undefined ? {} : { runtimeContext: input.runtimeContext }),
       },
     );
-    // `'append-flag'` delivery's extra argv (empty for every other def/strategy) is appended after
-    // whatever the def's own `buildArgs` returned — safe because it is only ever non-empty for a
-    // `promptViaStdin` def with no trailing positional argv (`claude`/`pi` today; see
-    // `resolveSystemPromptOverlayDelivery`'s doc for why a future 'append-flag' def must keep that
-    // property too). `envOverrides` (non-empty only for `'env-var'` — `reasonix` today) is handed
-    // back rather than applied here, since the spawn env isn't finalized until `computeChildEnv`
-    // runs, later in `run()`.
+    // Native argv flags/config overrides must be accepted after buildArgs' arguments (including
+    // Codex's resume session id). Env overrides are applied later when the spawn env is finalized.
     return { args: [...args, ...delivery.extraArgs], envOverrides: delivery.envOverrides };
   } catch (err) {
     await deps.releaseStagedResources();
@@ -1122,6 +1056,7 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
     overlay: systemPromptOverlay, prompt, resumeSessionId: preStagingRuntimeContext?.resumeSessionId,
   }, { capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }) });
   const overlayDelivery = deliverOverlay(imageDelivery.prompt);
+  if (overlayDelivery.warning) console.warn(overlayDelivery.warning);
 
   return { systemPromptOverlay, overlayDelivery, composePrompt: createArgvPromptComposer({ def, imagePaths: input.imagePaths, extraAllowedDirs: input.extraAllowedDirs, deliverOverlay }) };
 }
@@ -1370,13 +1305,13 @@ async function admitLaunch({ scope, requiredArgs, optionalArgs }: { scope: Execu
 
   const { launch, spawnEnv } = await resolveRunLaunch({ scope, input, def }, {});
   await enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv }, {});
-  const overlay = resolveRunOverlay({ scope, input, def, imageDelivery }, {});
   const modelCatalog = await selectRunModel({ scope, input, def, launch, spawnEnv }, {});
   // Fill the def's `--help` capability gate before `buildArgs` reads it. Without this, only a
   // host that happened to call `detectAgents` in THIS process ever had the gate filled, so e.g.
   // `claude` never got `--include-partial-messages` (no streamed text). Probes once per binary;
   // never rejects (a failed probe keeps the safe no-optional-flags baseline).
   await scope.agentRuntime.defs.ensureCapabilities({ def, launchPath: launch.launchPath, env: spawnEnv });
+  const overlay = resolveRunOverlay({ scope, input, def, imageDelivery }, {});
 
   return { input, def, streamFormat, imageDelivery, launch, spawnEnv, overlay, modelCatalog };
 }
