@@ -186,3 +186,46 @@ export function resolveRequestedSections<N extends string>(input: {
   const asked = new Set<string>(input.requested);
   return input.vocabulary.filter((name) => asked.has(name));
 }
+
+/** Assemble both inspection responses in vocabulary order; each reader stays behind its own gate. */
+export async function collectInspectionSections<S extends Record<string, InspectionSection<unknown>>>(spec: {
+  deps: { authorize: InspectionAuthorizeFn; workspaceId: string; reportSectionFailure: InspectionFailureReporter };
+  principalId: string;
+  capturedAt: string;
+  vocabulary: readonly (keyof S & string)[];
+  permissions: Record<keyof S, string>;
+  entityType: string;
+  logLabel: string;
+  readers: { [K in keyof S]: () => Promise<CollectedSection<S[K] extends InspectionSection<infer T> ? T : never>> };
+}, options: { sections?: readonly (keyof S & string)[] | undefined; sectionTimeoutMs?: number } = {}): Promise<{
+  schemaVersion: "1";
+  capturedAt: string;
+  completeness: "complete" | "partial";
+  sections: Partial<S>;
+}> {
+  const requested = resolveRequestedSections({ vocabulary: spec.vocabulary, requested: options.sections });
+  const timeoutMs = options.sectionTimeoutMs ?? DEFAULT_SECTION_TIMEOUT_MS;
+  const results = await Promise.all(requested.map(async (name) => [name, await authorizeAndCollectSection({
+    authorize: spec.deps.authorize,
+    workspaceId: spec.deps.workspaceId,
+    principalId: spec.principalId,
+    section: name,
+    permission: spec.permissions[name],
+    entityType: spec.entityType,
+    logLabel: spec.logLabel,
+    reportFailure: spec.deps.reportSectionFailure,
+    timeoutMs,
+    collect: spec.readers[name],
+  })] as const));
+  const sections: Partial<S> = {};
+  for (const [name, section] of results) {
+    // The typed reader map binds each payload to its section; the cast preserves that key correlation.
+    (sections as Record<string, InspectionSection<unknown>>)[name] = section;
+  }
+  return {
+    schemaVersion: "1",
+    capturedAt: spec.capturedAt,
+    completeness: results.every(([, section]) => section.status === "ok") ? "complete" : "partial",
+    sections,
+  };
+}

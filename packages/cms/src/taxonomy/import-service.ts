@@ -194,7 +194,7 @@ export async function importTerm(
   }
 
   const candidateParentId = parentId ?? null;
-  await validateImportedTermParent({ terms: deps.terms, taxonomyId, taxonomyIsHierarchical: taxonomy.hierarchical, termId: id, candidateParentId, isExistingTerm: existing !== null });
+  await validateImportedTermParent({ terms: deps.terms, taxonomyId, taxonomyIsHierarchical: taxonomy.hierarchical, termId: id, candidateParentId });
 
   return writeImportedTerm({ deps, principalId, actor, existing, term: { id, taxonomyId, parentId: candidateParentId, name } });
 }
@@ -210,9 +210,8 @@ async function validateImportedTermParent(required: {
   taxonomyIsHierarchical: boolean;
   termId: string;
   candidateParentId: string | null;
-  isExistingTerm: boolean;
 }): Promise<void> {
-  const { terms, taxonomyId, taxonomyIsHierarchical, termId, candidateParentId, isExistingTerm } = required;
+  const { terms, taxonomyId, taxonomyIsHierarchical, termId, candidateParentId } = required;
   const resolvedParent = await resolveCandidateParent({ terms, candidateParentId });
   const ancestors = candidateParentId === null ? new Map<string, string | null>() : await loadAncestorChain(terms, candidateParentId);
 
@@ -222,7 +221,7 @@ async function validateImportedTermParent(required: {
     candidateParentId,
     resolvedParent,
     wouldCreateCycle: ({ candidateParentId }) => wouldCreateCycle({ termId, candidateParentId, tree: { getParentId: ({ termId }) => ancestors.get(termId) ?? null } }),
-    termId: isExistingTerm ? termId : "__new__",
+    termId,
   });
 }
 

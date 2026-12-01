@@ -890,11 +890,6 @@
     "value": 2
   },
   {
-    "file": "packages/cms/src/taxonomy/content-deletion-cleanup.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/cms/src/trash/sweeper.ts",
     "rule": "catch-reads-error",
     "value": 1

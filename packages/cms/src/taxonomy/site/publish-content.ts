@@ -1,3 +1,4 @@
+import { taxonomyWriteDeps } from "./write-deps.js";
 import { ForbiddenError } from "@jini-ai/cms/core";
 
 import type { createRepoPublishHandler, gatewayDeps as GatewayDeps, RepoWriteContext } from "@jini-ai/cms/publish/content/repo-handler";
@@ -14,7 +15,6 @@ import {
   TaxonomyRecordNotFoundError,
   TaxonomyVersionConflictError,
   TermNotFoundError,
-  toTaxonomyOutbox,
   type Taxonomy,
   type Term,
 } from "@jini-ai/cms/taxonomy";
@@ -36,14 +36,7 @@ const TRASH = "trash";
 function writeDeps({ ctx, entityType, gatewayDeps }: { ctx: RepoWriteContext<unknown, TaxonomyPublishPorts, TaxonomyBag>; entityType: string; gatewayDeps: typeof GatewayDeps }, _optional = {}) {
   const { deps, workspaceId, ports } = ctx;
   const gateway = gatewayDeps({ deps, entityType });
-  return {
-    ...ports,
-    clock: deps.clock,
-    idGen: deps.idGen,
-    workspaceId,
-    authorize: (params: { principalId: string; permission: string }) => gateway.authorize({ ...params, workspaceId }),
-    outbox: toTaxonomyOutbox({ outbox: gateway.outbox, clock: deps.clock, idGen: deps.idGen, workspaceId }),
-  };
+  return taxonomyWriteDeps({ ports, deps: { ...deps, workspaceId }, gateway });
 }
 
 const errors = {

@@ -37,8 +37,7 @@ export interface AssignmentCountEntryTermRepoPort {
   /** Count of `entry_terms` rows currently pointing at `termId` — the guard `deleteTerm` (and, by
    * summing across a taxonomy's member terms, `deleteTaxonomy`) uses to refuse destroying an
    * assignment live content still depends on. Deliberately the opposite direction from
-   * `onContentDeleted` above: that subscriber cleans up `entry_terms` when CONTENT goes away
-   * (content is the thing being removed, so orphaned assignment rows are safe to sweep silently);
+   * removing a content item: orphaned assignment rows no longer describe live content;
    * here the TAXONOMY/TERM is what would be removed while the content stays live, so a silent
    * sweep would delete a real, still-visible link out from under an unrelated content item —
    * refusing the delete instead is the correct direction. */

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createTaxonomyAgentToolCatalog, taxonomyAgentToolCatalog } from "../index.js";
+import { createTaxonomyAgentToolCatalog } from "../index.js";
+
+const taxonomyAgentToolCatalog = createTaxonomyAgentToolCatalog({ termListToolId: "content_read.taxonomy" }).slice(0, -2);
 
 /**
  * @file The taxonomy agent-tool catalog's published contract: which tools exist, which are reads,

@@ -5,17 +5,15 @@ import { validateContentJoin } from "./validation-chain.js";
 import type { EntryTermRepoPort, WriteServiceDeps } from "./write-contracts.js";
 import { TermRecordNotFoundError, ContentRecordNotFoundError, authorizeTaxonomyManage } from "./write-validation.js";
 
-/** The hardcoded post/page taxonomy allow-list (permanent, see
+/** The fixed post/page taxonomy allow-list (permanent, see
  * `docs/decisions/taxonomy-content-type-allow-list.md`) — every taxonomy is applicable to
- * `post`/`page` content. This set is never grown to admit a Collection's content-type key; a
+ * `post`/`page` content. This predicate is never widened to admit a Collection's content-type key; a
  * Collection entry instead becomes eligible through {@link ContentTypeTaxonomyPolicyPort} above,
  * an intentionally parallel (not layered) per-content-type policy carried by a host's own
  * `content_types` registry. */
-export const TAXONOMY_ALLOWED_CONTENT_TYPES: ReadonlySet<string> = new Set(["post", "page"]);
-
 export function isContentTypeOnAllowList(requiredArgs: { contentType: string }, optionalArgs: Record<string, never> = {}): boolean {
   const { contentType } = requiredArgs;
-  return TAXONOMY_ALLOWED_CONTENT_TYPES.has(contentType);
+  return contentType === "post" || contentType === "page";
 }
 
 export interface AssignTermsRequired {
@@ -114,6 +112,15 @@ function isTaxonomyAllowedForTarget(required: {
   return isPostOrPage || policy === "all" || (policy instanceof Set && policy.has(taxonomyId));
 }
 
+/** Attribution and authorization precede every target read in both assignment directions. */
+async function validateAssignment(required: AssignTermsRequired): Promise<MutationActor | undefined> {
+  const { deps, principalId, contentType, contentId, termIds } = required;
+  const actor = checkedMutationActor({ principalId, actor: required.actor });
+  await authorizeTaxonomyManage({ deps, principalId });
+  await validateAssignmentTarget({ deps, contentType, contentId, termIds });
+  return actor;
+}
+
 /** — upserts every `entry_terms` row (idempotent on-conflict per
  * `entry_terms_unique`), then stamps the watermark and enqueues the outbox event exactly
  * ONCE per call regardless of `termIds.length` — never once per term. Never produces a
@@ -133,12 +140,7 @@ export async function assignTerms(
   _optional: Record<string, never> = {}
 ): Promise<void> {
   const { deps, principalId, contentType, contentId, termIds } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
-
-  await validateAssignmentTarget({ deps, contentType, contentId, termIds });
+  const actor = await validateAssignment(required);
 
   const now = kernelNowIso({ clock: deps.clock });
   for (const termId of termIds) {
@@ -166,15 +168,8 @@ export interface UnassignableEntryTermRepoPort {
   remove(row: { contentType: string; contentId: string; termId: string }): Promise<number>;
 }
 
-export interface UnassignTermsRequired {
+export interface UnassignTermsRequired extends Omit<AssignTermsRequired, "deps"> {
   deps: Omit<WriteServiceDeps, "entryTerms"> & { entryTerms: EntryTermRepoPort & UnassignableEntryTermRepoPort };
-  principalId: string;
-  /** Trusted attribution from the caller's execution channel (admin route `user`, assistant tool
-   *  `agent`); its `id` must be `principalId`. Optional for now: omitted, the event records no actor. */
-  actor?: MutationActor | undefined;
-  contentType: string;
-  contentId: string;
-  termIds: string[];
 }
 
 /** — spec debt this codebase never built (the spec
@@ -192,12 +187,7 @@ export async function unassignTerms(
   _optional: Record<string, never> = {}
 ): Promise<{ removedTermIds: string[] }> {
   const { deps, principalId, contentType, contentId, termIds } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
-
-  await validateAssignmentTarget({ deps, contentType, contentId, termIds });
+  const actor = await validateAssignment(required);
 
   const removedTermIds: string[] = [];
   for (const termId of termIds) {

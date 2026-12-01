@@ -48,7 +48,7 @@ export interface EntryTermRepoPort {
  * Resolves the REAL workspace + kind of a `(contentType, contentId)` pair — the "content repo
  * port" `validateContentJoin` needs to verify a caller's claimed `contentType` actually matches
  * the target row, and that the target exists at all. `null` = not found. Implementations for
- * `contentType` values on {@link TAXONOMY_ALLOWED_CONTENT_TYPES} resolve against `posts`; a
+ * `contentType` values accepted by `isContentTypeOnAllowList` resolve against `posts`; a
  * future content-type this port grows to cover would extend it, not replace it.
  */
 export interface ContentLookupPort {
@@ -56,7 +56,7 @@ export interface ContentLookupPort {
 }
 
 /** : the content_types registry's per-type taxonomy allow-list for Collections entries
- * (parallel to, never folded into, TAXONOMY_ALLOWED_CONTENT_TYPES — see the decision note).
+ * (parallel to, never folded into, isContentTypeOnAllowList — see the decision note).
  * `null` = not a live registry type (not applicable).
  * See docs/decisions/DR-005-ordered-taxonomy-validation.md.
  */

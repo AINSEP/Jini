@@ -4,7 +4,7 @@ import { PublishContentApplyRowError } from "../../publish/transfer/apply-errors
 
 import { assignTerms, unassignTerms, type UnassignableEntryTermRepoPort } from "../assignment-service.js";
 import type { EntryTermReadPort, TermPublishReadPort } from "../read-ports.js";
-import { toTaxonomyOutbox } from "../repo.memory.js";
+import { taxonomyWriteDeps } from "./write-deps.js";
 import type { EntryTermRepoPort, TermRepoPort, WriteServiceDeps } from "../write-contracts.js";
 
 /**
@@ -135,15 +135,7 @@ function termMover(
   { ports, deps, gateway, principalId, contentType, entityId }: { ports: TermSyncPorts; deps: TermSyncDeps; gateway: TermSyncGateway; principalId: string; contentType: string; entityId: string },
   _optional = {},
 ): (assign: readonly string[], unassign: readonly string[]) => Promise<void> {
-  const { workspaceId } = deps;
-  const writeDeps = {
-    ...ports,
-    clock: deps.clock,
-    idGen: deps.idGen,
-    workspaceId,
-    authorize: (params: { principalId: string; permission: string }) => gateway.authorize({ ...params, workspaceId }),
-    outbox: toTaxonomyOutbox({ outbox: gateway.outbox, clock: deps.clock, idGen: deps.idGen, workspaceId }),
-  };
+  const writeDeps = taxonomyWriteDeps({ ports, deps, gateway });
   return async (assign, unassign) => {
     const target = { principalId, contentType, contentId: entityId };
     if (assign.length > 0) await assignTerms({ deps: writeDeps, ...target, termIds: [...assign] });
