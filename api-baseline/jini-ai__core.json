@@ -1190,7 +1190,6 @@
    "AtomicWritePortOptions": "interface:f4e2c981ba",
    "BootIdentity": "interface:a07eda2c92",
    "CommandInvocation": "type:9b8c875721",
-   "CommandInvocationPort": "type:3cc6a5bb10",
    "CommandInvocationRequest": "type:2ca6593125",
    "CreateTerminalOptions": "interface:9b405c3213",
    "CreateTerminalServiceOptions": "interface:3ed7e8d3f6",
@@ -1206,7 +1205,6 @@
    "GuardedClock": "type:06c69410a1",
    "GuardedHttpPort": "interface:972b5be286",
    "GuardedHttpRequired": "type:ca0d06484a",
-   "GuardedReaderPort": "interface:707a1a27c9",
    "HeldFileLock": "interface:26241cf266",
    "HeldFileLockSync": "interface:8492feebbb",
    "HttpFetchPort": "interface:a016034c75",
@@ -1214,7 +1212,6 @@
    "PinnedPeer": "interface:a237eb5818",
    "ProcessControlPort": "interface:a57a8c9a7e",
    "ProcessSnapshot": "type:19e94c221d",
-   "PtyPort": "interface:85eea421b3",
    "PtyProcess": "interface:1a6aaa356f",
    "PtySpawn": "type:9fca25e20c",
    "PtySpawnOptions": "interface:0bee52044d",
@@ -1223,7 +1220,6 @@
    "TerminalEventData": "type:f9b45a0f4e",
    "TerminalEventRecord": "interface:74c7e3b6c3",
    "TerminalService": "interface:a39f81ce51",
-   "TerminalSession": "interface:8945cd8764",
    "TerminalSessionState": "interface:f295b7d824",
    "TerminalSseSink": "interface:1d6307f78d",
    "collectProcessTreePids": "function:98af1fbfb4",
@@ -1290,7 +1286,6 @@
    "SecurityHeaderSet": "type:2e17c78588",
    "Server": "interface:f016fd762f",
    "ServerApiError": "interface:4a732bac36",
-   "ServerApiErrorResponse": "interface:85cf1e050c",
    "ServerHandler": "type:78e98096a6",
    "ServerMethod": "type:179f686084",
    "ServerMiddleware": "type:3792b278d6",
@@ -1301,7 +1296,6 @@
    "SseStream": "interface:203a590dba",
    "SseStreamOptions": "interface:ac3983f713",
    "addDeclaredHostsToPolicy": "function:11453a7ebb",
-   "apiErrorBody": "variable:6518c8a9f8",
    "bearerTokenFromHeader": "function:ba31d5fbf1",
    "createLocalSameOriginPolicy": "function:63fbbdbe79",
    "createRouteTable": "function:e5e42d0e89",
@@ -1317,7 +1311,6 @@
    "jsonResponse": "function:5d3407a71d",
    "jsonRoute": "function:16d919bc33",
    "lastEventCursor": "function:9a566bf4b2",
-   "matchServerPath": "function:c24a3af40a",
    "ok": "variable:0174a22833",
    "payloadTooLargeError": "function:5fda19b618",
    "readBodyBytes": "function:da5d12c25f",
@@ -1330,14 +1323,6 @@
    "withDeclaredHosts": "function:5c5f2958e5",
    "withRouteMiddleware": "function:0dfab2b00b",
    "withServerMiddleware": "function:a2d6ffd1ce"
-  }
- },
- "./contracts/server/conformance": {
-  "types": "./dist/contracts/server/conformance.d.ts",
-  "symbols": {
-   "ConformanceRunner": "interface:fcf38022fa",
-   "ConformanceTarget": "interface:b511b1f326",
-   "serverConformance": "function:8808ec27f5"
   }
  },
  "./contracts/server/security-headers": {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ServerHandler } from '../../server.js';
-import { createRouteTable, matchServerPath } from '../route-table.js';
+import { createRouteTable } from '../route-table.js';
 
 
 const text = (body: string): ServerHandler => () => new Response(body);
@@ -97,10 +97,12 @@ describe('createRouteTable', () => {
 
 
 it('decodes an exact path and refuses both a malformed capture and a literal mismatch', () => {
-  const pattern = '/files/:name/details';
-  expect(matchServerPath({ pattern, pathname: '/files/R%26D/details' })).toEqual({ name: 'R&D' });
-  expect(matchServerPath({ pattern, pathname: '/files/%ZZ/details' })).toBeNull();
-  expect(matchServerPath({ pattern, pathname: '/files/R%26D/Details' })).toBeNull();
+  const table = createRouteTable();
+  table.route({ method: 'GET', path: '/files/:name/details', handler: text('details') });
+  const found = table.match({ method: 'GET', pathname: '/files/R%26D/details' });
+  expect(found.kind === 'route' && found.params).toEqual({ name: 'R&D' });
+  expect(table.match({ method: 'GET', pathname: '/files/%ZZ/details' })).toEqual({ kind: 'not-found' });
+  expect(table.match({ method: 'GET', pathname: '/files/R%26D/Details' })).toEqual({ kind: 'not-found' });
 });
 
 it('prefers an explicit HEAD handler and advertises only registered methods plus implicit HEAD', () => {

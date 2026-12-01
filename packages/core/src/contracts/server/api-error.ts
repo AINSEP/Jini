@@ -16,12 +16,6 @@ export interface ServerApiError {
   requestId?: string;
 }
 
-/** The `{ error }` envelope a failed route answers with. */
-export interface ServerApiErrorResponse { error: ServerApiError }
-
-/** Wraps an error in the standard `{ error }` envelope. */
-export const apiErrorBody = ({ error }: { readonly error: ServerApiError }, _optional: Record<string, never> = {}): ServerApiErrorResponse => ({ error });
-
 /**
  * @internal
  * Default HTTP status per generic error code. Codes not listed here fall back to 500 in

@@ -15,6 +15,7 @@
  * it names a specific product route and product feature with no generic
  * equivalent; see `archived provenance ledger`.
  */
+import { parseHttpUrl } from './http-url.js';
 
 import type { Logger } from "./primitives/index.js";
 
@@ -62,25 +63,12 @@ function splitAllowedOriginsEnv(config: OriginValidationEnvConfig, env: Readonly
     .filter(Boolean);
 }
 
-/** Parses `value` as a URL, or `undefined` when it is unparseable or not HTTP(S). Shared by
- * allow-list parsing and the Origin check so both agree on what counts as a web origin. */
-function parseHttpUrl(value: string): URL | undefined {
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    return undefined;
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
-  return parsed;
-}
-
 /** The protocol://host origin of an absolute HTTP(S) URL, or `undefined` when `value` is
  * unparseable or another scheme. Never throws, so a host may read an operator-configured origin
  * (e.g. a public-URL env var) inside a request or tool call and degrade instead of failing.
  * @complexity O(value.length). */
 export function httpOriginOf({ value }: { value: string }, _optional: Record<string, never> = {}): string | undefined {
-  return parseHttpUrl(value)?.origin;
+  return parseHttpUrl({ value })?.origin;
 }
 
 /** Normalizes one entry to a protocol://host origin; invalid or non-HTTP(S) entries are rejected. */
@@ -257,7 +245,7 @@ export function isAllowedBrowserOrigin(
   const originText = String(origin);
   if (extraAllowedOrigins.includes(originText)) return true;
 
-  const parsedOrigin = parseHttpUrl(originText);
+  const parsedOrigin = parseHttpUrl({ value: originText });
   if (!parsedOrigin) return false;
 
   const requestHost = parseHostHeader({ value: hostHeader });

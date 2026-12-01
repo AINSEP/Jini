@@ -1,24 +1,7 @@
 import { trimCharsEnd } from '../../../primitives/trim-chars.js';
-import { hasForbiddenRawUrlCharacter } from "./origin.js";
+import { normalizeHostname, parseCandidateUrl } from "./origin.js";
 import { createVerifiedOrigin, type VerifiedOrigin } from "./types.js";
 import { isLoopbackHost } from "./loopback-host.js";
-
-// Match candidate-origin normalization so a trailing DNS dot has one meaning across decisions.
-function normalizeHost(hostname: string): string {
-  const lowered = hostname.toLowerCase();
-  return lowered.endsWith(".") ? lowered.slice(0, -1) : lowered;
-}
-
-// Reject ambiguous raw characters before parsing can erase them; use the redirect predicate
-// rather than introducing a second URL acceptance rule.
-function parseConfiguredUrl(raw: string): URL | null {
-  if (hasForbiddenRawUrlCharacter({ raw })) return null;
-  try {
-    return new URL(raw);
-  } catch {
-    return null;
-  }
-}
 
 // Workspace-setting evidence permits HTTPS only. Refuse HTTP before constructing evidence so
 // an invalid operator setting cannot make origin construction throw during boot.
@@ -27,7 +10,7 @@ function refusalReason(url: URL): string | null {
   if (url.username !== "" || url.password !== "") return "it carries a userinfo component";
   if (url.search !== "" || url.hash !== "") return "it carries a query string or fragment";
 
-  const host = normalizeHost(url.hostname);
+  const host = normalizeHostname({ hostname: url.hostname });
   if (host === "") return "its host is empty";
   if (isLoopbackHost({ host })) return `'${host}' is a loopback host, not a public origin`;
   return null;
@@ -38,7 +21,7 @@ function refusalReason(url: URL): string | null {
 function buildConfiguredOrigin(url: URL, now: string): VerifiedOrigin {
   const candidate: VerifiedOrigin = {
     scheme: "https",
-    host: normalizeHost(url.hostname),
+    host: normalizeHostname({ hostname: url.hostname }),
     verifiedAt: now,
     source: "workspace-setting",
   };
@@ -78,7 +61,7 @@ export function resolveConfiguredOrigin(required: ConfiguredOriginRequired): Ver
       "with no user name, password, query string or fragment.");
     return undefined;
   };
-  const url = parseConfiguredUrl(raw);
+  const url = parseCandidateUrl({ rawUrl: raw });
   if (!url) return refuse("it is not a parseable URL");
   const reason = refusalReason(url);
   if (reason) return refuse(reason);
