@@ -130,7 +130,7 @@ async function prepare<Theme extends AssetTheme>({ deps, ctx }: { deps: FilesCop
   const files: AssetFile<Buffer>[] = [];
   for (const raw of input.sources) {
     const group = await readGroup({ deps, ctx, raw, kind: destination.kind, maxFileBytes });
-    appendFiles({ files, group, prefix }, { maxFileBytes });
+    appendFiles({ files, group, prefix, maxFileBytes });
   }
   return prepareAssetWrites({ deps: deps.destination, destination, files: destination.kind === "library" ? await prepareLibraryFiles({ deps, files }) : files, policy });
 }
@@ -183,7 +183,12 @@ function requireMediaCopySizes<Theme extends AssetTheme>({ deps, files }: { deps
 }
 
 /** Aggregate caps count all sources together; failure occurs before destination persistence. */
-function appendFiles({ files, group, prefix }: { files: AssetFile<Buffer>[]; group: AssetFile<Buffer>[]; prefix: string }, { maxFileBytes = FILES_COPY_LIMITS.maxFileBytes }: { maxFileBytes?: number } = {}): void {
+function appendFiles({ files, group, prefix, maxFileBytes }: {
+  files: AssetFile<Buffer>[];
+  group: AssetFile<Buffer>[];
+  prefix: string;
+  maxFileBytes: number;
+}, _optional: Record<string, never> = {}): void {
   for (const file of group) files.push({ ...file, path: prefix ? `${prefix}/${file.path}` : file.path });
   const total = files.reduce((sum, file) => sum + file.bytes.length, 0);
   // Retain other destinations' aggregate cap while admitting one maximum-size Library document.
