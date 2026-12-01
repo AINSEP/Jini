@@ -52,8 +52,8 @@ it('keeps the folded domain entries and optional adapter peers explicit', () => 
   expect(manifest.jini.entries["./comments/sql"]).toBe("node");
   expect(manifest.jini.entries["./comments/express"]).toBe("node");
   expect(manifest.exports["./comments"]).toEqual({types: "./dist/comments/index.d.ts", import: "./dist/comments/index.js", default: "./dist/comments/index.js"});
-  expect(manifest.exports["./comments/sql"]).toEqual({types: "./dist/comments/sql/index.d.ts", import: "./dist/comments/sql/index.js", default: "./dist/comments/sql/index.js"});
-  expect(manifest.exports["./comments/express"]).toEqual({types: "./dist/comments/express/index.d.ts", import: "./dist/comments/express/index.js", default: "./dist/comments/express/index.js"});
+  expect(manifest.exports["./comments/sql"]).toEqual({types: "./dist/comments/sql/repo.d.ts", import: "./dist/comments/sql/repo.js", default: "./dist/comments/sql/repo.js"});
+  expect(manifest.exports["./comments/express"]).toEqual({types: "./dist/comments/express/submit-handler.d.ts", import: "./dist/comments/express/submit-handler.js", default: "./dist/comments/express/submit-handler.js"});
   expect(manifest.jini.isolation.domains.comments).toEqual(["src/comments"]);
   assert.ok(manifest.peerDependenciesMeta["kysely"]);
   expect(manifest.peerDependenciesMeta["kysely"].optional).toBe(true);

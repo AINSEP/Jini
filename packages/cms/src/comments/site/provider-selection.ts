@@ -2,7 +2,8 @@
 import type { CommentsSelectionStorePort, CommentsProviderRegistry } from '@jini-ai/core/contracts/site/comments-providers';
 import { ToolInputError } from '@jini-ai/core';
 import { observed } from "@jini-ai/core/errors/idioms";
-import { ensureSettingDefinitions, set, type SettingsRepoPort } from '@jini-ai/core/settings';
+import { toMsClock } from '@jini-ai/core/primitives';
+import { ensureSettingDefinitions, set, SettingsRevisionConflictError, type SettingsRepoPort } from '@jini-ai/core/settings';
 import type { SetCommentsSettingsDeps, EnsureCommentsSettingDefinitionsDeps } from './settings.js';
 import type { CommentRepoPort, CommentIngressPolicy } from '../ports.js';
 import type { CommentWriteService } from '../write-service.js';
@@ -13,8 +14,7 @@ export const BUILTIN_COMMENTS_PROVIDER_ID = 'built-in';
 const NAMESPACE = 'core.comments';
 /** Boot is chained to the existing settings registration to preserve its single-transaction ordering. */
 export async function ensureCommentsProviderDefinition({ deps, systemPrincipalId }: { deps: EnsureCommentsSettingDefinitionsDeps; systemPrincipalId: string }, _options = {}) {
-  const clock = deps.clock;
-  await ensureSettingDefinitions({ ...deps, clock: 'nowMs' in clock ? clock : { nowMs: () => Date.parse(clock.nowIso()) },
+  await ensureSettingDefinitions({ ...deps, clock: toMsClock({ clock: deps.clock }),
     principals: deps.createPrincipalLookup({ repo: deps.principals }) }, {
     namespace: NAMESPACE, systemPrincipalId,
     definitions: [{ key: 'provider', schema: { type: 'string' }, defaultValue: BUILTIN_COMMENTS_PROVIDER_ID }],
@@ -30,32 +30,22 @@ async function readSelection({ repo, siteId }: { repo: SettingsRepoPort; siteId:
   return { providerId: providerId === '' ? null : providerId, revision: value?.seq ?? 0 };
 }
 
-/** A revision CAS through the authorized settings chokepoint. The check guards `saveWorkspaceValue`, which
- * set() calls AFTER appendRevision has taken the ledger write lock (an advisory transaction lock on
- * Postgres, BEGIN IMMEDIATE on SQLite), so no other writer can commit between the comparison and the save;
- * a refusal rolls the appended revision back too (same pattern as `settings/form-delivery-write.ts`).
- * Checking when the transaction OPENED was not enough on Postgres: two confirmations both read revision N
- * under READ COMMITTED, then queued on the lock and both committed. Other methods keep their receiver.
- * @complexity O(1) ledger reads/writes; storage failures propagate and roll back. */
+/** The ledger checks the addressed workspace revision under its append lock and rolls back stale writes. */
 export function createCommentsSelectionStore(deps: SetCommentsSettingsDeps, _options = {}): CommentsSelectionStorePort {
-  const clock = deps.clock;
+  const clock = toMsClock({ clock: deps.clock });
   return {
     read: ({ siteId }, _optional = {}) => readSelection({ repo: deps.settingsRepo, siteId }),
     async compareAndSet(input, _optional = {}) {
-      const repo = new Proxy(deps.settingsRepo, { get(target, key) {
-        if (key === 'saveWorkspaceValue') return async (record: Parameters<SettingsRepoPort['saveWorkspaceValue']>[0]) => {
-          const current = await readSelection({ repo: target, siteId: input.siteId });
-          if (current.revision !== input.expectedRevision) throw new ToolInputError({ message: 'Comments provider changed; read it again.' });
-          await target.saveWorkspaceValue(record);
-        };
-        // set() reads only SettingsRepoPort methods; preserve each method's receiver.
-        const member = Reflect.get(target, key, target) as (...args: never[]) => unknown;
-        return member.bind(target);
-      } });
-      await set({ deps: { repo, clock: 'nowMs' in clock ? clock : { nowMs: () => Date.parse(clock.nowIso()) }, ids: deps.ids,
-        authorize: deps.authorize, principals: deps.createPrincipalLookup({ repo: deps.principals }) },
-      input: { namespace: NAMESPACE, key: 'provider', scope: 'workspace', workspaceId: input.siteId,
-        callerPrincipalId: input.actorPrincipalId, requiredPermissionOverride: 'comments.configure', value: input.providerId ?? '' } });
+      try {
+        await set({ deps: { repo: deps.settingsRepo, clock, ids: deps.ids, authorize: deps.authorize,
+          principals: deps.createPrincipalLookup({ repo: deps.principals }) },
+        input: { namespace: NAMESPACE, key: 'provider', scope: 'workspace', workspaceId: input.siteId,
+          callerPrincipalId: input.actorPrincipalId, requiredPermissionOverride: 'comments.configure', value: input.providerId ?? '' } },
+        { expectedRevisionSeq: input.expectedRevision });
+      } catch (error) {
+        if (error instanceof SettingsRevisionConflictError) throw new ToolInputError({ message: 'Comments provider changed; read it again.' });
+        throw error;
+      }
       return true;
     },
   };

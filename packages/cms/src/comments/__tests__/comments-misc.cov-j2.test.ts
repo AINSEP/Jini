@@ -41,8 +41,8 @@ test("InMemoryCommentRepo.save inserts a new row and replaces an existing one in
   assert.equal((await repo.findById({ workspaceId: WS, id: "c-2" }))?.bodyText, "new");
   assert.deepEqual(await repo.findById({ workspaceId: WS, id: "c-1" }), comment("c-1", { status: "trash", version: 3 }));
   assert.equal((await repo.findById({ workspaceId: "other-ws", id: "c-1" }))?.bodyText, "same id, other workspace");
-  const all = await repo.listThreadForEntry({ workspaceId: WS, entryId: "entry-1", includeStatuses: ["pending", "trash"] });
-  assert.deepEqual(all.map((node) => node.comment.id).sort(), ["c-1", "c-2", "keep"], "replacing must not duplicate a row");
+  const pages = await Promise.all((["pending", "trash"] as const).map((status) => repo.listModerationQueue({ workspaceId: WS, entryId: "entry-1", status, limit: 10 })));
+  assert.deepEqual(pages.flatMap((page) => page.items.map((row) => row.id)).sort(), ["c-1", "c-2", "keep"], "replacing must not duplicate a row");
 });
 
 test("purge of a row that appeared after the pre-read succeeds and forgets it, but emits no event", async () => {

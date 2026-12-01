@@ -1,19 +1,13 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { updateWidgetInstance, type WidgetInstanceEntry, type WidgetWriteServiceDeps } from "../../../widgets/index.js";
+import { updateWidgetInstance, type WidgetInstanceEntry } from "../../../widgets/index.js";
 import { rejectWidgetError, toAdminWidgetResponse } from "../../http/widgets.js";
-import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
+import type { WidgetCreateRouteDeps } from "./create.js";
 import { widgetActorId, type WidgetRoutePrincipal } from "./shared.js";
 
-/** The deps this route reads. `widgetsDeps` is built per request by the host, exactly as the
- *  hand-written route built them. */
-export interface WidgetUpdateRouteDeps {
-  /** Words a classified error for the caller (see {@link OutwardErrorMessage}). */
-  outwardErrorMessage: OutwardErrorMessage;
-  workspaceId: string;
-  widgetsDeps: () => WidgetWriteServiceDeps;
-}
+/** Create and update receive the same per-request write dependencies. */
+export type WidgetUpdateRouteDeps = WidgetCreateRouteDeps;
 
 /** The validated PUT input: the instance id plus its OCC base version, title and config. */
 export interface WidgetUpdateInput {

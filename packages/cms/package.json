@@ -2067,14 +2067,14 @@
       "default": "./dist/comments/index.js"
     },
     "./comments/sql": {
-      "types": "./dist/comments/sql/index.d.ts",
-      "import": "./dist/comments/sql/index.js",
-      "default": "./dist/comments/sql/index.js"
+      "types": "./dist/comments/sql/repo.d.ts",
+      "import": "./dist/comments/sql/repo.js",
+      "default": "./dist/comments/sql/repo.js"
     },
     "./comments/express": {
-      "types": "./dist/comments/express/index.d.ts",
-      "import": "./dist/comments/express/index.js",
-      "default": "./dist/comments/express/index.js"
+      "types": "./dist/comments/express/submit-handler.d.ts",
+      "import": "./dist/comments/express/submit-handler.js",
+      "default": "./dist/comments/express/submit-handler.js"
     },
     "./redirects": {
       "types": "./dist/redirects/index.d.ts",

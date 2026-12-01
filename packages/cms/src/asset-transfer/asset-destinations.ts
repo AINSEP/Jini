@@ -119,8 +119,8 @@ function approvalBatch<Theme extends AssetTheme>({ deps, destination, files }: {
   const encoded = files.map(({ path, bytes }) => ({ path, content: bytes.toString("base64"), encoding: "base64" as const }));
   if (!encoded.length) return undefined;
   if (destination.kind === "picked") return deps.fs.preparePicked({ files: encoded }, {});
-  const folder = deps.fs.siteFolder({}, {});
-  return destination.kind === "site" ? deps.fs.prepareSite({ folder, files: encoded }, {}) : undefined;
+  // The first guard and picked return leave only a site destination.
+  return deps.fs.prepareSite({ folder: deps.fs.siteFolder({}, {}), files: encoded }, {});
 }
 
 /** Execute prepared writes via the owning writers. Partial failures remain visible to callers.

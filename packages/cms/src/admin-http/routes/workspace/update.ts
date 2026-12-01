@@ -1,9 +1,9 @@
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import type { AdminWorkspaceResponse } from '@jini-ai/core/contracts/site/cms-workspace';
 
-import { updateWorkspace, WorkspaceConflictError, WorkspaceNotFoundError, WorkspaceValidationError } from '../../../workspace/index.js';
+import { updateWorkspace, WorkspaceNotFoundError } from '../../../workspace/index.js';
 import { toAdminWorkspaceResponse } from '../../http/workspace.js';
-import { authorizeWorkspaceManage, workspaceRefusal, WORKSPACES_PATH, type WorkspaceAdminRouteDeps, type WorkspaceRoutePrincipal } from './deps.js';
+import { authorizeWorkspaceManage, workspaceCreateFailure, workspaceRefusal, WORKSPACES_PATH, type WorkspaceAdminRouteDeps, type WorkspaceRoutePrincipal } from './deps.js';
 
 /** This route's two writable PATCH fields — `undefined` means "leave unchanged". */
 export interface WorkspaceUpdateInput { name: string | undefined; slug: string | undefined }
@@ -21,10 +21,8 @@ export function parseWorkspaceUpdateBody({ rawBody }: { rawBody: unknown }, _opt
 /** This route's typed domain errors as their wire refusal; anything else is returned unchanged for
  *  the host's opaque failure mapping. @complexity O(1). */
 export function workspaceUpdateFailure({ error }: { error: unknown }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof WorkspaceValidationError) return workspaceRefusal({ status: 400, error: error.message, code: 'VALIDATION_ERROR' });
-  if (error instanceof WorkspaceConflictError) return workspaceRefusal({ status: 409, error: error.message, code: 'RESOURCE_CONFLICT', details: { field: 'slug' } });
   if (error instanceof WorkspaceNotFoundError) return workspaceRefusal({ status: 404, error: error.message, code: 'RESOURCE_NOT_FOUND' });
-  return error;
+  return workspaceCreateFailure({ error });
 }
 
 /**

@@ -4,15 +4,9 @@
  */
 import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
 
+import { createModerationLogEntry } from "./moderation-log.js";
 import type { CommentRepoPort } from "./ports.js";
-import type { CommentRecord, CommentStatus, CommentThreadNode, ModerationLogEntry, ModerationQueuePage } from "./types.js";
-
-function buildThread(comments: readonly CommentRecord[], parentId: string | null): CommentThreadNode[] {
-  return comments
-    .filter((c) => c.parentId === parentId)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-    .map((comment) => ({ comment, replies: buildThread(comments, comment.id) }));
-}
+import type { CommentRecord, CommentStatus, ModerationLogEntry, ModerationQueuePage } from "./types.js";
 
 export class InMemoryCommentRepo implements CommentRepoPort {
   private comments: CommentRecord[];
@@ -44,18 +38,6 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     else this.comments[index] = record;
   }
 
-  async listThreadForEntry(required: {
-    workspaceId: string;
-    entryId: string;
-    includeStatuses?: readonly CommentStatus[];
-  }, _optional: Record<string, never> = {}): Promise<CommentThreadNode[]> {
-    const statuses = required.includeStatuses ?? ["approved"];
-    const scoped = this.comments.filter(
-      (c) => c.workspaceId === required.workspaceId && c.entryId === required.entryId && statuses.includes(c.status)
-    );
-    return buildThread(scoped, null);
-  }
-
   async listModerationQueue(required: {
     workspaceId: string;
     entryId?: string;
@@ -81,9 +63,9 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     return { items: page, nextCursor };
   }
 
-  async countByStatus(required: { workspaceId: string; entryId?: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
+  async countByStatus(required: { workspaceId: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
     return this.comments.filter(
-      (c) => c.workspaceId === required.workspaceId && c.status === required.status && (required.entryId === undefined || c.entryId === required.entryId)
+      (c) => c.workspaceId === required.workspaceId && c.status === required.status
     ).length;
   }
 
@@ -120,17 +102,10 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     }
 
     const updated: CommentRecord = { ...current, status: required.toStatus, updatedAt: required.at, version: current.version + 1 };
-    const logEntry: ModerationLogEntry = {
-      id: `modlog-${required.id}-${this.log.length}`,
-      workspaceId: required.workspaceId,
-      commentId: required.id,
-      actorPrincipalId: required.actorPrincipalId,
-      action: required.action,
-      fromStatus: current.status,
-      toStatus: required.toStatus,
-      at: required.at,
-      note: required.note,
-    };
+    const logEntry = createModerationLogEntry({
+      id: `modlog-${required.id}-${this.log.length}`, input: required, action: required.action,
+      fromStatus: current.status, toStatus: required.toStatus,
+    });
 
     this.comments[index] = updated;
     this.log.push(logEntry);
@@ -148,17 +123,10 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     if (index === -1) return { ok: false, reason: "not-found" };
     const current = this.comments[index]!;
 
-    const logEntry: ModerationLogEntry = {
-      id: `modlog-${required.id}-${this.log.length}`,
-      workspaceId: required.workspaceId,
-      commentId: required.id,
-      actorPrincipalId: required.actorPrincipalId,
-      action: "purge",
-      fromStatus: current.status,
-      toStatus: current.status,
-      at: required.at,
-      note: required.note,
-    };
+    const logEntry = createModerationLogEntry({
+      id: `modlog-${required.id}-${this.log.length}`, input: required, action: "purge",
+      fromStatus: current.status, toStatus: current.status,
+    });
 
     this.comments.splice(index, 1);
     this.log.push(logEntry);

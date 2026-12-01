@@ -3036,7 +3036,6 @@
   "symbols": {
    "WorkspaceCreateRouteDeps": "interface:314559ad16",
    "parseWorkspaceCreateBody": "function:b8c43459fb",
-   "workspaceCreateFailure": "function:bb2bfd4315",
    "workspaceCreateRoute": "variable:fc24bcb80b"
   }
  },
@@ -3044,8 +3043,6 @@
   "types": "./dist/admin-http/routes/workspace/delete.d.ts",
   "symbols": {
    "WorkspaceDeleteInput": "interface:33594a0e9b",
-   "deleteWorkspaceFailure": "function:a43e78ed59",
-   "deleteWorkspaceUnlessBound": "function:30167fd165",
    "workspaceDeleteRoute": "variable:d106ad8ac2"
   }
  },
@@ -3057,7 +3054,8 @@
    "WorkspaceAdminRouteDeps": "interface:e915878f48",
    "WorkspaceRoutePrincipal": "interface:4983ad437d",
    "authorizeWorkspaceManage": "function:63cd42a7f0",
-   "workspaceRefusal": "function:2274cbe3e3"
+   "workspaceRefusal": "function:2274cbe3e3",
+   "workspaceCreateFailure": "function:bb2bfd4315"
   }
  },
  "./admin-http/routes/workspace/get": {
@@ -3138,18 +3136,13 @@
  "./comments": {
   "types": "./dist/comments/index.d.ts",
   "symbols": {
-   "AgentToolActorClassRule": "type:ef6ae62ddc",
-   "AgentToolDefinition": "type:b4d7d744be",
-   "AgentToolSideEffect": "type:11eb2b47d7",
    "BeforeSubmitChainResult": "type:b6c520e19f",
    "BeforeSubmitHook": "type:641182baf8",
    "COMMENTS_INGRESS_SYSTEM_PRINCIPAL_ID": "variable:63b9c77029",
    "COMMENTS_PLUGIN_ID": "variable:dfb5aac48a",
    "COMMENT_STATUSES": "variable:8f79f9d406",
-   "CommentDomainEvent": "type:e1aaa76d60",
    "CommentEntryView": "interface:4278e60d17",
    "CommentEventName": "type:85e5f96b7b",
-   "CommentEventPayload": "interface:34fe653c70",
    "CommentHookPoints": "interface:6582110672",
    "CommentHookRegistry": "interface:7dc22b6b9a",
    "CommentIngressDeps": "interface:051768c40f",
@@ -3163,7 +3156,6 @@
    "CommentRepoPort": "interface:0118bd45ac",
    "CommentStatus": "type:c88097ef45",
    "CommentSubmission": "interface:244a1bb99e",
-   "CommentThreadNode": "interface:327c016277",
    "CommentTransactionRunner": "type:ddd9a275fe",
    "CommentVersionConflictError": "class:fc476dad74",
    "CommentWriteService": "interface:c531f68492",
@@ -3204,7 +3196,7 @@
   }
  },
  "./comments/express": {
-  "types": "./dist/comments/express/index.d.ts",
+  "types": "./dist/comments/express/submit-handler.d.ts",
   "symbols": {
    "CommentSubmitRequired": "interface:50f0fb4e0b",
    "CommentSubmitResult": "type:32d7a2e542",
@@ -3280,20 +3272,12 @@
   }
  },
  "./comments/sql": {
-  "types": "./dist/comments/sql/index.d.ts",
+  "types": "./dist/comments/sql/repo.d.ts",
   "symbols": {
    "CommentSqlRequired": "interface:36553bd395",
    "CommentSqlTables": "interface:8b1feac88f",
-   "CommentTableRow": "type:28a01f194e",
-   "CommentTables": "type:2772ac5f65",
-   "ModerationLogTableRow": "type:8fb7b079a2",
-   "ModerationLogTables": "type:cd48f0b371",
    "SqlCommentRepo": "class:d034f3220e",
-   "commentRepoFor": "function:7b7e10ba81",
-   "toLogEntry": "function:b48d1b8089",
-   "toLogRow": "function:8896576c5f",
-   "toRecord": "function:a8f09c3aa8",
-   "toRow": "function:bf4685f774"
+   "commentRepoFor": "function:7b7e10ba81"
   }
  },
  "./content-duplication/agent-tools": {

@@ -53,9 +53,4 @@ export class HeuristicSpamCheck implements SpamCheckPort {
 
     return { isSpam: score >= 0.5, score, provider: "heuristic" };
   }
-
-  /** No feedback loop to update locally — this adapter has no model to correct. */
-  async report(): Promise<void> {
-    // no-op — documented in ports.ts as the local adapter's expected behavior.
-  }
 }
