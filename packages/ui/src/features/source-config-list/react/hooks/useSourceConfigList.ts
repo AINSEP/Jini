@@ -104,8 +104,8 @@ async function runPending<T>({ setPendingKeys, key, kind, task }: {
 
 /** Source test runs (a saved item, or the add-form's unsaved draft) and their results. */
 function useSourceTester<TSource extends SourceConfigItem>(
-  port: SourceConfigPort<TSource>,
-  setPendingKeys: SetPendingKeys,
+  { port, setPendingKeys }: { port: SourceConfigPort<TSource>; setPendingKeys: SetPendingKeys },
+  _optional: Record<string, never> = {},
 ) {
   const [testResults, setTestResults] = useState<Record<string, SourceTestResult>>({});
 
@@ -135,14 +135,12 @@ interface SourceMutationsDeps<TSource extends SourceConfigItem> {
   setPendingKeys: SetPendingKeys;
 }
 
-/** Per-item remove/test/update actions, each tracked via `pendingKeys`. */
+/** Per-item remove/update actions, each tracked via `pendingKeys`. */
 function useSourceMutations<TSource extends SourceConfigItem>({
   port,
   setSources,
   setPendingKeys,
 }: SourceMutationsDeps<TSource>) {
-  const { testResults, test } = useSourceTester(port, setPendingKeys);
-
   const remove = useCallback(
     async (id: string) => {
       await runPending({
@@ -174,7 +172,7 @@ function useSourceMutations<TSource extends SourceConfigItem>({
     [port, setSources, setPendingKeys],
   );
 
-  return { testResults, remove, test, update };
+  return { remove, update };
 }
 
 /**
@@ -192,7 +190,8 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
   const { port } = params;
   const { sources, setSources, loading, error, reload } = useSourceListLoader(port);
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set());
-  const { testResults, remove, test, update } = useSourceMutations({
+  const { testResults, test } = useSourceTester({ port, setPendingKeys });
+  const { remove, update } = useSourceMutations({
     port,
     setSources,
     setPendingKeys,
