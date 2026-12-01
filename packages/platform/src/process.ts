@@ -8,7 +8,7 @@
  * Uses `command` for invocation construction and a bounded shared probe for usage samples.
  */
 import { errorCodeOf } from "@jini-ai/core/primitives";
-import { spawn, type ChildProcess, type StdioOptions } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { windowsPowerShell } from "./windows-system-tools.js";
 
@@ -54,11 +54,6 @@ export function readFlagValue({ args, flagName }: { args: readonly string[]; fla
   return null;
 }
 
-/** @internal Build the stdio triple for a spawned process, routing stdout/stderr to a log fd when provided. */
-function createLoggedStdio(logFd?: number | null): StdioOptions {
-  return logFd == null ? ["ignore", "ignore", "ignore"] : ["ignore", logFd, logFd];
-}
-
 /** @internal Resolve once the child emits `spawn`, or reject on the child's `error` event. */
 async function waitForChildSpawn(child: ChildProcess): Promise<void> {
   await new Promise<void>((resolveSpawn, rejectSpawn) => {
@@ -70,11 +65,12 @@ async function waitForChildSpawn(child: ChildProcess): Promise<void> {
 /** Shared spawn setup; the public wrappers own their PID errors and unref behavior. */
 async function spawnPreparedProcess({ request, detached }: { request: SpawnProcessRequest; detached: boolean }): Promise<{ child: ChildProcess; command: string }> {
   const invocation = createCommandInvocation(request);
+  const { logFd } = request;
   const child = spawn(invocation.command, invocation.args, {
     cwd: request.cwd,
     detached: request.detached ?? detached,
     env: request.env,
-    stdio: createLoggedStdio(request.logFd),
+    stdio: logFd == null ? ["ignore", "ignore", "ignore"] : ["ignore", logFd, logFd],
     windowsHide: process.platform === "win32",
     windowsVerbatimArguments: invocation.windowsVerbatimArguments,
   });
@@ -136,12 +132,7 @@ export function isProcessAlive(pid: number | null | undefined): boolean {
  * @returns `true` if the process is gone by the deadline, otherwise `false`.
  */
 export async function waitForProcessExit(pid: number | null | undefined, timeoutMs = 5000): Promise<boolean> {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < timeoutMs) {
-    if (!isProcessAlive(pid)) return true;
-    await sleep(100);
-  }
-  return !isProcessAlive(pid);
+  return (await waitForProcessesToExit({ pids: [pid] }, { timeoutMs })).length === 0;
 }
 
 /**
@@ -245,7 +236,7 @@ function signalProcesses(pids: number[], signal: NodeJS.Signals): void {
 }
 
 /** @internal Poll until all PIDs exit or the timeout elapses; returns the PIDs still alive. */
-async function waitForProcessesToExit(pids: number[], timeoutMs = 5000): Promise<number[]> {
+async function waitForProcessesToExit<Pid extends number | null | undefined>({ pids }: { pids: Pid[] }, { timeoutMs = 5000 } = {}): Promise<Pid[]> {
   const startedAt = Date.now();
   while (Date.now() - startedAt < timeoutMs) {
     const remaining = pids.filter(isProcessAlive);
@@ -270,12 +261,12 @@ export async function stopProcesses(pids: Array<number | null | undefined>): Pro
     return { alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] };
   }
   signalProcesses(uniquePids, "SIGTERM");
-  const remainingAfterTerm = await waitForProcessesToExit(uniquePids);
+  const remainingAfterTerm = await waitForProcessesToExit({ pids: uniquePids });
   if (remainingAfterTerm.length === 0) {
     return { alreadyStopped: false, forcedPids: [], matchedPids: uniquePids, remainingPids: [], stoppedPids: uniquePids };
   }
   signalProcesses(remainingAfterTerm, "SIGKILL");
-  const remainingAfterKill = await waitForProcessesToExit(remainingAfterTerm);
+  const remainingAfterKill = await waitForProcessesToExit({ pids: remainingAfterTerm });
   const stoppedPids = uniquePids.filter((pid) => !remainingAfterKill.includes(pid));
   return { alreadyStopped: false, forcedPids: remainingAfterTerm, matchedPids: uniquePids, remainingPids: remainingAfterKill, stoppedPids };
 }
