@@ -3,11 +3,12 @@ import { SkillInputError, validateSkillFiles } from "./validation.js";
 import type { SkillInstallInput, SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 import { readSkillArchive } from "./archive.js";
 import { fetchGitHubSkill, type GitHubSkillSource } from "./github.js";
+import type { InstalledSkill } from "@jini-ai/core/contracts/site/installed-skill";
 import { readSkillState } from "./state.js";
 import type { SkillInstallDeps } from "./ports.js";
 import { hasSeparatorOrNul } from "./unsafe-chars.js";
 
-export interface ManagedSkill { readonly toolId: string; readonly name: string; readonly description: string; readonly enabled: boolean; readonly source: "uploaded" | GitHubSkillSource }
+export interface ManagedSkill extends Readonly<InstalledSkill<"uploaded" | GitHubSkillSource>> {}
 /** A fetched and fully validated skill package, not yet written. Holding the validated bytes (not
  * the source) means commitSkillInstall writes exactly what was validated, with no second fetch. */
 export interface PreparedSkillInstall {

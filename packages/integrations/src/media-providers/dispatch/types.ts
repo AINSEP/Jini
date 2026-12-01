@@ -1,4 +1,4 @@
-import type { MediaRenderContext, MediaRenderResult as RenderResult, MediaVendorRequest } from "@jini-ai/core/contracts/site/media-provider-contribution";
+import type { MediaCredentialGuard, MediaProviderCredentials, MediaRenderContext, MediaRenderResult as RenderResult, MediaVendorAdapter, MediaVendorRequest } from "@jini-ai/core/contracts/site/media-provider-contribution";
 export type { RenderResult };
 export type VendorRequest<Meta = undefined> = MediaVendorRequest<Meta>;
 import type { RequiredArgs, OptionalArgs } from '../../args.js';
@@ -9,9 +9,7 @@ import type { AudioKind, MediaSurface } from '../types.js';
 import type { MediaModel, MediaProvider } from '@jini-ai/core/contracts/site/media-providers-catalog';
 
 /** Per-provider credentials a host resolves however it wants (env vars, a secrets manager, a config file, ...). This engine never reads `process.env` itself — see `resolveProviderCredentialsFromEnv` in `credentials.ts` for an opt-in reference resolver a host may use to build this map. */
-export interface ProviderCredentials {
-  readonly apiKey?: string;
-  readonly baseUrl?: string;
+export interface ProviderCredentials extends MediaProviderCredentials {
   readonly model?: string;
 }
 
@@ -70,10 +68,7 @@ export interface MediaGenerationRequest {
   readonly onProgress?: (message: string) => void;
 }
 
-export interface MediaGenerationResult {
-  readonly bytes: Buffer;
-  readonly providerNote: string;
-  readonly suggestedExt?: string;
+export interface MediaGenerationResult extends RenderResult {
   readonly providerId: string;
   /** `true` when no real renderer was wired up for this (provider, surface) pair and deterministic placeholder bytes were returned instead — see `MediaDispatchEngineOptions.allowStubFallback`. */
   readonly usedStubFallback: boolean;
@@ -130,49 +125,28 @@ export interface MediaDispatchEngine {
 }
 
 /** Internal: per-generation context threaded into every `render*` provider function. */
-export interface RenderContext extends MediaOutboundOptions {
+export interface RenderContext extends MediaOutboundOptions, MediaRenderContext {
   readonly surface: MediaSurface;
   readonly model: string;
-  readonly wireModel: string;
-  readonly prompt: string;
-  readonly aspect: string | undefined;
   readonly length: number | undefined;
   readonly duration: number | undefined;
-  readonly voice: string;
   readonly audioKind: AudioKind | undefined;
-  readonly language: string;
   readonly loop: boolean;
   readonly promptInfluence: number | undefined;
   readonly imageRef: MediaImageReference | null;
-  readonly requestInit: MediaGenerationRequestInit;
   readonly speechFormat: MediaSpeechFormat;
 }
 
-// Vendor contracts share RenderContext without importing dispatch or builtin composition.
-
-export type VendorRequestBuilder<Meta = undefined> = (required: { ctx: RenderContext; credentials: ProviderCredentials }) => VendorRequest<Meta>;
-
-/**
- * Turns a `fetch` `Response` into a `RenderResult`, or throws a
- * vendor-tagged `Error` — the "response-parsing + error-mapping" half of a
- * vendor adapter. Receives `ctx`/`request` too since some vendors need a
- * second request (an SSRF-guarded asset download, a Gemini-native
- * redirect) to finish parsing — see vendor-adapter.ts's module comment.
- */
-export type VendorResponseParser<Meta = undefined> = (required: { resp: Response; ctx: RenderContext; request: VendorRequest<Meta> }
-) => Promise<RenderResult>;
-
-/** Validates `credentials` before any network call, throwing a vendor-tagged `Error` when they're unusable (e.g. no API key configured). */
-export type VendorCredentialGuard = (required: { credentials: ProviderCredentials }) => void;
-
-/**
- * A fully-configured vendor: the "auth-scheme" (`requireCredential`),
- * "request-shape" (`buildRequest`), and "response-parsing + error-mapping"
- * (`parseResponse`) a new vendor registers instead of writing a bespoke
- * `render*` function.
- */
-export interface VendorAdapter<Meta = undefined> {
-  readonly requireCredential?: VendorCredentialGuard;
+/** Dispatch supplies the guarded client and vendor-specific request fields to built-ins. */
+export interface VendorAdapter<Meta = undefined> extends MediaVendorAdapter<Meta, RenderContext, ProviderCredentials> {
   readonly buildRequest: VendorRequestBuilder<Meta>;
   readonly parseResponse: VendorResponseParser<Meta>;
 }
+
+export type VendorRequestBuilder<Meta = undefined> = (
+  ...args: Parameters<MediaVendorAdapter<Meta, RenderContext, ProviderCredentials>['buildRequest']>
+) => VendorRequest<Meta>;
+export type VendorResponseParser<Meta = undefined> = (
+  ...args: Parameters<MediaVendorAdapter<Meta, RenderContext, ProviderCredentials>['parseResponse']>
+) => Promise<RenderResult>;
+export type VendorCredentialGuard = MediaCredentialGuard<ProviderCredentials>;

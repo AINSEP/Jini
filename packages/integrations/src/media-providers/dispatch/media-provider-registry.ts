@@ -19,16 +19,10 @@ import type { MediaModel, MediaProvider } from '@jini-ai/core/contracts/site/med
 import { registerBuiltinVendorAdapters } from './builtin-vendors.js';
 import type { MediaModelCatalog, VendorAdapter, VendorAdapterLookup } from './types.js';
 
-export type { MediaContributionModel as MediaProviderModel } from '@jini-ai/core/contracts/site/media-provider-contribution';
-import type { MediaContributionModel as MediaProviderModel } from '@jini-ai/core/contracts/site/media-provider-contribution';
+import type { MediaContributionModel as MediaProviderModel, MediaProviderContribution as CoreMediaProviderContribution } from '@jini-ai/core/contracts/site/media-provider-contribution';
+export type { MediaProviderModel };
 
-/** Everything one vendor brings, registered as one unit. */
-export interface MediaProviderContribution {
-  readonly provider: MediaProvider;
-  readonly models: readonly MediaProviderModel[];
-  /** Route key (`image`, `video`, `audio:speech`, …) -> the adapter serving it. */
-  readonly adapters: Readonly<Record<string, VendorAdapter<never>>>;
-}
+export interface MediaProviderContribution extends CoreMediaProviderContribution<VendorAdapter<never>> {}
 
 export interface MediaProviderRegistry extends VendorAdapterLookup, MediaModelCatalog {
   /** The shared registry; plugin loaders contribute here (`contributeProviders`). */

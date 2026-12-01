@@ -6,17 +6,16 @@
  * the runtime tools, maturity decoder and established public type exports.
  */
 import type { ToolExecutionContext } from '../../tool-registry.js';
+import type { PluginProviderSettingField } from '../plugin-sdk.js';
+import type { ProviderKeyUsage } from './plugins-host.js';
 
 /** @agent-note This projection contains manifest display metadata only. The host must never put saved setting values in it. */
-export interface ProviderSettingFieldProjection {
- readonly name: string; readonly label: string; readonly secret?: boolean; readonly required?: boolean;
- readonly requiredUnless?: { readonly field: string; readonly equals: string; readonly orPresent?: string; readonly headerNames?: readonly string[] };
- readonly requiredWhen?: { readonly field: string; readonly in: readonly string[] };
- readonly hint?: string; readonly default?: string; readonly options?: readonly { readonly value: string; readonly label: string }[]; readonly allowCustom?: boolean;
-}
+export interface ProviderSettingFieldProjection extends Pick<PluginProviderSettingField,
+  'name' | 'label' | 'secret' | 'required' | 'requiredUnless' | 'requiredWhen' | 'hint' | 'default' | 'options' | 'allowCustom'
+> {}
 
 /** One provider plugin's status row; the composition root fills it from discovery, activation and the settings store. */
-export interface ProviderStatusRow {
+export interface ProviderStatusRow extends ProviderKeyUsage {
   readonly pluginId: string;
   /** Manifest declarations only; never saved values. */
   readonly fields?: readonly ProviderSettingFieldProjection[];
@@ -24,11 +23,7 @@ export interface ProviderStatusRow {
   readonly enabled: boolean;
   readonly configured: boolean;
   readonly missing: readonly string[];
-  readonly store: "project" | "site";
   readonly appliesAt: "now" | "restart" | "failed";
-  readonly keyId?: string;
-  readonly usedByThisSite: boolean;
-  readonly usedBy: readonly string[];
   readonly unreadable?: true;
   readonly quarantine?: string;
 }
