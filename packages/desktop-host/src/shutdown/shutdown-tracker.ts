@@ -38,7 +38,7 @@ function createShutdownTracker(_required: Record<string, never>): ShutdownTracke
       // Waiting for one teardown can let another closed-handler enqueue work. A single snapshot
       // would miss it; every iteration awaits real pending promises rather than spinning.
       while (pending.size > 0) {
-        await Promise.all([...pending]);
+        await Promise.all(pending);
       }
     },
   };
