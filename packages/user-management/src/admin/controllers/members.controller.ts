@@ -6,6 +6,7 @@ const emptyRow: MemberRowState = Object.freeze({ disabling: false, resending: fa
 function createMembersState(api: MembersApiPort, permissions: readonly string[]) {
   const grants = Object.freeze([...permissions]);
   const stateStore = createControllerStore<MembersState>({ initial: { members: null, nextCursor: null, error: null, rows: {}, expandedId: null, detailById: {}, detailError: null, detailLoadingId: null, pending: null, confirming: false } });
+  const store = { ...stateStore, active: (_required: Record<string, never> = {}) => !stateStore.signal.aborted, call: { signal: stateStore.signal } };
   const read = store.getSnapshot, call = store.call, set = (patch: Partial<MembersState>) => store.set({ patch });
   const report = (error: unknown, fallback: string) => describePeopleError({ error, fallback });
   const list = () => read({}).members ?? [];

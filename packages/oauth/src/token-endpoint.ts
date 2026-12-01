@@ -27,7 +27,7 @@ export interface TokenRequestInput {
  */
 export function createOAuthClientConfiguration({ client, endpoint, endpointName }: {
     readonly client: OAuthClient; readonly endpoint: URL;
-    readonly endpointName: 'token_endpoint' | 'device_authorization_endpoint' | 'authorization_endpoint';
+    readonly endpointName: 'token_endpoint' | 'device_authorization_endpoint' | 'authorization_endpoint' | 'revocation_endpoint';
 }, _optionalArgs: OAuthEmptyArgs = {}): Configuration {
     const auth = clientAuthentication(client);
     const config = new Configuration({ issuer: 'urn:jini:oauth:transport-only', [endpointName]: endpoint.href },

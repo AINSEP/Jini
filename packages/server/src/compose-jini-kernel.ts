@@ -245,8 +245,9 @@ function prepareComposition(
 }
 
 function composeFeatures(
-  { base, routeHost, resolvedPortRef, catalog, activation, composed }: {
+  { base, routeHost, resolvedPortRef, catalog, activation, composed, env }: {
     base: JiniKernelBase;
+    env: Readonly<Record<string, string | undefined>>;
     routeHost: DaemonRouteHost;
     resolvedPortRef: { readonly current: number };
     catalog: readonly JiniFeature[];
@@ -255,7 +256,7 @@ function composeFeatures(
   },
   _optional: Record<string, never> = {},
 ): void {
-  const featureContext: FeatureBuildContext = { kernel: base, routeHost, resolvedPortRef };
+  const featureContext: FeatureBuildContext = { kernel: base, routeHost, resolvedPortRef, env };
   const byId = new Map(catalog.map((feature) => [feature.id, feature]));
   for (const record of activation.active) {
     const feature = byId.get(record.id)!;
@@ -404,7 +405,7 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
     callerDaemon = createDaemon({ packs: callerPacks, bindings: boundBindings });
 
     const routeHost = presetRouteHost({ context: config.adapter, parserLimitBytes: config.jsonBodyParserLimitBytes ?? PRESET_JSON_PARSER_LIMIT_BYTES });
-    composeFeatures({ base, routeHost, resolvedPortRef: config.resolvedPortRef, catalog, activation, composed });
+    composeFeatures({ base, routeHost, resolvedPortRef: config.resolvedPortRef, catalog, activation, composed, env });
 
     const featurePacks = composed.map((entry) => entry.pack);
     featureDaemon = createDaemon({ packs: featurePacks, bindings: bindings({}) });
@@ -427,6 +428,14 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
     throw error;
   }
 
+  return composedKernelHandle({ base, activation, composed, featureDaemon, callerPacks, callerDaemon });
+}
+
+/** Bind idempotent teardown after every feature and caller pack has mounted successfully. */
+function composedKernelHandle({ base, activation, composed, featureDaemon, callerPacks, callerDaemon }: {
+  base: JiniKernelBase; activation: FeatureActivationPlan; composed: readonly ComposedFeature[];
+  featureDaemon: Daemon<readonly AnyPack[]>; callerPacks: readonly AnyPack[]; callerDaemon: Daemon<readonly AnyPack[]>;
+}): JiniKernel {
   const disposeFeatures = onceAsync(() => disposePacks({ packs: composed.map((entry) => entry.pack), daemon: featureDaemon }));
   const disposeCallerPacks = onceAsync(() => disposePacks({ packs: callerPacks, daemon: callerDaemon }));
 

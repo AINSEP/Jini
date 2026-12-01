@@ -1,5 +1,5 @@
 import type { Request, Response, Express } from "express";
-import type { Authorize, SettingsPermissions, SettingsService, SettingsChangeFeed } from "@jini-ai/core/settings";
+import type { Authorize, SettingsPermissions, SettingsService, SettingsChangeFeed, createCmsSettingsService } from "@jini-ai/core/settings";
 
 export type PrincipalResolver = (required: { request: Request; response: Response }) =>
   Promise<{ id: string } | null> | { id: string } | null;
@@ -15,7 +15,7 @@ export interface SettingsHttpRequired {
   app: Pick<Express, "get" | "post" | "put" | "delete">;
   workspaceId: string;
   ready: Promise<void>;
-  service: SettingsService;
+  service: SettingsService & Pick<ReturnType<typeof createCmsSettingsService>, "definitions">;
   changeFeed: SettingsChangeFeed;
   principalResolver: PrincipalResolver;
   authorize: Authorize;

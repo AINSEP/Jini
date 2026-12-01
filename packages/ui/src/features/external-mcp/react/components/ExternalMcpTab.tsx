@@ -58,96 +58,77 @@ export type ExternalMcpTabHooks = typeof defaultExternalMcpTabHooks;
  * hooks' own, already-tested logic.
  */
 export function ExternalMcpTab({
-  dependencies,
-  fieldSpecs = MCP_SOURCE_FIELD_SPECS,
-  connectionError = null,
-  saveStatusLabel,
-  configPath,
-  trustOptions,
-  hooks = defaultExternalMcpTabHooks,
+  dependencies, fieldSpecs = MCP_SOURCE_FIELD_SPECS, connectionError = null,
+  saveStatusLabel, configPath, trustOptions, hooks = defaultExternalMcpTabHooks,
 }: ExternalMcpTabProps) {
   const t = hooks.useT();
   const [formOpen, setFormOpen] = useState(false);
   const list = hooks.useWiredSourceConfigList<SourceConfigItem>({ dependencies });
   const addForm = hooks.useWiredSourceConfigAddForm<SourceConfigItem>({
-    dependencies,
-    fieldSpecs,
-    onAdded: (source) => {
-      list.addSourceToList(source);
-      setFormOpen(false);
-    },
+    dependencies, fieldSpecs,
+    onAdded: (source) => { list.addSourceToList(source); setFormOpen(false); },
   });
-  // A real load failure always wins over the host's static/decorative banner
-  // text — showing both would just be two banners saying overlapping things.
   const banner = list.error ?? connectionError;
-
-  const draftTestResultProps = list.testResults[DRAFT_TEST_SCOPE] ? { testResult: list.testResults[DRAFT_TEST_SCOPE] } : {};
   return (
     <section className="jini-ui-external-mcp-tab">
-      <div className="jini-ui-external-mcp-head">
-        <div>
-          <h3>{t('External MCP servers')}</h3>
-          <p className="jini-ui-external-mcp-subtitle">{t('Third-party tools for your coding agent.')}</p>
-        </div>
-        <button
-          type="button"
-          className="jini-ui-external-mcp-add-button"
-          onClick={() => setFormOpen((open) => !open)}
-          aria-expanded={formOpen}
-        >
-          <Icon name="plus" size={14} />
-          <span>{t('Add server')}</span>
-        </button>
-      </div>
-
-      {banner ? (
-        <div className="jini-ui-external-mcp-banner" role="alert">
-          {t(banner)}
-        </div>
-      ) : null}
-
-      {formOpen ? (
-        <SourceConfigAddForm
-          fieldSpecs={fieldSpecs}
-          values={addForm.values}
-          validation={addForm.validation}
-          submitAttempted={addForm.submitAttempted}
-          submitting={addForm.submitting}
-          submitError={addForm.submitError}
-          onFieldChange={addForm.setField}
-          onTrustChange={addForm.setTrust}
-          onSubmit={() => void addForm.submit()}
-          canTest={list.capabilities.canTest}
-          testing={list.isPending(DRAFT_TEST_SCOPE, 'test')}
-          {...draftTestResultProps}
-          onTest={() => void list.test(undefined, addForm.values)}
-          addLabel="Add server"
-        />
-      ) : null}
-
+      <ExternalMcpHeader t={t} formOpen={formOpen} onToggle={() => setFormOpen(open => !open)} />
+      {banner ? <div className="jini-ui-external-mcp-banner" role="alert">{t(banner)}</div> : null}
+      {formOpen ? <ExternalMcpAddForm list={list} addForm={addForm} fieldSpecs={fieldSpecs} trustOptions={trustOptions} /> : null}
       {list.loading ? (
-        <div className="jini-ui-source-config-list-loading" role="status">
-          {t('Loading…')}
-        </div>
-      ) : (
-        <ExternalMcpSources list={list} fieldSpecs={fieldSpecs} trustOptions={trustOptions} />
-      )}
-
+        <div className="jini-ui-source-config-list-loading" role="status">{t('Loading…')}</div>
+      ) : <ExternalMcpSources list={list} fieldSpecs={fieldSpecs} trustOptions={trustOptions} />}
       <ExternalMcpFooter saveStatusLabel={saveStatusLabel} configPath={configPath} />
     </section>
   );
 }
 
-/** The configured servers, or the empty-state hint when there are none yet. */
-function ExternalMcpSources({
-  list,
-  fieldSpecs,
-  trustOptions,
-  useTHook = useT,
-}: {
-  list: ReturnType<typeof useWiredSourceConfigList<SourceConfigItem>>;
+type ExternalMcpList = ReturnType<typeof useWiredSourceConfigList<SourceConfigItem>>;
+type ExternalMcpAddController = ReturnType<typeof useWiredSourceConfigAddForm<SourceConfigItem>>;
+type ExternalMcpSourcesProps = {
+  list: ExternalMcpList;
   fieldSpecs: NonNullable<ExternalMcpTabProps['fieldSpecs']>;
   trustOptions: ExternalMcpTabProps['trustOptions'];
+};
+
+/** Keep the root's injected translator attached to the tab chrome. */
+function ExternalMcpHeader({ t, formOpen, onToggle }: {
+  t: ReturnType<typeof useT>; formOpen: boolean; onToggle: () => void;
+}) {
+  return (
+    <div className="jini-ui-external-mcp-head">
+      <div>
+        <h3>{t('External MCP servers')}</h3>
+        <p className="jini-ui-external-mcp-subtitle">{t('Third-party tools for your coding agent.')}</p>
+      </div>
+      <button type="button" className="jini-ui-external-mcp-add-button" onClick={onToggle} aria-expanded={formOpen}>
+        <Icon name="plus" size={14} /><span>{t('Add server')}</span>
+      </button>
+    </div>
+  );
+}
+
+/** Pass only a present draft verdict through the exact optional props boundary. */
+function ExternalMcpAddForm({ list, addForm, fieldSpecs, trustOptions }: ExternalMcpSourcesProps & {
+  addForm: ExternalMcpAddController;
+}) {
+  const testResult = list.testResults[DRAFT_TEST_SCOPE];
+  return (
+    <SourceConfigAddForm
+      fieldSpecs={fieldSpecs} values={addForm.values} trust={addForm.trust}
+      {...(trustOptions && list.capabilities.canSetTrust ? { trustOptions } : {})}
+      validation={addForm.validation} submitAttempted={addForm.submitAttempted}
+      submitting={addForm.submitting} submitError={addForm.submitError}
+      onFieldChange={addForm.setField} onTrustChange={addForm.setTrust}
+      onSubmit={() => void addForm.submit()} canTest={list.capabilities.canTest}
+      testing={list.isPending(DRAFT_TEST_SCOPE, 'test')}
+      {...(testResult ? { testResult } : {})}
+      onTest={() => void list.test(undefined, addForm.values)} addLabel="Add server"
+    />
+  );
+}
+
+/** The configured servers, or the empty-state hint when there are none yet. */
+function ExternalMcpSources({ list, fieldSpecs, trustOptions, useTHook = useT }: ExternalMcpSourcesProps & {
   useTHook?: typeof useT;
 }) {
   const t = useTHook();
@@ -163,27 +144,29 @@ function ExternalMcpSources({
   }
   return (
     <div className="jini-ui-source-config-list-items">
-      {list.sources.map((source) => (
-        <SourceConfigItemCard
-          key={source.id}
-          source={source}
-          fieldSpecs={fieldSpecs}
-          {...(trustOptions ? { trustOptions } : {})}
-          capabilities={list.capabilities}
-          removing={list.isPending(source.id, 'remove')}
-          refreshing={list.isPending(source.id, 'refresh')}
-          settingTrust={list.isPending(source.id, 'trust')}
-          testing={list.isPending(source.id, 'test')}
-          updating={list.isPending(source.id, 'update')}
-          onRefresh={() => void list.refresh(source.id)}
-          onRemove={() => void list.remove(source.id)}
-          onTrustChange={(trust) => void list.setTrust(source.id, trust)}
-          onTest={() => void list.test(source.id)}
-          onUpdate={(patch) => void list.update(source.id, patch)}
-          {...(list.testResults[source.id] ? { testResult: list.testResults[source.id] } : {})}
-        />
+      {list.sources.map(source => (
+        <ExternalMcpSource key={source.id} source={source} list={list} fieldSpecs={fieldSpecs} trustOptions={trustOptions} />
       ))}
     </div>
+  );
+}
+
+/** One server's actions retain independent pending state and the saved-server identity. */
+function ExternalMcpSource({ source, list, fieldSpecs, trustOptions }: ExternalMcpSourcesProps & {
+  source: SourceConfigItem;
+}) {
+  const testResult = list.testResults[source.id];
+  return (
+    <SourceConfigItemCard
+      source={source} fieldSpecs={fieldSpecs} {...(trustOptions ? { trustOptions } : {})}
+      capabilities={list.capabilities} removing={list.isPending(source.id, 'remove')}
+      refreshing={list.isPending(source.id, 'refresh')} settingTrust={list.isPending(source.id, 'trust')}
+      testing={list.isPending(source.id, 'test')} updating={list.isPending(source.id, 'update')}
+      onRefresh={() => void list.refresh(source.id)} onRemove={() => void list.remove(source.id)}
+      onTrustChange={trust => void list.setTrust(source.id, trust)}
+      onTest={() => void list.test(source.id)} onUpdate={patch => void list.update(source.id, patch)}
+      {...(testResult ? { testResult } : {})}
+    />
   );
 }
 

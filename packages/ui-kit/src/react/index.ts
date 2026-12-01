@@ -10,4 +10,4 @@ export { useSecretReveal, type SecretRevealRequired, type SecretRevealOptional }
 
 export { useToast } from './Kit.hooks.js';
 export { ToastRegion } from './KitProvider.js';
-export { Toast } from './facade.js';
+export { Toast, Tooltip } from './facade.js';

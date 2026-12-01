@@ -1,24 +1,4 @@
 /**
- * `common_types.json#/$defs/IndexSystemFunction` — "Returns the 0-based index of the current item
- * when rendering a dynamic list from a template. This function MUST ONLY be available when
- * evaluating template items within a list context." `call` is the literal `@index`; catalogs
- * "MUST NOT define functions prefixed with `@`" per the catalog spec's system-namespace rule, so
- * this is the one function name every catalog implicitly carries.
- */
-export const IndexSystemFunctionSchema = z
-  .object({
-    call: z.literal('@index'),
-    args: z.object({ offset: DynamicNumberSchema.optional() }).strict().optional(),
-  })
-  .strict();
-/** `common_types.json#/$defs/ComponentCommon` — every component carries at least `id`. */
-export const ComponentCommonSchema = z.object({
-  id: ComponentIdSchema,
-  accessibility: AccessibilityAttributesSchema.optional(),
-});
-/** `common_types.json#/$defs/Checkable`. */
-export const CheckableSchema = z.object({ checks: z.array(CheckRuleSchema).optional() });
-/**
  * @module common-types
  *
  * A2UI ("Agent-to-UI") v1.0 common wire types — Zod schemas mirroring
@@ -203,3 +183,24 @@ export type DynamicString = z.infer<typeof DynamicStringSchema>;
 export type DynamicStringList = z.infer<typeof DynamicStringListSchema>;
 
 export type IndexSystemFunction = z.infer<typeof IndexSystemFunctionSchema>;
+
+/**
+ * `common_types.json#/$defs/IndexSystemFunction` — "Returns the 0-based index of the current item
+ * when rendering a dynamic list from a template. This function MUST ONLY be available when
+ * evaluating template items within a list context." `call` is the literal `@index`; catalogs
+ * "MUST NOT define functions prefixed with `@`" per the catalog spec's system-namespace rule, so
+ * this is the one function name every catalog implicitly carries.
+ */
+export const IndexSystemFunctionSchema = z
+  .object({
+    call: z.literal('@index'),
+    args: z.object({ offset: DynamicNumberSchema.optional() }).strict().optional(),
+  })
+  .strict();
+/** `common_types.json#/$defs/ComponentCommon` — every component carries at least `id`. */
+export const ComponentCommonSchema = z.object({
+  id: ComponentIdSchema,
+  accessibility: AccessibilityAttributesSchema.optional(),
+});
+/** `common_types.json#/$defs/Checkable`. */
+export const CheckableSchema = z.object({ checks: z.array(CheckRuleSchema).optional() });

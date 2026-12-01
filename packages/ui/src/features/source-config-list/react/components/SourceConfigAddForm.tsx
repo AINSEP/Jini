@@ -7,13 +7,18 @@ import type {
   SourceFieldSpec,
   SourceFieldValues,
   SourceTestResult,
+  SourceTrustOption,
 } from '../../types.js';
 import { SourceConfigField } from './SourceConfigField.js';
+import { SourceConfigTrustOptions } from './SourceConfigTrustOptions.js';
 import { SourceConfigTestControl } from './SourceConfigTestControl.js';
 
 /** Inputs and actions for the source form. */
 export interface SourceConfigAddFormProps {
   fieldSpecs: readonly SourceFieldSpec[];
+  trust?: string | undefined;
+  trustOptions?: readonly SourceTrustOption[];
+  onTrustChange?: (trust: string) => void;
   values: SourceFieldValues;
   validation: SourceDraftValidation;
   submitAttempted: boolean;
@@ -92,6 +97,7 @@ export function SourceConfigAddForm({ useTHook = useT, ...props }: SourceConfigA
       }}
     >
       <AddFormFields {...props} />
+      <AddFormTrustSelect {...props} />
       <AddFormTestControl {...props} />
       {submitError ? (
         <div className="jini-source-config-add-form-error" role="alert">
@@ -120,6 +126,29 @@ function AddFormFields({ fieldSpecs, values, validation, submitAttempted, submit
       />
     );
   });
+}
+
+/** Rendered only when `trustOptions` is non-empty — the origin MCP-server shape has no trust concept at all. */
+function AddFormTrustSelect({ useTHook = useT, ...props }: SourceConfigAddFormProps & { useTHook?: typeof useT }) {
+  const t = useTHook();
+  if (!props.trustOptions?.length || !props.onTrustChange) return null;
+  const { trustOptions, trust, submitting, onTrustChange, agentHandle } = props;
+  const trustLabel = t('Trust level');
+  return (
+    <label className="jini-ui-source-config-field" htmlFor="source-config-add-form-trust">
+      <span className="jini-ui-source-config-field-label">{trustLabel}</span>
+      <select
+        id="source-config-add-form-trust"
+        value={trust ?? ''}
+        disabled={submitting}
+        aria-label={trustLabel}
+        {...agentHandleProps({}, { base: agentHandle, role: 'field', label: trustLabel, action: 'trust' })}
+        onChange={(event) => onTrustChange(event.target.value)}
+      >
+        <SourceConfigTrustOptions trust={trust} trustOptions={trustOptions} />
+      </select>
+    </label>
+  );
 }
 
 /** Test-before-save: only when the host can test (`canTest`) and wired `onTest`; disabled while the draft is invalid. */

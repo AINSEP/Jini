@@ -13,7 +13,6 @@ function makeInterpreter(initialRoot: ComponentInstance | undefined): { interpre
       surfaceId, catalogId: 'test', dataModel,
       components: new Map(root ? [['root', root]] : []),
     } : undefined,
-    listSurfaceIds: vi.fn(() => []),
     getRoot: ({ surfaceId }) => (surfaceId === 's1' ? root : undefined),
     buildAction: vi.fn(),
     resolve: vi.fn(),

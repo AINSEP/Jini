@@ -16,7 +16,7 @@ export { slugifyFormName } from "./duplicate-slug.js";
 export * from "./repo.memory.js";
 export * from "./field-registry.js";
 
-export * from "./delivery/deliver-job.js";
+export * from "./delivery/index.js";
 // The optional platform peer is required only by the dedicated /forms/email-sender entry.
 
 export * from "./attachment-purge.js";

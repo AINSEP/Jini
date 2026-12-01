@@ -17,6 +17,7 @@ import type {
   SourceUpdateInput,
 } from '../../types.js';
 import { SourceConfigField } from './SourceConfigField.js';
+import { SourceConfigTrustOptions } from './SourceConfigTrustOptions.js';
 import { SourceConfigTestControl } from './SourceConfigTestControl.js';
 import type { SourceConfigListCapabilities } from '../hooks/useSourceConfigList.js';
 
@@ -28,6 +29,10 @@ export interface SourceConfigItemCardProps<TSource extends SourceConfigItem> {
   trustOptions?: readonly SourceTrustOption[];
   capabilities: SourceConfigListCapabilities;
   removing: boolean;
+  refreshing?: boolean;
+  settingTrust?: boolean;
+  onRefresh?: () => void;
+  onTrustChange?: (trust: string) => void;
   testing: boolean;
   /** Set while a `label`/`enabled`/`fields` patch (see `ports.ts`'s `updateSource`) is in flight for this item. */
   updating: boolean;
@@ -110,8 +115,8 @@ export function SourceConfigItemCard<TSource extends SourceConfigItem>({ useItem
 
 type ItemCardPartProps<TSource extends SourceConfigItem> = SourceConfigItemCardProps<TSource> & { label: string };
 
-function isAnyActionPending({ removing, updating }: SourceConfigItemCardProps<SourceConfigItem>): boolean {
-  return removing || updating;
+function isAnyActionPending({ removing, updating, refreshing = false, settingTrust = false }: SourceConfigItemCardProps<SourceConfigItem>): boolean {
+  return removing || updating || refreshing || settingTrust;
 }
 
 /** Always visible (no expand needed) — but only when the source declares `enabled` at all and the host can update it. */
@@ -163,13 +168,20 @@ function ItemCardSummary<TSource extends SourceConfigItem>({
   );
 }
 
-/** The remove action, disabled while another mutation is pending. */
+/** Available metadata actions and removal share the per-item mutation guard. */
 function ItemCardActions<TSource extends SourceConfigItem>({ useTHook = useT, ...props }: ItemCardPartProps<TSource> & { useTHook?: typeof useT }) {
-  const { removing, onRemove, agentHandle } = props;
+  const { removing, onRemove, agentHandle, capabilities, refreshing, onRefresh } = props;
   const t = useTHook();
   const anyActionPending = isAnyActionPending(props);
   return (
     <div className="jini-ui-source-config-item-card-actions">
+      <ItemCardTrustSelect {...props} />
+      {capabilities.canRefresh && onRefresh ? (
+        <button type="button" disabled={anyActionPending} onClick={onRefresh}
+          {...agentHandleProps({}, { base: agentHandle, role: 'button', label: t('Refresh'), action: 'refresh' })}>
+          {refreshing ? t('Refreshing…') : t('Refresh')}
+        </button>
+      ) : null}
       <button
         type="button"
         className="jini-source-config-item-card-remove"
@@ -180,6 +192,24 @@ function ItemCardActions<TSource extends SourceConfigItem>({ useTHook = useT, ..
         {removing ? t('Removing…') : t('Remove')}
       </button>
     </div>
+  );
+}
+
+function ItemCardTrustSelect<TSource extends SourceConfigItem>({ useTHook = useT, ...props }: ItemCardPartProps<TSource> & { useTHook?: typeof useT }) {
+  const t = useTHook();
+  if (!props.capabilities.canSetTrust || !props.trustOptions?.length || !props.onTrustChange) return null;
+  const { source, trustOptions, settingTrust, onTrustChange, agentHandle, label } = props;
+  const trustLabel = t('Trust level for {name}', { name: label });
+  return (
+    <select
+      value={source.trust ?? ''}
+      disabled={settingTrust}
+      aria-label={trustLabel}
+      {...agentHandleProps({}, { base: agentHandle, role: 'field', label: trustLabel, action: 'trust' })}
+      onChange={(event) => onTrustChange(event.target.value)}
+    >
+      <SourceConfigTrustOptions trust={source.trust} trustOptions={trustOptions} />
+    </select>
   );
 }
 

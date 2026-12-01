@@ -63,7 +63,7 @@ export interface ReactKitProps {
   Button: ButtonProps; IconButton: IconButtonProps; TextField: TextFieldProps; TextArea: TextAreaProps;
   Select: SelectProps; Switch: SwitchProps; Dialog: DialogProps;
   ConfirmDialog: ConfirmViewProps; Tabs: TabsProps; Menu: MenuProps;
-  Toast: ToastProps; Notice: NoticeProps; Spinner: SpinnerProps; Badge: BadgeProps;
+  Toast: ToastProps; Tooltip: TooltipProps; Notice: NoticeProps; Spinner: SpinnerProps; Badge: BadgeProps;
 }
 export type ReactKit = { readonly [K in ImplementedComponentName]: ComponentType<ReactKitProps[K]> };
 export type GuardMode = 'fallback' | 'warn' | 'off';

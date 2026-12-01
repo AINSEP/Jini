@@ -11,6 +11,14 @@ function props(overrides: Partial<MemorySettingsPanelProps> = {}): MemorySetting
   return {
     enabled: true,
     onToggleEnabled: vi.fn(),
+    savedMemory: {
+      entries: [], filtered: [], visibleExtractions: [], filter: 'all', unifiedMemoryCount: 0,
+      onFilterChange: vi.fn(), onClearExtractions: vi.fn(),
+      onRefreshExtractions: vi.fn(), isRefreshing: false,
+      previewId: null, previewBody: null, nowClock: 0,
+      onOpenPreview: vi.fn(), onStartEdit: vi.fn(),
+      onDeleteEntry: vi.fn(), onDeleteExtraction: vi.fn(),
+    },
     topTab: 'memories',
     onTopTabChange: vi.fn(),
     howItWorks: {

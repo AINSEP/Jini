@@ -101,6 +101,8 @@ export type FeaturePhase = 'probe' | 'api' | 'status';
 
 /** Everything a feature needs to build its pack. Supplied by `composeJiniKernel`. */
 export interface FeatureBuildContext {
+  /** Environment resolved by the host for token-gated restored features. */
+  readonly env: Readonly<Record<string, string | undefined>>;
   /** Kernel-owned infrastructure. Features **borrow** from here; they never own or close it. */
   readonly kernel: JiniKernelBase;
   /**

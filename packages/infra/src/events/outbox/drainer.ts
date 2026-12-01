@@ -128,11 +128,12 @@ export function startOutboxDrainer<Event extends EventEnvelope>(
       await optional.queueMetrics.metric({ name: 'outbox.queue_depth', value }, { kind: 'gauge' });
     } catch {} finally { inFlight = false; }
   }
-  return createSchedulingLoop({ scheduler: required.scheduler, firstDelayMs: 0,
+  const pump = createSchedulingLoop({ scheduler: required.scheduler, firstDelayMs: 0,
     callback: async () => {
       const claimed = await processOutbox(required, policy);
       void sampleQueueDepth();
       return claimed;
     },
     nextDelayMs: claimed => (claimed ?? 0) >= policy.batchSize ? 0 : intervalMs, onError });
+  return { stop: () => pump.stop({}) };
 }

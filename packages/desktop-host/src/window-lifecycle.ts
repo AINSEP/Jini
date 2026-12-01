@@ -28,9 +28,9 @@ export interface WindowCreateOptions {
   show?: boolean;
 }
 
-export interface WindowLifecyclePort {
-  createWindow(requiredArgs: Pick<WindowCreateOptions, 'url'>, optionalArgs?: Omit<WindowCreateOptions, 'url'>): Promise<WindowHandle>;
-  getMainWindow(): WindowHandle | null;
+export interface WindowLifecyclePort<THandle extends WindowHandle = WindowHandle> {
+  createWindow(requiredArgs: Pick<WindowCreateOptions, 'url'>, optionalArgs?: Omit<WindowCreateOptions, 'url'>): Promise<THandle>;
+  getMainWindow(): THandle | null;
   showMainWindow(): void;
 }
 
@@ -40,9 +40,9 @@ export interface WindowLifecyclePort {
  * Native adapters supply `createWindow`; this wraps it with the
  * single-main-window tracking every packaged desktop app needs.
  */
-export function withMainWindowTracking({ createWindowImpl }: { createWindowImpl: (requiredArgs: Pick<WindowCreateOptions, 'url'>, optionalArgs?: Omit<WindowCreateOptions, 'url'>) => Promise<WindowHandle> }
-): WindowLifecyclePort {
-  let mainWindow: WindowHandle | null = null;
+export function withMainWindowTracking<THandle extends WindowHandle>({ createWindowImpl }: { createWindowImpl: (requiredArgs: Pick<WindowCreateOptions, 'url'>, optionalArgs?: Omit<WindowCreateOptions, 'url'>) => Promise<THandle> }
+): WindowLifecyclePort<THandle> {
+  let mainWindow: THandle | null = null;
 
   return {
     async createWindow(requiredArgs, optionalArgs = {}) {

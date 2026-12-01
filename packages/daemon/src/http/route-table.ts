@@ -8,7 +8,7 @@ import { jsonRoute, withRouteMiddleware, type JsonRouteSpec, type ServerMiddlewa
 import type { DaemonRouteHost } from './route-host.js';
 
 /** The gates a daemon route can sit behind. */
-export type DaemonGateName = 'same-origin' | 'tool-exec-caller' | 'frontend-session-owner';
+export type DaemonGateName = 'same-origin' | 'tool-exec-caller' | 'frontend-session-owner' | 'remote-bridge-token';
 
 /** A daemon route plus the names of its gates, in run order. Usable wherever a `ServerRoute` is. */
 export interface DaemonRoute extends ServerRoute {

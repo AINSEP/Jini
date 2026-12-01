@@ -251,6 +251,7 @@ function settingsMemoryPanel(props: SettingsUiView, _optional = {}) {
               topTab={s.memoryTopTab}
               onTopTabChange={s.setMemoryTopTab}
               agentHandle="settings-memory"
+              savedMemory={settingsMemoryRecords(props)}
               howItWorks={{
                 enabled: true,
                 hookFlags: MEMORY_HOOK_FLAGS,
