@@ -1,5 +1,5 @@
 export { buildPublishHostCredentialHandler } from './publish-tool-credential.js';
-import { deployTargetsLoader, requireStaticPublishTarget, mapPublishOutcomeToToolResult, previewStaticPublish, executeStaticPublish } from './publish-tool-execution.js';
+import { requireStaticPublishTarget, mapPublishOutcomeToToolResult, previewStaticPublish, executeStaticPublish } from './publish-tool-execution.js';
 import { getStaticPublishCapabilities } from './publish-tool-capabilities.js';
 import { readCredentialHints } from './publish-tool-credential.js';
 import { ToolInputError, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type ToolContributor } from '@jini-ai/core';
@@ -47,7 +47,7 @@ export function buildStaticPublishRegistrations(deps: StaticPublishToolDeps, sur
       workspaceId: deps.workspaceId,
       executionMode: deps.publishExecutionMode,
       env: deps.env,
-      dbDeps: { ...deps.credentialSourceStorePorts, repo: deps.vendorCredentialSetRepo, sealer: deps.siteAssistantSecretSealer, loadDeployTargets: deployTargetsLoader(deps) },
+      dbDeps: { ...deps.credentialSourceStorePorts, repo: deps.vendorCredentialSetRepo, sealer: deps.siteAssistantSecretSealer, loadDeployTargets: deps.loadDeployTargets },
     });
   const historyStore = deps.historyStore ?? deps.publishHistoryStore;
 
@@ -78,7 +78,8 @@ export function buildStaticPublishRegistrations(deps: StaticPublishToolDeps, sur
      */
     deployment_generate_bucket_hosting_setup: async (ctx) => {
       const raw = requireInputRecord({ input: ctx.input });
-      const loaded = requireStaticPublishTarget(raw, await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId }));
+      const loadDeployTargets = deps.loadDeployTargets;
+      const loaded = requireStaticPublishTarget(raw, await loadDeployTargets({ workspaceId: deps.workspaceId }));
       const { descriptor, module } = loaded;
       if (module.hostingSetup === undefined) throw new ToolInputError({ message: `${descriptor.id} has no hosting-setup steps: publishing to it serves the site.` });
       const fields = readCredentialHints({ raw, descriptor, deps });

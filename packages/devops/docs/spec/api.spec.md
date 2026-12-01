@@ -24,9 +24,6 @@ The root is an empty domain marker (`export {}`); it exports no callable API. Im
 | `waitForReachableDeploymentUrl` | `({ urls: unknown[], fetch, now({}), sleep({ ms }) }, optional: ReachabilityWaitOptions = {}) => Promise<ReachabilityWaitResult>` |
 | `redirectGuardInit` | `({ init: RequestInit }) => RequestInit` |
 | `assertNotRedirected` | `({ resp: Response, providerLabel: string }) => void` |
-| `publishDeploy` | `({ targets: readonly DeployTarget[], targetId, files, projectName }, optional: DeployPublishOptions = {}) => Promise<DeployPublishResult>` |
-| `createRoleGatedDeployPublishPolicy` | `({}, optional: { allowedRoles?: readonly string[] } = {}) => ToolPolicy` |
-| `createDeployPublishToolRegistration` | `({ targets }, optional: { policy?: ToolPolicy; requiresConfirmation?: boolean; timeoutMs?: number } = {}) => ToolRegistration` |
 | `DeployError` | `new ({ message: string }, optional: { status?: number; details?: UnknownRecord | string; code?: string } = {})` |
 
 `DeployFile = { file: string; data: Buffer | Uint8Array | string; contentType?: string; sourcePath?: string }`. `DeployPublishInput = { files: DeployFile[]; projectName: string }`; `DeployPublishOptions = { metadata?: UnknownRecord; responseHeaders?: ResponseHeaderSet }`. `UnknownRecord = Record<string, unknown>`; `ResponseHeaderSet = Readonly<Record<string, string>>`. `DeployPublishResult` requires targetId/url/status and optionally deploymentId/statusMessage/reachableAt/providerMetadata. `DeployLinkStatus = 'ready' | 'protected' | 'failed' | 'link-delayed'`. `DeploymentUrlCheck` has reachable and optional status/statusCode/statusMessage; wait results require status/url/statusMessage and optional reachableAt.
@@ -35,17 +32,7 @@ Consumer `DeployTarget` requires id, `publish(required: DeployPublishInput, opti
 
 `DeployHostKit` is a consumer-supplied object: `fetch({ url, timeoutMs }, { init? }?)`, timeouts `{ QUICK, DEPLOY, UPLOAD }`, `sleep({ ms })`, the exported naming/reachability/redirect helpers, `DeployError`, and `createSigV4Client(options: SigV4ClientOptions)`. SigV4 options require accessKeyId/secretAccessKey/service/region; `SigV4Client.fetch({ input }, { init? }?) => Promise<Response>` and `sign({ input }, { init? }?) => Promise<Request>`. `DeployTargetModule.create({ credential, config, kit }) => DeployTarget`; optional module methods validateConfig({ config }), basePath({ config }), verifyCredential({ credential, kit }). `DeployTargetCredential` requires token and optional string fields. `DeployCredentialCheck` returns ok/accountLabel? or false/reason rejected|unreachable/statusCode?. Create/check contexts are exported types. No kit construction factory is exported.
 
-Public constants: `DeployTargetToken` (many-token id `jini.deployTarget`), `DEPLOY_PUBLISH_TOOL_ID = 'deploy.publish'`, `DEFAULT_DEPLOY_PUBLISH_ROLE = 'deploy:publish'`, `denyAllDeployPublishPolicy`. Tool input includes targetId/files/projectName/metadata?. Registration argument/options types are exported.
-
-Exported aliases for the shapes above: `DeployPublishToolInput` (tool input), `DeployErrorDetails` (UnknownRecord|string|undefined), `DeployFetchTimeouts` (QUICK/DEPLOY/UPLOAD), `DeployTargetCreateContext` (credential/config/kit), `DeployCredentialCheckContext` (credential/kit), `ReachabilityArgs` (url/fetch), `ReachabilityWaitArgs` (urls/fetch/now/sleep), `CreateDeployPublishToolRegistrationArgs` (targets) and `CreateDeployPublishToolRegistrationOptions` (policy/requiresConfirmation/timeoutMs).
-
-```ts
-import { createDeployPublishToolRegistration, createRoleGatedDeployPublishPolicy } from '@jini-ai/devops/deploy';
-const registration = createDeployPublishToolRegistration({ targets: [hostTarget] }, {
-  policy: createRoleGatedDeployPublishPolicy({}), requiresConfirmation: true,
-});
-// hostTarget implements DeployTarget; the host registers this with its tool registry/executor.
-```
+Exported aliases include `DeployErrorDetails` (UnknownRecord|string|undefined), `DeployFetchTimeouts` (QUICK/DEPLOY/UPLOAD), `DeployTargetCreateContext` (credential/config/kit), `DeployCredentialCheckContext` (credential/kit), `ReachabilityArgs` (url/fetch) and `ReachabilityWaitArgs` (urls/fetch/now/sleep).
 
 ## `./source-control`
 

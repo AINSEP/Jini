@@ -6,7 +6,7 @@ import * as deploy from '../index.js';
 
 /**
  * Guard for the 0.4.0 boundary: `@jini-ai/devops` ships the generic deploy seam
- * (`DeployTarget`, `DeployTargetToken`, `deploy.publish`, the host-kit types) and no
+ * (`DeployTarget` and the host-kit types) and no
  * hosting vendor. Vendor targets live in host-owned deployment plugins and
  * reach this package only through `DeployTargetModule`/`DeployHostKit`.
  *

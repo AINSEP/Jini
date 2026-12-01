@@ -462,7 +462,7 @@ devops · [README](packages/devops/README.md)
 | `@jini-ai/devops/packaging/electron` | Stage/verify desktop dependencies, reachable imports, archive bytes and freshness. | `treeQuietProblems`, `isBundleInput`, `shellStalenessFailure` | node | none yet |
 | `@jini-ai/devops/packaging/electron/typescript` | Parse imports with a host-supplied TypeScript AST module. | `createTypeScriptImportReader` | node | none yet |
 | `@jini-ai/devops` | Domain marker only; import the implemented capability subpaths. | none (domain marker) | node | none yet |
-| `@jini-ai/devops/deploy` | DeployTarget seam, guarded publish tool and host-owned hosting modules; no vendor. | `DeployTarget`, `DeployTargetToken`, `publishDeploy`, `createDeployPublishToolRegistration` | node | Tovu: website |
+| `@jini-ai/devops/deploy` | DeployTarget seam and host-owned hosting modules; no vendor. | `DeployTarget`, `DeployTargetModule`, `DeployHostKit` | node | Tovu: website |
 | `@jini-ai/devops/checks/published-types` | Check published type surfaces, registry drift, links and captured compiler logs. | `registryDependencies`, `parseDiagnosticBlocks`, `check` | node | none yet |
 | `@jini-ai/devops/checks/coverage` | Parse LCOV and assess floors, diffs, inventory and baseline contamination. | `pct`, `toRepoRelative`, `isIntegrationTestFile` | node | none yet |
 | `@jini-ai/devops/checks/node` | Explicit filesystem/process/environment/installer adapters for checks. | `createNodeFilesystem`, `createNodeEnvLoader`, `createNodeProcessRunner` | node | none yet |

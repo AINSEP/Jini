@@ -19,11 +19,6 @@ import type { PublishCredentialSource, StaticPublishConfig, StaticPublishOutcome
 const DEPLOYMENTS_READ_PERMISSION = "deployments.read";
 const SITE_PUBLISH_ENTITY = "site-publish";
 
-/** {@link StaticPublishToolDeps.loadDeployTargets}, bound by composition to installed plugins or trusted source. */
-export function deployTargetsLoader(deps: StaticPublishToolDeps): ({ workspaceId }: { workspaceId: string }, optional?: Record<string, never>) => Promise<DeployTargetRegistry> {
-  return deps.loadDeployTargets;
-}
-
 /**
  * Reads a tool input into a publish config for `target` (already looked up in `registry`) and plans
  * it (`planStaticPublish`, the same call `publishStaticSite` makes). A blank optional field means "not
@@ -39,11 +34,11 @@ function planToolPublish(
     target: LoadedDeployTarget;
   },
   _options = {},
-): { readonly config: StaticPublishConfig; readonly plan: ReturnType<typeof planStaticPublish>; readonly detailRows: DetailRow[] } {
+): { readonly config: StaticPublishConfig; readonly plan: ReturnType<typeof planStaticPublish> } {
   requireOnlyDeclaredFields(raw, target.descriptor);
   const read = readStaticPublishConfig({ target, raw, options: { blankAsAbsent: true } });
   if (!read.ok) throw new ToolInputError({ message: read.message });
-  return { config: read.config, plan: planStaticPublish({ registry, config: read.config }), detailRows: configDetailRows(read.config, target) };
+  return { config: read.config, plan: planStaticPublish({ registry, config: read.config }) };
 }
 
 /** The publish request's own keys; every other input key must be one of the host's config fields. */
@@ -71,20 +66,6 @@ function requireOnlyDeclaredFields(raw: Record<string, unknown>, descriptor: Dep
 
 /** One labelled row on a publish confirmation/outcome card. */
 type DetailRow = { label: string; value: string };
-
-/** The card rows for a publish: the target module's own `summarize` when it has one, otherwise one
- *  row per declared config field the publish carries, in declaration order and under its declared
- *  label. Which fields exist is the plugin's business, so nothing here names a host.
- *  @complexity O(f) declared fields. */
-function configDetailRows(config: StaticPublishConfig, target: LoadedDeployTarget): DetailRow[] {
-  if (target.module.summarize !== undefined) return target.module.summarize(config).map(({ label, value }) => ({ label, value }));
-  return target.descriptor.configFields.flatMap((field) => {
-    const value = config[field.name];
-    return typeof value === "string" ? [{ label: field.label, value }] : [];
-  });
-}
-
-const EXECUTE_STATIC_PUBLISH_TOOL_ID = "deployment_execute_static_publish";
 
 /** The `ui://` URI for one publish-confirmation instance. Keyed by the exchange id (unique per raised
  *  dialog) rather than by an entity+version the way `deleteConfirmationUri`
@@ -264,7 +245,8 @@ function trackBlockedToolPublish({ deps, principalId, target, reasonClass }: { d
 
 export async function previewStaticPublish({ deps, credentialSource, ctx }: { deps: StaticPublishToolDeps; credentialSource: PublishCredentialSource; ctx: Parameters<ToolHandler>[0] }) {
       const raw = requireInputRecord({ input: ctx.input });
-      const registry = await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId });
+      const loadDeployTargets = deps.loadDeployTargets;
+      const registry = await loadDeployTargets({ workspaceId: deps.workspaceId });
       const loaded = requireStaticPublishTarget(raw, registry);
       const target = loaded.descriptor.id;
 
@@ -275,12 +257,13 @@ export async function previewStaticPublish({ deps, credentialSource, ctx }: { de
       const basePath = plan.ok ? plan.basePath : undefined;
       // Local readiness stays non-decrypting. A provider inspection below is an explicit
       // authenticated read; its server-side credential never enters this tool result.
-      const credential = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target, ...toolCredentialChoice({ raw }) });
+      const choice = toolCredentialChoice({ raw });
+      const credential = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target, ...choice });
 
       const inspected = plan.ok && credential.configured ? await inspectStaticPublish({
         deps: { ...deps.staticPublishPorts, credentialSource, loadDeployTargets: deps.loadDeployTargets, ...optionalPublishPorts({ deps }) },
         input: { workspaceId: deps.workspaceId, config, projectName: typeof raw.projectName === "string" ? raw.projectName : "",
-          ...toolCredentialChoice({ raw }) },
+          ...choice },
       }) : {};
       return { ...buildStaticPublishPreviewResult({ target, validationError, basePath, credential }),
         ...(inspected.inspection ? { providerInspection: inspected.inspection } : {}) };
@@ -305,7 +288,7 @@ async function startApprovedStaticPublish({ deps, approvedCtx, target, credentia
             return { published: false, cancelled: false, code: "ALREADY_RUNNING", jobId: getPublishJobSnapshot({ deps: deps.staticPublishPorts, workspaceId: deps.workspaceId, jobId: active.jobId })?.jobId, message: "A publish is already running. Call deployment_get_static_publish_status with this jobId (or {} for the latest job on this site). Do not start another publish." };
           }
           const job = startPublishRun({
-            deps: { ...deps.staticPublishPorts, credentialSource, loadDeployTargets: deployTargetsLoader(deps), ...optionalPublishPorts({ deps }) },
+            deps: { ...deps.staticPublishPorts, credentialSource, loadDeployTargets: deps.loadDeployTargets, ...optionalPublishPorts({ deps }) },
             input: { requestId: approvedCtx.executionId, productEvent: { userId: approvedCtx.principal.id, source: "assistant" }, workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen, exportSiteBound: deps.exportSiteBound, config, projectName,
               ...toolCredentialChoice({ raw }) },
             clock: { nowIso: () => clockNowIso({ clock: deps.clock }) },
@@ -322,7 +305,8 @@ export async function executeStaticPublish({ deps, surfaces, credentialSource, h
       // any asynchronous registry or permission read; later cards and effects use only this call.
       const ctx = { ...inputCtx, input: structuredClone(inputCtx.input), principal: { ...inputCtx.principal }, run: { ...inputCtx.run } };
       const raw = requireInputRecord({ input: ctx.input });
-      const registry = await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId });
+      const loadDeployTargets = deps.loadDeployTargets;
+      const registry = await loadDeployTargets({ workspaceId: deps.workspaceId });
       const loaded = requireStaticPublishTarget(raw, registry);
       const target = loaded.descriptor.id;
       const projectName = requireString({ input: raw, key: "projectName" });

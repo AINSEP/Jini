@@ -1,4 +1,3 @@
-import { credentialChoice } from "./admin-publish-read.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { PublishJobSnapshot, DeployPublishProgress } from "@jini-ai/devops/deploy";
 import type { LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
@@ -101,9 +100,8 @@ const IDLE_RUN: PublishRunSnapshot = { status: "idle", startedAtIso: null, finis
 
 
 /**
- * Maps a settled `outcome` into the durable record this run's publish produced — `undefined` when
- * nothing was actually published (`outcome.ok === false`; see {@link PublishHistoryEntry}'s own doc
- * on why a failure is never recorded at all, not recorded-as-failed). `owner`/`repo`/`branch`/
+ * Maps an accepted `outcome` into the durable record this run's publish produced. The caller
+ * rejects failed outcomes before mapping (see {@link PublishHistoryEntry}'s own doc). `owner`/`repo`/`branch`/
  * `commitSha` are the HOST's own facts, read off `outcome.providerMetadata` (whatever the target
  * module reports, string values only) — never off `input.config`, and never by naming a target here.
  * `deploymentId` is always carried through when the outcome has one.
@@ -113,13 +111,12 @@ const IDLE_RUN: PublishRunSnapshot = { status: "idle", startedAtIso: null, finis
 function toHistoryEntry(
   { input, outcome, clock, triggeredBy }: {
     input: StaticPublishInput;
-    outcome: StaticPublishOutcome;
+    outcome: Exclude<StaticPublishOutcome, { ok: false }>;
     clock: { nowIso(): string };
     triggeredBy: PublishTrigger;
   },
   _options = {},
-): PublishHistoryEntry | undefined {
-  if (!outcome.ok) return undefined;
+): PublishHistoryEntry {
   const meta = outcome.providerMetadata ?? {};
   return {
     target: outcome.targetId,
@@ -165,8 +162,8 @@ async function recordHistoryIfPublished(
   },
   _options = {},
 ): Promise<void> {
+  if (!outcome.ok) return;
   const entry = toHistoryEntry({ input, outcome, clock, triggeredBy });
-  if (entry === undefined || !outcome.ok) return;
   const credentialId = outcome.credentialId ?? input.credentialId;
   try {
     // Reuse the descriptor contract, never copy raw config or the resolved credential into history.
@@ -296,34 +293,4 @@ export function startPublishRun(
     });
 
   return getPublishRunSnapshot(deps);
-}
-
-export function createAdminPublishStart(required: {
-  start: typeof startPublishRun;
-  deps: StaticPublishDeps;
-  input: Pick<StaticPublishInput, "workspaceId" | "publishOutputRootDir" | "idGen" | "exportSiteBound">;
-  clock: Parameters<typeof startPublishRun>[0]["clock"];
-  historyStore: PublishHistoryStore;
-}, _optional = {}) {
-  return function startAdminPublish({ principal, parsed, config }: {
-    principal: { id: string }; parsed: { projectName: string; credentialId?: unknown }; config: StaticPublishInput["config"];
-  }, _optional = {}): PublishRunSnapshot {
-    // Deliberately not awaited — see this file's header for why the response returns before the
-    // publish finishes. `startPublishRun` itself keeps the shared slot in sync as the publish
-    // settles, so a poller can never observe a stale "running" snapshot after the promise has
-    // actually settled.
-    return required.start({ deps: required.deps, input: {
-      productEvent: { userId: principal.id, source: "admin" },
-      workspaceId: required.input.workspaceId,
-      publishOutputRootDir: required.input.publishOutputRootDir,
-      idGen: required.input.idGen,
-      exportSiteBound: required.input.exportSiteBound,
-      config,
-      projectName: parsed.projectName,
-      // The connection the operator actually chose in the Static Site tab. Never defaulted here:
-      // an absent id means "this caller has no chosen connection", which the credential source
-      // answers with its own default lookup — see the trigger request parser.
-      ...credentialChoice({ value: parsed.credentialId }),
-    }, clock: required.clock, historyStore: required.historyStore });
-  };
 }

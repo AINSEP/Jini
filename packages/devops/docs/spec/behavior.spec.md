@@ -9,7 +9,7 @@ spec_mode: reverse_spec
 
 ## Deployment and guarded transport
 
-The root shall have no effects or callable exports. `publishDeploy` shall select the first target with matching id and forward files/projectName plus optional metadata/responseHeaders exactly once. It does not authorize, validate file payloads, retry, resolve credentials or impose idempotency. Tool registration shall deny every call by default; opting into role gating permits any matching role (default `deploy:publish`). Confirmation and executor timeout remain absent unless supplied. The handler forwards metadata and ignores executor AbortSignal; target work can continue after executor cancellation.
+The root shall have no effects or callable exports. Hosts compose deployment through the active static publish tools and their injected target registry; the legacy generic publish tool and dispatcher are retired.
 
 Labels shall use NFKD, lowercase ASCII letters/digits/hyphens, collapse/trim hyphens and apply the caller cap (DNS variant 63). Empty output is valid. maxLength is not range-validated.
 

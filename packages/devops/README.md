@@ -8,7 +8,7 @@ public subpath and permission boundary.
 
 | subpath | purpose |
 |---|---|
-| `./deploy` | The generic deploy seam: the `DeployTarget` port, the `DeployTargetToken` many-token, the guarded `deploy.publish` tool, and the `DeployTargetModule`/`DeployHostKit` contract. Ships no hosting vendor. |
+| `./deploy` | The generic deploy seam: the `DeployTarget` port, the `DeployTargetModule`/`DeployHostKit` contract. Ships no hosting vendor. |
 | `./source-control` | Trusted provider catalogs, repository validation, export preview and commit orchestration. |
 | `./static-export` | Manifest/app/writer-driven static export, path transforms and route/asset failure summaries. |
 | `./static-export/node` | Explicit Node loopback app, artifact writer and theme-file inventory adapters. |
@@ -25,13 +25,6 @@ public subpath and permission boundary.
 | `./local-dev/dev-proxy-upstream` | Dropped-upstream lifecycle and `EventSource` reconnect handling for a dev reverse proxy, over structural ports; the host supplies the refusal answer. |
 | `./ci-cd` | Reserved for pipeline definitions, run status, logs, cancellation, and deployment orchestration. |
 
-```ts
-import {
-  DeployTargetToken,
-  createDeployPublishToolRegistration,
-} from '@jini-ai/devops/deploy';
-```
-
 Hosting targets live in the host, not in this package: the host writes each
 target as a `DeployTargetModule` and hands it a `DeployHostKit` (the outbound
 `fetch`, timeouts, and this package's naming, reachability and redirect-guard
@@ -43,10 +36,6 @@ Public helpers and ports accept required argument objects followed by optional
 argument objects. For example:
 
 ```ts
-const registration = createDeployPublishToolRegistration(
-  { targets },
-  { policy, timeoutMs: 30_000 },
-);
 await target.publish({ files, projectName }, { responseHeaders });
 ```
 

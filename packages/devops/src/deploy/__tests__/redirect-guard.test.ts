@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DeployError } from '../types.js';
+import { DeployError } from '../../core/deploy-types.js';
 import { assertNotRedirected, redirectGuardInit } from '../../core/redirect-guard.js';
 
 describe('redirectGuardInit', () => {

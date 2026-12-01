@@ -5,7 +5,7 @@ import * as dns from '../index.js';
 test('the dns subpath exposes the kernel entry points', () => {
   for (const name of [
     'chunkTxt', 'planDnsChanges', 'fingerprintPlan', 'canonicalJson', 'checkDelegation', 'verifyRequirements', 'nextCheckDelayMs',
-    'isExpired', 'bindDnsApproval', 'checkDnsApproval', 'createManualDnsProvider', 'renderDnsInstructions', 'createDnsProviderRegistry',
+    'isExpired', 'createManualDnsProvider', 'renderDnsInstructions', 'createDnsProviderRegistry',
     'dnsProviderShapeError', 'mergeSpf', 'normalizeDnsName', 'startDomainBindingSweeper',
   ] as const) expect(typeof dns[name], name).toBe('function');
   expect(dns.MANUAL_DNS_PROVIDER_ID).toBe('manual');

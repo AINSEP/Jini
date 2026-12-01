@@ -92,10 +92,8 @@ export interface DeployPublishResult {
 }
 
 /**
- * The port every deploy provider implements. Bound many-to-one against the
- * `DeployTarget` many-token in `tokens.ts` (`bindMany(DeployTargetToken, ...)`)
- * so any number of hosting targets can register against
- * the same capability without a central union type.
+ * The port every deploy provider implements. The host supplies targets through its
+ * registry, so providers share the same capability without a central union type.
  */
 export interface DeployTarget {
   readonly id: string;
