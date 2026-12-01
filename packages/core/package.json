@@ -150,17 +150,13 @@
       "./errors/bindings": "universal",
       "./errors/catalog": "universal",
       "./errors/reporter": "universal",
-      "./errors/approved-cause": "universal",
       "./errors/disclosure": "universal",
       "./errors/idioms": "universal",
       "./errors/error-id": "universal",
       "./errors/testing": "universal",
       "./errors/route-refusal": "universal",
       "./contracts/env": "universal",
-      "./env/parse-env": "universal",
       "./config/env-schema": "universal",
-      "./env/format-env-issue": "universal",
-      "./env/describe-env-for-diagnostics": "universal",
       "./contracts/headless/form-delivery-status": "universal",
       "./contracts/headless/operator-locale": "universal",
       "./contracts/headless/plugin-export-catalog": "universal",
@@ -355,8 +351,7 @@
         "src/errors/reporter.ts",
         "src/errors/disclosure.ts",
         "src/errors/incident-text.ts",
-        "src/errors/sentences.ts",
-        "src/errors/approved-cause.ts"
+        "src/errors/sentences.ts"
       ],
       "forbidden": {
         "universal": [
@@ -572,25 +567,10 @@
       "import": "./dist/contracts/env.js",
       "default": "./dist/contracts/env.js"
     },
-    "./env/parse-env": {
-      "types": "./dist/env/parse-env.d.ts",
-      "import": "./dist/env/parse-env.js",
-      "default": "./dist/env/parse-env.js"
-    },
     "./config/env-schema": {
       "types": "./dist/config/env-schema.d.ts",
       "import": "./dist/config/env-schema.js",
       "default": "./dist/config/env-schema.js"
-    },
-    "./env/format-env-issue": {
-      "types": "./dist/env/format-env-issue.d.ts",
-      "import": "./dist/env/format-env-issue.js",
-      "default": "./dist/env/format-env-issue.js"
-    },
-    "./env/describe-env-for-diagnostics": {
-      "types": "./dist/env/describe-env-for-diagnostics.d.ts",
-      "import": "./dist/env/describe-env-for-diagnostics.js",
-      "default": "./dist/env/describe-env-for-diagnostics.js"
     },
     "./optional-peer": {
       "types": "./dist/optional-peer.d.ts",
@@ -1091,11 +1071,6 @@
       "types": "./dist/errors/reporter.d.ts",
       "import": "./dist/errors/reporter.js",
       "default": "./dist/errors/reporter.js"
-    },
-    "./errors/approved-cause": {
-      "types": "./dist/errors/approved-cause.d.ts",
-      "import": "./dist/errors/approved-cause.js",
-      "default": "./dist/errors/approved-cause.js"
     },
     "./errors/disclosure": {
       "types": "./dist/errors/disclosure.d.ts",

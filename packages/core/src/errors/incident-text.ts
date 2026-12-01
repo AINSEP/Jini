@@ -13,12 +13,10 @@ const MAX_DEPTH = 3;
 const MAX_ENTRIES = 20;
 /** Raw text is cut here before redaction so one huge value cannot stall the failure path; the
  *  record itself is cut after redaction, well below this, so a secret split by this cut is never printed. */
-export const MAX_RAW_INCIDENT_TEXT = 65_536;
+const MAX_RAW_INCIDENT_TEXT = 65_536;
 const UNREADABLE = '[unreadable]';
 const ACCESSOR = Symbol('accessor property');
 
-/** Options of {@link describeThrownValue}. None yet; named so one can be added without changing the signature. */
-export interface DescribeThrownValueOptions {}
 
 /** A data property's value from the object or its prototypes; {@link ACCESSOR} for a getter, which is never called. */
 function dataProperty({ target, key }: { target: object; key: string }): unknown {
@@ -65,7 +63,7 @@ function errorText({ error }: { error: Error }): string {
  * @returns Unredacted text, cut at {@link MAX_RAW_INCIDENT_TEXT}. The caller redacts it before storing it.
  * @complexity O(min(size of the value, a fixed bound)).
  */
-export function describeThrownValue(required: { value: unknown }, _optional: DescribeThrownValueOptions = {}): string {
+export function describeThrownValue(required: { value: unknown }, _optional: Record<string, never> = {}): string {
   try {
     const { value } = required;
     const text = value instanceof Error ? errorText({ error: value }) : typeof value === 'string' ? value : valueText({ value, depth: 0 });

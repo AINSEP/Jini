@@ -5,13 +5,10 @@
  */
 import { describe, expect, test, vi } from 'vitest';
 import { ClientFacingError } from '../../contracts/server/client-facing-error.js';
-import { approveCause, type ApprovedCause } from '../approved-cause.js';
-import { defineErrorScope } from '../bindings.js';
 import { createErrorCatalog } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
 import { createErrorReporter, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
-import { defineErrorSentences } from '../sentences.js';
 import { createFixedClock, createRecordingLogger, createRecordingReporter, createRecordingObservability, createSequenceIds } from '../testing.js';
 
 const ID = 'ERR-0123-4567-89AB-CDEF';
@@ -33,22 +30,22 @@ class QuotaError extends Error {}
 class StaffOnlyError extends Error {}
 class StaffWorkspaceError extends Error {}
 const catalog = createErrorCatalog({
-  sentences: [defineErrorSentences({ domain: 'MEMBERS', codes: {
+  sentences: [{ domain: 'MEMBERS', codes: {
     MEMBERS_NOT_FOUND: { status: 404, retryable: false, message: 'That member does not exist.', action: 'Check the member list.', audience: 'anyone' },
     MEMBERS_QUOTA: { status: 429, retryable: true, message: 'You have used {used} of {limit} seats for {plan}.', action: 'Remove a member or upgrade.', audience: 'anyone' },
     MEMBERS_STAFF_ONLY: { status: 403, retryable: false, message: 'Only staff of the billing workspace may do this.', action: 'Ask an owner.', audience: 'authorized' },
     MEMBERS_STAFF_WORKSPACE: { status: 403, retryable: false, message: 'Workspace {workspace} is restricted to staff.', action: 'Ask an owner.', audience: 'authorized' },
-  } })],
-  scopes: [defineErrorScope({ scope: 'members', bindings: [
+  } }],
+  scopes: [{ scope: 'members', bindings: [
     { error: MemberNotFoundError, code: 'MEMBERS_NOT_FOUND', text: { mode: 'own-message' }, label: 'MemberNotFoundError' },
     { error: SealerError, code: 'MEMBERS_SEAL_FAILED', text: { mode: 'fixed', text: 'The member record could not be sealed.' } },
     { error: QuotaError, code: 'MEMBERS_QUOTA', text: { mode: 'sentence', params: () => ({ used: 12, limit: 10, plan: `team ${'x'.repeat(200)}` }) } },
     { error: StaffOnlyError, code: 'MEMBERS_STAFF_ONLY', text: { mode: 'own-message' } },
     { error: StaffWorkspaceError, code: 'MEMBERS_STAFF_WORKSPACE', text: { mode: 'sentence', params: () => ({ workspace: 'billing-emea' }) } },
-  ] })],
+  ] }],
 });
 const build = (optional: Parameters<typeof createRecordingReporter>[1] = {}) => createRecordingReporter({ ids: [ID, 'ERR-0000-0000-0000-0002'], iso: NOW }, { catalog, versions: { app: '4.2.0', jini: '0.7.2' }, ...optional });
-const describeIncident = (error: unknown, optional: { audience?: ErrorAudience; approvedCause?: ApprovedCause } = {}) => {
+const describeIncident = (error: unknown, optional: { audience?: ErrorAudience } = {}) => {
   const built = build();
   return { ...built, described: built.reporter.describe({ error, step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }, optional) };
 };
@@ -210,20 +207,15 @@ describe('never throws', () => {
 });
 
 describe('disclosure: redaction is not permission', () => {
-  const visible = (error: unknown, optional: { audience?: ErrorAudience; approvedCause?: ApprovedCause } = {}): string => JSON.stringify(describeIncident(error, optional).described);
+  const visible = (error: unknown, optional: { audience?: ErrorAudience } = {}): string => JSON.stringify(describeIncident(error, optional).described);
   const failing = (canary: string) => Object.assign(new Error(canary), { code: 'SQLITE_BUSY' });
 
-  test.each(CANARIES)('private text in an error message reaches no caller without a matching approval: %s', canary => {
+  test.each(CANARIES)('private text in an error message reaches no caller for any audience: %s', canary => {
     const error = failing(canary);
     for (const audience of ['anonymous', 'signed-in', 'authorized'] as const) expect(visible(error, { audience })).not.toContain(canary);
     expect(visible(error)).not.toContain(canary);
-    expect(visible(error, { audience: 'authorized', approvedCause: approveCause({ step: 'Import site', cause: error }) })).not.toContain(canary);
-    expect(visible(error, { audience: 'signed-in', approvedCause: approveCause({ step: STEP, cause: error }) })).not.toContain(canary);
-    expect(visible(error, { audience: 'anonymous', approvedCause: approveCause({ step: STEP, cause: error }) })).not.toContain(canary);
-    expect(visible(error, { audience: 'authorized', approvedCause: { step: STEP, cause: error } as ApprovedCause })).not.toContain(canary);
-    // The same text does reach the operator-only record, and the caller the operation's owner approved.
+    // Private prose remains available only in the operator record.
     expect(String(describeIncident(error).entries[0]!.meta!.diagnostic)).toContain(canary);
-    expect(visible(error, { audience: 'authorized', approvedCause: approveCause({ step: STEP, cause: error }) })).toContain(canary);
   });
 
   test('anonymous: words and the ID only, no details block', () => {
@@ -248,13 +240,6 @@ describe('disclosure: redaction is not permission', () => {
     const { described } = describeIncident(failing(CANARIES[0]!), { audience: 'authorized' });
     expect(described.error.message, 'authorized incident words include the next action').toBe(`${fallback.message} ${fallback.action} (error ${ID})`);
     expect(described.failure?.cause).toBe(`${INCIDENT_CAUSE_SENTENCE} Failure class: Error(SQLITE_BUSY).`);
-  });
-
-  test('an approved cause for the same step replaces the fixed sentence, and is still redacted', () => {
-    const cause = new Error(`${CANARIES[0]} with Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345`);
-    const { described } = describeIncident(cause, { audience: 'authorized', approvedCause: approveCause({ step: STEP, cause }) });
-    expect(described.failure?.cause).toContain(CANARIES[0]);
-    expect(JSON.stringify(described)).not.toContain('abcdefghijklmnopqrstuvwxyz012345');
   });
 });
 

@@ -7,8 +7,6 @@
 import type { Logger } from '../primitives/logger.js';
 import type { ErrorClass } from './bindings.js';
 
-/** Options of the idioms that take none yet; named so one can be added without changing a signature. */
-export interface IdiomOptions {}
 /** Options of {@link orFallback} and {@link orFallbackSync}. */
 export interface FallbackOptions {
   /** Receives the failure, for a caller that wants it counted or logged. A throw from it is ignored. */
@@ -20,7 +18,7 @@ export interface FallbackOptions {
  * promise still gets the rejection. For a promise whose failure its own owner already shows.
  * @complexity O(1).
  */
-export function observed(required: { promise: PromiseLike<unknown> }, _optional: IdiomOptions = {}): void {
+export function observed(required: { promise: PromiseLike<unknown> }, _optional: Record<string, never> = {}): void {
   required.promise.then(undefined, () => undefined);
 }
 
@@ -29,7 +27,7 @@ export function observed(required: { promise: PromiseLike<unknown> }, _optional:
  * named owner already receives (a queue tail waiting for the previous job).
  * @complexity O(1).
  */
-export function afterSettled(required: { promise: PromiseLike<unknown> }, _optional: IdiomOptions = {}): Promise<void> {
+export function afterSettled(required: { promise: PromiseLike<unknown> }, _optional: Record<string, never> = {}): Promise<void> {
   return Promise.resolve(required.promise).then(() => undefined, () => undefined);
 }
 
@@ -59,7 +57,7 @@ export function orFallbackSync<Value>(required: { work: () => Value; fallback: V
  * a host sink the original) and is never thrown, so cleanup cannot replace the result it follows.
  * @complexity O(1) beyond `work`.
  */
-export async function bestEffort(required: { work: () => unknown; step: string; logger: Pick<Logger, 'warn'> }, _optional: IdiomOptions = {}): Promise<void> {
+export async function bestEffort(required: { work: () => unknown; step: string; logger: Pick<Logger, 'warn'> }, _optional: Record<string, never> = {}): Promise<void> {
   try { await required.work(); }
   catch (error) {
     try { required.logger.warn({ message: `[cleanup] ${required.step} failed` }, { meta: { step: required.step }, error }); }
@@ -79,7 +77,7 @@ function isAbsence({ error, codes, kinds }: { error: unknown; codes: readonly st
  * @complexity O(codes + kinds) on the failure path.
  */
 export async function absentWhen<Value>(
-  required: { work: () => Value | PromiseLike<Value>; codes: readonly string[]; kinds: readonly ErrorClass[] }, _optional: IdiomOptions = {},
+  required: { work: () => Value | PromiseLike<Value>; codes: readonly string[]; kinds: readonly ErrorClass[] }, _optional: Record<string, never> = {},
 ): Promise<Value | undefined> {
   try { return await required.work(); }
   catch (error) {

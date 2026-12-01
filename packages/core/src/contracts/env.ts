@@ -1,5 +1,5 @@
 /** Environment-variable contract shared by every host: what a variable is, who may show its
- * value, and what a problem with it looks like. Types only; the pure parser lives in `src/env/`.
+ * value, and what a problem with it looks like. Types only; hosts own schema interpretation.
  * A host owns its schema (the list of specs); no engine package reads the ambient environment.
  */
 

@@ -55,7 +55,6 @@
    "ErrorDescriberVocabulary": "interface:0eb76adca7",
    "ErrorLogParts": "interface:71875c68a6",
    "ExposedToolDescriptor": "interface:9ce8e3eb2e",
-   "FeatureFlagDecision": "interface:01998b68bf",
    "ForbiddenError": "class:ebe7001e00",
    "FormSurfaceSpec": "interface:6d6cd0e7f4",
    "GENERATED_MARKER_RE": "variable:9e4c92513e",
@@ -71,7 +70,6 @@
    "LABELED_SECRET_RE": "variable:8181b87fd2",
    "LOCAL_OWNER_PROXY_MARKER_HEADERS": "variable:49945d8eec",
    "LOCAL_OWNER_PROXY_MARKER_PREFIXES": "variable:c45ae4a873",
-   "LOGGABLE_ERROR_CODES": "variable:2f3c3f8887",
    "LegacyToolAuthorizeFn": "type:48ddaa8b35",
    "MAX_SUFFIX_ATTEMPTS": "variable:cc456de3aa",
    "ManyToken": "interface:3dbbfd11bd",
@@ -267,7 +265,6 @@
    "describeRequestFailure": "function:4d012af1bd",
    "dispatchByIdPresence": "function:0a4f2d4b3f",
    "disposePacks": "function:d3a3411e6c",
-   "evaluateFeatureFlag": "function:5aa379b64f",
    "execute": "function:9256b602d6",
    "expandBatchContexts": "function:8080b6ae58",
    "expireToken": "function:4e11cad822",
@@ -2938,33 +2935,6 @@
    "createContributionRegistry": "function:d7ca6184f5"
   }
  },
- "./env/describe-env-for-diagnostics": {
-  "types": "./dist/env/describe-env-for-diagnostics.d.ts",
-  "symbols": {
-   "describeEnvForDiagnostics": "function:e65e67372d"
-  }
- },
- "./env/format-env-issue": {
-  "types": "./dist/env/format-env-issue.d.ts",
-  "symbols": {
-   "formatEnvIssue": "function:4d4431058a"
-  }
- },
- "./env/parse-env": {
-  "types": "./dist/env/parse-env.d.ts",
-  "symbols": {
-   "parseEnv": "function:4ffefe7251"
-  }
- },
- "./errors/approved-cause": {
-  "types": "./dist/errors/approved-cause.d.ts",
-  "symbols": {
-   "ApproveCauseOptions": "interface:cc18fbdbeb",
-   "ApprovedCause": "interface:1caa9117cd",
-   "approveCause": "function:a4408c574c",
-   "isApprovedCause": "function:7786751459"
-  }
- },
  "./errors/bindings": {
   "types": "./dist/errors/bindings.d.ts",
   "symbols": {
@@ -2973,9 +2943,7 @@
    "ErrorBinding": "type:1b5f5a089b",
    "ErrorClass": "type:9e22b18a44",
    "ErrorScope": "interface:35ec393f11",
-   "ErrorScopeOptions": "interface:3ffdbcd8d7",
-   "ErrorText": "type:7f2f1b67d3",
-   "defineErrorScope": "function:c93896f551"
+   "ErrorText": "type:7f2f1b67d3"
   }
  },
  "./errors/catalog": {
@@ -2999,7 +2967,6 @@
  "./errors/error-id": {
   "types": "./dist/errors/error-id.d.ts",
   "symbols": {
-   "MintErrorIdOptions": "interface:f6360fe2ee",
    "mintToolErrorId": "function:64fcd02eef"
   }
  },
@@ -3007,7 +2974,6 @@
   "types": "./dist/errors/idioms.d.ts",
   "symbols": {
    "FallbackOptions": "interface:ea5a04b91e",
-   "IdiomOptions": "interface:546d405a34",
    "absentWhen": "function:c2dd204dc8",
    "afterSettled": "function:1f14d9caac",
    "bestEffort": "function:8a37e637f9",
@@ -3045,15 +3011,11 @@
  "./errors/sentences": {
   "types": "./dist/errors/sentences.d.ts",
   "symbols": {
-   "CORE_ERROR_SENTENCES": "variable:086f1cf02c",
    "ErrorSentence": "interface:9b676f000c",
-   "ErrorSentenceOptions": "interface:4c3ecedccc",
    "ErrorSentenceSet": "interface:168e65c639",
    "InterpolateSentenceOptions": "interface:01628ba3ad",
    "SentenceAudience": "type:e7f6cf77dc",
-   "defineErrorSentences": "function:f6a5e4dce9",
-   "interpolateSentence": "function:d4948a5e35",
-   "isErrorCodeToken": "function:036d4e543c"
+   "interpolateSentence": "function:d4948a5e35"
   }
  },
  "./errors/testing": {
@@ -3098,7 +3060,6 @@
    "QueryResult": "interface:f29e2e7a06",
    "QueryState": "interface:3f87061867",
    "QueryStatus": "type:325ea29043",
-   "missingCachedLoaderFetchError": "function:12f24e046e",
    "toQueryError": "function:1c1f2e3540",
    "withCachedLoaderFetch": "function:1c2e459525"
   }
@@ -3172,7 +3133,6 @@
    "ErrorDescriber": "interface:7868b5c9a8",
    "ErrorDescriberVocabulary": "interface:0eb76adca7",
    "ErrorLogParts": "interface:71875c68a6",
-   "LOGGABLE_ERROR_CODES": "variable:2f3c3f8887",
    "ModelFacingErrorRule": "interface:b2811aa5bc",
    "callerSafeErrorMessage": "function:dd42e38361",
    "createErrorDescriber": "function:2511762131",
