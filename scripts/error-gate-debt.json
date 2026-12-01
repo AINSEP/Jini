@@ -1490,11 +1490,6 @@
     "value": 1
   },
   {
-    "file": "packages/desktop-host/src/windows-registry.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/devops/src/deploy/ops-runner.ts",
     "rule": "catch-reads-error",
     "value": 2

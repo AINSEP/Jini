@@ -93,18 +93,15 @@ Render options: optional `{viewport:{width,height,deviceScaleFactor?}, timeoutMs
 | `createFileLogger({logPath}, optional = {echoToConsole?:boolean, append?:LogAppend})` | `Logger` |
 | `isHarmlessSocketOptionError({value:unknown})` | `boolean` |
 | `installFatalExceptionHandlers({logger:Logger}, optional:InstallFatalExceptionHandlersOptions = {})` | `() => void` disposer; installs process listeners |
-| `windowsUninstallRegistryQueryArgs({registryKey})` | `string[]` |
-| `windowsUninstallDisplayVersionRegistryArgs({registryKey,version})` | `string[]` |
-| `syncWindowsUninstallDisplayVersion({resolveUninstallRegistryKey,namespace,version:string|null}, optional = {exec?:WindowsRegistryExec, platform?:NodeJS.Platform})` | `Promise<boolean>` |
 | `htmlToDataUrl({html})` | `string` |
 | `isOriginAllowed({url}, optional = {allowedOrigins?:string[],allowUnrestrictedNetwork?:boolean})` | `boolean` |
 | `withRenderTimeout<T>({promise:Promise<T>}, optional = {timeoutMs?, signal?:AbortSignal})` | `Promise<T>` |
 | `new DesktopHostPathError({message})`, `new ShellError({message})` | Error instances |
 | `new RenderServiceError({message, code:RenderServiceErrorCode})` | Error instance with `code` |
 
-Unless annotated otherwise, path/URL/label/message fields are strings. `ProtocolFetch({request}):Promise<Response>`. `LogAppend({path,data,encoding:BufferEncoding}):void`. `Logger.info/warn/error({message}, optional?:{meta?:Record<string,unknown>,error?:unknown}):void`. Fatal-handler options supply `isHarmless?({value:unknown}):boolean`. Registry key resolver receives `{namespace}`; executor receives `{command,args:string[]}` plus optional `{windowsHide?:true}` and returns `Promise<unknown>`.
+Unless annotated otherwise, path/URL/label/message fields are strings. `ProtocolFetch({request}):Promise<Response>`. `LogAppend({path,data,encoding:BufferEncoding}):void`. `Logger.info/warn/error({message}, optional?:{meta?:Record<string,unknown>,error?:unknown}):void`. Fatal-handler options supply `isHarmless?({value:unknown}):boolean`.
 
-Path roots return `{namespaceRoot,dataRoot,cacheRoot,logsRoot,runtimeRoot,userDataRoot,sessionDataRoot}:string`. Public request types include `WindowCreateOptions`, `SidecarReadyOptions<T>`, `LoadHostConfigFileOptions`, `ResolvePathRootsOptions`, `SyncWindowsUninstallDisplayVersionInput`, `ProtocolSchemeRegistration`, `ProtocolProxyErrorBody`, and render option/geometry types.
+Path roots return `{namespaceRoot,dataRoot,cacheRoot,logsRoot,runtimeRoot,userDataRoot,sessionDataRoot}:string`. Public request types include `WindowCreateOptions`, `SidecarReadyOptions<T>`, `LoadHostConfigFileOptions`, `ResolvePathRootsOptions`, `ProtocolSchemeRegistration`, `ProtocolProxyErrorBody`, and render option/geometry types.
 
 DI constants are typed core tokens: `SingleInstanceLockToken`, `WindowLifecycleToken`, `ProtocolHandlerToken`, `SidecarLauncherToken`, `RenderServiceToken`, `ShellToken`. They do not install bindings or define a pack.
 

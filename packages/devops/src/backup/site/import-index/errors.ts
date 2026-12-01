@@ -1,3 +1,10 @@
+export const SQLITE_MESSAGES = {
+  busy: 'Import history is busy. Try again in a moment.',
+  storage: 'There is not enough free disk space to record the import. Free up space and try again.',
+  damaged: 'Import history could not be read. Imports are paused and nothing was changed. Contact support with this error ID.',
+};
+export const IMPORT_HISTORY_NEWER_MESSAGE = 'Import history was written by a newer version of the app. Update the app to continue.';
+
 export class ImportHistoryUnavailable extends Error {
   readonly code: 'IMPORT_PAYLOADS_UNMOVABLE' | 'IMPORT_HISTORY_BUSY' | 'INSUFFICIENT_STORAGE' | 'IMPORT_HISTORY_DAMAGED' | 'IMPORT_HISTORY_NEWER' | 'IMPORT_HISTORY_MISSING';
   readonly status: 503 | 507;

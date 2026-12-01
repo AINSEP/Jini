@@ -14,7 +14,6 @@ public subpath and permission boundary.
 | `./static-export/node` | Explicit Node loopback app, artifact writer and theme-file inventory adapters. |
 | `./packaging/electron` | Dependency staging, staged runtime closure checks, optional-peer contracts, archive byte verification, freshness and quiet-tree policies. |
 | `./packaging/electron/typescript` | Host-supplied TypeScript AST adapter; TypeScript is a required peer. |
-| `./agent-jobs` | Bounded CLI jobs with resume, stdin prompts, raw logs and stream-based completion. |
 | `./backup/plan-store` | Node-backed in-memory backup plans with expiry and principal/workspace binding. |
 | `./backup/push-jobs` | In-memory backup push jobs with progress, cancellation and bounded waits. |
 | `./backup/site/credential-warnings` | Archive credential warnings (location + fixed kind label, never the value) over a host-injected secret-shape redactor. |

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
+import type { ArchiveMedia } from "./archive-manifest.js";
 import { SiteShareRefusal } from "./share-refusal.js";
 
 /** The slice of a transform definition this module reads: the output format. */
@@ -14,10 +15,8 @@ export interface ArchiveMediaSource<TParams extends ArchiveMediaTransformParams 
   readonly public?: { readonly storageKey?: string; readonly sha256?: string; readonly version: number; readonly params: TParams };
 }
 
-/** One archived media file as the manifest lists it. */
-export interface ArchiveMediaEntry { readonly id: string; readonly slug: string; readonly path: string; readonly sha256: string }
-
-export interface ArchiveMediaCopy extends ArchiveMediaEntry {
+/** An archived media record plus the source and rewrite metadata. */
+export interface ArchiveMediaCopy extends ArchiveMedia {
   readonly workspaceId: string; readonly storageKey: string; readonly contentType: string;
   readonly publicVersion?: number;
   readonly documentOwned?: boolean | undefined;

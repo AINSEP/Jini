@@ -61,4 +61,4 @@ Coverage shall use caller classifiers/roots/floors. Percentages aggregate counte
 
 Node process runner defaults to 32 MiB output buffer and 300,000 ms timeout. Npm adapter defaults to install with audit/fund/lock/workspaces/scripts disabled. Environment loader requires Node 20.12+; exported environment wins over file values. listenersOn shall reject ports outside integer 1..65535 and return [] for runner failures/nonzero/no output. listenerCommand construction errors propagate. No installed tools, build invocation, process exit, source scan or environment load occurs merely by importing these APIs.
 
-Evidence: current implementations and tests under source-control, static-export, agent-jobs, packaging, deploy, checks and local-dev; inspected without running commands described by these APIs.
+Evidence: current implementations and tests under source-control, static-export, packaging, deploy, checks and local-dev; inspected without running commands described by these APIs.

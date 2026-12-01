@@ -50,9 +50,6 @@ individual port types `SingleInstanceLockPort`, `WindowLifecyclePort`, `Protocol
 `checkJiniHostUpdaterAvailability`. A separate `./bridge-testing` entry point provides
 `createMockJiniHost` / `installMockJiniHost` for renderer tests.
 
-**Windows integration** — `syncWindowsUninstallDisplayVersion`,
-`windowsUninstallRegistryQueryArgs`, `windowsUninstallDisplayVersionRegistryArgs`.
-
 **`./electron`** — `createElectronDesktopHost(surfaces, overrides?)` plus each port factory
 individually (`createElectronSingleInstanceLockPort`, `createElectronWindowLifecyclePort`,
 `createElectronProtocolHandlerPort`, `createElectronRenderService`, `createElectronShellPort`), the

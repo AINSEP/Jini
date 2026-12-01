@@ -15,7 +15,6 @@ describe('@jini-ai/desktop-host root barrel', () => {
       'resolveDesktopHostPathRoots', // paths.ts
       'DesktopHostPathError', // paths.ts
       'loadHostConfigFile', // config.ts
-      'syncWindowsUninstallDisplayVersion', // windows-registry.ts
       'RenderServiceError', // render-service.ts
       'htmlToDataUrl', // render-service.ts
       'isOriginAllowed', // render-service.ts

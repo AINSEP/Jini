@@ -6,7 +6,6 @@ import { expect, test } from 'vitest';
 import * as sourceControl from '../source-control/entry.js';
 import * as staticExport from '../static-export/entry.js';
 import * as electron from '../packaging/electron/entry.js';
-import * as agentJobs from '../agent-jobs/entry.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const subpaths = {
@@ -16,7 +15,6 @@ const subpaths = {
   './static-export/node': 'static-export/node-adapters',
   './packaging/electron': 'packaging/electron/entry',
   './packaging/electron/typescript': 'packaging/electron/typescript',
-  './agent-jobs': 'agent-jobs/entry',
 };
 
 test('each extracted subpath has matching declarations, ESM and runtime metadata', () => {
@@ -39,7 +37,6 @@ test('public entry points expose orchestration and transport adapters', () => {
   expect(typeof staticExport.createExportFetchAdapter).toBe('function');
   expect(typeof electron.stagePackedWorkspace).toBe('function');
   expect(typeof electron.verifyAsarAgainstSource).toBe('function');
-  expect(typeof agentJobs.runAgentJobs).toBe('function');
 });
 
 

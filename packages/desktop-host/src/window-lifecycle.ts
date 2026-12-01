@@ -5,7 +5,7 @@
  * package is out of scope here (it also owns update-flow/window-title/tray
  * concerns well beyond a shell primitive). `apps/packaged/src/
  * windows-lifecycle.ts` — despite its name — is Windows uninstall-registry
- * version sync (see `windows-registry.ts`), not window/BrowserWindow
+ * version sync, not window/BrowserWindow
  * lifecycle at all. This file is a from-scratch, minimal generic port
  * shaped for what C7's narrow slice actually needs: create a window, load a
  * URL into it, show/focus/close it, and know when it closes — enough for a

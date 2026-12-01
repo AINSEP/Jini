@@ -13,7 +13,6 @@ export * from './sidecar.js';
 export * from './paths.js';
 export * from './config.js';
 export * from './logging.js';
-export * from './windows-registry.js';
 export * from './bridge.js';
 export * from './render-service.js';
 export * from './url-capture.js';

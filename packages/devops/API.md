@@ -13,7 +13,6 @@ All subpaths declare the Node runtime. The root entry is a domain marker.
 | `./static-export/node` | Host app factory; absolute, caller-owned artifact/theme paths | `createNodeAppFactory`, `createNodeArtifactWriter`, `createNodeAssetSource` |
 | `./packaging/electron` | Filesystem, resolver, archive/parser/alias/packer/process/snapshot/sleep ports; explicit roots and staging/native/exclusion rules | Staging/closure/pruning, archive verification, import and stability policies; Node and archive SDK adapters |
 | `./packaging/electron/typescript` | The host's TypeScript compiler module | `createTypeScriptImportReader` |
-| `./agent-jobs` | Jobs; repository/executable/model/effort/sandbox/addDirs/concurrency/dispatchPrefix/outputDirectory; filesystem and CLI runner | `runAgentJobs`, `parseCodexRun`, `buildCodexInvocation`, Node CLI/filesystem adapters, `readPromptJobs` |
 | `./checks/published-types` | Projects, npm scope, filesystem, process runner and installer; scratch/shadow paths and compiler requests | `check`, `registryDependencies`, `parseDiagnosticBlocks`, `diagnosePublishedTypes` |
 | `./checks/coverage` | LCOV/root/source inventories, classifiers, thresholds, baseline/diff/source-reader ports | Parsing, floors, tier/diff, integrity, baseline and disk/runner inventory helpers |
 | `./checks/node` | Executable/runner for installation; Node adapter factories take `{}` when no inputs are needed | `createNodeFilesystem`, `createNodeProcessRunner`, `createNodeEnvLoader`, `createNpmInstaller` |

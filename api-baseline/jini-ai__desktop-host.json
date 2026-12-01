@@ -53,7 +53,6 @@
    "SingleInstanceApp": "interface:aeae26e3a7",
    "SingleInstanceLockPort": "interface:88cbee346c",
    "SingleInstanceLockToken": "variable:222529b46b",
-   "SyncWindowsUninstallDisplayVersionInput": "interface:d52ba3f13a",
    "URL_CAPTURE_MAX_BYTES": "variable:3c47724717",
    "URL_CAPTURE_TIMEOUT_MS": "variable:96f60c6ad0",
    "UrlCapturePort": "interface:6e87cc5046",
@@ -63,7 +62,6 @@
    "WindowHandle": "interface:d5dd70dbe6",
    "WindowLifecyclePort": "interface:e9d64e00da",
    "WindowLifecycleToken": "variable:9a0fe73d22",
-   "WindowsRegistryExec": "type:5375a266cb",
    "appendLogLine": "function:6060d74693",
    "appendSidecarLifecycleLog": "function:69da6e3812",
    "buildProtocolProxyTargetUrl": "function:c7325c7278",
@@ -89,9 +87,6 @@
    "readUrlCaptureRequest": "function:655a2a1adf",
    "resolveDesktopHostPathRoots": "function:d602effa0d",
    "schemeEntryUrl": "function:37ca55c27b",
-   "syncWindowsUninstallDisplayVersion": "function:9f77825185",
-   "windowsUninstallDisplayVersionRegistryArgs": "function:c7499810e7",
-   "windowsUninstallRegistryQueryArgs": "function:bb0b1524bb",
    "withMainWindowTracking": "function:19dd33c9c2",
    "withRenderTimeout": "function:dae2891c14"
   }

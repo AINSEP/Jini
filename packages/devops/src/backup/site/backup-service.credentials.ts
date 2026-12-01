@@ -1,3 +1,4 @@
+import type { PushFailure } from "../upload.node.js";
 import type { SiteBackupSources } from "./sources.js";
 
 
@@ -6,10 +7,10 @@ import type { CredentialSetConnectionInput as CustomProviderConnectionInput } fr
 import type { CredentialedRepositoryTarget, SourceControlProvider } from "../../source-control/site/provider-module.js";
 
 import type { resolveDefaultForSourceControl } from "../../source-control/site/store.js";
-import type { SourceControlProviderId } from "@jini-ai/core/contracts/site/source-control-credentials";
+import { originOf } from "../../source-control/registry.js";
 
 
-import type { SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps, Refusal } from "./backup-service.js";
+import type { SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps } from "./backup-service.js";
 import { failureLog } from "./backup-service.shared.js";
 
 // ---------------------------------------------------------------------------
@@ -31,21 +32,13 @@ export function backupTarget({ deps, credential, owner, repo }: { deps: SiteBack
 }
 
 /** Every git-host provider an enabled plugin ships, or the refusal when there is none. */
-async function loadBackupProviders<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(deps: SiteBackupToolDeps<TSource, TContent, TRequest>): Promise<{ ok: true; providers: readonly SourceControlProvider[]; noProviderMessage: string } | Refusal> {
+async function loadBackupProviders<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(deps: SiteBackupToolDeps<TSource, TContent, TRequest>): Promise<{ ok: true; providers: readonly SourceControlProvider[]; noProviderMessage: string } | PushFailure> {
   const built = await deps.buildSourceControlProviders({ deps: deps.request }, {});
   for (const refusal of built.refusals) failureLog(deps)(`[site-backup] ${refusal}`);
   if (built.providers.length === 0) {
     return { ok: false, code: "NO_PROVIDER", message: built.noProviderMessage };
   }
   return { ok: true, providers: built.providers, noProviderMessage: built.noProviderMessage };
-}
-
-function originOf({ url }: { url: string }, _optional: Record<string, never> = {}): string | null {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
 }
 
 function labelList(labels: readonly string[]): string {
@@ -58,7 +51,7 @@ function labelList(labels: readonly string[]): string {
  *
  * @complexity O(saved credentials).
  */
-async function pickCredentialLabel<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, providers, requested }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; providers: readonly SourceControlProvider[]; requested: string | undefined }, _optional: Record<string, never> = {}): Promise<{ ok: true; label: string } | Refusal> {
+async function pickCredentialLabel<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, providers, requested }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; providers: readonly SourceControlProvider[]; requested: string | undefined }, _optional: Record<string, never> = {}): Promise<{ ok: true; label: string } | PushFailure> {
   const saved = await deps.listCustomCredentials({ deps: deps.request }, { workspaceId: deps.request.workspaceId });
   const labels = saved.map((credential) => credential.label);
   if (requested !== undefined) {
@@ -117,11 +110,11 @@ function unreadableCredentialMessage<TSource extends SiteBackupSources, TContent
  *
  * @complexity O(providers) repo reads, at most one decrypt each.
  */
-async function resolveHostConnection<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, providers, requested }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; providers: readonly SourceControlProvider[]; requested: string | undefined }, _optional: Record<string, never> = {}): Promise<ResolvedBackupCredential | Refusal | null> {
+async function resolveHostConnection<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, providers, requested }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; providers: readonly SourceControlProvider[]; requested: string | undefined }, _optional: Record<string, never> = {}): Promise<ResolvedBackupCredential | PushFailure | null> {
   const repo = deps.request.sourceControlCredentialSetRepo;
   if (!repo) return null;
   for (const provider of providers) {
-    const lookup = await findHostConnection({ deps, provider, providerId: provider.id });
+    const lookup = await findHostConnection({ deps, provider });
     if (!lookup.ok) return lookup;
     if (lookup.found && (requested === undefined || requested === lookup.found.label)) return hostCredential({ found: lookup.found, provider });
   }
@@ -134,11 +127,10 @@ type HostConnection = NonNullable<Awaited<ReturnType<typeof resolveDefaultForSou
 async function findHostConnection<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(required: {
   deps: SiteBackupToolDeps<TSource, TContent, TRequest>;
   provider: SourceControlProvider;
-  providerId: SourceControlProviderId;
-}): Promise<{ ok: true; found: HostConnection | null } | Refusal> {
+}): Promise<{ ok: true; found: HostConnection | null } | PushFailure> {
   const { deps, provider } = required;
   try {
-    return { ok: true, found: await deps.resolveDefaultForSourceControl({ deps: deps.request }, { workspaceId: deps.request.workspaceId, providerId: required.providerId }) };
+    return { ok: true, found: await deps.resolveDefaultForSourceControl({ deps: deps.request }, { workspaceId: deps.request.workspaceId, providerId: provider.id }) };
   } catch (err) {
     if (deps.isSourceControlCredentialSecretStoreUnconfiguredError(err)) return { ok: false, code: "CREDENTIAL_UNREADABLE", message: unreadableCredentialMessage({ deps, label: `${provider.label} connection` }) };
     throw err;
@@ -159,7 +151,7 @@ function hostCredential(required: { found: HostConnection; provider: SourceContr
  *
  * @complexity O(saved credentials) plus one decrypt.
  */
-export async function resolveBackupCredential<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, requested }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; requested: string | undefined }, _optional: Record<string, never> = {}): Promise<ResolvedBackupCredential | Refusal> {
+export async function resolveBackupCredential<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, requested }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; requested: string | undefined }, _optional: Record<string, never> = {}): Promise<ResolvedBackupCredential | PushFailure> {
   const providers = await loadBackupProviders(deps);
   if (!providers.ok) return providers;
   const picked = await pickCredentialLabel({ deps, providers: providers.providers, requested });
