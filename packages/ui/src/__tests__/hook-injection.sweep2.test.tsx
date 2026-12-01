@@ -14,11 +14,9 @@ import { SuggestInput, defaultSuggestInputHooks } from '../features/admin-widget
 import { Lightbox } from '../features/admin-widgets/components/Lightbox/Lightbox.js';
 import { ArtifactView } from '../renderers/react/components/ArtifactView.js';
 import { McpUiHost } from '../react/mcp-ui/McpUiHost.js';
-import { A2uiSurfaceRenderer } from '../features/a2ui/renderer.js';
 import { IframeKeepAliveProvider } from '../features/iframe-pool/react/components/IframeKeepAliveProvider.js';
 import { PooledIframe } from '../features/iframe-pool/react/components/PooledIframe.js';
 import type { useErrorNotice } from '../features/panel-kit/ErrorNotice.hooks.js';
-import type { useA2uiSurfaceRoot } from '../features/a2ui/use-a2ui-surface.js';
 
 /** A translator that is visibly not the key, so a test proves the injected hook (not the passthrough) ran. */
 const useQuotingT: typeof UseT = () => (key) => `«${key}»`;
@@ -62,14 +60,6 @@ describe('agent-handle hook of the admin widgets', () => {
     render(<ImagePreviewModal open src="/x.png" alt="An image" onClose={vi.fn()} useAgentHandleHook={useAgentHandleHook as never} />);
     expect(useAgentHandleHook).toHaveBeenCalledWith({ agentHandle: undefined });
     expect(useAgentHandleHook.mock.calls.length).toBeGreaterThanOrEqual(3);
-  });
-});
-
-describe('A2uiSurfaceRenderer', () => {
-  it('renders the fallback when the injected surface-root hook reports no root', () => {
-    const useNoRoot = (() => undefined) as unknown as typeof useA2uiSurfaceRoot;
-    render(<A2uiSurfaceRenderer interpreter={{} as never} surfaceId="s" registry={{} as never} fallback={<p>no root</p>} useA2uiSurfaceRootHook={useNoRoot} />);
-    expect(screen.getByText('no root')).toBeInTheDocument();
   });
 });
 

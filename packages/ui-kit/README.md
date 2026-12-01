@@ -8,11 +8,10 @@ Package version: `0.1.0`. UI contract: `KIT_CONTRACT.version === '1.0.0'`. These
 
 | Import | Purpose |
 |---|---|
-| `@jini-ai/ui-kit` | Framework-free spec, requirements, attrs, confirmation rules/controller, toast service |
-| `@jini-ai/ui-kit/react` | Provider, facades, kit factories, hooks, overlays, toast region |
+| `@jini-ai/ui-kit` | Framework-free spec, requirements, attrs, confirmation rules/controller |
+| `@jini-ai/ui-kit/react` | Provider, facades, kit factories, hooks, overlays |
 | `@jini-ai/ui-kit/react/native` | Concrete `nativeKit` with all 16 components |
 | `@jini-ai/ui-kit/react/native/styles.css` | Optional native styling in `@layer jini.kit` |
-| `@jini-ai/ui-kit/react/testing` | Conformance scenario data and React driver |
 
 The root has no dependencies and imports no React, React DOM, or Vue. React and React DOM remain required peers because `@jini-ai/ui`'s default entry reaches this package's React bindings. This package's own root does not load them. React consumers install React and React DOM. Vue and Angular adapters are future subpaths; v1 does not implement them or declare runtime peers for them.
 
@@ -22,7 +21,7 @@ The root has no dependencies and imports no React, React DOM, or Vue. React and 
 import { forwardRef } from 'react';
 import { needs } from '@jini-ai/ui-kit';
 import {
-  Button, ConfirmDialog, KitProvider, ToastRegion, createKit,
+  Button, ConfirmDialog, KitProvider, createKit,
   type ButtonProps,
 } from '@jini-ai/ui-kit/react';
 import '@jini-ai/ui-kit/react/native/styles.css';
@@ -61,7 +60,6 @@ function Settings(props: { open: boolean; save: () => Promise<void>; close: () =
         onConfirm={props.save}
         onCancel={props.close}
       />
-      <ToastRegion />
     </KitProvider>
   );
 }
@@ -83,7 +81,7 @@ const report = describeKit({ kit: variant });
 
 ## Provider ports and overlays
 
-`KitProvider` accepts `kit`, `agent`, `overlayContainer`, `toast`, `cancelLabel`, `guard`, `needs`, and `children`. It creates an overlay element under `document.body` when none is supplied and removes that element on unmount. Dialog, confirmation and native menu overlays portal there. `Overlay` also accepts an explicit `container`.
+`KitProvider` accepts `kit`, `agent`, `overlayContainer`, `cancelLabel`, `guard`, `needs`, and `children`. It creates an overlay element under `document.body` when none is supplied and removes that element on unmount. Dialog, confirmation and native menu overlays portal there. `Overlay` also accepts an explicit `container`.
 
 Ordinary interactive facades and native controls publish a handle by default. `agentHandle="save-record"` supplies a durable name; `agentHandle={false}` suppresses addressing, including caller-supplied `data-agent-*` attributes. Existing handles in `attrs` keep their names. Automatic handles use mounted React identity, so they survive rerenders and keyed reordering but may change after remount or reload. Give independently server-rendered React roots different `identifierPrefix` values, as for accessible React IDs. Menu and tab leaves derive their names from item IDs, and dialog close buttons use the component base plus `-close`. Portalled leaves retain their page metadata. Tags do not grant permission to operate a control.
 
@@ -99,34 +97,13 @@ Copies of this package share a context through `globalThis[Symbol.for('@jini-ai/
 
 The default development guard inspects actual mounted DOM. A broken confirmation override or Button override falls back to the native confirmation frame and native actions. `guard="warn"` records/logs violations without replacement; `guard="off"` disables checks and fallback. The guard is a development diagnostic, not production authorization. `describeKit({ kit })` exposes recorded violations and fallback coverage.
 
-## Toast service
-
-```ts
-import { createToastService } from '@jini-ai/ui-kit';
-const toast = createToastService({}, { durationMs: 5000 });
-const id = toast.push({ message: 'Saved', tone: 'success' });
-toast.dismiss({ id });
-// Mount <KitProvider toast={toast}><ToastRegion /></KitProvider> to display messages.
-// Dispose a host-owned service when its lifetime ends:
-toast.dispose({});
-```
-
-Each service owns its own queue. A provider creates and disposes a service when none is injected. It does not mount a ToastRegion automatically. The optional scheduler port provides `schedule({ delayMs, run })` and `cancel({ ticket })`; duration zero or below keeps a toast until dismissed.
-
 ## v1 coverage and deferred work
 
 Implemented: Button, IconButton, TextField, TextArea, Select, Checkbox, Switch, Dialog, ConfirmDialog, Tabs, Menu, Toast, Tooltip, Notice, Spinner, Badge.
 
 Planned in the spec only: Link, Icon, RadioGroup, Field, Card, Table, Popover, Combobox, Stack, Grid, ShellLayout, Sidebar, NavItem, PageHeader, Section, EmptyState, OverlayHost. These entries have no runtime implementation. `needs()` rejects them. Vue/Angular adapters, UI-library adapters, and a motif loader are deferred.
 
-Conformance scenarios are data, with a React driver:
-
-```ts
-import { createKit } from '@jini-ai/ui-kit/react';
-import { runKitConformance } from '@jini-ai/ui-kit/react/testing';
-const results = await runKitConformance({ kit: createKit({}) });
-// In a DOM test environment: inspect each passed/failed/skipped result.
-```
+Conformance scenarios and the React driver live in `src/react/__tests__/support/` for the package’s own checks.
 
 The driver mounts with guard off so native fallback cannot conceal a faulty adapter. Browser-only cases are tagged and reported skipped by the default driver; jsdom checks do not establish browser top-layer, geometry, or real focus-trap behavior. No Playwright coverage is claimed here.
 
@@ -145,7 +122,7 @@ This README records APIs, not a successful test run. Consult the delivery report
 
 1. Replace admin's provisional kit and confirmation implementation with direct ui-kit imports, translating its existing agent/overlay wiring to provider ports. Remove superseded implementations without forwarding shims. Keep panel-kit behavior separate.
 2. Move user-management screens to the facades and declare `needs()` requirements.
-3. Move chat controls and composites to the facades; connect its host-owned agent and toast ports.
+3. Move chat controls and composites to the facades; connect its host-owned agent port.
 4. Move reusable UI features to the contract, retaining feature logic in their existing packages. Add library adapters separately when a host needs them.
 
 These migrations are separate work; v1 changes no consumer package.

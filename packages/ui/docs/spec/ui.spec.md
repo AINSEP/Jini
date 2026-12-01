@@ -18,7 +18,6 @@ React components use one props object; event callbacks retain their currently de
 | SeeMore | children | lines (2), more/less labels, classes, toggleAriaLabel, agentHandle, replaceable clamp hook |
 | ImagePreviewModal | open, src, alt, onClose() | closeLabel (`Close preview`), agentHandle, replaceable modal hook |
 | ComingSoonPanel | label, children | note; children remain mounted but inert |
-| ComingSoonNotice | kicker, label, description | note and agentHandle; no navigation or locale lookup |
 | TabbedDialog / SettingsDialogShell | tabs with id/label/panel | tab icons, active tab/control callback, close callback, welcome/sidebar/fullscreen options, labels, chromeExtra, dialogAriaLabelledBy, className |
 | Root primitives | Component's exported props: labels/content/value/choices/actions | Icon size/name, status/tone, class/style, children and component-specific chrome; see `src/react/components/` |
 | Settings tabs | Preferences/config/catalogs and update callbacks in exported props | Corresponding host ports, labels, catalogs and optional capabilities; shell owns no tab persistence |
@@ -29,7 +28,6 @@ React components use one props object; event callbacks retain their currently de
 | InteractiveHtmlEditor | html, onChange(html) | ref flush handle, protection predicate, canvas CSS/wrapper/style assets, embed placeholders and className |
 | McpUiHost | HTML, sandboxProxyUrl and title | tool/link/size/event callbacks, host context/info, session key, timeout, wrapper class/height controls |
 | Interactive providers | Props accepted by each exported manifest's Zod schema | Table row callback, button/form callbacks and chart/field presentation; caller must validate wire props before direct rendering |
-| A2uiSurfaceRenderer | interpreter, surfaceId, registry | fallback ReactNode; implements five basic types plus registry components |
 | ArtifactView | file, renderer registry | hints, srcDocOptions, annotation, className, slots.renderers keyed by renderer id |
 | SrcDocSandbox | html | document options, title/class, message callback |
 

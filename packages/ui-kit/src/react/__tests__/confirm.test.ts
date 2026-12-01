@@ -1,13 +1,12 @@
 import { createElement as h, forwardRef, useLayoutEffect } from 'react';
 import { render, fireEvent, screen, waitFor, cleanup, act } from '@testing-library/react';
 import { beforeAll, afterEach, describe, it, expect, vi } from 'vitest';
-import { KitProvider, ToastRegion } from '../KitProvider.js';
+import { KitProvider } from '../KitProvider.js';
 import { ConfirmDialog } from '../confirm/ConfirmDialog.js';
 import { createKit, extendKit, describeKit } from '../kit.js';
 import { Button } from '../facade.js';
 import { getSharedKitContext } from '../context.js';
 import { nativeKit } from '../native/index.js';
-import { createToastService } from '../../toast.js';
 import type { AgentAttrsPort } from '../../attrs.js';
 import type { ButtonProps, ConfirmViewProps, ConfirmDialogProps, ResolvedKit } from '../types.js';
 const agent: AgentAttrsPort = ({ handle }, opts = {}) => ({ 'data-agent-element': handle, 'data-agent-label': opts.label, 'data-agent-role': opts.role });
@@ -125,20 +124,12 @@ describe('provider composition', () => {
     expect(copy.KitContext).toBe(a);
     const Custom = () => h('button', null, 'shared');
     const kit = createKit({ components: { Button: Custom } });
-    render(h(b.Provider, { value: { kit, agent: undefined, overlayContainer: null, toast: undefined, cancelLabel: 'Cancel', guard: 'off' } }, h(Button, null, 'original')));
+    render(h(b.Provider, { value: { kit, agent: undefined, overlayContainer: null, cancelLabel: 'Cancel', guard: 'off' } }, h(Button, null, 'original')));
     expect(screen.getByRole('button').textContent).toBe('shared');
   });
   it('uses native defaults without a provider', () => {
     const onPress = vi.fn(); render(h(Button, { onPress }, 'Run'));
     fireEvent.click(screen.getByRole('button')); expect(onPress).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button').dataset.jiniPart).toBe('kit.button');
-  });
-  it('renders and dismisses service toasts in the overlay', () => {
-    const service = createToastService({}, { durationMs: 0 }); service.push({ message: 'Saved' });
-    const overlay = document.createElement('div'); document.body.append(overlay);
-    render(h(KitProvider, { toast: service, overlayContainer: overlay, children: h(ToastRegion) }));
-    expect(overlay.querySelector('[role="status"]')?.textContent).toBe('Saved×');
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
-    expect(service.snapshot({})).toEqual([]); cleanup(); overlay.remove(); service.dispose({});
   });
 });

@@ -20,7 +20,7 @@ spec_mode: implementation_spec
 | ConfirmDialog | Alertdialog; initial cancel focus; guarded actions; consequence label |
 | Tabs | Active tab receives attrs; tablist/tab/labelled panel semantics and roving focus |
 | Menu | Trigger receives attrs; menu/menuitem semantics and roving focus |
-| Toast | Status or alert root; optional dismiss button; ToastRegion is a polite live region |
+| Toast | Status or alert root; optional dismiss button |
 | Tooltip | Focusable trigger receives attrs and described-by association |
 | Notice | Status or alert root |
 | Spinner | Labelled status root |
@@ -36,7 +36,7 @@ Confirmation parts are confirm.dialog, confirm.title, confirm.body, confirm.acti
 
 ## Overlay and browser limits
 
-Dialog and confirmation frames live in the resolved overlay container. Native dialogs use browser showModal when available. ToastRegion portals into the overlay and must be explicitly mounted by the host. Tooltip and Menu are local in-tree composites in v1.
+Dialog and confirmation frames live in the resolved overlay container. Native dialogs use browser showModal when available. Tooltip and Menu are local in-tree composites in v1.
 
 The current browser-only scenario data tags native Escape and modal initial focus. The default React driver reports these skipped; includeBrowser requires an external real browser driver. Native dialog top-layer behavior, actual focus trapping, and geometry need further browser validation. Source-level semantics and jsdom results are not evidence of browser accessibility completion; no Playwright coverage is claimed in these docs.
 

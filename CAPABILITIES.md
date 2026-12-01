@@ -22,7 +22,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Searchable / custom rich select | `@jini-ai/ui/admin-widgets` | `Select` |
 | Buttons, inputs, checkbox and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Checkbox`, `Switch` |
 | Menus and overlays | `@jini-ai/ui-kit/react` | `Menu`, `Dialog`, `Overlay` |
-| Toasts and notices | `@jini-ai/ui-kit/react` | `ToastRegion`, `Notice` |
+| Toasts and notices | `@jini-ai/ui-kit/react` | `Toast`, `Notice` |
 | Custom host component kit | `@jini-ai/ui-kit/react` | `KitProvider`, `createKit`, `extendKit` |
 | Forms and anonymous submissions | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload` |
 | Scoped settings store and revisions | `@jini-ai/cms/settings` | `getEffective`, `SettingsRepoPort` |
@@ -338,7 +338,7 @@ react-library · [README](packages/ui/README.md)
 | `@jini-ai/ui/mcp-ui/secret-card` | One shared prepare/form/save/report lifecycle for human-only secret cards. | `defineSecretCardTool` | universal | none yet |
 | `@jini-ai/ui/interactive-ui` | Render registered interactive component families with optional Radix/chart peers. | `DEFAULT_INTERACTIVE_UI_REGISTRY`, `NativeDataTable`, `ShadcnDataTable` | browser | Jini: chat |
 | `@jini-ai/ui/interactive-ui/manifests` | Framework-free component manifests and prop schemas for tool builders. | `ALL_MANIFESTS`, `InteractiveComponentManifest` | universal | Tovu: website |
-| `@jini-ai/ui/a2ui` | React A2UI rendering and interpreter/catalog integration. | `A2uiSurfaceRenderer`, `createA2uiInterpreter`, `buildA2uiCatalogFromRegistry` | browser | Jini: chat |
+| `@jini-ai/ui/a2ui` | Build a catalog from registered UI components. | `buildA2uiCatalogFromRegistry` | browser | Jini: chat |
 | `@jini-ai/ui/renderers` | Artifact renderer registry, Markdown/media/code and sandboxed HTML previews. | `RendererRegistry`, `createDefaultRendererRegistry`, `renderMarkdownToSafeHtml` | browser | Tovu: admin |
 | `@jini-ai/ui/interactive-ui.css` | Interactive surface styling; no JavaScript exports. | stylesheet | browser | none yet |
 | `@jini-ai/ui/settings-dialog.css` | Settings-dialog shell/tab styling; no JavaScript exports. | stylesheet | browser | Tovu: admin |
@@ -370,11 +370,10 @@ state · [README](packages/ui-kit/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller and toasts. | `KIT_CONTRACT`, `createConfirmController`, `createToastService`, `needs` | universal | Jini: user-management |
+| `@jini-ai/ui-kit` | Framework-free component contract, agent attrs and guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` | universal | Jini: user-management |
 | `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation and toast region. | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` | browser | Tovu: admin; Jini: admin, user-management |
 | `@jini-ai/ui-kit/react/native` | Native default implementations of the 16 implemented kit controls. | `nativeKit` | browser | none yet |
 | `@jini-ai/ui-kit/react/native/styles.css` | Optional native kit stylesheet in jini.kit layer; no JavaScript exports. | stylesheet | browser | none yet |
-| `@jini-ai/ui-kit/react/testing` | Conformance scenarios and React adapter driver; no browser verification implied. | `kitConformanceScenarios`, `runKitConformance`, `reactConformanceDriver` | browser | none yet |
 
 ## capability · `@jini-ai/analytics`
 

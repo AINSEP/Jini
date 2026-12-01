@@ -64,7 +64,6 @@ export * from './features/integrations/index.js';
 export * from './features/execution/index.js';
 export * from './features/skills/index.js';
 export * from './features/project-locations/index.js';
-export * from './features/about/index.js';
 export * from './features/media-providers/index.js';
 export * from './features/list-detail-panel/index.js';
 export * from './features/schedule-picker/index.js';
@@ -108,8 +107,6 @@ export * from './react/hooks/useResizableSplitPane.js';
 export * from './react/hooks/useBrandFonts.js';
 export * from './react/hooks/useEdgeAutoScroll.js';
 export * from './react/hooks/usePersistedDisclosure.js';
-
-export * from './browser/useModalWindowDragGuard.js';
 
 export * from './browser/index.js';
 

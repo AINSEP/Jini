@@ -16,8 +16,6 @@ spec_mode: implementation_spec
 | Planned or unknown required component | KitConfigError from needs or provider requirement validation |
 | Override value is neither a function nor a recognized React exotic component | KitConfigError from createKit |
 | Strict kit misses an implemented component | Compile-time error for typed callers; KitConfigError at runtime |
-| useToast without a provider service | KitConfigError |
-| ToastRegion without a supplied or provider service | KitConfigError |
 | push after toast disposal | Error with message `Toast service is disposed` |
 | Default React conformance driver without DOM | Error with message `React conformance requires a DOM environment` |
 | includeBrowser with default React driver | Error with message `Browser cases require a real browser driver` |

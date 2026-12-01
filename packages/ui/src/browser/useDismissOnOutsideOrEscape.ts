@@ -21,11 +21,13 @@
 // React-lifecycle plumbing: `enabled` gating and a latest-callback
 // indirection so callers don't have to memoize `onDismiss`.
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { RefObject } from 'react';
+import { useStableHandler } from '../react/hooks/useStableHandler.js';
 import { subscribeOutsideClickOrEscape } from '../utils/dom-subscriptions.js';
 
 export interface UseDismissOnOutsideOrEscapeOptions {
+  useStableHandlerHook?: typeof useStableHandler;
   subscription?: DismissSubscriptionPort;
   /** Dismiss before bubbling Escape handlers when true. Defaults to false. */
   escapeCapture?: boolean | undefined;
@@ -60,17 +62,12 @@ export function useDismissOnOutsideOrEscape(
   { onDismiss }: { onDismiss: () => void },
   options: UseDismissOnOutsideOrEscapeOptions = {},
 ): void {
-  const { enabled = true, containerRef, subscription = browserSubscription, escapeCapture } = options;
+  const { enabled = true, containerRef, subscription = browserSubscription, escapeCapture, useStableHandlerHook = useStableHandler } = options;
 
-  // Latest-ref indirection so callers don't need to memoize `onDismiss` for
-  // the subscription effect below to stay attached with fresh behavior.
-  const onDismissRef = useRef(onDismiss);
-  useEffect(() => {
-    onDismissRef.current = onDismiss;
-  }, [onDismiss]);
+  const dismiss = useStableHandlerHook({ handler: onDismiss });
 
   useEffect(() => {
     if (!enabled) return undefined;
-    return subscription.subscribe({ containerRef, onDismiss: () => onDismissRef.current(), escapeCapture });
-  }, [enabled, containerRef, subscription, escapeCapture]);
+    return subscription.subscribe({ containerRef, onDismiss: dismiss, escapeCapture });
+  }, [enabled, containerRef, subscription, escapeCapture, dismiss]);
 }

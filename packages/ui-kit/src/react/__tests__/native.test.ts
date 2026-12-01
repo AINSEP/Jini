@@ -1,11 +1,8 @@
-import { createElement as h, StrictMode } from 'react';
-import { render, fireEvent, screen, cleanup, act } from '@testing-library/react';
+import { createElement as h } from 'react';
+import { render, fireEvent, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeAll, it, expect, vi } from 'vitest';
 import { Tabs, Menu, Tooltip, Dialog, TextField, TextArea, Select, Checkbox, Switch, IconButton } from '../facade.js';
-import { KitProvider, ToastRegion } from '../KitProvider.js';
-import { useToast } from '../Kit.hooks.js';
 import { createKit, createStrictKit, extendKit, describeKit } from '../kit.js';
-import type { ToastService } from '../../toast.js';
 import type { ReactKit } from '../types.js';
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 afterEach(() => cleanup());
@@ -67,15 +64,6 @@ it('dialog remains controlled while pending and restores focus on close', () => 
   view.rerender(h(Dialog, { ...props, pending: false }));
   fireEvent(dialog, new Event('cancel', { cancelable: true })); expect(onClose).toHaveBeenCalledTimes(1);
   view.rerender(h(Dialog, { ...props, open: false })); expect(document.activeElement).toBe(trigger); trigger.remove();
-});
-it('an owned toast service survives StrictMode effect replay and disposes on actual unmount', async () => {
-  let service: ToastService | undefined;
-  function Probe() { service = useToast({}); return h(ToastRegion); }
-  const view = render(h(StrictMode, null, h(KitProvider, { children: h(Probe) })));
-  await act(async () => { await Promise.resolve(); service!.push({ message: 'Saved', durationMs: 0 }); });
-  expect(screen.getByRole('status').textContent).toBe('Saved×');
-  view.unmount(); await Promise.resolve();
-  expect(() => service!.push({ message: 'Unmounted' })).toThrow('disposed');
 });
 it('kit resolution rejects invalid runtime components and preserves extension provenance', () => {
   expect(() => createKit({ components: { Button: null } as unknown as Partial<ReactKit> })).toThrow('not a component');

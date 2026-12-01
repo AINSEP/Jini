@@ -36,9 +36,8 @@ The guard observes the mounted implementation; a shape-compatible TypeScript com
 
 ## Overlays and toast lifetime
 
-A provider uses its supplied overlayContainer or creates an owned body child and removes it on unmount. Dialog, ConfirmDialog, and ToastRegion render into the resolved overlay. Before a container exists, Overlay renders inline.
+A provider uses its supplied overlayContainer or creates an owned body child and removes it on unmount. Dialog and ConfirmDialog render into the resolved overlay. Before a container exists, Overlay renders inline.
 
-A toast service owns a queue, stable snapshots between updates, subscribers, and dismissal timers. Pushing an existing id replaces its prior message/timer. The default duration is 5000 ms; zero or negative duration disables auto-dismissal. Dismissal removes the message and timer. Disposal cancels all timers, clears messages, emits the cleared snapshot, then clears listeners. Services never share a global queue. Providers dispose only services they created. Hosts mount ToastRegion explicitly.
 
 ## Conformance evidence
 

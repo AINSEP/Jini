@@ -62,7 +62,7 @@ export function InfoTip({ label, triggerLabel, descriptionId, placement: preferr
         tabIndex={0}
         aria-label={name}
         aria-expanded={open}
-        {...describedByAttrs({ describedBy })}
+        aria-describedby={describedBy || undefined}
         onMouseEnter={show}
         onMouseLeave={leave}
         onFocus={show}
@@ -78,11 +78,6 @@ export function InfoTip({ label, triggerLabel, descriptionId, placement: preferr
       {open ? <InfoTipOpenCopy label={label} inline={inline} placement={placement} coords={coords} iconRef={iconRef} bubbleRef={bubbleRef} /> : null}
     </span>
   );
-}
-
-/** `aria-describedby` only when the full text is actually described by a hidden copy. */
-function describedByAttrs({ describedBy }: { describedBy: string | undefined }, _options = {}): Record<string, string> {
-  return describedBy ? { "aria-describedby": describedBy } : {};
 }
 
 /** The trigger's agent handle attributes, none when the tip is excluded from agent handles. */

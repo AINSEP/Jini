@@ -43,11 +43,7 @@ All paths below are relative to `packages/ui-kit/`. Authored files are listed in
 - `src/react/native/Navigation.tsx`
 - `src/react/native/index.ts`
 - `src/react/native/styles.css`
-- `src/react/testing/driver.ts`
-- `src/react/testing/index.ts`
 - `src/react/types.ts`
-- `src/testing/scenarios.ts`
-- `src/toast.ts`
 - `tsconfig.build.json`
 - `tsconfig.json`
 - `vitest.config.ts`
@@ -138,26 +134,10 @@ All paths below are relative to `packages/ui-kit/`. Authored files are listed in
 - `dist/react/native/index.d.ts.map`
 - `dist/react/native/index.js`
 - `dist/react/native/index.js.map`
-- `dist/react/testing/driver.d.ts`
-- `dist/react/testing/driver.d.ts.map`
-- `dist/react/testing/driver.js`
-- `dist/react/testing/driver.js.map`
-- `dist/react/testing/index.d.ts`
-- `dist/react/testing/index.d.ts.map`
-- `dist/react/testing/index.js`
-- `dist/react/testing/index.js.map`
 - `dist/react/types.d.ts`
 - `dist/react/types.d.ts.map`
 - `dist/react/types.js`
 - `dist/react/types.js.map`
-- `dist/testing/scenarios.d.ts`
-- `dist/testing/scenarios.d.ts.map`
-- `dist/testing/scenarios.js`
-- `dist/testing/scenarios.js.map`
-- `dist/toast.d.ts`
-- `dist/toast.d.ts.map`
-- `dist/toast.js`
-- `dist/toast.js.map`
 
 ## Local dependency links
 

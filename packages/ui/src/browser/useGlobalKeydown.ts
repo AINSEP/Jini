@@ -10,7 +10,8 @@
 // cleanup plumbing — which keys mean what stays entirely feature-owned in the
 // `handler` callback passed in.
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
+import { useStableHandler } from '../react/hooks/useStableHandler.js';
 
 // Resolves which global to attach the listener to. Exported (previously
 // inlined in the effect below) so the "target unavailable" (SSR) branch has
@@ -28,6 +29,7 @@ export function resolveGlobalKeydownTarget(
 }
 
 export interface UseGlobalKeydownOptions {
+  useStableHandlerHook?: typeof useStableHandler;
   resolveTarget?: (requiredArgs: { target: 'window' | 'document' }) => EventTarget | undefined;
   /** Skip attaching the listener while `false` (e.g. only while a surface is active/mounted-and-open). Defaults to `true`. */
   enabled?: boolean;
@@ -46,14 +48,9 @@ export function useGlobalKeydown(
   { handler }: { handler: (event: KeyboardEvent) => void },
   options: UseGlobalKeydownOptions = {},
 ): void {
-  const { enabled = true, target = 'window', capture = false, resolveTarget = resolveGlobalKeydownTarget } = options;
+  const { enabled = true, target = 'window', capture = false, resolveTarget = resolveGlobalKeydownTarget, useStableHandlerHook = useStableHandler } = options;
 
-  // Latest-ref indirection so callers don't need to memoize `handler` for
-  // the listener effect below to stay attached with fresh behavior.
-  const handlerRef = useRef(handler);
-  useEffect(() => {
-    handlerRef.current = handler;
-  }, [handler]);
+  const onKeyDown = useStableHandlerHook({ handler });
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -61,11 +58,7 @@ export function useGlobalKeydown(
     // A host may intentionally provide no target while its surface is detached.
     if (typeof eventTarget === 'undefined') return undefined;
 
-    function onKeyDown(event: KeyboardEvent) {
-      handlerRef.current(event);
-    }
-
     eventTarget.addEventListener('keydown', onKeyDown as EventListener, capture);
     return () => eventTarget.removeEventListener('keydown', onKeyDown as EventListener, capture);
-  }, [enabled, target, capture, resolveTarget]);
+  }, [enabled, target, capture, resolveTarget, onKeyDown]);
 }

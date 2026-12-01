@@ -4,7 +4,7 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { NativeBadge, NativeButton, NativeNotice, NativeSpinner, NativeToast } from '../native/Controls.js';
 import { NativeTooltip, NativeTabs } from '../native/Navigation.js';
 import { NativeConfirmDialog, NativeDialog, defaultNativeDialogHooks, defaultNativeConfirmDialogHooks } from '../native/Dialog.js';
-import { KitProvider, ToastRegion } from '../KitProvider.js';
+import { KitProvider } from '../KitProvider.js';
 import { useKitContext } from '../context.js';
 import { SecretInput } from '../SecretInput.js';
 import type { useNativeBadge, useNativeButton, useNativeNotice, useNativeSpinner, useNativeToast } from '../native/Controls.hooks.js';
@@ -66,14 +66,6 @@ it('KitProvider publishes the value of the injected provider hook', () => {
   const Probe = () => { seen = useKitContext({}); return null; };
   render(h(KitProvider, { useKitProviderHook: useKitProvider as never, children: h(Probe) } as never));
   expect(seen).toBe(value);
-});
-
-it('ToastRegion renders the messages of the injected region hook', () => {
-  const dismiss = vi.fn();
-  const useToastRegion = vi.fn(() => ({ container: null, attrs: { 'data-vm': 'region' }, messages: [{ id: 'a', message: 'fake toast' }], service: { dismiss } }));
-  render(h(ToastRegion, { useToastRegionHook: useToastRegion as never } as never));
-  expect(document.querySelector('[data-vm="region"]')).not.toBeNull();
-  expect(screen.getByText('fake toast')).toBeTruthy();
 });
 
 it('SecretInput reflects the reveal state of the injected hook', () => {
