@@ -88,19 +88,14 @@ interface RuntimePopoverProps {
   t: (key: string) => string;
 }
 
-/** Keep native-dialog ownership and the originating page across a host overlay portal. */
-function runtimePortalBinding({ trigger, overlay }: { trigger: HTMLElement | null; overlay: HTMLElement | null }) {
-  return {
-    container: trigger?.closest('dialog') ?? overlay,
-    page: trigger?.closest('[data-agent-page]')?.getAttribute('data-agent-page') ?? undefined,
-  };
-}
-
 function RuntimePopover({ useOverlayContainerHook = useOverlayContainer, ...props }: RuntimePopoverProps): ReactNode {
   const overlay = useOverlayContainerHook({});
-  const portal = runtimePortalBinding({ trigger: props.picker.triggerRef.current, overlay });
-  if (!props.picker.open || !props.picker.position || !portal.container) return null;
-  return createPortal(<RuntimePopoverContent {...props} page={portal.page} />, portal.container);
+  const trigger = props.picker.triggerRef.current;
+  // Keep native-dialog ownership, the overlay's nullable destination and the originating page.
+  const container = trigger?.closest('dialog') ?? overlay;
+  const page = trigger?.closest('[data-agent-page]')?.getAttribute('data-agent-page') ?? undefined;
+  if (!props.picker.open || !props.picker.position || !container) return null;
+  return createPortal(<RuntimePopoverContent {...props} page={page} />, container);
 }
 
 function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanning, daemonOnline,
