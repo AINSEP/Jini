@@ -353,7 +353,8 @@ it('keeps a directly mounted removal dialog dismissible while its optional targe
     githubUrl: '', githubDisabled: true, addBusy: false, busy: false, onGithubUrlChange: () => {}, onSubmitGithub: () => {},
     onChooseFiles: () => {}, onChooseFolder: () => {}, onFilesChange: () => {},
     filesInput: createRef<HTMLInputElement>(), folderInput: createRef<HTMLInputElement>(), failure: null, error: null,
-    removing: null, inspecting: null, onCloseFiles: () => {}, onCancelRemove, onConfirmRemove, confirmation,
+    removing: null, inspecting: null, onCloseFiles: () => {}, onCancelRemove, onConfirmRemove,
+    confirmation: { ...confirmation, onDialogClick: event => event.stopPropagation() },
     install: { pending: null, busy: false, error: null, cancel: () => {}, confirm: () => {} },
   };
   renderWithAdminKit(<SkillRemoveConfirmDialog controller={controller} classNames={CLASS_NAMES} />);

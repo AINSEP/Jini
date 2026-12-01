@@ -66,7 +66,9 @@ it.each(['pending', 'granted', 'revoked'] as const)('a new request resets %s con
 
 it.each([requestConsent, confirmConsent])('requires an existing member before requesting or confirming consent (%#)', async write => {
   const f = fixture({ memberExists: false });
-  await expect(write({ deps: f.deps, input })).rejects.toMatchObject({ name: 'MemberNotFoundError', message: "member 'member' was not found" });
+  const result = write({ deps: f.deps, input });
+  await expect(result).rejects.toBeInstanceOf(MemberNotFoundError);
+  await expect(result).rejects.toHaveProperty('message', "member 'member' was not found");
   expect(await f.consents.findByMemberAndPurpose(scope)).toBeNull();
   expect(await f.consents.listRevisions(scope)).toEqual([]);
   expect(f.ids.mock.calls).toEqual([]);

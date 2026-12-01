@@ -173,11 +173,12 @@ it.each([
   { label: 'without optional fields', patch: { requestId: undefined, sourceDigest: undefined } },
   { label: 'uploaded source', patch: { source: { uploadId: other } } },
   { label: 'creating without allocation', patch: { status: 'creating' as const, creation: undefined } },
-])('preserves a valid legacy row $label', ({ patch }) => {
+])('preserves a valid legacy row $label with settled links reduced to their origin', ({ patch }) => {
   const row = { ...base, ...patch };
+  const expected = row.status === 'ready' && 'url' in row.source ? { ...row, source: { url: 'https://share.example' } } : row;
   const f = fixture({ [id]: { state: 'ok', value: row } });
   expect(f.runBackfill()).toEqual({ state: 'cutover', dbId: other, cutoverAt: 1, backfillCount: 1 });
-  expect(JSON.parse(String(f.rows().get(id)!.rowJson))).toEqual(JSON.parse(JSON.stringify(row)));
+  expect(JSON.parse(String(f.rows().get(id)!.rowJson))).toEqual(JSON.parse(JSON.stringify(expected)));
   expect(f.fences().size).toBe(row.requestId === undefined ? 0 : 1);
 });
 

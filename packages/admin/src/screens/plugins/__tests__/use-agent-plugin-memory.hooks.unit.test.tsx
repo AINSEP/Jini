@@ -27,6 +27,7 @@ it("ignores an old plugin read that settles after the next plugin has hydrated",
   });
   const { result, rerender } = mount({ read, saveNote: vi.fn() });
   expect(result.current.editorDisabled).toBe(true);
+  await waitFor(() => expect(read.mock.calls).toEqual([[{ pluginId: "planner" }]]));
   rerender({ id: "calendar" });
   await waitFor(() => expect(result.current.text).toBe("Calendar memory"));
   act(() => result.current.setText({ text: "Unsaved calendar draft" }));

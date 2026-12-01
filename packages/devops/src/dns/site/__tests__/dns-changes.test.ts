@@ -70,7 +70,7 @@ test('a saved zone is retained as context when zone discovery stops answering', 
 
 test('CAA restrictions at the serving zone apex also apply to a required child record', async () => {
   const child = `www.${hostname}`;
-  const f = dnsFixture({ records: { [`${ns1}|${hostname}|CAA`]: ['0 issue "other-ca.test"'] } });
+  const f = dnsFixture({ ns: { [hostname]: [ns1] }, records: { [`${ns1}|${hostname}|CAA`]: ['0 issue "other-ca.test"'] } });
   const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, caa: { issuer: 'expected-ca.test' },
     records: [{ name: child, type: 'A', value: '192.0.2.18' }] }] }, f.deps);
   expect(result.blockers.map(blocker => blocker.code)).toContain('caa_excludes_issuer');

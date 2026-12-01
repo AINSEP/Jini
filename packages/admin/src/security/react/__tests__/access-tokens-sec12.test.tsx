@@ -122,7 +122,7 @@ it("supplies the generic removal consequence when a host view has no store-speci
       useCredentialEditorHook={useCredentialEditor} useSharedKeysDialogHook={useSharedKeysDialog} />
   </SecurityPortsContext.Provider></AdminKitProvider>);
   fireEvent.click(await screen.findByRole("button", { name: "Remove Fallback key" }));
-  const dialog = await screen.findByRole("dialog", { name: "Remove credential" });
+  const dialog = await screen.findByRole("alertdialog", { name: "Remove credential" });
   expect(within(dialog).getByText("Removing this saved connection cannot revoke the token at its provider.").textContent)
     .toBe("Removing this saved connection cannot revoke the token at its provider.");
 });

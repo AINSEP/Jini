@@ -820,13 +820,14 @@ test("a first Save after an unreported canvas edit persists it even when the nex
   expect(result.current.dirty).toBe(false);
 });
 
+const canonicalPageId = "11111111-1111-4111-8111-111111111111";
 test.each([
-  { slug: "/", route: "page-id", redirect: "/pages/home" },
+  { slug: "/", route: canonicalPageId, redirect: "/pages/home" },
   { slug: "/", route: "home", redirect: null },
-  { slug: "home", route: "page-id", redirect: null },
-  { slug: "renamed", route: "page-id", redirect: "/pages/renamed" },
+  { slug: "home", route: canonicalPageId, redirect: null },
+  { slug: "renamed", route: canonicalPageId, redirect: "/pages/renamed" },
 ])("loading $slug via $route preserves canonical root and reserved-slug identities", async ({ slug, route, redirect }) => {
-  const page = { ...editorPage, slug, templateChoice: "landing.html" };
+  const page = { ...editorPage, id: canonicalPageId, slug, templateChoice: "landing.html" };
   const binding = editorBinding({ page });
   binding.deps.pageAdminPath = ({ slug }) => slug === "/" ? "/pages/home" : `/pages/${slug}`;
   const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: route }));

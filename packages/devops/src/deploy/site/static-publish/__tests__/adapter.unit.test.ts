@@ -34,14 +34,17 @@ test('provider errors retain their message and failed jobs with no id get an exp
     message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: unknown.' });
 });
 
-test('forms preparation uses the supplied host kit and reports an Error refusal before export', async () => {
+test('forms preparation uses the supplied host kit and reports an Error refusal before publication', async () => {
   const f = publishFixture();
   const prepare = vi.fn<StaticPublishFormDestinationPort['prepare']>().mockRejectedValueOnce(new Error('forms store offline'));
   const deps = { ...f.deps, hostKit: f.kit, formDestination: { prepare, previewInput: vi.fn<StaticPublishFormDestinationPort['previewInput']>() } };
   expect(await publishStaticSite(deps, f.input)).toEqual({ ok: false, code: 'EXPORT_FAILED',
     message: "form submissions could not be prepared: forms store offline. Check the site's forms, then publish again." });
   expect(prepare).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'workspace-7', hostingTargetId: 'host', projectName: 'Studio', kit: f.kit });
-  expect(f.exportSiteBound).not.toHaveBeenCalled();
+  expect(f.exportSiteBound).toHaveBeenCalledExactlyOnceWith({ outputDir: '/publish/host/run-8', clean: true,
+    basePath: '/docs', publicUrl: 'https://studio.example.test/docs/' });
+  expect(f.exportSiteBound.mock.invocationCallOrder[0]!).toBeLessThan(prepare.mock.invocationCallOrder[0]!);
+  expect(f.publish).not.toHaveBeenCalled();
 });
 
 test('a credential changed since domain review cannot reach export or publication', async () => {

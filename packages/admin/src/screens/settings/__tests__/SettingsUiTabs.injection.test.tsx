@@ -127,8 +127,10 @@ it("displays the host runtime warning and execution policy note as separate stat
     useSettingsExecutionHook: (input, options) => ({ ...baseExecution(input, options), note: "This workspace requires the shared server agent." }),
   };
   render(<SettingsUi {...h.props} hooks={hooks} tabId="execution" />);
-  expect(screen.getAllByRole("status").map(status => status.textContent)).toEqual([
-    "No supported local agent is installed.", "This workspace requires the shared server agent.",
+  const statuses = screen.getAllByRole("status");
+  expect(statuses[0]).toHaveClass("settings-ui-save", "is-idle");
+  expect(statuses.map(status => status.textContent)).toEqual([
+    "", "No supported local agent is installed.", "This workspace requires the shared server agent.",
   ]);
   expect(screen.getByText("No supported local agent is installed.")).toHaveAttribute("aria-live", "polite");
   expect(screen.getByRole("tab", { name: "Agent IA", selected: true })).toBeVisible();

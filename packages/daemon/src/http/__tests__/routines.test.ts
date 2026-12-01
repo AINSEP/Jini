@@ -1086,7 +1086,8 @@ it.each(['name', 'prompt'] as const)('host-bound creation rejects an omitted %s'
   const { [key]: _omitted, ...body } = validCreateBody();
   const route = createRoutineCreateRoute({ path: '/routines', copy: {} });
   expect(route.parse({ body, params: {}, query: {} })).toEqual({
-    ok: false, error: { code: 'BAD_REQUEST', message: `${key} is required` },
+    ok: false, error: { code: 'BAD_REQUEST', message: `${key} is required`,
+      details: { kind: 'validation', issues: [{ path: key, message: 'required non-empty string' }] } },
   });
 });
 
