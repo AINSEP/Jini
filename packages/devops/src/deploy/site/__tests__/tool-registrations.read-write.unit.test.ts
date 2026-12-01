@@ -86,7 +86,7 @@ it('omits unset export options and exposes independently classified deployment t
   });
 });
 
-it.each([null, [], 12])('an invalid export request %j is refused before permission checks or startup', async input => {
+it.each([{ input: null }, { input: [] }, { input: 12 }])('an invalid export request $input is refused before permission checks or startup', async ({ input }) => {
   const f = fixture();
   await expect(f.tool('deployment_trigger_export')(f.ctx(input))).rejects.toMatchObject({ constructor: ToolInputError, message: 'input must be an object' });
   expect(f.requireToolPermission).not.toHaveBeenCalled();

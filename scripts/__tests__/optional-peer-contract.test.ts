@@ -1,8 +1,24 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { auditSubpathIsolation, checkSubpathIsolation } from '../check-subpath-isolation.js';
+import { auditSubpathIsolation, checkSubpathIsolation, type SubpathClosure } from '../check-subpath-isolation.js';
+import { extractImports, type ImportRef } from '../lib/walk-imports.js';
+
+/** A dependency's required library is installed by that dependency, not by this package's peer. */
+function ownsRuntimePeer({ closure, repoRoot, packageDirectory, peer, imports = new Map<string, ImportRef[]>() }: {
+  closure: SubpathClosure; repoRoot: string; packageDirectory: string; peer: string;
+  imports?: Map<string, ImportRef[]>;
+}): boolean {
+  const prefix = relative(repoRoot, packageDirectory).split('\\').join('/') + '/';
+  return closure.files.some(file => {
+    if (!file.startsWith(prefix)) return false;
+    const absFilePath = join(repoRoot, file);
+    const refs = imports.get(absFilePath) ?? extractImports({ absFilePath });
+    imports.set(absFilePath, refs);
+    return refs.some(ref => !ref.typeOnly && (ref.specifier === peer || ref.specifier.startsWith(`${peer}/`)));
+  });
+}
 let root: string;
 function write(file: string, value: unknown) {
   const target = join(root, file); mkdirSync(dirname(target), { recursive: true });
@@ -153,10 +169,24 @@ it('agent-runtime default source entry never reaches an opt-in peer', async () =
   expect(failures).toEqual([]);
 });
 
+it('distinguishes an owning optional peer from a dependency\'s required library', () => {
+  fixture({ jini: { optionalPeers: { driver: 'opt-in: import @jini-ai/sample/opt-in — Driver could not load driver.' } } });
+  write('packages/sample/src/index.ts', "export { dependency } from '@jini-ai/dependency';");
+  write('packages/dependency/package.json', { name: '@jini-ai/dependency', sideEffects: false,
+    exports: { '.': './dist/index.js' }, dependencies: { driver: '*' } });
+  write('packages/dependency/src/index.ts', "import 'driver'; export const dependency = true;");
+  const closures = auditSubpathIsolation({ repoRoot: root }).closures.filter(closure => closure.package === '@jini-ai/sample');
+  expect(closures.find(closure => closure.subpath === '.')!.dependencies).toContain('driver');
+  const ownedSubpaths = closures.filter(closure => ownsRuntimePeer({ closure, repoRoot: root,
+    packageDirectory: join(root, 'packages/sample'), peer: 'driver' })).map(closure => closure.subpath);
+  expect(ownedSubpaths).toEqual(['./opt-in']);
+});
+
 it('all real default entries keep runtime libraries required and classify opt-in subpaths', async () => {
   const repoRoot = new URL('../../', import.meta.url).pathname;
   const { sourcePackages } = await import('../lib/package-sources.js');
   const audit = auditSubpathIsolation({ repoRoot });
+  const imports = new Map<string, ImportRef[]>();
   const daemonEntries = audit.closures.filter(closure => closure.package === '@jini-ai/daemon');
   expect(daemonEntries.flatMap(closure => closure.dependencies)).not.toContain('node-pty');
   const serverEntries = audit.closures.filter(closure => closure.package === '@jini-ai/server');
@@ -169,7 +199,9 @@ it('all real default entries keep runtime libraries required and classify opt-in
     const classifications = (pkg.manifest as { jini?: { optionalPeers?: Record<string, string> } }).jini?.optionalPeers ?? {};
     return Object.keys(classifications).flatMap(peer => {
       const subpaths = audit.closures.filter(closure => closure.package === pkg.manifest.name
-        && closure.subpath !== '.' && closure.dependencies.includes(peer)).map(closure => pkg.manifest.name + closure.subpath.slice(1));
+        && closure.subpath !== '.' && closure.dependencies.includes(peer)
+        && ownsRuntimePeer({ closure, repoRoot, packageDirectory: pkg.directory, peer, imports }))
+        .map(closure => pkg.manifest.name + closure.subpath.slice(1));
       if (!subpaths.length || subpaths.some(subpath => classifications[peer]!.includes(`import ${subpath} —`))) return [];
       return [{ package: pkg.manifest.name, peer, subpaths }];
     });

@@ -4,6 +4,7 @@ Only three EXCEPTION kinds are allowed: barrel / type-only files, other-OS paths
 
 path:line | kind | reason | proposed change (REFACTOR)
 ---|---|---|---
+devops/src/deploy/site/tool-registrations.ts:106 | BUG | export input accepted arrays because isRecord includes them | FIXED use isNonArrayRecord before permission checks; regression table passes the empty array as an input value
 admin widgets/react/hooks/use-widget-instance-editor.hooks.ts:66, menus/hooks/use-menu-editor.hooks.ts:217, pages/hooks/page-editor-recovery.hooks.ts:39 | BUG | useDirtyGuard gets translate: key => key, unsaved-changes prompt never localized (translations exist) | pass editor's t (open, owner)
 cms/src/public-http/routes/publish-trust/handshake.ts:131 | BUG | Host without protocol built origin "://host" | FIXED 404625777 (empty origin, test first)
 cms/src/widgets/site/__tests__/publish-content.test.ts:52 | BUG | TEST bug: as-never port fake lacks findByKey (93a34bfd4 UNTESTED); fails every run | complete the fake ports (open)

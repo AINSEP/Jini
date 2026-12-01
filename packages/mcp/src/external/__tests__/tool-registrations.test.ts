@@ -622,7 +622,7 @@ test.each(['static_env', 'none', 'oauth'] as const)('a contributed hosted probe 
   expect(defaultProbe).not.toHaveBeenCalled();
 });
 
-test('a default contributor passes the supplied OAuth resolver to configuration checks', async () => {
+test('a default contributor requires a live probe before resolving OAuth configuration', async () => {
   type OAuth = NonNullable<ExternalMcpToolDeps['externalMcpOAuth']>;
   const externalMcpOAuth: OAuth = { beginConnect: vi.fn(), pollDeviceAuthorization: vi.fn(), completeAuthorizationCallback: vi.fn(),
     disconnect: vi.fn(), reportAuthFailure: vi.fn(), tokenResolver: { resolveAccessToken: vi.fn() } };
@@ -630,10 +630,9 @@ test('a default contributor passes the supplied OAuth resolver to configuration 
   const f = registrationsFixture(accessRecord(), { externalMcpOAuth, readEnabledExternalMcpConfigs });
   const registrations = contributeExternalMcpTools().build(f.routeDeps, makeSurfaces());
   expect(await registrations.find(item => item.descriptor.id === 'external_mcp_test_connection')!.handler(context({ id: 'server' })))
-    .toEqual({ ok: false, reason: "this server's connection could not be resolved" });
-  expect(readEnabledExternalMcpConfigs).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'ws', deps: {
-    repo: f.routeDeps.externalMcpServerRepo, sealer: f.routeDeps.siteAssistantSecretSealer, oauth: externalMcpOAuth.tokenResolver,
-  } });
+    .toEqual({ ok: false, reason: "Live Test connection is unavailable in this session. Ask the operator to enable live probing or test the server in settings." });
+  expect(readEnabledExternalMcpConfigs).not.toHaveBeenCalled();
+  expect(externalMcpOAuth.tokenResolver.resolveAccessToken).not.toHaveBeenCalled();
 });
 
 test('a contributor uses its identity-bound discovery port when approving a new tool grant', async () => {

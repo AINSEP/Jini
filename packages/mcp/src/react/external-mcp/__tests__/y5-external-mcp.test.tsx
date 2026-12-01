@@ -71,7 +71,7 @@ test('a device-code row preserves a non-URL verification label and cancellation 
   expect(status.getByRole('link', { name: 'device login page' }).getAttribute('href')).toBe('device login page');
   expect(status.getByText('CODE-1234').textContent).toBe('CODE-1234');
   fireEvent.click(status.getByRole('button', { name: 'Cancel' }));
-  expect(cancel.mock.calls).toEqual([[]]);
+  expect(cancel).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'click' }));
 });
 
 test('a clean untested add form omits stale error and probe feedback', () => {
