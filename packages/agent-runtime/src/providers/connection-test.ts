@@ -421,7 +421,7 @@ async function performProviderCall(
     input: ProviderConnectionTestInput; call: ProviderCallShape; start: number; model: string;
   }, _options = {},
 ): Promise<ConnectionTestResponse> {
-  const deadline = createProviderDeadline({ timeoutMs: input.timeoutMs ?? CONNECTION_TEST_TIMEOUT_MS }, { signal: input.signal });
+  const deadline = createProviderDeadline({ timeoutMs: input.timeoutMs ?? CONNECTION_TEST_TIMEOUT_MS }, input);
 
   let result: ConnectionTestResponse;
   try {

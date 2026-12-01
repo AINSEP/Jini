@@ -1,5 +1,5 @@
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
-import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
+import type { ArtifactTextSuppressor } from './tagged-text-suppression.js';
 import type { JsonRpcId, UnknownRecord, AcpChildProcess } from './types.js';
 import { type AcpMcpServerInput } from './session-params.js';
 /** One option offered by an ACP agent for a pending tool permission request. */

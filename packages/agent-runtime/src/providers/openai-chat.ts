@@ -201,7 +201,7 @@ async function runSingleOpenAiRequest({ options, messages, emitEnd, hasEnded, re
   const requestOptions = refreshOpenAiTools({ options, retry });
   return runOpenAiCompatibleRequest({
     url: openAiRequestUrl({ baseUrl: options.baseUrl }),
-    headers: openAiHeaders({ apiKey: options.apiKey }, { extraHeaders: options.extraHeaders }),
+    headers: openAiHeaders({ apiKey: options.apiKey }, options),
     body: openAiRequestBody({ options: requestOptions, messages: messages }),
     redactSecretsList: [options.apiKey],
     guardMessageId: 'openai-turn',

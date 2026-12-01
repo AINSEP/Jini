@@ -20,8 +20,11 @@ it('binds every ACP definition to its own host discovery probe', async () => {
   for (const def of defs) {
     const depsA = { ...offlineDiscoveryDeps(), acp: getRuntimeModelDiscoveryDeps({ state: a.state }).acp };
     const depsB = { ...offlineDiscoveryDeps(), acp: getRuntimeModelDiscoveryDeps({ state: b.state }).acp };
-    const first = await a.getAgentDef({ id: def.id })!.discoverModels({ context }, { deps: depsA });
-    const second = await b.getAgentDef({ id: def.id })!.discoverModels({ context }, { deps: depsB });
+    const defA = a.getAgentDef({ id: def.id });
+    const defB = b.getAgentDef({ id: def.id });
+    if (!defA?.discoverModels || !defB?.discoverModels) throw new Error(`Missing model discovery for ${def.id}`);
+    const first = await defA.discoverModels({ context }, { deps: depsA });
+    const second = await defB.discoverModels({ context }, { deps: depsB });
     expect(first.models).toEqual([{ id: 'host-a', label: 'host-a', identityKind: 'concrete' }]);
     expect(second.models).toEqual([{ id: 'host-b', label: 'host-b', identityKind: 'concrete' }]);
   }

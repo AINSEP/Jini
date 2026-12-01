@@ -8,7 +8,7 @@ import {
   ACP_GENERATED_FILE_PREFIX_PATTERN,
   ACP_ARTIFACT_ECHO_START_RE,
   ACP_RAW_EVENT_SHAPE_DIAGNOSTIC_LIMIT,
-  AMR_STDERR_RETRY_TAIL_LIMIT,
+  acpInitializeParams,
   MODEL_CONFIG_OPTION_IDS,
 } from '../constants.js';
 
@@ -19,7 +19,10 @@ describe('acp/constants', () => {
     expect(MAX_TIMEOUT_MS).toBe(24 * 60 * 60 * 1000);
     expect(DEFAULT_STAGE_TIMEOUT_MS).toBe(10 * 60 * 1000);
     expect(ACP_RAW_EVENT_SHAPE_DIAGNOSTIC_LIMIT).toBe(8);
-    expect(AMR_STDERR_RETRY_TAIL_LIMIT).toBe(16_000);
+    expect(acpInitializeParams({ clientName: 'agent-runtime' })).toEqual({
+      protocolVersion: 1, clientCapabilities: { terminal: false },
+      clientInfo: { name: 'agent-runtime', version: 'runtime-adapter' },
+    });
   });
 
   it('MODEL_CONFIG_OPTION_IDS contains the expected normalised tokens', () => {
