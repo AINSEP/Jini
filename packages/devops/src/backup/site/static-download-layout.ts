@@ -199,18 +199,13 @@ function allocateDownloadPath({ target, claimed, host }: { target: string; claim
   return candidate;
 }
 
-/** Flatten public media independently of theme images, using the same portable filename allocator. */
-function mediaPath({ file, claimed, host }: { file: string; claimed: Set<string>; host: StaticDownloadHost }, _options = {}): string {
-  const name = file.split("/")[1];
-  if (name === undefined) throw new Error(`Static download media path has no filename: ${file}`);
-  return allocateDownloadPath({ target: `media/${name}${path.posix.extname(file)}`, claimed, host });
-}
-
 /** Repeated public URLs across themes use the first allocated media destination. */
 function sharedMediaPath({ file, media, claimed, host }: { file: string; media: Map<string, string>; claimed: Set<string>; host: StaticDownloadHost }, _options = {}): string {
   const existing = media.get(file);
   if (existing) return existing;
-  const target = mediaPath({ file, claimed, host });
+  const name = file.split("/")[1];
+  if (name === undefined) throw new Error(`Static download media path has no filename: ${file}`);
+  const target = allocateDownloadPath({ target: `media/${name}${path.posix.extname(file)}`, claimed, host });
   media.set(file, target);
   return target;
 }
