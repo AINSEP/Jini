@@ -177,3 +177,14 @@ test("an unsafe thrown class name is redacted from the render fallback report", 
   assert.equal(await resolveSiteTitle(resolveDeps(l), { workspaceId: "ws-redacted" }), LEGACY);
   assert.deepEqual(l.failures, [{ message: "resolveSiteTitle: falling back to the legacy title", workspaceId: "ws-redacted", errorClass: "Unknown" }]);
 });
+
+test("a boot with no pending titles returns an empty result without resolving settings or reporting work", async () => {
+  const l = ledger();
+  assert.deepEqual(await preserveLegacySiteTitles(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY }), {
+    pinnedWorkspaceIds: [], skippedWorkspaceIds: [], failedWorkspaceIds: [],
+  });
+  assert.deepEqual(l.calls, []);
+  assert.deepEqual(l.failures, []);
+  assert.deepEqual(l.summaries, []);
+  assert.deepEqual(await l.preservationStore.listPendingWorkspaceIds(), []);
+});

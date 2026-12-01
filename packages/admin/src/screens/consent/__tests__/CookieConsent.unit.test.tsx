@@ -254,3 +254,17 @@ it("keeps editor fields usable when a host controller supplies settings without 
   expect(screen.queryByText("Skip this warning without banner modes.")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Reset to default" })).not.toBeInTheDocument();
 });
+
+it('announces a preview failure without discarding the draft or blocking Publish', async () => {
+  const preview = vi.fn<ConsentRevisionsPort['preview']>().mockRejectedValue(new Error('private renderer details'));
+  const { ui, seen } = recordingUi();
+  renderWithAdminKit(<CookieConsent hooks={hooks} agentHandle={agentHandle} tabId="banner"
+    port={fakeConsentPort({ get: async () => consentSnapshot({ draft: revision('d1') }), preview })}
+    useTranslate={english} errors={consentErrors} ui={ui} delays={{ previewMs: 0 }} />);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't render the preview.");
+  expect(screen.queryByText('private renderer details')).not.toBeInTheDocument();
+  expect((seen.BannerFields as ConsentScreenFieldsProps).value).toEqual(CONSENT_CONFIG);
+  expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+  expect(preview.mock.calls).toEqual([[{ config: CONSENT_CONFIG }]]);
+});

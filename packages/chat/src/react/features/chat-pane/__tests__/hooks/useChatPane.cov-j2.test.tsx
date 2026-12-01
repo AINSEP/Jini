@@ -312,3 +312,64 @@ it.each([
 ])('recognizes duplicate composer input for $label', ({ submitted, composer, repeated }) => {
   expect(isRepeatedComposerSubmission({ submitted, composer })).toBe(repeated);
 });
+
+it('Retry sends the current draft when no earlier send was refused', async () => {
+  __resetComposerDraftCacheForTests();
+  const transport = createFakeChatTransport();
+  const { result, unmount } = renderHook(() => useChatPane({ transport, agents,
+    selection: { agentId: 'claude' }, initialDraft: 'send this draft' }));
+  await act(() => result.current.retrySend());
+  expect(transport.calls.map(({ input }) => input.history.at(-1)?.content)).toEqual(['send this draft']);
+  expect(result.current.composer.draft).toBe('');
+  unmount();
+});
+
+it.each([
+  { label: 'clears the restored draft', newerDraft: false, remaining: '' },
+  { label: 'preserves newer typing', newerDraft: true, remaining: 'next request' },
+])('Retry resends the refused text and $label', async ({ newerDraft, remaining }) => {
+  __resetComposerDraftCacheForTests();
+  const transport = createFakeChatTransport();
+  const start = vi.fn(transport.startRun).mockRejectedValueOnce(new Error('offline'));
+  transport.startRun = start;
+  const { result, unmount } = renderHook(() => useChatPane({ transport, agents,
+    selection: { agentId: 'claude' }, initialDraft: 'original request' }));
+  await act(() => result.current.send());
+  expect(result.current.conversation.sendError?.message).toBe('offline');
+  expect(result.current.composer.draft).toBe('original request');
+  if (newerDraft) act(() => result.current.composer.setDraft('next request'));
+
+  await act(() => result.current.retrySend());
+
+  expect(start.mock.calls.map(([input]) => input.history.at(-1)?.content)).toEqual(['original request', 'original request']);
+  expect(transport.calls.map(({ input }) => input.history.at(-1)?.content)).toEqual(['original request']);
+  expect(result.current.composer.draft).toBe(remaining);
+  expect(result.current.conversation.sendError).toBeNull();
+  unmount();
+});
+
+it('Retry retains a refused message and newer typing until a missing agent is available again', async () => {
+  __resetComposerDraftCacheForTests();
+  const transport = createFakeChatTransport();
+  const start = vi.fn(transport.startRun).mockRejectedValueOnce(new Error('offline'));
+  transport.startRun = start;
+  const { result, rerender, unmount } = renderHook(({ inventory }: { inventory: ChatPaneAgent[] }) => useChatPane({
+    transport, agents: inventory, selection: { agentId: 'claude' }, initialDraft: 'refused request',
+  }), { initialProps: { inventory: agents } });
+  await act(() => result.current.send());
+  expect(result.current.composer.draft).toBe('refused request');
+  act(() => result.current.composer.setDraft('new request'));
+  rerender({ inventory: [] });
+  expect(result.current.sendBlocker).toBe('no-agent-selected');
+
+  await act(() => result.current.retrySend());
+
+  expect(start.mock.calls.map(([input]) => input.history.at(-1)?.content)).toEqual(['refused request']);
+  expect(result.current.composer.draft).toBe('new request');
+  rerender({ inventory: agents });
+  expect(result.current.sendBlocker).toBeNull();
+  await act(() => result.current.retrySend());
+  expect(start.mock.calls.map(([input]) => input.history.at(-1)?.content)).toEqual(['refused request', 'refused request']);
+  expect(result.current.composer.draft).toBe('new request');
+  unmount();
+});

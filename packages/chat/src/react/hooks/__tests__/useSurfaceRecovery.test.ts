@@ -140,3 +140,34 @@ test('ignores unrelated and malformed recovery emissions before accepting a vali
   expect(result.current.live).toBe(false);
   unmount();
 });
+
+test('closing a recovering card aborts both its restoration and an answer still in flight', async () => {
+  type Caller = import('../../features/chat-pane/create-mcp-ui-tool-caller.js').RecoverableMcpUiToolCaller;
+  const restore = vi.fn<Caller['restore']>(({ signal }) => new Promise<void>(resolve => {
+    signal.addEventListener('abort', () => resolve(), { once: true });
+  }));
+  const answer = vi.fn<Caller['answer']>(({ signal }) => new Promise(resolve => {
+    signal.addEventListener('abort', () => resolve({ delivered: false, canceled: true }), { once: true });
+  }));
+  const caller: Caller = Object.assign(() => ({ delivered: false }), { restore, answer });
+  const { result, unmount } = renderHook(() => useSurfaceRecovery({ resource,
+    call: { name: 'save', input: {} }, runStreaming: false, onToolCall: caller }));
+  const submitted = { name: 'save', arguments: { choice: 'keep' } };
+  const pending = result.current.onToolCall!(submitted);
+  expect(restore).toHaveBeenCalledTimes(1);
+  expect(answer).toHaveBeenCalledTimes(1);
+  const restoreSignal = restore.mock.calls[0]![0].signal;
+  const answerSignal = answer.mock.calls[0]![0].signal;
+  expect(restore.mock.calls[0]![0]).toEqual({ ...info, signal: restoreSignal, onSurface: expect.any(Function) });
+  expect(answer.mock.calls[0]![0]).toEqual({ call: submitted, signal: answerSignal, onSurface: expect.any(Function) });
+  expect(restoreSignal.aborted).toBe(false);
+  expect(answerSignal.aborted).toBe(false);
+
+  unmount();
+
+  expect(restoreSignal.aborted).toBe(true);
+  expect(answerSignal.aborted).toBe(true);
+  expect(await pending).toEqual({ delivered: false, canceled: true });
+  act(() => window.dispatchEvent(new Event('focus')));
+  expect(restore).toHaveBeenCalledTimes(1);
+});

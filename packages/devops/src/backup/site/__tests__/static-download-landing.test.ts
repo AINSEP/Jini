@@ -63,3 +63,28 @@ it('renders empty and inactive theme cards and labels the home button explicitly
   expect(html).toContain('<article class="card"><div class="card-head"><h2>Empty</h2></div><p class="count">0 pages · sites/empty/</p><ul></ul></article>');
   expect(html).toContain('<a class="open" href="sites/active/index.html">Open home page</a>');
 });
+
+it('returns no landing links when every delivered file is outside the eligible page set', () => {
+  expect(landingPages({ folder: 'studio', skip: new Set(['sites/studio/redirect.html']),
+    extractPlainText: ({ html }) => html, files: [
+      { path: 'sites/other/index.html', content: Buffer.from('<title>Other home</title>') },
+      { path: 'sites/studio/404.html', content: Buffer.from('<title>Not found</title>') },
+      { path: 'sites/studio/redirect.html', content: Buffer.from('<title>Moved</title>') },
+      { path: 'sites/studio/style.css', content: Buffer.from('body {}') },
+    ],
+  })).toEqual([]);
+});
+
+it('retains every complete title when only some pages share the first page suffix', () => {
+  expect(landingPages({ folder: 'studio', skip: new Set(), extractPlainText: ({ html }) => html,
+    files: [
+      { path: 'sites/studio/index.html', content: Buffer.from('<title>Home | Studio</title>') },
+      { path: 'sites/studio/about.html', content: Buffer.from('<title>About | Studio</title>') },
+      { path: 'sites/studio/blog.html', content: Buffer.from('<title>Blog | Journal</title>') },
+    ],
+  })).toEqual([
+    { href: 'sites/studio/index.html', label: '/', title: 'Home | Studio' },
+    { href: 'sites/studio/about.html', label: '/about.html', title: 'About | Studio' },
+    { href: 'sites/studio/blog.html', label: '/blog.html', title: 'Blog | Journal' },
+  ]);
+});

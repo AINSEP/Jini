@@ -137,6 +137,62 @@ describe("import source helpers", () => {
   });
 });
 
+it('omits a null history record while retaining owner filtering and newest-first ordering', () => {
+  const { registry, directory } = setup();
+  const newest = record({ importId: ID_B, createdAt: '2026-01-03T00:00:00.000Z' });
+  const oldest = record({ createdAt: '2026-01-01T00:00:00.000Z' });
+  const other = record({ importId: 'cccccccc-cccc-cccc-cccc-cccccccccccc', principalId: 'other', createdAt: '2026-01-02T00:00:00.000Z' });
+  for (const row of [oldest, other, newest]) registry.put({ row });
+  const empty = path.join(directory, 'dddddddd-dddd-dddd-dddd-dddddddddddd.json');
+  fs.writeFileSync(empty, 'null');
+
+  expect(registry.list({ principalId: 'owner' })).toEqual([newest, oldest]);
+  expect(registry.list({})).toEqual([newest, other, oldest]);
+  expect(fs.readFileSync(empty, 'utf8')).toBe('null');
+});
+
+it('discards unowned and terminal legacy stages while retaining a live stage and all history', () => {
+  const { registry, directory } = setup();
+  const liveId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+  const terminalId = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+  const live = record({ importId: liveId });
+  const terminal = record({ importId: terminalId, status: 'failed', source: { uploadId: ID_B } });
+  registry.put({ row: live });
+  registry.put({ row: terminal });
+  const empty = path.join(directory, `${ID_B}.json`);
+  fs.writeFileSync(empty, 'null');
+  for (const importId of [ID_A, ID_B, liveId, terminalId]) {
+    const stage = registry.stagePath({ importId });
+    fs.mkdirSync(stage);
+    fs.writeFileSync(path.join(stage, 'payload'), importId);
+  }
+
+  registry.expirePayloads({});
+
+  expect(fs.existsSync(registry.stagePath({ importId: ID_A }))).toBe(false);
+  expect(fs.existsSync(registry.stagePath({ importId: ID_B }))).toBe(false);
+  expect(fs.existsSync(registry.stagePath({ importId: terminalId }))).toBe(false);
+  expect(fs.readFileSync(path.join(registry.stagePath({ importId: liveId }), 'payload'), 'utf8')).toBe(liveId);
+  expect(registry.get({ importId: liveId, principalId: 'owner' })).toEqual(live);
+  expect(registry.get({ importId: terminalId, principalId: 'owner' })).toEqual(terminal);
+  expect(fs.readFileSync(empty, 'utf8')).toBe('null');
+});
+
+it('refuses missing and unreadable upload metadata without deleting the unreadable evidence', () => {
+  const { registry } = setup();
+  const claim = () => registry.getUpload({ uploadId: ID_B, principalId: 'owner' });
+  const refusal = { code: 'NOT_FOUND', message: 'Upload not found or expired. Upload the ZIP again.' };
+  expect(claim).toThrow(SiteShareRefusal);
+  expect(claim).toThrow(expect.objectContaining(refusal));
+  const metadata = path.join(registry.payloadDirectory, `${ID_B}.upload.json`);
+  expect(fs.readdirSync(registry.payloadDirectory)).toEqual([]);
+  fs.writeFileSync(metadata, '{torn');
+
+  expect(claim).toThrow(SiteShareRefusal);
+  expect(claim).toThrow(expect.objectContaining(refusal));
+  expect(fs.readFileSync(metadata, 'utf8')).toBe('{torn');
+});
+
 it("requires legacy writes to recheck authority under the lock and resets the session on exit", async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "import-legacy-authority-"));
   dirs.push(directory);
