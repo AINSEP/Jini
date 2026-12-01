@@ -3,7 +3,7 @@
  * fullscreen") and opening a sandboxed preview in a new tab (for "present
  * in new tab"). Both are genuine browser capabilities with no backend
  * shape to fake — same reasoning `features/viewer-shell/`'s clipboard port
- * and `features/version-manager/`'s reuse of it already document for this
+ * already documents for this
  * package.
  */
 export interface FullscreenPort {

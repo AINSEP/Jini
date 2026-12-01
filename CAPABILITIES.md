@@ -17,7 +17,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Human answer lifecycle / exchange store | `@jini-ai/daemon/surface-exchanges` | `askThenReport`, `createSurfaceExchangeStore` |
 | Application confirm dialog | `@jini-ai/ui-kit/react` | `ConfirmDialog` |
 | Plan / approve / execute a mutation | `@jini-ai/core/gated-mutations` | `plan`, `confirm`, `execute` |
-| Draggable tab strip | `@jini-ai/ui/tab-strip` | `TabBar`, `TabStrip` |
+| Tab bar and scrolling | `@jini-ai/ui/tab-strip` | `TabBar`, `useScrollableTabStrip` |
 | Simple select control | `@jini-ai/ui-kit/react` | `Select` |
 | Searchable / custom rich select | `@jini-ai/ui/admin-widgets` | `Select` |
 | Buttons, inputs, checkbox and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Checkbox`, `Switch` |
@@ -346,7 +346,7 @@ react-library · [README](packages/ui/README.md)
 | `@jini-ai/ui/admin-widgets` | Rich select, info tips, expandable content, image previews and coming-soon widgets. | `Select`, `InfoTip`, `SeeMore`, `ImagePreviewModal` | browser | Tovu: admin; Jini: admin, user-management |
 | `@jini-ai/ui/panel-kit` | Focus/dirty/async/serial-write helpers, timestamp formatting and panel infrastructure. | `useFocusTrap`, `useDirtyGuard`, `useSerialWrites`, `formatTimestamp` | browser | Tovu: admin; Jini: commerce, user-management |
 | `@jini-ai/ui/fetch-query` | React provider, cached loaders, mutations and invalidation hooks over core/fetch; deprecated neutral type re-exports. | `FetchQueryProvider`, `useFetchQuery`, `useFetchMutation`, `useCachedLoader` | browser | Tovu: admin |
-| `@jini-ai/ui/tab-strip` | Shared draggable/reorderable/closable tab strip, tabs and drag hooks. | `TabBar`, `TabStrip`, `TabStripItem`, `useTabStripDragReorder` | browser | Tovu: admin |
+| `@jini-ai/ui/tab-strip` | Controlled tab bar, keyboard navigation and horizontal scrolling. | `TabBar`, `useTabBarKeyboard`, `useScrollableTabStrip` | browser | Tovu: admin |
 | `@jini-ai/ui/admin-widgets.css` | Admin widget styling; no JavaScript exports. | stylesheet | browser | Tovu: admin |
 | `@jini-ai/ui/theme` | Validate/apply palettes, fonts and density; resolve user/system color scheme. | `AdminTheme`, `validateAdminTheme`, `applyAdminTheme`, `resolveColorScheme` | browser | Jini: admin |
 | `@jini-ai/ui/styles/*` | Shared style assets including variables.css and admin.css; wildcard family. | `variables.css`, `admin.css` | browser | none yet |
@@ -357,7 +357,6 @@ Retained families exported from `@jini-ai/ui` (root); these are features, not ad
 |---|---|---|---|---|
 | [asset-grid](packages/ui/src/features/asset-grid/index.ts) | Search/facets, timeline, multi-select and bulk actions | `AssetGrid`, `useAssetGridSelection` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [asset-tree-browser](packages/ui/src/features/asset-tree-browser/index.ts) | Folder navigation, rename, upload and preview | `AssetTreeBrowser`, `useAssetTreeNavigation` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| [version-manager](packages/ui/src/features/version-manager/index.ts) | Version selection, preview and guarded restore | `VersionManagerModal`, `VersionRestoreControl` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [browser-chrome](packages/ui/src/features/browser-chrome/index.ts) | Embeddable browser navigation/history and viewport controls | `BrowserViewportControls`, `useBrowserNavigationStack` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [iframe-pool](packages/ui/src/features/iframe-pool/index.ts) | Bound mounted iframe count and park/LRU-evict inactive frames | `IframeKeepAliveProvider`, `PooledIframe` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 

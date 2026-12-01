@@ -23,8 +23,6 @@ const URL_FIELD: SourceFieldSpec = { key: 'url', label: 'URL', kind: 'url' };
 const SECRET_FIELD: SourceFieldSpec = { key: 'oauthClientSecret', label: 'Client secret', kind: 'password' };
 
 const FULL_CAPS: SourceConfigListCapabilities = {
-  canRefresh: true,
-  canSetTrust: true,
   canTest: true,
   canUpdate: true,
 };
@@ -50,7 +48,6 @@ function addFormProps(overrides: Partial<Parameters<typeof SourceConfigAddForm>[
     submitAttempted: false,
     submitting: false,
     onFieldChange: vi.fn(),
-    onTrustChange: vi.fn(),
     onSubmit: vi.fn(),
     ...overrides,
   } as Parameters<typeof SourceConfigAddForm>[0];
@@ -63,13 +60,9 @@ function itemCardProps(overrides: Partial<Parameters<typeof SourceConfigItemCard
     fieldSpecs: [URL_FIELD],
     capabilities: FULL_CAPS,
     removing: false,
-    refreshing: false,
-    settingTrust: false,
     testing: false,
     updating: false,
-    onRefresh: vi.fn(),
     onRemove: vi.fn(),
-    onTrustChange: vi.fn(),
     onTest: vi.fn(),
     onUpdate: vi.fn(),
     ...overrides,
@@ -206,12 +199,11 @@ describe('SourceConfigTestControl markup', () => {
 });
 
 describe('SourceConfigAddForm markup', () => {
-  it('publishes the form, ordinary fields, trust, test and submit while keeping secrets private', () => {
+  it('publishes the form, ordinary fields, test and submit while keeping secrets private', () => {
     const { container } = render(
       <SourceConfigAddForm
         {...addFormProps({
           fieldSpecs: [URL_FIELD, SECRET_FIELD],
-          trustOptions: [{ value: 'trusted', label: 'Trusted' }],
           canTest: true,
           onTest: vi.fn(),
           addLabel: 'Add server',
@@ -222,7 +214,6 @@ describe('SourceConfigAddForm markup', () => {
     expect(handlesIn(container)).toEqual([
       'mcp-add',
       'mcp-add-field-url',
-      'mcp-add-trust',
       'mcp-add-test-status',
       'mcp-add-test',
       'mcp-add-submit',
@@ -245,7 +236,7 @@ describe('SourceConfigAddForm markup', () => {
 
   it('emits no data-agent-* markup at all when agentHandle is omitted', () => {
     const { container } = render(
-      <SourceConfigAddForm {...addFormProps({ canTest: true, onTest: vi.fn(), trustOptions: [{ value: 't', label: 'T' }] })} />,
+      <SourceConfigAddForm {...addFormProps({ canTest: true, onTest: vi.fn() })} />,
     );
     expect(handlesIn(container)).toEqual([]);
   });
@@ -262,8 +253,6 @@ describe('SourceConfigItemCard markup', () => {
       'mcp-server-1',
       'mcp-server-1-enabled',
       'mcp-server-1-expand',
-      'mcp-server-1-trust',
-      'mcp-server-1-refresh',
       'mcp-server-1-remove',
     ]);
   });

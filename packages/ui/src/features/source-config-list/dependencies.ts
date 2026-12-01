@@ -21,16 +21,10 @@ export interface FakeSourceConfigPortOptions<TSource extends SourceConfigItem> {
   latencyMs?: number;
   /** Builds the persisted source from an add-form submission. */
   createSource: (input: AddSourceInput) => TSource;
-  /** Whether the fake wires `refreshSource`. Defaults to true. */
-  supportsRefresh?: boolean;
-  /** Whether the fake wires `setTrust`. Defaults to true. */
-  supportsTrust?: boolean;
   /** Whether the fake wires `testSource`. Defaults to true. */
   supportsTest?: boolean;
   /** Whether the fake wires `updateSource`. Defaults to true. */
   supportsUpdate?: boolean;
-  /** Called by the fake's `refreshSource` (when enabled) to compute the refreshed value. Defaults to returning the stored source unchanged. */
-  onRefresh?: (source: TSource) => TSource;
   /** Called by the fake's `testSource` (when enabled). `id` is `undefined` when testing the add-form's unsaved draft. Defaults to always-ok. */
   onTest?: (id: string | undefined, source: TSource | undefined) => SourceTestResult;
   /** Called by the fake's `updateSource` (when enabled) to merge a patch onto the stored source. Defaults to a plain shallow merge (`fields` merged key-by-key, everything else replaced). */
@@ -84,26 +78,6 @@ function createTestSource<TSource extends SourceConfigItem>(
   };
 }
 
-/** Wires the optional refresh/trust/test/update capabilities each `supports*` flag enables (all default to true). */
-function wireOptionalCapabilities<TSource extends SourceConfigItem>({
-  port,
-  fake,
-  options,
-}: {
-  port: SourceConfigPort<TSource>;
-  fake: FakeStore<TSource>;
-  options: FakeSourceConfigPortOptions<TSource>;
-}): void {
-  if (options.supportsRefresh ?? true) {
-    const onRefresh = options.onRefresh ?? ((source: TSource) => source);
-    port.refreshSource = (id: string) => replaceById({ fake, id, transform: onRefresh });
-  }
-  if (options.supportsTrust ?? true) {
-    port.setTrust = (id: string, trust: string) => replaceById({ fake, id, transform: (current) => ({ ...current, trust }) });
-  }
-  wireTestAndUpdate({ port, fake, options });
-}
-
 function wireTestAndUpdate<TSource extends SourceConfigItem>({
   port,
   fake,
@@ -146,7 +120,7 @@ export function createFakeSourceConfigPort<TSource extends SourceConfigItem>(
     },
   };
 
-  wireOptionalCapabilities({ port, fake: { store, delay }, options });
+  wireTestAndUpdate({ port, fake: { store, delay }, options });
   return port;
 }
 

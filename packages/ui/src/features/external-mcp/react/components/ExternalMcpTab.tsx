@@ -31,9 +31,7 @@ export interface ExternalMcpTabProps {
   saveStatusLabel?: string;
   /** Footer "Stored at <path>" text. Shown only when `saveStatusLabel` is also given, matching the footer being one unit in the OD reference. */
   configPath?: string;
-  /** The trust levels each server card offers. The card renders its trust picker only when this is
-   *  non-empty AND the port implements `setTrust`; without it the tab's `setTrust` wiring had no
-   *  control that could ever reach it. Omit for no trust picker (the previous, and still default, look). */
+  /** Optional display names for stored trust metadata on each server card. */
   trustOptions?: readonly SourceTrustOption[];
   /** Hooks the tab calls; defaults to the real ones, a test hands in fakes. */
   hooks?: ExternalMcpTabHooks | undefined;
@@ -107,7 +105,6 @@ export function ExternalMcpTab({
           submitting={addForm.submitting}
           submitError={addForm.submitError}
           onFieldChange={addForm.setField}
-          onTrustChange={addForm.setTrust}
           onSubmit={() => void addForm.submit()}
           canTest={list.capabilities.canTest}
           testing={list.isPending(DRAFT_TEST_SCOPE, 'test')}
@@ -163,13 +160,9 @@ function ExternalMcpSources({
           {...(trustOptions ? { trustOptions } : {})}
           capabilities={list.capabilities}
           removing={list.isPending(source.id, 'remove')}
-          refreshing={list.isPending(source.id, 'refresh')}
-          settingTrust={list.isPending(source.id, 'trust')}
           testing={list.isPending(source.id, 'test')}
           updating={list.isPending(source.id, 'update')}
-          onRefresh={() => void list.refresh(source.id)}
           onRemove={() => void list.remove(source.id)}
-          onTrustChange={(trust) => void list.setTrust(source.id, trust)}
           onTest={() => void list.test(source.id)}
           onUpdate={(patch) => void list.update(source.id, patch)}
           {...(list.testResults[source.id] ? { testResult: list.testResults[source.id] } : {})}

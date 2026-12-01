@@ -17,21 +17,19 @@ export interface UseSourceConfigAddFormParams<TSource extends SourceConfigItem> 
 
 export interface SourceConfigAddFormController {
   values: SourceFieldValues;
-  trust: string | undefined;
   validation: SourceDraftValidation;
   submitting: boolean;
   submitAttempted: boolean;
   submitError: string | null;
   setField: (key: string, value: string) => void;
-  setTrust: (value: string | undefined) => void;
   submit: () => Promise<void>;
-  /** Discards the draft — values, trust, submit attempt and error — back to a freshly seeded form. What a host's Cancel calls. */
+  /** Discards the draft — values, submit attempt and error — back to a freshly seeded form. What a host's Cancel calls. */
   reset: () => void;
 }
 
 /**
  * Owns the "add a source" form draft: field values seeded from `fieldSpecs`,
- * an optional trust selection, validation (`rules.ts`'s
+ * validation (`rules.ts`'s
  * `validateSourceDraft`), and submission through the injected port. Mirrors
  * `PluginsView.tsx`'s `SourcesPanel`/`ConnectorsBrowser.tsx`'s "add
  * immediately on submit" shape rather than `McpClientSection.tsx`'s
@@ -43,7 +41,6 @@ export function useSourceConfigAddForm<TSource extends SourceConfigItem>(
 ): SourceConfigAddFormController {
   const { port, fieldSpecs, onAdded } = params;
   const [values, setValues] = useState<SourceFieldValues>(() => emptySourceDraft({ fieldSpecs }));
-  const [trust, setTrustState] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -54,20 +51,15 @@ export function useSourceConfigAddForm<TSource extends SourceConfigItem>(
     setValues((current) => ({ ...current, [key]: value }));
   }, []);
 
-  const setTrust = useCallback((value: string | undefined) => {
-    setTrustState(value);
-  }, []);
-
   const submit = useCallback(async () => {
     setSubmitAttempted(true);
     if (!validation.ok) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const result = await port.addSource(trust !== undefined ? { fields: values, trust } : { fields: values });
+      const result = await port.addSource({ fields: values });
       if (result.ok && result.source) {
         setValues(emptySourceDraft({ fieldSpecs }));
-        setTrustState(undefined);
         setSubmitAttempted(false);
         onAdded?.(result.source);
       } else {
@@ -76,16 +68,15 @@ export function useSourceConfigAddForm<TSource extends SourceConfigItem>(
     } finally {
       setSubmitting(false);
     }
-  }, [fieldSpecs, onAdded, port, trust, validation.ok, values]);
+  }, [fieldSpecs, onAdded, port, validation.ok, values]);
 
   const reset = useCallback(() => {
     setValues(emptySourceDraft({ fieldSpecs }));
-    setTrustState(undefined);
     setSubmitAttempted(false);
     setSubmitError(null);
   }, [fieldSpecs]);
 
-  return { values, trust, validation, submitting, submitAttempted, submitError, setField, setTrust, submit, reset };
+  return { values, validation, submitting, submitAttempted, submitError, setField, submit, reset };
 }
 
 export type UseWiredSourceConfigAddFormParams<TSource extends SourceConfigItem> = Omit<

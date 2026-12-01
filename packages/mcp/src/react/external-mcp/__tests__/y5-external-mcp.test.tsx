@@ -81,17 +81,16 @@ test("admissions binding retains transient classification and resolves wired cop
   expect(result.current.restartAccepted).toBe(false);
 });
 
-
 function panelFixture() {
   const probe = vi.fn();
   const source: Awaited<ReturnType<ExternalMcpSettingsPanelProps["dependencies"]["port"]["fetchSources"]>>[number] = { id: "saved", label: "Saved server", enabled: true, fields: { transport: "streamable_http", authMode: "none", allowedToolNames: "read,write" } };
   const dependencies = { port: { fetchSources: async () => [source], addSource: async () => ({ ok: false }), removeSource: async () => true } };
   type List = ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWiredSourceConfigListHook"]>;
   const list = { sources: [source], loading: false, error: null as List["error"], testResults: {} as List["testResults"],
-    capabilities: { canRefresh: false, canSetTrust: false, canTest: true, canUpdate: true },
+    capabilities: { canTest: true, canUpdate: true },
     isPending: vi.fn<List["isPending"]>(() => false), reload: vi.fn(async () => {}), addSourceToList: vi.fn(),
-    remove: vi.fn(async () => {}), refresh: vi.fn(async () => {}), test: vi.fn(async () => {}),
-    setTrust: vi.fn(async () => {}), update: vi.fn(async () => {}),
+    remove: vi.fn(async () => {}), test: vi.fn(async () => {}),
+    update: vi.fn(async () => {}),
   };
   const noop = () => null;
   const unusedHook = () => { throw new Error("unmounted collaborator"); };
