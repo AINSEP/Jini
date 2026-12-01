@@ -72,7 +72,7 @@ function collectChatModels(ids: ReadonlyArray<string | null>): RuntimeModelOptio
 
 export const amrAgentDef = {
   // UNVERIFIED live integration locally; source/category and limits are documented in model-discovery-adapters.ts.
-  ...createAgentModelDiscovery('amr', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => amrAgentDef.fallbackModels, parse: ({ stdout }) => parseVelaModelJson({ stdout: 'remote' }) }),
+  ...createAgentModelDiscovery('amr', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => amrAgentDef.fallbackModels, parse: ({ stdout }) => parseVelaModelJson({ stdout }) }),
   id: 'amr',
   name: 'AMR',
   bin: 'vela',

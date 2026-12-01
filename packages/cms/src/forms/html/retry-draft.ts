@@ -1,5 +1,4 @@
-import { elements } from "./form-tree.js";
-import { attribute } from "../../html/site/source-edits.js";
+import { elements, attribute } from "./form-tree.js";
 import { parseFragment, serialize, type DefaultTreeAdapterMap } from 'parse5';
 import type { FieldDescriptor } from '../types.js';
 

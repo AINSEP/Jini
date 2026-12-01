@@ -1,6 +1,10 @@
 import type { JsonRouteAuthorize, RawRouteInputContext } from "@jini-ai/core/contracts/server";
 import type { JsonObject } from "@jini-ai/core/primitives";
-import { isJsonObject } from "../../../posts/post-write-fields.js";
+// Keep payload validation independent of the Posts write implementation.
+function isJsonObject(required: { value: unknown }): required is { value: JsonObject } {
+  const { value } = required;
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 /**
  * @file Template-preview fix (2026-08-11, extended 2026-08-12) — `ADS-memory/reports/implementation/

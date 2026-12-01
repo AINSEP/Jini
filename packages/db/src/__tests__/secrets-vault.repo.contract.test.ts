@@ -162,7 +162,7 @@ for (const { name, kernel } of cases) describe(`secrets vault contract [${name}]
     assert.doesNotMatch(statements[0]!, /where.*"(provider|is_default)"/);
     statements.length = 0;
     await measured.delete({ workspaceId: "ws", id: "a", expectedRevision: 1 });
-    const promotion = statements.find(q => q.startsWith('select "id", "updated_at"'));
+    const promotion = statements.find(q => q.startsWith('select "id" from') && /order by "updated_at"/.test(q));
     assert.ok(promotion);
     assert.match(promotion, /order by "updated_at" desc, id COLLATE (BINARY|"C") desc limit/);
     assert.equal((await measured.findDefault(query))?.id, "b");

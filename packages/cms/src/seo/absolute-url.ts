@@ -1,4 +1,7 @@
-import { isAbsoluteUrl } from "./url-kind.js";
+// This shared URL leaf must stay independent of the SEO runtime domain.
+function isAbsoluteUrl({ value }: { value: string }): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value) || value.startsWith("//");
+}
 import type {
   OriginRegistryPort,
   VerifiedOrigin,

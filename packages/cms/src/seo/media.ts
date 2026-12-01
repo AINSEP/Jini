@@ -3,7 +3,14 @@ import type { MediaRecord } from "../media/types.js";
 import type { TransformDefinitionRecord, TransformParams } from "../media/transform-types.js";
 import { EXT_BY_TRANSFORM_FORMAT, mimeForTransformFormat } from "../core/transform-format.js";
 import type { SeoMediaPort, SeoFeaturedImagePort } from "./ports.js";
-import { getLatestTransformDefinition } from "../media/transform-registry.js";
+// Read injected versions without loading the media registry, locks or validators.
+async function getLatestTransformDefinition({ deps, input }: {
+  deps: { transformRepo: SeoMediaPort["transformDefinitionRepo"] };
+  input: { workspaceId: UUID; name: string };
+}): Promise<TransformDefinitionRecord | null> {
+  const versions = await deps.transformRepo.listByName(input);
+  return versions.length === 0 ? null : versions.reduce((a, b) => b.version > a.version ? b : a);
+}
 import { isAbsoluteUrl } from "./url-kind.js";
 
 /**

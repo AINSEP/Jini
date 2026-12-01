@@ -249,7 +249,7 @@ function ExternalMcpPanelHead(props: ExternalMcpPanelView, _optional = {}) {
         canTest={list.capabilities.canTest}
         testing={list.isPending(DRAFT_TEST_SCOPE, "test")}
         testResult={list.testResults[DRAFT_TEST_SCOPE]}
-        onTest={() => void list.test(undefined)}
+        onTest={() => void list.test(undefined, addForm.values)}
         // Cancel discards the draft, not just hides it — see `useExternalMcpAddForm`'s `cancelForm`.
         onCancel={cancelForm}
       />

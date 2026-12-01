@@ -90,8 +90,8 @@ test("a patch decomposes into ordered writes through the injected set with the a
     ["sitemap_enabled", false],
   ]);
   assert.ok(recorded.writes.every((write) => write.requiredPermissionOverride === "admin.seo.manage"));
-  // One binding at registration, then one per chokepoint write.
-  assert.deepEqual(recorded.lookupRepos, Array(6).fill(principalRepo));
+  // One binding at registration, then one shared by the transaction's ordered writes.
+  assert.deepEqual(recorded.lookupRepos, Array(2).fill(principalRepo));
   assert.deepEqual(recorded.invalidations, [WORKSPACE]);
   assert.equal(result.titleTemplate, "%s | Site");
   assert.deepEqual(result.defaultRobots, { noindex: true, nofollow: false });

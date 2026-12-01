@@ -76,9 +76,10 @@ test("marker-target parity: form has slug fallback and taxonomy accepts only the
 });
 
 test("marker-target parity: the target-value length bound matches html-embeds.ts's MAX_EMBED_ID_LENGTH", () => {
-  const source = readSource("../html/html-embeds.ts");
+  const source = readSource("../markers/limits.ts");
+  assert.match(readSource("../html/html-embeds.ts"), /import \{ MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH \} from "\.\.\/markers\/limits\.js"/);
   const bound = Number(/const MAX_EMBED_ID_LENGTH = (\d+);/.exec(source)?.[1]);
-  assert.ok(Number.isInteger(bound) && bound > 0, "could not read MAX_EMBED_ID_LENGTH from html-embeds.ts");
+  assert.ok(Number.isInteger(bound) && bound > 0, "could not read MAX_EMBED_ID_LENGTH from markers/limits.ts");
 
   assert.deepEqual(embedMarkerTarget("widget", { slug: "s".repeat(bound) }), { key: "slug", value: "s".repeat(bound) });
   assert.equal(embedMarkerTarget("widget", { slug: "s".repeat(bound + 1) }), undefined);

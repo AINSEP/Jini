@@ -29,7 +29,6 @@ import type { Clock as ClockPort, JsonObject, UUID } from "@jini-ai/core/primiti
 import type { MutationActor, OutboxPort } from "@jini-ai/core/contracts/events";
 import type { EntryRefsRepoPort } from "./ports.js";
 
-import { SYSTEM_ACTOR_PRINCIPAL_ID } from "../trash/ports.js";
 import type { ContentTypeRepoPort } from "../content-types/index.js";
 import type { EntryListPort, EntryRecord, EntryRepoPort } from "../entries/index.js";
 import {
@@ -385,7 +384,7 @@ export async function trashWidgetInstance(
 const LEGACY_DELETED_STATUSES: ReadonlySet<string> = new Set(["trash", "purged"]);
 
 /** Who the Trash records as having moved an adopted widget there. */
-const ADOPTION_ACTOR = { principalId: SYSTEM_ACTOR_PRINCIPAL_ID } as const;
+const ADOPTION_ACTOR = { principalId: "system" } as const;
 
 /** The same named actor as recorded on the adoption's entry event: a system write, stamped as one by
  *  this writer because it knows it acts for nobody — not because the id happens to read "system". */

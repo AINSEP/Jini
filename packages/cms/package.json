@@ -182,13 +182,9 @@
       "./admin-http/http/entity-not-live": "universal",
       "./admin-http/routes/settings/preview-feed-access": "universal",
       "./admin-http/sea-runtime": "node",
-      "./public-http/http/site/render/media-playback-copy": "universal",
-      "./public-http/http/site/render/value-readers": "universal",
       "./core/value-readers": "universal",
       "./public-http/http/site/render/doc/doc-render-contract": "universal",
       "./public-http/http/site/render/doc/doc-nodes": "universal",
-      "./public-http/http/site/render/doc/media-ref": "universal",
-      "./public-http/http/site/render/doc/nodes-media": "universal",
       "./public-http/http/site/render/media-placeholder": "universal",
       "./public-http/routes/site/pages/listing/listing-state": "universal",
       "./public-http/routes/site/pages/redirect-phase": "universal",
@@ -216,7 +212,6 @@
       "./public-http/http/site/form-presentation-assets": "universal",
       "./public-http/http/site/render/widgets/placeholder": "universal",
       "./public-http/http/site/render/contact-form-widget": "universal",
-      "./public-http/http/site/render/widgets/media": "universal",
       "./public-http/http/site/render/widgets/social-entries": "universal",
       "./public-http/http/site/render/widgets/post-content": "universal",
       "./public-http/http/site/render/widgets/widget-render-contract": "universal",
@@ -540,7 +535,6 @@
       "./settings/site/settings-confirm-write": "universal",
       "./publish/content/type-registry": "universal",
       "./public-http/http/content/posts": "universal",
-      "./public-http/http/shared/post": "universal",
       "./public-http/http/site/render-context": "universal",
       "./public-http/http/site/render/components/layout": "universal",
       "./public-http/routes/site/pages/render-context/taxonomy": "universal",
@@ -1153,7 +1147,8 @@
         "src/widgets/html/plugin-export.ts",
         "src/widgets/html/legacy-widget-markers.ts",
         "src/widgets/html/server-fragment.ts",
-        "src/widgets/payload-fields.ts"
+        "src/widgets/payload-fields.ts",
+        "src/widgets/markers/limits.ts"
       ],
       "entries": {
         "./public-http/routes/site/pages/extra-head": "presentation",
@@ -1406,7 +1401,8 @@
         "./routing/public-path": "routing",
         "./react/posts/post-editor-input.rules": "posts",
         "./react/publish-content/hooks/publish-content-confirm.rules": "publish",
-        "./react/publish-content/hooks/use-publish-content-confirm.hooks": "publish"
+        "./react/publish-content/hooks/use-publish-content-confirm.hooks": "publish",
+        "./react/media": "media"
       }
     },
     "optionalPeers": {

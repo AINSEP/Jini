@@ -16,3 +16,8 @@ export function elements({ nodes }: { nodes: readonly Node[] }): Element[] {
   }
   return found;
 }
+
+/** Read authored attributes without importing the HTML document editing service. */
+export function attribute({ node, name }: { node: Element; name: string }): string | undefined {
+  return node.attrs.find(item => item.name === name)?.value;
+}

@@ -1,4 +1,9 @@
-import { isJsonObject } from "../posts/post-write-fields.js";
+import type { JsonObject } from "@jini-ai/core/primitives";
+// Keep payload validation independent of the Posts write implementation.
+function isJsonObject(required: { value: unknown }): required is { value: JsonObject } {
+  const { value } = required;
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 import { extractEntryRefs, extractHtmlEntryRefs } from "../widgets/entry-refs-extractor.js";
 import type { EntryRefRow } from "../widgets/ports.js";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
