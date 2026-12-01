@@ -12,7 +12,7 @@ export interface ExternalMcpSettingsPanelProps {
     addSource: (input: { fields: Record<string, string> }) => Promise<{ ok: boolean; source?: SourceConfigItem; message?: string }>;
     removeSource: (id: string) => Promise<boolean>;
     updateSource?: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<SourceConfigItem | null>;
-    testSource?: (id: string | undefined) => Promise<{ ok: boolean; message?: string; latencyMs?: number }>;
+    testSource?: (id: string | undefined, draft?: Record<string, string>) => Promise<{ ok: boolean; message?: string; latencyMs?: number }>;
   } };
   saveStatusLabel?: string | undefined;
   showTitle?: boolean;
@@ -26,7 +26,7 @@ export interface ExternalMcpSettingsPanelProps {
       isPending: (id: string, kind: "remove" | "test" | "update") => boolean;
       reload: () => Promise<void>; addSourceToList: (source: SourceConfigItem) => void;
       remove: (id: string) => Promise<void>;
-      test: (id: string | undefined) => Promise<void>;
+      test: (id: string | undefined, draft?: Record<string, string>) => Promise<void>;
       update: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<void>;
     };
     useExternalMcpAddFormHook: (required: {
