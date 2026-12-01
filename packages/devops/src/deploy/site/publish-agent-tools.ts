@@ -31,14 +31,8 @@ export const staticPublishDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> 
   ["deployment_get_static_publish_capabilities", "none"],
   // -> on confirm, calls `publishStaticSite`: a real `exportSite` pass plus a real provider API call
   // (the selected host plugin's deploy target) using a write-scoped credential — genuinely mutates
-  // external durable state. See this file's header for the full risk story.
+  // external durable state.
   ["deployment_execute_static_publish", "mutates-durable-state"],
-  // -> on submit, calls `createPublishCredential`/`updatePublishCredential` — a real encrypted write to
-  // `vendor_credential_sets`.
-  // No secret ever transits the model (see this file's header/the catalog entry's own comment); the
-  // write itself is still a genuine external-account-scoped mutation, same category (not merely "some
-  // risk classification") as the publish tool above.
-
   // -> the host plugin module's pure `hostingSetup` over the caller's non-secret fields (never a saved
   // credential). No write, no network call, no decrypt.
   ["deployment_generate_bucket_hosting_setup", "none"],
@@ -78,16 +72,6 @@ export function buildStaticPublishRegistrations(deps: StaticPublishToolDeps, sur
 
     deployment_execute_static_publish: async (inputCtx, optional = {}) => executeStaticPublish({ deps, surfaces, credentialSource, historyStore, inputCtx, optional }),
 
-    /**
-     * The MCP-UI form-gated credential save for any host whose plugin declares a credential. Same
-     * Opens an exchange, emits a form, then uses `askThenReport` to replace it with the real save
-     * outcome: the model proposes structure for a human to fill in.
-     *
-     * The schema has no secret property, and a secret or undeclared field is refused before any form
-     * is raised. The human's typed secret lands in `answer.params` server-side and is sealed by
-     * `publish-credentials/store.ts`; it never enters a prompt or a completion, and the result never
-     * echoes any field.
-     */
     /**
      * Pure read — the host plugin module's own `hostingSetup` over the caller's non-secret credential
      * fields (never a saved credential). A host with no such steps is refused with the reason.

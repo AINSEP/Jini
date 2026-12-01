@@ -8,51 +8,8 @@ import { useStaticPublishForm } from "./static-publish-form.hooks.js";
 import { useStaticPublishRun, useStaticPublishPolling } from "./static-publish-run.hooks.js";
 import { publish } from "./static-publish-actions.js";
 
-type AdminStaticPublishTargetId = string;
-export interface AdminStaticPublishConfig {
-  target: AdminStaticPublishTargetId;
-  fields: Readonly<Record<string, string>>;
-}
-
-/** Mirrors `StaticPublishOutcome` (same file) — the terminal result of one publish attempt, present
- *  on an {@link AdminPublishRunSnapshot} once `status` is `"completed"` or `"errored"`. */
-type AdminStaticPublishOutcome =
-  | { ok: true; targetId: AdminStaticPublishTargetId; url: string; status: string; deploymentId?: string; basePath?: string }
-  | { ok: false; code: "INVALID_CONFIG" | "NO_CREDENTIALS_CONFIGURED" | "EXPORT_FAILED" | "PROVIDER_ERROR"; message: string };
-
-/** Mirrors `PublishRunStatus` in the host's route. */
-type AdminPublishRunStatus = "idle" | "running" | "completed" | "errored";
-
-/** Mirrors `PublishRunSnapshot` (same file) — the trigger+poll run slot for a publish to a
- *  static host, independent of {@link AdminExportRunSnapshot}'s own run slot (a plain export and a
- *  publish are different server-side operations with their own process-local state). */
-export interface AdminPublishRunSnapshot {
-  status: AdminPublishRunStatus;
-  startedAtIso: string | null;
-  finishedAtIso: string | null;
-  target: AdminStaticPublishTargetId | null;
-  /** Present only once `status` is `"completed"` or `"errored"`. */
-  result?: AdminStaticPublishOutcome;
-  /** Present only on the rare path where the route itself failed unexpectedly — never echoes the
-   *  raw error object. */
-  error?: string;
-}
-
-/** Mirrors the JSON shape `GET .../system/publish/preview` returns — see that route's own doc
- *  comment in the server publish route. A pure read: never starts a run, never echoes a credential's value,
- *  only whether one is configured. */
-export interface AdminStaticPublishPreview {
-  target: AdminStaticPublishTargetId;
-  valid: boolean;
-  validationError: string | null;
-  /** `/${repo}` for a host that serves under a repository subpath, `null` for a root-served host or an invalid config — always SERVER-derived,
-   *  never something the caller supplied. */
-  basePath: string | null;
-  credentialsConfigured: boolean;
-  credentialGuidance: string | null;
-  willInjectNojekyll: boolean;
-}
-
+import type { AdminStaticPublishTargetId, AdminStaticPublishConfig, AdminPublishRunSnapshot, AdminStaticPublishPreview } from "@jini-ai/core/contracts/site/deployment-admin";
+export type { AdminStaticPublishConfig, AdminPublishRunSnapshot, AdminStaticPublishPreview } from "@jini-ai/core/contracts/site/deployment-admin";
 
 /**
  * @file Everything the Static Site tab's "Getting it online" provider form does — target selection,
@@ -178,26 +135,14 @@ export function useStaticPublish(required: {
   const form = useStaticPublishForm(required);
   const state = useStaticPublishRun(required);
   useStaticPublishPolling({ state, deps: required.deps });
-  const { targets, targetsError, target, selectedTarget, setTarget, configValues, setConfigField, projectName, setProjectName, preview, previewLoading, previewError, checkPreview } = form;
+  const { selectedTarget, configValues, projectName } = form;
   const { run, isPublishing, loadError, pollError, publishError, publishFailure, publishing } = state;
   const { t } = required;
   return {
-    targets,
-    targetsError,
-    target,
-    selectedTarget,
-    setTarget,
-    configValues,
-    setConfigField,
+    ...form,
     canPreview: staticPublishFormReadyForPreview({ target: selectedTarget, values: configValues }),
     canPublish: staticPublishFormReadyToPublish({ target: selectedTarget, values: configValues, projectName }),
     projectNameCopy: staticPublishProjectNameCopy({ target: selectedTarget }),
-    projectName,
-    setProjectName,
-    preview,
-    previewLoading,
-    previewError,
-    checkPreview,
     run,
     isPublishing,
     loadError,

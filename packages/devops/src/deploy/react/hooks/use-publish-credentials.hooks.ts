@@ -9,24 +9,8 @@ import * as writes from "./publish-credential-writes.js";
 import * as selection from "./publish-credential-selection.js";
 
 /**
- * @file The Static Site tab's credential-management section — one always-visible row per provider,
- * each with its own token input, save action, and connected/not-connected status. See
- * `StaticSiteTab.tsx`'s `PublishCredentialsSection` header for the UI half of this story.
- *
- * ## 2026-08-15 redesign — a settings form, not a collection to manage
- *
- * This hook used to model credentials the way a CRUD screen models any collection: a list, an
- * "Add credential" button, a provider `<select>`, a user-invented `label`, and per-row
- * edit/delete/make-default actions. The owner's own read: "'Add credential' should be gone. Just
- * list the providers, labels, and access token space, and that's it" — the whole point of an
- * "Add" flow is asking the operator to create and name an object before they can type a token, and
- * there is nothing here to name: the deploy registry's descriptors (the `targets` this hook is
- * given) already name every host a token can be saved for, and each host's credential fields.
- * So this hook now exposes {@link PublishCredentialRowState}
- * per provider instead of a form's worth of shared state — no `providerId`/`label` picker, no
- * isFormOpen/editingId mode split, no delete or default-promotion affordance (the data model still
- * supports more than one saved connection per provider and un-defaulting one via delete — see
- * `rules.ts`'s `PUBLISH_CREDENTIAL_ROW_LABEL` doc — this UI just never exposes that).
+ * Credential state for the selected provider's row: saved connections, blank secret drafts,
+ * save, verification and default selection. The component chooses which provider to show.
  *
  * ## A stored credential is NEVER read back — this is why every row's inputs start blank
  *
@@ -181,17 +165,6 @@ export interface SelectionState {
   error: string | null;
 }
 
-  // Seeds local state from the query's first successful load, exactly once — same shape
-  // `use-static-publish.hooks.ts`'s own `seededRef` uses. Later changes flow through `save` below,
-  // not through the query re-resolving (see this file's header on why writes are optimistic rather
-  // than refetch-driven).
-  // The picker's promotion state, kept apart from `formStates`: a `save` that lands mid-promotion
-  // resets its row's form state to blank, which must not also clear the in-flight flag Publish waits on.
-  // Synchronous duplicate guard for `selectCredential` — a ref, not `selections`, for the same reason
-  // `use-static-publish.hooks.ts`'s `publishingRef` documents: two calls in one tick both read the
-  // same stale state, and two racing promotions would leave the default to whichever PUT lands last.
-  // Same synchronous per-row guard for `save` — a doubled create collides on the fixed row label
-  // (terra review 2026-09-20, finding 5's sibling).
 
 export function usePublishCredentials({ port, t, locale, targets, hooks, deps }: {
   port: {

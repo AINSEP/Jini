@@ -813,7 +813,6 @@
   "symbols": {
    "ArtifactStorePort": "interface:bb2dc3636a",
    "ArtifactUpload": "interface:e688309feb",
-   "CheckForUpdateFromFeedOptions": "interface:ce25e073bc",
    "CompareSiteVersionsOptions": "interface:b52a32f6fd",
    "CreateDeployPublishToolRegistrationArgs": "interface:1b03ee417d",
    "CreateDeployPublishToolRegistrationOptions": "interface:6019560dad",
@@ -946,7 +945,6 @@
    "SiteUpdateAvailable": "interface:58c739fdb8",
    "SiteUpdateCallOptions": "interface:6ca55b7f98",
    "SiteUpdateError": "class:823dbf45f5",
-   "SiteUpdateErrorCode": "type:d127a52d58",
    "SiteUpdateOutcome": "type:0b4ff54985",
    "SiteUpdatePlan": "interface:b93fcb5b88",
    "SiteUpdatePort": "interface:a61ed03e81",
@@ -1027,12 +1025,8 @@
  "./deploy/react": {
   "types": "./dist/deploy/react/index.d.ts",
   "symbols": {
-   "DeploymentOverviewArgs": "interface:ce0af6af20",
    "DeploymentOverviewController": "interface:95e2ab607b",
    "HistoryTab": "function:fc4fcb7340",
-   "HistoryTabProps": "interface:ca91fdc83b",
-   "PublishRunResult": "function:c34a5e907b",
-   "PublishRunResultProps": "interface:f9f6115282",
    "useDeploymentOverview": "function:b25f987ee9"
   }
  },
@@ -1098,7 +1092,6 @@
    "credentialVerifyStatusClass": "function:d041cca195",
    "credentialsForProvider": "function:fb78c9af4b",
    "daemonStatusLabelKey": "function:b6079698a9",
-   "declaredFieldValues": "function:18703fa401",
    "defaultCredentialForProvider": "function:acb0ce5c03",
    "deploymentEnvVarNoteKey": "function:a9e19be43b",
    "envVarStatusLabelKey": "function:843508e0d5",
@@ -1132,9 +1125,6 @@
  "./deploy/site/agent-tools": {
   "types": "./dist/deploy/site/agent-tools.d.ts",
   "symbols": {
-   "AgentToolActorClassRule": "type:ef6ae62ddc",
-   "AgentToolDefinition": "type:b4d7d744be",
-   "AgentToolSideEffect": "type:11eb2b47d7",
    "deploymentsAgentToolCatalog": "variable:9ddd7e91ed"
   }
  },
@@ -1158,9 +1148,7 @@
    "DeployWorkflowContributionDefinition": "interface:ea7f2b867c",
    "LoadDeployWorkflowContributions": "type:d92b4020a9",
    "createDeployConfigGeneratorSource": "function:7fcff9d64a",
-   "loadDeployWorkflowFiles": "function:df82cfd561",
-   "readBundledDeployConfigDescriptors": "function:a82f9bc477",
-   "readDeployConfigTargetIdsFromSource": "function:a2eca8c4a0"
+   "loadDeployWorkflowFiles": "function:df82cfd561"
   }
  },
  "./deploy/site/deploy-targets/host-kit": {
@@ -1174,9 +1162,7 @@
   "types": "./dist/deploy/site/deploy-targets/types.d.ts",
   "symbols": {
    "DeployCredentialCheck": "type:d569ad5fd7",
-   "DeployCredentialCheckContext": "type:ecd07541ac",
    "DeployFetchTimeouts": "interface:0bd6dd21cd",
-   "DeployHostingSetup": "interface:90f6309d28",
    "DeployTargetCreateContext": "type:4a6532bbb7",
    "DeployTargetCredentialSpec": "interface:ee70a55b7f",
    "DeployTargetDescriptor": "interface:d9c453427c",
@@ -1184,7 +1170,6 @@
    "DeployTargetFieldSpec": "interface:4f80f4f847",
    "DeployTargetInspection": "type:58bd8f07bb",
    "DeployTargetModule": "type:8c2fad882f",
-   "DeployTargetProjectNameCopy": "interface:732c85b80c",
    "DeployTargetRegistry": "type:bdb7f7e665",
    "HostDeployPublishInput": "type:aaadd4dea0",
    "HostDeployTarget": "interface:c58c133611",
@@ -1192,9 +1177,7 @@
    "InstalledDeployTargetInventory": "interface:4bf984fc51",
    "LoadInstalledDeployTargets": "type:421c5cac03",
    "LoadedDeployTarget": "type:fd2cf15798",
-   "ResponseHeaderSet": "type:f7e60b66e3",
-   "SigV4Client": "interface:7b807ccce4",
-   "SigV4ClientOptions": "interface:cded8fe7ac"
+   "SigV4Client": "interface:7b807ccce4"
   }
  },
  "./deploy/site/dockerfile": {
@@ -1210,30 +1193,13 @@
  "./deploy/site/export-run": {
   "types": "./dist/deploy/site/export-run.d.ts",
   "symbols": {
-   "DescribeExportError": "type:7a7dd222c7",
    "ExportEngine": "type:6fca04723b",
    "ExportRunCounts": "interface:9466f113a8",
-   "ExportRunDiagnostics": "type:e16939cf74",
    "ExportRunReportLike": "interface:97aac8e2a9",
    "ExportRunSnapshot": "interface:d7718c7d15",
    "ExportRunStatus": "type:40a5c173f5",
    "ExportRunner": "interface:865f74cc58",
-   "StartExportRunOptions": "interface:f28372fa4b",
    "createExportRunner": "function:8a5b9725bb"
-  }
- },
- "./deploy/site/ports": {
-  "types": "./dist/deploy/site/ports.d.ts",
-  "symbols": {
-   "DeploymentError": "interface:4586ca681b",
-   "DeploymentErrorCode": "type:1c1371b4ae",
-   "DeploymentProviderContext": "interface:d5f26c3982",
-   "DeploymentProviderPort": "interface:416ee4e665",
-   "DeploymentRunStatusUpdate": "interface:b850d7e7b6",
-   "PollDeploymentRunInput": "interface:4231f9870d",
-   "PollDeploymentRunResult": "type:2959ae63ed",
-   "StartDeploymentRunInput": "interface:255b7c4544",
-   "StartDeploymentRunResult": "type:52e7ee410b"
   }
  },
  "./deploy/site/publish-candidate": {
@@ -1245,8 +1211,6 @@
  "./deploy/site/publish-credentials/account-label-heal-scheduler": {
   "types": "./dist/deploy/site/publish-credentials/account-label-heal-scheduler.d.ts",
   "symbols": {
-   "AccountLabelHealScheduler": "interface:73da82cba0",
-   "AccountLabelHealSchedulerDeps": "interface:d7c68c64c0",
    "createAccountLabelHealScheduler": "function:5538dfac79",
    "idsNeedingAccountLabelHeal": "function:1dee8bf473"
   }

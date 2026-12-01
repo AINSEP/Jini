@@ -11,6 +11,7 @@ export async function selectCredential({ providerId, credentialId, credentials, 
 } & { providerId: AdminPublishCredentialProviderId; credentialId: string }, _options = {}): Promise<void> {
     const current = defaultCredentialForProvider({ credentials: credentials ?? [], providerId });
     if (current?.id === credentialId || selectingRef.current.has(providerId)) return;
+    // Keep promotion separate from form saves so a settling save cannot release this guard.
     selectingRef.current.add(providerId);
     setSelections((prev) => ({ ...prev, [providerId]: { pendingId: credentialId, error: null } }));
     let error: string | null = null;
@@ -29,9 +30,9 @@ export async function selectCredential({ providerId, credentialId, credentials, 
   /** Best-effort re-read after a promotion the server already confirmed. A failure is deliberately
    *  swallowed: the local list was already updated from the server's own response, so it is correct —
    *  surfacing an error here would tell the operator the switch failed when it did not. */
-async function reconcileCredentials({ port, setCredentials }: Pick<Pick<Parameters<typeof usePublishCredentials>[0], "port"> & {
+async function reconcileCredentials({ port, setCredentials }: Pick<Parameters<typeof usePublishCredentials>[0], "port"> & {
   setCredentials: Dispatch<SetStateAction<AdminPublishCredentialSummary[] | undefined>>;
-}, "port" | "setCredentials">, _optional = {}): Promise<void> {
+}, _optional = {}): Promise<void> {
     try {
       const refreshed = await port.listCredentials();
       setCredentials(refreshed.credentials);

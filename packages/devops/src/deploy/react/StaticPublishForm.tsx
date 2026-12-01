@@ -241,47 +241,39 @@ function StaticPublishHeading({ t: translate }: { t: Translate }, _optional = {}
 }
 
 function PublishProjectNameField({ projectNameCopy, controller, t: translate }: { projectNameCopy: StaticPublishController["projectNameCopy"]; controller: StaticPublishController; t: Translate }, _optional = {}) {
-  return (
-    <>
-        {projectNameCopy ? (
-          <div className="field">
-            <label className="field-label" htmlFor="deployment-static-site-publish-project-name">
-              {translate(projectNameCopy.labelKey)}
-            </label>
-            <input
-              id="deployment-static-site-publish-project-name"
-              type="text"
-              value={controller.projectName}
-              onChange={(e) => controller.setProjectName(e.target.value)}
-              {...agentHandle({ handle: "deployment-static-site-publish-project-name" }, {
-                role: "field",
-                label: `Human-facing label for this publish — ${projectNameCopy.helpKey ?? projectNameCopy.labelKey}`,
-              })}
-            />
-            {projectNameCopy.helpKey ? (
-              <p className="deployment-action-reason">{translate(projectNameCopy.helpKey)}</p>
-            ) : null}
-          </div>
-        ) : null}
-    </>
-  );
+  return projectNameCopy ? (
+    <div className="field">
+      <label className="field-label" htmlFor="deployment-static-site-publish-project-name">
+        {translate(projectNameCopy.labelKey)}
+      </label>
+      <input
+        id="deployment-static-site-publish-project-name"
+        type="text"
+        value={controller.projectName}
+        onChange={(e) => controller.setProjectName(e.target.value)}
+        {...agentHandle({ handle: "deployment-static-site-publish-project-name" }, {
+          role: "field",
+          label: `Human-facing label for this publish — ${projectNameCopy.helpKey ?? projectNameCopy.labelKey}`,
+        })}
+      />
+      {projectNameCopy.helpKey ? (
+        <p className="deployment-action-reason">{translate(projectNameCopy.helpKey)}</p>
+      ) : null}
+    </div>
+  ) : null;
 }
 
 function PublishPollNotice({ controller }: { controller: StaticPublishController }, _optional = {}) {
-  return (
-    <>
-      {controller.pollError ? (
-        <p
-          className="notice warning"
-          role="status"
-          {...agentHandle({ handle: "deployment-static-site-publish-poll-error" }, {
-            role: "status",
-            label: "States that this publish's status could no longer be checked, so the button re-enabled even though the run may still be in progress",
-          })}
-        >
-          {controller.pollError}
-        </p>
-      ) : null}
-    </>
-  );
+  return controller.pollError ? (
+    <p
+      className="notice warning"
+      role="status"
+      {...agentHandle({ handle: "deployment-static-site-publish-poll-error" }, {
+        role: "status",
+        label: "States that this publish's status could no longer be checked, so the button re-enabled even though the run may still be in progress",
+      })}
+    >
+      {controller.pollError}
+    </p>
+  ) : null;
 }

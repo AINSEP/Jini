@@ -1,3 +1,4 @@
+import type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/deployment-admin";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,19 +42,7 @@ import { join } from "node:path";
  * skipping the check.
  */
 
-export interface DockerfileSourceSnapshot {
-  exists: boolean;
-  /** `null` when `exists` is false — never an empty string standing in for "missing". */
-  contents: string | null;
-  /**
-   * A content-derived optimistic-concurrency token: `"<sha256 of contents>"` (RFC 9110 strong
-   * validator quoting) when the file exists, or {@link MISSING_DOCKERFILE_ETAG} when it does not.
-   * Always recomputed from whatever is actually on disk at read time — never persisted, never
-   * cached across calls. Pass the value observed here back as `ifMatch` to
-   * {@link writeDockerfileSourceWithIfMatch} to prove a write is based on the CURRENT contents.
-   */
-  etag: string;
-}
+export type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/deployment-admin";
 
 /** The one path either read/write function in this module ever touches — never derived from
  *  caller input. */
