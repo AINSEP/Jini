@@ -12,7 +12,7 @@ Keep stable setting identities, owner-specific namespaces, validated defaults an
 
 ## Consequences and current limits
 
-Reset bypass flags are internal authority and must not come from untrusted requests. Defaults/coercers must satisfy their schemas and totality through host registration; current raw alias resolution lacks a cycle bound, and an unregistered coercer falls back to identity. These are current limits, not stronger safety promises. Revisions survive tenant teardown.
+Reset bypass flags are internal authority and must not come from untrusted requests. Defaults must satisfy their schemas through host registration; current raw alias resolution lacks a cycle bound. After w2-094, effective reads return stored values unchanged even across definition versions; historical coercion tags remain on definitions and revisions, but read-time coercer injection has been retired. These are current limits, not stronger safety promises. Revisions survive tenant teardown.
 
 ## Defect prevented
 

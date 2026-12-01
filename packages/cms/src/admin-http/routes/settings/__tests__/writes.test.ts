@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   AliasDepthExceededError, DefinitionInvalidError, DefinitionNotFoundError, DefinitionTombstonedError, ForbiddenError, PrincipalNotFoundError,
   RenameRetypeConflictError, ScopeNotAllowedError, SecretNotSupportedError, ValueValidationFailedError,
@@ -254,4 +254,31 @@ it.each([null, { scope: "workspace" }])("POST reset refuses a missing namespace 
     .toEqual({ status: 400, body: { error: "namespace and scope (global|workspace|user) are required", code: "VALIDATION_ERROR" } });
   expect(auth.calls).toEqual([]);
   expect(calls).toEqual([]);
+});
+
+// The removed standalone adapter used to own these batch-boundary assertions.
+it("POST definitions batches registrations into one ledger authorization", async () => {
+  const deps = ledgerDeps();
+  const write = deps.writeServiceDeps();
+  const authorize = vi.spyOn(write, "authorize");
+  await invoke(settingsRegisterDefinitionsRoute, { deps, body: { definitions: [siteDefinition, { ...siteDefinition, key: "background" }] } });
+  expect(authorize).toHaveBeenCalledTimes(1);
+  expect(authorize).toHaveBeenCalledWith({ principalId: PRINCIPAL.id, permission: "settings.definitions.manage", workspaceId: "ws-1", entityType: "setting-definition" });
+  expect((await deps.settingsRepo.listActiveDefinitions({ workspaceId: "ws-1" })).map((row) => row.key)).toEqual(["accent", "background"]);
+});
+
+it.each(["constructor", "__proto__", "toString"])("POST definitions refuses prototype operation %s before any ledger write", async (op) => {
+  const deps = ledgerDeps();
+  const authorize = vi.spyOn(deps.writeServiceDeps(), "authorize");
+  expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps, body: { definitions: [{ op }] } })))
+    .toEqual({ status: 400, body: { error: `unknown op '${op}'`, code: "VALIDATION_ERROR" } });
+  expect(authorize).not.toHaveBeenCalled();
+  expect(await deps.settingsRepo.maxRevisionSeq()).toBe(0);
+});
+
+it("POST definitions forwards missing namespace and key to ledger validation", async () => {
+  const deps = ledgerDeps();
+  expect(await refusalOf(() => invoke(settingsRegisterDefinitionsRoute, { deps, body: { definitions: [{ ownerKind: "core", schemaJson: { type: "string" }, defaultJson: "x", scopes: 2 }] } })))
+    .toMatchObject({ status: 400, body: { code: "DEFINITION_INVALID", error: expect.stringMatching(/namespace/i) } });
+  expect(await deps.settingsRepo.maxRevisionSeq()).toBe(0);
 });

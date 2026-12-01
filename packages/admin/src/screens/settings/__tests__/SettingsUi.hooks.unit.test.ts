@@ -22,6 +22,19 @@ describe("createSettingsUiTranslators (host dictionaries injected)", () => {
     expect(fr.t("Nowhere at all")).toBe("app:fr:Nowhere at all");
   });
 
+  it("t uses shared settings copy and falls back to the raw key when the host has no translation", () => {
+    const { t } = createSettingsUiTranslators({ ...sources("es"), translateApp: ({ key }) => key });
+    expect(t("Skills")).toBe("Habilidades");
+    expect(t("Memory")).toBe("Memoria");
+    const retiredKey = "Third-party accounts and APIs via Composio.";
+    expect(t(retiredKey)).toBe(retiredKey);
+    expect(t("this.key.does.not.exist.anywhere")).toBe("this.key.does.not.exist.anywhere");
+    const { t: english } = createSettingsUiTranslators({ ...sources("en"), translateApp: ({ key }) => key });
+    expect(english("Skills")).toBe("Skills");
+    const { t: unknownLocale } = createSettingsUiTranslators({ ...sources("xx-not-a-locale"), translateApp: ({ key }) => key });
+    expect(unknownLocale("Skills")).toBe("Skills");
+  });
+
   it("tCap goes through the injected capability dictionary; tExecution through the AI-agent one", () => {
     const { tCap, tExecution: tExec } = createSettingsUiTranslators(sources("es"));
     expect(tCap({ key: "No backend" })).toBe("cap:es:No backend");

@@ -294,11 +294,9 @@ boot-time definition registration, dictionaries and agent tools. Hosts inject se
 active-principal lookup, authorization, clocks and IDs; no CMS or database adapter is required.
 The keys, scopes, permissions and tool IDs are unchanged by the relocation.
 
-`@jini-ai/core/settings` also exports the neutral route policy contracts and
-`createCmsSettingsService` / `createCmsSettingsChangeFeed` (factory names retained for compatibility).
-`@jini-ai/http-kit/settings` exports `registerSettingsRoutes`, Express contracts and error mapping.
-Hosts provide route paths, readiness, principal resolution, scheduler, service and feed ports.
-Registration returns a disposer that closes active feeds.
+`@jini-ai/core/settings` also exports neutral route policy contracts and
+`createCmsSettingsService`. `@jini-ai/http-kit/settings` exports the shared error responder
+and its mapping type. The mounted routes and resumable event feed live in CMS admin HTTP.
 
 `@jini-ai/cms/settings` remains a compatibility entry for the neutral core settings owner.
 The former core and CMS `./settings/express` entries have been removed.

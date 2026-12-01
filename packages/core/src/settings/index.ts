@@ -49,7 +49,6 @@ export {
   type DefinitionInput,
   validateDefinitionInput,
   validateValueAgainstSchema,
-  type SettingCoercer,
   invalidateDefinitionNamespaceCache,
   invalidateWorkspaceSettingsCache,
   resolveDefinitionRaw,
@@ -135,17 +134,17 @@ export {
   type SettingsToolDeps,
 } from "./tool-registrations.js";
 
-/** The settings-dialog chrome copy (24 generic tab labels/subtitles), shared across every host. */
-export { SETTINGS_DIALOG_DICTIONARIES, translateSettingsDialog } from "./dictionaries/index.js";
-export { AGENT_WRITE_CONFIRMATION_SETTINGS, AGENT_WRITE_DENIED_SETTINGS, findAgentWriteRule, type AgentSettingWriteRule } from "./agent-write-denylist.js";
-export type { SettingsWriteConfirmation, SettingsValueWriteToolId } from "./agent-value-write-tools.js";
+/** The settings-dialog chrome copy (17 generic tab labels/subtitles), shared across every host. */
+export { SETTINGS_DIALOG_DICTIONARIES } from "./dictionaries/index.js";
+export { AGENT_WRITE_CONFIRMATION_SETTINGS, type AgentSettingWriteRule } from "./agent-write-denylist.js";
+export type { SettingsWriteConfirmation } from "./agent-value-write-tools.js";
 
 export type { SettingsPrincipalLookupPort } from "./principal-lookup.js";
 
 export type {
-  Authorize, SettingsPermissions, SettingsService, SettingsChangeFeed,
-  EffectiveSettingRow, RawSetting, DefinitionResult, TargetWorkspaceResolution, UserLayerReadTarget,
+  Authorize, SettingsPermissions, SettingsService,
+  EffectiveSettingRow, RawSetting, UserLayerReadTarget,
 } from "./route-policy.js";
-export { resolveTargetWorkspaceId, resolveUserLayerReadTarget, settingsWritePermission } from "./route-policy.js";
-export { createCmsSettingsService, createCmsSettingsChangeFeed } from "./cms-adapter.js";
-export { type FailClosedReadOptions, readEffectiveFailClosed, readUserLayerObject } from "./guarded-reads.js";
+export { resolveTargetWorkspaceId, resolveUserLayerReadTarget } from "./route-policy.js";
+export { createCmsSettingsService } from "./cms-adapter.js";
+export { readEffectiveFailClosed, readUserLayerObject } from "./guarded-reads.js";

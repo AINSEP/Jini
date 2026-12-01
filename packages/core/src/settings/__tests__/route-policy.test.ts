@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import {
-  resolveTargetWorkspaceId, resolveUserLayerReadTarget, settingsWritePermission,
-  type Authorize, type SettingsPermissions,
+  resolveTargetWorkspaceId, resolveUserLayerReadTarget,
+  type Authorize,
 } from '../route-policy.js';
 
 it('pins writes to the authorized workspace and rejects contradictory targets even on global writes', () => {
@@ -31,20 +31,4 @@ it('reads own settings without a cross-user grant and checks the caller’s gran
   expect(await read('bea')).toEqual({ allowed: true, principalId: 'bea' });
   const request = { principalId: 'ana', workspaceId: 'workspace-2', permission: 'settings.read.other', entityType: 'setting-value' };
   expect(authorize.mock.calls).toEqual([[request], [request]]);
-});
-
-it('uses distinct grants for global, workspace, self and other-user writes', () => {
-  const permissions: SettingsPermissions = {
-    read: 'read', readRaw: 'raw', readDefinitions: 'definitions', readOtherUser: 'read-other',
-    manageDefinitions: 'manage', writeGlobal: 'global-edit', writeWorkspace: 'workspace-edit',
-    writeUserSelf: 'self-edit', writeUserOther: 'other-edit',
-    reset: { global: 'global-reset', workspace: 'workspace-reset', user: 'user-reset' },
-  };
-  const grant = (scope: 'global' | 'workspace' | 'user', targetPrincipalId: string | undefined) =>
-    settingsWritePermission({ permissions, scope, callerPrincipalId: 'ana', targetPrincipalId });
-  expect(grant('global', undefined)).toBe('global-edit');
-  expect(grant('workspace', undefined)).toBe('workspace-edit');
-  expect(grant('user', undefined)).toBe('self-edit');
-  expect(grant('user', 'ana')).toBe('self-edit');
-  expect(grant('user', 'bea')).toBe('other-edit');
 });

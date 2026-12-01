@@ -97,7 +97,7 @@ async function applyDefinitionItem(
   }
   const parsedOp = parseNonRegisterDefinitionOp({ op });
   if (!parsedOp) return { unknownOp: op };
-  const opItem = toOpItem({ item, base: { namespace, key, ownerKind, workspaceId, schemaJson: item.schemaJson as SettingValueSchema, defaultJson: defaultValue } });
+  const opItem = toOpItem({ item, base: { namespace, key, workspaceId, schemaJson: item.schemaJson as SettingValueSchema, defaultJson: defaultValue } });
   await NON_REGISTER_DEFINITION_OPS[parsedOp]({ ctx: opCtx, item: opItem });
   return { applied: { key: `${namespace}.${key}`, op, status: "applied" } };
 }

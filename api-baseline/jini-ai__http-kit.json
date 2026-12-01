@@ -157,13 +157,7 @@
  "./settings": {
   "types": "./dist/settings/index.d.ts",
   "symbols": {
-   "PrincipalResolver": "type:37660976cc",
-   "Scheduler": "interface:51c8453667",
    "SettingsErrorMapping": "interface:828bcf14f3",
-   "SettingsHttpOptions": "interface:6b40d1ee6a",
-   "SettingsHttpRequired": "interface:83b3e83fd3",
-   "SettingsRoutes": "interface:0bf9d5477a",
-   "registerSettingsRoutes": "function:70c12d6341",
    "respondToSettingsError": "function:bb37e9c016"
   }
  }

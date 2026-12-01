@@ -129,12 +129,6 @@ export function validateValueAgainstSchema({ schema, value }: { schema: SettingV
   }
 }
 
-/** A total coercer: maps a value stored under an older definition version into the current shape. */
-export type SettingCoercer = (required: { value: JsonValue }) => JsonValue;
-
-/** Built-in total coercers keyed by `coercionTag`; never written after load. `"identity"` is always present. A host supplies its own tags per call through `getEffective`'s `coercers` option. See docs/decisions/DR-003-settings-ledger-invariants.md. */
-const BUILTIN_COERCERS: ReadonlyMap<string, SettingCoercer> = new Map<string, SettingCoercer>([["identity", ({ value }) => value]]);
-
 /**
  * Workspace-qualified definition cache.
  *
@@ -337,7 +331,7 @@ export interface GetEffectivePort {
  */
 export async function getEffective(
   { deps, ...input }: { deps: { repo: SettingsRepoPort } } & { namespace: string; key: string; scopeContext: SettingScopeContext },
-  { coercers }: { coercers?: ReadonlyMap<string, SettingCoercer> } = {},
+  _optional: Record<string, never> = {},
 ): Promise<ResolvedSetting | null> {
   const definition = await resolveDefinition(deps, {
     namespace: input.namespace,
@@ -347,16 +341,9 @@ export async function getEffective(
   if (!definition) return null;
 
   const hit = await firstSetLayer(deps.repo, definition.settingId, input.scopeContext);
-  if (hit) return { value: coerceToVersion(definition, hit.record, coercers), sourceLayer: hit.sourceLayer, defVersion: definition.version };
+  // Historical tags remain readable; no host supplies a read-time conversion. Keep the stored value.
+  if (hit) return { value: hit.record.valueJson, sourceLayer: hit.sourceLayer, defVersion: definition.version };
   return { value: definition.defaultValue, sourceLayer: "default", defVersion: definition.version };
-}
-
-/** A value stored under an older definition version is coerced in memory (no write-back). O(1). */
-function coerceToVersion(definition: SettingDefinitionRecord, record: SettingValueRecord, coercers?: ReadonlyMap<string, SettingCoercer>): JsonValue {
-  if (record.defVersion === definition.version) return record.valueJson;
-  const tag = definition.coercionTag ?? "identity";
-  const coercer = coercers?.get(tag) ?? BUILTIN_COERCERS.get(tag) ?? BUILTIN_COERCERS.get("identity")!;
-  return coercer({ value: record.valueJson });
 }
 
 /**
