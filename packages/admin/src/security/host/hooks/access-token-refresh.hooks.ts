@@ -3,7 +3,6 @@ import { accessTokensLoadErrorMessage } from "../../security-i18n.js";
 import type { AccessTokensArgs } from "./use-access-tokens.hooks.js";
 import type { useAccessTokenQueries } from "./access-token-queries.hooks.js";
 import { settleAccessTokenInventory, type useAccessTokenStores } from "./access-token-stores.hooks.js";
-import { accessTokensLoadError, firstRejectionReason } from "./access-token-store-operations.js";
 
 const UNKNOWN_ERROR = "unknown error";
 
@@ -35,7 +34,7 @@ const UNKNOWN_ERROR = "unknown error";
  * genuinely fresher results — a revoked token in a store that itself reloaded fine could keep
  * rendering as active because an unrelated store merely blipped. Each store here is applied
  * independently on its own success, and the first failure (if any) still surfaces through
- * `reloadError` via {@link firstRejectionReason} — no store's failure is silently swallowed, it
+ * `reloadError` in publish/source-control/custom order — no store's failure is silently swallowed, it
  * just no longer holds the other two hostage.
  *
  * Guarded by `settlement` (2026-09-05 Gemini audit, CONFIRMED): with no ordering guard, an older
@@ -68,7 +67,7 @@ export function useAccessTokenRefresh({ args, queries, stores }: { args: AccessT
     setPublishCredentials(previous => settleAccessTokenInventory({ previous, result: publishResult }));
     setSourceControlCredentials(previous => settleAccessTokenInventory({ previous, result: sourceControlResult }));
     setCustomCredentials(previous => settleAccessTokenInventory({ previous, result: customResult }));
-    const failureReason = firstRejectionReason(results);
+    const failureReason = results.find((result): result is PromiseRejectedResult => result.status === "rejected")?.reason;
     setReloadError(failureReason === undefined ? null : accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: failureReason, fallback: t(UNKNOWN_ERROR) }) }));
   }, [port, locale, t]);
 
@@ -77,8 +76,10 @@ export function useAccessTokenRefresh({ args, queries, stores }: { args: AccessT
   }, [reloadAllStores]);
   useContentRefreshSubscription({ resource: ACCESS_TOKENS_RESOURCE, onRefresh: triggerReload });
 
+  // Initial reads use the same publish/source-control/custom error priority as reloads.
+  const initialError = publishQuery.error || sourceControlQuery.error || customQuery.error;
   const loadError = reloadError !== undefined
     ? reloadError
-    : accessTokensLoadError({ deps, publishError: publishQuery.error, sourceControlError: sourceControlQuery.error, customError: customQuery.error, t, locale });
+    : initialError ? accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: initialError, fallback: t(UNKNOWN_ERROR) }) }) : null;
   return { reloadAllStores, loadError };
 }

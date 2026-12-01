@@ -8,8 +8,11 @@ import type { OtherCredentialStoreInfo, useOtherCredentials } from "./use-other-
  *  rendering. `loadError` is this store's own failure, kept apart from every other store's so one
  *  down store never hides the rest. */
 export interface RawStoreItem {
+  /** Store id for a single-key store; provider or server id for a multi-item store. */
   readonly itemId: string;
+  /** Store label for a single key, otherwise the item's own catalog or server label. */
   readonly name: string;
+  /** Masked hint or environment-name count only; no secret value. */
   readonly valueFact: string;
   readonly updatedAt: string | null;
 }

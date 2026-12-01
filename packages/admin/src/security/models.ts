@@ -41,13 +41,10 @@ export interface CredentialInput {
   /** Publish and custom: the plugin ids this credential serves. Sent only when chosen. */
   readonly worksFor?: readonly string[];
 }
-export interface CredentialPatch {
-  readonly label?: string; readonly connection?: Readonly<Record<string, string>>; readonly isDefault?: boolean;
-  readonly category?: CredentialCategory; readonly baseUrl?: string; readonly additionalHosts?: readonly string[];
+/** Updates reuse input fields except create-only scope; omitted worksFor preserves it and [] clears it. */
+export interface CredentialPatch extends Partial<Omit<CredentialInput, 'scope'>> {
   /** Omit preserves, null clears, string replaces independently of secret replacement. */
   readonly username?: string | null;
-  /** Publish and custom: omitted preserves compatibility; `[]` clears it without a connection. */
-  readonly worksFor?: readonly string[];
 }
 export interface CredentialDraft {
   readonly kind: CredentialKind; readonly id?: string; readonly providerId: string; readonly label: string;

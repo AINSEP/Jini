@@ -16,21 +16,11 @@ export interface OtherCredentialStoreInfo {
   readonly supportsReplace: boolean; readonly screenLabel: string; readonly screenPath: string;
 }
 
-export interface OtherCredentialRowState {
+export interface OtherCredentialRowState extends RawStoreItem {
   /** `${storeId}:${itemId}` — stable across re-renders, and unique even though `media-provider`/
    *  `external-mcp` can each hold more than one item. */
   readonly key: string;
   readonly store: OtherCredentialStoreInfo;
-  /** The specific item within a multi-item store (a provider id or server id) — equal
-   *  to `store.id` itself for the three single-scope stores, which only ever have one possible item. */
-  readonly itemId: string;
-  /** This row's own display name — the store's generic label for a single-scope store, or the
-   *  item's own name (a media provider's catalog label, an MCP server's own label) for a multi-item one. */
-  readonly name: string;
-  /** What `§10`'s "never a reveal control" ceiling actually allows showing — a masked tail or an
-   *  environment-variable-name count. See `rules.ts`'s `maskedTailFact`/`envNamesFact`. */
-  readonly valueFact: string;
-  readonly updatedAt: string | null;
   readonly token: string;
   readonly saving: boolean;
   readonly error: string | null;

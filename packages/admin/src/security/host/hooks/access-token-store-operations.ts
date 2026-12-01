@@ -2,7 +2,7 @@ import { withoutUndefined } from "@jini-ai/core/records";
 import type { Translate } from "@jini-ai/core/text";
 import type { AdminPublishConnectionInput, AdminPublishCredentialSummary } from "../../api/security-api.types.js";
 import type { AdminSourceControlConnectionInput, AdminSourceControlCredentialSummary } from "../../../source-control/api/source-control-api.types.js";
-import { accessTokenDuplicateNameMessage, accessTokenSaveErrorMessage, accessTokensLoadErrorMessage } from "../../security-i18n.js";
+import { accessTokenDuplicateNameMessage, accessTokenSaveErrorMessage } from "../../security-i18n.js";
 import { type AccessTokenKind } from "../../access-token-rows.js";
 import type { AccessTokensPort } from "./access-tokens-port.hooks.js";
 import type { AccessTokensDependencies } from "./use-access-tokens.hooks.js";
@@ -49,37 +49,6 @@ export function accessTokenActionErrorMessage(
 ): string {
   const { describeApiError } = deps;
   return template({ locale, error: describeApiError({ e: err, fallback: t(UNKNOWN_ERROR) }) });
-}
-
-/** Combines the three independent list-fetch failures (publish, source-control, custom) into one
- *  user-facing message, publish taking priority — pulled out of the hook body for the same
- *  complexity-budget reason {@link accessTokenSubmitErrorMessage} documents. */
-export function accessTokensLoadError(
-  { publishError, sourceControlError, customError, t, locale, deps }: {
-    deps: AccessTokensDependencies;
-    publishError: unknown;
-    sourceControlError: unknown;
-    customError: unknown;
-    t: Translate;
-    locale: string;
-  },
-  _optional: Record<string, never> = {},
-): string | null {
-  const { describeApiError } = deps;
-  const error = publishError || sourceControlError || customError;
-  return error ? accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: error, fallback: t(UNKNOWN_ERROR) }) }) : null;
-}
-
-/** Returns the first rejected settlement's reason among `results`, or `undefined` if every one
- *  fulfilled — lets {@link reloadAllStores} surface a background reload's per-store failure to the
- *  user without going back to a `Promise.all` that would discard the OTHER two stores' successfully
- *  refreshed data just because one rejected (2026-09-05 Gemini audit, verified: a just-revoked token
- *  in a store that itself reloaded fine could keep rendering as active, because the ONE other
- *  store's transient failure erased all three). Priority matches {@link accessTokensLoadError}'s own
- *  publish-then-source-control-then-custom order, since `results` is always built in that order.
- *  @complexity O(n) in the settled-result count (always 3 here). */
-export function firstRejectionReason(results: readonly PromiseSettledResult<unknown>[]): unknown {
-  return results.find((r): r is PromiseRejectedResult => r.status === "rejected")?.reason;
 }
 
 /** Normalizes one store's update payload into the exact `{label?, connection?, isDefault?}` shape

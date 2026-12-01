@@ -1,11 +1,11 @@
 import { useRef } from 'react';
 import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import type { useController } from '../../../core/react/use-controller.js';
-import { createRootKeyController, type RootKeyControllerOptions } from '../../controllers/root-key.controller.js';
+import { createRootKeyController } from '../../controllers/root-key.controller.js';
 import type { RootKeyStatus } from '../../models.js';
 import type { SecurityTranslator } from '../../messages.en.js';
 import { ROOT_KEY_PERMISSION, isRootKeyLocked, rootKeyBadge, rootKeySourceNote, type RootKeyBadgeTone, type RootKeyCopy } from '../../rules.js';
-import { unavailableRootKey, type useSecurityPorts, type useSecurityTranslation, type useSecurityRootKeyHost, type SecurityRootKeyHost } from './SecurityPorts.hooks.js';
+import { unavailableRootKey, type useSecurityPorts, type useSecurityTranslation, type useSecurityRootKeyHost } from './SecurityPorts.hooks.js';
 type RootKeySnapshot = ReturnType<ReturnType<typeof createRootKeyController>['getSnapshot']>;
 type RootKeyController = ReturnType<typeof createRootKeyController>;
 /** Before the controller exists the tab reads as loading with nothing known yet. */
@@ -43,10 +43,6 @@ function rootKeyPresentation({ status, params, t }: { status: RootKeyStatus | nu
     fingerprintLabel: t('rootKeyFingerprint'), fingerprintHint: t('rootKeyFingerprintHint'),
   };
 }
-function controllerOptions({ host, previewRequired, t }: { host: SecurityRootKeyHost; previewRequired: boolean; t: SecurityTranslator }, _optional = {}): RootKeyControllerOptions {
-  const { describeError, describeRefusal, clipboard } = host;
-  return { previewRequired, t, ...(describeError ? { describeError } : {}), ...(describeRefusal ? { describeRefusal } : {}), ...(clipboard ? { clipboard } : {}) };
-}
 /** Every hook this tab uses arrives here; the module's view binding supplies them (none is imported). */
 interface RootKeyTabHooks {
   readonly useSecurityPortsHook: typeof useSecurityPorts; readonly useSecurityTranslationHook: typeof useSecurityTranslation;
@@ -58,7 +54,7 @@ export function useRootKeyTab({ permissions = [], params }: TabViewProps, { useS
   // Controller messages read the live translator, so a locale change never rebuilds the controller.
   const live = useRef(t); live.current = t;
   const translate: SecurityTranslator = (k, vars) => live.current(k, vars);
-  const { controller, snapshot: s } = useControllerHook({ create: () => createRootKeyController({ api: rootKey ?? unavailableRootKey, permissions }, controllerOptions({ host, previewRequired, t: translate })), dependencies: [rootKey, key, host, previewRequired] }, { start: ({ controller }) => { void controller.load({}); } });
+  const { controller, snapshot: s } = useControllerHook({ create: () => createRootKeyController({ api: rootKey ?? unavailableRootKey, permissions }, { ...host, previewRequired, t: translate }), dependencies: [rootKey, key, host, previewRequired] }, { start: ({ controller }) => { void controller.load({}); } });
   return { denied: !rootKey || !permissions.includes(ROOT_KEY_PERMISSION), ...rootKeyProgress({ snapshot: s }),
     ...rootKeyPresentation({ status: s?.status, params, t }), ...rootKeyReveal({ snapshot: s, controller, revealable: !!rootKey?.reveal, t }),
     ...rootKeyInputs({ snapshot: s }), ...rootKeyFlags({ snapshot: s, generateHidden: params.generate === 'hidden' }),

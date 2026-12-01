@@ -39,28 +39,21 @@ export interface BusyState {
   readonly error: string | null;
 }
 
-export interface AddFormEntry {
+export interface AddFormEntry extends BusyState {
   readonly visible: boolean;
   readonly draft: DraftFields;
-  readonly saving: boolean;
-  readonly error: string | null;
 }
 
 /** The standalone "Add custom provider" dialog's own draft — kept separate from {@link DraftFields}
  *  (used by the seven catalog providers' per-provider add forms) since it carries `category`/
  *  `baseUrl`, which nothing else in this hook's state shapes have. */
-export interface CustomDraftFields {
+export interface CustomDraftFields extends Pick<DraftFields, "name" | "token" | "username" | "worksFor" | "worksForEdited"> {
   /** Omitted selects the server's project-first default. */
   readonly scope?: "project" | "site";
-  readonly name: string;
   readonly category: AccessTokenRowCategoryId;
   readonly baseUrl: string;
   /** Raw textarea text — see `rules.ts`'s `CustomCredentialFormFields.additionalHosts` doc. */
   readonly additionalHosts: string;
-  readonly token: string;
-  readonly username: string;
-  readonly worksFor: string[];
-  readonly worksForEdited?: boolean;
 }
 
 export interface AccessTokenFormFields extends Pick<DraftFields, "name" | "token" | "values" | "username" | "worksFor">, BusyState {
