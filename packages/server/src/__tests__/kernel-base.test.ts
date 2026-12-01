@@ -2,9 +2,9 @@ import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import * as SqliteModule from '@jini-ai/daemon/store/event-log/sqlite';
-import { createAgentRuntimeBindings } from '@jini-ai/agent-runtime';
+import { createAgentRuntimeBindings, type NativeAgentRuntime } from '@jini-ai/agent-runtime';
 
 import { createJiniKernelBase } from '../kernel-base.js';
 import { nodeOsPorts } from './fixtures/node-os-ports.js';
@@ -193,6 +193,22 @@ it('a runtime disposal failure still closes every owned SQLite handle and retain
     await base.agentRuntime.dispose({});
     spy.mockRestore();
   }
+});
+
+it('disposes the runtime and preserves executor boot failure when memory logs have no close method', async () => {
+  const bootError = new Error('memory executor binding failed');
+  let dispose: MockInstance<NativeAgentRuntime['dispose']> | undefined;
+  try {
+    await expect(createJiniKernelBase({
+      osPorts: nodeOsPorts,
+      storage: { kind: 'memory' },
+      agentExecutor: { hostEnv: {}, bindAgentRuntime: ({ runtime }) => {
+        dispose = vi.spyOn(runtime, 'dispose');
+        throw bootError;
+      } },
+    })).rejects.toBe(bootError);
+    expect(dispose).toHaveBeenCalledExactlyOnceWith({});
+  } finally { dispose?.mockRestore(); }
 });
 
 
