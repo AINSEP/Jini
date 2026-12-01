@@ -10,7 +10,7 @@ import { InMemoryOutbox } from "./support/events.fixture.js";
 import { REDIRECT_ENTITY_TYPE, removeEntityWithoutBlocker } from "./support/trash.fixture.js";
 import { createRecordStoreTrashAdapter, createTrashService, InMemoryTrashRepo } from "../../trash/index.js";
 import { redirectMatcher } from "../matcher.js";
-import { DYNAMIC_SET_LIMIT } from "../resolver.js";
+import { DYNAMIC_SET_LIMIT } from "../../core/redirect-wildcard-cap.js";
 import { InMemoryRedirectRepo } from "../repo.memory.js";
 import {
   checkRedirectFieldsWouldWrite,

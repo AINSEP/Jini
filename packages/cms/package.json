@@ -142,11 +142,8 @@
       "./content-types/sql": "node",
       "./entries/sql": "node",
       "./trash/sql": "node",
-      "./redirects/spa": "universal",
-      "./redirects/host-config": "universal",
       "./seo": "universal",
       "./seo/content-analysis": "universal",
-      "./seo/dom": "browser",
       "./seo/cover-image": "node",
       "./widgets": "universal",
       "./widgets/markers": "universal",
@@ -2120,16 +2117,6 @@
       "import": "./dist/trash/sql/index.js",
       "default": "./dist/trash/sql/index.js"
     },
-    "./redirects/spa": {
-      "types": "./dist/redirects/spa/index.d.ts",
-      "import": "./dist/redirects/spa/index.js",
-      "default": "./dist/redirects/spa/index.js"
-    },
-    "./redirects/host-config": {
-      "types": "./dist/redirects/host-config/index.d.ts",
-      "import": "./dist/redirects/host-config/index.js",
-      "default": "./dist/redirects/host-config/index.js"
-    },
     "./seo": {
       "types": "./dist/seo/index.d.ts",
       "import": "./dist/seo/index.js",
@@ -2139,11 +2126,6 @@
       "types": "./dist/seo/content-analysis/index.d.ts",
       "import": "./dist/seo/content-analysis/index.js",
       "default": "./dist/seo/content-analysis/index.js"
-    },
-    "./seo/dom": {
-      "types": "./dist/seo/dom/index.d.ts",
-      "import": "./dist/seo/dom/index.js",
-      "default": "./dist/seo/dom/index.js"
     },
     "./seo/cover-image": {
       "types": "./dist/seo/cover-image.d.ts",
