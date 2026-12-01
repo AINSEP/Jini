@@ -1,12 +1,10 @@
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
-import type { AdminContentType } from "./api/collections-api.types.js";
 import type { CollectionsListParts } from "./collections-screen-parts.js";
 import { renderCollectionsTable } from "./CollectionsTable.js";
 import { EditFieldsDialog } from "./EditFieldsDialog.js";
 import type { CollectionsController } from "./hooks/use-collections.hooks.js";
 import { LifecycleConfirmDialog } from "./LifecycleConfirmDialog.js";
 import { NewContentTypeDialog } from "./NewContentTypeDialog.js";
-import type { LifecycleConfirmOp } from "./rules.js";
 
 /**
  * @file Collections screen (design-spec.md §1, ADR-022/ADR-043) — the `/admin/collections`
@@ -56,41 +54,30 @@ export interface CollectionsProps extends CollectionsListParts {
  * enforced as a union since the controller tracks them as three independent pieces of state).
  * Split out because each one is its own conditional-render branch on the parent — bundling all
  * three into one component keeps `Collections` itself down to the table + header. */
-function CollectionsDialogs(props: {
+function CollectionsDialogs({ controller, hooks }: {
+  controller: Pick<CollectionsController, "showNewDialog" | "setShowNewDialog" | "pendingLifecycle" | "setPendingLifecycle"
+    | "editingFieldsFor" | "setEditingFieldsFor" | "runLifecycle" | "load" | "t">;
   hooks: Pick<CollectionsListParts, "useNewContentTypeDialogHook" | "useEditFieldsDialogHook" | "useLifecycleConfirmDialogHook">;
-  showNewDialog: boolean;
-  onNewDialogCreated: () => void;
-  onNewDialogCancel: () => void;
-  pendingLifecycle: { op: LifecycleConfirmOp; contentType: AdminContentType } | null;
-  onLifecycleConfirm: (op: LifecycleConfirmOp, contentType: AdminContentType) => void;
-  onLifecycleCancel: () => void;
-  editingFieldsFor: AdminContentType | null;
-  onFieldsSaved: () => void;
-  onFieldsCancel: () => void;
-  t: CollectionsController["t"];
 }) {
-  const {
-    hooks, showNewDialog, onNewDialogCreated, onNewDialogCancel, pendingLifecycle, onLifecycleConfirm, onLifecycleCancel,
-    editingFieldsFor, onFieldsSaved, onFieldsCancel, t,
-  } = props;
-
+  const { showNewDialog, setShowNewDialog, pendingLifecycle, setPendingLifecycle,
+    editingFieldsFor, setEditingFieldsFor, runLifecycle, load, t } = controller;
   return (
     <>
-      {showNewDialog ? <NewContentTypeDialog onCreated={onNewDialogCreated} onCancel={onNewDialogCancel} t={t}
-        useNewContentTypeDialogHook={hooks.useNewContentTypeDialogHook} /> : null}
+      {showNewDialog ? <NewContentTypeDialog onCreated={() => { setShowNewDialog(false); load(); }}
+        onCancel={() => setShowNewDialog(false)} t={t} useNewContentTypeDialogHook={hooks.useNewContentTypeDialogHook} /> : null}
       {pendingLifecycle ? (
         <LifecycleConfirmDialog
           op={pendingLifecycle.op}
           contentType={pendingLifecycle.contentType}
-          onConfirm={() => onLifecycleConfirm(pendingLifecycle.op, pendingLifecycle.contentType)}
-          onCancel={onLifecycleCancel}
+          onConfirm={() => { void runLifecycle(pendingLifecycle.contentType, pendingLifecycle.op); setPendingLifecycle(null); }}
+          onCancel={() => setPendingLifecycle(null)}
           useLifecycleConfirmDialogHook={hooks.useLifecycleConfirmDialogHook}
           t={t}
         />
       ) : null}
       {editingFieldsFor ? (
-        <EditFieldsDialog contentType={editingFieldsFor} onSaved={onFieldsSaved} onCancel={onFieldsCancel} t={t}
-          useEditFieldsDialogHook={hooks.useEditFieldsDialogHook} />
+        <EditFieldsDialog contentType={editingFieldsFor} onSaved={() => { setEditingFieldsFor(null); load(); }}
+          onCancel={() => setEditingFieldsFor(null)} t={t} useEditFieldsDialogHook={hooks.useEditFieldsDialogHook} />
       ) : null}
     </>
   );
@@ -98,10 +85,11 @@ function CollectionsDialogs(props: {
 
 export function Collections(props: CollectionsProps) {
   const { StatusLabel, publishButton, contentTypeMenuItems, ...hooks } = props;
+  const controller = props.useCollectionsHook();
   const {
-    types, error, showNewDialog, setShowNewDialog, pendingLifecycle, setPendingLifecycle, editingFieldsFor, setEditingFieldsFor, actionError, load, runLifecycle,
+    types, error, setShowNewDialog, setPendingLifecycle, setEditingFieldsFor, actionError, runLifecycle,
     copiedKey, copyFallback, copyEmbedCode, t, locale,
-  } = props.useCollectionsHook();
+  } = controller;
 
   if (error && !types) return <div className="jini-notice jini-notice-error">{error}</div>;
   if (!types) return <div className="jini-notice">{t({ key: "Loading content types…" })}</div>;
@@ -125,28 +113,7 @@ export function Collections(props: CollectionsProps) {
 
       {renderCollectionsTable({ types, t, rowHandles, copyEmbedCode, copiedKey, copyFallback, setEditingFieldsFor, setPendingLifecycle, runLifecycle, locale, StatusLabel, contentTypeMenuItems })}
 
-      <CollectionsDialogs
-        hooks={hooks}
-        showNewDialog={showNewDialog}
-        onNewDialogCreated={() => {
-          setShowNewDialog(false);
-          load();
-        }}
-        onNewDialogCancel={() => setShowNewDialog(false)}
-        pendingLifecycle={pendingLifecycle}
-        onLifecycleConfirm={(op, contentType) => {
-          void runLifecycle(contentType, op);
-          setPendingLifecycle(null);
-        }}
-        onLifecycleCancel={() => setPendingLifecycle(null)}
-        editingFieldsFor={editingFieldsFor}
-        onFieldsSaved={() => {
-          setEditingFieldsFor(null);
-          load();
-        }}
-        onFieldsCancel={() => setEditingFieldsFor(null)}
-        t={t}
-      />
+      <CollectionsDialogs controller={controller} hooks={hooks} />
     </div>
   );
 }

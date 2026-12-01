@@ -9,10 +9,9 @@
  * English puts it.
  *
  * Split by screen area (K4i: a dictionary file over 500 lines never blocks work, it is split by feature),
- * so the data lives in the `collections-*-i18n.ts` slices next to this file and this factory only composes
- * them. The host binds it once with its own shared-words dictionary (K4-i18n-common) and may pass
- * `productEntries` — per-locale entries whose key or value names the product (K3), which never ship in
- * this package and are composed last so they win on a collision.
+ * so data lives in the `collections-*-i18n.ts` slices next to this factory, which composes them.
+ * The host binds its shared-words dictionary here. Product copy can be composed separately with
+ * Core's `mergeLocaleOverlays` and `createDictionaryTranslator` after this neutral factory.
  */
 import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { mergeLocaleOverlays, type LocaleDictionary } from "@jini-ai/core/text";
@@ -33,7 +32,7 @@ import { entryLifecycleFailureMessage, lifecycleFailureMessage } from "./collect
  * lookup.
  */
 export function createCollectionsDictionary(
-  { commonDictionary, productEntries = {} }: { commonDictionary: LocaleDictionary; productEntries?: LocaleDictionary },
+  { commonDictionary }: { commonDictionary: LocaleDictionary },
   _optional: Record<string, never> = {},
 ) {
   const dictionary = mergeLocaleOverlays(
@@ -41,7 +40,7 @@ export function createCollectionsDictionary(
     {
       overlays: [
         COLLECTIONS_DIALOGS_I18N, COLLECTIONS_ENTRIES_I18N, COLLECTIONS_HOOKS_I18N,
-        COLLECTIONS_AUDIT_I18N, COLLECTIONS_EMBED_I18N, productEntries,
+        COLLECTIONS_AUDIT_I18N, COLLECTIONS_EMBED_I18N,
       ],
     },
   );
