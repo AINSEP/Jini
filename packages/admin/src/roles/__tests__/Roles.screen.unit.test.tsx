@@ -408,3 +408,48 @@ it("orders permission loads by the currently open policy and surfaces only the r
   expect(result.current).toMatchObject({ permissionPolicyId: "p2", permissionRows: [], rowError: "Connection timed out", permissionsLoading: false });
   expect(listPolicyPermissions.mock.calls).toEqual([[{ policyId: "p1" }], [{ policyId: "p2" }]]);
 });
+
+it("keeps the role name after a refused create, disables a pending retry, and lists the saved role", async () => {
+  const user = userEvent.setup();
+  const creation = deferred<void>();
+  let roles: AdminRole[] = [];
+  const createRole = vi.fn<RolesPort["createRole"]>(async ({ name }) => {
+    await creation.promise;
+    const role = { ...ROLE, id: "created-role", name };
+    roles = [role];
+    return { role };
+  }).mockRejectedValueOnce(new FakeApiError("Role name already exists", "VALIDATION_ERROR"));
+  renderScreen(fakePort({ createRole, listRoles: async () => ({ roles }) }));
+  expect(await screen.findByText("No roles yet.")).toBeVisible();
+  const name = screen.getByRole("textbox", { name: "Role name" });
+  expect(screen.getByRole("button", { name: "Create role" })).toBeDisabled();
+  await user.type(name, "Reviewer");
+  await user.click(screen.getByRole("button", { name: "Create role" }));
+  expect(await screen.findByText("Role name already exists")).toBeVisible();
+  expect(name).toHaveValue("Reviewer");
+  await user.click(screen.getByRole("button", { name: "Create role" }));
+  expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
+  await act(async () => { creation.resolve(); await creation.promise; });
+  expect(await screen.findByRole("button", { name: 'Actions for role "Reviewer"' })).toBeVisible();
+  expect(name).toHaveValue("");
+  expect(screen.queryByText("Role name already exists")).toBeNull();
+  expect(createRole.mock.calls).toEqual([[{ name: "Reviewer" }], [{ name: "Reviewer" }]]);
+});
+
+it("confirms an unscoped permission without showing an empty resource qualifier", async () => {
+  const user = userEvent.setup();
+  const permission = { ...PERMISSION, id: "read-all", permission: "content.read", resourceType: null };
+  const removePolicyPermission = vi.fn<RolesPort["removePolicyPermission"]>(async () => {});
+  renderScreen(fakePort({ listPolicyPermissions: async () => ({ policyPermissions: [permission] }), removePolicyPermission }), "policies");
+  const trigger = 'Actions for policy "Content"';
+  await screen.findByRole("button", { name: trigger });
+  await choose(user, trigger, "Add permission");
+  await user.click(await screen.findByRole("button", { name: "Remove permission content.read" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Remove permission?" }));
+  expect(dialog.getByText(/Anyone with this policy loses it\./)).toHaveTextContent('Remove "content.read" from this policy? Anyone with this policy loses it.');
+  expect(removePolicyPermission.mock.calls).toEqual([]);
+  await user.click(dialog.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: "Remove permission content.read" })).toBeVisible();
+  expect(removePolicyPermission.mock.calls).toEqual([]);
+});
