@@ -56,7 +56,8 @@ it('queued sends retain only sanitized prompts', async () => {
   await act(() => result.current.send());
   expect(result.current.queuedPrompt).toBe('save api_key=[token removed]');
   act(() => { result.current.cancelQueued(); result.current.composer.setDraft('save password=y'); });
-  act(() => result.current.send());
+  // send is async; awaiting act also keeps its scope from leaking into later renders.
+  await act(() => result.current.send());
   expect(result.current.queuedPrompt ?? transport.calls.at(-1)?.input.history.at(-1)?.content).toBe('save password=[token removed]');
 });
 

@@ -341,6 +341,9 @@ export function RuntimeRescanFooter({ base, onRescan, scanning, t }: RuntimeResc
       </button>
     );
   }
+  if (scanning) {
+    return <div className="jini-runtime-empty">{t('Scanning PATH…')}</div>;
+  }
   return null;
 }
 
