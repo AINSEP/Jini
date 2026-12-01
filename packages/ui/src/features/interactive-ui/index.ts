@@ -1,39 +1,9 @@
-export type { InteractiveComponentManifest } from './types.js';
-export { InteractiveUiRegistry, type InteractiveComponentEntry } from './registry.js';
-
-export { nativeDataTableManifest, nativeDataTablePropsSchema, DataTable as NativeDataTable } from './providers/native/index.js';
-export {
-  shadcnDataTableManifest,
-  shadcnDataTablePropsSchema,
-  DataTable as ShadcnDataTable,
-  shadcnButtonManifest,
-  shadcnButtonPropsSchema,
-  ActionButton,
-  shadcnCheckboxManifest,
-  shadcnCheckboxPropsSchema,
-  CheckboxField,
-  shadcnRadioGroupManifest,
-  shadcnRadioGroupPropsSchema,
-  RadioGroupField,
-  shadcnTextInputManifest,
-  shadcnTextInputPropsSchema,
-  TextInputField,
-  shadcnSelectManifest,
-  shadcnSelectPropsSchema,
-  SelectField,
-  shadcnCardManifest,
-  shadcnCardPropsSchema,
-  ContentCard,
-} from './providers/shadcn/index.js';
-export {
-  rechartsBarChartManifest, rechartsBarChartPropsSchema,
-  rechartsLineChartManifest,
-  rechartsPieChartManifest, rechartsPieChartPropsSchema,
-} from '../charts/wire.js';
+export { InteractiveUiRegistry } from './registry.js';
 
 import type { ComponentType } from 'react';
 import { InteractiveUiRegistry, type InteractiveComponentEntry } from './registry.js';
-import { nativeDataTableManifest, DataTable as NativeDataTable } from './providers/native/index.js';
+import { nativeDataTableManifest } from './providers/native/data-table.manifest.js';
+import { DataTable as NativeDataTable } from './providers/native/data-table.js';
 import {
   shadcnDataTableManifest,
   DataTable as ShadcnDataTable,
@@ -52,8 +22,6 @@ import {
 } from './providers/shadcn/index.js';
 import { createChartProviderRegistry } from '../charts/registry.js';
 import { createChartInteractiveRegistry } from '../charts/react.js';
-import { chartWireManifests } from '../charts/wire.js';
-import { CHART_SPEC_COMPONENT_ID } from '../charts/catalog-manifests.js';
 
 /**
  * Every provider currently registered, shadcn preferred over the dependency-free native fallback
@@ -85,8 +53,8 @@ const nonChartRegistry = new InteractiveUiRegistry({ entries: [
 // Runtime providers belong to the host's admitted boot snapshot, never to the default registry.
 // `chart.spec` is here too, so a saved multi-series chart still renders (as a table) in a host that
 // has no provider snapshot. It stays out of `ALL_MANIFESTS`: that list is the legacy wire set.
-const chartHosts = createChartInteractiveRegistry({ registry: nonChartRegistry, providers: createChartProviderRegistry({ providers: [] }) });
+const chartHosts = createChartInteractiveRegistry({ registry: new InteractiveUiRegistry({ entries: [] }), providers: createChartProviderRegistry({ providers: [] }) });
 export const DEFAULT_INTERACTIVE_UI_REGISTRY = new InteractiveUiRegistry({ entries: [
   ...nonChartRegistry.list(),
-  ...[...chartWireManifests.map(({ id }) => id), CHART_SPEC_COMPONENT_ID].map((id) => chartHosts.resolveById({ id })!),
+  ...chartHosts.list(),
 ] });

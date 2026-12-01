@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeMcpIntegrationsPort } from '../../../dependencies.js';
 import type { McpInstallInfo } from '../../../types.js';
-import { useMcpInstallInfo, useWiredMcpInstallInfo } from '../../../react/hooks/useMcpInstallInfo.js';
+import { useMcpInstallInfo } from '../../../react/hooks/useMcpInstallInfo.js';
 
 describe('useMcpInstallInfo', () => {
   it('starts loading and resolves info from the port', async () => {
@@ -37,7 +37,7 @@ describe('useMcpInstallInfo', () => {
     const { result, unmount } = renderHook(() => useMcpInstallInfo(port));
     expect(result.current.loading).toBe(true);
     unmount();
-    resolveFetch({ command: 'node', args: [], daemonUrl: '', platform: 'darwin', cliExists: true, nodeExists: true, buildHint: null });
+    resolveFetch({ command: 'node', args: [], platform: 'darwin', cliExists: true, nodeExists: true, buildHint: null });
     // Flush microtasks; if the hook ignored the cancelled flag it would
     // throw a "state update on an unmounted component" warning/error.
     await Promise.resolve();
@@ -57,14 +57,5 @@ describe('useMcpInstallInfo', () => {
     rejectFetch(new Error('too late'));
     await Promise.resolve();
     await Promise.resolve();
-  });
-});
-
-describe('useWiredMcpInstallInfo', () => {
-  it('resolves against the in-memory fake port with zero arguments', async () => {
-    const { result } = renderHook(() => useWiredMcpInstallInfo());
-    expect(result.current.loading).toBe(true);
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.info?.command).toBeTruthy();
   });
 });

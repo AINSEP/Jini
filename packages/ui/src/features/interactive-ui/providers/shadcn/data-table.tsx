@@ -1,25 +1,17 @@
 import { useMemo, useState } from 'react';
+import type { DataTableProps as NativeDataTableProps } from '../native/data-table.js';
 import { getNumericColumnKeys, sortTableRows, type TableSort } from '../../table-data.js';
-import { clickableRowProps, type DataTableRowClick } from '../../table-row-activation.js';
+import { clickableRowProps } from '../../table-row-activation.js';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table.js';
 
 /** Header glyph per column sort state; `none` marks a sortable but unsorted column. */
 const SORT_GLYPHS: Record<TableSort['direction'] | 'none', string> = { ascending: '↑', descending: '↓', none: '↕' };
 
-export interface DataTableColumn {
-  readonly key: string;
-  readonly label: string;
-}
-
-export interface DataTableProps {
-  readonly columns: readonly DataTableColumn[];
-  readonly rows: readonly Record<string, unknown>[];
+export interface DataTableProps extends NativeDataTableProps {
   /** Local header sorting; defaults to true. Initial row order is always preserved. */
   readonly sortable?: boolean;
   /** Opt-in local paging; omitted means all rows, preserving existing callers. */
   readonly pageSize?: number;
-  /** Host-wired, not part of the agent-facing wire schema — see data-table.manifest.ts. */
-  readonly onRowClick?: DataTableRowClick;
 }
 
 function resolveTablePage({ pageSize, rowCount, requestedPage }: {

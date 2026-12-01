@@ -10,7 +10,7 @@ describe('createFakeMcpIntegrationsPort', () => {
   });
 
   it('resolves custom install info when supplied', async () => {
-    const port = createFakeMcpIntegrationsPort({ info: { command: 'x', args: [], daemonUrl: '', platform: 'linux', cliExists: false, nodeExists: false, buildHint: 'build me' } });
+    const port = createFakeMcpIntegrationsPort({ info: { command: 'x', args: [], platform: 'linux', cliExists: false, nodeExists: false, buildHint: 'build me' } });
     const info = await port.fetchInstallInfo();
     expect(info.command).toBe('x');
     expect(info.buildHint).toBe('build me');

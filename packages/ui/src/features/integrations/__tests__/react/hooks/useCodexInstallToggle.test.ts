@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeMcpIntegrationsPort } from '../../../dependencies.js';
-import { useCodexInstallToggle, useWiredCodexInstallToggle } from '../../../react/hooks/useCodexInstallToggle.js';
+import { useCodexInstallToggle } from '../../../react/hooks/useCodexInstallToggle.js';
 
 describe('useCodexInstallToggle', () => {
   it('starts unresolved (null) then resolves available/installed from the port', async () => {
@@ -80,12 +80,5 @@ describe('useCodexInstallToggle', () => {
     act(() => result.current.toggle());
     await waitFor(() => expect(result.current.busy).toBe(false));
     expect(result.current.error).toBe('install failed');
-  });
-});
-
-describe('useWiredCodexInstallToggle', () => {
-  it('resolves against the in-memory fake port with zero arguments', async () => {
-    const { result } = renderHook(() => useWiredCodexInstallToggle());
-    await waitFor(() => expect(result.current.available).not.toBeNull());
   });
 });
