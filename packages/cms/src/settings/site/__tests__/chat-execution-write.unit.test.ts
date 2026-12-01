@@ -29,7 +29,7 @@ function fixture(refusal: string | null) {
     assistantAgentInventory: { listAssistantAgents: async () => [], listDetectedAssistantAgents: async () => [agent] },
   };
   const request = { namespace: "core.execution", key: "localCli.model", scope: "user", value: "model-a", ctx: { principal: { id: "person" } }, toolId: "settings_set_value" };
-  return { deps, request, calls, validateRuntimeSelection };
+  return { deps, request, calls, validateRuntimeSelection, definitions };
 }
 
 test("the injected selection check receives the live inventory and the resulting selection", async () => {
@@ -38,6 +38,101 @@ test("the injected selection check receives the live inventory and the resulting
   assert.equal(f.calls.length, 1);
   assert.deepEqual(f.calls[0], { agents: [agent], agentId: "fixture", modelId: "model-a", effort: "" });
   assert.equal(bound, JSON.stringify({ previous: ["fixture", "", ""], selection: { agentId: "fixture", modelId: "model-a", effort: "" }, resolvedDefaultModel: null }));
+});
+
+test("unregistered and unrelated settings bypass the chat selection validator", async () => {
+  const f = fixture("must not validate");
+  assert.equal(await prepareChatExecutionWrite({ ...f, request: { ...f.request, key: "unregistered" } }), null);
+  const definitions = f.definitions.map(d => ({ ...d, namespace: "other" }));
+  const deps = { ...f.deps, settingsRepo: new InMemorySettingsRepo({ definitions }) };
+  assert.equal(await prepareChatExecutionWrite({ ...f, deps, request: { ...f.request, namespace: "other" } }), null);
+  assert.deepEqual(f.calls, []);
+});
+
+test("workspace changes and missing assistant entitlement refuse before discovery", async () => {
+  const f = fixture(null);
+  const authorizations: unknown[] = [];
+  const deps = { ...f.deps, assistantAgentInventory: {
+    listAssistantAgents: async () => { throw new Error("discovery must follow authorization"); },
+    listDetectedAssistantAgents: async () => { throw new Error("inventory must follow authorization"); },
+  }, authorize: async (input: unknown) => {
+    authorizations.push(input); return { allowed: false, reason: "denied" };
+  } };
+  await assert.rejects(prepareChatExecutionWrite({ ...f, deps, request: { ...f.request, scope: "workspace" } }),
+    { message: "Chat agent/model/effort changes require scope='user' for the current person." });
+  assert.deepEqual(authorizations, []);
+  await assert.rejects(prepareChatExecutionWrite({ ...f, deps }),
+    { message: "Chat selection requires permission 'admin.assistant.use'." });
+  assert.deepEqual(authorizations, [{ principalId: "person", workspaceId: "workspace", permission: "admin.assistant.use" }]);
+  assert.deepEqual(f.calls, []);
+});
+
+test.each(["", 42, null])("rejects an invalid resulting agent %j before runtime validation", async value => {
+  const f = fixture(null);
+  await assert.rejects(prepareChatExecutionWrite({ ...f, request: { ...f.request, key: "localCli.agentId", value } }),
+    { message: "Set core.execution localCli.agentId at scope='user' first, using an available agent from the chat picker." });
+  assert.deepEqual(f.calls, []);
+});
+
+test("requires the shared live inventory rather than silently accepting a selection", async () => {
+  const f = fixture(null);
+  const { assistantAgentInventory: _inventory, ...deps } = f.deps;
+  await assert.rejects(prepareChatExecutionWrite({ ...f, deps }),
+    { message: "Chat agent inventory is unavailable. Try again after the assistant starts." });
+  assert.deepEqual(f.calls, []);
+});
+
+test.each(["", "default"])("clearing to inherited %j binds its concrete default model after discovery", async inherited => {
+  const f = fixture(null);
+  await f.deps.settingsRepo.saveWorkspaceValue({
+    scope: "workspace", workspaceId: "workspace", principalId: null, settingId: "localCli.model",
+    valueJson: inherited, state: "set", defVersion: 1, updatedBy: "person", originPluginId: null, seq: 1, updatedAt: "now",
+  });
+  const discovery: unknown[] = [];
+  f.deps.assistantAgentInventory.listAssistantAgents = async (...args: unknown[]) => { discovery.push(args); return []; };
+  f.deps.assistantAgentInventory.listDetectedAssistantAgents = async () => { discovery.push("detected"); return [agent]; };
+  const result = await prepareChatExecutionWrite({ ...f, request: { ...f.request, toolId: "settings_clear_value" } });
+  assert.deepEqual(JSON.parse(result ?? "null"), {
+    previous: ["fixture", inherited, ""], selection: { agentId: "fixture", modelId: inherited, effort: "" }, resolvedDefaultModel: "model-a",
+  });
+  assert.deepEqual(discovery, [[{}, { waitForProbe: true }], "detected"]);
+  assert.deepEqual(f.calls, [{ agents: [agent], agentId: "fixture", modelId: inherited, effort: "" }]);
+});
+
+test("an agent without native default-model diagnostics records no concrete resolution", async () => {
+  const f = fixture(null);
+  const detected = { ...agent };
+  delete detected.defaultModelResolution;
+  f.deps.assistantAgentInventory.listDetectedAssistantAgents = async () => [detected];
+  const result = await prepareChatExecutionWrite({ ...f, request: { ...f.request, value: "default" } });
+  assert.deepEqual(JSON.parse(result ?? "null"), {
+    previous: ["fixture", "", ""], selection: { agentId: "fixture", modelId: "default", effort: "" }, resolvedDefaultModel: null,
+  });
+  assert.deepEqual(f.calls, [{ agents: [detected], agentId: "fixture", modelId: "default", effort: "" }]);
+});
+
+test("waits for the shared probe before validating a selection with an unregistered sibling axis", async () => {
+  const f = fixture(null);
+  const settingsRepo = new InMemorySettingsRepo({ definitions: f.definitions.filter(d => d.key !== "localCli.reasoning") });
+  let releaseProbe!: () => void;
+  let enteredProbe!: () => void;
+  const probe = new Promise<void>(resolve => { releaseProbe = resolve; });
+  const entered = new Promise<void>(resolve => { enteredProbe = resolve; });
+  const discovery: string[] = [];
+  const deps = { ...f.deps, settingsRepo, assistantAgentInventory: {
+    listAssistantAgents: async () => { enteredProbe(); await probe; discovery.push("finished"); },
+    listDetectedAssistantAgents: async () => { discovery.push("detected"); return [agent]; },
+  } };
+  const pending = prepareChatExecutionWrite({ ...f, deps });
+  await entered;
+  assert.deepEqual(discovery, []);
+  assert.deepEqual(f.calls, []);
+  releaseProbe();
+  assert.deepEqual(JSON.parse((await pending) ?? "null"), {
+    previous: ["fixture", "", ""], selection: { agentId: "fixture", modelId: "model-a", effort: "" }, resolvedDefaultModel: null,
+  });
+  assert.deepEqual(discovery, ["finished", "detected"]);
+  assert.deepEqual(f.calls, [{ agents: [agent], agentId: "fixture", modelId: "model-a", effort: "" }]);
 });
 
 test("the injected check's refusal is the tool's error", async () => {
