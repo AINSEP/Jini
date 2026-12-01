@@ -1,9 +1,10 @@
+import { parseOptionalPixelSize } from "../../../media/rules.js";
 import { describe, expect, it, vi } from "vitest";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import {
   describeMediaHtmlAttributeError, filterMediaByTab, findEditingItem, hasUntypedMedia, mediaAltText,
   mediaContentTabCounts, mediaFillsPreview, mediaRowMenuItems, mediaShapeBadges, mediaUploadAccept,
-  mediaUploadLabel, parseOptionalPixelSize, readFileAsBase64, MediaFileReadFailure, resolveLightboxItem, showsUntypedMediaNote,
+  mediaUploadLabel, readFileAsBase64, MediaFileReadFailure, resolveLightboxItem, showsUntypedMediaNote,
   sortMediaByOrder, visibleMediaError, type Base64FileReader,
 } from "../rules.js";
 

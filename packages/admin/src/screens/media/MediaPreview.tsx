@@ -96,7 +96,7 @@ export function MediaPreview(props: MediaPreviewProps & Pick<MediaProps, "kit">,
   // its controls under the corner buttons.
   if (!props.onExpand) {
     return (
-      <MediaInlinePreview stage={stage} src={src} altText={altText} handleVideoError={handleVideoError} handleImageError={handleImageError} editButton={editButton} />
+      <MediaInlinePreview stage={stage} src={src} altText={altText} handleVideoError={handleVideoError} handleImageError={handleImageError} />
     );
   }
 
@@ -132,7 +132,7 @@ function MediaUnsupportedPreview({ t, src, editButton, kit }: { t: (key: string)
   );
 }
 
-function MediaInlinePreview({ stage, src, altText, handleVideoError, handleImageError, editButton }: { stage: MediaPreviewController["stage"]; src: string; altText: string; handleVideoError: MediaPreviewController["handleVideoError"]; handleImageError: MediaPreviewController["handleImageError"]; editButton: ReactNode }, _optional = {}) {
+function MediaInlinePreview({ stage, src, altText, handleVideoError, handleImageError }: { stage: MediaPreviewController["stage"]; src: string; altText: string; handleVideoError: MediaPreviewController["handleVideoError"]; handleImageError: MediaPreviewController["handleImageError"] }, _optional = {}) {
   return (
 <>
         {stage === "video" ? (
@@ -140,7 +140,6 @@ function MediaInlinePreview({ stage, src, altText, handleVideoError, handleImage
         ) : (
           <img className="media-card-media" src={src} alt={altText} loading="lazy" onError={handleImageError} />
         )}
-        {editButton}
       </>
   );
 }

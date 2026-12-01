@@ -104,8 +104,7 @@ export function createFakeMediaPort(options: FakeMediaPortOptions = {}): MediaPo
     },
 
     async deleteMedia(id) {
-      const index = items.findIndex((item) => item.id === id);
-      if (index < 0) throw new Error(`fake media not found: ${id}`);
+      const { index } = locate(id);
       items.splice(index, 1);
       return { purged: true };
     },

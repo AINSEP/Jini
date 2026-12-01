@@ -13,7 +13,6 @@ interface MediaCardMenuProps {
   viewerTimeZone: string;
   rowSavingId: string | null;
   isPhone: boolean;
-  onOpenDetails: (item: AdminMedia) => void;
   onToggleEdit: (item: AdminMedia) => void;
   onTrash: (item: AdminMedia) => void;
   onRestore: (item: AdminMedia) => void;
@@ -65,7 +64,7 @@ export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, t,
       </div>
       <div className="media-card-body">
         <div className="media-card-meta">
-          <MediaCardTitle kit={kit} mediaFileName={deps.mediaFileName} item={item} isPhone={menu.isPhone} onOpenDetails={menu.onOpenDetails} t={t} />
+          <MediaCardTitle kit={kit} mediaFileName={deps.mediaFileName} item={item} isPhone={menu.isPhone} onOpenDetails={menu.onToggleEdit} t={t} />
           <span className={`status status-${item.status}`}><ServerLabel value={item.status} /></span>
           {/* Restore stays one visible click on the Trash tab; the irreversible delete stays in the menu. */}
           {item.status === "trashed" ? (

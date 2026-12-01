@@ -1,7 +1,9 @@
+import type { GridPages, GridPagesDeps, MediaGridPort } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
+import type { MediaWrites, MediaWritesDeps } from "@jini-ai/cms/react/media/hooks/use-media-writes.hooks";
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction, type RefObject } from "react";
 import type { AdminMedia, MediaGridPage, MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
-import type { MediaConversionNotice, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
-import type { FetchQueryAdapter, MutationResult, QueryKey } from "@jini-ai/core/fetch";
+import type { MediaConversionNotice } from "@jini-ai/core/contracts/site/cms-media";
+import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 import { KEYS, MEDIA_RESOURCE, MediaFileReadFailure, findEditingItem, visibleMediaError, type MediaOrderBy } from "../rules.js";
 import type { MediaPort } from "./media-port.hooks.js";
 
@@ -56,27 +58,14 @@ import type { MediaPort } from "./media-port.hooks.js";
  */
 
 export interface MediaDependencies {
-  port: MediaPort & {
-    listMediaGrid: (required: { tab: MediaGridTab; orderBy: MediaOrderBy }, optional?: { limit?: number; cursor?: string; itemId?: string }) => Promise<MediaGridPage>;
-  };
+  port: MediaPort & MediaGridPort;
   tab: MediaGridTab; itemId?: string | null | undefined; locale: string; t: (key: string) => string;
   hooks: Pick<FetchQueryAdapter, "useFetchQuery" | "useFetchMutation" | "useInvalidate"> & {
     useContentRefreshSubscription: (required: { resource: string; onRefresh: () => void }) => void;
-    useGridPages: (required: { port: MediaDependencies["port"]; tab: MediaGridTab; orderBy: MediaOrderBy; useFetchQuery: FetchQueryAdapter["useFetchQuery"]; listKey: QueryKey; useCallback: typeof useCallback; useState: typeof useState }, optional?: { itemId?: string | null | undefined }) => {
-      items: AdminMedia[] | null; exactItem: AdminMedia | null; counts: MediaGridPage["counts"] | null; retentionDays: number | null;
-      hasUntypedActive: boolean; error: Error | null; hasMore: boolean; loadingMore: boolean;
-      loadMoreError: Error | null; loadMore: () => Promise<void>; retryLoadMore: () => Promise<void>;
-    };
-    useMediaWrites: (required: { port: MediaDependencies["port"]; locale: string; useFetchMutation: FetchQueryAdapter["useFetchMutation"]; useState: typeof useState; deps: { KEYS: { list: QueryKey }; translate: MediaDependencies["deps"]["translate"] } }, optional?: Record<string, never>) => {
-      uploadMutation: MutationResult<{ filename: string; contentType: string; dataBase64: string; alt?: string | undefined }, MediaUploadResult<AdminMedia>>;
-      trashMutation: MutationResult<string, { media: AdminMedia }>;
-      purgeMutation: MutationResult<string, { purged: boolean }>;
-      restoreMutation: MutationResult<string, void>;
-      restoreFallback: string; clearOtherWriteErrors: (active: { reset: () => void }) => void;
-      trash: (item: AdminMedia) => Promise<void>; restore: (item: AdminMedia) => Promise<void>;
-      pendingPurge: AdminMedia | null; setPendingPurge: (item: AdminMedia | null) => void;
-      rowSavingId: string | null; purge: () => Promise<void>;
-    };
+    useGridPages: (required: Omit<GridPagesDeps, "port"> & { port: MediaDependencies["port"] },
+      optional?: { itemId?: string | null | undefined }) => Omit<GridPages, "retryLoadMore">;
+    useMediaWrites: (required: Omit<MediaWritesDeps, "port"> & { port: MediaDependencies["port"] },
+      optional?: Record<string, never>) => MediaWrites;
   };
   deps: {
     maxJsonUploadBytes: number;

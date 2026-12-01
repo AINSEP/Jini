@@ -8,10 +8,6 @@
  * not UI copy this screen authored, so they stay as-is regardless of locale. Same
  * `DICT[locale]?.[key] ?? key` shape `SettingsUi.tsx`'s own `const t` uses.
  *
- * `"Media providers"` (in `media-library-i18n.ts`) is an unused leftover from before the tab was renamed "External
- * Providers" (2026-09-10) — kept rather than deleted (harmless, reversible), same policy
- * `providers-i18n.ts`'s own header documents for its own unused leftovers from the same rename.
- *
  * `t()` falls back to the host's shared-words dictionary via `createDictionaryTranslator`, same as `trash-i18n.ts`.
  *
  * Split by screen area (K4i: a dictionary file over 500 lines never blocks work, it is split by feature),
@@ -28,17 +24,14 @@ import { MEDIA_EDIT_PANEL_I18N } from "./media-edit-panel-i18n.js";
 import { MEDIA_HTML_ATTRIBUTES_I18N } from "./media-html-attributes-i18n.js";
 import { MEDIA_DIALOGS_BASE_I18N } from "./media-dialogs-i18n.js";
 import { MEDIA_HOOKS_I18N } from "./media-hooks-i18n.js";
-import {
-  MEDIA_AUDIT_STRINGS, MEDIA_IMPORT_STRINGS, MEDIA_PROVENANCE_STRINGS, MEDIA_DIALOG_STRINGS,
-  MEDIA_TRASH_STRINGS, MEDIA_SHAPE_STRINGS, MEDIA_LINK_STRINGS, MEDIA_TOOLBAR_STRINGS,
-} from "./media-addons-i18n.js";
+import { MEDIA_ADDONS_I18N } from "./media-addons-i18n.js";
 
 /**
  * The composed Media dictionary plus the translator the host's hooks, `rules.ts` and screens call:
  * `MEDIA_DICT[locale]?.[key] ?? commonDictionary[locale]?.[key] ?? key` via `createDictionaryTranslator`
  * (same fallback `trash-i18n.ts` uses) — a shared word this dict doesn't carry for a locale still
- * renders translated instead of falling straight to English. The add-on tables fold over the base
- * slices in the original order, so a locale absent from one of them still merges cleanly.
+ * renders translated instead of falling straight to English. The supplemental table folds over the base
+ * slices before the host's product entries, preserving the effective translation precedence.
  */
 export function createMediaDictionary(
   { commonDictionary, productEntries = {} }: { commonDictionary: LocaleDictionary; productEntries?: LocaleDictionary },
@@ -49,8 +42,7 @@ export function createMediaDictionary(
     {
       overlays: [
         MEDIA_TOOLBAR_BASE_I18N, MEDIA_EDIT_PANEL_I18N, MEDIA_HTML_ATTRIBUTES_I18N, MEDIA_DIALOGS_BASE_I18N, MEDIA_HOOKS_I18N,
-        MEDIA_AUDIT_STRINGS, MEDIA_IMPORT_STRINGS, MEDIA_PROVENANCE_STRINGS, MEDIA_DIALOG_STRINGS,
-        MEDIA_TRASH_STRINGS, MEDIA_SHAPE_STRINGS, MEDIA_LINK_STRINGS, MEDIA_TOOLBAR_STRINGS, productEntries,
+        MEDIA_ADDONS_I18N, productEntries,
       ],
     },
   );

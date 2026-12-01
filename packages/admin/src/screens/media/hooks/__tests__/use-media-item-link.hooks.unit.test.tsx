@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import { mediaItemPath } from "../use-media-tabs.hooks.js";
 import { useState } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
-import { mediaItemPath, useMediaItemLink } from "../use-media-item-link.hooks.js";
+import { useMediaItemLink } from "../use-media-item-link.hooks.js";
 
 const original = { url: window.location.href, state: window.history.state };
 const asset = (id: string): AdminMedia => ({

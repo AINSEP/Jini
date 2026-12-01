@@ -1,3 +1,4 @@
+import type { ChangeEventHandler, ReactNode } from "react";
 import { useId } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { MEDIA_ORDER_OPTIONS, mediaUploadAccept, mediaUploadLabel } from "./rules.js";
@@ -71,29 +72,7 @@ function MediaUploadForm({ upload, fileInputId, fileInputRef, uploading, activeT
 function MediaUploadFileField({ fileInputId, fileInputRef, uploading, activeTab, t, onFileChange, selectedFileName }: { fileInputId: string; fileInputRef: MediaController["fileInputRef"]; uploading: MediaController["uploading"]; activeTab: MediaContentTabId; t: MediaController["t"]; onFileChange: MediaController["onFileChange"]; selectedFileName: MediaController["selectedFileName"] }, _optional = {}) {
   return (
 <div className="media-file-field">
-            <MediaUploadInput fileInputId={fileInputId} fileInputRef={fileInputRef} uploading={uploading} activeTab={activeTab} t={t} onFileChange={onFileChange} />
-            <label className="btn-secondary" htmlFor={fileInputId}>
-              {t("Choose file")}
-            </label>
-            <span className="media-file-name" aria-live="polite">
-              {selectedFileName || t("No file chosen")}
-            </span>
-          </div>
-  );
-}
-
-// Hand-copied, not imported — same "kept in sync manually with the server's real ceiling"
-// pattern as `FILE_HANDLER_ALLOWED_MIME_TYPES` (`admin src/features/posts/hooks/
-// use-post-editor.hooks.ts`) and `IMPORTABLE_CONTENT_TYPES` (`host src/features/
-// media-import/fetch-image.ts`): mirrors `DEFAULT_ALLOWED_MIME_TYPES`
-// (`@jini-ai/cms/media`'s `media-service.ts`), which has accepted `video/mp4`/`video/webm`
-// since 2026-08-24 — this attribute drifted out of sync with that until 2026-09-07 (see the
-// regression test pinning this exact set). Advisory only: `port.uploadMedia` still enforces
-// the real allowlist server-side regardless of what this lets past the file picker.
-
-function MediaUploadInput({ fileInputId, fileInputRef, uploading, activeTab, t, onFileChange }: { fileInputId: string; fileInputRef: MediaController["fileInputRef"]; uploading: MediaController["uploading"]; activeTab: MediaContentTabId; t: MediaController["t"]; onFileChange: MediaController["onFileChange"] }, _optional = {}) {
-  return (
-<input
+            <input
               id={fileInputId}
               ref={fileInputRef}
               className="file-input"
@@ -119,6 +98,26 @@ function MediaUploadInput({ fileInputId, fileInputRef, uploading, activeTab, t, 
                 label: "The file to upload — image/jpeg, png, webp, gif, avif, mp4 or webm",
               })}
             />
+            <label className="btn-secondary" htmlFor={fileInputId}>
+              {t("Choose file")}
+            </label>
+            <span className="media-file-name" aria-live="polite">
+              {selectedFileName || t("No file chosen")}
+            </span>
+          </div>
+  );
+}
+
+/** Native selects retain their own options, parsing and literal handles at each call site. */
+function MediaSelectField({ id, label, value, onChange, fieldHandle, children }: {
+  id: string; label: string; value: string; onChange: ChangeEventHandler<HTMLSelectElement>;
+  fieldHandle: ReturnType<typeof agentHandle>; children: ReactNode;
+}, _optional = {}) {
+  return (
+    <div className="media-order-control" {...fieldHandle}>
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={onChange}>{children}</select>
+    </div>
   );
 }
 
@@ -141,34 +140,24 @@ function MediaOrderControl({
   t: (key: string) => string;
 }, _optional = {}) {
   return (
-    <div
-      className="media-order-control"
-      {...agentHandle({ handle: "media-order-by" }, { role: "field", label: "Order the media grid by Created or Alphabetical" })}
-    >
-      <label htmlFor="media-order-by-select">{t("Order by")}</label>
-      <select id="media-order-by-select" value={orderBy} onChange={(e) => setOrderBy(e.target.value as MediaOrderBy)}>
+    <MediaSelectField id="media-order-by-select" label={t("Order by")} value={orderBy}
+      onChange={(e) => setOrderBy(e.target.value as MediaOrderBy)} fieldHandle={agentHandle({ handle: "media-order-by" }, { role: "field", label: "Order the media grid by Created or Alphabetical" })}>
         {MEDIA_ORDER_OPTIONS.map((option) => (
           <option key={option.id} value={option.id}>
             {t(option.label)}
           </option>
         ))}
-      </select>
-    </div>
+    </MediaSelectField>
   );
 }
 
 /** The "Size" dropdown next to "Order by": same markup and styles, moves only the grid's column minimum. */
 function MediaSizeControl({ size, setSize, t }: { size: MediaGridSize; setSize: (value: MediaGridSize) => void; t: (key: string) => string }, _optional = {}) {
   return (
-    <div
-      className="media-order-control"
-      {...agentHandle({ handle: "media-grid-size" }, { role: "field", label: "Set the media grid card size: Small, Medium or Large" })}
-    >
-      <label htmlFor="media-grid-size-select">{t("Size")}</label>
-      <select id="media-grid-size-select" value={size} onChange={(e) => setSize(parseMediaGridSize({ value: e.target.value }))}>
+    <MediaSelectField id="media-grid-size-select" label={t("Size")} value={size}
+      onChange={(e) => setSize(parseMediaGridSize({ value: e.target.value }))} fieldHandle={agentHandle({ handle: "media-grid-size" }, { role: "field", label: "Set the media grid card size: Small, Medium or Large" })}>
         {MEDIA_GRID_SIZES.map((option) => <option key={option.id} value={option.id}>{t(option.label)}</option>)}
-      </select>
-    </div>
+    </MediaSelectField>
   );
 }
 

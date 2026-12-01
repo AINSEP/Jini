@@ -1,3 +1,4 @@
+import type { MediaMetadataPatch } from "../rules.js";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 
@@ -42,17 +43,7 @@ export interface MediaPort {
   ): Promise<MediaUploadResult<AdminMedia>>;
   updateMedia(
     target: { id: string },
-    options?: {
-      title?: string;
-      slug?: string;
-      alt?: string;
-      caption?: string;
-      credit?: string;
-      width?: number | null;
-      height?: number | null;
-      cssClass?: string | null;
-      htmlAttributes?: string | null;
-    }
+    options?: Omit<MediaMetadataPatch, "description">
   ): Promise<{ media: AdminMedia }>;
   trashMedia(id: string): Promise<{ media: AdminMedia }>;
   deleteMedia(id: string): Promise<{ purged: boolean }>;

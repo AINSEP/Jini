@@ -23,10 +23,10 @@ import { useEffect, useRef, type MouseEvent, type SyntheticEvent } from "react";
  * the `<dialog>` box around whatever is currently keyed inside it.
  */
 /** Native `<dialog>` open/close helpers the host binds from its kit (`AdminKitValues`). */
-export type EditMediaDialogHelper = (dialog: HTMLDialogElement) => void;
+type EditMediaDialogHelper = (dialog: HTMLDialogElement) => void;
 
 /** Required args of {@link useEditMediaModal}. */
-export interface EditMediaModalArgs {
+interface EditMediaModalArgs {
   /** Whether the dialog should be showing (`editingItem !== null` at the call site). */
   open: boolean;
   /** Called on any dismiss path (Cancel, Save, backdrop click, Escape). */
@@ -38,9 +38,9 @@ export interface EditMediaModalArgs {
 }
 
 /** Reserved optional args of {@link useEditMediaModal}; none yet. */
-export type EditMediaModalOptional = Record<string, never>;
+type EditMediaModalOptional = Record<string, never>;
 
-export interface EditMediaModalController {
+interface EditMediaModalController {
   dialogRef: React.RefObject<HTMLDialogElement | null>;
   /** Fires on the dialog's native `cancel` event (Escape). Prevented and routed through `onClose`
    *  rather than left to the browser's own close — the lifecycle effect below is the single source

@@ -19,7 +19,7 @@ describe("legacy media card metadata", () => {
     }, { viewerTimeZone: "UTC" }));
     expect(result.current).toEqual({
       byteSize: "9.5 MB", uploadDate: "Oct 4, 2026",
-      uploadDateTime: "2026-10-03T23:30:00-02:00", metadataSeparator: " · ", hasMetadata: true,
+      uploadDateTime: "2026-10-03T23:30:00-02:00",
     });
   });
 
@@ -43,7 +43,7 @@ describe("legacy media card metadata", () => {
       item: { byteSize: 0, createdAt: "invalid" },
     }));
     expect(result.current).toEqual({
-      byteSize: "0 B", uploadDate: null, uploadDateTime: undefined, metadataSeparator: "", hasMetadata: true,
+      byteSize: "0 B", uploadDate: null, uploadDateTime: undefined,
     });
   });
 
@@ -53,7 +53,6 @@ describe("legacy media card metadata", () => {
     }));
     expect(result.current.byteSize).toBeNull();
     expect(result.current.uploadDate).toBe("Oct 4, 2026");
-    expect(result.current.metadataSeparator).toBe("");
   });
 
   it("hides a null size from the blob store without calling the size formatter", () => {
@@ -65,12 +64,12 @@ describe("legacy media card metadata", () => {
     expect(size).not.toHaveBeenCalled();
     expect(result.current.byteSize).toBeNull();
     expect(result.current.uploadDate).toBe("Oct 4, 2026");
-    expect(result.current.metadataSeparator).toBe("");
   });
 
   it("hides the line when neither value is available", () => {
     const { result } = renderHook(() => useMediaCardMetadata({ item: { createdAt: "" } }));
-    expect(result.current.hasMetadata).toBe(false);
+    expect(result.current.byteSize).toBeNull();
+    expect(result.current.uploadDate).toBeNull();
     expect(result.current.uploadDateTime).toBeUndefined();
   });
 
@@ -96,22 +95,20 @@ describe("legacy media card metadata", () => {
     }, { formatters: { formatByteSize } }));
     expect(result.current.byteSize).toBe("1 KB");
     expect(result.current.uploadDate).toBeNull();
-    expect(result.current.metadataSeparator).toBe("");
   });
 
   it.each([
-    { size: "size", date: "date", separator: " · ", dateTime: "original", visible: true },
-    { size: "size", date: null, separator: "", dateTime: undefined, visible: true },
-    { size: "", date: "date", separator: "", dateTime: "original", visible: true },
-    { size: "size", date: "", separator: "", dateTime: undefined, visible: true },
-    { size: "", date: "", separator: "", dateTime: undefined, visible: true },
-  ])("preserves presentation for size '$size' and date '$date'", ({ size, date, separator, dateTime, visible }) => {
+    { size: "size", date: "date", dateTime: "original" },
+    { size: "size", date: null, dateTime: undefined },
+    { size: "", date: "date", dateTime: "original" },
+    { size: "size", date: "", dateTime: undefined },
+    { size: "", date: "", dateTime: undefined },
+  ])("preserves presentation for size '$size' and date '$date'", ({ size, date, dateTime }) => {
     const { result } = renderHook(() => useMediaCardMetadata({
       item: { byteSize: 0, createdAt: "original" },
     }, { formatters: { formatByteSize: () => size, formatUploadDate: () => date } }));
     expect(result.current).toEqual({
       byteSize: size, uploadDate: date, uploadDateTime: dateTime,
-      metadataSeparator: separator, hasMetadata: visible,
     });
   });
 
@@ -123,7 +120,6 @@ describe("legacy media card metadata", () => {
     expect(size).not.toHaveBeenCalled();
     expect(result.current).toEqual({
       byteSize: null, uploadDate: null, uploadDateTime: undefined,
-      metadataSeparator: "", hasMetadata: false,
     });
   });
 });

@@ -19,11 +19,12 @@ const props = {
     activeTab: "trash", visibleMedia: [], mediaExpandHandles: ["media-item-legacy"], retentionDays: 30,
     error: null, conversionNotice: null, editingItem: null, editingId: null, rowSavingId: null,
     locale: "en", viewerTimeZone: "UTC", t: (key: string) => t({ locale: "en", key }),
-    useMediaGridSizeHook: () => ["medium", vi.fn()],
-    useMediaCardDetailsHook: () => ({ isPhone: false, openDetails: vi.fn() }),
-    useMediaPreviewHook: () => ({ shape: null }), useMediaCardMetadataHook: () => ({}),
     deps: { MEDIA_GRID_SIZE_STORAGE_KEY: "grid", mediaTranslate: ({ key }: { key: string }) => key, mediaFileName },
-    hooks: {},
+    hooks: {
+        useMediaGridSizeHook: () => ["medium", vi.fn()],
+        useMediaCardDetailsHook: () => ({ isPhone: false }),
+        useMediaPreviewHook: () => ({ shape: null }), useMediaCardMetadataHook: () => ({}),
+    },
     kit: {
       MediaLoadMore: () => null, RemoteImageImport: () => null,
       InfoTip: ({ icon }: { icon: ReactNode }) => icon,
@@ -40,7 +41,7 @@ it("uses the host filename in the card title and phone details label", () => {
   expect(screen.getByText("host-file.png")).toBeTruthy();
   expect(mediaFileName).toHaveBeenCalledWith({ title: "Original", contentType: "image/png" });
   rerender(<MediaLibraryPanel {...props} visibleMedia={[item]} deps={{ ...props.deps, mediaFileName }}
-    useMediaCardDetailsHook={() => ({ isPhone: true, openDetails: vi.fn() })} />);
+    hooks={{ ...props.hooks, useMediaCardDetailsHook: () => ({ isPhone: true }) }} />);
   expect(screen.getByRole("button", { name: "Edit metadata: host-file.png" })).toBeTruthy();
 });
 
