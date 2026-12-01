@@ -94,24 +94,13 @@ async function executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, f
   routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0]; id: string; kind: ReturnType<typeof requirePostKind> | undefined; patch: ReturnType<typeof parseUpdatePatch>;
   featuredMediaId: Awaited<ReturnType<typeof resolveFeaturedImageInput>>; expectedVersion: ReturnType<typeof parseExpectedVersion>;
 }, _optional = {}) {
-  // Captured by `captureInverse` below, reused verbatim by `rollback` — mirrors
-  // `posts/update.ts`/`pages/update.ts`'s identical unit-of-work compensation.
-  // `priorPost` and `merged` are declared without an initializer, so neither reader needs a
-  // null guard: `core/commands`'s `executeCommand` always awaits `captureInverse` first and
-  // calls `execute` only once it returned, and calls `rollback` only after `execute`
-  // succeeded — so both are always set by the time `execute`/`rollback` read them.
+  // The gateway awaits captureInverse before execute, and rolls back only a successful execute.
   let priorPost: PostRecord;
-  // The merged, fully-populated values `execute` below actually sends to `updatePost` — set
-  // inside `captureInverse`, the only place `existing` (the fill-in source for an omitted
-  // field) is available. `basisVersion` starts as whatever the caller sent and is upgraded to
-  // `existing.version` there too, but ONLY for a partial patch with no caller-sent
-  // `expectedVersion` — see that comment for why a full four-field call must NOT gain a basis
-  // it never asked for.
   let merged: { title: string; slug: string; bodyJson: JsonObject; status: PostStatus };
   let basisVersion = expectedVersion;
 
   ctx.signal.throwIfAborted();
-  const { result } = await routeDeps.executeCommand<{ post: PostRecord }>({
+  return routeDeps.executeCommand<{ post: PostRecord }>({
     deps: postCommandDeps(routeDeps),
     command: {
       workspaceId: routeDeps.workspaceId,
@@ -126,25 +115,12 @@ async function executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, f
       captureInverse: async () => {
         const existing = await loadUpdateTarget({ routeDeps, id, kind });
         await assertTemplateAvailable({ routeDeps, templateChoice: patch.templateChoice, kind: existing.kind });
-        // S7 — fill every field the caller omitted from the stored row. This runs BEFORE the
-        // html-body guard just below on purpose: an omitted `bodyJson` must merge in as
-        // `existing.bodyJson` itself, so a title-only patch on an html Page compares equal
-        // to itself and sails through that guard rather than being misread as a body change
-        // it never made.
+        // Merge before the HTML guard so an omitted body retains existing.bodyJson's identity.
         merged = mergeUpdatePatch({ patch, existing });
-        // A partial patch (any of the four omitted) is a read-then-write on a basis the
-        // caller did NOT necessarily pin with its own `expectedVersion`. Filling the gap from
-        // `existing` and then writing unconditionally would silently clobber a human's save
-        // landing between this read and `updatePost`'s write — so pin it to the row's own
-        // version instead, exactly as if the caller had sent it. `updatePost`'s own
-        // `assertExpectedVersion`/`saveIfVersion` CAS (already wired) does the actual
-        // enforcement; this only supplies the basis for a caller who left it out. A FULL
-        // four-field call is unaffected: `basisVersion` stays whatever the caller sent (or
-        // `undefined`), the same opt-in last-write-wins behavior as before this slice.
+        // Pin an unversioned partial merge to its source row; a full call stays opt-in/last-write-wins.
         if (isPartialPatch(patch) && expectedVersion === undefined) {
           basisVersion = existing.version;
         }
-        // S3 — see assertHtmlBodyUnchanged's doc for why an html Page refuses a changed bodyJson.
         assertHtmlBodyUnchanged({ id, existing, bodyJson: merged.bodyJson, isDeepStrictEqual: routeDeps.isDeepStrictEqual, contentPostReadToolId: routeDeps.contentPostReadToolId });
         priorPost = existing;
         return updateInverse({ existing, templateChoice: patch.templateChoice });
@@ -154,7 +130,5 @@ async function executePostToolUpdateCommand({ routeDeps, ctx, id, kind, patch, f
       rollback: async () => restorePostToolWrite({ routeDeps, ctx, priorPost }),
     },
   });
-
-  return { result };
 }
 

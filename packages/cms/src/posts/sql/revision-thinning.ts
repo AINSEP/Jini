@@ -8,10 +8,7 @@ import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confir
 
 type ContentKernel = StorageKernel<Kysely<unknown>, unknown>;
 type ContentTables = {
-  posts: { workspace_id: string; id: string; status: string; version: number };
   post_revisions: { workspace_id: string; post_id: string; id: string; seq: number; recorded_at: string; restored_from: string | null; state_json: string };
-  change_sets: { id: string; workspace_id: string; status: string };
-  change_set_items: { id: string; change_set_id: string; entity_id: string; before_revision_id: string | null; after_revision_id: string | null; inverse_payload_json: string | null };
 };
 /**
  * @file Host adapter for Jini's revision-thinning engine over `post_revisions`: a date-only
