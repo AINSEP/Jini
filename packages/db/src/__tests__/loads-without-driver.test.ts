@@ -30,7 +30,7 @@ const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean; reactPeer?: boolean }> = {
   core: {
     dirs: ["core"],
-    probe: `m.restorePointFilename({ scopeId: "a/b", watermarkAtCapture: 3, timestamp: 4 }) === "restore-point-a_b-wm3-4.db" && m.sanitizeForFilename({ value: "a/b" }) === "a_b" && m.PGLITE_SOCKET_FILE === ".s.PGSQL.5432"`,
+    probe: `m.restorePointFilename({ scopeId: "a/b", watermarkAtCapture: 3, timestamp: 4 }) === "restore-point-a_b-wm3-4.db" && m.sanitizeForFilename({ value: "a/b" }) === "a_b" && m.PGLITE_SOCKET_FILE === ".s.PGSQL.5432" && m.pgTypesFor({ pg: { types: { getTypeParser: () => x => x } }, parsers: { 20: x => Number(x) } }).getTypeParser(20)("42") === 42`,
   },
   sqlite: {
     dirs: ["sqlite", "core", "kernel"],
@@ -44,11 +44,7 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
   },
   pglite: {
     dirs: ["pglite", "core"],
-    probe: `m.pgliteLowMemoryStartParams({ pglite: { defaultStartParams: ["-x"] } }).join(" ") === ["-x", ...m.PGLITE_LOW_MEMORY_SETTINGS].join(" ") && typeof m.startPgliteOwner === "function"`,
-  },
-  postgres: {
-    dirs: ["postgres", "core"],
-    probe: `m.pgTypesFor({ pg: { types: { getTypeParser: () => x => x } }, parsers: { 20: x => Number(x) } }).getTypeParser(20)("42") === 42`,
+    probe: `m.pgliteLowMemoryStartParams({ pglite: { defaultStartParams: ["-x"] } }).join(" ") === ["-x", "-c", "shared_buffers=16MB", "-c", "work_mem=1MB", "-c", "maintenance_work_mem=8MB", "-c", "wal_buffers=256kB", "-c", "max_connections=1"].join(" ") && typeof m.startPgliteOwner === "function"`,
   },
   kernel: {
     dirs: ["kernel", "core"], kernel: true,
@@ -63,7 +59,7 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
     probe: `typeof m.openPgliteKernel === "function" && typeof m.PgliteDialect === "function" && typeof m.pgliteOps === "function"`,
   },
   "kernel/postgres": {
-    dirs: ["kernel", "kernel/postgres", "core", "postgres"], kernel: true,
+    dirs: ["kernel", "kernel/postgres", "core"], kernel: true,
     probe: `typeof m.openPostgresKernel === "function" && typeof m.openPgliteSocketKernel === "function" && typeof m.postgresOps === "function"`,
   },
   transfer: {

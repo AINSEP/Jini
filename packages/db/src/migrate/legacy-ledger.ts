@@ -1,7 +1,6 @@
 import { type Kysely, sql } from "kysely";
 import type { MigrationStep, StorageDialect } from "@jini-ai/core/contracts/storage";
 import type { Ledger, LedgerRow, LegacyLedgerMapping } from "./ledger-contracts.js";
-export type { LegacyLedgerMapping } from "./ledger-contracts.js";
 import type { KyselyKernel } from "../kernel/index.js";
 
 /** Validate the whole map before backups, DDL or migration work. O(steps + identities). */

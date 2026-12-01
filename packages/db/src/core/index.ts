@@ -6,6 +6,7 @@
 export { restorePointFilename, sanitizeForFilename } from "./artifact-naming.js";
 export type { DbOpsPort, RestorePoint, RestoreCapability, RestoreCostClass, RestoreKind, WatermarkReader } from "./ports.js";
 export { PGLITE_SOCKET_FILE } from "./socket.js";
-export { PG_PARSERS } from "./pg-types.js";
+export { PG_OID, PG_PARSERS, parseInt8, pgTypesFor, type PgModule, type PgPoolOptions,
+  type PgPool, type PgPoolClient, type PgQueryResult, type PgCursor } from "./pg-types.js";
 
 export type { TransferNaming } from './transfer-naming.js';

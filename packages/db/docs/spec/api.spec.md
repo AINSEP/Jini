@@ -27,6 +27,18 @@ import { restorePointFilename } from '@jini-ai/db/core';
 const name = restorePointFilename({ scopeId: 'workspace-1', watermarkAtCapture: 8, timestamp: 1234 });
 ```
 
+### PostgreSQL parser policy (`./core`)
+
+`pgTypesFor({ pg, parsers }: { pg: PgModule; parsers: Readonly<Record<number, (text: string) => unknown>> }, {} = {}) => NonNullable<PgPoolOptions['types']>`. It supplies per-pool getTypeParser, without changing global parsers.
+
+`PgModule` requires Pool constructor and types.getTypeParser; `PgPoolOptions` permits connectionString/host/port/user/database/max/idleTimeoutMillis/types. `PgPool` exposes connect() => Promise<PgPoolClient>, end(), options, on('error', listener). Client query(sql, parameters) => Promise<PgQueryResult<Row>> or query(PgCursor<Row>) => PgCursor<Row>, release(), optional processID. Result is command/rowCount/rows; cursor read(rowsCount)/close() are async.
+
+```ts
+import { pgTypesFor, PG_PARSERS } from '@jini-ai/db/core';
+const pool = new hostPg.Pool({ connectionString, types: pgTypesFor({ pg: hostPg, parsers: PG_PARSERS }) });
+// hostPg is the consumer's pg module; pool lifetime is owned here.
+```
+
 ## `./sqlite`
 
 | Entry point | Current signature and return |
@@ -53,19 +65,6 @@ const point = await ops.captureRestorePoint({ scopeId: 'workspace-1' });
 // Host owns the raw connection and must coordinate/reopen after a physical restore.
 ```
 
-## `./postgres`
-
-`pgTypesFor({ pg, parsers }: { pg: PgModule; parsers: Readonly<Record<number, (text: string) => unknown>> }, {} = {}) => NonNullable<PgPoolOptions['types']>`. It supplies per-pool getTypeParser, without changing global parsers.
-
-`PgModule` requires Pool constructor and types.getTypeParser; `PgPoolOptions` permits connectionString/host/port/user/database/max/idleTimeoutMillis/types. `PgPool` exposes connect() => Promise<PgPoolClient>, end(), options, on('error', listener). Client query(sql, parameters) => Promise<PgQueryResult<Row>> or query(PgCursor<Row>) => PgCursor<Row>, release(), optional processID. Result is command/rowCount/rows; cursor read(rowsCount)/close() are async.
-
-```ts
-import { pgTypesFor } from '@jini-ai/db/postgres';
-import { PG_PARSERS } from '@jini-ai/db/core';
-const pool = new hostPg.Pool({ connectionString, types: pgTypesFor({ pg: hostPg, parsers: PG_PARSERS }) });
-// hostPg is the consumer's pg module; pool lifetime is owned here.
-```
-
 ## `./pglite`
 
 | Entry point | Current signature and return |
@@ -78,10 +77,9 @@ const pool = new hostPg.Pool({ connectionString, types: pgTypesFor({ pg: hostPg,
 | `ensurePrivateDir` | `({ dir: string }, { privateParent?: boolean } = {}) => void` |
 | `pgliteLowMemoryStartParams` | `({ pglite: Pick<PgliteClass, 'defaultStartParams'> }, {} = {}) => string[]` |
 | `PgliteSocketServer` | `new (options: PgliteSocketServerOptions)` |
-| `errorResponseFrame` | `({ severity: 'ERROR' | 'FATAL', code: string, message: string }, {} = {}) => Buffer` |
 | `PgliteOwnerLockedError` | `new (dataDir: string, pid: number | undefined)` (positional exception) |
 
-`PgliteClass = typeof PGlite` from the consumer's optional peer. `PgliteOwner` provides readonly socketPath/socketDir, runExclusive(fn: (db: PGlite) => Promise<T>) => Promise<T>, close() => Promise<void>. Socket options require db/path, optional maxConnections/idleInTransactionTimeoutMs/log. Server provides path getter, start(), runExclusive(fn), stats() => `{ connections; queued }`, stop(). Server alone borrows db; owner closes its acquired db. `PGLITE_LOW_MEMORY_SETTINGS` exports start-param pairs for shared_buffers=16MB, work_mem=1MB, maintenance_work_mem=8MB, wal_buffers=256kB, max_connections=1.
+`PgliteClass = typeof PGlite` from the consumer's optional peer. `PgliteOwner` provides readonly socketPath/socketDir, runExclusive(fn: (db: PGlite) => Promise<T>) => Promise<T>, close() => Promise<void>. Socket options require db/path, optional maxConnections/idleInTransactionTimeoutMs/log. Server provides start(), runExclusive(fn), stats() => `{ connections; queued }`, stop(). Server alone borrows db; owner closes its acquired db. `pgliteLowMemoryStartParams` appends start-param pairs for shared_buffers=16MB, work_mem=1MB, maintenance_work_mem=8MB, wal_buffers=256kB, max_connections=1.
 
 ```ts
 import { startPgliteOwner } from '@jini-ai/db/pglite';
@@ -163,7 +161,7 @@ const socket = openPgliteSocketKernel({ pg: hostPg, socketPath: owner.socketPath
 
 `runMigrations(kernel, steps: readonly MigrationStep[], options: MigrationOptions) => Promise<MigrationReport>`; `assertValidSteps({ steps }, {} = {}) => void`; `hasLedger({ kernel, ledgerTable: string }, {} = {}) => Promise<boolean>`; `sourceChecksum({ text: string }, {} = {}) => string`. `runMigrations` retains the published commerce runner contract.
 
-`MigrationStep` requires id/checksum and up(kernel, context) => Promise<void>; optional prepare(kernel, context) runs outside transaction. `MigrationContext` carries optional backupPath and note(message: string). `MigrationOptions` requires ledgerTable and optional backupPath/schema/appName. `MigrationReport` has applied/alreadyApplied/notes string arrays. `MIGRATION_ID` is `/^\d{4}_[a-z0-9_]+$/`. `MigrationChecksumError` and `UnknownAppliedMigrationError` are public classes.
+`MigrationStep` requires id/checksum and up(kernel, context) => Promise<void>; optional prepare(kernel, context) runs outside transaction. `MigrationContext` carries optional backupPath and note(message: string). `MigrationOptions` requires ledgerTable and optional backupPath/schema/appName. `MigrationReport` has applied/alreadyApplied/notes string arrays. Migration IDs are validated internally against `/^\d{4}_[a-z0-9_]+$/`. `MigrationChecksumError` and `UnknownAppliedMigrationError` are public classes.
 
 ```ts
 import { runMigrations, sourceChecksum } from '@jini-ai/db/migrate';
@@ -273,4 +271,4 @@ Evidence: export barrels/current source and existing kernel, owner, ops, migrati
 
 ## Current manifest boundary
 
-The current `package.json` exposes `./core`, `./sqlite`, `./pglite`, `./postgres`, `./kernel`, `./kernel/sqlite`, `./kernel/pglite`, `./kernel/postgres`, `./migrate`, `./package.json`, `./transfer`, `./tools`, `./kernel/store-copy`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `./core`, `./sqlite`, `./pglite`, `./kernel`, `./kernel/sqlite`, `./kernel/pglite`, `./kernel/postgres`, `./migrate`, `./package.json`, `./transfer`, `./tools`, `./kernel/store-copy`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

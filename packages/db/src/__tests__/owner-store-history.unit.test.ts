@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import { openMemorySqliteKernel } from '../kernel/sqlite/index.js';
 import { ownedTransactionOf } from '../kernel/owned-transaction.js';
 import type { KyselyKernel } from '../kernel/port.js';
-import { executeDdl } from '../migrate/ddl.js';
+import { executeDdl } from '../migrate/index.js';
 import { runMigrations, sourceChecksum } from '../migrate/index.js';
 import { OWNER_STORE_LEDGER, ownerStoreDdl, ownerStoreMigration, ownerStoreMigrations } from '../owner-store/index.js';
 import { openSqlite } from './helpers.js';

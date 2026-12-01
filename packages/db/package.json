@@ -52,7 +52,6 @@
       "./core": "node",
       "./sqlite": "node",
       "./pglite": "node",
-      "./postgres": "node",
       "./kernel": "node",
       "./kernel/sqlite": "node",
       "./kernel/pglite": "node",
@@ -102,11 +101,6 @@
       "types": "./dist/pglite/index.d.ts",
       "import": "./dist/pglite/index.js",
       "default": "./dist/pglite/index.js"
-    },
-    "./postgres": {
-      "types": "./dist/postgres/index.d.ts",
-      "import": "./dist/postgres/index.js",
-      "default": "./dist/postgres/index.js"
     },
     "./kernel": {
       "types": "./dist/kernel/index.d.ts",
@@ -235,9 +229,6 @@
       ],
       "pglite": [
         "./dist/pglite/index.d.ts"
-      ],
-      "postgres": [
-        "./dist/postgres/index.d.ts"
       ],
       "kernel": [
         "./dist/kernel/index.d.ts"
