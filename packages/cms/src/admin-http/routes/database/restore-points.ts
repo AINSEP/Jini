@@ -99,23 +99,6 @@ function parseRestorePointCreateBody({ rawBody }: { rawBody: unknown }, _optiona
 }
 
 /**
- * Resolves the two fields the `capture` closure fills in, into the shape `restorePointsRepo.save`
- * persists — `watermarkAtCapture` defaults to `null` (never captured), `artifactRef` stays
- * `undefined` the same way the inline version did (see the 2026-07-16 note this route carries).
- *
- * @complexity O(1).
- */
-function toCapturedRow({ captured }: { captured: { artifactRef: string; watermarkAtCapture: number } | undefined }, _optional = {}): {
-  watermarkAtCapture: number | null;
-  artifactRef: string | undefined;
-} {
-  return {
-    watermarkAtCapture: captured?.watermarkAtCapture ?? null,
-    artifactRef: captured?.artifactRef,
-  };
-}
-
-/**
  * AC-11 idempotency check — if `idempotencyKey` already names a persisted restore point, reconstructs
  * the same `{id, costClass, kind}` summary shape a fresh create returns, instead of re-running the
  * real (costly) `capture()` and inserting a second ledger row. Must be called BEFORE `capture()`,
@@ -193,7 +176,9 @@ async function mintRestorePoint({ input, deps, principalId }: { input: RestorePo
     // 2026-07-16: was captured above but previously never persisted — the root cause of why
     // Recovery's restore ceremony could only write a "ledger-only" note (no way to know which
     // file to restore from). See `features/recovery/gated-hooks.ts`'s `buildRestoreHooks`.
-    ...toCapturedRow({ captured }),
+    // An injected mint operation may return without capture; preserve the legacy empty metadata.
+    watermarkAtCapture: captured?.watermarkAtCapture ?? null,
+    artifactRef: captured?.artifactRef,
   });
   return summary;
 }

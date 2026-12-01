@@ -18,24 +18,11 @@ export interface FormsSubmissionInput { formId: string; submissionId: string }
 
 type SubmissionResponse = ReturnType<typeof toAdminFormSubmissionResponse>;
 
-/** Add the submission's notification delivery summary when this host reports one. */
-async function withNotificationDelivery({ deps, response, submissionId }: {
-  deps: Pick<FormsGetSubmissionRouteDeps, "workspaceId" | "formDeliveryStatus">; response: SubmissionResponse; submissionId: string;
-}, _options = {}) {
-  if (deps.formDeliveryStatus?.notificationSummary) response.data.notificationDelivery = await deps.formDeliveryStatus.notificationSummary({ workspaceId: deps.workspaceId, submissionId });
-  return response;
-}
-
-/** The `:formId`/`:submissionId` params as the hand-written routes read them. */
-const parseSubmissionParams = (params: Record<string, string>): FormsSubmissionInput => ({
-  formId: routeParam({ params, name: "formId" }), submissionId: routeParam({ params, name: "submissionId" }),
-});
-
 /** GET one submission's full field values (`FORMS_GET_SUBMISSION`, REQ-13). */
 export const formsGetSubmissionRoute = defineJsonRoute<FormsSubmissionInput, SubmissionResponse, FormsGetSubmissionRouteDeps, FormsRoutePrincipal>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/forms/:formId/submissions/:submissionId",
-  parse: (raw) => ok({ value: parseSubmissionParams(raw.params) }),
+  parse: (raw) => ok({ value: { formId: routeParam({ params: raw.params, name: "formId" }), submissionId: routeParam({ params: raw.params, name: "submissionId" }) } }),
   handle: async ({ input, deps, authorize }) => {
     const { formId, submissionId } = input;
     await authorizeForms({ authorize, permission: "admin.forms.submissions.read", entityType: "form_submission" }, { entityId: submissionId });
@@ -48,6 +35,8 @@ export const formsGetSubmissionRoute = defineJsonRoute<FormsSubmissionInput, Sub
 
     const submission = await findSubmissionScopedToDefinition({ deps, definitionId: definition.id, submissionId });
     if (!submission) rejectFormSubmissionNotFound({ submissionId });
-    return ok({ value: await withNotificationDelivery({ deps, response: toAdminFormSubmissionResponse({ submission }), submissionId }) });
+    const response = toAdminFormSubmissionResponse({ submission });
+    if (deps.formDeliveryStatus?.notificationSummary) response.data.notificationDelivery = await deps.formDeliveryStatus.notificationSummary({ workspaceId: deps.workspaceId, submissionId });
+    return ok({ value: response });
   },
 });
