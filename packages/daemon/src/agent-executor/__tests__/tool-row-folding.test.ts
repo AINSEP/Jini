@@ -11,7 +11,12 @@ import { translateAgentRuntimeEvent } from '../event-translation.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
 
 // The production binding, asked for a def declaring the dialect, as the launcher asks it.
-const receiptFor = (kind: string) => agentRuntimeFixture().strategies.for({ def: { eventParser: kind } as never });
+function receiptFor(kind: string) {
+  const runtime = agentRuntimeFixture();
+  const def = runtime.defs.get({ id: kind });
+  if (!def) throw new Error(`Missing runtime definition: ${kind}`);
+  return runtime.strategies.for({ def });
+}
 
 for (const kind of ['opencode', 'codex']) {
   it(`${kind}: shows one tool row for a CLI call and its bridge execution`, async () => {
@@ -30,9 +35,9 @@ for (const kind of ['opencode', 'codex']) {
     const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });
     const input = { path: 'a' };
     const item = { id: 'cli', type: 'mcp_tool_call', server: 'host-server', tool: 'theme_read_file', arguments: input };
-    const adapt = receiptFor(kind).toolCallReceipt!;
+    const adapt = receiptFor(kind).toolCallReceipt;
     const receiver = (event: Record<string, unknown>) => {
-      const rawEvent = adapt({ event });
+      const rawEvent = adapt ? adapt({ event }) : event;
       const translated = translateAgentRuntimeEvent({ rawEvent });
       if (translated.kind === 'agent') save(translated.payload);
     };
@@ -54,9 +59,9 @@ for (const kind of ['opencode', 'codex']) {
 
 it('keeps repeated native calls and a refusal before the bridge visible', () => {
   const events: AgentEvent[] = [];
-  const adapt = receiptFor('codex').toolCallReceipt!;
+  const adapt = receiptFor('codex').toolCallReceipt;
   const receiver = (rawEvent: Record<string, unknown>) => {
-    const payload = adapt({ event: rawEvent });
+    const payload = adapt ? adapt({ event: rawEvent }) : rawEvent;
     const translated = translateAgentRuntimeEvent({ rawEvent: payload });
     if (translated.kind !== 'agent') return;
     const event = translateRunAgentPayload({ payload: translated.payload });

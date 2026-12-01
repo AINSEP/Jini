@@ -1955,7 +1955,6 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
 
 interface FakePiRpcAttachCall {
   readonly prompt: string;
-  readonly cwd: string;
   readonly model: string | null | undefined;
   readonly imagePaths: readonly string[] | undefined;
   readonly uploadRoot: string | undefined;
@@ -2007,7 +2006,6 @@ function createPiRpcHarness(options: PiRpcHarnessOptions = {}): PiRpcHarness {
   const fakeAttachPiRpcSession = ((requiredAttachOptions: {
     child: unknown;
     prompt: string;
-    cwd: string;
     model?: string | null;
     imagePaths?: readonly string[];
     uploadRoot?: string;
@@ -2016,7 +2014,6 @@ function createPiRpcHarness(options: PiRpcHarnessOptions = {}): PiRpcHarness {
     const attachOptions = { ...requiredAttachOptions, ...optionalAttachOptions };
     attachCalls.push({
       prompt: attachOptions.prompt,
-      cwd: attachOptions.cwd,
       model: attachOptions.model,
       imagePaths: attachOptions.imagePaths,
       uploadRoot: attachOptions.uploadRoot,
@@ -2068,7 +2065,7 @@ describe('AgentExecutor — pi-rpc dispatch (fake attachPiRpcSession)', () => {
     await runPromise;
 
     expect(attachCalls).toHaveLength(1);
-    expect(attachCalls[0]).toMatchObject({ prompt: 'do the thing', cwd: '/work' });
+    expect(attachCalls[0]).toMatchObject({ prompt: 'do the thing' });
 
     child.stdout.emit('data', 'raw pi stdout\n');
     child.stderr.emit('data', 'raw pi stderr\n');
@@ -2108,7 +2105,7 @@ describe('AgentExecutor — pi-rpc dispatch (fake attachPiRpcSession)', () => {
     await runPromise;
 
     // The shutdown grace is the runtime binding's (agent-runtime pins its precedence); the launcher passes none.
-    expect(attachCalls[0]?.optionKeys).toEqual(['child', 'cwd', 'prompt', 'send']);
+    expect(attachCalls[0]?.optionKeys).toEqual(['child', 'prompt', 'send']);
 
     child.emit('close', 0, null);
     await lifecycle.waitForTerminal({ runId: run.id });

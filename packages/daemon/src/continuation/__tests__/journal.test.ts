@@ -35,8 +35,9 @@ describe('createRunByteJournal', () => {
 
   it('leaves the dedicated log empty for runs with no recorded entries', async () => {
     const eventLog = createInMemoryEventLog({});
-    const journal = createRunByteJournal({ eventLog });
-    expect(await storedEntries({ eventLog, runId: 'never-recorded' })).toEqual([]);
+    createRunByteJournal({ eventLog });
+    expect(await eventLog.replay({ runId: 'never-recorded', afterCursor: null })).toEqual({ kind: 'unknown-run' });
+    expect(await eventLog.listRunIds({})).toEqual([]);
   });
 
   it('stores journal entries under a dedicated event name distinct from any RunProtocolEvent kind', async () => {
