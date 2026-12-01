@@ -614,16 +614,12 @@ function replacementPeerRecord({ record, existing, binding }: { record: PublishC
   const meta = binding.parseMeta({ meta: { ...existing?.meta, baseUrl: record.baseUrl, remoteWorkspaceId: record.remoteWorkspaceId } });
   return { ...peerScope({ binding }), workspaceId: record.workspaceId, id: record.id, binding: null,
     label: record.label, meta, sealed: record.sealed, updatedAt: record.updatedAt,
-    ...peerRevisionFields({ record, existing }), ...peerEnvelopeHint({ record, existing }) };
+    ...peerRevisionFields({ record, existing }),
+    ...(record.sealed ? { last4: existing?.last4 ?? null, tokenLength: existing?.tokenLength ?? null } : { last4: null, tokenLength: null }) };
 }
 
 function peerRevisionFields({ record, existing }: { record: PublishContentPeerRecord; existing: VaultRecord | null }, _options = {}): Pick<VaultRecord, "isDefault" | "revision" | "createdAt"> {
   return { isDefault: existing?.isDefault ?? false, revision: (existing?.revision ?? 0) + 1, createdAt: existing?.createdAt ?? record.createdAt };
-}
-
-function peerEnvelopeHint({ record, existing }: { record: PublishContentPeerRecord; existing: VaultRecord | null }, _options = {}): Pick<VaultRecord, "last4" | "tokenLength"> {
-  if (!record.sealed) return { last4: null, tokenLength: null };
-  return { last4: existing?.last4 ?? null, tokenLength: existing?.tokenLength ?? null };
 }
 
 async function vaultLabelConflicts({ vault, err, record, binding }: { vault: VaultRepoPort; err: unknown; record: PublishContentPeerRecord; binding: PublishContentPeerVaultBinding }, _options = {}): Promise<boolean> {
