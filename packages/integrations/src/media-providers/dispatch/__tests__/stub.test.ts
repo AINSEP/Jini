@@ -17,10 +17,8 @@ function baseCtx(overrides: Partial<RenderContext> = {}): RenderContext {
     loop: false,
     promptInfluence: undefined,
     imageRef: null,
-    imageRefs: [],
     requestInit: {},
     speechFormat: 'mp3',
-    onProgress: undefined,
     ...overrides,
   };
 }

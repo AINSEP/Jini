@@ -7,7 +7,7 @@ import { DEFAULT_BASE_URL_BY_PROTOCOL } from '../../execution/constants.js';
 import { useMediaProvidersTab } from '../react/hooks/useMediaProvidersTab.js';
 import type { MediaProviderCatalogPolicy, MediaProvidersPort } from '../ports.js';
 import type { MediaProviderMap } from '../types.js';
-import { findProvider, VENDOR_API_BASE_URLS, mediaProviderCatalogPolicy, DEFAULT_MEDIA_PROVIDER_CATALOG as VENDOR_MEDIA_CATALOG } from '@jini-ai/integrations/media-providers/catalog';
+import { findProvider, VENDOR_API_BASE_URLS, mediaProviderCatalogPolicy, CONFIGURABLE_MEDIA_PROVIDER_CATALOG as VENDOR_MEDIA_CATALOG } from '@jini-ai/integrations/media-providers/catalog';
 
 // The adapter implements the shared UI contract without a dependency on React or UI.
 const vendorPolicy: MediaProviderCatalogPolicy = mediaProviderCatalogPolicy;

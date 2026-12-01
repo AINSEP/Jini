@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { projectMediaProviderCatalog, type MediaProviderCatalogSource } from "../catalog-projection.js";
+import { projectMediaProviderCatalog } from "../catalog-projection.js";
+
+type MediaProviderCatalogSource = Parameters<typeof projectMediaProviderCatalog>[0]["registry"];
 
 it("collapses duplicate aliases and omits credential-bearing default URLs", () => {
   const registry = { providers: { list: () => [

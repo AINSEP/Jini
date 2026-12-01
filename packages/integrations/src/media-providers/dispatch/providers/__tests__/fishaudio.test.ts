@@ -1,6 +1,8 @@
+import { dispatchVendorRequest } from '../../vendor-adapter.js';
+import { createBuiltinVendorAdapterRegistry } from '../../vendor-registry.js';
 import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '../../node.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderFishAudioTTS } from '../fishaudio.js';
+
 import type { RenderContext } from '../../types.js';
 
 afterEach(() => {
@@ -23,17 +25,15 @@ function baseCtx(overrides: Partial<RenderContext> = {}): RenderContext {
     loop: false,
     promptInfluence: undefined,
     imageRef: null,
-    imageRefs: [],
     requestInit: {},
     speechFormat: 'mp3',
-    onProgress: undefined,
     ...overrides,
   };
 }
 
 describe('renderFishAudioTTS', () => {
     it('throws a clear error when no API key is configured', async () => {
-        await expect(renderFishAudioTTS({ ctx: baseCtx(), credentials: {} })).rejects.toThrow(/no FishAudio credential/);
+        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'fishaudio', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: {} })).rejects.toThrow(/no FishAudio credential/);
     });
     it('posts to the default base URL with the mapped model id and no reference_id when voice is blank', async () => {
         const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
@@ -50,7 +50,7 @@ describe('renderFishAudioTTS', () => {
             return new Response(Buffer.from('audio-bytes'), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        const result = await renderFishAudioTTS({ ctx: baseCtx(), credentials: { apiKey: 'fa-test' } });
+        const result = await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'fishaudio', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'fa-test' } });
         expect(result.bytes.toString('utf8')).toBe('audio-bytes');
         expect(result.providerNote).toBe('fishaudio/speech-1.6 · 11 bytes');
         expect(result.suggestedExt).toBe('.mp3');
@@ -61,7 +61,7 @@ describe('renderFishAudioTTS', () => {
             return new Response(Buffer.from('x'), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await renderFishAudioTTS({ ctx: baseCtx({ model: 'speech-1.5', wireModel: 'speech-1.5' }), credentials: { apiKey: 'fa-test' } });
+        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'fishaudio', routeKey: 'audio:speech' })!, ctx: baseCtx({ model: 'speech-1.5', wireModel: 'speech-1.5' }), credentials: { apiKey: 'fa-test' } });
     });
     it('prefers an explicit caller alias (wireModel != model) over the rename map', async () => {
         const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
@@ -69,7 +69,7 @@ describe('renderFishAudioTTS', () => {
             return new Response(Buffer.from('x'), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await renderFishAudioTTS({ ctx: baseCtx({ model: 'fish-speech-2', wireModel: 'my-deployment-alias' }), credentials: { apiKey: 'fa-test' } });
+        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'fishaudio', routeKey: 'audio:speech' })!, ctx: baseCtx({ model: 'fish-speech-2', wireModel: 'my-deployment-alias' }), credentials: { apiKey: 'fa-test' } });
     });
     it('defaults the prompt to "This is a test." when blank/whitespace-only', async () => {
         const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
@@ -77,7 +77,7 @@ describe('renderFishAudioTTS', () => {
             return new Response(Buffer.from('x'), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await renderFishAudioTTS({ ctx: baseCtx({ prompt: '   ' }), credentials: { apiKey: 'fa-test' } });
+        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'fishaudio', routeKey: 'audio:speech' })!, ctx: baseCtx({ prompt: '   ' }), credentials: { apiKey: 'fa-test' } });
     });
     it('sends reference_id when a voice is supplied, and a baseUrl with its trailing slash stripped', async () => {
         const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
@@ -86,15 +86,15 @@ describe('renderFishAudioTTS', () => {
             return new Response(Buffer.from('x'), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await renderFishAudioTTS({ ctx: baseCtx({ voice: 'voice-abc' }), credentials: { apiKey: 'fa-test', baseUrl: 'https://custom.fish.example.com/' } });
+        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'fishaudio', routeKey: 'audio:speech' })!, ctx: baseCtx({ voice: 'voice-abc' }), credentials: { apiKey: 'fa-test', baseUrl: 'https://custom.fish.example.com/' } });
     });
     it('throws a truncated, tagged error on a non-OK response', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('rate limited', { status: 429 })));
-        await expect(renderFishAudioTTS({ ctx: baseCtx(), credentials: { apiKey: 'fa-test' } })).rejects.toThrow(/^fishaudio tts 429: rate limited$/);
+        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'fishaudio', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'fa-test' } })).rejects.toThrow(/^fishaudio tts 429: rate limited$/);
     });
     it('throws when the response has zero bytes', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response(Buffer.alloc(0), { status: 200 })));
-        await expect(renderFishAudioTTS({ ctx: baseCtx(), credentials: { apiKey: 'fa-test' } })).rejects.toThrow(/zero bytes/);
+        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'fishaudio', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'fa-test' } })).rejects.toThrow(/zero bytes/);
     });
 });
 

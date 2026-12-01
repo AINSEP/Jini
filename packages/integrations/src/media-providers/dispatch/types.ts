@@ -3,7 +3,7 @@ import type { RequiredArgs, OptionalArgs } from '../../args.js';
  * The media dispatch engine's public types. Generalized from Open Design's
  * `apps/daemon/src/media/index.ts` `generateMedia` — the real multi-vendor
  * REST dispatch engine, not the substrate (`policy.ts`/`staging.ts`/
- * `task-store.ts`/`video-request.ts`/`capability-registry.ts`) already
+ * `task-store.ts`/`video-request.ts`) already
  * ported. See `archived provenance ledger` for the full port record: what's ported in
  * this pass vs explicitly deferred.
  *
@@ -170,10 +170,8 @@ export interface RenderContext extends MediaOutboundOptions {
   readonly loop: boolean;
   readonly promptInfluence: number | undefined;
   readonly imageRef: MediaImageReference | null;
-  readonly imageRefs: readonly MediaImageReference[];
   readonly requestInit: MediaGenerationRequestInit;
   readonly speechFormat: MediaSpeechFormat;
-  readonly onProgress?: ((message: string) => void) | undefined;
 }
 
 // Vendor contracts share RenderContext without importing dispatch or builtin composition.

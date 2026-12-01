@@ -75,56 +75,16 @@ function clampWithWarning(
 
 export type Renderer = (required: { ctx: RenderContext; credentials: ProviderCredentials }) => Promise<RenderResult>;
 
-/**
- * Routing table: `providerId` -> `surface` (or `surface:audioKind` for
- * audio) -> renderer, for vendors NOT yet migrated onto the generic
- * vendor-adapter dispatch engine. Mirrors the origin's if/else-if dispatch
- * chain — see `archived provenance ledger` for exactly which (provider, surface) pairs
- * from the origin are ported here vs deferred to a later pass.
- *
- * Empty as of 2026-07-21: every vendor previously listed here
- * (`imagerouter`/`custom-image`/`grok`/`nanobanana`/`openrouter`/
- * `volcengine`/`elevenlabs`/`aihubmix`) has migrated onto
- * host-populated vendor registries (see `builtin-vendors.ts` and each vendor's
- * explicit registration function; `grok` moved on to a host-contributed xAI plugin contribution) — joining `openai`/`minimax`/`senseaudio`/`fishaudio`, migrated the
- * pass before. Kept (not deleted) as `resolveRenderer`'s fallback path for
- * the next vendor this engine wires up.
- */
-const ROUTES: Readonly<Record<string, Readonly<Record<string, Renderer>>>> = {};
-
 function routeKeyFor(surface: MediaSurface, audioKind: AudioKind | undefined): string {
   return surface === 'audio' && audioKind ? `audio:${audioKind}` : surface;
 }
 
-/**
- * Looks up `providerId`/`routeKey` in a ROUTES-shaped table. Pulled out of
- * `resolveRenderer` into its own pure, exported function (operating on a
- * `routes` parameter rather than closing over the module-level `ROUTES`
- * constant) specifically so its `providerId`-found/not-found and
- * `routeKey`-found/not-found branches stay directly testable even while
- * the production `ROUTES` table itself is empty (every vendor wired into
- * this engine has migrated onto vendor adapters — see `ROUTES`'s own
- * doc comment above): exercising every branch through `resolveRenderer`
- * end-to-end would otherwise need a real, currently-nonexistent
- * ROUTES-only vendor to hit the "found" side. Same "extract to a
- * directly-testable pure function" pattern `context.ts`'s
- * `buildRenderContext` already established for the same reason.
- */
-export function lookupRoute({ routes, providerId, routeKey }: { routes: Readonly<Record<string, Readonly<Record<string, Renderer>>>>; providerId: string; routeKey: string }, _optional: Record<string, never> = {}): Renderer | undefined {
-  return routes[providerId]?.[routeKey];
-}
-
-/**
- * Resolves the renderer for `(providerId, routeKey)`: checks
- * the host registry first (vendors migrated onto the generic engine),
- * falling back to the static `ROUTES` table for everything else.
- */
 function resolveRenderer({ registry, providerId, routeKey }: { registry: VendorAdapterLookup; providerId: string; routeKey: string }): Renderer | undefined {
   const adapter = registry.get({ providerId, routeKey });
   if (adapter) {
     return ({ ctx, credentials }) => dispatchVendorRequest({ adapter, ctx, credentials });
   }
-  return lookupRoute({ routes: ROUTES, providerId, routeKey });
+  return undefined;
 }
 
 // A run's Stop signal can shorten the vendor deadline, never extend or replace it.
@@ -234,8 +194,6 @@ function engineRenderContext(required: {
     ...buildRenderContext({ request: request, resolvedAudioKind: resolvedAudioKind, length: length, duration: duration }),
     httpClient: options.httpClient,
     guardedFetch: options.guardedFetch,
-    ...(options.allowPrivateNetwork === undefined ? {} : { allowPrivateNetwork: options.allowPrivateNetwork }),
-    ...(options.outboundMessages === undefined ? {} : { outboundMessages: options.outboundMessages }),
   };
 }
 

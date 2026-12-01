@@ -30,7 +30,7 @@ import type { EgressRefusedErrorClass } from "./credential-ports.js";
 
 /** The host's dependency bag: its store `repo`, its guarded `httpClient`, a clock, an optional
  * positional audit sink and its installed auth-scheme loader. Extra fields (a sealer) pass through. */
-export interface CustomCredentialRequestHostDeps {
+interface CustomCredentialRequestHostDeps {
   readonly repo: unknown;
   readonly httpClient: unknown;
   readonly clock: Clock;
@@ -40,7 +40,7 @@ export interface CustomCredentialRequestHostDeps {
 
 /** What the host injects: its store reads, its client's send, its egress class, its default audit sink
  * and the remedy sentence appended to a saved-hosts refusal. */
-export interface CustomCredentialRequestHost<Deps extends CustomCredentialRequestHostDeps> {
+interface CustomCredentialRequestHost<Deps extends CustomCredentialRequestHostDeps> {
   /** Non-decrypting label lookup (origins only). */
   readonly describe: (deps: Pick<Deps, "repo">, input: { workspaceId: string; label: string }) => Promise<CredentialTarget | null>;
   /** Decrypting label lookup through the host's sealed store. */
@@ -55,10 +55,10 @@ export interface CustomCredentialRequestHost<Deps extends CustomCredentialReques
 }
 
 /** The host's request input: the pipeline's required fields plus optional headers/body. */
-export type CustomCredentialRequestInput = MakeCredentialedRequestInput & Pick<CredentialedRequestOptions, "headers" | "body">;
+type CustomCredentialRequestInput = MakeCredentialedRequestInput & Pick<CredentialedRequestOptions, "headers" | "body">;
 
 /** The four `(deps, input)` operations a host exposes to its tool handlers. */
-export interface CustomCredentialRequestOperations<Deps extends CustomCredentialRequestHostDeps> {
+interface CustomCredentialRequestOperations<Deps extends CustomCredentialRequestHostDeps> {
   readonly makeCredentialedRequest: (deps: Deps, input: CustomCredentialRequestInput) => Promise<CredentialedRequestExecutedResult>;
   readonly resolveRequestTarget: (deps: Pick<Deps, "repo">, input: { workspaceId: string; label: string; url: unknown }) => Promise<{ label: string; url: URL }>;
   readonly verifyCustomCredential: (deps: Deps, input: { workspaceId: string; label: unknown }) => Promise<CustomCredentialVerificationResult>;
