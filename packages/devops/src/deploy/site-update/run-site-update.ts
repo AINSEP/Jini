@@ -1,3 +1,4 @@
+import { errorMessageOf } from "@jini-ai/core/primitives";
 /**
  * @file The safety order for updating a live site: owner approval, backup, migration readiness
  * gate, deploy, live check, and rollback to the kept previous version when the check fails.
@@ -85,10 +86,6 @@ function finish(ctx: RunContext<unknown>, result: Finish): SiteUpdateRunResult {
   return { ...result, steps: ctx.steps };
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function refuse(ctx: RunContext<unknown>, detail: string, errorId?: string): SiteUpdateRunResult {
   log(ctx, 'approval', 'refused', detail);
   return finish(ctx, { outcome: 'refused', summary: detail, ...(errorId ? { errorId } : {}) });
@@ -132,7 +129,7 @@ async function backupStep(ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'ids'
     return { backupId };
   } catch (error) {
     const errorId = ctx.ports.ids.newId();
-    const summary = `${errorId}: The backup could not be made, so nothing was changed. ${messageOf(error)}`;
+    const summary = `${errorId}: The backup could not be made, so nothing was changed. ${errorMessageOf({ error })}`;
     log(ctx, 'backup', 'failed', summary);
     return finish(ctx, { outcome: 'failed', summary, errorId });
   }
@@ -156,7 +153,7 @@ async function readinessStep(ctx: RunContext<Pick<SiteUpdatePorts, 'readiness' |
     return finish(ctx, { outcome: 'blocked', summary: `Not updated: ${readiness.reason}`, backupId });
   } catch (error) {
     const errorId = ctx.ports.ids.newId();
-    const summary = `${errorId}: The readiness check could not run, so nothing was deployed. ${messageOf(error)}`;
+    const summary = `${errorId}: The readiness check could not run, so nothing was deployed. ${errorMessageOf({ error })}`;
     log(ctx, 'readiness', 'failed', summary);
     return finish(ctx, { outcome: 'failed', summary, backupId, errorId });
   }
@@ -179,7 +176,7 @@ async function rollbackStep(ctx: RunContext<{ site: Pick<SiteUpdatePort, 'rollba
   } catch (error) {
     const errorId = cause.errorId ?? ctx.ports.ids.newId();
     const summary = `${errorId}: ${cause.what} and going back to ${to} also failed. Restore backup ${backupId} by hand.`;
-    log(ctx, 'rollback', 'failed', `${summary} ${messageOf(error)}`);
+    log(ctx, 'rollback', 'failed', `${summary} ${errorMessageOf({ error })}`);
     return finish(ctx, { outcome: 'rollback-failed', summary, backupId, errorId });
   }
 }
@@ -192,7 +189,7 @@ async function verifyStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: stri
     reason = verification.status === 'healthy' ? null : verification.reason;
   } catch (error) {
     // A live check that cannot run proves nothing about the new version, so it counts as a failure.
-    reason = messageOf(error);
+    reason = errorMessageOf({ error });
   }
   if (reason !== null) {
     log(ctx, 'verify', 'failed', reason);
@@ -212,7 +209,7 @@ async function deployStep(ctx: RunContext, backupId: string): Promise<SiteUpdate
     log(ctx, 'apply', 'done', summary);
   } catch (error) {
     // The deploy may have half-landed, so a failed apply is undone like a failed live check.
-    return applyFailedStep(ctx, backupId, messageOf(error));
+    return applyFailedStep(ctx, backupId, errorMessageOf({ error }));
   }
   return verifyStep(ctx, backupId);
 }

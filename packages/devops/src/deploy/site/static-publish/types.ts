@@ -6,14 +6,8 @@ import type { UUID } from "@jini-ai/core/primitives";
  * @file Domain types for one-shot static-site publishing through a deploy target an Agent Plugin
  * contributes (`../deploy-targets/`).
  *
- * Purpose:
- * Deliberately separate from this directory's sibling `../types.ts`/`../ports.ts`
- * (`DeploymentProviderPort`/`DeploymentTargetRecord`) — that machinery promotes an EXISTING git
- * commit through a GitHub App (`@jini-ai/agent-plugins/github/deployments/github.mjs`), continuous-deployment-shaped. This
- * feature does the opposite: it takes the host's own static export (`src/features/site-export`'s `exportSite`, bytes
- * this process just rendered, never a pre-existing commit) and hands the file set to a devops
- * `DeployTarget` — a one-shot "publish this exact file set" operation with no polling-run/webhook
- * lifecycle of its own. Two genuinely different problems that happen to share the word "deploy".
+ * Publishes the host's freshly rendered static export as a file set through a plugin target.
+ * Deployment run/release records in `../types.ts` describe a separate release-tracking lifecycle.
  *
  * How it relates to the project:
  * Target ids are OPEN strings (deploy plan T7): the set of targets, and each target's config

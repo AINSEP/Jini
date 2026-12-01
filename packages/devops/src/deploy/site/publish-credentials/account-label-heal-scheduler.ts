@@ -42,7 +42,7 @@ export function idsNeedingAccountLabelHeal({ credentials, canYieldAccountLabel }
   return credentials.filter((c) => c.accountLabel === null && canYieldAccountLabel(c.providerId)).map((c) => c.id);
 }
 
-export interface AccountLabelHealSchedulerDeps {
+interface AccountLabelHealSchedulerDeps {
   /** Attempts to heal exactly one row — expected to be `verifyAfterSave`-shaped (probe the real
    *  provider, then persist the label if one came back). May reject; a rejection is caught and
    *  reported via `onHealError`, never re-thrown into whatever triggered this heal. */
@@ -55,7 +55,7 @@ export interface AccountLabelHealSchedulerDeps {
   onHealError(required: { id: string; err: unknown }, options?: object): void;
 }
 
-export interface AccountLabelHealScheduler {
+interface AccountLabelHealScheduler {
   /**
    * Fires `deps.heal({ id })` for every id in `ids` not ALREADY in flight from a previous call — never
    * awaited, never throws, never returns a rejected (or any) Promise to the caller. Safe to call on

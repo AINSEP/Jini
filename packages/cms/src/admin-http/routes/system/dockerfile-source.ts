@@ -1,3 +1,4 @@
+import type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/deployment-admin";
 import { defineJsonRoute, ok, routeReply, type JsonRouteAuthorize, type JsonRouteSpec, type RouteReply } from '@jini-ai/core/contracts/server';
 
 /**
@@ -38,12 +39,7 @@ import { defineJsonRoute, ok, routeReply, type JsonRouteAuthorize, type JsonRout
  */
 
 /** The file's state as the host reads it. `etag` is the content-derived validator, never put in a body. */
-export interface DockerfileSourceSnapshot {
-  exists: boolean;
-  /** `null` when `exists` is false — never an empty string standing in for "missing". */
-  contents: string | null;
-  etag: string;
-}
+export type { DockerfileSourceSnapshot } from "@jini-ai/core/contracts/site/deployment-admin";
 
 /** The host's conditional write: written, or refused with what is actually on disk now. */
 export type DockerfileWriteResult = { ok: true; snapshot: DockerfileSourceSnapshot } | { ok: false; current: DockerfileSourceSnapshot };

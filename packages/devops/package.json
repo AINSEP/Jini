@@ -112,7 +112,6 @@
       "./backup/site/owned-temp-root": "node",
       "./backup/site/import-backend": "node",
       "./backup/site/import-backend-steps": "node",
-      "./deploy/site/ports": "universal",
       "./deploy/site/deploy-config": "node",
       "./deploy/site/deploy-config-registry": "node",
       "./static-export/site/export-preflight": "node",
@@ -745,11 +744,6 @@
       "types": "./dist/backup/site/import-backend-steps.d.ts",
       "import": "./dist/backup/site/import-backend-steps.js",
       "default": "./dist/backup/site/import-backend-steps.js"
-    },
-    "./deploy/site/ports": {
-      "types": "./dist/deploy/site/ports.d.ts",
-      "import": "./dist/deploy/site/ports.js",
-      "default": "./dist/deploy/site/ports.js"
     },
     "./deploy/site/deploy-config": {
       "types": "./dist/deploy/site/deploy-config.d.ts",

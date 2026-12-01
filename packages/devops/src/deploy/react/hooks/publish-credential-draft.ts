@@ -3,7 +3,7 @@ import type { AdminPublishCredentialProviderId, AdminPublishCredentialSummary } 
 import type { usePublishCredentials, RowFormState, SelectionState, PublishCredentialRowState } from "./use-publish-credentials.hooks.js";
 import { defaultCredentialForProvider } from "../rules.js";
 
-export function blankRowFormState(): RowFormState {
+function blankRowFormState(): RowFormState {
   return { values: {}, saving: false, error: null, verifying: false, verification: undefined, verifyError: null, verifiedCredentialId: null };
 }
 

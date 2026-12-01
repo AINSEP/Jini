@@ -2,9 +2,8 @@ import type { AdminPublishConnectionInput, AdminPublishCredentialProviderId, Adm
 import type { DeploymentEnvVarStatus, DeploymentOverviewSnapshot } from "@jini-ai/core/contracts/site/cms-system-deploy";
 import type { ExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run";
 
-export interface AdminPublishTargetField { name: string; label: string; required?: boolean; help?: string; userHelp?: string; secret?: true }
-export interface AdminPublishTargetCredentialSpec { help?: string; userHelp?: string; vendorLabel?: string; tokenField: string; tokenPageUrl?: string; fields: AdminPublishTargetField[] }
-export interface AdminPublishTargetDescriptor { id: string; label: string; configFields: AdminPublishTargetField[]; credential?: AdminPublishTargetCredentialSpec; projectName?: { label: string; help?: string }; i18n?: Record<string, Record<string, string>> }
+import type { AdminPublishTargetField, AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor } from "@jini-ai/core/contracts/site/deployment-admin";
+export type { AdminPublishTargetField, AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor } from "@jini-ai/core/contracts/site/deployment-admin";
 import { trimChars } from "@jini-ai/core/primitives";
 
 /**
@@ -45,9 +44,9 @@ export const PUBLISH_CREDENTIAL_ROW_LABEL = "default";
  * @complexity O(n) in this workspace's total saved-credential count (small — see
  *   `VendorCredentialSetRepoPort.listByWorkspace`'s own doc for why no cap is needed).
  */
-export function credentialsForProvider(
-  { credentials, providerId }: { credentials: readonly AdminPublishCredentialSummary[]; providerId: AdminPublishCredentialProviderId }, _optional: Record<string, never> = {},
-): AdminPublishCredentialSummary[] {
+export function credentialsForProvider<Credential extends { providerId: string }>(
+  { credentials, providerId }: { credentials: readonly Credential[]; providerId: string }, _optional: Record<string, never> = {},
+): Credential[] {
   return credentials.filter((credential) => credential.providerId === providerId);
 }
 
@@ -62,9 +61,9 @@ export function credentialsForProvider(
  * against data this UI itself ever wrote.
  * @complexity O(n) in this provider's own (small) saved-connection count.
  */
-export function defaultCredentialForProvider(
-  { credentials, providerId }: { credentials: readonly AdminPublishCredentialSummary[]; providerId: AdminPublishCredentialProviderId }, _optional: Record<string, never> = {},
-): AdminPublishCredentialSummary | undefined {
+export function defaultCredentialForProvider<Credential extends { providerId: string; isDefault: boolean }>(
+  { credentials, providerId }: { credentials: readonly Credential[]; providerId: string }, _optional: Record<string, never> = {},
+): Credential | undefined {
   const forProvider = credentialsForProvider({ credentials, providerId });
   return forProvider.find((credential) => credential.isDefault) ?? forProvider[0];
 }
@@ -124,7 +123,7 @@ export function requiredFieldsFilled(
 /** The declared fields' values, trimmed, with blank ones dropped — so a blank optional field (a
  *  branch, a team) gets the server's own default instead of an explicit empty string, and
  *  undeclared keys never reach the wire. @complexity O(f). */
-export function declaredFieldValues(
+function declaredFieldValues(
   { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string>> }, _optional: Record<string, never> = {},
 ): Record<string, string> {
   const out: Record<string, string> = {};
