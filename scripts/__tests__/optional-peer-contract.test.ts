@@ -76,7 +76,7 @@ it.each([
   ['db', 'better-sqlite3'], ['db', 'pg'], ['db', '@electric-sql/pglite'], ['server', 'node-pty'],
   ['capability-providers', 'ws'], ['user-management', 'argon2'], ['cms', 'sharp'],
   ['cms', 'jsdom'], ['ui', 'grapesjs'],
-  ['ui', 'shiki'], ['sandbox', '@e2b/code-interpreter'],
+  ['ui', 'shiki'],
   // Host frameworks used only by opt-in subpaths or types must not be auto-installed by npm/pnpm.
   ['cms', 'express'], ['commerce', 'express'], ['commerce', 'react'],
   ['admin', 'react'], ['chat', 'react'], ['user-management', 'react'], ['vibecoding', 'react'],

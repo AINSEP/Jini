@@ -9,5 +9,3 @@ export * from './api.js';
 export * from './registry.js';
 export * from './indexer.js';
 export * from './service.js';
-
-export type { SearchProviderModule } from './contract.js';

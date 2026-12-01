@@ -5,7 +5,7 @@
  * returned only when it belongs to this site and workspace and the host's access port confirms it
  * is visible right now. A provider's index may lag a publish/unpublish; the access port never does.
  */
-import { guarded } from './indexer-write.js';
+import { createProviderContextResolver, guarded } from './indexer-write.js';
 import type { ProviderRegistry, ProviderResult } from '@jini-ai/core/provider-registry';
 import { encodeSearchKey } from './contract.js';
 import type { SearchPage, SearchProvider, SearchProviderContext, SearchQuery, SearchServiceResult } from '@jini-ai/core/contracts/site/search';
@@ -60,28 +60,18 @@ function readLimit(limit: number | undefined): number | SearchServiceResult {
 export function createSearchService(required: SearchServiceRequired, optional: SearchServiceOptional = {}): SearchService {
   const { registry, targets, state, access } = required;
   const { timeoutMs = 3000, delay = defaultDelay } = optional;
+  const resolve = createProviderContextResolver({ registry, contextFor: input => required.contextFor(input) });
 
   /** The active target's provider and context, or null when search is not configured. */
-  const activeProvider = async (siteId: string, workspaceId: string) => {
+  const activeProvider = async ({ siteId, workspaceId }: { siteId: string; workspaceId: string }) => {
     const { active } = await targets.get({ siteId });
     if (active === null) return null;
-    const provider = registry.get({ id: active.providerId })?.provider;
-    if (!provider) return null;
-    const ctx = await required.contextFor({ target: active, workspaceId });
-    return ctx ? { active, provider, ctx } : null;
+    const resolved = await resolve({ target: active, workspaceId });
+    return resolved ? { active, ...resolved } : null;
   };
 
   /** Fail closed: only this site's and workspace's hits that the access port confirms right now. */
   const revalidate = createSearchRevalidator(access);
-
-  const targetStatus = async (target: SearchTarget | null): Promise<SearchTargetStatus | null> => {
-    if (target === null) return null;
-    return {
-      providerId: target.providerId, generation: target.generation,
-      registered: registry.has({ id: target.providerId }),
-      counts: await state.counts({ target }),
-    };
-  };
 
   return {
     async query({ siteId, workspaceId, query }, { audiences } = {}): Promise<SearchServiceResult> {
@@ -89,7 +79,7 @@ export function createSearchService(required: SearchServiceRequired, optional: S
       if (text.length === 0) return { status: 'invalid', message: 'text is required' };
       const limit = readLimit(query.limit);
       if (typeof limit !== 'number') return limit;
-      const configured = await activeProvider(siteId, workspaceId);
+      const configured = await activeProvider({ siteId, workspaceId });
       if (!configured) return { status: 'unavailable', reason: 'not_configured' };
       const { active, provider, ctx } = configured;
       // Vendors are public-only: a viewer's audiences reach only a provider that may hold restricted
@@ -109,10 +99,25 @@ export function createSearchService(required: SearchServiceRequired, optional: S
       return { status: 'ok', providerId: active.providerId, page };
     },
 
-    async status({ siteId }) {
-      const { active, building } = await targets.get({ siteId });
-      return { siteId, active: await targetStatus(active), building: await targetStatus(building) };
-    },
+    status: createSearchStatus({ registry, state, targets }),
+  };
+}
+
+function createSearchStatus(
+  { registry, state, targets }: Pick<SearchServiceRequired, 'registry' | 'state' | 'targets'>,
+  _optional: Record<string, never> = {},
+): SearchService['status'] {
+  const targetStatus = async ({ target }: { target: SearchTarget | null }): Promise<SearchTargetStatus | null> => {
+    if (target === null) return null;
+    return {
+      providerId: target.providerId, generation: target.generation,
+      registered: registry.has({ id: target.providerId }),
+      counts: await state.counts({ target }),
+    };
+  };
+  return async ({ siteId }) => {
+    const { active, building } = await targets.get({ siteId });
+    return { siteId, active: await targetStatus({ target: active }), building: await targetStatus({ target: building }) };
   };
 }
 

@@ -10,4 +10,3 @@ scheduling and resource budgets. Each call gets a fresh worker.
 
 The unused E2B workspace adapter and its provider-only core were retired. Their source,
 behavior and restoration commands are recorded in [the cut log](../../development/cut-log/w2-139.md).
-The legacy E2B SDK dependency declarations remain because this cut prohibits dependency changes.

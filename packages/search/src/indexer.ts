@@ -15,9 +15,9 @@ import { type ProviderRegistry } from '@jini-ai/core/provider-registry';
 import type { SearchProvider, SearchProviderContext } from '@jini-ai/core/contracts/site/search';
 import { type SearchIndexer } from './api.js';
 import { type SearchDocumentSource, type SearchIndexStatePort, type SearchSourceEvent, type SearchTarget, type SearchTargetPort } from './ports.js';
-import { createIndexerResolve, createIndexerPlanRow, createIndexerPutPlan, createIndexerFreshRecords, createIndexerSettleCall, createIndexerWriteChunks, createIndexerWriteToTarget, createIndexerCurrentTargets } from './indexer-write.js';
-import { createIndexerSettleObserved, createIndexerSettledRow, createIndexerSettleTask, createIndexerCheckRevisions, createIndexerCheckChunk, createIndexerSettleInFlight, createIndexerRewriteRow, createIndexerReconcileTarget, createIndexerReconcile } from './indexer-reconcile.js';
-import { createIndexerScanSource, createIndexerPromote, createIndexerDropRetired, createIndexerBackfillTarget, createIndexerReadMarks, createIndexerBackfill, createIndexerStartRebuild } from './indexer-backfill.js';
+import { createProviderContextResolver, createIndexerWriteToTarget, createIndexerCurrentTargets } from './indexer-write.js';
+import { createIndexerReconcile } from './indexer-reconcile.js';
+import { createIndexerDropRetired, createIndexerBackfill, createIndexerStartRebuild } from './indexer-backfill.js';
 
 export interface SearchIndexerRequired {
   readonly sources: readonly SearchDocumentSource[];
@@ -29,54 +29,28 @@ export interface SearchIndexerRequired {
   now(): number;
 }
 
-export interface SearchIndexerOptional {
-  /** Write attempts per key and revision before `reconcile` stops retrying a `failed` row. */
-  readonly maxAttempts?: number;
-  /** Records requested per `scan` page during backfill. */
-  readonly scanPageSize?: number;
-}
 /**
  * Build the single-writer indexer.
  * @param required - Sources, provider registry and the host's target/state/site/context ports.
- * @param optional.maxAttempts - Retry bound for `failed` rows (default 5).
- * @param optional.scanPageSize - Backfill page size (default 100).
  * @returns The {@link SearchIndexer} the composition root wires to its bus and background job.
  * @complexity handleEvent O(targets · state lookups); reconcile O(limit) per target; backfill
- *   O(pageBudget · scanPageSize).
+ *   scans at most pageBudget pages of 100 records.
  */
-export function createSearchIndexer(required: SearchIndexerRequired, optional: SearchIndexerOptional = {}): SearchIndexer {
+export function createSearchIndexer(required: SearchIndexerRequired, _optional: Record<string, never> = {}): SearchIndexer {
   const { sources, registry, targets, state, now } = required;
-  const { maxAttempts = 5, scanPageSize = 100 } = optional;
-  const resolve = createIndexerResolve({ required, registry });
-  const planRow = createIndexerPlanRow({ now });
-  const putPlan = createIndexerPutPlan({ state, planRow });
-  const settleObserved = createIndexerSettleObserved({ state });
-  const freshRecords = createIndexerFreshRecords({ state });
-  const settleCall = createIndexerSettleCall({ state, planRow });
-  const writeChunks = createIndexerWriteChunks({ settleCall });
-  const writeToTarget = createIndexerWriteToTarget({ resolve, putPlan, freshRecords, writeChunks });
+  const resolve = createProviderContextResolver({ registry, contextFor: input => required.contextFor(input) });
+  const writeToTarget = createIndexerWriteToTarget({ resolve, state, now });
   const currentTargets = createIndexerCurrentTargets({ targets });
-  const settledRow = createIndexerSettledRow({ now });
-  const settleTask = createIndexerSettleTask({ settleObserved, settledRow });
-  const checkChunk = createIndexerCheckChunk({ settleObserved, settledRow });
-  const checkRevisions = createIndexerCheckRevisions({ checkChunk });
-  const settleInFlight = createIndexerSettleInFlight({ settleTask, checkRevisions });
-  const rewriteRow = createIndexerRewriteRow({ sources, now, settleObserved, writeToTarget, settledRow });
-  const reconcileTarget = createIndexerReconcileTarget({ state, maxAttempts, resolve, settleInFlight, rewriteRow });
-  const scanSource = createIndexerScanSource({ state, scanPageSize, writeToTarget });
   const dropRetired = createIndexerDropRetired({ targets, state, resolve });
-  const promote = createIndexerPromote({ targets, state, dropRetired });
-  const backfillTarget = createIndexerBackfillTarget({ sources, scanSource });
-  const readMarks = createIndexerReadMarks({ sources, state });
 
   return {
     eventNames: [...new Set(sources.flatMap(source => source.events))],
 
     handleEvent: createIndexerHandleEvent({ required, sources, writeToTarget, currentTargets }),
 
-    reconcile: createIndexerReconcile({ state, currentTargets, reconcileTarget, dropRetired }),
+    reconcile: createIndexerReconcile({ state, now, sources, resolve, writeToTarget, currentTargets, dropRetired }),
 
-    backfill: createIndexerBackfill({ targets, resolve, promote, backfillTarget, readMarks }),
+    backfill: createIndexerBackfill({ targets, sources, state, resolve, dropRetired, writeToTarget }),
 
     startRebuild: createIndexerStartRebuild({ targets }),
   };

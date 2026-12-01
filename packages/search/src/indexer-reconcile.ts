@@ -3,16 +3,17 @@ import type { SearchProvider, SearchRevisionState } from '@jini-ai/core/contract
 import { type SearchIndexer } from './api.js';
 import { type SearchIndexStatePort, type SearchIndexStateRow, type SearchIndexStatus, type SearchTarget } from './ports.js';
 import type { SearchIndexerRequired } from './indexer.js';
-import { type Resolved, type Settle, guarded, chunks, type createIndexerResolve, type createIndexerWriteToTarget, type createIndexerCurrentTargets } from './indexer-write.js';
+import { type Resolved, type Settle, guarded, chunks, type createProviderContextResolver, type createIndexerWriteToTarget, type createIndexerCurrentTargets } from './indexer-write.js';
 import type { createIndexerDropRetired } from './indexer-backfill.js';
 
 const RECONCILE_STATUSES: readonly SearchIndexStatus[] = ['pending', 'unknown', 'failed'];
+const MAX_ATTEMPTS = 5;
 /** Compare-and-swap a settled row against the identity the caller observed (see `settle`). */
-export function createIndexerSettleObserved({ state }: { state: SearchIndexStatePort }) {
+function createIndexerSettleObserved({ state }: { state: SearchIndexStatePort }, _optional: Record<string, never> = {}) {
   return (row: SearchIndexStateRow, settled: SearchIndexStateRow) =>
     state.settle({ row: settled, expected: { revision: row.revision, taskId: row.taskId ?? null } });
 }
-export function createIndexerSettledRow({ now }: { now: SearchIndexerRequired['now'] }) {
+function createIndexerSettledRow({ now }: { now: SearchIndexerRequired['now'] }, _optional: Record<string, never> = {}) {
   return (row: SearchIndexStateRow, settle: Settle): SearchIndexStateRow => ({
     target: row.target, key: row.key, revision: row.revision, deleted: row.deleted, attempts: row.attempts,
     status: settle.status, updatedAtMs: now(),
@@ -25,7 +26,7 @@ export function createIndexerSettledRow({ now }: { now: SearchIndexerRequired['n
    * only lands while the row still holds this revision AND this task: an event that wrote a newer
    * revision while the task was awaited keeps its own pending task (and its retry) intact.
    */
-export function createIndexerSettleTask(
+function createIndexerSettleTask(
   { settleObserved, settledRow }: {
     settleObserved: ReturnType<typeof createIndexerSettleObserved>;
     settledRow: ReturnType<typeof createIndexerSettledRow>;
@@ -52,12 +53,14 @@ export function createIndexerSettleTask(
    * marked indexed; anything else is returned for a re-load and re-write (never blindly marked
    * failed: an `unknown` outcome may well have happened).
    */
-export function createIndexerCheckRevisions(
-  { checkChunk }: {
-    checkChunk: ReturnType<typeof createIndexerCheckChunk>;
+function createIndexerCheckRevisions(
+  { settleObserved, settledRow }: {
+    settleObserved: ReturnType<typeof createIndexerSettleObserved>;
+    settledRow: ReturnType<typeof createIndexerSettledRow>;
   },
   _optional: Record<string, never> = {},
 ) {
+  const checkChunk = createIndexerCheckChunk({ settleObserved, settledRow });
   return async (rows: readonly SearchIndexStateRow[], resolved: Resolved): Promise<{ settled: number; rewrite: SearchIndexStateRow[] }> => {
     let settled = 0;
     const rewrite: SearchIndexStateRow[] = [];
@@ -71,7 +74,7 @@ export function createIndexerCheckRevisions(
 }
 
 /** One `revisionOf` call's worth of {@link checkRevisions}; an indeterminate answer leaves the rows as they are. */
-export function createIndexerCheckChunk(
+function createIndexerCheckChunk(
   { settleObserved, settledRow }: {
     settleObserved: ReturnType<typeof createIndexerSettleObserved>;
     settledRow: ReturnType<typeof createIndexerSettledRow>;
@@ -94,7 +97,7 @@ export function createIndexerCheckChunk(
 
 /** `pending` rows with a task are awaited; `unknown` rows (and a `pending` row whose process died
    * between marking and the call, so it has no task) are checked with `revisionOf`. */
-export function createIndexerSettleInFlight(
+function createIndexerSettleInFlight(
   { settleTask, checkRevisions }: {
     settleTask: ReturnType<typeof createIndexerSettleTask>;
     checkRevisions: ReturnType<typeof createIndexerCheckRevisions>;
@@ -115,7 +118,7 @@ export function createIndexerSettleInFlight(
 }
 
 /** Re-load the row's document from its source and write the current truth again (a retry). */
-export function createIndexerRewriteRow(
+function createIndexerRewriteRow(
   { sources, now, settleObserved, writeToTarget, settledRow }: {
     sources: SearchIndexerRequired['sources'];
     now: SearchIndexerRequired['now'];
@@ -136,11 +139,10 @@ export function createIndexerRewriteRow(
   };
 }
 
-export function createIndexerReconcileTarget(
-  { state, maxAttempts, resolve, settleInFlight, rewriteRow }: {
+function createIndexerReconcileTarget(
+  { state, resolve, settleInFlight, rewriteRow }: {
     state: SearchIndexStatePort;
-    maxAttempts: number;
-    resolve: ReturnType<typeof createIndexerResolve>;
+    resolve: ReturnType<typeof createProviderContextResolver>;
     settleInFlight: ReturnType<typeof createIndexerSettleInFlight>;
     rewriteRow: ReturnType<typeof createIndexerRewriteRow>;
   },
@@ -148,10 +150,10 @@ export function createIndexerReconcileTarget(
 ) {
   return async (target: SearchTarget, workspaceId: string, limit: number): Promise<number> => {
     // Exhausted failures are excluded before the limit, or the oldest of them would fill every sweep.
-    const rows = await state.listByStatus({ target, statuses: RECONCILE_STATUSES, limit }, { failedBelowAttempts: maxAttempts });
-    const retry = rows.filter(row => row.status === 'failed' && row.attempts < maxAttempts);
+    const rows = await state.listByStatus({ target, statuses: RECONCILE_STATUSES, limit }, { failedBelowAttempts: MAX_ATTEMPTS });
+    const retry = rows.filter(row => row.status === 'failed' && row.attempts < MAX_ATTEMPTS);
     const inFlight = rows.filter(row => row.status !== 'failed');
-    const resolved = inFlight.length === 0 ? null : await resolve(target, workspaceId);
+    const resolved = inFlight.length === 0 ? null : await resolve({ target, workspaceId });
     // Without a provider nothing in flight can be checked; those rows wait for configuration.
     const inFlightResult = resolved ? await settleInFlight(inFlight, resolved) : { settled: 0, rewrite: [] };
     let settled = inFlightResult.settled;
@@ -160,14 +162,25 @@ export function createIndexerReconcileTarget(
   };
 }
 export function createIndexerReconcile(
-  { state, currentTargets, reconcileTarget, dropRetired }: {
+  { state, now, sources, resolve, writeToTarget, currentTargets, dropRetired }: {
     state: SearchIndexStatePort;
+    now: SearchIndexerRequired['now'];
+    sources: SearchIndexerRequired['sources'];
+    resolve: ReturnType<typeof createProviderContextResolver>;
+    writeToTarget: ReturnType<typeof createIndexerWriteToTarget>;
     currentTargets: ReturnType<typeof createIndexerCurrentTargets>;
-    reconcileTarget: ReturnType<typeof createIndexerReconcileTarget>;
     dropRetired: ReturnType<typeof createIndexerDropRetired>;
   },
   _optional: Record<string, never> = {},
 ): SearchIndexer['reconcile'] {
+  const settleObserved = createIndexerSettleObserved({ state });
+  const settledRow = createIndexerSettledRow({ now });
+  const settleInFlight = createIndexerSettleInFlight({
+    settleTask: createIndexerSettleTask({ settleObserved, settledRow }),
+    checkRevisions: createIndexerCheckRevisions({ settleObserved, settledRow }),
+  });
+  const rewriteRow = createIndexerRewriteRow({ sources, now, settleObserved, writeToTarget, settledRow });
+  const reconcileTarget = createIndexerReconcileTarget({ state, resolve, settleInFlight, rewriteRow });
   return async ({ siteId, workspaceId }, { limit = 50 } = {}) => {
     // Retries the index drop of every replaced generation not yet confirmed gone.
     await dropRetired(siteId, workspaceId);

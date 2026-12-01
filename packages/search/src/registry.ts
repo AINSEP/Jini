@@ -71,16 +71,14 @@ export function validateSearchProvider(required: { readonly provider: unknown },
 /**
  * Build the host's search provider registry.
  * @param optional.seed - Core (built-in) providers, registered with the throwing policy.
- * @param optional.defaultProviderId - Defaults to the owner's built-in provider id.
  * @throws {ProviderRegistryError} When a seed provider is malformed or duplicated.
  * @complexity O(seed) to build; lookups O(1).
  */
 export function createSearchProviderRegistry(
   _required: Record<string, never> = {},
-  optional: { readonly seed?: readonly ProviderDefinition<SearchProvider>[]; readonly defaultProviderId?: string } = {},
+  { seed }: { readonly seed?: readonly ProviderDefinition<SearchProvider>[] } = {},
 ): SearchProviderRegistry {
-  const { seed, defaultProviderId = BUILTIN_SEARCH_PROVIDER_ID } = optional;
   return createProviderRegistry<SearchProvider>({ contract: SEARCH_CONTRACT }, {
-    defaultProviderId, validate: validateSearchProvider, ...(seed === undefined ? {} : { seed }),
+    defaultProviderId: BUILTIN_SEARCH_PROVIDER_ID, validate: validateSearchProvider, ...(seed === undefined ? {} : { seed }),
   });
 }

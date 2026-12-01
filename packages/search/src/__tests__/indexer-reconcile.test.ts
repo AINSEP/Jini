@@ -117,15 +117,15 @@ describe('createSearchIndexer — reconcile', () => {
     expect(result).toEqual({ settled: 0, remaining: 1 });
   });
 
-  it('retries failed rows below maxAttempts and leaves exhausted ones', async () => {
-    const { indexer, vendor, state, source } = setup({ optional: { maxAttempts: 2 } });
-    await state.put({ row: row({ documentId: 'retry', status: 'failed', attempts: 1 }) });
-    await state.put({ row: row({ documentId: 'spent', status: 'failed', attempts: 2 }) });
+  it('retries failed rows below five attempts and leaves exhausted ones', async () => {
+    const { indexer, vendor, state, source } = setup();
+    await state.put({ row: row({ documentId: 'retry', status: 'failed', attempts: 4 }) });
+    await state.put({ row: row({ documentId: 'spent', status: 'failed', attempts: 5 }) });
     source.records.set('retry', record('retry', 3));
     const result = await indexer.reconcile({ siteId: SITE, workspaceId: WS });
     expect(source.loads.map(l => l.documentId)).toEqual(['retry']);
     expect(vendor.calls.map(c => c.method)).toEqual(['upsert']);
-    expect(state.row(ACTIVE, key('retry'))).toMatchObject({ status: 'indexed', attempts: 2 });
+    expect(state.row(ACTIVE, key('retry'))).toMatchObject({ status: 'indexed', attempts: 5 });
     expect(state.row(ACTIVE, key('spent'))?.status).toBe('failed');
     expect(result).toEqual({ settled: 1, remaining: 1 });
   });
@@ -173,15 +173,15 @@ describe('createSearchIndexer — reconcile', () => {
   });
 
   it('exhausted failures never starve the actionable rows queued behind them', async () => {
-    const { indexer, vendor, state, source } = setup({ optional: { maxAttempts: 2 } });
-    for (const id of ['spent1', 'spent2', 'spent3']) await state.put({ row: row({ documentId: id, status: 'failed', attempts: 2 }) });
+    const { indexer, vendor, state, source } = setup();
+    for (const id of ['spent1', 'spent2', 'spent3']) await state.put({ row: row({ documentId: id, status: 'failed', attempts: 5 }) });
     await state.put({ row: row({ documentId: 'landed', status: 'unknown' }) });
-    await state.put({ row: row({ documentId: 'retry', status: 'failed', attempts: 1 }) });
+    await state.put({ row: row({ documentId: 'retry', status: 'failed', attempts: 4 }) });
     vendor.held.set(encodeSearchKey({ key: key('landed') }), { revision: 3, deleted: false });
     source.records.set('retry', record('retry', 3));
     const result = await indexer.reconcile({ siteId: SITE, workspaceId: WS }, { limit: 2 });
     expect(state.row(ACTIVE, key('landed'))?.status).toBe('indexed');
-    expect(state.row(ACTIVE, key('retry'))).toMatchObject({ status: 'indexed', attempts: 2 });
+    expect(state.row(ACTIVE, key('retry'))).toMatchObject({ status: 'indexed', attempts: 5 });
     expect(source.loads.map(l => l.documentId)).toEqual(['retry']);
     expect(result).toEqual({ settled: 2, remaining: 3 });
   });
