@@ -15,7 +15,7 @@ import type { AdmittedBrowserProvider } from "../browser-providers.js";
 import { enableDeclaredPlugin } from "../declarative-enable.js";
 import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import type { AttachmentSource } from "../hook-registry.js";
-import type { PluginManifest } from "../manifest-types.js";
+import type { PluginManifest } from "@jini-ai/core/contracts/site/host-node";
 import { quarantinePlugin } from "../quarantine.js";
 import { attachLoadedPlugin } from "../attach-loaded-plugin.js";
 import { assertPluginInstallIdle } from "./install.js";

@@ -1,3 +1,5 @@
+import type { MailFeedbackInboxPort } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailFeedbackInboxPort };
 /**
  * @file Inbound delivery feedback (bounces, complaints) — one ingest, one suppression writer.
  *
@@ -13,17 +15,6 @@
 import type { MailFeedbackParser } from "./provider.js";
 import type { MailSuppressionRepoPort, MailSuppressionScope } from "./ports.js";
 import type { MailerFeedbackEvent } from "./types.js";
-
-export interface MailFeedbackInboxPort {
-  /**
-   * Insert-if-absent on (providerId, eventId). `duplicate` means this event was already applied
-   * (completed); `inserted` means it must be applied now: either new, or recorded earlier but never
-   * completed (the earlier attempt failed or stopped part-way).
-   */
-  record(required: { providerId: string; event: MailerFeedbackEvent & { eventId: string; recipient: string } }): Promise<"inserted" | "duplicate">;
-  /** Marks (providerId, eventId) applied; later `record` calls for it return `duplicate`. */
-  complete(required: { providerId: string; eventId: string }): Promise<void>;
-}
 
 export interface MailFeedbackIngestDeps {
   /** Only providers whose module ships a parser; others 404 so the route reveals nothing else. */

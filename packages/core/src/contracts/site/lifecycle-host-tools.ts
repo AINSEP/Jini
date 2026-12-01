@@ -2,9 +2,8 @@
  * @file The provider-status tool's row and port shapes, and the host plugin-maturity vocabulary,
  * as types only.
  *
- * An additive copy of the declarations in `@jini-ai/agent-plugins/lifecycle/host-tools`
- * (`provider-status-tool.ts`, `identity.ts`); that package keeps its identical declarations,
- * values and exports until the paired cutover.
+ * Shared declaration owner for `@jini-ai/agent-plugins/lifecycle/host-tools`, which retains
+ * the runtime tools, maturity decoder and established public type exports.
  */
 import type { ToolExecutionContext } from '../../tool-registry.js';
 

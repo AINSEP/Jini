@@ -1,8 +1,8 @@
 /**
  * @file The settings-route error mapping a host hands the settings HTTP adapter.
  *
- * Additive verbatim copy of the declaration in `@jini-ai/http-kit/settings` (`settings/shared.ts`);
- * http-kit keeps its identical declaration and exports until the paired cutover.
+ * Shared declaration owner for HTTP Kit and CMS error mappings. Each keeps its existing
+ * public type name and its own error response behavior.
  */
 
 export interface SettingsErrorMapping {

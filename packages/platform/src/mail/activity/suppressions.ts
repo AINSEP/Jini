@@ -1,3 +1,5 @@
+import type { MailSuppressionDeps } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailSuppressionDeps };
 /**
  * @file The suppression operations behind a host's list/remove tools and admin routes.
  *
@@ -11,18 +13,8 @@
  */
 import { ToolInputError } from "@jini-ai/core";
 import type { MailSuppressionScope } from "../ports.js";
-import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import type { MailActivityPosition, MailSuppressionAdminRepo, MailSuppressionEntry, MailSuppressionReason, MailSuppressionRemoval } from "./ports.js";
-import { MailActivityForbiddenError, nextMailCursor, readMailCursor, readMailPageLimit, type MailPermissionIds } from "./activity.js";
-
-export interface MailSuppressionDeps {
-  workspaceId: string;
-  authorize: AuthorizeFn;
-  permissions: MailPermissionIds;
-  ownerPrincipalId?: Promise<string>;
-  /** Absent in hermetic roots: every call refuses with {@link MailSuppressionsUnavailableError}. */
-  mailSuppressionAdmin?: MailSuppressionAdminRepo;
-}
+import type { MailActivityPosition, MailSuppressionAdminRepo, MailSuppressionEntry, MailSuppressionReason, MailSuppressionRemoval } from "@jini-ai/core/contracts/site/platform-mail";
+import { MailActivityForbiddenError, nextMailCursor, readMailCursor, readMailPageLimit } from "./activity.js";
 
 export class MailSuppressionsUnavailableError extends Error {
   constructor() {

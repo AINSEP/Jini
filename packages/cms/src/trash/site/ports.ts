@@ -22,28 +22,10 @@
  *
  * INTERFACES + TYPES ONLY — no logic lives here.
  */
-import type { TrashActor, TrashDisplay, TrashMarkerResult } from "../index.js";
+export type { RemoveEntity } from "@jini-ai/core/contracts/site/plugins-host";
 
 // No trash retention constant lives here (owner decision G7-4): the window is one host-owned
 // value, injected into `createTrashService` / `computePurgeAfter`, which have no default.
-
-/**
- * The function a domain's delete path receives through its own dependency object.
- *
- * Pre-bound at the composition root with that domain's `entityType`, so `post.ts`,
- * `redirects.ts`, the comments write-service and the media route import **no trash type and no
- * trash module**. They know only that deleting is something they delegate.
- */
-export type RemoveEntity = (required: {
-  workspaceId: string;
-  id: string;
-  display: TrashDisplay;
-  at: string;
-  expectedVersion: number | null;
-  actor: TrashActor;
-  /** Legacy widget adoption supplies its payload status here; composition forwards it as a Jini option. */
-  priorMarker?: string | null;
-}) => Promise<TrashMarkerResult>;
 
 /**
  * Runs `fn` inside one database transaction.

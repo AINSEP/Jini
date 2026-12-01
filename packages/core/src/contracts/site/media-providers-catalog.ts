@@ -27,8 +27,6 @@ export interface MediaProvider {
   readonly docsUrl?: string;
   readonly credentialsRequired?: boolean;
   readonly settingsVisible?: boolean;
-  readonly supportsCustomModel?: boolean;
-  readonly customModelPlaceholder?: string;
 }
 
 /** A specific generation model offered by a `MediaProvider`. */

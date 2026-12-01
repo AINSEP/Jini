@@ -1,3 +1,5 @@
+import type { ConfiguredMailSender, MailSenderIdentityPort } from "@jini-ai/core/contracts/site/platform-mail";
+export type { ConfiguredMailSender, MailSenderIdentityPort };
 import type { EmailAddress } from "./types.js";
 
 /**
@@ -27,22 +29,6 @@ export class SenderIdentityNotConfiguredError extends Error {
       `cannot send: real mail providers reject the placeholder no-reply@*.local sender. Configure a sender address the provider accepts.`);
     this.name = "SenderIdentityNotConfiguredError";
   }
-}
-
-/** The site's saved sender, either part possibly absent. */
-export interface ConfiguredMailSender {
-  email?: string;
-  name?: string;
-}
-
-/** Resolves the `From` for one system email. */
-export interface MailSenderIdentityPort {
-  /**
-   * @param required.fallback The caller's placeholder sender; its `name` also fills in a missing
-   *   configured display name.
-   * @throws SenderIdentityNotConfiguredError See this file's header.
-   */
-  resolve(required: { workspaceId: string; fallback: EmailAddress }, optional?: Record<string, never>): Promise<EmailAddress>;
 }
 
 export interface CreateMailSenderIdentityResolverOptional {

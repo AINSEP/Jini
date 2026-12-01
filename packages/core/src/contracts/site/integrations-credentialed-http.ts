@@ -5,8 +5,8 @@
  * sit in core so a host can carry a registry without depending on the integrations package.
  */
 
-import type { CredentialAuthSchemeRule } from "../credentials.js";
-export type CredentialSchemeRule = CredentialAuthSchemeRule;
+import type { CredentialAuthSchemeRule as CredentialSchemeRule } from "../credentials.js";
+export type { CredentialSchemeRule };
 
 export interface CredentialSchemeRegistry {
   readonly rules: readonly CredentialSchemeRule[];

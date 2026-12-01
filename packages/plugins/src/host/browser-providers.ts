@@ -1,6 +1,6 @@
 /** Bundled chart declarations only. Trust comes from composition, never the manifest. */
-import type { BrowserProviderDeclaration, PluginValidationError } from './manifest-types.js';
-export type { BrowserProviderDeclaration } from './manifest-types.js';
+import type { BrowserProviderDeclaration, PluginValidationError } from '@jini-ai/core/contracts/site/host-node';
+export type { BrowserProviderDeclaration } from '@jini-ai/core/contracts/site/host-node';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 export interface BrowserProviderAsset {
   readonly path: string;

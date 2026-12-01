@@ -1,3 +1,5 @@
+import type { PluginInstallPreview, PluginInstallInput, PluginInstallerPort, PluginInstallOptions } from "@jini-ai/core/contracts/site/host-node";
+export type { PluginInstallPreview, PluginInstallInput, PluginInstallerPort, PluginInstallOptions };
 import { PluginInstallError } from '../plugin-tool-errors.js';
 import { readPluginIdentity, assertPluginIdentityAvailable } from "@jini-ai/core/plugin-directory";
 /** Local-install environment consent is host-owned; archiveReader owns zip-slip/decompression
@@ -12,29 +14,13 @@ import { lstat, realpath, readdir, readFile, open, mkdir, mkdtemp, writeFile, re
 import path from "node:path";
 import { createHash } from "node:crypto";
 import * as semver from "semver";
-import { validateManifest, validatePluginIdFormat, type PluginManifest, type PluginTier } from "../manifest.js";
+import { validateManifest, validatePluginIdFormat, type PluginManifest } from "../manifest.js";
 import type { ArchiveReaderPort, ManifestHostPorts, PluginTierPolicy } from "../ports.js";
 import type { PluginActivationRepoPort } from "../activation.js";
 import type { PluginConflict } from "../plugin-claims.js";
 import { PLUGIN_MANIFEST_FILENAME as MANIFEST, pluginManifestFilenames, type PluginManifestReadOptions, canonicalizePluginManifest } from "../plugin-format.js";
 
 export { PluginInstallError } from '../plugin-tool-errors.js';
-export interface PluginInstallPreview {
-  readonly warnings?: readonly string[];
-  readonly publisherId?: string;
-  readonly provides?: readonly string[];
-  readonly keywords?: readonly string[];
-  id: string; name: string; version: string; tier: PluginTier;
-  capabilities: readonly string[]; hooks: readonly string[];
-  /** `false` only for a tier-1 (manifest-only) package — the runtime never imports anything for it. */
-  hasCode: boolean; digest: string; upgradeFrom?: string;
-  /** Content-type keys the manifest declares (AW-7 Tier 1); created when the plugin is turned on. */
-  contentTypes: readonly string[];
-  /** What turning it on would clash with — see {@link PluginInstallDeps.conflicts}. Informational
-   *  only: not part of the consent digest, and enable re-checks (the enable-time conflict gate). */
-  conflicts: readonly PluginConflict[];
-}
-export type PluginInstallInput = ({ sourceDir: string; archive?: never } | { archive: Uint8Array; sourceDir?: never }) & { replace?: boolean };
 export interface PluginInstallDeps extends ManifestHostPorts {
   /** Internal authoring path only: append immutable versions while retaining rollback bytes.
    * Same-version replacement still refuses enabled plugins. Ordinary installs keep their policy. */
@@ -56,16 +42,6 @@ export interface PluginInstallDeps extends ManifestHostPorts {
    *  site-wide but activation is per workspace: the admin root answers for the workspace it serves
    *  (`composePluginRuntime`); the CLI, which names no workspace, answers none. */
   conflicts: (required: { manifest: PluginManifest }, optional?: Record<string, never>) => Promise<readonly PluginConflict[]>;
-}
-export interface PluginInstallerPort {
-  preview(required: PluginInstallInput, optional?: PluginInstallOptions): Promise<PluginInstallPreview>;
-  install(required: PluginInstallInput & { expectedDigest: string }, optional?: PluginInstallOptions): Promise<PluginInstallPreview>;
-}
-/** Not a model input: the source authoring service opts into immutable version publication. */
-export interface PluginInstallOptions {
-  readonly versionAppend?: boolean;
-  /** The caller's cancellation, checked before anything is staged and again before publication. */
-  readonly signal?: AbortSignal;
 }
 export interface PluginSnapshotLimits { readonly maxEntries?: number; readonly maxFileBytes?: number; readonly maxTotalBytes?: number }
 /** Retained bytes plus the entry count, including empty directories, for authoring preflight. */

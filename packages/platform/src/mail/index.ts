@@ -34,7 +34,7 @@ export { defaultMailProviderSetup, parseMailProviderSetup, parseMailProviderSetu
 export * from "./plugin-abi.js";
 export * from "./provider-mailer.js";
 export * from "./activity/vocabulary.js";
-export type * from "./activity/ports.js";
+export type { MailActivityRecord, MailFeedbackRecord, MailActivityPosition, MailActivityFilter, MailActivityRepo, MailSuppressionReason, MailSuppressionEntry, MailSuppressionRemoval, MailSuppressionListFilter, MailSuppressionAdminRepo } from "@jini-ai/core/contracts/site/platform-mail";
 export * from "./activity/activity.js";
 export * from "./activity/suppressions.js";
 export { createMailPurposeGateProbe } from "./purpose-gate-probe.js";
