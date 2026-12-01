@@ -197,9 +197,7 @@ function validateManifestDetails(
   _options: Record<string, never> = {},
 ): string | null {
   if (manifest.title !== undefined) {
-    const titleErr = validateBoundedString(manifest.title, 'artifactManifest.title', MAX_TITLE_LENGTH, {
-      allowEmpty: false,
-    });
+    const titleErr = validateBoundedString(manifest.title, 'artifactManifest.title', MAX_TITLE_LENGTH);
     if (titleErr) return titleErr;
   }
 
@@ -294,19 +292,6 @@ function normalizeManifestFiles(
   };
 }
 
-function stampManifestTimestamps(
-  { manifest, now }: { manifest: JsonRecord; now: string },
-  options: ValidateManifestOptions = {},
-): Pick<ArtifactManifest, 'createdAt' | 'updatedAt'> {
-  return {
-    createdAt: typeof manifest.createdAt === 'string' ? manifest.createdAt : now,
-    updatedAt:
-      options.preserveUpdatedAt && typeof manifest.updatedAt === 'string'
-        ? manifest.updatedAt
-        : now,
-  };
-}
-
 /** Normalizes a validated manifest payload into the stamped, canonical {@link ArtifactManifest} shape. */
 export function sanitizeManifest(
   { manifest, entry }: { manifest: JsonRecord; entry: string },
@@ -326,7 +311,11 @@ export function sanitizeManifest(
         : 'complete',
     exports: manifest.exports as readonly string[],
     ...files,
-    ...stampManifestTimestamps({ manifest, now }, options),
+    createdAt: typeof manifest.createdAt === 'string' ? manifest.createdAt : now,
+    updatedAt:
+      options.preserveUpdatedAt && typeof manifest.updatedAt === 'string'
+        ? manifest.updatedAt
+        : now,
     ...(manifest.sourceContextId !== undefined ? { sourceContextId: manifest.sourceContextId as string } : {}),
     ...(manifest.metadata !== undefined ? { metadata: manifest.metadata as Record<string, unknown> } : {}),
   };
