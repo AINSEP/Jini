@@ -72,17 +72,14 @@ export function usePageEditorLoad(input: { routeSlug: string; deps: PageEditorDe
   const pluginEmbeds = useRef<readonly AdminPagePluginEmbed[]>([]);
   const embedPlaceholderDescriber = useMemo(() => createEmbedPlaceholderDescriber({ t: boundT, parseEmbedMarkerConfig, embedMarkerTarget }, { pluginEmbeds: () => pluginEmbeds.current }), [boundT, createEmbedPlaceholderDescriber, parseEmbedMarkerConfig, embedMarkerTarget]);
   const pageKey = useMemo(() => ["pages", "detail", routeSlug] as const, [routeSlug]);
-  const fetchPage = useCallback(async () => {
-    const result = await port.getPage({ routeSlug: routeSlug === HOME_PAGE_HANDLE ? "/" : routeSlug });
+  const loadPage = useCallback(async ({ handle }: { handle: string }, _optional = {}) => {
+    const result = await port.getPage({ routeSlug: handle });
     pluginEmbeds.current = result.pluginEmbeds ?? [];
     return result;
-  }, [port, routeSlug]);
+  }, [port]);
+  const fetchPage = useCallback(() => loadPage({ handle: routeSlug === HOME_PAGE_HANDLE ? "/" : routeSlug }), [loadPage, routeSlug, HOME_PAGE_HANDLE]);
   const pageLoader = useCachedLoader({ key: pageKey, fetch: fetchPage }, { staleTime: 0 });
-  const readPage = useCallback((id: string) => pageLoader.load({ key: ["pages", "detail", id], fetch: async () => {
-    const result = await port.getPage({ routeSlug: id });
-    pluginEmbeds.current = result.pluginEmbeds ?? [];
-    return result;
-  } }), [port, pageLoader]);
+  const readPage = useCallback((id: string) => pageLoader.load({ key: ["pages", "detail", id], fetch: () => loadPage({ handle: id }) }), [loadPage, pageLoader]);
   const invalidate = useInvalidate();
   const fetchInitial = useCallback(async () => {
     // Loaded together: an empty template picker must not flash while presentation lags the page.
@@ -100,10 +97,10 @@ export function usePageEditorLoad(input: { routeSlug: string; deps: PageEditorDe
       throw error;
     }
   } }, { invalidates: [["pages"]] });
-  return { ...input, port, themeCanvasPort, navigate, t, locale, boundT, pluginEmbeds, embedPlaceholderDescriber, pageKey, fetchPage, pageLoader, readPage, invalidate, fetchInitial, initialKey, initial, hydratedRoute, write };
+  return { ...input, port, themeCanvasPort, navigate, t, locale, boundT, embedPlaceholderDescriber, readPage, initial, hydratedRoute, write };
 }
 
-export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}) {
+export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}): void {
   const { routeSlug, deps, navigate, t, locale, initial, hydratedRoute, setPage, setError, setTitle, setSlug, setStatus, setTemplateChoice, setSavedTemplateChoice, setAvailableTemplates, setActiveThemeId, setActiveThemeApiVersion, setActiveThemeTier, setHtml, setSavedHtml } = input;
 
   const { editorTemplateOptions, pageEditableHtml, slugRedirectPath } = deps;
@@ -145,5 +142,4 @@ export function usePageEditorHydration(input: ReturnType<typeof usePageEditorWor
       cancelled = true;
     };
   }, [routeSlug, initial, editorTemplateOptions, pageEditableHtml, slugRedirectPath]);
-  return { ...input, loadInputs };
 }

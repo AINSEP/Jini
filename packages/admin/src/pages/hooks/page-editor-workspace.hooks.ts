@@ -5,88 +5,10 @@ import type { SaveConflict as PageSaveConflict } from "../../shell/lib/version-c
 import type { PageEditorView } from "../page-editor-rules.js";
 import type { PageEditorDependencies } from "./use-page-editor.hooks.js";
 import type { usePageEditorLoad } from "./page-editor-load.hooks.js";
-import type { usePageEditorHydration } from "./page-editor-load.hooks.js";
 import { applyLoadedPage } from "./page-editor-load.hooks.js";
 import type { usePageEditorRestore } from "./page-editor-recovery.hooks.js";
 
-// The editor-leaf provenance notes below were restored verbatim from blocks that sat inside
-// `usePageEditor`; they describe bindings this hook makes (`createEmbedPlaceholderDescriber`, `prettifyHtml`).
-/**
- * @file Bug A (2026-09-23 interactive-bugs plan, Slice A2): the admin's own half of the Interactive
- * tab's placeholder card. Ports every case from Jini's
- * `packages/admin/src/react/__tests__/components/InteractiveHtmlEditor.test.tsx`
- * (`describeEmbedPlaceholder`/`isProtectedEmbedElement`) so behavior that already shipped keeps
- * working, then adds the slug/typeKey/post-previews cases that Jini's adapter cannot answer because
- * it never imports the server's marker-target rule. Built on `the marker reader`'s
- * `parseEmbedMarkerConfig`/`embedMarkerTarget` (Slice A1) instead of a third copy of either rule.
- * Now: the describer and that test are `@jini-ai/admin/pages/lib/embed-placeholder`'s; this hook
- * binds `@jini-ai/cms/widgets/markers`' readers into it.
- */
-
-/**
- * @file Bug A (2026-09-23 interactive-bugs plan, Slice A2): the host-specific adapter
- * `PageEditor.tsx` (Slice A3) hands to `@jini-ai/ui/html-editor`'s generic `InteractiveHtmlEditor` as
- * `isProtectedElement`/`describeEmbedPlaceholder` — the same two-function shape Jini's own
- * `InteractiveHtmlEditor.tsx` adapter used to supply from inside the Jini package. Moving it here lets
- * this describer read `@jini-ai/cms/widgets/markers`'s `parseEmbedMarkerConfig`/`embedMarkerTarget` (Slice A1)
- * directly instead of Jini's adapter carrying its own second copy of "which key names the target" —
- * see the root-cause report (`ADS-memory/.local-artifacts/pages-redo-2026-09-23/interactive-bugs-plan.md`,
- * Bug A) for why that second copy is exactly what produced "Placeholder — Widget / no id set" for a
- * marker addressed by `slug`.
- * Now: the adapter moved into `@jini-ai/admin/pages/lib/embed-placeholder`; this hook injects
- * `@jini-ai/cms/widgets/markers`' readers into its `createEmbedPlaceholderDescriber`.
- */
-
-/**
- * @file A small, dependency-free HTML pretty-printer for the Pages editor's "HTML" tab.
- *
- * The owner reported the HTML view had "regressed" from a formatted tree back to a wall of text.
- * Checked first (`git log`/repo-wide grep for `prettier`/`js-beautify`/`html-format`/`CodeMirror`,
- * across both the host and Jini): no HTML formatter has EVER existed anywhere in this codebase — the
- * only precedent is `packages/ui/src/features/html-editor/css.ts`'s `prettifyCss` in the Jini repo,
- * which formats the CSS half of GrapesJS's export and explicitly argues for a small hand-rolled
- * tokenizer over a real parser or a bundled `prettier` build for exactly this reason: the added
- * weight isn't warranted for a formatting-only pass, and no such dependency exists in either
- * `package.json` in this repo already. This function is that same argument applied to HTML instead
- * of CSS, built fresh in the host (not Jini) since the Pages screen is host-only. So the report the
- * owner is remembering is not this codebase — build it anyway, since the request stands regardless.
- *
- * **Why the "wall of text" happens now specifically**: `development/scripts/
- * convert-legacy-doc-pages-to-html.ts` converted several Pages from Tiptap `doc` JSON to raw HTML
- * earlier the same session, and the renderer that produced that HTML emits zero inter-element
- * whitespace (`</h2><h2 id="...">`, `<p>...</p><p>...</p>`, directly concatenated). Hand-authored
- * page bodies with their own existing line breaks were never touched by this gap; only the
- * machine-generated ones show it.
- *
- * **The save-corruption risk, and how this function is constrained to avoid it**: `PageEditor.tsx`
- * wires this into a live, editable textarea, not a read-only viewer, so the formatted text an
- * operator sees IS what can end up saved once they start typing (see that file's own comment on the
- * `draftHtml`/`prevViewRef` wiring for the "view alone never dirties the page" half of that
- * decision). Whitespace injected purely for readability must therefore never change what a visitor
- * sees when the result is saved. This function is deliberately narrow to guarantee that:
- *
- * - It ONLY inserts a newline+indent at a boundary between two tags that were textually adjacent in
- *   the source (zero existing characters between them) AND are both members of {@link BLOCK_ELEMENTS}
- *   — ordinary block-level HTML tags (`div`, `p`, `h1`-`h6`, `li`, …). A whitespace-only text node
- *   between two such elements is not rendered by any browser (block/flex/grid layout all discard
- *   it), so this specific class of insertion is provably invisible once rendered, independent of
- *   which theme or CSS is applied — UNLESS a stylesheet overrides one of those tags to
- *   `display: inline` (rare for a structural tag; disclosed as a residual risk, not fixed here).
- * - It NEVER touches a text run, an inline element's boundary, or the inside of `<pre>`, `<script>`,
- *   `<style>`, or `<textarea>` (see {@link RAW_TEXT_ELEMENTS}) — those are copied through byte for
- *   byte. This is why `<p>The host is a content platform <strong>vibecoded</strong> alongside…</p>`
- *   comes out exactly as authored: nothing inside a paragraph's mixed text/inline content is ever a
- *   zero-gap tag-to-tag boundary, so the rule never fires there.
- * - Existing whitespace between two tags (hand-authored formatting) is left completely alone — the
- *   rule only fires on a literal zero-character gap, so already-readable markup is a no-op through
- *   this function.
- *
- * @complexity O(n) two passes over the input length (tokenize, then print) — no backtracking, no
- * recursive descent, no DOM construction.
- */
-
-// Now: `prettifyHtml` moved to `@jini-ai/admin/pages/lib/prettify-html`; this hook is where the
-// editor binds it.
+// Marker ownership and formatting policy live in `../lib/embed-placeholder.ts` and `../lib/prettify-html.ts`.
 
 /** `contentDirty`'s own computation, named out of `usePageEditor`'s body purely to keep that
  *  hook's own cyclomatic complexity under the gate — every `&&`/`||` in a boolean expression is
@@ -103,11 +25,6 @@ export function computeContentDirty({ page, draft, pageAcceptsHtmlBody }: { page
   if (page === null) return false;
   const metaDirty = draft.title !== page.title || draft.slug !== page.slug || draft.status !== page.status;
   return metaDirty || (pageAcceptsHtmlBody({ page, html: draft.html }) && draft.html !== draft.savedHtml);
-}
-
-/** Before load, the canvas retains the same safe document-format fallback. */
-function pageBodyFormat({ page }: { page: AdminPost | null }, _options = {}) {
-  return page?.bodyFormat ?? "doc";
 }
 
 export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoad>, _optional = {}) {
@@ -175,7 +92,7 @@ export function usePageEditorWorkspace(input: ReturnType<typeof usePageEditorLoa
   return { ...input, page, setPage, error, setError, message, setMessage, title, setTitle, slug, setSlug, status, setStatus, templateChoice, setTemplateChoice, savedTemplateChoice, setSavedTemplateChoice, availableTemplates, setAvailableTemplates, activeThemeId, setActiveThemeId, activeThemeApiVersion, setActiveThemeApiVersion, activeThemeTier, setActiveThemeTier, showTemplateModal, setShowTemplateModal, html, setHtml, savedHtml, setSavedHtml, view, setView, interactiveEditorRef, flushInteractiveEdits, setHtmlFromCanvas, device, setDevice, previewExpanded, setPreviewExpanded, saving, setSaving, saveSettlement, setSaveSettlement, confirmingDelete, setConfirmingDelete, confirmingUnchangedSave, setConfirmingUnchangedSave, deleting, setDeleting, saveConflict, setSaveConflict, settlement, autosave };
 }
 
-export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEditorHydration>, _optional = {}) {
+export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEditorWorkspace>, _optional = {}) {
   const { deps, boundT, setPage, setError, setTitle, setSlug, setStatus, setTemplateChoice, setSavedTemplateChoice, html, setHtml, savedHtml, setSavedHtml, setView, flushInteractiveEdits, setSaveConflict } = input;
   const { useWiredEditorHtmlJump } = deps.hooks;
   const { prettifyHtml, pageEditableHtml } = deps;
@@ -254,7 +171,7 @@ export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEdito
     }
     setContentRevision((n) => n + 1);
   }, [deps.isDevMode, prettifyHtml, pageEditableHtml]);
-  return { ...input, draftHtml, setDraftHtml, htmlScrollTopRef, onHtmlScroll, contentRevision, setContentRevision, onInteractiveSourceError, flushInteractiveSafely, flushPendingEdits, preflushedHtmlRef, onRequestEditHtml, htmlTextareaRef, consumeJumpFormatting, applyExternalPage };
+  return { ...input, draftHtml, setDraftHtml, onHtmlScroll, contentRevision, setContentRevision, onInteractiveSourceError, flushInteractiveSafely, flushPendingEdits, preflushedHtmlRef, onRequestEditHtml, htmlTextareaRef, consumeJumpFormatting, applyExternalPage };
 }
 
 export function usePageEditorFlush(input: ReturnType<typeof usePageEditorRestore>, _optional = {}) {
@@ -322,7 +239,7 @@ export function usePageEditorFlush(input: ReturnType<typeof usePageEditorRestore
   // above and `contentDirty` below already use for a not-yet-loaded page.
   const canvasStyling = useThemeCanvasStyling(
     { themeId: activeThemeId, apiVersion: activeThemeApiVersion, port: themeCanvasPort },
-    { templateChoice: resolveCanvasTemplateChoice({ templateChoice, bodyFormat: pageBodyFormat({ page }) }) },
+    { templateChoice: resolveCanvasTemplateChoice({ templateChoice, bodyFormat: page?.bodyFormat ?? "doc" }) },
   );
   return { ...input, setViewAfterFlush, setTemplateChoiceAfterFlush, templatePreviewUrl, canvasStyling };
 }

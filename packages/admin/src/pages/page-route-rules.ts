@@ -43,10 +43,6 @@ export interface ThemePageRowMenuHandlers {
  *
  * @complexity O(1).
  */
-function pageAdminPath({ page, deps }: { page: PageAdminHandle; deps: Parameters<typeof createPageRouteRules>[0]["deps"] }, _optional: Record<string, never> = {}): string {
-  if (page.slug === "/") return `${deps.routeBase}/${deps.rootAlias}`;
-  return `${deps.routeBase}/${page.slug === deps.rootAlias ? page.id : page.slug}`;
-}
 
 /**
  * The row-action menu for one Theme Page row — pulled out of `ThemePagesTab.tsx`'s `DataTable`
@@ -68,12 +64,6 @@ function pageAdminPath({ page, deps }: { page: PageAdminHandle; deps: Parameters
  *
  * @complexity O(1) — exactly two entries, no iteration.
  */
-function themePageRowMenuItems({ row, handlers, t, deps }: { row: { pageId: string }; handlers: ThemePageRowMenuHandlers; t: Translate; deps: Parameters<typeof createPageRouteRules>[0]["deps"] }, _options = {}): RowMenuItem[] {
-  return [
-    { key: deps.actions.details.key, label: t(deps.actions.details.label), onSelect: () => handlers.onOpenDetails(row.pageId) },
-    { key: deps.actions.edit.key, label: t(deps.actions.edit.label), onSelect: () => handlers.onEdit({ pageId: row.pageId }) },
-  ];
-}
 
 
 /**
@@ -100,11 +90,6 @@ function themePageRowMenuItems({ row, handlers, t, deps }: { row: { pageId: stri
  *
  * @complexity O(n) in `availableTemplates.length` — one bounded scan of the two shell candidates.
  */
-function pagePickerValue({ templateChoice, availableTemplates, deps }: { templateChoice: string | null; availableTemplates: string[]; deps: Parameters<typeof createPageRouteRules>[0]["deps"] }, _options = {}): string {
-  if (templateChoice !== null) return templateChoice;
-  const shipped = deps.shellNames.find((name) => availableTemplates.includes(name));
-  return shipped ?? deps.THEME_DEFAULT_SENTINEL;
-}
 
 export function createPageRouteRules({ deps }: { deps: {
   THEME_DEFAULT_SENTINEL: string;
@@ -112,8 +97,20 @@ export function createPageRouteRules({ deps }: { deps: {
   actions: { details: { key: string; label: string }; edit: { key: string; label: string } };
 } }, _optional = {}) {
   return {
-    pageAdminPath: (page: PageAdminHandle, _optional = {}) => pageAdminPath({ page, deps }),
-    themePageRowMenuItems: (required: Omit<Parameters<typeof themePageRowMenuItems>[0], "deps">, _optional = {}) => themePageRowMenuItems({ ...required, deps }),
-    pagePickerValue: (required: Omit<Parameters<typeof pagePickerValue>[0], "deps">, _optional = {}) => pagePickerValue({ ...required, deps }),
+    pageAdminPath(page: PageAdminHandle, _optional = {}): string {
+      if (page.slug === "/") return `${deps.routeBase}/${deps.rootAlias}`;
+      return `${deps.routeBase}/${page.slug === deps.rootAlias ? page.id : page.slug}`;
+    },
+    themePageRowMenuItems({ row, handlers, t }: { row: { pageId: string }; handlers: ThemePageRowMenuHandlers; t: Translate }, _optional = {}): RowMenuItem[] {
+      return [
+        { key: deps.actions.details.key, label: t(deps.actions.details.label), onSelect: () => handlers.onOpenDetails(row.pageId) },
+        { key: deps.actions.edit.key, label: t(deps.actions.edit.label), onSelect: () => handlers.onEdit({ pageId: row.pageId }) },
+      ];
+    },
+    pagePickerValue({ templateChoice, availableTemplates }: { templateChoice: string | null; availableTemplates: string[] }, _optional = {}): string {
+      if (templateChoice !== null) return templateChoice;
+      const shipped = deps.shellNames.find((name) => availableTemplates.includes(name));
+      return shipped ?? deps.THEME_DEFAULT_SENTINEL;
+    },
   };
 }

@@ -428,15 +428,15 @@ export interface PageEditorController {
 export function usePageEditor({ routeSlug, deps }: { routeSlug: string; deps: PageEditorDependencies }, _optional = {}): PageEditorController {
   const loaded = usePageEditorLoad({ routeSlug, deps });
   const workspace = usePageEditorWorkspace(loaded);
-  const hydrated = usePageEditorHydration(workspace);
-  const htmlWorkspace = usePageEditorHtmlWorkspace(hydrated);
+  usePageEditorHydration(workspace);
+  const htmlWorkspace = usePageEditorHtmlWorkspace(workspace);
   const previewWorkspace = usePageEditorPreviewWorkspace(htmlWorkspace);
   const saveActions = usePageEditorSave(previewWorkspace);
   const actions = usePageEditorActions(saveActions);
   const preview = usePageEditorPreview(actions);
   const recovery = usePageEditorRecovery(preview);
-  const scheduled = usePageEditorPreviewSubmit(recovery);
-  const restored = usePageEditorRestore(scheduled);
+  usePageEditorPreviewSubmit(recovery);
+  const restored = usePageEditorRestore(recovery);
   const flushed = usePageEditorFlush(restored);
   return { ...pageEditorWorkspaceView(flushed), ...pageEditorRecoveryView(flushed) };
 }

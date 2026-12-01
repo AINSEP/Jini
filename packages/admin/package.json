@@ -56,11 +56,6 @@
       "./security/host/Security.hooks": "browser",
       "./security/host/hooks/other-credentials-port.hooks": "universal",
       "./security/host/copy-keys-dialog.css": "browser",
-      "./playground": "universal",
-      "./playground/react": "browser",
-      "./playground/adapters/http": "universal",
-      "./playground/adapters/memory": "universal",
-      "./playground/conformance": "universal",
       "./source-control": "universal",
       "./source-control/react": "browser",
       "./source-control/adapters/http": "universal",
@@ -1380,31 +1375,6 @@
       "default": "./dist/security/host/hooks/other-credentials-port.hooks.js"
     },
     "./security/host/copy-keys-dialog.css": "./src/security/host/copy-keys-dialog.css",
-    "./playground": {
-      "types": "./dist/playground/index.d.ts",
-      "import": "./dist/playground/index.js",
-      "default": "./dist/playground/index.js"
-    },
-    "./playground/react": {
-      "types": "./dist/playground/react/index.d.ts",
-      "import": "./dist/playground/react/index.js",
-      "default": "./dist/playground/react/index.js"
-    },
-    "./playground/adapters/http": {
-      "types": "./dist/playground/adapters/http.d.ts",
-      "import": "./dist/playground/adapters/http.js",
-      "default": "./dist/playground/adapters/http.js"
-    },
-    "./playground/adapters/memory": {
-      "types": "./dist/playground/adapters/memory.d.ts",
-      "import": "./dist/playground/adapters/memory.js",
-      "default": "./dist/playground/adapters/memory.js"
-    },
-    "./playground/conformance": {
-      "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
-      "import": "./dist/playground/conformance/playground-api.conformance.js",
-      "default": "./dist/playground/conformance/playground-api.conformance.js"
-    },
     "./source-control": {
       "types": "./dist/source-control/index.d.ts",
       "import": "./dist/source-control/index.js",

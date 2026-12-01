@@ -266,13 +266,6 @@ export function pageUnchangedSaveMessage({ t, locale, version }: { t: (required:
   return t({ locale, key: "No changes found · nothing new saved (version {version})" }).replace("{version}", String(version));
 }
 
-/** The exact English copy {@link pagePartialSaveMessage} wraps in `t()` — also the dictionary key
- *  added to `page-editor-i18n.ts`'s `PAGE_EDITOR_DICT` for every locale, matching this app's "the key
- *  IS the source string" convention. Kept as a separate constant (rather than inlined in the template
- *  literal below) so the two stay textually identical by construction. */
-const PAGE_PARTIAL_SAVE_COPY =
-  "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry.";
-
 /**
  * The banner `usePageEditor` shows when a Page's metadata write landed but its body write then
  * failed (H1, 2026-09-20) — see `use-page-editor.hooks.ts`'s `PageBodyWriteError` and `writePage` for
@@ -285,7 +278,7 @@ const PAGE_PARTIAL_SAVE_COPY =
  */
 export function pagePartialSaveMessage({ t, locale, reason }: { t: (required: { locale: string; key: string }) => string; locale: string; reason: unknown }, _options = {}): string {
   const why = reason instanceof Error && reason.message ? reason.message : t({ locale, key: "failed to save page" });
-  return `${t({ locale, key: PAGE_PARTIAL_SAVE_COPY })} (${why})`;
+  return `${t({ locale, key: "Title, slug and status saved, but the page content wasn't. Your content is still here — press Save to retry." })} (${why})`;
 }
 
 /** The pending-html preview form's `target` — see `PageEditorController.previewFormRef`. `""` before
