@@ -1,14 +1,8 @@
+import { trimCharsEnd } from '@jini-ai/core/primitives';
 import type { SourceReaderPort } from '../ports.js';
 
 interface CoverageEntries { line: ReadonlyMap<string, number>; branch: ReadonlyMap<string, number>; funcs: ReadonlyMap<string, number> | undefined }
 export interface FileCoverage { file: string; lf: number; lh: number; brf: number; brh: number; fnf: number; fnh: number; entries?: CoverageEntries }
-export interface SourceClassificationRules {
-  prefixes: readonly string[];
-  sourceExtensions: readonly string[];
-  excludedDirectories: readonly string[];
-  excludedBasenames: readonly string[];
-  testPattern: RegExp;
-}
 export type SourceClassifier = (args: { file: string }) => boolean;
 
 /** LCOV's empty denominator is vacuously 100%; area checks separately reject empty scopes. */
@@ -19,18 +13,10 @@ export type SourceClassifier = (args: { file: string }) => boolean;
 // evaluateArea is the disk inventory owner, now evaluateDiskArea in ./disk.ts.
 export function pct({ hit, found }: { hit: number; found: number }, _optional: Record<string, never> = {}): number { return found === 0 ? 100 : 100 * hit / found; }
 
-/** Strip a path's trailing separators in one backward pass, including all-separator paths.
- * @complexity O(path length) time, O(path length) for the returned slice. */
-export function withoutTrailingSlashes({ path }: { path: string }, _options: Record<string, never> = {}): string {
-  let end = path.length;
-  while (end > 0 && path[end - 1] === '/') end--;
-  return path.slice(0, end);
-}
-
 /** Normalize paths with a directory boundary check, including Windows paths on non-Windows hosts. */
 export function toRepoRelative({ sourceFile, repoRoot }: { sourceFile: string; repoRoot: string }, _optional: Record<string, never> = {}): string {
   const file = sourceFile.trim().replace(/\\/g, '/');
-  const root = withoutTrailingSlashes({ path: repoRoot.replace(/\\/g, '/') });
+  const root = trimCharsEnd({ text: repoRoot.replace(/\\/g, '/'), chars: '/' });
   if (file === root) return '';
   if (file.startsWith(`${root}/`)) return file.slice(root.length + 1);
   return file;
@@ -41,19 +27,7 @@ export function isIntegrationTestFile({ file, suffixes, directories }: {
   file: string; suffixes: readonly string[]; directories: readonly string[];
 }, _optional: Record<string, never> = {}): boolean {
   const normalized = file.replace(/\\/g, '/');
-  return suffixes.some((suffix) => normalized.endsWith(suffix)) || directories.some((dir) => `/${normalized}`.includes(`/${withoutTrailingSlashes({ path: dir.replace(/^\/+/, '') })}/`));
-}
-
-/** Match source roots on directory boundaries and apply host-defined exclusions. */
-export function isMeasurableSourceFile({ file, rules }: { file: string; rules: SourceClassificationRules }, _optional: Record<string, never> = {}): boolean {
-  const normalized = file.replace(/\\/g, '/');
-  if (!rules.prefixes.some((prefix) => normalized.startsWith(`${withoutTrailingSlashes({ path: prefix })}/`))) return false;
-  if (!rules.sourceExtensions.some((extension) => normalized.endsWith(extension))) return false;
-  const parts = normalized.split('/');
-  if (parts.some((part) => rules.excludedDirectories.includes(part))) return false;
-  if (rules.excludedBasenames.includes(normalized.slice(normalized.lastIndexOf('/') + 1))) return false;
-  // Do not mutate a host's global/sticky regex or inherit its lastIndex.
-  return !new RegExp(rules.testPattern.source, rules.testPattern.flags.replace(/[gy]/g, '')).test(normalized);
+  return suffixes.some((suffix) => normalized.endsWith(suffix)) || directories.some((dir) => `/${normalized}`.includes(`/${trimCharsEnd({ text: dir.replace(/^\/+/, ''), chars: '/' })}/`));
 }
 
 function field(record: string, name: string): number { return Number(record.match(new RegExp(`^${name}:(\\d+)$`, 'm'))?.[1] ?? 0); }
@@ -91,12 +65,23 @@ function readFunctionEntries(record: string): ReadonlyMap<string, number> | unde
   return entries;
 }
 
+/** Sum counters in record order; policy owners separately validate floors and nonempty scopes. */
+export function sumCoverageCounters({ records }: { records: readonly Pick<FileCoverage, "lf" | "lh" | "brf" | "brh" | "fnf" | "fnh">[] }) {
+  return records.reduce((sum, record) => ({ lf: sum.lf + record.lf, lh: sum.lh + record.lh, brf: sum.brf + record.brf, brh: sum.brh + record.brh, fnf: sum.fnf + record.fnf, fnh: sum.fnh + record.fnh }), { lf: 0, lh: 0, brf: 0, brh: 0, fnf: 0, fnh: 0 });
+}
+
+/** Share only record framing and the first raw source name; consumers own normalization and counts. */
+export function* lcovRecords({ text }: { text: string }): Generator<{ record: string; source: string }> {
+  for (const record of text.replace(/\r\n/g, '\n').split(/^end_of_record$/m)) {
+    const source = record.match(/^SF:(.+)$/m)?.[1];
+    if (source) yield { record, source };
+  }
+}
+
 /** Parse LCOV summaries without filtering source or accessing a filesystem. */
 export function parseLcov({ text, repoRoot }: { text: string; repoRoot: string }, _optional: Record<string, never> = {}): FileCoverage[] {
   const out: FileCoverage[] = [];
-  for (const record of text.replace(/\r\n/g, '\n').split(/^end_of_record$/m)) {
-    const source = record.match(/^SF:(.+)$/m)?.[1];
-    if (!source) continue;
+  for (const { record, source } of lcovRecords({ text })) {
     const entries = readEntries(record);
     out.push({ ...(entries ? { entries } : {}), file: toRepoRelative({ sourceFile: source, repoRoot }), lf: field(record, 'LF'), lh: field(record, 'LH'), brf: field(record, 'BRF'), brh: field(record, 'BRH'), fnf: field(record, 'FNF'), fnh: field(record, 'FNH') });
   }
@@ -107,11 +92,6 @@ export function parseLcov({ text, repoRoot }: { text: string; repoRoot: string }
 export function loadLcov({ lcovPath, repoRoot, reader }: { lcovPath: string; repoRoot: string; reader: SourceReaderPort }, _optional: Record<string, never> = {}): FileCoverage[] {
   return parseLcov({ text: reader.readText({ path: lcovPath }), repoRoot });
 }
-
-/** Load and classify coverage without repository-specific route knowledge. */
-export function loadRouteCoverage({ lcovPath, repoRoot, reader, isMeasurable }: {
-  lcovPath: string; repoRoot: string; reader: SourceReaderPort; isMeasurable: SourceClassifier;
-}, _optional: Record<string, never> = {}): FileCoverage[] { return loadLcov({ lcovPath, repoRoot, reader }).filter((record) => isMeasurable({ file: record.file })); }
 
 /** Union matching instrumentation; summaries alone cannot identify overlapping hits.
  * @throws When reports lack entries or use incompatible instrumentation.
