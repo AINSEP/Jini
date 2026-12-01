@@ -213,20 +213,15 @@ async function runAnthropicTurn(input: InternalTurnInput): Promise<ProviderToolT
     return { content: toAnthropicToolContent(result.content), ...(result.isError !== undefined ? { isError: result.isError } : {}) };
   };
   const forward = forwardAdapterEvents({ input, projection });
-  const result = await (({ apiKey, model, messages, maxTokens, onEvent, ...optionalArgs }: Parameters<typeof input.adapters.anthropic>[0] & NonNullable<Parameters<typeof input.adapters.anthropic>[1]>) => input.adapters.anthropic({ apiKey, model, messages, maxTokens, onEvent }, optionalArgs))({
-    apiKey: input.apiKey,
+  const result = await input.adapters.anthropic({
+    apiKey: input.apiKey, model: input.model, messages,
+    maxTokens: input.maxTokens ?? 8192, onEvent: forward.onEvent,
+  }, {
     ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}),
-    model: input.model,
-    system: input.system,
-    messages,
-    tools,
-    getTools,
+    system: input.system, tools, getTools, executeTool,
     ...(input.onSchemaFallback ? { onSchemaFallback: input.onSchemaFallback } : {}),
-    maxTokens: input.maxTokens ?? 8192,
     ...(input.maxToolTurns !== undefined ? { maxToolTurns: input.maxToolTurns } : {}),
-    executeTool,
     ...(input.signal ? { signal: input.signal } : {}),
-    onEvent: forward.onEvent,
   });
   return normalizeTurnResult(result, forward.endReason());
 }
@@ -246,27 +241,18 @@ async function runOpenAiCompatibleTurn(input: InternalTurnInput, _options = {}):
     return { content: foldToolError(toOpenAiToolContent(result.content), result.isError) };
   };
   const forward = forwardAdapterEvents({ input, projection }, { errorFromContentPrefix: true });
-  const result = await (({ apiKey, model, messages, onEvent, ...optionalArgs }: Parameters<typeof input.adapters.openai>[0] & NonNullable<Parameters<typeof input.adapters.openai>[1]>) => {
-    if (input.protocol === 'azure') {
-      // runAzureTurn checks the required endpoint before any projection or adapter work.
-      const { baseUrl, ...azureOptions } = optionalArgs;
-      return input.adapters.azure({ apiKey, baseUrl: baseUrl!, model, messages, onEvent }, azureOptions);
-    }
-    return input.adapters.openai({ apiKey, model, messages, onEvent }, optionalArgs);
-  })({
-    apiKey: input.apiKey,
-    ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}),
-    model: input.model,
-    messages,
-    tools,
-    getTools,
+  const required = { apiKey: input.apiKey, model: input.model, messages, onEvent: forward.onEvent };
+  const optional = {
+    tools, getTools, executeTool,
     ...(input.onSchemaFallback ? { onSchemaFallback: input.onSchemaFallback } : {}),
     ...(input.maxTokens !== undefined ? { maxTokens: input.maxTokens } : {}),
     ...(input.maxToolTurns !== undefined ? { maxToolTurns: input.maxToolTurns } : {}),
-    executeTool,
     ...(input.signal ? { signal: input.signal } : {}),
-    onEvent: forward.onEvent,
-  });
+  };
+  // runAzureTurn checks the endpoint before projection or adapter work.
+  const result = await (input.protocol === 'azure'
+    ? input.adapters.azure({ ...required, baseUrl: input.baseUrl! }, optional)
+    : input.adapters.openai(required, { ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}), ...optional }));
   return normalizeTurnResult(result, forward.endReason());
 }
 async function runAzureTurn(input: InternalTurnInput): Promise<ProviderToolTurnResult> {
@@ -290,20 +276,15 @@ async function runGoogleTurn(input: InternalTurnInput): Promise<ProviderToolTurn
     return { content: toGoogleToolContent(result.content), ...(result.isError !== undefined ? { isError: result.isError } : {}) };
   };
   const forward = forwardAdapterEvents({ input, projection });
-  const result = await (({ apiKey, model, contents, onEvent, ...optionalArgs }: Parameters<typeof input.adapters.google>[0] & NonNullable<Parameters<typeof input.adapters.google>[1]>) => input.adapters.google({ apiKey, model, contents, onEvent }, optionalArgs))({
-    apiKey: input.apiKey,
+  const result = await input.adapters.google({
+    apiKey: input.apiKey, model: input.model, contents, onEvent: forward.onEvent,
+  }, {
     ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}),
-    model: input.model,
-    system: input.system,
-    contents,
-    tools,
-    getTools,
+    system: input.system, tools, getTools, executeTool,
     ...(input.onSchemaFallback ? { onSchemaFallback: input.onSchemaFallback } : {}),
     ...(input.maxTokens !== undefined ? { maxOutputTokens: input.maxTokens } : {}),
     ...(input.maxToolTurns !== undefined ? { maxToolTurns: input.maxToolTurns } : {}),
-    executeTool,
     ...(input.signal ? { signal: input.signal } : {}),
-    onEvent: forward.onEvent,
   });
   return normalizeTurnResult(result, forward.endReason());
 }

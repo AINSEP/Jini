@@ -1,4 +1,4 @@
-import { providerProbeErrorDetail, providerProbeNetworkErrorKind } from './response-text.js';
+import { createProviderDeadline, providerStatusKind, providerNetworkErrorKind, extractParsedProviderErrorDetail } from './response-text.js';
 import { redactSecrets } from '@jini-ai/core';
 /**
  * @module providers/connection-test
@@ -136,12 +136,7 @@ function statusToKind(status: number, detailText: string): ConnectionTestKind {
   if (status === 401 || (status === 400 && isLikelyAuthErrorText(detailText))) return 'auth_failed';
   if (status === 403) return isLikelyAuthErrorText(detailText) ? 'auth_failed' : 'forbidden';
   if (status === 404) return isLikelyModelErrorText(detailText) ? 'not_found_model' : 'invalid_base_url';
-  return fallbackStatusKind({ status });
-}
-
-function fallbackStatusKind({ status }: { status: number }, _options = {}): ConnectionTestKind {
-  if (status === 429) return 'rate_limited';
-  return status >= 500 ? 'upstream_unavailable' : 'unknown';
+  return providerStatusKind({ status });
 }
 
 interface ProviderCallShape {
@@ -306,7 +301,7 @@ function inspectProviderResponse(
   }, _options = {},
 ): ConnectionTestResponse {
   if (!response.ok) {
-    const redactedDetail = redactSecrets({ input: providerProbeErrorDetail({ data, rawText }).slice(0, 240) }, { exactSecrets: [input.apiKey] });
+    const redactedDetail = redactSecrets({ input: extractParsedProviderErrorDetail({ data, rawText }).slice(0, 240) }, { exactSecrets: [input.apiKey] });
     return {
       ok: false,
       kind: statusToKind(response.status, redactedDetail),
@@ -426,14 +421,7 @@ async function performProviderCall(
     input: ProviderConnectionTestInput; call: ProviderCallShape; start: number; model: string;
   }, _options = {},
 ): Promise<ConnectionTestResponse> {
-  const controller = new AbortController();
-  const abortFromParent = () => controller.abort();
-  if (input.signal?.aborted) {
-    controller.abort();
-  } else {
-    input.signal?.addEventListener('abort', abortFromParent, { once: true });
-  }
-  const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? CONNECTION_TEST_TIMEOUT_MS);
+  const deadline = createProviderDeadline({ timeoutMs: input.timeoutMs ?? CONNECTION_TEST_TIMEOUT_MS }, { signal: input.signal });
 
   let result: ConnectionTestResponse;
   try {
@@ -442,7 +430,7 @@ async function performProviderCall(
       method: 'POST',
       headers: call.headers,
       body: JSON.stringify(call.body),
-      signal: controller.signal,
+      signal: deadline.signal,
     });
     const latencyMs = Date.now() - start;
     const rawText = await response.text().catch(() => '');
@@ -451,14 +439,13 @@ async function performProviderCall(
   } catch (err) {
     result = {
       ok: false,
-      kind: providerProbeNetworkErrorKind({ error: err }),
+      kind: providerNetworkErrorKind({ err }),
       latencyMs: Date.now() - start,
       model,
       detail: providerFailureDetail({ err, apiKey: input.apiKey }),
     };
   } finally {
-    clearTimeout(timer);
-    input.signal?.removeEventListener('abort', abortFromParent);
+    deadline.dispose();
   }
   return result;
 }

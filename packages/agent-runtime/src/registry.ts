@@ -1,19 +1,19 @@
 /**
  * @module registry
  *
- * The static `BASE_AGENT_DEFS` catalog (the built-in CLI adapters), a
+ * The static `AGENT_DEFS` catalog (the built-in CLI adapters), a
  * dup-id guard, and `getAgentDef(id)` lookup.
  *
  * Ported from OD's `apps/daemon/src/runtimes/registry.ts`. Per the
- * task's explicit scope ("`registry.ts` → `BASE_AGENT_DEFS` array + dup-id
+ * task's explicit scope ("`registry.ts` → `AGENT_DEFS` array + dup-id
  * guard + `getAgentDef(id)`"), the origin's `readLocalAgentProfileDefs`
  * local-profile-file loader is deliberately NOT ported here — it reads a
  * product-prefixed config-path override env var, falls back to a
  * product-branded default path under the user's home dir, reads a
  * product-prefixed data-dir env var, and depends on OD's daemon-level
  * sandbox-runtime-config subsystem (out of this package's charter
- * entirely; see `archived provenance ledger` for the exact original names). `AGENT_DEFS`
- * here is exactly `BASE_AGENT_DEFS` (no local-profile merge). A future task
+ * entirely; see `archived provenance ledger` for the exact original names). The registered
+ * catalog contains only built-in definitions, with no local-profile merge. A future task
  * can reintroduce a de-branded, sandbox-free local-profile loader as an
  * injected port if a consumer needs it. See `archived provenance ledger`.
  */
@@ -47,7 +47,7 @@ import { traeCliAgentDef } from './defs/trae-cli/index.js';
 import { vibeAgentDef } from './defs/vibe/index.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
-export const BASE_AGENT_DEFS: RuntimeAgentDef[] = [
+export const AGENT_DEFS: RuntimeAgentDef[] = [
   amrAgentDef,
   claudeAgentDef,
   codexAgentDef,
@@ -78,8 +78,6 @@ export const BASE_AGENT_DEFS: RuntimeAgentDef[] = [
   crushAgentDef,
   droidAgentDef,
 ];
-
-export const AGENT_DEFS: RuntimeAgentDef[] = [...BASE_AGENT_DEFS];
 
 const ids = new Set<string>();
 for (const def of AGENT_DEFS) {

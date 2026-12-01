@@ -1,5 +1,5 @@
 import type { ProviderToolDescriptor } from './tool-turn-types.js';
-function inputSchemaOf(descriptor: ProviderToolDescriptor): Record<string, unknown> {
+function inputSchemaOf({ descriptor }: { descriptor: ProviderToolDescriptor }): Record<string, unknown> {
   return descriptor.inputSchema && typeof descriptor.inputSchema === "object"
     ? (descriptor.inputSchema as Record<string, unknown>)
     : { type: "object", additionalProperties: false, required: [], properties: {} };
@@ -75,9 +75,6 @@ function enforceGoogleSchemaShape(node: Record<string, unknown>): Record<string,
   }
   return node;
 }
-function isGoogleIgnoredSchemaKey(key: string): boolean {
-  return key === "$defs" || key === "$ref" || key === "oneOf";
-}
 function isGoogleTypeArrayKey(key: string, value: unknown): boolean {
   return key === "type" && Array.isArray(value);
 }
@@ -109,8 +106,6 @@ interface GoogleSchemaEntryEffect {
   readonly inferredNullable?: boolean;
 }
 function applyGoogleSchemaEntry(result: Record<string, unknown>, key: string, value: unknown, localDefs: Readonly<Record<string, unknown>>, remainingRefDepth: number): GoogleSchemaEntryEffect {
-  if (isGoogleIgnoredSchemaKey(key))
-    return {};
   if (key === "const") {
     result.enum = [value];
     return { hasConst: true, constValue: value };
@@ -216,9 +211,7 @@ function sanitizeGoogleSubschema(value: unknown, defs: Readonly<Record<string, u
   const sanitized = sanitizeGoogleSchemaValue(value, defs, depth);
   return isRecord(sanitized) ? enforceGoogleSchemaShape(sanitized) : sanitized;
 }
-function googleParametersOfValue(descriptor: ProviderToolDescriptor, maxRefDepth: number = MAX_GOOGLE_REF_DEPTH): Record<string, unknown> {
-  return enforceGoogleSchemaShape(sanitizeGoogleSchemaValue(inputSchemaOf(descriptor), {}, maxRefDepth) as Record<string, unknown>);
-}
+
 function isGoogleNumericEnumSchema(schema: Record<string, unknown>): boolean {
   return (schema.type === "integer" || schema.type === "number") && hasGoogleNumericEnumValues(schema);
 }
@@ -253,15 +246,6 @@ function coerceAtGooglePath(node: unknown, segments: readonly string[]): unknown
   const coerced = coerceAtGooglePath(child, rest);
   return coerced === child ? node : { ...node, [head]: coerced };
 }
-function coerceNumericEnumStringsToNumbersValue(input: unknown, paths: readonly string[]): unknown {
-  if (paths.length === 0 || !isRecord(input))
-    return input;
-  let result: unknown = input;
-  for (const path of paths) {
-    result = coerceAtGooglePath(result, path.split("."));
-  }
-  return result;
-}
 
 /** Converts JSON Schema into Gemini's restricted schema dialect. Unsupported constraints are guidance only; hosts must still validate tool input. Reference expansion defaults to four hops. Time and space are proportional to the expanded schema tree; this bound limits reference hops, not ordinary object nesting. */
 export function sanitizeGoogleSchema({ schema }: { schema: unknown }, { defs = {}, maxRefDepth = MAX_GOOGLE_REF_DEPTH }: { defs?: Readonly<Record<string, unknown>>; maxRefDepth?: number } = {}): unknown {
@@ -269,7 +253,7 @@ export function sanitizeGoogleSchema({ schema }: { schema: unknown }, { defs = {
 }
 /** Produces the schema actually placed on a Gemini function declaration, including required node types and array items. */
 export function googleParametersOf({ descriptor }: { descriptor: ProviderToolDescriptor }, { maxRefDepth = MAX_GOOGLE_REF_DEPTH }: { maxRefDepth?: number } = {}): Record<string, unknown> {
-  return googleParametersOfValue(descriptor, maxRefDepth);
+  return enforceGoogleSchemaShape(sanitizeGoogleSchemaValue(inputSchemaOf({ descriptor }), {}, maxRefDepth) as Record<string, unknown>);
 }
 /** Finds numeric enum fields through object properties. Array, union and reference traversal are outside this conversion's current scope. */
 export function findNumericEnumPaths({ schema }: { schema: unknown }, { prefix = [] }: { prefix?: readonly string[] } = {}): string[] {
@@ -277,5 +261,11 @@ export function findNumericEnumPaths({ schema }: { schema: unknown }, { prefix =
 }
 /** Reverses Gemini's numeric enum stringification without mutating the incoming tool argument. Paths use dot-separated property names. */
 export function coerceNumericEnumStringsToNumbers({ input, paths }: { input: unknown; paths: readonly string[] }, _optional: Record<string, never> = {}): unknown {
-  return coerceNumericEnumStringsToNumbersValue(input, paths);
+  if (paths.length === 0 || !isRecord(input))
+    return input;
+  let result: unknown = input;
+  for (const path of paths) {
+    result = coerceAtGooglePath(result, path.split("."));
+  }
+  return result;
 }

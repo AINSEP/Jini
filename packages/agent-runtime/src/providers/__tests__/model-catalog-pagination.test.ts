@@ -7,8 +7,8 @@ describe('provider catalog pagination through injected HTTP', () => {
     const fetchFn: typeof fetch = async (url) => {
       urls.push(String(url));
       return new Response(JSON.stringify(urls.length === 1
-        ? { data: [{ id: 'claude-a', display_name: 'Claude A' }], has_more: true, last_id: 'claude-a' }
-        : { data: [{ id: 'claude-a', display_name: 'Claude A' }, { id: 'claude-b', display_name: 'Claude B' }], has_more: false }), { status: 200 });
+        ? { data: [{ id: ' claude-a ', display_name: ' Claude A ' }], has_more: true, last_id: 'claude-a' }
+        : { data: [{ id: 'claude-a', display_name: 'Later duplicate label' }, { id: 'claude-b', display_name: 'Claude B' }], has_more: false }), { status: 200 });
     };
     const result = await listProviderModels({ protocol: 'anthropic', baseUrl: 'https://api.anthropic.com', apiKey: 'test-secret' }, { dnsLookup: noDns, fetchFn });
     expect(result.models).toEqual([{ id: 'claude-a', label: 'Claude A' }, { id: 'claude-b', label: 'Claude B' }]);

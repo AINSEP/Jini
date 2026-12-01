@@ -108,7 +108,7 @@ async function writeTokenFile(
   dataDir: string,
   fileName: string,
   next: OAuthTokenFile,
-): Promise<OAuthTokenFile> {
+): Promise<void> {
   const file = path.join(dataDir, fileName);
   await mkdir(path.dirname(file), { recursive: true });
   const tmp = file + '.' + randomBytes(4).toString('hex') + '.tmp';
@@ -129,7 +129,6 @@ async function writeTokenFile(
       );
     }
   }
-  return next;
 }
 
 /** Gets the current stored OAuth token for `fileName`, or null when none is stored (or the persisted entry is malformed). */

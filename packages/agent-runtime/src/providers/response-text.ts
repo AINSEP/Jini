@@ -39,12 +39,21 @@ export function extractProviderErrorDetail({ rawText }: { rawText: string }, _op
   return rawText.trim().slice(0, 500);
 }
 
+export function providerStatusKind({ status }: { status: number }, _options = {}): ConnectionTestKind {
+  if (status === 401) return 'auth_failed';
+  if (status === 403) return 'forbidden';
+  if (status === 404) return 'invalid_base_url';
+  if (status === 429) return 'rate_limited';
+  if (status >= 500) return 'upstream_unavailable';
+  return 'unknown';
+}
+
 function nonBlankErrorMessage({ value }: { value: unknown }, _options = {}): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined;
 }
 
 /** Settings probes also accept string/root error messages and keep their original 240-character fallback. */
-export function providerProbeErrorDetail({ data, rawText }: { data: unknown; rawText: string }): string {
+export function extractParsedProviderErrorDetail({ data, rawText }: { data: unknown; rawText: string }, _options = {}): string {
   const obj = data && typeof data === 'object' ? data as { error?: unknown; message?: unknown } : null;
   const error = obj ? obj.error : null;
   if (typeof error === 'string') return error;
@@ -58,7 +67,7 @@ export function providerProbeErrorDetail({ data, rawText }: { data: unknown; raw
 
 const INVALID_BASE_URL_NETWORK_CODES: ReadonlySet<string | undefined> = new Set<string | undefined>(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE']);
 
-export function providerProbeNetworkErrorKind({ error: err }: { error: unknown }): ConnectionTestKind {
+export function providerNetworkErrorKind({ err }: { err: unknown }, _options = {}): ConnectionTestKind {
   if (err instanceof Error) {
     if (err.name === 'AbortError') return 'timeout';
     const cause = (err as { cause?: { code?: string } }).cause;
@@ -68,4 +77,18 @@ export function providerProbeNetworkErrorKind({ error: err }: { error: unknown }
     }
   }
   return 'unknown';
+}
+
+
+/** Keep the original generic AbortError for caller cancellation and timeout alike. */
+export function createProviderDeadline({ timeoutMs }: { timeoutMs: number }, { signal }: { signal?: AbortSignal } = {}): { signal: AbortSignal; dispose: () => void } {
+  const controller = new AbortController();
+  const abortFromParent = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  else signal?.addEventListener('abort', abortFromParent, { once: true });
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return {
+    signal: controller.signal,
+    dispose: () => { clearTimeout(timer); signal?.removeEventListener('abort', abortFromParent); },
+  };
 }

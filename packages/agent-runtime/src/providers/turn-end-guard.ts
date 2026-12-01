@@ -28,7 +28,7 @@
 /** Why a turn-runner's event stream ended. Shared verbatim by `anthropic-messages.ts#AnthropicTurnEndReason` and `openai-chat.ts#OpenAiTurnEndReason`. */
 export type TurnEndReason = 'stop' | 'contaminated' | 'max_tool_turns' | 'error';
 
-export interface TurnEndGuard {
+interface TurnEndGuard {
   /** Emits the end event via `onEvent` on the first call; every subsequent call (any reason) is a silent no-op. */
   readonly emitEnd: (reason: TurnEndReason) => void;
   /** True once `emitEnd` has fired. */

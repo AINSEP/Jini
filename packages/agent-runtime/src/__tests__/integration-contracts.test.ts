@@ -1,16 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { ModelCatalogCache, unionModels, runProviderToolTurn, providerTurnAdapters, decodeSseStream, type ProviderTurnAdapters } from '../index.js';
+import { ModelCatalogCache, unionModels, runProviderToolTurn, providerTurnAdapters, type ProviderTurnAdapters } from '../index.js';
 import { ModelCatalogCache as CatalogSubpath } from '../model-catalog-cache.js';
 import { runProviderToolTurn as TurnSubpath } from '../providers/tool-turn.js';
-import { decodeSseStream as DecoderSubpath } from '../providers/sse-decode.js';
+import { decodeSseStream as DecoderSubpath } from '@jini-ai/core/primitives';
 
 describe('integrated runtime contracts', () => {
-  it('exposes the same cache, turn and decoder implementations through the root barrel', () => {
+  it('exposes the same cache and turn implementations through the root barrel', () => {
     expect(ModelCatalogCache).toBe(CatalogSubpath);
     expect(runProviderToolTurn).toBe(TurnSubpath);
-    expect(decodeSseStream).toBe(DecoderSubpath);
   });
 
   it('keeps required provider dependencies separate from optional turn controls', async () => {
@@ -66,7 +65,6 @@ describe('integrated runtime contracts', () => {
     for (const [subpath, module, runtime] of [
       ['providers/tool-turn', 'providers/tool-turn', 'node'],
       ['model-catalog/cache', 'model-catalog-cache', 'universal'],
-      ['providers/sse-decode', 'providers/sse-decode', 'universal'],
       ['native-permissions', 'native-permissions', 'universal'],
     ] satisfies [string, string, string][]) {
       expect(manifest.exports[`./${subpath}`]).toEqual({

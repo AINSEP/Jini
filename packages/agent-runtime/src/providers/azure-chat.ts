@@ -74,13 +74,13 @@
 import { defaultDnsLookup, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { runOpenAiCompatibleRequest } from './openai-chat-request.js';
-import { refreshOpenAiTools, createStrictToolRetry, openAiLoopExitReason } from './openai-chat.js';
+import { refreshOpenAiTools, createStrictToolRetry, createOpenAiToolBodyRetry } from './openai-chat.js';
 import { type StrictToolRetryState, type OpenAiCompatibleRequestOutcome } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { buildLegacyMaxTokensParam, buildMaxCompletionTokensParam, isUnsupportedMaxTokensError } from './token-params.js';
 import { createTurnEndGuard } from './turn-end-guard.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict } from './tool-loop-verdict.js';
+import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 
 // Azure uses the OpenAI wire contracts; only endpoint, authentication and token retries differ.
 import type { OpenAiFunctionToolDef as AzureFunctionToolDef, OpenAiMessageParam as AzureMessageParam, OpenAiTurnEvent as AzureTurnEvent, OpenAiTurnEndReason as AzureTurnEndReason, OpenAiToolExecutor as AzureToolExecutor } from './openai-chat-types.js';
@@ -93,7 +93,7 @@ export type {
   OpenAiTurnEvent as AzureTurnEvent, OpenAiTurnResult as AzureTurnResult,
 } from './openai-chat-types.js';
 import type { OpenAiTurnResult as AzureTurnResult } from './openai-chat-types.js';
-import { executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';
+import { buildOpenAiAssistantToolCalls, executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';
 
 export interface AzureTurnOptions {
   readonly apiKey: string;
@@ -165,9 +165,12 @@ function azureRequestBody(
 
 /** Validates `options.baseUrl`, then delegates to `openai-chat.ts#runOpenAiCompatibleRequest` with Azure's own URL/header/body builders. */
 async function runSingleAzureRequest({ options, messages, emitEnd, hasEnded, retry }: {
-  options: AzureTurnOptions; messages: readonly AzureMessageParam[];
-  emitEnd: (reason: AzureTurnEndReason) => void; hasEnded: () => boolean; retry: StrictToolRetryState;
-}): Promise<OpenAiCompatibleRequestOutcome> {
+  options: AzureTurnOptions;
+  messages: readonly AzureMessageParam[];
+  emitEnd: (reason: AzureTurnEndReason) => void;
+  hasEnded: () => boolean;
+  retry: StrictToolRetryState;
+}, _options = {}): Promise<OpenAiCompatibleRequestOutcome> {
   const baseUrlCheck = await validateBaseUrlResolved({ baseUrl: options.baseUrl, lookup: options.dnsLookup ?? defaultDnsLookup });
   if (baseUrlCheck.error) {
     options.onEvent({ type: 'error', message: baseUrlCheck.error });
@@ -189,11 +192,7 @@ async function runSingleAzureRequest({ options, messages, emitEnd, hasEnded, ret
     emitEnd,
     hasEnded,
   }, {
-    retryToolBody: ({ status, rawErrorText, body }) => {
-      const toolNames = (requestOptions.tools ?? []).filter(tool => tool.function.strict).map(tool => tool.function.name);
-      if (!retry.downgrade({ status, rawErrorText, toolNames })) return null;
-      return { ...body, tools: refreshOpenAiTools({ options, retry }).tools };
-    },
+    retryToolBody: createOpenAiToolBodyRetry({ options, requestOptions, retry }),
     retryableBody: (status, rawErrorText) =>
       status === 400 && isUnsupportedMaxTokensError({ detail: rawErrorText })
         ? azureRequestBody(refreshOpenAiTools({ options, retry }), messages, buildMaxCompletionTokensParam({ maxTokens: maxTokens }))
@@ -202,6 +201,11 @@ async function runSingleAzureRequest({ options, messages, emitEnd, hasEnded, ret
     ...(options.signal ? { signal: options.signal } : {}),
     ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
   });
+}
+
+// Azure's diagnostic is emitted to listeners and sent back to the model; keep its exact wording.
+function unsupportedAzureImageMessage({ mediaType }: { mediaType: string | undefined }, _options = {}): string {
+  return `unsupported image media type ${JSON.stringify(mediaType)} (Azure OpenAI's chat completions API supports image/jpeg, image/png, image/webp, and non-animated image/gif — same as plain OpenAI)`;
 }
 
 /**
@@ -227,17 +231,15 @@ export async function runAzureToolTurn(requiredArgs: Pick<AzureTurnOptions, "api
     const outcome = await runSingleAzureRequest({ options, messages, emitEnd, hasEnded: endGuard.hasEnded, retry });
     lastFinishReason = outcome.finishReason;
 
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => openAiLoopExitReason({ outcome: outcome, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
+    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {
       if (verdict.emit) emitEnd(verdict.emit);
       break;
     }
     toolTurns += 1;
 
-    const assistantToolCalls = outcome.toolCalls.map((call) => ({
-      id: call.id, type: 'function' as const, function: { name: call.name, arguments: JSON.stringify(call.input) },
-    }));
-    const { toolResultMessages, followUpParts } = await executeOpenAiToolCalls({ executeTool, calls: outcome.toolCalls, onEvent: options.onEvent }, { provider: 'azure' });
+    const assistantToolCalls = buildOpenAiAssistantToolCalls({ toolCalls: outcome.toolCalls });
+    const { toolResultMessages, followUpParts } = await executeOpenAiToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent }, { unsupportedImageMessage: unsupportedAzureImageMessage });
 
     messages = [
       ...messages,

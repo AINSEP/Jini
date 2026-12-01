@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { agentCapabilities } from '../../runtime-state.js';
-import { agentSupportsChromeIntegration, BASE_AGENT_DEFS, getAgentDef, runtimeSupportsChromeIntegration } from '../../registry.js';
+import { agentSupportsChromeIntegration, AGENT_DEFS, getAgentDef, runtimeSupportsChromeIntegration } from '../../registry.js';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 
 /**
@@ -60,7 +60,7 @@ describe('runtimeSupportsChromeIntegration', () => {
   });
 
   it('is declared by claude only among the built-in defs', () => {
-    expect(BASE_AGENT_DEFS.filter((def) => runtimeSupportsChromeIntegration({ def })).map((def) => def.id)).toEqual(['claude']);
+    expect(AGENT_DEFS.filter((def) => runtimeSupportsChromeIntegration({ def })).map((def) => def.id)).toEqual(['claude']);
   });
 
   it('resolves by agent id through the registry or an injected lookup', () => {
