@@ -66,10 +66,8 @@ export function accessTokensLoadError(
   _optional: Record<string, never> = {},
 ): string | null {
   const { describeApiError } = deps;
-  if (publishError) return accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: publishError, fallback: t(UNKNOWN_ERROR) }) });
-  if (sourceControlError) return accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: sourceControlError, fallback: t(UNKNOWN_ERROR) }) });
-  if (customError) return accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: customError, fallback: t(UNKNOWN_ERROR) }) });
-  return null;
+  const error = publishError || sourceControlError || customError;
+  return error ? accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: error, fallback: t(UNKNOWN_ERROR) }) }) : null;
 }
 
 /** Returns the first rejected settlement's reason among `results`, or `undefined` if every one

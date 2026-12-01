@@ -4,7 +4,7 @@ import type { useController } from '../../../core/react/use-controller.js';
 import { createRootKeyController, type RootKeyControllerOptions } from '../../controllers/root-key.controller.js';
 import type { RootKeyStatus } from '../../models.js';
 import type { SecurityTranslator } from '../../messages.en.js';
-import { ROOT_KEY_PERMISSION, START_FRESH_CONFIRMATION, isRootKeyLocked, rootKeyBadge, rootKeySourceNote, type RootKeyBadgeTone, type RootKeyCopy } from '../../rules.js';
+import { ROOT_KEY_PERMISSION, isRootKeyLocked, rootKeyBadge, rootKeySourceNote, type RootKeyBadgeTone, type RootKeyCopy } from '../../rules.js';
 import { unavailableRootKey, type useSecurityPorts, type useSecurityTranslation, type useSecurityRootKeyHost, type SecurityRootKeyHost } from './SecurityPorts.hooks.js';
 type RootKeySnapshot = ReturnType<ReturnType<typeof createRootKeyController>['getSnapshot']>;
 type RootKeyController = ReturnType<typeof createRootKeyController>;
@@ -17,14 +17,10 @@ function rootKeyInputs({ snapshot: s }: { snapshot: RootKeySnapshot | null }, _o
 }
 /** Create-only, matching the controller's guard: no key, nothing sealed, no env or file source. */
 const isCreatable = (status: RootKeyStatus | null | undefined) => !!status && status.state === 'missing' && !status.active && status.source === 'none';
-/** A host may also hide create outright. Locked follows the status or a `locked` create refusal, like the controller. */
-function canConfirmFresh({ snapshot: s, previewRequired }: { snapshot: RootKeySnapshot; previewRequired: boolean }, _optional = {}) {
-  const previewed = s.preview !== null || (!previewRequired && s.confirming);
-  return previewed && s.confirm === START_FRESH_CONFIRMATION;
-}
-function rootKeyFlags({ snapshot: s, generateHidden, previewRequired }: { snapshot: RootKeySnapshot | null; generateHidden: boolean; previewRequired: boolean }, _optional = {}) {
-  if (!s) return { locked: false, canGenerate: false, canConfirm: false };
-  return { locked: isRootKeyLocked({ status: s.status, generateFailure: s.generateFailure }), canGenerate: !generateHidden && isCreatable(s.status), canConfirm: canConfirmFresh({ snapshot: s, previewRequired }) };
+/** A host may hide create; recovery validation remains in the controller's submit path. */
+function rootKeyFlags({ snapshot: s, generateHidden }: { snapshot: RootKeySnapshot | null; generateHidden: boolean }, _optional = {}) {
+  if (!s) return { locked: false, canGenerate: false };
+  return { locked: isRootKeyLocked({ status: s.status, generateFailure: s.generateFailure }), canGenerate: !generateHidden && isCreatable(s.status) };
 }
 /** Reveal state for the human-facing view. The value is read from the controller's private cell only
  * while it is shown; it is never part of the snapshot. */
@@ -52,7 +48,7 @@ function controllerOptions({ host, previewRequired, t }: { host: SecurityRootKey
   return { previewRequired, t, ...(describeError ? { describeError } : {}), ...(describeRefusal ? { describeRefusal } : {}), ...(clipboard ? { clipboard } : {}) };
 }
 /** Every hook this tab uses arrives here; the module's view binding supplies them (none is imported). */
-export interface RootKeyTabHooks {
+interface RootKeyTabHooks {
   readonly useSecurityPortsHook: typeof useSecurityPorts; readonly useSecurityTranslationHook: typeof useSecurityTranslation;
   readonly useRootKeyHostHook: typeof useSecurityRootKeyHost; readonly useControllerHook: typeof useController;
 }
@@ -65,7 +61,7 @@ export function useRootKeyTab({ permissions = [], params }: TabViewProps, { useS
   const { controller, snapshot: s } = useControllerHook({ create: () => createRootKeyController({ api: rootKey ?? unavailableRootKey, permissions }, controllerOptions({ host, previewRequired, t: translate })), dependencies: [rootKey, key, host, previewRequired] }, { start: ({ controller }) => { void controller.load({}); } });
   return { denied: !rootKey || !permissions.includes(ROOT_KEY_PERMISSION), ...rootKeyProgress({ snapshot: s }),
     ...rootKeyPresentation({ status: s?.status, params, t }), ...rootKeyReveal({ snapshot: s, controller, revealable: !!rootKey?.reveal, t }),
-    ...rootKeyInputs({ snapshot: s }), ...rootKeyFlags({ snapshot: s, generateHidden: params.generate === 'hidden', previewRequired }),
+    ...rootKeyInputs({ snapshot: s }), ...rootKeyFlags({ snapshot: s, generateHidden: params.generate === 'hidden' }),
     onToken({ value }: { value: string }) { controller?.setToken({ value }); }, onConfirmText({ value }: { value: string }) { controller?.setConfirm({ value }); },
     generate() { void controller?.generate({}); }, unlock() { void controller?.importToken({}); }, previewFresh() { void controller?.preview({}); },
     cancelFresh() { controller?.cancel({}); }, async confirmFresh() { if (!await controller?.startFresh({})) throw new Error('Recovery was not completed'); },

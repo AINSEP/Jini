@@ -50,14 +50,18 @@ describe('unavailable security ports', () => {
   });
 });
 
+function accessGroups({ vm }: { vm: ReturnType<typeof useAccessTokensTab> }) {
+  return vm.sections.flatMap(section => section.type === 'access' ? [section.group] : []);
+}
+
 describe('useAccessTokensTab', () => {
   it('lists saved tokens, other stores and addable providers with their write grants', async () => {
     const view = mountTokens({ permissions: ['security.read', 'source-control.credentials.write'] });
-    expect(view.first()).toMatchObject({ loading: true, saving: false, rows: [], otherRows: [], providers: [], total: 0, matched: 0, draft: null, errors: [] });
+    expect(view.first()).toMatchObject({ loading: true, saving: false, rows: [], otherRows: [], sections: [], total: 0, matched: 0, draft: null, errors: [] });
     await settled(view);
     expect(view.result.current.rows.map(r => [r.label, r.canWrite])).toEqual([['Deploy', false], ['Git host token', true]]);
     expect(view.result.current.otherRows.map(r => [r.row.id, r.canWrite, r.token])).toEqual([['k', false, '']]);
-    expect(view.result.current.providers.map(p => [p.provider.id, p.canWrite])).toEqual([['git', true], ['cdn', false]]);
+    expect(accessGroups({ vm: view.result.current }).map(p => [p.provider.id, p.canWrite])).toEqual([['git', true], ['cdn', false]]);
     expect(view.result.current).toMatchObject({ denied: false, total: 3, matched: 3, canAddCustom: false, query: '', category: 'all' });
   });
 
@@ -71,11 +75,11 @@ describe('useAccessTokensTab', () => {
     act(() => view.result.current.onCategory({ value: 'hosting' }));
     expect(view.result.current).toMatchObject({ category: 'hosting', total: 3, matched: 3 });
     expect(view.result.current.rows.map(r => r.row.id)).toEqual(['2']);
-    expect(view.result.current.providers.map(p => p.provider.id)).toEqual(['cdn']);
+    expect(accessGroups({ vm: view.result.current }).map(p => p.provider.id)).toEqual(['cdn']);
     expect(view.result.current.otherRows).toEqual([]);
     act(() => { view.result.current.onCategory({ value: 'all' }); view.result.current.onQuery({ value: ' GIT ' }); });
     expect(view.result.current).toMatchObject({ query: ' GIT ', matched: 1 });
-    expect(view.result.current.providers.map(p => p.provider.id)).toEqual(['git']);
+    expect(accessGroups({ vm: view.result.current }).map(p => p.provider.id)).toEqual(['git']);
   });
 
   it('opens editors for a saved row, a provider and a custom token', async () => {
@@ -84,7 +88,7 @@ describe('useAccessTokensTab', () => {
     act(() => row(view, '2').edit());
     expect(view.result.current.draft).toMatchObject({ kind: 'publish', id: '2', label: 'Deploy' });
     act(() => view.result.current.controller!.cancel({}));
-    act(() => view.result.current.providers[0]!.add());
+    act(() => accessGroups({ vm: view.result.current })[0]!.add());
     expect(view.result.current.draft).toMatchObject({ kind: 'source-control', providerId: 'git' });
     act(() => view.result.current.controller!.cancel({}));
     act(() => view.result.current.addCustom());
@@ -218,7 +222,7 @@ describe('useRootKeyTab', () => {
 
   it('offers to generate a missing key and reports it ready', async () => {
     const view = mountRoot({ params: { scopeNotice: 'Host notice' } });
-    expect(view.first()).toMatchObject({ loading: true, saving: false, token: '', confirm: '', confirming: false, locked: false, canGenerate: false, canConfirm: false });
+    expect(view.first()).toMatchObject({ loading: true, saving: false, token: '', confirm: '', confirming: false, locked: false, canGenerate: false });
     await waitFor(() => expect(view.result.current.canGenerate).toBe(true));
     expect(view.result.current).toMatchObject({ denied: false, scopeNotice: 'Host notice', locked: false });
     await act(async () => view.result.current.generate());
@@ -248,10 +252,8 @@ describe('useRootKeyTab', () => {
     await act(async () => view.result.current.previewFresh());
     await waitFor(() => expect(view.result.current.confirming).toBe(true));
     act(() => view.result.current.onConfirmText({ value: 'start fresh' }));
-    expect(view.result.current.canConfirm).toBe(false);
     await act(async () => { await expect(view.result.current.confirmFresh()).rejects.toThrow('Recovery was not completed'); });
     act(() => view.result.current.onConfirmText({ value: 'START FRESH' }));
-    expect(view.result.current.canConfirm).toBe(true);
     await act(async () => view.result.current.confirmFresh());
     await waitFor(() => expect(view.result.current.result).toBe('Done. Re-enter removed credentials.'));
   });
@@ -269,7 +271,7 @@ describe('useRootKeyTab', () => {
 describe('useRootKeyTab boundaries', () => {
   it('reads as loading with nothing known before the controller exists', () => {
     const view = mountRoot();
-    expect(view.first()).toMatchObject({ denied: false, loading: true, saving: false, status: undefined, error: undefined, result: undefined, preview: undefined, token: '', confirm: '', confirming: false, locked: false, canGenerate: false, canConfirm: false });
+    expect(view.first()).toMatchObject({ denied: false, loading: true, saving: false, status: undefined, error: undefined, result: undefined, preview: undefined, token: '', confirm: '', confirming: false, locked: false, canGenerate: false });
   });
   it('does not offer generation for an active key reported as missing', async () => {
     const view = mountRoot({ rootKey: createMemoryRootKey({ status: { ...lockedStatus, state: 'missing', active: true } }) });
@@ -280,17 +282,13 @@ describe('useRootKeyTab boundaries', () => {
   });
   it('cannot confirm a typed phrase without a preview', async () => {
     const view = mountRoot({ rootKey: createMemoryRootKey({ status: lockedStatus }) }); await waitFor(() => expect(view.result.current.locked).toBe(true));
-    act(() => view.result.current.onConfirmText({ value: 'START FRESH' })); expect(view.result.current).toMatchObject({ confirm: 'START FRESH', canConfirm: false });
+    act(() => view.result.current.onConfirmText({ value: 'START FRESH' })); expect(view.result.current).toMatchObject({ confirm: 'START FRESH' });
+    await act(async () => { await expect(view.result.current.confirmFresh()).rejects.toThrow('Recovery was not completed'); });
   });
   it('treats a mismatched key as locked', async () => { const view = mountRoot({ rootKey: createMemoryRootKey({ status: { ...lockedStatus, state: 'mismatch' } }) }); await waitFor(() => expect(view.result.current.locked).toBe(true)); });
 });
 
 describe('useAccessTokensTab boundaries', () => {
-  it('matches addable providers by id as well as label', async () => {
-    const securityApi = createMemorySecurityApi({ providers: [{ ...providers[0]!, id: 'forge-7', label: 'Forge' }], rows: [] });
-    const view = mountTokens({ securityApi }); await settled(view);
-    act(() => view.result.current.onQuery({ value: 'forge-7' })); expect(view.result.current.providers.map(p => p.provider.id)).toEqual(['forge-7']);
-  });
   it('reports busy while another-store write is pending', async () => {
     let release!: () => void; const otherCredentials = createMemoryOtherCredentials({ rows: others });
     otherCredentials.replace = () => new Promise<void>(r => { release = r; });

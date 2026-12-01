@@ -41,11 +41,9 @@ export function createHttpSecurityApi({ transport, workspacePath }: { transport:
       options.signal?.throwIfAborted(); const r = await transport.request<{ credentials: readonly RawRow[]; executionMode?: AdminPublishExecutionMode; projectKeysAvailable?: boolean }>({ method: 'GET', path }, options);
       return { rows: Object.freeze(r.credentials.map(row => summary(row, kind))), ...(r.executionMode ? { executionMode: r.executionMode } : {}), ...(typeof r.projectKeysAvailable === 'boolean' ? { projectKeysAvailable: r.projectKeysAvailable } : {}) };
     }
-    async function verify({ id }: { id: string }, options: RequestOptions = {}) { options.signal?.throwIfAborted(); const r = await transport.request<{ verification: AdminPublishCredentialVerification }>({ method: 'POST', path: `${path}/${encodeURIComponent(id)}/verify` }, options); return verificationOf({ verification: r.verification }); }
     return {
       async list(_r, options = {}) { return (await read(options)).rows; },
       snapshot(_r, options = {}) { return read(options); },
-      ...(kind === 'publish' ? { verify } : {}),
       create(input, options = {}) { return mutate('POST', path, input, options); },
       update({ id, patch }, options = {}) { return mutate('PUT', `${path}/${encodeURIComponent(id)}`, patch, options); },
       async remove({ id }, options = {}) { options.signal?.throwIfAborted(); await transport.request<void>({ method: 'DELETE', path: `${path}/${encodeURIComponent(id)}` }, options); },

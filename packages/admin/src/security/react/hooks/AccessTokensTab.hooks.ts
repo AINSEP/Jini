@@ -12,7 +12,7 @@ type AccessController = ReturnType<typeof createAccessTokensController>;
 type AccessSnapshot = ReturnType<AccessController['getSnapshot']>;
 type OtherController = ReturnType<typeof createOtherCredentialsController>;
 type OtherSnapshot = ReturnType<OtherController['getSnapshot']>;
-type Removal = { row: CredentialSummary | OtherCredentialSummary; type: 'access' | 'other' };
+type Removal = { type: 'access'; row: CredentialSummary } | { type: 'other'; row: OtherCredentialSummary };
 interface RowScope { permissions: readonly string[]; query: string; category: CredentialCategory | 'all'; setRemoval: (removal: Removal) => void }
 function currentFilter({ snapshot: s }: { snapshot: AccessSnapshot | null }, _optional = {}) { return { query: s?.query ?? '', category: s?.category ?? 'all' }; }
 function accessRows({ snapshot: s, controller, scope }: { snapshot: AccessSnapshot | null; controller: AccessController | null; scope: RowScope }, _optional = {}) {
@@ -39,9 +39,10 @@ function keyAction({ row, label, saving, controller, t }: { row: CredentialSumma
   const name = t(row.usedByThisSite ? 'keyStopUsing' : 'keyUse');
   return { name, label: `${name} — ${label}`, saving, toggle() { void controller?.attachKey({ row, use: !row.usedByThisSite }); } };
 }
+type EnrichedAccessRow = ReturnType<typeof withKeyFacts>[number];
 type OtherRowItem = ReturnType<typeof otherView>['otherRows'][number];
 /** SEC-9: one ordering across every store. Each other-store row is its own group, sorted with the rest. */
-function credentialSections<G extends ReturnType<typeof credentialGroups>[number]>({ groups, otherRows }: { groups: readonly G[]; otherRows: readonly OtherRowItem[] }, _optional = {}) {
+function credentialSections({ groups, otherRows }: { groups: readonly ReturnType<typeof credentialGroups>[number][]; otherRows: readonly OtherRowItem[] }, _optional = {}) {
   const other = otherRows.map(item => ({ type: 'other' as const, key: `other:${item.key}`, provider: { label: item.row.label, category: item.row.category }, rows: [item], item }));
   return sortCredentialGroups({ groups: [...groups.map(group => ({ type: 'access' as const, key: group.key, provider: group.provider, rows: group.rows, group })), ...other] });
 }
@@ -50,16 +51,16 @@ function sharedKeysEntry({ api, permissions, t, onGranted }: { api: ReturnType<t
   return api.sharedKeys && permissions.includes('custom-credentials.write') ? { port: api.sharedKeys, permissions, t, onGranted } : null;
 }
 /** A custom row is its own group; a catalog or unlisted provider groups its saved rows. */
-export type CredentialGroupProvider = Pick<CredentialProvider, 'id' | 'label' | 'category'> & Partial<Omit<CredentialProvider, 'kind'>> & { readonly kind: CredentialKind };
+type CredentialGroupProvider = Pick<CredentialProvider, 'id' | 'label' | 'category'> & Partial<Omit<CredentialProvider, 'kind'>> & { readonly kind: CredentialKind };
 /** Merged groups across the publish, source-control and custom stores, in the shared sort order. */
-function credentialGroups<R extends AccessRow>({ snapshot: s, rows, controller, scope }: { snapshot: AccessSnapshot | null; rows: readonly R[]; controller: AccessController | null; scope: Omit<RowScope, 'setRemoval'> }, _optional = {}) {
+function credentialGroups({ snapshot: s, rows, controller, scope }: { snapshot: AccessSnapshot | null; rows: readonly EnrichedAccessRow[]; controller: AccessController | null; scope: Omit<RowScope, 'setRemoval'> }, _optional = {}) {
   if (!s) return [];
   const { permissions, query, category } = scope;
   const listed = providersWithSavedRows({ providers: s.providers, rows: s.rows }).map(provider => ({ key: `${provider.kind}:${provider.id}`, provider: provider as CredentialGroupProvider, rows: rows.filter(v => v.row.kind === provider.kind && v.row.providerId === provider.id),
     canWrite: permissions.includes(writePermission({ kind: provider.kind })), add() { controller?.begin({ kind: provider.kind, providerId: provider.id }); } }));
   const custom = rows.filter(v => v.row.kind === 'custom').map(v => ({ key: `custom:${v.row.id}`, provider: { kind: 'custom' as const, id: v.row.id, label: v.label, category: credentialCategory({ row: v.row }) } as CredentialGroupProvider, rows: [v], canWrite: v.canWrite, add() {} }));
   const visible = listed.filter(g => (category === 'all' || g.provider.category === category) && (g.rows.length > 0 || providerMatchesQuery({ provider: g.provider, query })));
-  return sortCredentialGroups({ groups: [...visible, ...custom] });
+  return [...visible, ...custom];
 }
 /** The hosting filter can be empty while source-control groups still exist. */
 function hostingEmpty({ snapshot: s, groups, query, category }: { snapshot: AccessSnapshot | null; groups: ReturnType<typeof credentialGroups>; query: string; category: CredentialCategory | 'all' }, _optional = {}) {
@@ -70,7 +71,7 @@ function otherView({ snapshot: o, controller, scope, host, removal }: { snapshot
   const { permissions, query, category, setRemoval } = scope;
   return { otherRows: otherCredentialItems({ snapshot: o, controller, scope: { permissions, query, category, onRemove: row => setRemoval({ row, type: 'other' }) }, host }),
     otherPlaceholders: otherPlaceholderItems({ snapshot: o, scope: { permissions, query, category }, host }),
-    removalBody: removal?.type === 'other' ? otherRemovalBody({ row: removal.row as OtherCredentialSummary, t: host.t }) : null };
+    removalBody: removal?.type === 'other' ? otherRemovalBody({ row: removal.row, t: host.t }) : null };
 }
 /** The catalog (or unlisted) provider a saved row belongs to; a custom row is its own provider. */
 function removalProvider({ row, snapshot: s }: { row: CredentialSummary; snapshot: AccessSnapshot }, _optional = {}) {
@@ -88,7 +89,7 @@ function revokeLink({ provider, t }: { provider: CredentialProvider | undefined;
  * the vendor (where the token is revoked), and the last saved token for a provider says so. */
 function accessRemovalView({ removal, snapshot: s, t }: { removal: Removal | null; snapshot: AccessSnapshot | null; t: SecurityTranslator }, _optional = {}) {
   if (removal?.type !== 'access' || !s) return null;
-  const row = removal.row as CredentialSummary, provider = removalProvider({ row, snapshot: s });
+  const row = removal.row, provider = removalProvider({ row, snapshot: s });
   const { label, last } = removalFacts({ row, provider, snapshot: s });
   return { body: t('removeCredentialBody', { credentialLabel: label, vendor: provider?.vendorLabel ?? label }), revoke: revokeLink({ provider, t }),
     lastRowNote: last ? t('removeLastRowNote', { provider: label }) : null };
@@ -96,10 +97,6 @@ function accessRemovalView({ removal, snapshot: s, t }: { removal: Removal | nul
 /** SEC-14: both controllers take the host's refresh subscription and failure describer. */
 function hostOptions({ host }: { host: SecurityCredentialsHost }, _optional = {}) {
   return { refreshSignal: host.refreshSignal, describeError: host.describeError, draftError: host.draftError };
-}
-function providerOptions({ snapshot: s, controller, scope }: { snapshot: AccessSnapshot | null; controller: AccessController | null; scope: Omit<RowScope, 'setRemoval'> }, _optional = {}) {
-  const { permissions, query, category } = scope;
-  return (s?.providers ?? []).filter(p => (category === 'all' || p.category === category) && `${p.label} ${p.id}`.toLowerCase().includes(query.trim().toLowerCase())).map(provider => ({ provider, canWrite: permissions.includes(writePermission({ kind: provider.kind })), add() { controller?.begin({ kind: provider.kind, providerId: provider.id }); } }));
 }
 function tokenCounts({ access: s, other: o, query }: { access: AccessSnapshot | null; other: OtherSnapshot | null; query: string }, _optional = {}) {
   // Count remains global across categories; the search count answers how many saved tokens this host holds.
@@ -127,11 +124,10 @@ export function useAccessTokensTab({ permissions = [], params = {} }: TabViewPro
   const s = access.snapshot, o = other.snapshot; const { query, category } = currentFilter({ snapshot: s });
   const scope: RowScope = { permissions, query, category, setRemoval };
   const rows = withKeyFacts({ rows: accessRows({ snapshot: s, controller: access.controller, scope }), snapshot: s, controller: access.controller, t, canAttach: Boolean(ports.securityApi.useProjectKey) });
-  const providers = providerOptions({ snapshot: s, controller: access.controller, scope });
   const groups = credentialGroups({ snapshot: s, rows, controller: access.controller, scope }); const counts = tokenCounts({ access: s, other: o, query });
   const otherPart = otherView({ snapshot: o, controller: other.controller, scope, host: { t, links: host.otherStores ?? {} }, removal });
   const reload = () => { void access.controller?.load({}); void other.controller?.load({}); };
-  return { denied: !canRead, ...tabStatus({ access: s, other: o }), rows, ...otherPart, sections: credentialSections({ groups, otherRows: otherPart.otherRows }), providers, groups, hostingEmpty: hostingEmpty({ snapshot: s, groups, query, category }), categories: CATEGORIES, query, category, ...counts, countText: credentialCountText({ total: counts.total, matched: counts.matched, query }, { t }), removal,
+  return { denied: !canRead, ...tabStatus({ access: s, other: o }), rows, ...otherPart, sections: credentialSections({ groups, otherRows: otherPart.otherRows }), groups, hostingEmpty: hostingEmpty({ snapshot: s, groups, query, category }), categories: CATEGORIES, query, category, ...counts, countText: credentialCountText({ total: counts.total, matched: counts.matched, query }, { t }), removal,
     accessRemoval: accessRemovalView({ removal, snapshot: s, t }),
     draft: s?.draft ?? null, errors: errorList({ access: s, other: o, t }), executionMode: s?.executionMode ?? null,
     t, canAddCustom: permissions.includes('custom-credentials.write'),
@@ -142,7 +138,7 @@ export function useAccessTokensTab({ permissions = [], params = {} }: TabViewPro
     sharedKeys: sharedKeysEntry({ api: ports.securityApi, permissions, t, onGranted: grantedRefresh({ host, reload }) }),
     cancelRemove() { if (!s?.saving && !o?.saving) setRemoval(null); },
     async confirmRemove() { if (!removal) return;
-      const ok = removal.type === 'access' ? await access.controller?.remove({ row: removal.row as CredentialSummary }) : await other.controller?.remove({ row: removal.row as OtherCredentialSummary }); if (!ok) throw new Error('Unable to remove credential');
+      const ok = removal.type === 'access' ? await access.controller?.remove({ row: removal.row }) : await other.controller?.remove({ row: removal.row }); if (!ok) throw new Error('Unable to remove credential');
       setRemoval(null); },
     controller: access.controller,
   };

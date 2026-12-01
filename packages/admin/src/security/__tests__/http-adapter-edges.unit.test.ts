@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createHttpCredentialCopy, createHttpCustomCredentials, createHttpOtherCredentials, createHttpSecurityApi } from '../adapters/http.js';
+import { createHttpCredentialCopy, createHttpCustomCredentials, createHttpOtherCredentials, createHttpPublishCredentials, createHttpSecurityApi } from '../adapters/http.js';
 import type { RequestOptions } from '../models.js';
 import type { SecurityTransportPort } from '../ports.js';
 
@@ -18,7 +18,7 @@ describe('security HTTP adapters: aborted requests are never sent', () => {
     const copy = createHttpCredentialCopy({ transport: t.port, workspacePath: '/w' });
     const custom = createHttpCustomCredentials({ transport: t.port, workspacePath: '/w' });
     const signal = aborted();
-    await expect(api.publish.verify!({ id: 'a' }, { signal })).rejects.toThrow('This operation was aborted');
+    await expect(createHttpPublishCredentials({ transport: t.port, workspacePath: '/w' }).verifyPublishCredential({ id: 'a' }, { signal })).rejects.toThrow('This operation was aborted');
     await expect(api.useProjectKey!({ keyId: 'k', use: true }, { signal })).rejects.toThrow('This operation was aborted');
     await expect(copy.listCredentialCopySources({}, { signal })).rejects.toThrow('This operation was aborted');
     await expect(copy.copyCredentials({ sourceSiteId: 'shared-keys', ids: ['k1'], overwrite: false }, { signal })).rejects.toThrow('This operation was aborted');
@@ -30,11 +30,11 @@ describe('security HTTP adapters: aborted requests are never sent', () => {
 describe('security HTTP adapters: explicit projections', () => {
   it('keeps a verification account label and drops every undeclared field', async () => {
     const t = transport([{ verification: { status: 'ok', message: 'Fine', checkedAt: 'now', accountLabel: 'team@zed', token: 'tok-a' } }]);
-    const api = createHttpSecurityApi({ transport: t.port, workspacePath: '/w' });
-    expect(await api.publish.verify!({ id: 'a/b' })).toEqual({ status: 'ok', message: 'Fine', checkedAt: 'now', accountLabel: 'team@zed' });
+    const api = createHttpPublishCredentials({ transport: t.port, workspacePath: '/w' });
+    expect((await api.verifyPublishCredential({ id: 'a/b' })).verification).toEqual({ status: 'ok', message: 'Fine', checkedAt: 'now', accountLabel: 'team@zed' });
     expect(t.calls).toEqual([{ method: 'POST', path: '/w/system/publish/credentials/a%2Fb/verify' }]);
     const bare = transport([{ verification: { status: 'failed', message: 'Expired', checkedAt: 'now' } }]);
-    const result = await createHttpSecurityApi({ transport: bare.port, workspacePath: '/w' }).publish.verify!({ id: 'a' });
+    const { verification: result } = await createHttpPublishCredentials({ transport: bare.port, workspacePath: '/w' }).verifyPublishCredential({ id: 'a' });
     expect(result).toEqual({ status: 'failed', message: 'Expired', checkedAt: 'now' });
     expect('accountLabel' in result).toBe(false);
   });

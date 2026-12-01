@@ -8,9 +8,9 @@ import { CredentialEditor } from '../components/CredentialEditor.js';
 import { OtherCredentialRow, OtherCredentialPlaceholder } from '../components/OtherCredentialRow.js';
 import type { SecurityChipField } from '../components/chip-field.js';
 /** Every hook arrives as a required input; `react/bindings.ts` binds them for the module. */
-export interface AccessTokensTabHooks { readonly useAccessTokensTabHook: typeof useAccessTokensTab; readonly useCredentialEditorHook: typeof useCredentialEditor; readonly useSharedKeysDialogHook: typeof useSharedKeysDialog }
+interface AccessTokensTabHooks { readonly useAccessTokensTabHook: typeof useAccessTokensTab; readonly useCredentialEditorHook: typeof useCredentialEditor; readonly useSharedKeysDialogHook: typeof useSharedKeysDialog }
 /** Render slots the host binds (feature-owned, no kit name): its chip field for "Works for". */
-export interface AccessTokensTabSlots { readonly ChipField: SecurityChipField }
+interface AccessTokensTabSlots { readonly ChipField: SecurityChipField }
 export function AccessTokensTab({ useAccessTokensTabHook, useCredentialEditorHook, useSharedKeysDialogHook, ChipField, ...props }: TabViewProps & AccessTokensTabHooks & AccessTokensTabSlots) {
   const vm = useAccessTokensTabHook(props);
   return vm.denied ? <Notice tone="danger">Permission denied</Notice> : <section aria-label="Access tokens">
@@ -56,4 +56,3 @@ function KeyUsage({ usage, saving }: { usage: KeyUsageView; saving: boolean }) {
   return <p><span>{usage.text}</span>{usage.action && <> <Button onPress={usage.action.toggle} disabled={saving || usage.action.saving} attrs={{ 'aria-label': usage.action.label }}>{usage.action.name}</Button></>}
     {'note' in usage && <> <span>{usage.note}</span></>}{'error' in usage && usage.error && <span role="alert"> {usage.error}</span>}</p>;
 }
-export default AccessTokensTab;
