@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isNonArrayRecord, parseSchemaV1Document } from '@jini-ai/core/records';
 
 import type { ApiConnectionHooks } from './ports.js';
 import { parseConnectionBudgets, type ConnectionBudget } from './budgets.js';
@@ -61,10 +62,6 @@ export interface ApiConnectionHooksModule {
 
 type ParseResult = { readonly ok: true; readonly descriptors: readonly ApiConnectionDeclaration[] } | { readonly ok: false; readonly reason: string };
 
-function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isOrigin(value: unknown): boolean {
   return typeof value === 'string' && URL.canParse(value) && new URL(value).origin === value;
 }
@@ -90,8 +87,9 @@ function parseClients(clients: Readonly<Record<string, unknown>>, at: string, na
 // complexity-debt: four optional fields, each validated in place; splitting further only moves the branches.
 function parseClient(value: unknown, at: string, namespace: string): ApiConnectionClientConfig | string | undefined {
   if (value === undefined) return undefined;
-  if (!isObject(value)) return `${at} must be an object`;
-  const { clientIdEnv, clientSecretEnv, redirectOrigins } = value;
+  const holder = { value };
+  if (!isNonArrayRecord(holder)) return `${at} must be an object`;
+  const { clientIdEnv, clientSecretEnv, redirectOrigins } = holder.value;
   if (!isEnvName(clientIdEnv, '_ID', namespace)) return `${at}.clientIdEnv must name a ${namespace}…_CLIENT_ID setting`;
   if (clientSecretEnv !== undefined && !isEnvName(clientSecretEnv, '_SECRET', namespace)) return `${at}.clientSecretEnv must name a ${namespace}…_CLIENT_SECRET setting`;
   if (redirectOrigins !== undefined && !isOriginList(redirectOrigins)) return `${at}.redirectOrigins must be a list of origins`;
@@ -131,12 +129,14 @@ function idOrModuleProblem(id: unknown, module: unknown, at: string): string | u
  * @complexity O(1).
  */
 function parseDeclaration(entry: unknown, at: string, namespace: string): ApiConnectionDeclaration | string {
-  if (!isObject(entry)) return `${at} must be an object`;
-  const { id, module, clients, budgets: declaredBudgets, scopeSets, apiOrigins, byoClient, ...descriptor } = entry;
+  const holder = { value: entry };
+  if (!isNonArrayRecord(holder)) return `${at} must be an object`;
+  const { id, module, clients, budgets: declaredBudgets, scopeSets, apiOrigins, byoClient, ...descriptor } = holder.value;
   const invalid = idOrModuleProblem(id, module, at);
   if (invalid) return invalid;
-  if (!isObject(clients)) return `${at}.clients must be an object`;
-  const runtimeClients = parseClients(clients, at, namespace);
+  const clientsHolder = { value: clients };
+  if (!isNonArrayRecord(clientsHolder)) return `${at}.clients must be an object`;
+  const runtimeClients = parseClients(clientsHolder.value, at, namespace);
   if (typeof runtimeClients === 'string') return runtimeClients;
   const budgets = parseConnectionBudgets({ value: declaredBudgets, at: `${at}.budgets` });
   if (typeof budgets === 'string') return budgets;
@@ -144,11 +144,6 @@ function parseDeclaration(entry: unknown, at: string, namespace: string): ApiCon
   if (typeof lists === 'string') return lists;
   // idOrModuleProblem returned undefined, so both are checked strings.
   return { id: id as string, module: module as string, clients: runtimeClients, budgets, ...lists, descriptor };
-}
-
-const INVALID_JSON = Symbol('invalid-json');
-function parseJson(raw: string): unknown {
-  try { return JSON.parse(raw); } catch { return INVALID_JSON; }
 }
 
 /** A host misconfiguration, not plugin data: refuse it loudly rather than accept every setting name. */
@@ -166,9 +161,9 @@ function checkedNamespace(clientNamespace: string): string {
 // complexity-debt: top-level shape checks plus the per-entry loop and duplicate check.
 export function parseApiConnectionsFile(required: { readonly raw: string; readonly clientNamespace: string }, _optional: Record<string, never> = {}): ParseResult {
   const namespace = checkedNamespace(required.clientNamespace);
-  const value = parseJson(required.raw);
-  if (value === INVALID_JSON) return { ok: false, reason: 'not valid JSON' };
-  if (!isObject(value) || value.schemaVersion !== 1) return { ok: false, reason: 'schemaVersion must be 1' };
+  const parsed = parseSchemaV1Document({ raw: required.raw });
+  if (!parsed.ok) return parsed;
+  const value = parsed.document;
   if (!Array.isArray(value.connections) || value.connections.length > MAX_CONNECTIONS) return { ok: false, reason: `connections must be an array of at most ${MAX_CONNECTIONS}` };
   const descriptors: ApiConnectionDeclaration[] = [];
   for (const [index, entry] of value.connections.entries()) {
@@ -182,8 +177,8 @@ export function parseApiConnectionsFile(required: { readonly raw: string; readon
 
 /** The hooks module contract: the module itself, or why it is refused. @complexity O(1). */
 export function asApiConnectionHooksModule(required: { readonly exported: unknown }, _optional: Record<string, never> = {}): ApiConnectionHooksModule | string {
-  const { exported } = required;
-  return isObject(exported) && typeof exported.createHooks === 'function' ? exported as unknown as ApiConnectionHooksModule : 'its module has no createHooks() function';
+  const holder = { value: required.exported };
+  return isNonArrayRecord(holder) && typeof holder.value.createHooks === 'function' ? holder.value as unknown as ApiConnectionHooksModule : 'its module has no createHooks() function';
 }
 
 /** Refuse another plugin's client config before reading environment or constructing a service.

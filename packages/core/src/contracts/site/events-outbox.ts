@@ -1,10 +1,9 @@
 /**
  * @file The outbox drainer handle and the per-event retry-policy seam a host supplies.
  *
- * Additive verbatim copy of the declarations in `@jini-ai/infra/events/outbox` (`drainer.ts`,
- * `ports.ts`) with their structural closure; infra keeps its identical declarations and exports
- * until the paired cutover. Distinct from `contracts/events`'s change-set outbox port: this is the
- * generic event-envelope worker's vocabulary.
+ * Canonical declarations shared by hosts and `@jini-ai/infra/events/outbox`.
+ * Distinct from `contracts/events`'s change-set outbox port: this is the generic
+ * event-envelope worker's vocabulary.
  */
 
 /** The complete application envelope passes through unchanged; only name is read by the worker. */

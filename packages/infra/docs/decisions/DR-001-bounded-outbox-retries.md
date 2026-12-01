@@ -1,6 +1,6 @@
 # DR-001: Outbox retries are bounded and worker-owned
 
-Status: existing reliability rationale restated; additive opt-in contracts clarified below.
+Status: existing reliability rationale retained. The opt-in contracts described below were retired by w2-120 (2026-12-01).
 
 ## Context
 
@@ -22,7 +22,11 @@ A poison event spinning forever, a crashed worker leaving rows processing perman
 
 The [worker JSDoc](../../src/events/outbox/worker.ts), [drainer JSDoc](../../src/events/outbox/drainer.ts) and [enqueue-only JSDoc](../../src/events/outbox/enqueue-only.ts) record the inherited fixes and their limitations. Historical identifiers remain outside the engine. This record concerns the outbox source entry; it does not broaden the older database shim guarantees.
 
-## Opt-in fenced delivery and independent pump (2026-10-25)
+## Historical: opt-in fenced delivery and independent pump (2026-10-25)
+
+Retired after both repository trees confirmed no running consumers. See the
+[w2-120 cut log](../../../../development/cut-log/w2-120.md) for the removed contracts and tests.
+The legacy worker's retry, lease, timeout and optional claim-token protections remain active.
 
 `FencedOutboxPort` and `processFencedOutbox` add a separate, explicitly selected contract without
 changing the legacy port, statuses or retry semantics above. Host adapters atomically enforce

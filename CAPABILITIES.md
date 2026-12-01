@@ -178,7 +178,7 @@ persistence-adapter · [README](packages/infra/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/infra/events/outbox` | Host-composed event outbox: enqueue, fenced drain, retry policy and serial pump. | `processOutbox`, `processFencedOutbox`, `createSerialPump`, `InMemoryFencedOutbox` | node | Tovu: website |
+| `@jini-ai/infra/events/outbox` | Host-composed event outbox: delivery, retry policy and drain scheduling. | `processOutbox`, `startOutboxDrainer`, `createNodeOutboxScheduler` | node | Tovu: website |
 
 ## server · `@jini-ai/server`
 
