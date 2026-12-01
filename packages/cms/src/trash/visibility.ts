@@ -70,19 +70,7 @@ export async function filterVisibleTrashItems(
   return visible;
 }
 
-/**
- * Whole days from `now` until `until`, floored at 0.
- *
- * Floored rather than allowed to go negative because both surfaces already exclude expired rows: a
- * negative number could only come from clock skew, and "-3 days left" reads as a bug rather than as
- * "this is overdue".
- *
- * @complexity O(1).
- */
-export function trashDaysRemaining({ now, until }: { now: string; until: string }, _optional = {}): number {
-  const ms = new Date(until).getTime() - new Date(now).getTime();
-  return ms <= 0 ? 0 : Math.ceil(ms / (24 * 60 * 60 * 1000));
-}
+export { daysRemaining as trashDaysRemaining } from "../core/days-remaining.js";
 
 export function bindTrashVisibility({ permissions }: { permissions: ReadonlyMap<string, string> }, _optional: Record<string, never> = {}) {
   return {

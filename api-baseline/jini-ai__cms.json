@@ -8500,15 +8500,12 @@
  "./trash/site/directory-rollback-log": {
   "types": "./dist/trash/site/directory-rollback-log.d.ts",
   "symbols": {
-   "DirectoryRollbackLogSink": "type:c13f610e04",
    "createDirectoryRollbackReporter": "function:493d4f0dfc"
   }
  },
  "./trash/site/move-to-trash": {
   "types": "./dist/trash/site/move-to-trash.d.ts",
   "symbols": {
-   "MoveToTrashDeps": "interface:7837568b6d",
-   "MoveToTrashRequired": "interface:61e44eed10",
    "moveToTrash": "function:3d3be0b990"
   }
  },
@@ -8522,7 +8519,6 @@
  "./trash/site/remove-without-blocker": {
   "types": "./dist/trash/site/remove-without-blocker.d.ts",
   "symbols": {
-   "RemoveWithoutBlockerResult": "type:7570461ca7",
    "removeEntityWithoutBlocker": "function:dbe007671d"
   }
  },
@@ -8541,15 +8537,8 @@
  "./trash/sql": {
   "types": "./dist/trash/sql/index.d.ts",
   "symbols": {
-   "EntitySnapshotRow": "interface:65060234b6",
-   "LooseExpressionBuilder": "type:23b50344e2",
-   "LooseTables": "type:16c9c52665",
    "SqlTrashRepo": "class:538099bbf6",
-   "TableTrashRequired": "interface:d4e1a2250b",
-   "TrashCondition": "type:01e0d7d09b",
-   "TrashSqlRequired": "interface:3c74c50ec4",
    "TrashTables": "interface:eb4693295a",
-   "TrashedItemRow": "interface:cbcf945181",
    "createTableTrashAdapter": "function:af690035d0",
    "entryWhere": "function:96155df9eb",
    "isTrashedRecord": "function:d1828b763c",
@@ -8606,8 +8595,6 @@
    "ImportWidgetInstanceRequired": "interface:65f155779d",
    "InMemoryEntryRefsRepo": "class:76544a3176",
    "InMemoryWidgetRegionBindingRepo": "class:7dbabfbf75",
-   "InsertWidgetEmbedInput": "interface:ddc6e60e34",
-   "InsertWidgetEmbedRequired": "interface:ec87fee6ea",
    "ListWidgetInstancesInput": "interface:4af31c75f8",
    "ListWidgetInstancesRequired": "interface:cff787487d",
    "MediaContentTypeStorePort": "interface:0577de34b4",
@@ -8622,11 +8609,7 @@
    "ReconcileWidgetRegionBindingsInput": "interface:dce02b899b",
    "ReconcileWidgetRegionBindingsRequired": "interface:4e09ef008a",
    "RegionAreaServiceDeps": "interface:098013a40e",
-   "RemoveWidgetEmbedInput": "interface:f1a3be0329",
-   "RemoveWidgetEmbedRequired": "interface:fc1fb6529f",
    "RemoveWidgetFn": "type:c15816b8f8",
-   "ReorderWidgetEmbedsInput": "interface:89ec164fc5",
-   "ReorderWidgetEmbedsRequired": "interface:f9941976e1",
    "ResolvePageWidgetsDeps": "interface:b34d51ccb5",
    "ResolvePageWidgetsInput": "interface:de845ee377",
    "ResolvePageWidgetsRequired": "interface:1af669a866",
@@ -8749,7 +8732,6 @@
  "./widgets/capability-card": {
   "types": "./dist/widgets/capability-card.d.ts",
   "symbols": {
-   "WidgetsCapabilityCardHost": "interface:944cd45b6f",
    "createWidgetsCapabilityCard": "function:6205d91ca0"
   }
  },

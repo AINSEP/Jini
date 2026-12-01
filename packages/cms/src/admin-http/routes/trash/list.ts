@@ -1,16 +1,14 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
+import { loadTrashUsernames, type TrashUserLister } from "../../../trash/presentation.js";
+export type { TrashUserLister } from "../../../trash/presentation.js";
+
 import type { TrashItem, TrashPort } from "../../../trash/index.js";
 import { toAdminTrashResponse, type AdminTrashRow } from "../../http/trash.js";
 import {
   DEFAULT_TRASH_PAGE_SIZE, MAX_TRASH_PAGE_SIZE, requireTrashEntry, trashActorId,
   type TrashEntryGateFn, type TrashRoutePrincipal,
 } from "./shared.js";
-
-/** The user listing this route reads, structurally: only the call it makes. */
-export interface TrashUserLister {
-  list(required: { workspaceId: string }): Promise<readonly { principalId: string; username: string }[]>;
-}
 
 /** Drops the rows the principal may not act on — the host's per-kind visibility policy. */
 export type TrashVisibilityFilterFn = (required: { principalId: string; items: readonly TrashItem[] }) => Promise<readonly TrashItem[]>;
@@ -63,18 +61,6 @@ function readCursor({ raw }: { raw: unknown }, _optional: Record<string, never> 
 }
 
 /**
- * One `userRepo.list` call per request, not one lookup per row — the admin Users screen already
- * reads this same unpaginated list, so a workspace's user count is already assumed small enough for
- * a single in-memory pass here too.
- *
- * @complexity O(u) in the workspace's user count, once per request regardless of page size.
- */
-async function loadUsernamesByPrincipalId({ deps }: { deps: TrashListRouteDeps }, _optional: Record<string, never> = {}): Promise<ReadonlyMap<string, string>> {
-  const users = await deps.userRepo.list({ workspaceId: deps.workspaceId });
-  return new Map(users.map((user) => [user.principalId, user.username]));
-}
-
-/**
  * GET one page of the Trash.
  *
  * Display strings come from the trash index's own snapshot; no entity payload is parsed, which is
@@ -100,7 +86,7 @@ export const trashListRoute = defineJsonRoute<TrashListInput, AdminTrashListEnve
     const visible = await deps.filterVisible({ principalId, items: page.items });
     // Skip the query on an empty page (nothing visible to this principal, or the Trash truly is
     // empty) rather than paying for a lookup with no rows to resolve.
-    const usernameByPrincipalId = visible.length > 0 ? await loadUsernamesByPrincipalId({ deps }) : new Map<string, string>();
+    const usernameByPrincipalId = await loadTrashUsernames({ userRepo: deps.userRepo, workspaceId: deps.workspaceId, items: visible });
     const postKindById = await deps.loadPostDisplayKinds({ items: visible });
     const items = visible.map((item) => {
       const displayKind = item.entityType === "post" ? postKindById.get(item.entityId) : undefined;

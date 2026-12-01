@@ -7,11 +7,17 @@
  * constants, never caller input. Kysely quotes each one as an identifier.
  */
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import type { AliasedExpression, Kysely } from "kysely";
+import type { AliasedExpression, ExpressionBuilder, Kysely } from "kysely";
 
 import type { TrashEntry, TrashRegistry } from "../registry-types.js";
-import type { LooseExpressionBuilder, LooseTables } from "./entry-sql.types.js";
 import { notTrashed } from "./not-trashed.js";
+
+/** Any table, any column: the shape a registry-driven query sees. A type alias, not an interface:
+ *  Kysely's `withTables` needs the implicit index signature only an alias has. */
+export type LooseTables = Record<string, Record<string, unknown>>;
+
+/** The expression builder a registry-driven `WHERE` is written against. */
+export type LooseExpressionBuilder = ExpressionBuilder<LooseTables, string>;
 
 /** `db` with every table name accepted — for a query whose table comes from a registry entry.
  *  Generic over the host's schema `DB`: a host's typed handle is not assignable to `Kysely<unknown>`, and `withTables`

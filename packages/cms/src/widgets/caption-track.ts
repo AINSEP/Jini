@@ -12,7 +12,7 @@ import { escapeHtml } from "@jini-ai/core/text";
  */
 
 /** A resolved caption track, ready to render. `label` is the human menu name; absent/empty omits it. */
-export interface CaptionTrackInput {
+interface CaptionTrackInput {
   readonly src: string;
   readonly srclang: string;
   readonly label?: string | null | undefined;

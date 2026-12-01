@@ -618,7 +618,7 @@ describe("reorderWidgetEmbeds", () => {
   });
 
   it("rewrites a malformed embed slot too, so one valid id can land a slot with no widgetEntryId (reported, not fixed)", async () => {
-    // collectEmbeds counts only string-id embeds, but reorderEmbedSlots rewrites every widgetEmbed
+    // countEmbeds counts only string-id embeds, but reorderEmbedSlots rewrites every widgetEmbed
     // node with record attrs — the count check passes and the extra slot gets `undefined`.
     const h = harness();
     await seedEntryHost(h, { type: "doc", content: [{ type: "widgetEmbed", attrs: {} }, embed("p1", "w1")] });

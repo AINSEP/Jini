@@ -28,11 +28,6 @@ export interface MarkerRow {
   version?: number | null;
 }
 
-/** @complexity O(1): one statement on the context's kernel. */
-export function runOn<T>({ ctx, fn }: { ctx: TableTrashContext; fn: (db: Kysely<unknown>) => Promise<T> }, _optional = {}): Promise<T> {
-  return ctx.kernel().run(fn);
-}
-
 /** Serializes read-then-write sequences on one row (Postgres advisory lock; SQLite no-op). */
 export function lockRow({ ctx, workspaceId, entityId }: { ctx: TableTrashContext; workspaceId: string; entityId: string }, _optional = {}): Promise<void> {
   return ctx.kernel().lockKey(trashEntityLockKey({ entityType: ctx.entry.entityType, workspaceId, entityId }));

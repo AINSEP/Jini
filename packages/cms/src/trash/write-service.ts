@@ -150,7 +150,12 @@ function buildTrashRow(
   };
 }
 
-function createTrashHandlers(deps: TrashServiceDeps, optional: TrashServiceOptional, retentionDays: number): Pick<TrashPort, "trash"> {
+/**
+ * Hides the entity and indexes it as one unit.
+ *
+ * @complexity O(1) — one marker UPDATE plus one index INSERT, both inside one transaction.
+ */
+function createTrashHandlers({ deps, optional, retentionDays }: { deps: TrashServiceDeps; optional: TrashServiceOptional; retentionDays: number }, _options: Record<string, never> = {}): TrashPort["trash"] {
   /** Resolved on every call — see {@link TrashServiceDeps.adapters}. @complexity O(1). */
   function requireAdapter(entityType: TrashEntityType): TrashAdapter {
     const adapter = deps.adapters.get(entityType);
@@ -160,86 +165,77 @@ function createTrashHandlers(deps: TrashServiceDeps, optional: TrashServiceOptio
     return adapter;
   }
 
-  return {
-    /**
-     * Hides the entity and indexes it as one unit.
-     *
-     * @complexity O(1) — one marker UPDATE plus one index INSERT, both inside one transaction.
-         */
-    async trash(required, trashOptional = {}): Promise<TrashMarkerResult> {
-      const adapter = requireAdapter(required.entityType);
-      return deps.transaction({
-        work: async () => {
-          const marker = await adapter.hide({
-            workspaceId: required.workspaceId,
-            entityId: required.entityId,
-            at: required.at,
-            expectedVersion: required.expectedVersion,
-          }, { actor: required.actor });
-          if (marker.ok) {
-            const row = buildTrashRow({ deps, retentionDays, required, marker, priorMarker: trashOptional.priorMarker });
-            await deps.repo.insert({ row });
-            // A successful noop may repair a missing index, but did not change the domain marker.
-            // Repeated removal must not emit another recovery watermark or outbox event (F1487).
-            if (!marker.noop) {
-              await notifyChanged(optional, {
-                workspaceId: required.workspaceId,
-                entityType: required.entityType,
-                entityId: required.entityId,
-                change: "trash",
-              });
-            }
-          }
-          return marker;
-        }
-      });
-    },
-  };
-}
-
-function createRestoreHandlers(deps: TrashServiceDeps, optional: TrashServiceOptional): Pick<TrashPort, "restore"> {
-  return {
-    /**
-     * Clears the domain marker and removes the index row, as one unit.
-     *
-     * An entity whose row was deleted out from under the index returns `"not-found"` and the index
-     * row is LEFT IN PLACE — purge is the only path that removes an index row, and the user can
-     * still select it there. One deletion path, not two.
-     *
-     * @complexity O(1).
-         */
-    async restore(required, restoreOptional = {}): Promise<RestoreOutcome> {
-      const row = await deps.repo.findByEntity(required);
-      if (!row) return "not-found";
-      const adapter = deps.adapters.get(required.entityType);
-      if (!adapter || !deps.entityPolicy({ entityType: required.entityType })) return "adapter-unavailable";
-
-      return deps.transaction({
-        work: async () => {
-          const marker = await adapter.unhide({
-            workspaceId: required.workspaceId,
-            entityId: required.entityId,
-            at: required.at,
-            expectedVersion: row.entityVersion,
-          }, {
-            priorMarker: row.priorMarker,
-            ...(restoreOptional.actor !== undefined ? { actor: restoreOptional.actor } : {}),
-          });
-          if (!marker.ok) return marker.reason === "not-found" ? "not-found" : "version-changed";
-          await deps.repo.deleteById({ workspaceId: required.workspaceId, id: row.id });
-          // An already-clear marker still needs index cleanup, without a duplicate notification.
+  return async function trash(required, trashOptional = {}): Promise<TrashMarkerResult> {
+    const adapter = requireAdapter(required.entityType);
+    return deps.transaction({
+      work: async () => {
+        const marker = await adapter.hide({
+          workspaceId: required.workspaceId,
+          entityId: required.entityId,
+          at: required.at,
+          expectedVersion: required.expectedVersion,
+        }, { actor: required.actor });
+        if (marker.ok) {
+          const row = buildTrashRow({ deps, retentionDays, required, marker, priorMarker: trashOptional.priorMarker });
+          await deps.repo.insert({ row });
+          // A successful noop may repair a missing index, but did not change the domain marker.
+          // Repeated removal must not emit another recovery watermark or outbox event (F1487).
           if (!marker.noop) {
             await notifyChanged(optional, {
               workspaceId: required.workspaceId,
               entityType: required.entityType,
               entityId: required.entityId,
-              change: "restore",
+              change: "trash",
             });
           }
-          return "restored";
         }
-      });
-    },
+        return marker;
+      }
+    });
+  };
+}
+
+/**
+ * Clears the domain marker and removes the index row, as one unit.
+ *
+ * An entity whose row was deleted out from under the index returns `"not-found"` and the index
+ * row is LEFT IN PLACE — purge is the only path that removes an index row, and the user can
+ * still select it there. One deletion path, not two.
+ *
+ * @complexity O(1).
+ */
+function createRestoreHandlers({ deps, optional }: { deps: TrashServiceDeps; optional: TrashServiceOptional }, _options: Record<string, never> = {}): TrashPort["restore"] {
+  return async function restore(required, restoreOptional = {}): Promise<RestoreOutcome> {
+    const row = await deps.repo.findByEntity(required);
+    if (!row) return "not-found";
+    const adapter = deps.adapters.get(required.entityType);
+    if (!adapter || !deps.entityPolicy({ entityType: required.entityType })) return "adapter-unavailable";
+
+    return deps.transaction({
+      work: async () => {
+        const marker = await adapter.unhide({
+          workspaceId: required.workspaceId,
+          entityId: required.entityId,
+          at: required.at,
+          expectedVersion: row.entityVersion,
+        }, {
+          priorMarker: row.priorMarker,
+          ...(restoreOptional.actor !== undefined ? { actor: restoreOptional.actor } : {}),
+        });
+        if (!marker.ok) return marker.reason === "not-found" ? "not-found" : "version-changed";
+        await deps.repo.deleteById({ workspaceId: required.workspaceId, id: row.id });
+        // An already-clear marker still needs index cleanup, without a duplicate notification.
+        if (!marker.noop) {
+          await notifyChanged(optional, {
+            workspaceId: required.workspaceId,
+            entityType: required.entityType,
+            entityId: required.entityId,
+            change: "restore",
+          });
+        }
+        return "restored";
+      }
+    });
   };
 }
 
@@ -275,49 +271,47 @@ function createPurgeItem(deps: TrashServiceDeps, optional: TrashServiceOptional,
       };
 }
 
-function createPurgeHandlers(deps: TrashServiceDeps, optional: TrashServiceOptional): Pick<TrashPort, "purgeSelected"> {
-  return {
-    /**
-     * Permanent deletion of selected rows. Called by the admin Trash screen or the assistant's
-     * human-confirmed permanent-delete tools; callers own confirmation, this service owns row auth.
-     *
-     * Per item, and per item only: one unavailable adapter, one stale version or one row the caller
-     * may not touch must not abort the rest of the selection, so each row gets its own permission
-     * check, its own transaction and its own recorded outcome.
-     *
-     * The gate runs on the row this method looked up, BEFORE the adapter is resolved: a caller who
-     * may not destroy a row must not learn from the outcome whether its domain is still installed.
-     *
-     * @complexity O(k) authorization calls and at most O(k) transactions for k selected ids.
-         */
-    async purgeSelected(required): Promise<PurgeReport> {
-      const rows = await deps.repo.findByIds({ workspaceId: required.workspaceId, ids: required.ids });
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      const results: { id: string; outcome: PurgeItemOutcome; }[] = [];
+/**
+ * Permanent deletion of selected rows. Called by the admin Trash screen or the assistant's
+ * human-confirmed permanent-delete tools; callers own confirmation, this service owns row auth.
+ *
+ * Per item, and per item only: one unavailable adapter, one stale version or one row the caller
+ * may not touch must not abort the rest of the selection, so each row gets its own permission
+ * check, its own transaction and its own recorded outcome.
+ *
+ * The gate runs on the row this method looked up, BEFORE the adapter is resolved: a caller who
+ * may not destroy a row must not learn from the outcome whether its domain is still installed.
+ *
+ * @complexity O(k) authorization calls and at most O(k) transactions for k selected ids.
+ */
+function createPurgeHandlers({ deps, optional }: { deps: TrashServiceDeps; optional: TrashServiceOptional }, _options: Record<string, never> = {}): TrashPort["purgeSelected"] {
+  return async function purgeSelected(required): Promise<PurgeReport> {
+    const rows = await deps.repo.findByIds({ workspaceId: required.workspaceId, ids: required.ids });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const results: { id: string; outcome: PurgeItemOutcome; }[] = [];
 
-      const purgeItem = createPurgeItem(deps, optional, required);
+    const purgeItem = createPurgeItem(deps, optional, required);
 
-      for (const id of required.ids) {
-        const row = byId.get(id);
-        if (!row) {
-          results.push({ id, outcome: "not-found" });
-        } else if (!(await required.authorizeItem({ item: row }))) {
+    for (const id of required.ids) {
+      const row = byId.get(id);
+      if (!row) {
+        results.push({ id, outcome: "not-found" });
+      } else if (!(await required.authorizeItem({ item: row }))) {
+        results.push({ id, outcome: "forbidden" });
+      } else {
+        const adapter = deps.adapters.get(row.entityType);
+        if (!adapter) {
+          results.push({ id, outcome: "adapter-unavailable" });
+        } else if (!deps.entityPolicy({ entityType: row.entityType })) {
           results.push({ id, outcome: "forbidden" });
         } else {
-          const adapter = deps.adapters.get(row.entityType);
-          if (!adapter) {
-            results.push({ id, outcome: "adapter-unavailable" });
-          } else if (!deps.entityPolicy({ entityType: row.entityType })) {
-            results.push({ id, outcome: "forbidden" });
-          } else {
-            const outcome = await purgeItem(row, adapter);
-            results.push({ id, outcome });
-          }
+          const outcome = await purgeItem(row, adapter);
+          results.push({ id, outcome });
         }
       }
+    }
 
-      return { purged: results.filter((r) => r.outcome === "purged").length, results };
-    },
+    return { purged: results.filter((r) => r.outcome === "purged").length, results };
   };
 }
 
@@ -336,13 +330,13 @@ export function createTrashService(deps: TrashServiceDeps, options: TrashService
   computePurgeAfter({ at: "2000-01-01T00:00:00.000Z" }, { retentionDays });
 
   return {
-    ...createTrashHandlers(deps, optional, retentionDays),
-    ...createRestoreHandlers(deps, optional),
+    trash: createTrashHandlers({ deps, optional, retentionDays }),
+    restore: createRestoreHandlers({ deps, optional }),
     /** @complexity one indexed keyset read; see `TrashRepoPort.list`. */
     async list(required, listOptional = {}): Promise<TrashPage> {
       return deps.repo.list(required, listOptional);
     },
-    ...createPurgeHandlers(deps, optional),
+    purgeSelected: createPurgeHandlers({ deps, optional }),
   };
 }
 
