@@ -1,8 +1,8 @@
 import type { UUID } from "@jini-ai/core/primitives";
-import { IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError, OwnerRequiredError, principalKindMayExercisePermission } from "../core/index.js";
-import { resolveEffectivePermissions } from "../server/authorize.js";
+import { IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError, OwnerRequiredError } from "../core/index.js";
 import type { AuthServiceDeps } from "../server/auth-service.js";
-import { authorizeDepsFrom } from "../server/grant-service.js";
+import { principalHoldsOwnerWildcard, countActiveOwnerWildcardPrincipals } from "../server/grant-service.js";
+export { principalHoldsOwnerWildcard } from "../server/grant-service.js";
 import { UserDeleteUnsupportedError } from "./user-purge-types.js";
 
 /**
@@ -25,8 +25,7 @@ import { UserDeleteUnsupportedError } from "./user-purge-types.js";
  * below (`RemoveUserFn`) is a structural copy of `features/trash`'s `RemoveEntity`/`TrashMarkerResult`
  * — this file deliberately does not import the Trash feature, the same "no cross-feature import,
  * only a structurally-compatible callback" convention `features/post/post.ts`'s `RemovePostFn`
- * uses for the identical seam. `principalHoldsOwnerWildcard`/`countActiveOwnerWildcardPrincipals`
- * are a private copy of `admin-crud-service.ts`'s same-named helpers, for the reason given below.
+ * uses for the identical seam. Owner checks share the grant service's wildcard and active-owner rules.
  */
 
 /** Self-trash, permanent delete and disable refusal (409 `SELF_DELETE`). */
@@ -95,25 +94,6 @@ export interface DeleteUserInput {
   seededOwnerPrincipalId: UUID;
 }
 
-// Repo-bag assembly and its sharing rationale now live in Jini user-management/server (grant-service.ts).
-
-/** Private copy of `admin-crud-service.ts`'s same-named helper — see this file's header for why. */
-export async function principalHoldsOwnerWildcard(required: {
-  deps: AuthServiceDeps;
-  workspaceId: UUID;
-  principalId: UUID;
-}, _optional: Record<string, never> = {}): Promise<boolean> {
-  const { deps, workspaceId, principalId } = required;
-  const effectiveRows = await resolveEffectivePermissions({
-    deps: authorizeDepsFrom(deps.repos),
-    principalId,
-    workspaceId,
-  });
-  return effectiveRows.some(
-    (row) => row.permission === "*" && row.resourceType == null && row.constraintJson == null
-  );
-}
-
 /** Builtin admin identity is role-scoped, never inferred from a custom permission grant.
  * The host reconciles user.manage for builtin admins under the 2026-10-07 target rule. */
 export async function principalHoldsBuiltinAdminRole(required: {
@@ -177,28 +157,6 @@ async function assertCallerMayManageUserTrash(required: {
   const { deps, workspaceId, callerPrincipalId } = required;
   if (await callerMayManageUserTrash({ deps, workspaceId, callerPrincipalId })) return;
   throw new IdentityForbiddenError({ message: `principal '${callerPrincipalId}' is not authorized to trash, restore or permanently delete users`, permission: "*", reason: "no_grant" });
-}
-
-/** Private copy of `admin-crud-service.ts`'s same-named helper — see this file's header for why.
- *  @complexity O(n) in the workspace's principal count, same bound that helper documents. */
-async function countActiveOwnerWildcardPrincipals(required: {
-  deps: AuthServiceDeps;
-  workspaceId: UUID;
-}): Promise<number> {
-  const { deps, workspaceId } = required;
-  const allPrincipals = await deps.repos.principals.list({ workspaceId });
-  // Same kind bar as the library helper: a site member can never be the remaining owner, and the
-  // member roster costs no grant reads here.
-  const activePrincipals = allPrincipals.filter(
-    (principal) =>
-      principal.status === "active" && principalKindMayExercisePermission({ kind: principal.kind, permission: "*" })
-  );
-  const flags = await Promise.all(
-    activePrincipals.map((principal) =>
-      principalHoldsOwnerWildcard({ deps, workspaceId, principalId: principal.id })
-    )
-  );
-  return flags.filter(Boolean).length;
 }
 
 /** Post-write invariant for grant removal; throw inside the transaction so the write rolls back. */

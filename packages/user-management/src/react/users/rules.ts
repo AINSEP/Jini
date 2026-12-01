@@ -1,3 +1,4 @@
+import { USER_ERROR_MESSAGES } from "../../core/user-error-messages.js";
 import type { AdminIdentityUser } from "../models.js";
 import type { QueryKey } from "@jini-ai/core/fetch";
 import { describeIdentityError } from "../errors.js";
@@ -22,31 +23,12 @@ export const KEYS = {
   list: ["users-roles-policies"] as QueryKey,
 };
 
-/** Server error `code` -> a plain-language prefix, for every code on this screen whose message is
- *  a fixed string. Keyed by the same closed set of `ApiError` codes the old if-chain checked, in a
- *  flat lookup rather than sequential branches — this is what actually lowered the function's
- *  cognitive score (11 -> under the ceiling): the codes are a closed set of *literal string* keys,
- *  not a discriminated union, so there is no TypeScript exhaustiveness to lose by using a table
- *  (contrast `translateRunAgentPayload`'s `switch`, which stays a `switch` for exactly that reason).
- *  Values are the English source strings — `t()`'s own keys — not yet localized; `describeApiError`
- *  below is what translates them. */
-const STATIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
-  GRANT_EXCEEDS_ISSUER: "You cannot grant a permission you do not hold.",
-  FORBIDDEN: "You do not have permission to do that.",
-  RESOURCE_CONFLICT: "That username is already in use.",
-  OWNER_REQUIRED: "The workspace must keep at least one active owner.",
-  // Delete-user plan v2 (2026-09-24), Slice 3/decision 7 — the DELETE route's own 409s.
-  SELF_DELETE: "You cannot delete your own account.",
-  USER_IN_TRASH: "This user is in the Trash; restore them first.",
-  USERNAME_IN_TRASH: "A user with this username is in the Trash; restore or delete them permanently first.",
-};
-
 /** Server error `code` -> a plain-language prefix, layered on the
  *  shared default (`lib/api.ts`'s `describeApiError`) — this screen's `RESOURCE_CONFLICT` means
  *  "username already in use", a different meaning than `Roles.tsx`'s "still referenced" or
  *  `Workspace.tsx`'s "slug already taken" for the same code (audit cross-cutting finding #2 —
  *  deliberately not unified into one table). `VALIDATION_ERROR` stays a dedicated branch rather than
- *  joining the table above: its message comes from the error itself (`e.message`), not a fixed
+ *  joining the shared copy table: its message comes from the error itself (`e.message`), not a fixed
  *  string, so it isn't a value a plain lookup can hold.
  *
  *  `locale` (C4 fix, 2026-09-20): every branch here used to return its English literal directly,
@@ -55,7 +37,7 @@ const STATIC_ERROR_MESSAGES: Readonly<Record<string, string>> = {
  *  Each literal is now also a key into `users-i18n.ts`'s `USERS_DICT`. */
 export function describeUsersError({ error, fallback, translate }: { error: unknown; fallback: string; translate: Translate },
   _optional: Record<string, never> = {}): string {
-  return describeIdentityError({ error, fallback, translate }, { messages: STATIC_ERROR_MESSAGES });
+  return describeIdentityError({ error, fallback, translate }, { messages: USER_ERROR_MESSAGES });
 }
 export { describeUsersError as describeApiError };
 
@@ -199,7 +181,7 @@ export function userRowMenuItems({ user, toggleSaving, handlers, translate, canD
  *
  * @complexity Time: O(n) in the number of granted ids; space: O(n) for the joined string.
  */
-export function grantOptionLabel(required: { option: { name: string; isBuiltin: boolean }; translate: (key: string) => string },
+export function grantOptionLabel(required: { option: { name: string; isBuiltin?: boolean }; translate: (key: string) => string },
   _optional: Record<string, never> = {}): string {
   return required.option.isBuiltin && required.option.name === "owner" ? required.translate("Owner") : required.option.name;
 }
@@ -211,6 +193,6 @@ export function formatGrantLabel({ ids, byId, translate = (key: string) => key }
   if (ids.length === 0) return null;
   return ids.map(id => {
     const role = byId.get(id);
-    return role?.isBuiltin && role.name === "owner" ? translate("Owner") : role?.name ?? id;
+    return role ? grantOptionLabel({ option: role, translate }) : id;
   }).join(", ");
 }

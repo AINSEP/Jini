@@ -62,12 +62,12 @@ it("hides owner renames from delegated managers and self renames from member.man
   const port = portFor(alice, ["user.manage"]);
   const { result, unmount } = renderHook(() => useUsers({ port, translate: t, queryScope: "w" }), { wrapper });
   await waitFor(() => expect(result.current.ownProfile).toEqual(alice));
-  expect(result.current.canRenameUser!(owner)).toBe(false); expect(result.current.canRenameUser!(alice)).toBe(true);
+  expect(result.current.renameUserHandler!({ user: owner })).toBeUndefined(); expect(result.current.renameUserHandler!({ user: alice })).toBeTypeOf("function");
   act(() => result.current.changeUsername!.open({ user: owner })); expect(result.current.changeUsername!.target).toBeNull();
   unmount();
   const member = renderHook(() => useUsers({ port: portFor(alice, ["member.manage"]), translate: t, queryScope: "w" }), { wrapper });
   await waitFor(() => expect(member.result.current.ownProfile).toEqual(alice));
-  expect(member.result.current.canRenameUser!(alice)).toBe(false);
+  expect(member.result.current.renameUserHandler!({ user: alice })).toBeUndefined();
 });
 
 it("marks the own row inline without a username role badge and keeps renames in the row menu", async () => {
@@ -134,9 +134,8 @@ it("keeps a host-protected bootstrap owner out of profile and row rename actions
   const port = { ...fake, me: async () => ({ user: { id: owner.principalId }, canManageUserTrash: true, effectivePermissions: ["*"] }) };
   const hook = renderHook(() => useUsers({ port, translate: t, queryScope: "w" }), { wrapper });
   await waitFor(() => expect(hook.result.current.ownProfile).toEqual(seededOwner));
-  expect(hook.result.current.canRenameOwnProfile).toBe(false);
   expect(hook.result.current.renameUserHandler!({ user: seededOwner })).toBeUndefined();
-  act(() => hook.result.current.openOwnRename!());
+  act(() => hook.result.current.changeUsername!.open({ user: seededOwner }));
   expect(hook.result.current.changeUsername!.target).toBeNull();
   act(() => hook.result.current.renameUserHandler!({ user: alice })!(alice));
   expect(hook.result.current.changeUsername!.target).toEqual(alice);

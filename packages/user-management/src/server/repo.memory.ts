@@ -95,10 +95,6 @@ export abstract class InMemoryWorkspaceRecords<Row extends { workspaceId: string
 
 export class InMemoryPrincipalRepo extends InMemoryIdentityRows<PrincipalRecord> implements PrincipalRepoPort {
 
-  constructor(_required: Record<string, never>, { initialRows = [] }: { initialRows?: PrincipalRecord[] } = {}) {
-    super(_required, { initialRows });
-  }
-
   async findById(required: { workspaceId: string; id: string }): Promise<PrincipalRecord | null> {
     return this.rows.find(record => matchesRecordFields({ record, fields: { workspaceId: required.workspaceId, id: required.id } })) ?? null;
   }
@@ -109,14 +105,6 @@ export class InMemoryPrincipalRepo extends InMemoryIdentityRows<PrincipalRecord>
 
   async save(record: PrincipalRecord): Promise<void> {
     upsertRecord({ records: this.rows, record, identity: { workspaceId: record.workspaceId, id: record.id } });
-  }
-
-  async insertIfAbsent({ record }: { record: PrincipalRecord }, _optional: Record<string, never> = {}): Promise<PrincipalRecord> {
-    // No await between lookup and insert: competing calls on this store cannot interleave.
-    const existing = this.rows.find(row => matchesRecordFields({ record: row, fields: { workspaceId: record.workspaceId, id: record.id } }));
-    if (existing) return existing;
-    this.rows.push(record);
-    return record;
   }
 }
 
@@ -164,10 +152,6 @@ export class InMemoryUserRepo extends InMemoryIdentityRows<UserRecord> implement
 }
 
 export class InMemorySessionRepo extends InMemoryIdentityRows<SessionRecord> implements SessionRepoPort {
-
-  constructor(_required: Record<string, never>, { initialRows = [] }: { initialRows?: SessionRecord[] } = {}) {
-    super(_required, { initialRows });
-  }
 
   async findById(required: { workspaceId: string; id: string }): Promise<SessionRecord | null> {
     return this.rows.find(record => matchesRecordFields({ record, fields: { workspaceId: required.workspaceId, id: required.id } })) ?? null;
@@ -239,10 +223,6 @@ export class InMemoryPolicyRepo extends InMemoryWorkspaceRecords<PolicyRecord> i
 
 export class InMemoryPolicyPermissionRepo extends InMemoryIdentityRows<PolicyPermissionRecord> implements PolicyPermissionRepoPort {
 
-  constructor(_required: Record<string, never>, { initialRows = [] }: { initialRows?: PolicyPermissionRecord[] } = {}) {
-    super(_required, { initialRows });
-  }
-
   async listByPolicyId(required: {
     workspaceId: string;
     policyId: string;
@@ -265,10 +245,6 @@ export class InMemoryPolicyPermissionRepo extends InMemoryIdentityRows<PolicyPer
 
 export class InMemoryRolePolicyRepo extends InMemoryIdentityRows<RolePolicyRecord> implements RolePolicyRepoPort {
 
-  constructor(_required: Record<string, never>, { initialRows = [] }: { initialRows?: RolePolicyRecord[] } = {}) {
-    super(_required, { initialRows });
-  }
-
   async listByRoleId(required: { workspaceId: string; roleId: string }): Promise<RolePolicyRecord[]> {
     return this.rows.filter(record => matchesRecordFields({ record, fields: { workspaceId: required.workspaceId, roleId: required.roleId } }));
   }
@@ -283,10 +259,6 @@ export class InMemoryRolePolicyRepo extends InMemoryIdentityRows<RolePolicyRecor
 }
 
 export class InMemoryPrincipalRoleRepo extends InMemoryIdentityRows<PrincipalRoleRecord> implements PrincipalRoleRepoPort {
-
-  constructor(_required: Record<string, never>, { initialRows = [] }: { initialRows?: PrincipalRoleRecord[] } = {}) {
-    super(_required, { initialRows });
-  }
 
   async listByPrincipalId(required: {
     workspaceId: string;
@@ -305,10 +277,6 @@ export class InMemoryPrincipalRoleRepo extends InMemoryIdentityRows<PrincipalRol
 }
 
 export class InMemoryPrincipalPolicyRepo extends InMemoryIdentityRows<PrincipalPolicyRecord> implements PrincipalPolicyRepoPort {
-
-  constructor(_required: Record<string, never>, { initialRows = [] }: { initialRows?: PrincipalPolicyRecord[] } = {}) {
-    super(_required, { initialRows });
-  }
 
   async listByPrincipalId(required: {
     workspaceId: string;

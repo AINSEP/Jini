@@ -1,3 +1,4 @@
+import { USER_ERROR_MESSAGES } from "../core/user-error-messages.js";
 import type { AdminOperator, CallerInfo, UserAction } from './models.js';
 import type { UsersSafetyPort } from './ports.js';
 import { errorCode, errorMessageOr } from './error-copy.js';
@@ -41,16 +42,10 @@ export function userActionAllowed({ user, action, permissions, caller, safety }:
   const context: ActionContext = { user, permissions, caller, seeded: safety.seededOwnerPrincipalId, self: caller.user.id === user.principalId };
   return (ACTION_RULES.get(action) ?? userManage)(context);
 }
-const PEOPLE_ERROR_COPY: Readonly<Record<string, string>> = Object.freeze({
-  FORBIDDEN: 'You do not have permission to do that.', GRANT_EXCEEDS_ISSUER: 'You cannot grant a permission you do not hold.',
-  RESOURCE_CONFLICT: 'That username is already in use.', OWNER_REQUIRED: 'The workspace must keep at least one active owner.',
-  SELF_DELETE: 'You cannot delete your own account.', USER_IN_TRASH: 'This user is in the Trash; restore them first.',
-  USERNAME_IN_TRASH: 'A user with this username is in the Trash; restore or delete them permanently first.',
-});
 export function describePeopleError({ error, fallback }: { error: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
   const code = errorCode({ error });
   // Own keys only: a server code such as "constructor" must not resolve to an Object.prototype member.
-  if (code !== undefined && Object.hasOwn(PEOPLE_ERROR_COPY, code)) return PEOPLE_ERROR_COPY[code]!;
+  if (code !== undefined && Object.hasOwn(USER_ERROR_MESSAGES, code)) return USER_ERROR_MESSAGES[code]!;
   return errorMessageOr({ error, fallback });
 }
 export function grantLabel({ ids, records }: { ids: readonly string[]; records: readonly { id: string; name: string }[] }, _optional: Record<string, never> = {}) {

@@ -14,7 +14,6 @@ export function createTransactionalInMemoryIdentityRepos(required: {
 }): IdentityRepos & { transactions: IdentityTransactionPort } {
   if (required.repos.transactions) throw new Error('identity repositories are already bound to a transaction port');
   const context = new AsyncLocalStorage<{ active: boolean }>();
-  let tail = Promise.resolve();
 
   const stores = Object.entries(required.repos).filter(([key]) => key !== 'transactions').map(([, repo]) => {
     if (!(repo instanceof InMemoryIdentityRows)) {
@@ -24,7 +23,7 @@ export function createTransactionalInMemoryIdentityRepos(required: {
   });
 
   /** Preserve queue progress after rejection; descendants of a completed body cannot bypass it. */
-  const exclusive = createIdentityQueue(context, { get tail() { return tail; }, set tail(value: Promise<void>) { tail = value; } });
+  const exclusive = createIdentityQueue({ context });
 
 
   const transactions: IdentityTransactionPort = {
@@ -70,12 +69,13 @@ function snapshot(repo: InMemoryIdentityRows<unknown>) {
   return { restore: () => repo.restoreRows({ rows }) };
 }
 
-function createIdentityQueue(context: AsyncLocalStorage<{ active: boolean }>, queue: { tail: Promise<void> }) {
+function createIdentityQueue({ context }: { context: AsyncLocalStorage<{ active: boolean }> }) {
+  let tail = Promise.resolve();
   async function exclusive<T>(execute: () => Promise<T>): Promise<T> {
     if (context.getStore()?.active) return execute();
-    const previous = queue.tail;
+    const previous = tail;
     let release!: () => void;
-    queue.tail = new Promise<void>(resolve => { release = resolve; });
+    tail = new Promise<void>(resolve => { release = resolve; });
     await previous;
     const scope = { active: true };
     try {

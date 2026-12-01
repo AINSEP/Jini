@@ -69,7 +69,8 @@ test("session minting uses injected token operations and optional request metada
   expect(minted.rawToken).toBe("test-bearer");
   expect(minted.session).toEqual({ id: "session-1", workspaceId: "ws", principalId: "p", tokenHash: createHash("sha256").update("test-bearer").digest("hex"), createdAt: "2026-01-01T00:00:00.000Z", expiresAt: "2026-01-31T00:00:00.000Z", ip: "127.0.0.1", userAgent: "fixture" });
   expect((await validateSession({ deps, input: { workspaceId: "ws", rawToken: minted.rawToken } }))?.principal.id).toBe("p");
-  expect(await validateSession({ deps, input: { workspaceId: "ws", rawToken: minted.rawToken } }, { nowIso: minted.session.expiresAt })).toBeNull();
+  deps.clock = { nowMs: () => Date.parse(minted.session.expiresAt) };
+  expect(await validateSession({ deps, input: { workspaceId: "ws", rawToken: minted.rawToken } })).toBeNull();
   const native = new NodeSessionTokens({});
   expect(native.hashToken({ rawToken: "test-bearer" })).toBe(minted.session.tokenHash);
   expect(native.newToken({})).toMatch(/^[a-f0-9]{64}$/);

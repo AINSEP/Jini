@@ -1,6 +1,5 @@
 import { IdentityValidationError, MfaProofRefusedError, OwnerRequiredError } from '../../core/types.js';
 import { createSessionForPrincipal, verifyCredentials } from '../auth-service.js';
-import { defaultUserManagementMessages } from '../messages.js';
 import { inIdentityTransaction } from '../identity-transaction.js';
 import type { MfaFactor, MfaPending, MfaScope, OwnerMfaDeps } from './ports.js';
 
@@ -66,7 +65,7 @@ export async function beginPrincipalSignIn(required: Required<MfaScope>, options
 export async function beginOwnerLogin(required: Required<{ workspaceId: string; username: string; password: string }>, options: SessionOptions = {}) {
   const { deps, input } = required;
   return transaction(deps, input.workspaceId, async () => {
-    const { userRow, principal } = await verifyCredentials({ deps: deps.auth, input, invalidCredentialsMessage: defaultUserManagementMessages.invalidCredentials });
+    const { userRow, principal } = await verifyCredentials({ deps: deps.auth, input });
     const result = await beginPrincipalSignIn({ deps, input: { workspaceId: input.workspaceId, principalId: principal.id } }, options);
     // MFA completion owns only lastLoginAt.
     if ('session' in result) await deps.auth.repos.users.recordLogin({ workspaceId: userRow.workspaceId, principalId: userRow.principalId, lastLoginAt: result.session.createdAt });
