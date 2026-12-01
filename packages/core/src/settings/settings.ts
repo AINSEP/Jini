@@ -183,18 +183,6 @@ function getCacheStore(repo: SettingsRepoPort): SettingsCacheStore {
   return store;
 }
 
-function namespaceEpoch(store: SettingsCacheStore, namespace: string): number {
-  return store.epoch.get(namespace) ?? 0;
-}
-
-function workspaceCachePart(workspaceId: string | null | undefined): string {
-  return workspaceId ?? "platform";
-}
-
-function definitionCacheKey(workspaceId: string | null, namespace: string, key: string, epoch: number): string {
-  return `def:${workspaceCachePart(workspaceId)}:${namespace}:${key}:e${epoch}`;
-}
-
 /**
  * Bumps the namespace's definition-cache epoch (lazy invalidation) — every
  * previously-cached definition-cache entry for this
@@ -205,7 +193,7 @@ function definitionCacheKey(workspaceId: string | null, namespace: string, key: 
  */
 export function invalidateDefinitionNamespaceCache({ repo, namespace }: { repo: SettingsRepoPort; namespace: string }, _optional: Record<string, never> = {}): void {
   const store = getCacheStore(repo);
-  store.epoch.set(namespace, namespaceEpoch(store, namespace) + 1);
+  store.epoch.set(namespace, (store.epoch.get(namespace) ?? 0) + 1);
 }
 
 /**
@@ -291,8 +279,8 @@ export async function resolveDefinition(
   input: { namespace: string; key: string; workspaceId: string | null }
 ): Promise<SettingDefinitionRecord | null> {
   const store = getCacheStore(deps.repo);
-  const epoch = namespaceEpoch(store, input.namespace);
-  const cacheKey = definitionCacheKey(input.workspaceId, input.namespace, input.key, epoch);
+  const epoch = store.epoch.get(input.namespace) ?? 0;
+  const cacheKey = `def:${input.workspaceId ?? "platform"}:${input.namespace}:${input.key}:e${epoch}`;
   if (store.definitions.has(cacheKey)) return store.definitions.get(cacheKey)!;
 
   const found = await resolveDefinitionRaw(deps, input);

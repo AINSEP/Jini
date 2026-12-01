@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_JA: Record<string, string> = {
   "Skills": "スキル",
   "Version and runtime details.": "バージョンとランタイムの詳細です。",
   "Version": "バージョン",
-  "Open as dialog": "ダイアログとして開く",
-  "All changes saved": "すべての変更が保存されました",
 };

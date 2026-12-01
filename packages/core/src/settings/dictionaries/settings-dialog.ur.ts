@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_UR: Record<string, string> = {
   "Skills": "مہارتیں",
   "Version and runtime details.": "ورژن اور رن ٹائم تفصیلات۔",
   "Version": "ورژن",
-  "Open as dialog": "ڈائیلاگ کے طور پر کھولیں",
-  "All changes saved": "تمام تبدیلیاں محفوظ ہو گئیں",
 };
