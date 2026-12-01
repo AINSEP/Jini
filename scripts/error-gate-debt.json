@@ -1325,11 +1325,6 @@
     "value": 1
   },
   {
-    "file": "packages/daemon/src/tool-recovery/analytics.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/daemon/src/tool-recovery/recovery.ts",
     "rule": "catch-reads-error",
     "value": 1

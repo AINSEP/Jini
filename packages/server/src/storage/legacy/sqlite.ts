@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import { openSqliteConnection } from '@jini-ai/db/sqlite';
 import { type SqliteDb, type SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { LEGACY_CHAT_DDL } from '@jini-ai/chat/store/legacy/sqlite';
-import { LEGACY_AGENT_SESSIONS_DDL } from '@jini-ai/daemon/store/agent-sessions/sqlite';
 import { LEGACY_PROJECTS_DDL } from '../../store/projects/sqlite.js';
 
 /**
@@ -19,7 +18,7 @@ import { LEGACY_PROJECTS_DDL } from '../../store/projects/sqlite.js';
 // table would also weaken the existing ToolExecutionAuditRecord (principal, run and phase data);
 // durable audit storage should preserve that record rather than introduce a second audit noun.
 export function migrate({ db }: { db: SqliteDb }): void {
- db.exec(LEGACY_PROJECTS_DDL + LEGACY_CHAT_DDL + LEGACY_AGENT_SESSIONS_DDL);
+ db.exec(LEGACY_PROJECTS_DDL + LEGACY_CHAT_DDL);
 }
 
 /** Creates one owned connection cache; other hosts' paths and handles are independent.

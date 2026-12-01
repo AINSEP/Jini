@@ -61,10 +61,7 @@ export function createExecutionExecute({ registry, openAudit, terminal, activeCo
       cleanupCancellation();
       return authorizationFailure({ executionId, error });
     }
-    // `invocationRegistry.has({ toolId })` above already confirmed the tool exists, and `ToolRegistry` is
-    // append-only (no unregister — see `createToolRegistry`'s doc), so `authorizeToolInvocation`
-    // resolving the same `toolId` against the same `registry` cannot come back `undefined` here.
-    const gate = admitAuthorized({ executionId, resolved: resolved!, signal: controller.signal, run });
+    const gate = admitAuthorized({ executionId, resolved, signal: controller.signal, run });
     if ('refusal' in gate) {
       cleanupCancellation();
       return gate.refusal;

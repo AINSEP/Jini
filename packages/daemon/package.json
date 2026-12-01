@@ -25,9 +25,6 @@
       "./host/store/sqlite": "node",
       "./store/event-log/sqlite": "node",
       "./store/agent-sessions": "universal",
-      "./store/agent-sessions/sqlite": "node",
-      "./store/agent-sessions/pglite": "node",
-      "./store/agent-sessions/postgres": "node",
       "./store/agent-sessions/kernel": "node",
       "./http": "node",
       "./read-only-tools": "node",
@@ -137,21 +134,6 @@
       "types": "./dist/store/agent-sessions/index.d.ts",
       "import": "./dist/store/agent-sessions/index.js",
       "default": "./dist/store/agent-sessions/index.js"
-    },
-    "./store/agent-sessions/sqlite": {
-      "types": "./dist/store/agent-sessions/sqlite.d.ts",
-      "import": "./dist/store/agent-sessions/sqlite.js",
-      "default": "./dist/store/agent-sessions/sqlite.js"
-    },
-    "./store/agent-sessions/pglite": {
-      "types": "./dist/store/agent-sessions/pglite.d.ts",
-      "import": "./dist/store/agent-sessions/pglite.js",
-      "default": "./dist/store/agent-sessions/pglite.js"
-    },
-    "./store/agent-sessions/postgres": {
-      "types": "./dist/store/agent-sessions/postgres.d.ts",
-      "import": "./dist/store/agent-sessions/postgres.js",
-      "default": "./dist/store/agent-sessions/postgres.js"
     },
     "./store/agent-sessions/kernel": {
       "types": "./dist/store/agent-sessions/kernel.d.ts",

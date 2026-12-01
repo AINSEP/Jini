@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createToolRegistry, type Principal, type ToolPolicy, type ToolRegistry } from '@jini-ai/core';
+import { createToolRegistry, type Principal, type ToolRegistry } from '@jini-ai/core';
 import type {
   PtyProcess,
   PtySpawn,
@@ -435,18 +435,6 @@ describe('createTerminalToolRegistrations', () => {
     expect(regs.create.policy).toBe(denyAllTerminalCreatePolicy);
   });
 
-  it('a caller-supplied policy overrides the default', () => {
-    const policy: ToolPolicy = { authorize: () => 'allow' };
-    const regs = createTerminalToolRegistrations({ manager: makeManagerStub() }, { policy });
-    expect(regs.create.policy).toBe(policy);
-  });
-
-  it('forwards requiresConfirmation/timeoutMs onto the descriptor', () => {
-    const regs = createTerminalToolRegistrations({ manager: makeManagerStub() }, { requiresConfirmation: true, timeoutMs: 5000 });
-    expect(regs.create.descriptor.requiresConfirmation).toBe(true);
-    expect(regs.create.descriptor.timeoutMs).toBe(5000);
-  });
-
   it('the handler throws when input.cwd is missing or not a non-empty string', async () => {
     const regs = createTerminalToolRegistrations({ manager: makeManagerStub() });
     const ctx = { executionId: 'e1', principal: alice, run: { id: 'r1' }, signal: new AbortController().signal };
@@ -502,8 +490,8 @@ describe('createTerminalToolRegistrations', () => {
   it('end to end: an allow policy lets creation reach manager.create through a real ToolExecutor', async () => {
     const manager = makeManagerStub();
     const registry: ToolRegistry = createToolRegistry({});
-    const regs = createTerminalToolRegistrations({ manager }, { policy: { authorize: () => 'allow' } });
-    registry.register(regs.create);
+    const regs = createTerminalToolRegistrations({ manager });
+    registry.register({ ...regs.create, policy: { authorize: () => 'allow' } });
     const executor: ToolExecutor = createToolExecutor({ registry });
 
     const result = await executor.execute({ principal: alice, run: { id: 'r1' }, toolId: TERMINAL_CREATE_TOOL_ID, input: { cwd: '/work' } });

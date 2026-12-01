@@ -1,3 +1,4 @@
+import { isUnknownToolError } from '../tool-executor-authorization.js';
 import type { Principal, RunRef, SurfaceEmitter } from '@jini-ai/core';
 import type {
   ConfirmationDecision, ToolExecutionAuditRecord, ToolExecutionPhase,
@@ -69,7 +70,7 @@ function thrownAttempt({ error }: { readonly error: unknown }, _optional: Record
   if (!(error instanceof Error)) return { phase: 'failed', detail: typeof error };
   // The boundary exposes no typed unknown-tool error. Wording drift loses only label
   // precision, never the row or execution behavior; retain the error class, not its message.
-  return { phase: /unknown tool/i.test(error.message) ? 'unknown-tool' : 'failed', detail: error.name };
+  return { phase: isUnknownToolError({ error }) ? 'unknown-tool' : 'failed', detail: error.name };
 }
 
 /** Settled details retain truncation or an errorId link, never error text or operator content. */

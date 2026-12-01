@@ -3,9 +3,8 @@
  *
  * Product-neutral string-literal unions describing a run's failure
  * classification (category / detail / stage / user action) and the safe-retry
- * decision vocabulary (strategy / suppressed reason). The run-orchestration
- * retry policy in `./retry.ts` consumes these as its failure-signal contract;
- * a consumer supplies the concrete signal from its own classifier.
+ * decision vocabulary (strategy / suppressed reason). These internal contracts
+ * remain separate from the live process-exit resumability check.
  *
  * These were the shared analytics-contract enums an external classifier stamped
  * on each run. Only the vocabulary is kept here — the engine has no opinion on

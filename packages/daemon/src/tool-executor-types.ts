@@ -1,16 +1,12 @@
-import type { Principal, RunRef, ToolDescriptor, AuthorizationDecision, SurfaceEmitter, ToolRegistry, ToolHandler, ToolOutputValidator, ToolOutputMismatchReporter } from '@jini-ai/core';
+import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+import type { ToolAuthorizationContext, Principal, RunRef, ToolDescriptor, AuthorizationDecision, SurfaceEmitter, ToolRegistry, ToolHandler, ToolOutputValidator, ToolOutputMismatchReporter } from '@jini-ai/core';
 import type { ToolInvocationAuthorization } from '@jini-ai/core/composition';
 import type { PrepareToolGuidance } from "@jini-ai/core/contracts/site/daemon";
 
 
 export type ConfirmationDecision = 'confirm' | 'deny';
 
-export interface ToolAuthorizationRequest {
-  readonly principal: Principal;
-  readonly run: RunRef;
-  readonly tool: ToolDescriptor;
-  readonly input: unknown;
-}
+export type ToolAuthorizationRequest = ToolAuthorizationContext;
 
 export interface ToolConfirmationRequest {
   readonly executionId: string;
@@ -50,18 +46,7 @@ export interface ExecutionDelegate {
   onConfirm?(request: ToolConfirmationRequest): ConfirmationDecision | Promise<ConfirmationDecision> | void;
 }
 
-export type ToolExecutionPhase =
-  | 'requested'
-  | 'authorized'
-  | 'denied'
-  | 'confirmed'
-  | 'approval-recorded'
-  | 'confirmation-denied'
-  | 'started'
-  | 'completed'
-  | 'failed'
-  | 'timed-out'
-  | 'cancelled';
+export type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 
 export interface ToolExecutionAuditEvent {
   readonly phase: ToolExecutionPhase;
@@ -76,14 +61,6 @@ export interface ToolExecutionAuditRecord {
   readonly runId: string;
   readonly events: readonly ToolExecutionAuditEvent[];
 }
-
-export type ToolExecutionStatus =
-  | 'completed'
-  | 'denied'
-  | 'confirmation-denied'
-  | 'timed-out'
-  | 'cancelled'
-  | 'failed';
 
 /**
  * Distinguishes a `'failed'` execution's cause, for a transport-facing status mapping that needs to

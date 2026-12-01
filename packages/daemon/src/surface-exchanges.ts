@@ -177,15 +177,11 @@ function createSurfaceConversationState(context: SurfaceStoreContext, { binding,
     runId: lifetime?.runId ?? '', principalId: binding.principalId });
   const inbox: Record<string, unknown>[] = [];
   const waiters: ((message: SurfaceMessage) => void)[] = [];
-  let terminal: SurfaceMessage | undefined;
-  let cancelIdle: (() => void) | undefined;
-  let cancelLifetime: (() => void) | undefined;
   const deadlines = initialSurfaceDeadlines({ leased, nowMs: deps.clock.nowMs(), idleTtlMs, maxLifetimeMs });
   const lifetimeDeadline = deadlines.lifetime;
-  let idleDeadline = deadlines.idle;
-  return { id, lifetime, leased, recovery, receipts, inbox, waiters, terminal: terminal as SurfaceMessage | undefined,
-    cancelIdle: cancelIdle as (() => void) | undefined, cancelLifetime: cancelLifetime as (() => void) | undefined,
-    lifetimeDeadline, idleDeadline, binding, emit };
+  return { id, lifetime, leased, recovery, receipts, inbox, waiters, terminal: undefined as SurfaceMessage | undefined,
+    cancelIdle: undefined as (() => void) | undefined, cancelLifetime: undefined as (() => void) | undefined,
+    lifetimeDeadline, idleDeadline: deadlines.idle, binding, emit };
 }
 
 function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state: ReturnType<typeof createSurfaceConversationState>) {

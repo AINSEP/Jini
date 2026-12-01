@@ -56,10 +56,6 @@ export async function stopRunsForToolAccessChange({ runs, change, revoke, cancel
   };
 }
 
-function provisioningPlugin(tool: { readonly metadata?: { readonly mcpSource?: { readonly pluginId?: string } } }): string | undefined {
-  return tool.metadata?.mcpSource?.pluginId;
-}
-
 /** Recover source IDs from the existing tool namespace contracts; no configuration is read.
  * Federation IDs cannot contain underscores; plugin IDs use the registry's hyphen folding.
  * @complexity O(t) descriptor pass with duplicate source IDs collapsed in insertion order.
@@ -71,7 +67,7 @@ export function admittedToolSources({ tools }: { tools: readonly { readonly id: 
   const pluginIds = new Set<string>();
   for (const tool of tools) {
     const { id } = tool;
-    const owner = provisioningPlugin(tool);
+    const owner = tool.metadata?.mcpSource?.pluginId;
     if (owner) pluginIds.add(owner);
     const server = /^mcp__([^_]+)__/.exec(id)?.[1];
     if (server) serverIds.add(server);

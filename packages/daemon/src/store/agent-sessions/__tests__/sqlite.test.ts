@@ -1,5 +1,5 @@
 import {sqlSessionContract} from './sql-contract.js';
 import {sqliteFixture} from './fixtures.js';
-import {createSqliteAgentSessionStore} from '../sqlite.js';
+import {createAgentSessionStoreForKernel} from '../kernel.js';
 
-sqlSessionContract(sqliteFixture,(input)=>createSqliteAgentSessionStore(input));
+sqlSessionContract(sqliteFixture,(input)=>createAgentSessionStoreForKernel(input));

@@ -23,10 +23,7 @@ function confirmationBody({ value }: { value: unknown }, _options = {}): { chall
   return { challengeId: body.challengeId, allow: body.allow };
 }
 
-function confirmationReply({ accepted, deps, headers }: { accepted: boolean; deps: SiteAssistantConfirmDeps; headers: Record<string, string> }): Response {
-  if (accepted) return Response.json({ accepted: true }, { status: 200, headers });
-  return Response.json({ error: deps.refusalText }, { status: 400, headers });
-}
+const responseHeaders = { "Cache-Control": "no-store" };
 
 /** Same-origin JSON plus the human-only bearer; malformed/stale/forged/replayed IDs share a refusal.
  * Origin uses the shared visitor policy, including the actual serving host.
@@ -36,21 +33,21 @@ export const siteAssistantConfirmRoute = {
   method: "post" as const,
   path: SITE_ASSISTANT_CONFIRM_PATH,
   bufferedReply: true as const,
-  responseHeaders: { "Cache-Control": "no-store" },
+  responseHeaders,
   async handle({ raw, deps }: { raw: Pick<RouteInputContext, "body">; deps: SiteAssistantConfirmDeps }, _optional: { signal?: AbortSignal } = {}): Promise<Response> {
-    const headers = { "Cache-Control": "no-store" };
+    const refuse = ({ status }: { status: number }) => Response.json({ error: deps.refusalText }, { status, headers: responseHeaders });
     try {
-      if (!await deps.rateAllowed({})) return Response.json({ error: deps.refusalText }, { status: 429, headers });
-      if (!await deps.enabled({})) return Response.json({ error: deps.refusalText }, { status: 404, headers });
+      if (!await deps.rateAllowed({})) return refuse({ status: 429 });
+      if (!await deps.enabled({})) return refuse({ status: 404 });
       const body = confirmationBody({ value: raw.body });
       const sameOrigin = await deps.sameOrigin({});
-      if (!body || !deps.isJson({}) || !sameOrigin) return Response.json({ error: deps.refusalText }, { status: 400, headers });
+      if (!body || !deps.isJson({}) || !sameOrigin) return refuse({ status: 400 });
       const owner = await deps.resolveOwner?.({});
       const accepted = await deps.confirm({ ...body, ...(owner ? { owner } : {}) });
-      return confirmationReply({ accepted, deps, headers });
+      return accepted ? Response.json({ accepted: true }, { status: 200, headers: responseHeaders }) : refuse({ status: 400 });
     } catch (error) {
       deps.reportError({ error });
-      return Response.json({ error: deps.refusalText }, { status: 400, headers });
+      return refuse({ status: 400 });
     }
   },
 };

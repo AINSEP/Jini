@@ -28,15 +28,10 @@
     "buildRunArgs",
     "buildStartPayload",
     "classifyConfirmationAnswer",
-    "classifyProcessExitFailure",
     "classifyRunCloseStatus",
-    "clearAgentSession",
     "clearIdempotencyIndexEntryIfMatching",
-    "collectStderrTailSummary",
-    "collectStdoutTailSummary",
     "computeChildEnv",
     "computeRetentionDelayMs",
-    "computeRetryBackoffMs",
     "computeRuntimeContext",
     "confirmChildSpawned",
     "createAgentExecutor",
@@ -61,7 +56,6 @@
     "createToolExecutor",
     "dataDirHasExistingPayload",
     "dataDirIsEmptyOrFresh",
-    "decideSafeRunRetry",
     "deliverReplayedEvents",
     "deliverUndeliveredEvents",
     "deriveImageAllowedDirs",
@@ -74,15 +68,12 @@
     "extractUsageTokens",
     "failRunBeforeStart",
     "finishStreamSubscription",
-    "getAgentSession",
-    "getAgentSessionRecord",
     "guardWindowsCommandLineBudget",
     "isAgentExecutorSupported",
     "isStdinDrivenFormat",
     "isSupportedStreamFormat",
     "isValidTimezone",
     "isValidWallTime",
-    "latestCompletedAssistantMessageId",
     "legacyDirHasPayload",
     "listOwnedRuns",
     "mergeMcpJsonContent",
@@ -123,7 +114,6 @@
     "splitToolResultSurfaces",
     "stageLogFile",
     "stagePromptFile",
-    "stderrLineCountBucket",
     "summarizeLastRun",
     "translateAgentRuntimeEvent",
     "translateErrorEvent",
@@ -133,8 +123,6 @@
     "tzWallToUtcCandidates",
     "tzWallToUtcGapFallback",
     "unavailableJiniBridgeStatus",
-    "updateAgentSessionStableHash",
-    "upsertAgentSession",
     "validateSchedule",
     "validateSessionKernel",
     "validateTarget",
@@ -536,38 +524,6 @@
       ],
       "local": "options",
       "file": "/Users/la/Programming/Jini/packages/daemon/src/legacy-data-migration.ts",
-      "method": false
-    },
-    "decideSafeRunRetry": {
-      "type": "RunRetryPolicyInput",
-      "props": [
-        {
-          "name": "result",
-          "optional": false
-        },
-        {
-          "name": "failure",
-          "optional": true
-        },
-        {
-          "name": "attemptCount",
-          "optional": false
-        },
-        {
-          "name": "maxAttempts",
-          "optional": true
-        },
-        {
-          "name": "sideEffects",
-          "optional": true
-        },
-        {
-          "name": "random",
-          "optional": true
-        }
-      ],
-      "local": "input",
-      "file": "/Users/la/Programming/Jini/packages/daemon/src/run/core/retry.ts",
       "method": false
     },
     "RunLifecycle.start": {

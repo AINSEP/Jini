@@ -1,5 +1,5 @@
 import {sqlSessionContract} from './sql-contract.js';
 import {pgliteFixture} from './fixtures.js';
-import {createPgliteAgentSessionStore} from '../pglite.js';
+import {createAgentSessionStoreForKernel} from '../kernel.js';
 
-sqlSessionContract(pgliteFixture,(input)=>createPgliteAgentSessionStore(input));
+sqlSessionContract(pgliteFixture,(input)=>createAgentSessionStoreForKernel(input));

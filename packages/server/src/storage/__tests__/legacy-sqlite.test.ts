@@ -7,7 +7,6 @@ import { MessageConversationMismatchError } from '@jini-ai/chat/store/legacy/sql
 import { openDatabase as openInjectedDatabase, closeDatabase, migrate } from '../legacy/sqlite.js';
 import { listConversations,getConversation,normalizeConversationSessionMode,insertConversation,updateConversation,deleteConversation,listMessages,upsertMessage,getMessageTelemetryFinalizationState,appendMessageStatusEvent,appendMessageAgentEvent,deleteMessage } from '@jini-ai/chat/store/legacy/sqlite';
 import { listProjects,listLatestProjectRunStatuses,listLatestConversationRunStatuses,listFirstConversationRunStatuses,listLatestRunStatuses,listProjectsAwaitingInput,listConversationsAwaitingInput,getProject,insertProject,updateProject,deleteProject } from '../../store/projects/sqlite.js';
-import { getAgentSession,upsertAgentSession,getAgentSessionRecord,latestCompletedAssistantMessageId,updateAgentSessionStableHash,clearAgentSession } from '@jini-ai/daemon/store/agent-sessions/sqlite';
 import { parseJsonOrUndef, row, rows } from '@jini-ai/core/contracts/storage';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 /** The fixture injects the host's actual driver; public calls use argument objects. */
@@ -106,7 +105,7 @@ describe('connection + schema', () => {
     const db = openDatabase({ projectRoot: dir });
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[])
       .map((r) => r.name);
-    expect(tables).toEqual(expect.arrayContaining(['projects', 'conversations', 'messages', 'agent_sessions']));
+    expect(tables).toEqual(expect.arrayContaining(['projects', 'conversations', 'messages']));
     // product tables are NOT ported
     expect(tables).not.toContain('deployments');
     expect(tables).not.toContain('preview_comments');
@@ -822,110 +821,6 @@ describe('projects CRUD', () => {
       upsertMessage({ db, conversationId: 'c1', m: { id: 'm1', role: 'assistant', content: 'just chatting', createdAt: 10 } });
       expect(listProjectsAwaitingInput({ db })).toEqual(new Set());
       expect(listConversationsAwaitingInput({ db })).toEqual(new Set());
-    });
-  });
-});
-
-describe('agent-sessions CRUD', () => {
-  it('returns null/not-found shapes when no session exists yet', () => {
-    const db = freshDb();
-    expect(getAgentSession({ db, conversationId: 'c1', agentId: 'a1' })).toBeNull();
-    expect(getAgentSessionRecord({ db, conversationId: 'c1', agentId: 'a1' })).toBeNull();
-  });
-
-  it('creates a session with all optional fields populated and reads it back both ways', () => {
-    const db = freshDb();
-    insertConversation({ db, c: { id: 'c1', projectId: 'p1', createdAt: 1, updatedAt: 1 } });
-    upsertAgentSession({ db, input: {
-      conversationId: 'c1',
-      agentId: 'a1',
-      sessionId: 's1',
-      stablePromptHash: 'hash1',
-      model: 'gpt',
-      cwd: '/work',
-      lastMessageId: 'm1',
-    } });
-    expect(getAgentSession({ db, conversationId: 'c1', agentId: 'a1' })).toBe('s1');
-    expect(getAgentSessionRecord({ db, conversationId: 'c1', agentId: 'a1' })).toEqual({
-      sessionId: 's1',
-      stablePromptHash: 'hash1',
-      model: 'gpt',
-      cwd: '/work',
-      lastMessageId: 'm1',
-    });
-  });
-
-  it('creates a session with optional fields omitted, defaulting them to null', () => {
-    const db = freshDb();
-    insertConversation({ db, c: { id: 'c1', projectId: 'p1', createdAt: 1, updatedAt: 1 } });
-    upsertAgentSession({ db, input: { conversationId: 'c1', agentId: 'a1', sessionId: 's1' } });
-    expect(getAgentSessionRecord({ db, conversationId: 'c1', agentId: 'a1' })).toEqual({
-      sessionId: 's1',
-      stablePromptHash: null,
-      model: null,
-      cwd: null,
-      lastMessageId: null,
-    });
-  });
-
-  it('upserts (replaces) the session for the same (conversation, agent) pair on conflict', () => {
-    const db = freshDb();
-    insertConversation({ db, c: { id: 'c1', projectId: 'p1', createdAt: 1, updatedAt: 1 } });
-    upsertAgentSession({ db, input: { conversationId: 'c1', agentId: 'a1', sessionId: 's1', model: 'gpt' } });
-    upsertAgentSession({ db, input: { conversationId: 'c1', agentId: 'a1', sessionId: 's2', model: 'claude' } });
-    expect(getAgentSession({ db, conversationId: 'c1', agentId: 'a1' })).toBe('s2');
-    expect(getAgentSessionRecord({ db, conversationId: 'c1', agentId: 'a1' })?.model).toBe('claude');
-  });
-
-  it('updates only the stable prompt hash, leaving other fields untouched', () => {
-    const db = freshDb();
-    insertConversation({ db, c: { id: 'c1', projectId: 'p1', createdAt: 1, updatedAt: 1 } });
-    upsertAgentSession({ db, input: { conversationId: 'c1', agentId: 'a1', sessionId: 's1', model: 'gpt', cwd: '/work' } });
-    updateAgentSessionStableHash({ db, conversationId: 'c1', agentId: 'a1', stablePromptHash: 'hash2' });
-    expect(getAgentSessionRecord({ db, conversationId: 'c1', agentId: 'a1' })).toMatchObject({ sessionId: 's1', model: 'gpt', cwd: '/work', stablePromptHash: 'hash2' });
-  });
-
-  it('clears a session, forcing the next lookup to miss', () => {
-    const db = freshDb();
-    insertConversation({ db, c: { id: 'c1', projectId: 'p1', createdAt: 1, updatedAt: 1 } });
-    upsertAgentSession({ db, input: { conversationId: 'c1', agentId: 'a1', sessionId: 's1' } });
-    clearAgentSession({ db, conversationId: 'c1', agentId: 'a1' });
-    expect(getAgentSession({ db, conversationId: 'c1', agentId: 'a1' })).toBeNull();
-  });
-
-  describe('latestCompletedAssistantMessageId (resume identity guard cursor)', () => {
-    function seedAssistant(db: SqliteDb, cid: string, id: string, position: number, runStatus: string | null): void {
-      db.prepare(
-        `INSERT INTO messages (id, conversation_id, role, content, position, created_at, run_status)
-         VALUES (?, ?, 'assistant', '', ?, ?, ?)`,
-      ).run(id, cid, position, position, runStatus);
-    }
-
-    it('returns null when there is no prior completed assistant turn', () => {
-      const db = freshDb();
-      insertConversation({ db, c: { id: 'c1', projectId: 'p1', createdAt: 1, updatedAt: 1 } });
-      expect(latestCompletedAssistantMessageId({ db, conversationId: 'c1', excludeMessageId: 'in-flight' })).toBeNull();
-    });
-
-    it('finds the latest succeeded turn, excluding the current in-flight placeholder', () => {
-      const db = freshDb();
-      insertConversation({ db, c: { id: 'c1', projectId: 'p1', createdAt: 1, updatedAt: 1 } });
-      seedAssistant(db, 'c1', 'm1', 0, 'succeeded');
-      seedAssistant(db, 'c1', 'm2', 1, null); // in-flight placeholder
-      expect(latestCompletedAssistantMessageId({ db, conversationId: 'c1', excludeMessageId: 'm2' })).toBe('m1');
-    });
-
-    it('excludes a failed/canceled turn unless it matches resumableMessageId', () => {
-      const db = freshDb();
-      insertConversation({ db, c: { id: 'c1', projectId: 'p1', createdAt: 1, updatedAt: 1 } });
-      seedAssistant(db, 'c1', 'm1', 0, 'succeeded');
-      seedAssistant(db, 'c1', 'm2', 1, 'failed');
-
-      // a different later failed turn stays excluded -> falls back to the last succeeded one
-      expect(latestCompletedAssistantMessageId({ db, conversationId: 'c1', excludeMessageId: 'm3' }, { resumableMessageId: null })).toBe('m1');
-
-      // the failed turn's own id, passed as resumableMessageId, is admitted through the filter
-      expect(latestCompletedAssistantMessageId({ db, conversationId: 'c1', excludeMessageId: 'm3' }, { resumableMessageId: 'm2' })).toBe('m2');
     });
   });
 });

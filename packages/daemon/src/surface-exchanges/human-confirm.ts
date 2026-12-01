@@ -81,11 +81,11 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
   const { toolId } = spec;
   // Observe-only and synchronous inside the exchange; the answer below still comes only from the card.
   const receipts = surfaces.approvalReceiptsFor?.({ ctx });
-  const exchange = receipts
-    ? surfaces.surfaceExchanges.open({ binding: { toolId, principalId: ctx.principal.id },
+  const binding = { toolId, principalId: ctx.principal.id };
+  return receipts
+    ? surfaces.surfaceExchanges.open({ binding,
       emit: receipts.restorable === false ? withoutRestore(emitSurface) : emitSurface }, { onApprovalReceipt: receipts.onApprovalReceipt })
-    : surfaces.surfaceExchanges.open({ binding: { toolId, principalId: ctx.principal.id }, emit: emitSurface });
-  return exchange;
+    : surfaces.surfaceExchanges.open({ binding, emit: emitSurface });
 }
 
 /**

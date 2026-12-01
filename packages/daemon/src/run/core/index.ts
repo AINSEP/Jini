@@ -1,4 +1,4 @@
-/** @module run/core — Run result types, error codes, failure taxonomy, and retry backoff policy. */
+/** @module run/core — Internal result/failure contracts and process-exit resumability. */
 export * from './result.js';
 export * from './failure-taxonomy.js';
 export * from './retry.js';
