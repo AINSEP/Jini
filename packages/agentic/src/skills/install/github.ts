@@ -2,7 +2,7 @@
 import { MAX_SKILL_BYTES, MAX_SKILL_FILES, MAX_SKILL_FILE_BYTES, decodeSkillBase64, SkillInputError } from "./validation.js";
 import type { SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 import type { SkillFetchPort } from "./ports.js";
-import { githubRepoBase, createGitHubJsonReader, type GitHubJson } from "./adapters/github-rest.js";
+import { createGitHubJsonReader, type GitHubJson } from "./adapters/github-rest.js";
 
 export interface GitHubSkillSource { readonly githubUrl: string; readonly commit: string }
 
@@ -28,7 +28,7 @@ const REGULAR_FILE_MODES = ["100644", "100755"];
  */
 export async function fetchGitHubSkill({ githubUrl, fetch: fetchImpl }: { githubUrl: string; fetch: SkillFetchPort }, _optional: Record<string, never> = {}) {
   const { owner, repo, ref, prefix } = parseGitHubSkillUrl({ githubUrl });
-  const base = githubRepoBase({ owner, repo });
+  const base = `https://api.github.com/repos/${owner}/${repo}`;
   // One deadline for the whole fetch, including streaming response bodies.
   const json = createGitHubJsonReader({ fetch: fetchImpl, signal: AbortSignal.timeout(30_000) });
   const commit = (await json(`${base}/commits/${encodeURIComponent(ref)}`)).sha;
@@ -90,15 +90,10 @@ function selectSkillRow({ row, prefix }: { row: Record<string, unknown>; prefix:
 }
 
 /** Refuses non-regular entries (submodules, symlinks) and missing or oversized metadata. */
-/** Below zero or above the per-file limit (a NaN size is neither, as before). */
-function isOutsideFileLimit(bytes: number): boolean {
-  return bytes < 0 || bytes > MAX_SKILL_FILE_BYTES;
-}
-
 function readRegularBlobRow({ row }: { row: Record<string, unknown> }): { size: number; sha: string } {
   if (row.type !== "blob" || !REGULAR_FILE_MODES.includes(String(row.mode))) throw new SkillInputError({ message: "GitHub skills may contain only regular files." });
   const { size, sha } = row;
-  const validSize = typeof size === "number" && !isOutsideFileLimit(size);
+  const validSize = typeof size === "number" && !(size < 0 || size > MAX_SKILL_FILE_BYTES);
   if (!validSize || typeof sha !== "string" || !SHA_PATTERN.test(sha)) throw new SkillInputError({ message: "GitHub skill file exceeds its size limit or has invalid metadata." });
   return { size, sha };
 }

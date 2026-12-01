@@ -57,8 +57,8 @@ export function createSiteGuide(ports: SiteGuidePorts, options: { readonly readT
     const loaded = await loadContributions({ ports, caller: input.caller, timeoutMs });
     const combined = combineTopics({ builtIns, contributions: loaded.contributions });
     const enrichment = combined.conflicts ? 'partial' : loaded.enrichment;
-    const gate = createPermissionGate({ ports, caller: input.caller, timeoutMs });
-    const views = await buildViews({ topics: combined.topics, input, permitted: gate.permitted });
+    const permitted = createPermissionGate({ ports, caller: input.caller, timeoutMs });
+    const views = await buildViews({ topics: combined.topics, input, permitted });
     if (input.operation === 'explain' && views.length === 0) throw new SiteGuideInputError({ message: 'Topic unavailable. Call site_guide with operation overview for topics you may read.' });
     // Overview is discovery only; read fresh domain facts when a visible topic is explained.
     const facts = input.operation === 'explain' ? await readFacts({ ports, caller: input.caller, topicIds: views.map(view => view.id), timeoutMs }) : {};
@@ -89,7 +89,7 @@ async function loadContributions({ ports, caller, timeoutMs }: { ports: SiteGuid
 }
 
 /** Per-request authorization cache: each permission is asked at most once, in first-use order. */
-function createPermissionGate({ ports, caller, timeoutMs }: { ports: SiteGuidePorts; caller: GuideCaller; timeoutMs: number }, _options = {}): { permitted: Permitted } {
+function createPermissionGate({ ports, caller, timeoutMs }: { ports: SiteGuidePorts; caller: GuideCaller; timeoutMs: number }, _options = {}): Permitted {
   // Granted permissions consulted for this result, rather than an inventory of the caller's roles.
   // Keep these decisions internal so partial checks cannot be mistaken for a complete grant list.
   const decisions = new Map<string, Promise<boolean>>();
@@ -102,9 +102,7 @@ function createPermissionGate({ ports, caller, timeoutMs }: { ports: SiteGuidePo
     }
     return decision;
   };
-  return {
-    permitted: async permissions => (await Promise.all(permissions.map(allowed))).every(Boolean),
-  };
+  return async permissions => (await Promise.all(permissions.map(allowed))).every(Boolean);
 }
 
 /** Visible cards in topic order; explain narrows to the requested id and adds its permitted details. */
