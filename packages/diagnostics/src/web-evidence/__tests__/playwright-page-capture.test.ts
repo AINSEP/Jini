@@ -507,3 +507,16 @@ test("fallback exhausting the remaining deadline cannot start the metadata read"
   await assert.rejects(capture.capture(request()), (err: unknown) => err instanceof PageCaptureError && err.kind === "timeout");
   assert.deepEqual(fake.screenshots.map(s => s.timeout), [16_000, 4_000]); assert.equal(titles, 0); assert.equal(now, 20_000);
 });
+
+test("a missing Playwright binding reports unavailable before making an HTTP request", async t => {
+  const send = vi.fn<HttpClientPort["send"]>(async () => { throw new Error("HTTP must not run without Chromium"); });
+  const capture = createPlaywrightPageCapture(captureDeps({ httpClient: { send } }));
+  t.onTestFinished(() => capture.close());
+  await assert.rejects(capture.capture(request()), error => {
+    assert.ok(error instanceof PageCaptureError);
+    assert.equal(error.kind, "unavailable");
+    assert.equal(error.message, "Playwright is not loaded in this test");
+    return true;
+  });
+  assert.deepEqual(send.mock.calls, []);
+});

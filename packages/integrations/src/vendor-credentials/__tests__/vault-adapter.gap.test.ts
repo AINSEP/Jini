@@ -121,3 +121,74 @@ describe("vendor repo delete and listing", () => {
     expect((await vault.find({ workspaceId: "site", id: "v2" }))?.meta).toMatchObject({ credentialType: "vendor", worksFor: ["imgco"] });
   });
 });
+
+describe("revision-bound account-label healing", () => {
+  it("patches only the probed revision while preserving token metadata and timestamps", async () => {
+    const vault = new InMemoryVaultRepo({});
+    await vault.put({ record: row(), expectedRevision: null });
+    const patch = vi.spyOn(vault, "patchMeta");
+    const repo = new VendorCredentialSetVaultRepo({ vault, policy });
+    expect(await repo.updateAccountLabelIfRevision({ workspaceId: "site", id: "v1", accountLabel: "new", expectedRevision: 1 })).toEqual({ id: "v1", revision: 2 });
+    expect(patch).toHaveBeenCalledExactlyOnceWith({ workspaceId: "site", id: "v1", expectedRevision: 1, patch: { accountLabel: "new" }, updatedAt: "t0" });
+    expect(await vault.find({ workspaceId: "site", id: "v1" })).toEqual(row({ revision: 2, meta: { credentialType: "vendor", worksFor: ["acme"], accountLabel: "new" } }));
+    expect((await repo.findById({ workspaceId: "site", id: "v1" }))?.accountLabel).toBe("new");
+  });
+
+  it("keeps an already healed label at the same revision without a write", async () => {
+    const vault = new InMemoryVaultRepo({});
+    await vault.put({ record: row(), expectedRevision: null });
+    const patch = vi.spyOn(vault, "patchMeta");
+    const repo = new VendorCredentialSetVaultRepo({ vault, policy });
+    expect(await repo.updateAccountLabelIfRevision({ workspaceId: "site", id: "v1", accountLabel: "acct", expectedRevision: 1 })).toEqual({ id: "v1", revision: 1 });
+    expect(patch).not.toHaveBeenCalled();
+    expect(await vault.find({ workspaceId: "site", id: "v1" })).toEqual(row());
+  });
+
+  it.each(["missing", "stale", "foreign"] as const)("refuses a %s probe without patching or recreating credentials", async state => {
+    const vault = new InMemoryVaultRepo({});
+    if (state !== "missing") await vault.put({ record: row({ ownerKey: state === "foreign" ? "another-host" : "host" }), expectedRevision: null });
+    const before = await vault.find({ workspaceId: "site", id: "v1" });
+    const patch = vi.spyOn(vault, "patchMeta");
+    const repo = new VendorCredentialSetVaultRepo({ vault, policy });
+    expect(await repo.updateAccountLabelIfRevision({ workspaceId: "site", id: "v1", accountLabel: "new", expectedRevision: state === "stale" ? 2 : 1 })).toBeNull();
+    expect(patch).not.toHaveBeenCalled();
+    expect(await vault.find({ workspaceId: "site", id: "v1" })).toEqual(before);
+  });
+
+  it("refuses a label cleared by the host parser before patching", async () => {
+    const vault = new InMemoryVaultRepo({});
+    await vault.put({ record: row(), expectedRevision: null });
+    const patch = vi.spyOn(vault, "patchMeta");
+    const parsers = createVaultMetaParsers({}, { parsers: { vendor: ({ meta }) => {
+      if (typeof meta !== "object" || meta === null) throw new Error("meta must be an object");
+      return { ...meta, accountLabel: null };
+    } } });
+    const repo = new VendorCredentialSetVaultRepo({ vault, policy: { ...policy, metaParsers: parsers } });
+    await expect(repo.updateAccountLabelIfRevision({ workspaceId: "site", id: "v1", accountLabel: "new", expectedRevision: 1 })).rejects.toMatchObject({ name: "VaultError", code: "invalid-meta" });
+    expect(patch).not.toHaveBeenCalled();
+    expect(await vault.find({ workspaceId: "site", id: "v1" })).toEqual(row());
+  });
+
+  it("does not transfer a stale account label to a key rotated during the atomic patch", async () => {
+    const vault = new InMemoryVaultRepo({});
+    await vault.put({ record: row(), expectedRevision: null });
+    const originalPatch = vault.patchMeta.bind(vault);
+    const patch = vi.spyOn(vault, "patchMeta").mockImplementation(async input => {
+      await vault.put({ record: row({ revision: 2, sealed: { ...sealed, ciphertext: "replacement" } }), expectedRevision: 1 });
+      return originalPatch(input);
+    });
+    const repo = new VendorCredentialSetVaultRepo({ vault, policy });
+    expect(await repo.updateAccountLabelIfRevision({ workspaceId: "site", id: "v1", accountLabel: "old-account", expectedRevision: 1 })).toBeNull();
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(await vault.find({ workspaceId: "site", id: "v1" })).toEqual(row({ revision: 2, sealed: { ...sealed, ciphertext: "replacement" } }));
+  });
+
+  it.each([new Error("disk offline"), new VaultError({ code: "invalid-record" }), "storage refused"])("propagates a non-conflict patch failure (%s)", async failure => {
+    const vault = new InMemoryVaultRepo({});
+    await vault.put({ record: row(), expectedRevision: null });
+    vi.spyOn(vault, "patchMeta").mockRejectedValueOnce(failure);
+    const repo = new VendorCredentialSetVaultRepo({ vault, policy });
+    await expect(repo.updateAccountLabelIfRevision({ workspaceId: "site", id: "v1", accountLabel: "new", expectedRevision: 1 })).rejects.toBe(failure);
+    expect(await vault.find({ workspaceId: "site", id: "v1" })).toEqual(row());
+  });
+});

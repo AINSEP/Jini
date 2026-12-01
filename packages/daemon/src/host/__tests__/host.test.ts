@@ -260,3 +260,22 @@ it('delivers the run-bound MCP launch to the existing real ACP subprocess fixtur
     await host.close({});
   }
 });
+
+it('reports lifecycle retention failures through the host diagnostic reporter', async () => {
+  const f = fixture();
+  const failure = new Error(`cannot drop retained events: ${PRIVATE}`);
+  vi.spyOn(f.eventLog, 'drop').mockRejectedValueOnce(failure);
+  f.required.run.lifecycleOptions = { slowRunThresholdMs: null, maxTerminalRuns: 0, dropEventsOnEviction: true };
+  const record = vi.spyOn(f.diagnostics.reporter, 'record');
+  const host = await boot(f.required, { makeAgentExecutor: stubExecutor(async ({ runId }, _, lifecycle) => { await finish(lifecycle, runId); }) });
+  try {
+    const { runId } = await host.startTurn(turn);
+    // Drain the fire-and-forget retention write before reading the real reporter's records.
+    await lap();
+    expect(f.eventLog.drop).toHaveBeenCalledExactlyOnceWith({ runId });
+    expect(record).toHaveBeenCalledExactlyOnceWith({ error: failure, step: 'event-log-drop', operation: 'assistant-host.lifecycle' });
+    expect(f.diagnostics.entries).toHaveLength(1);
+    expect(JSON.stringify(f.diagnostics.entries)).toContain('cannot drop retained events');
+    expect(JSON.stringify(f.diagnostics.entries)).not.toContain(PRIVATE);
+  } finally { await host.close({}); }
+});

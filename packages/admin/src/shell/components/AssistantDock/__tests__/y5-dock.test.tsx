@@ -484,3 +484,18 @@ test("keeps agent control enabled before a page bridge attaches", () => {
   render(<Pane dock={{ ...result.current, ChatPaneView: pane, agentBridge: null }} />);
   expect(pane.mock.calls[0]![0].agentControl).toEqual({ enabled: true, bridgeAccess: undefined, webmcp: result.current.webMcpEnabled });
 });
+
+test("forwards an attached page bridge to the pane's agent control", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const bridge: NonNullable<typeof result.current.agentBridge> = {
+    bridgeAccess: { subscribe: () => () => {}, respondSuccess: async () => {}, respondError: async () => {} },
+    ready: Promise.resolve({ sessionId: "attached-page", bindToken: "binding-token" }),
+    rebind: async () => ({ sessionId: "attached-page", bindToken: "binding-token" }),
+    bindToken: () => "binding-token", close: vi.fn(),
+  };
+  const pane = vi.fn((_props: ComponentProps<typeof result.current.ChatPaneView>) => null);
+  const Pane = bindDockChatPane(paneInput);
+  render(<Pane dock={{ ...result.current, ChatPaneView: pane, agentBridge: bridge }} />);
+  expect(pane.mock.calls[0]![0].agentControl).toEqual({ enabled: true, bridgeAccess: bridge.bridgeAccess, webmcp: result.current.webMcpEnabled });
+  expect(pane.mock.calls[0]![0].agentControl?.bridgeAccess).toBe(bridge.bridgeAccess);
+});

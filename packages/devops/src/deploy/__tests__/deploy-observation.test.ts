@@ -5,7 +5,7 @@ import type { AgentToolDefinition, ToolExecutionContext } from '@jini-ai/core';
 import { buildDeployOpsRegistrations } from '../ops-tools.js';
 import { collectTypedDeploySecret } from '../ops-secret-card.js';
 import { requireDeployPlatform } from '../ops-registry.js';
-import { boundContext, runDeploy, waitForDeployOps } from '../ops-runner.js';
+import { boundContext, runDeploy, runDeployOps, waitForDeployOps } from '../ops-runner.js';
 import { runListSecrets, runSetSecret, runUnsetSecret } from '../ops-secrets.js';
 import type { DeployOpsRegistrationHost, DeployOpsRuntime, DeployOpsSecretCards, SecretConfirm, SetSecretInput } from '../ops-tool-contracts.js';
 import type { DeployOpsDeployResult, DeployOpsModule, DeployOpsStatus, LoadedDeployOps } from '../ops-contracts.js';
@@ -885,4 +885,157 @@ it('reports immediate secret application without inventing a version or a deploy
   });
   expect(f.inventory.get('RELEASE_KEY')).toEqual({ value: 'site-key-fixture', digest: 'immediate' });
   expect(f.setSecret.mock.calls.map(([, args]) => args)).toEqual([{ target: 'catalog', name: 'RELEASE_KEY', value: 'site-key-fixture' }]);
+});
+
+it.each([
+  ['not a URL', 'Deployment ops module supplied an invalid URL.'],
+  ['http://api.library.test/', "Deployment ops platform 'library' does not allow host 'api.library.test'."],
+  ['https://reader@api.library.test/', "Deployment ops platform 'library' does not allow host 'api.library.test'."],
+  ['https://:password@api.library.test/', "Deployment ops platform 'library' does not allow host 'api.library.test'."],
+  ['https://api.library.test:8443/', "Deployment ops platform 'library' does not allow host 'api.library.test'."],
+  ['https://api.library.test.evil.test/', "Deployment ops platform 'library' does not allow host 'api.library.test.evil.test'."],
+])('rejects unsafe adapter URL %s before resolving credentials', async (url, message) => {
+  const f = wire();
+  const resolveTarget = vi.fn(f.deps.credentials.resolveTarget);
+  const request = vi.fn(f.deps.credentials.request);
+  const ctx = await boundContext({ deps: { ...f.deps, credentials: { ...f.deps.credentials, resolveTarget, request } }, platform: f.platform });
+  await expect(ctx.get(url)).rejects.toMatchObject({ constructor: ToolInputError, message });
+  expect(resolveTarget).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each([199, 300, 401, 403])('refuses HTTP %s with actionable copy and without returning the response body', async status => {
+  const f = wire();
+  f.deps.credentials.request = async () => ({ executed: true, headers: {}, status, bodyText: 'private-provider-body', bodyTruncated: false });
+  const ctx = await boundContext({ deps: f.deps, platform: f.platform });
+  const message = status === 401 || status === 403
+    ? `Credential 'key' was rejected (HTTP ${status}). Run lib_check with label 'key' and check its saved token/scopes.`
+    : `Deployment ops host 'api.library.test' returned HTTP ${status}. Check the target and retry; redirects are not followed.`;
+  await expect(ctx.get(endpoint)).rejects.toMatchObject({ constructor: ToolInputError, message });
+});
+
+it('preserves unknown request failures by identity instead of relabeling them', async () => {
+  const f = wire();
+  const failure = new Error('unknown adapter failure');
+  f.deps.credentials.request = async () => { throw failure; };
+  const ctx = await boundContext({ deps: f.deps, platform: f.platform });
+  await expect(ctx.get(endpoint)).rejects.toBe(failure);
+});
+
+it('refuses unavailable HTTP and pre-cancelled requests before touching credential ports', async () => {
+  const f = wire();
+  const list = vi.fn(f.deps.credentials.list);
+  await expect(boundContext({ deps: { ...f.deps, credentials: { ...f.deps.credentials, available: false, list } }, platform: f.platform })).rejects.toMatchObject({ constructor: ToolInputError,
+    message: 'Deployment ops HTTP client is unavailable. Restart the site to rebuild its tool dependencies.' });
+  expect(list).not.toHaveBeenCalled();
+  const resolveTarget = vi.fn(f.deps.credentials.resolveTarget);
+  const ctx = await boundContext({ deps: { ...f.deps, credentials: { ...f.deps.credentials, resolveTarget } }, platform: f.platform }, { signal: AbortSignal.abort() });
+  await expect(ctx.get(endpoint)).rejects.toMatchObject({ constructor: ToolInputError, message: 'Deployment ops wait was aborted.' });
+  expect(resolveTarget).not.toHaveBeenCalled();
+});
+
+it('caps module sleeps through the injected clock and disallows DELETE outside the removal verb', async () => {
+  const f = wire();
+  const sleep = vi.fn(async () => {});
+  const signal = new AbortController().signal;
+  const ctx = await boundContext({ deps: { ...f.deps, waitClock: { now: () => 0, sleep } }, platform: f.platform }, { signal });
+  for (const duration of [NaN, -20, 42, 50_000]) await ctx.sleep(duration);
+  expect(sleep.mock.calls).toEqual([[0, signal], [0, signal], [42, signal], [5000, signal]]);
+  expect(() => ctx.send({ method: 'DELETE', url: endpoint })).toThrow("Deployment ops module supplied unsupported method 'DELETE'.");
+  expect(f.events).toEqual([]);
+});
+
+it.each(['status', 'deploy'] as const)('cancellation while %s binds credentials prevents the adapter from running', async operation => {
+  const f = wire();
+  const ctrl = new AbortController();
+  f.deps.credentials.list = async () => { ctrl.abort(); return [{ label: 'key', allowedOrigins: ['https://api.library.test'] }]; };
+  const status = vi.spyOn(f.platform.module, 'status');
+  const deploy = vi.spyOn(f.platform.module, 'deploy');
+  const pending = operation === 'status' ? runDeployOps({ deps: f.deps, input, operation }, { signal: ctrl.signal }) : runDeploy({ deps: f.deps, input }, { signal: ctrl.signal });
+  await expect(pending).rejects.toMatchObject({ constructor: ToolInputError, message: 'Deployment ops wait was aborted.' });
+  expect(status).not.toHaveBeenCalled();
+  expect(deploy).not.toHaveBeenCalled();
+});
+
+it('a pre-aborted read never loads adapters and direct log reads default to 100 lines', async () => {
+  const logs = vi.fn<DeployOpsModule['logs']>(async () => ({ ...input, lines: [], truncated: false }));
+  const f = wire({ logs });
+  const load = vi.fn(f.deps.loadDeployOps);
+  f.deps.loadDeployOps = load;
+  await expect(runDeployOps({ deps: f.deps, input, operation: 'logs' }, { signal: AbortSignal.abort() })).rejects.toMatchObject({ constructor: ToolInputError, message: 'Deployment ops wait was aborted.' });
+  expect(load).not.toHaveBeenCalled();
+  expect(await runDeployOps({ deps: f.deps, input, operation: 'logs' }, {})).toEqual({ ...input, lines: [], truncated: false });
+  expect(logs.mock.calls.map(([, value]) => value)).toEqual([{ ...input, limit: 100 }]);
+});
+
+it.each([null, { started: 'yes', summary: 'accepted' }, { started: true, summary: 42 }])('rejects malformed deploy result %j without recording history', async raw => {
+  const f = wire({ deploy: async () => raw as unknown as DeployOpsDeployResult });
+  await expect(runDeploy({ deps: f.deps, input })).rejects.toMatchObject({ constructor: ToolInputError, message: "Deployment ops platform 'library' returned an invalid deploy result." });
+  expect(f.events).toEqual([]);
+});
+
+it('names an empty deploy-capable inventory when every platform is observe-only', async () => {
+  const f = wire();
+  delete f.platform.module.deploy;
+  await expect(runDeploy({ deps: f.deps, input })).rejects.toMatchObject({ constructor: ToolInputError,
+    message: "Deployment ops platform 'library' cannot deploy; it is observe-only. Platforms that can deploy: (none)." });
+  expect(f.events).toEqual([]);
+});
+
+it('retains a secure deployment URL in the result and accepted history', async () => {
+  const f = wire({ deploy: async () => ({ ...accepted, url: 'https://library.test/live' }) });
+  const recordSuccess = vi.fn<NonNullable<DeployOpsRuntime['publishHistoryStore']>['recordSuccess']>();
+  expect(await runDeploy({ deps: { ...f.deps, publishHistoryStore: { recordSuccess } }, input })).toEqual({ ...input, started: true, summary: 'Library accepted', url: 'https://library.test/live' });
+  expect(recordSuccess).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'space', entry: { kind: 'deploy', target: 'library', projectName: 'catalog', url: 'https://library.test/live',
+    reachable: false, status: 'started', publishedAt: '1970-01-01T00:00:00.000Z', triggeredBy: 'agent_tool' } });
+});
+
+it('an accepted deploy survives a history failure with the default safe logger', async () => {
+  const f = wire();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  f.deps.publishHistoryStore = { recordSuccess: async () => { throw new Error('provider-secret'); } };
+  try {
+    expect(await runDeploy({ deps: f.deps, input })).toEqual({ ...input, started: true, summary: 'Library accepted' });
+    expect(warn.mock.calls).toEqual([['[deploy-ops] destination history write failed after accepted deploy', 'Error']]);
+    expect(f.events).toEqual(['dispatch', 'http']);
+  } finally { warn.mockRestore(); }
+});
+
+it('late healthy observations do not satisfy an expired deadline', async () => {
+  let now = 0;
+  const last = observation('healthy');
+  const status = vi.fn(async () => { now = 1001; return last; });
+  const sleep = vi.fn(async () => {});
+  expect(await waitForDeployOps({ deps: { status, clock: { now: () => now, sleep } }, until: 'healthy' }, { timeoutSeconds: 1 })).toEqual({ reached: false, polls: 1, waitedSeconds: 1, last });
+  expect(sleep).not.toHaveBeenCalled();
+});
+
+it.each(['before first poll', 'after final sleep'] as const)('refuses cancellation %s without an extra poll', async phase => {
+  const ctrl = new AbortController();
+  let now = 0;
+  if (phase === 'before first poll') ctrl.abort();
+  const status = vi.fn(async () => observation('deploying'));
+  const sleep = vi.fn(async (ms: number) => { now += ms; ctrl.abort(); });
+  await expect(waitForDeployOps({ deps: { status, clock: { now: () => now, sleep } }, until: 'healthy' }, { timeoutSeconds: 1, signal: ctrl.signal })).rejects.toMatchObject({ constructor: ToolInputError, message: 'Deployment ops wait was aborted.' });
+  expect(status).toHaveBeenCalledTimes(phase === 'before first poll' ? 0 : 1);
+});
+
+it('rechecks cancellation after a status promise resolves and releases deadline listeners', async () => {
+  const ctrl = new AbortController();
+  const remove = vi.spyOn(ctrl.signal, 'removeEventListener');
+  const status = vi.fn(async () => { queueMicrotask(() => ctrl.abort()); return observation('healthy'); });
+  await expect(waitForDeployOps({ deps: { status, clock: { now: () => 0, sleep: async () => {} } }, until: 'healthy' }, { signal: ctrl.signal })).rejects.toMatchObject({ constructor: ToolInputError, message: 'Deployment ops wait was aborted.' });
+  expect(status.mock.calls).toHaveLength(1);
+  expect(remove.mock.calls.map(([name]) => name)).toEqual(['abort']);
+});
+
+it('an injected logger receives the history failure without changing deployment acceptance', async () => {
+  const f = wire();
+  const failure = new Error('history is offline');
+  const warn = vi.fn();
+  f.deps.publishHistoryStore = { recordSuccess: async () => { throw failure; } };
+  const result = await runDeploy({ deps: { ...f.deps, report: { warn } }, input });
+  expect(result).toEqual({ ...input, started: true, summary: 'Library accepted' });
+  expect(warn).toHaveBeenCalledExactlyOnceWith({ message: '[deploy-ops] destination history write failed after accepted deploy' }, { error: failure });
+  expect(f.events).toEqual(['dispatch', 'http']);
 });
