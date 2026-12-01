@@ -1,5 +1,7 @@
 import { Icon, type KitChatTranslator } from "../../../react/kit.js";
 
+import { FolderNoticeFrame } from "./FolderNoticeFrame.js";
+
 /**
  * @file `ui.spec.md` §2.2/§5: error state when the folder-drop custom-root call fails (SPEC-053,
  * REQ-04) — path missing, not a directory, or the endpoint unreachable. Renders only when that call
@@ -31,19 +33,12 @@ const FOLDER_DROP_MESSAGES: Record<FolderDropErrorProps["reason"], string> = {
   "endpoint-unreachable": "Couldn't set the working folder right now. Try again in a moment.",
 };
 
-function messageForReason(reason: FolderDropErrorProps["reason"]): string {
-  return FOLDER_DROP_MESSAGES[reason];
-}
-
 export function FolderDropError({ path, reason, onRetry, onDismiss,
   useTHook }: FolderDropErrorProps) {
   const t = useTHook();
   return (
-    <div className="jini-folder-drop-notice jini-folder-drop-notice--error" role="alert">
-      <span className="jini-folder-drop-notice__icon" aria-hidden="true">
-        <Icon name="alert-triangle" size={14} />
-      </span>
-      <span className="jini-folder-drop-notice__label">{t(messageForReason(reason))}</span>
+    <FolderNoticeFrame className="jini-folder-drop-notice--error" role="alert" icon="alert-triangle"
+      dismiss={{ label: t("Dismiss"), onDismiss }} label={t(FOLDER_DROP_MESSAGES[reason])}>
       <button
         type="button"
         className="jini-folder-drop-notice__action"
@@ -53,14 +48,6 @@ export function FolderDropError({ path, reason, onRetry, onDismiss,
         <Icon name="refresh" size={12} />
         {t("Retry")}
       </button>
-      <button
-        type="button"
-        className="jini-folder-drop-notice__dismiss"
-        onClick={onDismiss}
-        aria-label={t("Dismiss")}
-      >
-        <Icon name="close" size={12} />
-      </button>
-    </div>
+    </FolderNoticeFrame>
   );
 }

@@ -59,19 +59,6 @@ async function openSettingsMenu() {
 }
 
 describe("DockHeader", () => {
-  it("keeps host creation actions alongside cleanup controls in the composed header", () => {
-    const Header = vi.fn((_props: DockHeaderProps) => null);
-    const chatCleanup: DockChatCleanup = { listHooks: {}, open: false, selectedIds: [], select: vi.fn(),
-      togglePin: vi.fn(), visibleConversations: ({ conversations }) => conversations };
-    const creationActions = { desktop: { onCreate: vi.fn() }, site: { onCreate: vi.fn(), disabled: true } };
-    render(<DockCleanupHeader {...headerProps()} DockHeader={Header} chatCleanup={chatCleanup}
-      creationActions={creationActions} ChatCleanupSelectionActions={() => null} />);
-    const forwarded = Header.mock.calls[0]![0];
-    expect(forwarded).not.toHaveProperty("creationActions");
-    expect(forwarded.conversationTools!.listProps.creationActions).toBe(creationActions);
-    expect(forwarded.conversationTools!.listProps.onTogglePin).toBe(chatCleanup.togglePin);
-  });
-
   it("feeds the host's chat cleanup to the switcher, with its selection actions in the list, never in the header row", () => {
     const props = headerProps();
     const Header = vi.fn((_props: DockHeaderProps) => null);
@@ -134,24 +121,22 @@ describe("DockHeader", () => {
 });
 
 describe("DockHeader conversation tools", () => {
-  it("forwards host-owned desktop/site creation and row kinds without using the dock's default create", async () => {
+  it("preserves conversation row kinds and the dock's neutral create callback", async () => {
     const seen: KitConversationListProps[] = [];
     const listKit = fakeAdminKit({ chat: { ConversationList: (props: KitConversationListProps) => { seen.push(props); return null; } } });
     const props = headerProps();
     props.chats.conversations = [{ id: "desktop", title: "General", titleSource: "manual", messageCount: 0,
       createdAt: 1, updatedAt: 1, kind: "desktop" }];
-    const creationActions = { desktop: { onCreate: vi.fn() }, site: { onCreate: vi.fn(), disabled: true } };
-    const conversationTools: DockConversationTools = { listProps: { creationActions }, visibleConversations: ({ conversations }) => conversations };
+    const conversationTools: DockConversationTools = { listProps: {}, visibleConversations: ({ conversations }) => conversations };
     rtlRender(<DockHeader {...props} conversationTools={conversationTools} />, {
       wrapper: ({ children }) => <AdminKitProvider kit={listKit}>{children}</AdminKitProvider>,
     });
     const forwarded = seen.at(-1)!;
-    expect(forwarded.creationActions).toBe(creationActions);
     expect(forwarded.conversations).toEqual(props.chats.conversations);
     expect(forwarded.conversations[0]!.kind).toBe("desktop");
-    await forwarded.creationActions!.desktop.onCreate();
-    expect(creationActions.desktop.onCreate).toHaveBeenCalledTimes(1);
     expect(props.chats.create).not.toHaveBeenCalled();
+    await forwarded.onCreate();
+    expect(props.chats.create).toHaveBeenCalledTimes(1);
   });
 
   const conversations = [{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }] as DockHeaderProps["chats"]["conversations"];

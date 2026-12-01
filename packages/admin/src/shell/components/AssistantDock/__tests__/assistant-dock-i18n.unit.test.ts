@@ -72,8 +72,8 @@ describe("createChatI18nAdapter", () => {
 });
 
 describe("the conversation row's pin tooltip", () => {
-  it("translates desktop/site creation and ownership labels in every dock locale", () => {
-    const keys = ["New desktop chat", "New site chat", "Desktop chat", "Site chat"];
+  it("translates desktop/site ownership labels in every dock locale", () => {
+    const keys = ["Desktop chat", "Site chat"];
     for (const locale of LOCALES) {
       const adapter = createChatI18nAdapter({ locale, ...NO_HOST, ...SETTINGS });
       for (const key of keys) {
@@ -82,8 +82,7 @@ describe("the conversation row's pin tooltip", () => {
       }
     }
     const es = createChatI18nAdapter({ locale: "es", ...NO_HOST, ...SETTINGS });
-    expect(keys.map(key => es.t(key))).toEqual(["Nuevo chat de escritorio", "Nuevo chat del sitio", "Chat de escritorio", "Chat del sitio"]);
-    expect(createChatI18nAdapter({ locale: "en", ...NO_HOST, ...SETTINGS }).t("New desktop chat")).toBe("New desktop chat");
+    expect(keys.map(key => es.t(key))).toEqual(["Chat de escritorio", "Chat del sitio"]);
   });
 
   it("is translated in every dock locale, so the icon's hover text is never English-only", () => {

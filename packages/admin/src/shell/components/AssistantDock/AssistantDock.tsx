@@ -172,36 +172,7 @@ export interface AssistantDockProps {
   onFolderDropCaptureReady?: (handleDropCapture: (event: DragEvent<HTMLElement>) => void) => void;
 }
 
-/**
- * `agentBridge` is the one prop above not hook-shaped — a plain caller-supplied value, never a
- * resolve-then-call-a-hook seam — so it keeps its own default here (`agentBridge = null` below;
- * until 2026-10-20 a one-line `resolveAgentBridge(override) { return override ?? null; }` resolver)
- * rather than moving to `AssistantDock.hooks.tsx`'s seam layer. The other eight props' resolve-or-default logic lives in
- * that seam layer instead (`useChatsSeam`, `useExecutionConfigSeam`, `useByokRuntimeSeam`,
- * `useLocalCliSelectionSeam`, `useComposerCapabilitiesSeam`, `useAssistantTransportSeam`,
- * `useAttachmentUploaderSeam`, `useRuntimeAccessSeam` — see that file's own "Seam layer" doc for why
- * and for the ESLint cyclomatic-complexity reasoning the old resolver relied on: a `??` inside a
- * separately-scoped function does not count against `AssistantDock`'s own body, unlike the inline
- * `{ useClamp = useSeeMoreClamp }` idiom a single-seam component can afford. The resolver went once
- * the header and leading-accessory JSX moved out (below) and left the body room for the inline idiom.
- *
- * Complexity history: 6 cyclomatic / 2 cognitive (measured; ESLint's `complexity`/`sonarjs/cognitive-complexity`
- * rules, `npx eslint admin src/components/AssistantDock/AssistantDock.tsx` with both ceilings
- * temporarily set to 1 to read the exact counts). Was 5/2 after the 2026-08-14 resolver-idiom pass
- * (11/2 before it — see the resolver group's own doc comment) until the `chat.get_state`-hang fix
- * (2026-08-30) added one more flat `?.` on `<ChatPane agentControl={{ bridgeAccess:
- * agentBridge?.bridgeAccess }}>`. Still clears the ≤9/≤9 bar outright; no `admin-complexity-debt.json`
- * entry needed.
- *
- * The 6 was: base 1, plus 4 flat, sibling `?:`/`?.`/`??` expressions in the JSX below —
- * `executionMode={... ? "api" : "local"}`, the conditional `conversationId` spread, the
- * active-conversation-title `?.title ?? "the host assistant"` fallback (1 for the ternary, 1 for the
- * spread's own ternary, 1 for `?.` + 1 for `??` on the title fallback), and `agentControl`'s
- * `agentBridge?.bridgeAccess` — none of which wrap another, which is why cognitive stays at 2.
- * Later header, empty-state, auth-warning and skill-tray conditionals grew it past the ≤10 bar;
- * 2026-10-20 moved them into `DockHeader`, `DockLeadingAccessory` and `assistant-dock-props.tsx`'s
- * pure builders, which own those branches (and their tests) now.
- */
+/** The injected state hook owns preferences and transport; DockChatPane builds the view props. */
 export function AssistantDock({ useAssistantDockStateHook, kit: { DockChatPane }, ...props }: AssistantDockProps, _optional = {}) {
   const dock = useAssistantDockStateHook(props);
   return <DockChatPane dock={dock} />;

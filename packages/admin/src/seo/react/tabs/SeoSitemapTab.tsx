@@ -1,7 +1,6 @@
 import type { SeoTabController } from "../hooks/SeoPage.hooks.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { useSeoCopy } from "../hooks/SeoPorts.hooks.js";
-import { actionLabel } from "../../rules.js";
 import { sitemapStateLabel } from "../hooks/SeoPage.hooks.js";
 import { SeoSection } from "../components/SeoSection.js";
 
@@ -47,7 +46,7 @@ export function SeoSitemapTab({ controller, useSeoCopyHook = useSeoCopy }: { con
               label: "Rebuild the cached sitemap now, bypassing the cache",
             })}
           >
-            {actionLabel({ pending: saving, pendingLabel: t({ locale: locale, key: "Working…" }), idleLabel: t({ locale: locale, key: "Regenerate sitemap" }) })}
+            {t({ locale, key: saving ? "Working…" : "Regenerate sitemap" })}
           </button>
           <button
             type="button"

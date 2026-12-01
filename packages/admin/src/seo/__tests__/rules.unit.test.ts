@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { actionLabel, buildMediaRef, orEmpty, overrideOrClear, resolveMediaRefPreviewUrl, sortIssuesBySeverity } from "../react/__tests__/harness/rules.js";
+import { buildMediaRef, overrideOrClear, resolveMediaRefPreviewUrl, sortIssuesBySeverity } from "../react/__tests__/harness/rules.js";
 import { buildSeoSettingsPatch, describeMediaRef, shareImageWarning, resolveMediaRefPreviewUrl as resolvePreviewUrl, entryPickerOptions, scoreTone, inheritedXFor, ogImageInherited, xIsCustomized, xResolvedValue } from "../rules.js";
 import type { SeoEntryMeta } from "../models.js";
 import type { SeoIssue } from "../models.js";
@@ -51,20 +51,6 @@ describe("sortIssuesBySeverity", () => {
   });
 });
 
-describe("orEmpty", () => {
-  it("returns the value unchanged when set", () => {
-    expect(orEmpty("hello")).toBe("hello");
-  });
-
-  it("returns '' for undefined", () => {
-    expect(orEmpty(undefined)).toBe("");
-  });
-
-  it("does not fall back for an explicit empty string", () => {
-    expect(orEmpty("")).toBe("");
-  });
-});
-
 describe("overrideOrClear", () => {
   it("maps an emptied box to null — the wire sentinel that REMOVES the override", () => {
     // Not `""`: `setEntrySeoOverrides` stores `""` as a genuine override and `getEntryMeta`
@@ -90,16 +76,6 @@ describe("overrideOrClear", () => {
     // an "emptied" gesture with which to ask for a clear.
     expect(overrideOrClear(false)).toBe(false);
     expect(overrideOrClear(true)).toBe(true);
-  });
-});
-
-describe("actionLabel", () => {
-  it("returns the pending label while pending", () => {
-    expect(actionLabel(true, "Saving…", "Save")).toBe("Saving…");
-  });
-
-  it("returns the idle label when not pending", () => {
-    expect(actionLabel(false, "Saving…", "Save")).toBe("Save");
   });
 });
 

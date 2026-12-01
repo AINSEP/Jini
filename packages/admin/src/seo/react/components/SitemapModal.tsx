@@ -2,7 +2,6 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import { Dialog } from "../../../react/kit.js";
 
 import { useSeoCopy, useSeoOptions } from "../hooks/SeoPorts.hooks.js";
-import { actionLabel } from "../../rules.js";
 import { useWiredSitemapModal, type SitemapModalController } from "../hooks/use-sitemap-modal.hooks.js";
 import { useSitemapPresentation, useSitemapTable, useSitemapViewToggle } from "../hooks/SitemapModal.hooks.js";
 
@@ -235,7 +234,7 @@ export function SitemapModal({
                 label: "Rebuild the cached sitemap and refresh this view",
               })}
             >
-              {actionLabel({ pending: regenerating, pendingLabel: t({ locale: locale, key: "Working…" }), idleLabel: t({ locale: locale, key: "Regenerate sitemap" }) })}
+              {t({ locale, key: regenerating ? "Working…" : "Regenerate sitemap" })}
             </button>
             <button
               type="button"
