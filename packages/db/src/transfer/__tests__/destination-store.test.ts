@@ -3,7 +3,26 @@ import { VaultError, type VaultRecord, type VaultContext, type VaultMeta } from 
 import { createVaultMetaParsers, InMemoryVaultRepo, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "@jini-ai/platform/secrets/testing";
-import { DestinationUnreadableError, SealedDatabaseDestinationStore } from "../destination-store.js";
+import { authorizeDestinationVaultContext, DestinationUnreadableError, SealedDatabaseDestinationStore } from "../destination-store.js";
+
+it.each([
+  { kind: "vendor", ownerKey: "host", principalId: null },
+  { kind: "database-destination", ownerKey: "another-host", principalId: null },
+  { kind: "database-destination", ownerKey: "host", principalId: "operator" },
+  { kind: "database-destination", ownerKey: "host", principalId: "" },
+])("destination authorization rejects a foreign context %j", async context => {
+  const result = authorizeDestinationVaultContext({ context, scope: { kind: "database-destination", ownerKey: "host" } });
+  await expect(result).rejects.toBeInstanceOf(VaultError);
+  await expect(result).rejects.toMatchObject({ code: "context" });
+  await expect(result).rejects.toThrow("Secrets vault: context");
+});
+
+it("destination authorization accepts only the matching owner and kind with no principal", async () => {
+  await expect(authorizeDestinationVaultContext({
+    context: { kind: "database-destination", ownerKey: "host", principalId: null },
+    scope: { kind: "database-destination", ownerKey: "host" },
+  })).resolves.toBeUndefined();
+});
 
 it("a non-default migrated singleton is readable", async () => {
   const repo = new InMemoryVaultRepo({});
