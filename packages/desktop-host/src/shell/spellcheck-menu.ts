@@ -11,11 +11,6 @@
  * and nothing in `webview-guest-policy.ts` overrides it. This file only builds the menu Chromium's
  * `context-menu` event hands the ingredients for but never shows on its own.
  *
- * `buildSpellCheckMenuTemplate` is the whole decision, kept separate from
- * {@link registerSpellCheckContextMenu} for the same reason `find-menu.ts`'s `sendFindToggle` is
- * split from `findMenu`: a plain function is what `spellcheck-menu.test.ts` can call directly,
- * without a real Electron `Menu` or `webContents` to drive it.
- *
  * ## Wiring
  * The host supplies the menu wording as `labels` (`SpellCheckLabels`) and Electron's `Menu` as
  * `menuBuilder` on each call's required object; this module authors no copy and imports no Electron.
@@ -26,30 +21,9 @@
  */
 // Spelling-menu rationale: Jini packages/desktop-host/src/electron/usability/spellcheck-menu.ts.
 import {
-  buildSpellCheckMenuTemplate as buildTemplate, registerSpellCheckContextMenu as registerMenu,
+  registerSpellCheckContextMenu as registerMenu,
   type SpellCheckContextMenuParams, type SpellCheckLabels, type MenuItemConstructorOptions as SpellCheckMenuItem,
 } from "../electron/usability/index.js";
-export type { SpellCheckContextMenuParams } from "../electron/usability/index.js";
-export interface SpellCheckMenuHandlers {
-  replace(required: { word: string }): void;
-  addToDictionary(required: { word: string }): void;
-  cut(): void; copy(): void; paste(): void; selectAll(): void;
-}
-/**
- * Build spelling suggestions followed by enabled edit commands with the host-supplied `labels`. Five matches
- * Chrome's cap: further alternatives add noise. An empty result means no popup, not an empty menu.
- * @complexity O(k) in suggestions, capped at five.
- */
-export function buildSpellCheckMenuTemplate({ labels, params, handlers }: {
-  labels: SpellCheckLabels; params: SpellCheckContextMenuParams; handlers: SpellCheckMenuHandlers;
-}): SpellCheckMenuItem[] {
-  return buildTemplate({ params, labels, handlers: {
-    replace: ({ word }) => handlers.replace({ word }),
-    addToDictionary: ({ word }) => handlers.addToDictionary({ word }),
-    cut: () => handlers.cut(), copy: () => handlers.copy(),
-    paste: () => handlers.paste(), selectAll: () => handlers.selectAll(),
-  } });
-}
 /** The slice of a `webContents` {@link registerSpellCheckContextMenu} drives — real or faked in
  *  tests. `replaceMisspelling`/`cut`/`copy`/`paste`/`selectAll` are Electron's own `WebContents`
  *  methods; `session.addWordToSpellCheckerDictionary` is scoped to THIS contents' own session, which

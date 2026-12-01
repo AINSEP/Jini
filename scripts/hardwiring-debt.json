@@ -178,13 +178,6 @@
     },
     {
       "rule": "HW3-module-state",
-      "file": "packages/desktop-host/src/tauri/tauri-window-lifecycle.ts",
-      "line": 4,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "017537ee02048ec78d0cc0e8f31de581b841d063485901ba13b31777d81ff890"
-    },
-    {
-      "rule": "HW3-module-state",
       "file": "packages/mcp/src/core/config.ts",
       "line": 264,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",

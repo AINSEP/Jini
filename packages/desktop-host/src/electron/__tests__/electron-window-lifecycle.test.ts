@@ -11,10 +11,10 @@ describe('createElectronWindowLifecyclePort', () => {
   });
 
   it('clears the main window and showMainWindow no-ops after close', async () => {
-    const { factory } = createFakeBrowserWindowFactory({});
+    const { factory, windows } = createFakeBrowserWindowFactory({});
     const port = createElectronWindowLifecyclePort({ createBrowserWindow: factory });
-    const handle = await port.createWindow({ url: 'jini://app/' });
-    handle.close();
+    await port.createWindow({ url: 'jini://app/' });
+    windows[0]!.close();
     expect(port.getMainWindow()).toBeNull();
     expect(() => port.showMainWindow()).not.toThrow();
   });
@@ -46,12 +46,11 @@ describe('createElectronWindowLifecyclePort', () => {
     expect(capturedOptions).not.toHaveProperty('height');
   });
 
-  it('exposes hide/focus/isDestroyed delegating to the underlying BrowserWindow', async () => {
+  it('exposes focus/isDestroyed delegating to the underlying BrowserWindow', async () => {
     const { factory, windows } = createFakeBrowserWindowFactory({});
     const port = createElectronWindowLifecyclePort({ createBrowserWindow: factory });
     const handle = await port.createWindow({ url: 'jini://app/' }, { show: false });
     expect(handle.isDestroyed()).toBe(false);
-    handle.hide();
     handle.focus();
     expect(windows[0]?.isDestroyed()).toBe(false);
   });

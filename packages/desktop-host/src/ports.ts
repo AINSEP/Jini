@@ -1,4 +1,4 @@
-/** Shared lock, window lifecycle and local directory ports assembled by either backend. */
+/** Shared lock, window lifecycle and local directory ports composed by the Electron host factory. */
 import type { SingleInstanceLockPort } from './single-instance.js';
 import type { WindowLifecyclePort } from './window-lifecycle.js';
 import type { ShellPort } from './shell.js';

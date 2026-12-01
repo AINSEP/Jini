@@ -29,9 +29,9 @@ describe('createElectronDesktopHost', () => {
   });
 
   it('accepts port overrides', () => {
-    const shell = createElectronDesktopHost(fakeSurfaces()).ports.shell;
-    const host = createElectronDesktopHost(fakeSurfaces(), { shell });
-    expect(host.ports.shell).toBe(shell);
+    const customShell = createElectronDesktopHost(fakeSurfaces()).ports.shell;
+    const host = createElectronDesktopHost(fakeSurfaces(), { shell: customShell });
+    expect(host.ports.shell).toBe(customShell);
   });
 
   it('shares the supplied FIFO across services before creating a capture window', async () => {

@@ -444,7 +444,6 @@
         "src/render-bridge.ts",
         "src/index.ts",
         "src/electron/index.ts",
-        "src/tauri/index.ts",
         "src/shutdown/index.ts",
         "src/electron/navigation-policy/index.ts",
         "src/electron/updates/index.ts",

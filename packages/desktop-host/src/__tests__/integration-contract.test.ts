@@ -12,7 +12,6 @@ it('publishes all subpaths with explicit runtime metadata and copies the native 
     './electron': ['electron/index', 'desktop'],
     './electron/preload': ['electron/preload/ipc-subscribe', 'desktop'],
     './electron/selftest': ['electron/selftest/selftest-tracker', 'desktop'],
-    './tauri': ['tauri/index', 'desktop'],
     './shutdown': ['shutdown/index', 'node'],
     './electron/navigation-policy': ['electron/navigation-policy/index', 'desktop'],
     './electron/updates': ['electron/updates/index', 'desktop'],

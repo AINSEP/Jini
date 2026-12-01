@@ -17,7 +17,7 @@ describe('required args and optional args', () => {
     expect(seen).toEqual([[{}, { show: false, width: 720 }]]);
     expect(windows).toHaveLength(1);
     expect(lifecycle.getMainWindow()).toBe(handle);
-    handle.close();
+    windows[0]!.close();
     expect(lifecycle.getMainWindow()).toBeNull();
   });
 
