@@ -77,5 +77,3 @@ export function FormsList({ useFormsListHook = useWiredFormsList, useFormsListVi
     </div>
   );
 }
-
-export default FormsList;

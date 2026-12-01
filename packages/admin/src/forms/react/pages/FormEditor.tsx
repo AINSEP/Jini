@@ -1,6 +1,5 @@
 import { ConfirmDialog } from '../../../react/components/ConfirmDialog/ConfirmDialog.js';
 import type { useWiredFormEditor } from "../hooks/use-form-editor.hooks.js";
-import { FormEditorFieldsSlot } from "../components/FormEditorFieldsSlot.js";
 import { FormEditorHeader } from "../components/FormEditorHeader.js";
 import { FormEditorTabStrip } from "../components/FormEditorTabStrip.js";
 import { FormEditorMainPanel } from "../components/FormEditorMainPanel.js";
@@ -15,15 +14,10 @@ export interface FormEditorProps {
   useFormEditorHook: typeof useWiredFormEditor;
 }
 
-/** The name/slug fields, the field-definition table, and the status-toggle/save action row —
- * shared verbatim between the "new form" view (no tabs) and the
- * "existing form, Fields tab" view (see `FormEditor`'s own `fieldsBody` comment for why it's one
- * JSX value rather than two copies). Split into its own top-level component, not just a local
- * `const`, because a `const` assigned inside `FormEditor` still executes in that function's own
- * scope — every branch inside it would still count toward `FormEditor`'s own complexity score. */
+/** Load/error gates and the injected editor surround the shared panel and its confirmations. */
 export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) {
   const editor = useFormEditorHook({ formId, tab });
-  const { answerColumns, isNew, form, name, tab: activeTab, onTabChange, error, showTabs, tabRefs, onTabsKeyDown, leave, reload, t } = editor;
+  const { isNew, form, name, tab: activeTab, onTabChange, error, showTabs, tabRefs, onTabsKeyDown, leave, reload, t } = editor;
 
   if (!isNew && !form && !error) return <div className="notice">{t("Loading form…")}</div>;
   // Previously this was the ONLY guard, and it only covers the pre-error case — once the load
@@ -39,8 +33,6 @@ export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) 
   // reference shape this now matches).
   if (!isNew && !form && error) return <div className="notice error">{error}</div>;
 
-  const fieldsBody = <FormEditorFieldsSlot editor={editor} />;
-
   return (
     <div className="page">
       <FormEditorHeader isNew={isNew} name={name} onBack={leave.onBack} t={t} />
@@ -49,7 +41,7 @@ export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) 
 
       <FormEditorTabStrip showTabs={showTabs} tab={activeTab} onTabChange={onTabChange} tabRefs={tabRefs} onTabsKeyDown={onTabsKeyDown} t={t} />
 
-      <FormEditorMainPanel isNew={isNew} tab={activeTab} formId={formId} fieldsBody={fieldsBody} t={t} answerColumns={answerColumns} />
+      <FormEditorMainPanel editor={editor} formId={formId} />
       {/* Back with unsaved edits asks first (Chrome check, 2026-10-11) — the admin's confirm modal. */}
       <ConfirmDialog
         open={leave.confirmOpen}
@@ -65,5 +57,3 @@ export function FormEditor({ formId, tab, useFormEditorHook }: FormEditorProps) 
     </div>
   );
 }
-
-export default FormEditor;

@@ -5,8 +5,7 @@ import { useFormsController } from "./FormsPorts.hooks.js";
 import { createFormsDraftStore } from "../../controllers/draft-store.js";
 import { useCallback, useEffect, useRef } from "react";
 import type { AdminFormSubmission } from "../../models.js";
-import { describeApiError as describeCoreApiError } from '@jini-ai/core/admin-runtime';
-const describeApiError = (e: unknown, fallback: string) => describeCoreApiError({ e, fallback });
+import { describeApiError } from '@jini-ai/core/admin-runtime';
 import { useFetchQuery, useInvalidate, useSettlementGeneration } from "../../../react/kit.js";
 import { KEYS } from "../../rules.js";
 
@@ -171,7 +170,7 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
   }
 
   const submissions = firstPage.data ? [...firstPage.data.data, ...morePages] : null;
-  const error = moreError ?? (firstPage.error ? describeApiError(firstPage.error, "failed to load submissions") : null);
+  const error = moreError ?? (firstPage.error ? describeApiError({ e: firstPage.error, fallback: "failed to load submissions" }) : null);
 
   return { submissions, nextCursor: moreCursor, error, selectedId, setSelectedId, load, loadingMore };
 }

@@ -50,7 +50,7 @@ export function useFormFieldsEditor(props: {
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsDraftStore({ initial: initialFormFieldsEditorState({}) }), dependencies: [] });
   const state = stateSnapshot ?? initialFormFieldsEditorState({});
   const editingAttrsIndex = state.editingAttrsIndex;
-  const setEditingAttrsIndex = (value: FormFieldsEditorStateValue<"editingAttrsIndex">) => stateController?.update({ key: "editingAttrsIndex", value });
+  const setEditingAttrsIndex = (value: number | null) => stateController?.update({ key: "editingAttrsIndex", value });
   const kebabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   function closeAttrsDialog() {
@@ -59,29 +59,14 @@ export function useFormFieldsEditor(props: {
     if (index !== null) kebabRefs.current[index]?.focus();
   }
 
-  function updateField(index: number, patch: Partial<AdminFormField>) {
-    props.onChange(updateFormField({ fields: props.fields, index, patch }));
-  }
-  function replaceField(index: number, field: AdminFormField) {
-    props.onChange(replaceFormField({ fields: props.fields, index, field }));
-  }
-  function addField() {
-    props.onChange(addFormField({ fields: props.fields }));
-  }
-  function removeField(index: number) {
-    props.onChange(removeFormField({ fields: props.fields, index }));
-  }
-
   return {
     editingAttrsIndex,
     openAttrsDialog: setEditingAttrsIndex,
     closeAttrsDialog,
     kebabRefs,
-    updateField,
-    replaceField,
-    addField,
-    removeField,
+    updateField: (index, patch) => props.onChange(updateFormField({ fields: props.fields, index, patch })),
+    replaceField: (index, field) => props.onChange(replaceFormField({ fields: props.fields, index, field })),
+    addField: () => props.onChange(addFormField({ fields: props.fields })),
+    removeField: index => props.onChange(removeFormField({ fields: props.fields, index })),
   };
 }
-
-type FormFieldsEditorStateValue<K extends keyof FormFieldsEditorState> = FormFieldsEditorState[K] | ((current: FormFieldsEditorState[K]) => FormFieldsEditorState[K]);

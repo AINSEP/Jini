@@ -5,8 +5,7 @@ import { useFormsPorts, useFormsOptions } from "./FormsPorts.hooks.js";
 import { useFormsController } from "./FormsPorts.hooks.js";
 import { createFormsDraftStore } from "../../controllers/draft-store.js";
 import type { AdminFormSubmission } from "../../models.js";
-import { describeApiError as describeCoreApiError } from '@jini-ai/core/admin-runtime';
-const describeApiError = (e: unknown, fallback: string) => describeCoreApiError({ e, fallback });
+import { describeApiError } from '@jini-ai/core/admin-runtime';
 import { useFetchMutation, useFetchQuery, useInvalidate } from "../../../react/kit.js";
 import { KEYS, describeTrashError } from "../../rules.js";
 
@@ -88,7 +87,7 @@ export function useFormSubmissionDetail(
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsDraftStore({ initial: initialFormSubmissionDetailState({}) }), dependencies: [] });
   const state = stateSnapshot ?? initialFormSubmissionDetailState({});
   const confirmOpen = state.confirmOpen;
-  const setConfirmOpen = (value: FormSubmissionDetailStateValue<"confirmOpen">) => stateController?.update({ key: "confirmOpen", value });
+  const setConfirmOpen = (value: boolean) => stateController?.update({ key: "confirmOpen", value });
   const invalidate = useInvalidate();
 
   const list = useFetchQuery({
@@ -136,7 +135,7 @@ export function useFormSubmissionDetail(
   // The delete's own failure outranks a background load-refresh failure — flat `if`s rather than a
   // nested ternary, per `@jini-ai/ui/fetch-query`'s `resolveFetchQueryStatus` doc on why the two carry
   // a different complexity-gate weight for the same branch count.
-  let error: string | null = list.error ? describeApiError(list.error, "failed to load submission") : null;
+  let error: string | null = list.error ? describeApiError({ e: list.error, fallback: "failed to load submission" }) : null;
   if (deleteMutation.error) {
     error = describeTrashError({ error: deleteMutation.error, fallback: "delete failed", versionChangedMessage: t("This item changed since you loaded it. Reload and try again.") }).message;
   }
@@ -161,8 +160,6 @@ export function useFormSubmissionDetail(
  * composes this and a test composes {@link useFormSubmissionDetail} with
  * `the memory adapter`.
  */
-type FormSubmissionDetailStateValue<K extends keyof FormSubmissionDetailState> = FormSubmissionDetailState[K] | ((current: FormSubmissionDetailState[K]) => FormSubmissionDetailState[K]);
-
 export function useWiredFormSubmissionDetail(props: { formId: string; submissionId: string; onDeleted: () => void }, _optional = {}): FormSubmissionDetailController {
   const { formsApi, formsTrash } = useFormsPorts();
   const { t } = useFormsOptions();

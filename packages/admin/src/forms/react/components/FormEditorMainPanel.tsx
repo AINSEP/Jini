@@ -1,31 +1,40 @@
-import type * as React from 'react';
-import type { FormAnswerColumn } from '../../html-rules.js';
+import type { useWiredFormEditor } from "../hooks/use-form-editor.hooks.js";
+import { FormEditorFieldsBody } from "./FormEditorFieldsBody.js";
 import { FormSubmissions } from "./FormSubmissions.js";
-export function FormEditorMainPanel(props: {
-  isNew: boolean;
-  tab: "fields" | "submissions";
-  formId: string;
-  fieldsBody: React.ReactNode;
-  /** Translator closure — see `FormEditor()`'s own `t`. */
-  t: (key: string) => string;
-  answerColumns: FormAnswerColumn[];
-}) {
-  const { isNew, tab, formId, fieldsBody, t, answerColumns } = props;
 
-  if (isNew) {
-    return <div className="jini-form-editor-panel">{fieldsBody}</div>;
-  }
-  if (tab === "fields") {
-    return (
-      <div className="jini-form-editor-panel" role="tabpanel" id="form-panel-fields" aria-labelledby="form-tab-fields">
-        {fieldsBody}
-      </div>
-    );
-  }
+/** One panel owns the shared fields mapping; submissions mount only on their existing-form tab. */
+export function FormEditorMainPanel({ editor, formId }: {
+  editor: ReturnType<typeof useWiredFormEditor>;
+  formId: string;
+}) {
+  const { isNew, tab, t, answerColumns, provider, setProvider, providers, providersError,
+    mode, onModeChange, html, setHtml, copyEmbed, copyFeedback, form, name, setName, slug, setSlug,
+    fields, setFields, saving, existingFieldIds, handleSave, handleStatusToggle } = editor;
   return (
-    <div className="jini-form-editor-panel" role="tabpanel" id="form-panel-submissions" aria-labelledby="form-tab-submissions">
-      <FormSubmissions formId={formId} t={t} answerColumns={answerColumns} />
+    <div className="jini-form-editor-panel"
+      role={isNew ? undefined : "tabpanel"}
+      id={isNew ? undefined : `form-panel-${tab}`}
+      aria-labelledby={isNew ? undefined : `form-tab-${tab}`}
+    >
+      {isNew || tab === "fields" ? (
+        <FormEditorFieldsBody
+          mode={mode} onModeChange={onModeChange} html={html} onHtmlChange={setHtml} onCopyEmbed={copyEmbed} copyFeedback={copyFeedback}
+          provider={provider} onProviderChange={setProvider} providers={providers} providersError={providersError}
+          name={name}
+          onNameChange={setName}
+          slug={slug}
+          onSlugChange={setSlug}
+          isNew={isNew}
+          fields={fields}
+          existingFieldIds={existingFieldIds}
+          onFieldsChange={setFields}
+          form={form}
+          saving={saving}
+          onStatusToggle={handleStatusToggle}
+          onSave={handleSave}
+          t={t}
+        />
+      ) : <FormSubmissions formId={formId} t={t} answerColumns={answerColumns} />}
     </div>
   );
 }
-

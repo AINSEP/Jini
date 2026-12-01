@@ -1,7 +1,6 @@
 import type { RowMenuItem } from "../react/components/RowMenu/RowMenu.js";
-import { AdminApiError as ApiError, describeApiError as describeCoreApiError } from '@jini-ai/core/admin-runtime';
+import { AdminApiError as ApiError, describeApiError } from '@jini-ai/core/admin-runtime';
 import type { AdminFormDefinition, AdminFormField } from "./models.js";
-const describeApiError = (e: unknown, fallback: string) => describeCoreApiError({ e, fallback });
 import type { QueryKey } from "@jini-ai/core/fetch";
 
 /**
@@ -151,11 +150,11 @@ export function visibleFormEditorError(params: {
 }, _optional: Record<string, never> = {}): string | null {
   // Two distinct fallback strings, matching the pre-migration `handleSave`/`handleStatusToggle`
   // catch blocks verbatim ("save failed" vs "status update failed") — not one shared string.
-  if (params.updateError) return describeApiError(params.updateError, params.saveFallback);
-  if (params.createError) return describeApiError(params.createError, params.saveFallback);
-  if (params.statusError) return describeApiError(params.statusError, params.statusUpdateFallback);
+  if (params.updateError) return describeApiError({ e: params.updateError, fallback: params.saveFallback });
+  if (params.createError) return describeApiError({ e: params.createError, fallback: params.saveFallback });
+  if (params.statusError) return describeApiError({ e: params.statusError, fallback: params.statusUpdateFallback });
   if (params.hasForm) return null;
-  return params.listError ? describeApiError(params.listError, params.loadFormFallback) : null;
+  return params.listError ? describeApiError({ e: params.listError, fallback: params.loadFormFallback }) : null;
 }
 
 /**
@@ -184,9 +183,9 @@ export function formsListError(params: {
   // `describeTrashError`'s own doc for why).
   const deleteMessage = describeTrashError({ error: params.deleteError, fallback: params.deleteFallback, versionChangedMessage: params.versionChangedMessage }).message;
   if (deleteMessage) return deleteMessage;
-  if (params.toggleError) return describeApiError(params.toggleError, params.statusUpdateFallback);
+  if (params.toggleError) return describeApiError({ e: params.toggleError, fallback: params.statusUpdateFallback });
   if (params.hasForms) return null;
-  return params.listError ? describeApiError(params.listError, params.loadFormsFallback) : null;
+  return params.listError ? describeApiError({ e: params.listError, fallback: params.loadFormsFallback }) : null;
 }
 
 /**
@@ -217,7 +216,7 @@ export function describeTrashError(
       return { alreadyGone: false, message: versionChangedMessage };
     }
   }
-  return { alreadyGone: false, message: describeApiError(e, fallback) };
+  return { alreadyGone: false, message: describeApiError({ e, fallback }) };
 }
 
 /** The callbacks a form row menu needs. Passed in rather than imported so this module stays free

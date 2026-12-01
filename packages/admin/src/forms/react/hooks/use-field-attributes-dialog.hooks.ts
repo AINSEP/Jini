@@ -1,6 +1,6 @@
 import { useFormsPorts } from "./FormsPorts.hooks.js";
 import { useFormsController } from "./FormsPorts.hooks.js";
-import { createFieldAttributesDialogController, type FieldAttributesDialogState } from "../../controllers/field-attributes-dialog.controller.js";
+import { createFieldAttributesDialogController } from "../../controllers/field-attributes-dialog.controller.js";
 import type { AdminFormField } from "../../models.js";
 import { type AttrRow } from "../../rules.js";
 import { settingsFormFromField, type FieldSettingsForm, type OptionRow } from "../../field-settings.js";
@@ -46,28 +46,26 @@ export function useFieldAttributesDialog(props: {
   const { formsCatalog: catalog } = usePorts();
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFieldAttributesDialogController({ field: props.field, catalog }), dependencies: [] });
   const state = stateSnapshot ?? { className: props.field.className ?? "", rows: [], settings: settingsFormFromField({ field: props.field, catalog }), error: null };
-  const { className, rows, error } = state;
-  const setClassName = (value: FieldAttributesDialogStateValue<"className">) => stateController?.update({ key: "className", value });
+  const setClassName = (value: string) => stateController?.update({ key: "className", value });
 
-  function updateRow(rowId: number, patch: Partial<AttrRow>) { stateController?.updateRow({ rowId, patch }); }
-  function removeRow(rowId: number) { stateController?.removeRow({ rowId }); }
-  function addRow() { stateController?.addRow({}); }
-  const settingsActions = {
-    setSettings: (patch: Partial<FieldSettingsForm>) => stateController?.setSettings({ patch }),
-    toggleDefaultChoice: (value: string, on: boolean, single: boolean) => stateController?.toggleDefaultChoice({ value, on, single }),
-    toggleAccept: (value: string, on: boolean) => stateController?.toggleAccept({ value, on }),
-    updateOption: (rowId: number, patch: Partial<Pick<OptionRow, "value" | "label">>) => stateController?.updateOption({ rowId, patch }),
-    addOption: () => stateController?.addOption({}),
-    removeOption: (rowId: number) => stateController?.removeOption({ rowId }),
-    moveOption: (rowId: number, offset: -1 | 1) => stateController?.moveOption({ rowId, offset }),
-  };
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const result = stateController?.submit({});
     if (result?.ok) props.onSave(result.patch);
   }
 
-  return { className, setClassName, rows, updateRow, removeRow, addRow, settings: state.settings, ...settingsActions, error, submit };
+  return {
+    ...state, setClassName,
+    updateRow: (rowId, patch) => stateController?.updateRow({ rowId, patch }),
+    removeRow: rowId => stateController?.removeRow({ rowId }),
+    addRow: () => stateController?.addRow({}),
+    setSettings: patch => stateController?.setSettings({ patch }),
+    toggleDefaultChoice: (value, on, single) => stateController?.toggleDefaultChoice({ value, on, single }),
+    toggleAccept: (value, on) => stateController?.toggleAccept({ value, on }),
+    updateOption: (rowId, patch) => stateController?.updateOption({ rowId, patch }),
+    addOption: () => stateController?.addOption({}),
+    removeOption: rowId => stateController?.removeOption({ rowId }),
+    moveOption: (rowId, offset) => stateController?.moveOption({ rowId, offset }),
+    submit,
+  };
 }
-
-type FieldAttributesDialogStateValue<K extends keyof FieldAttributesDialogState> = FieldAttributesDialogState[K] | ((current: FieldAttributesDialogState[K]) => FieldAttributesDialogState[K]);

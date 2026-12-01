@@ -10,7 +10,7 @@ import type { AdminFormDefinition, AdminFormField } from "../../models.js";
 import { existingFieldIdsOf } from "../../rules.js";
 import type { FormsEventsPort } from "../../ports.js";
 import {
-  useFormEditorActions, useFormEditorLeave, useFormEditorMutations, useFormEditorOutcome, useFormEditorQueries, useFormEditorSetters, useFormEditorTabs,
+  useFormEditorActions, useFormEditorLeave, useFormEditorMutations, useFormEditorOutcome, useFormEditorQueries, useFormEditorTabs,
 } from "./use-form-editor-parts.hooks.js";
 import { useFormEditorGeneration, useFormEditorRefresh, type FormEditorReload } from "./use-form-editor-refresh.hooks.js";
 
@@ -141,7 +141,6 @@ export function useFormEditor(
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormEditorController({ catalog }), dependencies: [] });
   const state = stateSnapshot ?? initialFormEditorState({});
   const { form, mode, html, copyFeedback, name, slug, fields, provider } = state;
-  const setters = useFormEditorSetters({ stateController });
   // No UI edits `notify` (owner ask 2026-09-22 removed the notify checkbox/recipients input from the
   // Fields tab — a future outside mail integration will design its own way to set it). Seeded from
   // the loaded form and carried through unchanged on every save, so an operator saving a form never
@@ -152,19 +151,21 @@ export function useFormEditor(
   const { discovery, list } = useFormEditorQueries({ port, formId: props.formId, isNew, generation });
   const refresh = useFormEditorRefresh({ stateController, formId: props.formId, isNew, list, events: props.events, generation });
   const mutations = useFormEditorMutations({ port, formId: props.formId });
-  const actions = useFormEditorActions({ isNew, state, stateController, setters, mutations, navigate, t, clipboard, generation, refresh });
+  const actions = useFormEditorActions({ isNew, state, stateController, mutations, navigate, t, clipboard, generation, refresh });
   const leave = useFormEditorLeave({ state, isNew, navigate });
   const { saving, error } = useFormEditorOutcome({ mutations, list, form, t });
   const tabs = useFormEditorTabs({ tab, formId: props.formId, navigate });
 
   return {
     isNew,
-    form, provider, setProvider: setters.setProvider,
+    form, provider, setProvider: value => stateController?.update({ key: "provider", value }),
     providers: discovery.data?.data,
     providersError: discovery.error ? `${t("Could not load form providers")}: ${describeApiError({ e: discovery.error, fallback: t("The settings service did not respond. Try opening this editor again.") })}` : null,
-    mode, onModeChange: actions.onModeChange, html, setHtml: setters.setHtml, copyEmbed: actions.copyEmbed, copyFeedback,
+    mode, onModeChange: actions.onModeChange, html, setHtml: value => stateController?.update({ key: "html", value }), copyEmbed: actions.copyEmbed, copyFeedback,
     answerColumns: formAnswerColumns({ fields: form?.fields ?? [] }, { yes: t("Yes"), no: t("No") }),
-    name, setName: setters.setName, slug, setSlug: setters.setSlug, fields, setFields: setters.setFields,
+    name, setName: value => stateController?.update({ key: "name", value }),
+    slug, setSlug: value => stateController?.update({ key: "slug", value }),
+    fields, setFields: value => stateController?.update({ key: "fields", value }),
     tab, onTabChange: tabs.onTabChange, error, saving,
     existingFieldIds: existingFieldIdsOf({ form }),
     showTabs: !isNew && form !== null,

@@ -1,10 +1,10 @@
-import type { AdminFormProviderSelection, AdminFormsPort, AdminFormUpdatePatch } from "../../../core/ports/forms.js";
+import type { AdminFormsPort, AdminFormUpdatePatch } from "../../../core/ports/forms.js";
 import { createFormEditorController, type FormEditorState } from "../../controllers/form-editor.controller.js";
 import { formEditorBaseline, formEditorDraft } from "../../form-editor-dirty.js";
 import { formHtmlEmbed } from "../../html-rules.js";
 import { formSaveInput, isVersionConflict, sameFormDefinition } from "../../form-editor-refresh.js";
 import type { FormEditorGeneration, FormEditorRefresh, TaggedFormRead } from "./use-form-editor-refresh.hooks.js";
-import { formView, type AdminFormDefinition, type AdminFormField, type AdminFormNotify } from "../../models.js";
+import { formView, type AdminFormDefinition, type AdminFormNotify } from "../../models.js";
 import { FORM_TABS, KEYS, nextTabIndex, visibleFormEditorError } from "../../rules.js";
 import { useRef, useState } from "react";
 import { useDirtyGuard, useFetchMutation, useFetchQuery } from "../../../react/kit.js";
@@ -16,26 +16,11 @@ import { useDirtyGuard, useFetchMutation, useFetchQuery } from "../../../react/k
  * they share still lives in the one section controller that hook creates.
  */
 
-export type FormEditorStateValue<K extends keyof FormEditorState> = FormEditorState[K] | ((current: FormEditorState[K]) => FormEditorState[K]);
 export type EditorStateController = ReturnType<typeof createFormEditorController> | null;
 type Translate = (key: string) => string;
 type Navigate = (path: string) => void;
-type Authoring = { provider?: AdminFormProviderSelection; mode?: "builder" | "html"; html?: string | undefined };
 type SaveInput = { id?: string | undefined; patch: AdminFormUpdatePatch };
 type FormEditorSnapshot = Pick<FormEditorState, "form" | "mode" | "html" | "name" | "slug" | "fields" | "notify" | "provider">;
-
-/** One setter per editable key of the section controller. */
-export function useFormEditorSetters({ stateController }: { stateController: EditorStateController }, _optional = {}) {
-  return {
-    setProvider: (value: AdminFormProviderSelection) => stateController?.update({ key: "provider", value }),
-    setForm: (value: FormEditorStateValue<"form">) => stateController?.update({ key: "form", value }),
-    setHtml: (value: FormEditorStateValue<"html">) => stateController?.update({ key: "html", value }),
-    setCopyFeedback: (value: FormEditorStateValue<"copyFeedback">) => stateController?.update({ key: "copyFeedback", value }),
-    setName: (value: FormEditorStateValue<"name">) => stateController?.update({ key: "name", value }),
-    setSlug: (value: FormEditorStateValue<"slug">) => stateController?.update({ key: "slug", value }),
-    setFields: (value: FormEditorStateValue<"fields">) => stateController?.update({ key: "fields", value }),
-  };
-}
 
 /** Provider discovery and the form definition read (disabled for a new form). */
 export function useFormEditorQueries({ port, formId, isNew, generation }: { port: AdminFormsPort; formId: string; isNew: boolean; generation: FormEditorGeneration }, _optional = {}) {
@@ -76,8 +61,8 @@ export function useFormEditorMutations({ port, formId }: { port: AdminFormsPort;
     invalidates: [KEYS.list],
   });
   const createMutation = useFetchMutation({
-    run: ({ input }: { input: { name: string; slug: string; fields: AdminFormField[]; notify: AdminFormNotify } & Authoring }) =>
-      port.createFormDefinition({ name: input.name, slug: input.slug, fields: input.fields, ...(input.provider ? { provider: input.provider } : {}), ...(input.mode ? { mode: input.mode, html: input.html } : {}) }, { notify: input.notify }),
+    run: ({ input: { notify, ...definition } }: { input: Parameters<AdminFormsPort["createFormDefinition"]>[0] & { notify: AdminFormNotify } }) =>
+      port.createFormDefinition(definition, { notify }),
   }, {
     invalidates: [KEYS.list],
   });
@@ -90,30 +75,29 @@ export function useFormEditorMutations({ port, formId }: { port: AdminFormsPort;
 }
 
 type EditorActionDeps = {
-  isNew: boolean; state: FormEditorSnapshot; stateController: EditorStateController; setters: ReturnType<typeof useFormEditorSetters>;
+  isNew: boolean; state: FormEditorSnapshot; stateController: EditorStateController;
   mutations: ReturnType<typeof useFormEditorMutations>; navigate: Navigate; t: Translate;
   generation: FormEditorGeneration; refresh: Pick<FormEditorRefresh, "applyIncoming" | "conflict" | "afterWrite">;
   clipboard: { writeText: (text: string) => Promise<void> } | undefined;
 };
 
-async function copyEmbed({ state, setters, t, clipboard }: EditorActionDeps) {
+async function copyEmbed({ state, stateController, t, clipboard }: EditorActionDeps) {
   if (!state.form) return;
   try {
     await (clipboard ?? navigator.clipboard).writeText(formHtmlEmbed({ slug: state.form.slug }));
-    setters.setCopyFeedback(t("Copied!"));
-  } catch { setters.setCopyFeedback(t("Could not copy embed")); }
+    stateController?.update({ key: "copyFeedback", value: t("Copied!") });
+  } catch { stateController?.update({ key: "copyFeedback", value: t("Could not copy embed") }); }
 }
 
 async function handleCreate({ state, mutations, navigate }: EditorActionDeps) {
   const { slug } = state;
   // Same authoring rule as an update with nothing saved yet: HTML mode is explicit, and a
-  // non-built-in collection is carried. A new form has no basis to send.
-  const { patch: { name, fields, notify, mode, html, provider } } = formSaveInput({ state: { ...state, form: null } });
-  const authoring = { ...(mode ? { mode, html } : {}), ...(provider ? { provider } : {}) };
+  // non-built-in collection is carried. With form: null, the patch has no status or version basis.
+  const { patch } = formSaveInput({ state: { ...state, form: null } });
   try {
     // `notify` here is always this hook's own blank default — a new form has no earlier value
     // to carry through, and there is no UI on this screen to set one instead.
-    const created = await mutations.createMutation.mutate({ input: { name, slug, fields, notify, ...authoring } });
+    const created = await mutations.createMutation.mutate({ input: { ...patch, slug } });
     // Slug, not id — see this hook's own file header / `get-by-id.ts` for the id-or-slug
     // resolution this now lands on (ui-fixes-backlog.md #8).
     navigate(`/forms/${created.slug}`);
@@ -148,13 +132,13 @@ async function handleSave(deps: EditorActionDeps) {
  * carries an outside definition edit, so it goes through apply-or-prompt. A status response must not
  * relabel a stale draft as current: its version covers an edit the draft has never seen, so
  * adopting it would let the next Save overwrite that edit without a conflict. */
-function applyStatusResponse({ stateController, setters, refresh, response }: Pick<EditorActionDeps, "stateController" | "setters" | "refresh"> & { response: AdminFormDefinition }) {
+function applyStatusResponse({ stateController, refresh, response }: Pick<EditorActionDeps, "stateController" | "refresh"> & { response: AdminFormDefinition }) {
   const applied = stateController?.getSnapshot().form ?? null;
-  if (!applied || sameFormDefinition({ a: applied, b: response })) { setters.setForm(response); return; }
-  if (refresh.applyIncoming({ form: response }) !== "seed") setters.setForm({ ...applied, status: response.status });
+  if (!applied || sameFormDefinition({ a: applied, b: response })) { stateController?.update({ key: "form", value: response }); return; }
+  if (refresh.applyIncoming({ form: response }) !== "seed") stateController?.update({ key: "form", value: { ...applied, status: response.status } });
 }
 
-async function handleStatusToggle({ state, mutations, setters, stateController, generation, refresh }: EditorActionDeps) {
+async function handleStatusToggle({ state, mutations, stateController, generation, refresh }: EditorActionDeps) {
   const { form } = state;
   if (!form) return;
   const write = generation.beginWrite();
@@ -166,7 +150,7 @@ async function handleStatusToggle({ state, mutations, setters, stateController, 
     // already surfaced through statusMutation.error -> error below
   }
   if (!generation.settleWrite(write)) return;
-  if (response) applyStatusResponse({ stateController, setters, refresh, response });
+  if (response) applyStatusResponse({ stateController, refresh, response });
   refresh.afterWrite();
 }
 
