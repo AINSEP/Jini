@@ -1,3 +1,4 @@
+import { joinArgs } from "./args.js";
 import type { SecretCardField, SecretCardForm } from "@jini-ai/core/contracts/cards";
 import type { ExternalMcpServerView as CanonicalExternalMcpServerView } from "@jini-ai/core/contracts/hosted-mcp";
 import { toolMetadata as externalMcpToolMetadata } from "@jini-ai/core/tool-metadata/external-mcp";
@@ -68,6 +69,11 @@ export interface ExternalMcpSaveInput {
   oauthDeviceAuthorizationEndpoint?: string | undefined;
 }
 
+/** Nullish values inherit stored state; deliberate empty strings and false stay intact. */
+function prefillValue<T>({ input, fallback }: { input: T | undefined; fallback: T }): T {
+  return input ?? fallback;
+}
+
 /**
  * Merges the agent's own input over an existing row's current (non-secret) values, so an UPDATE's
  * form shows the human accurate current state for anything the agent did not explicitly restate,
@@ -79,24 +85,24 @@ export function mergeExternalMcpSavePrefill(
   { input, existing }: { input: ExternalMcpSaveInput; existing: ExternalMcpServerView | undefined }, _optional = {},
 ): ExternalMcpSaveInput {
   if (!existing) return input;
-  const prefill: ExternalMcpSaveInput = {
+  return {
     id: input.id,
-    label: existing.label,
-    enabled: existing.enabled,
+    label: prefillValue({ input: input.label, fallback: existing.label }),
+    enabled: prefillValue({ input: input.enabled, fallback: existing.enabled }),
     transport: input.transport,
-    command: existing.command,
+    command: prefillValue({ input: input.command, fallback: existing.command }),
     // Quoted the way `parseArgs` reads them, so an unchanged card saves the same arguments.
-    args: existing.args.map((arg) => (arg === "" || /\s/.test(arg) ? `"${arg}"` : arg)).join(" "),
-    url: existing.url ?? undefined,
-    allowedToolNames: existing.allowedToolNames.join(", "),
-    writeAllowedToolNames: existing.writeAllowedToolNames.join(", "),
-    authMode: existing.authMode,
-    accessTokenEnvName: existing.accessTokenEnvName ?? undefined,
-    oauthProviderId: existing.oauth.providerId ?? undefined,
-    oauthGrant: existing.oauth.grant ?? undefined,
-    oauthClientId: existing.oauth.clientId ?? undefined,
-    oauthScopes: existing.oauth.scopes.join(" "),
-    oauthTokenEnvName: existing.oauth.tokenEnvName ?? undefined,
+    args: prefillValue({ input: input.args, fallback: joinArgs({ args: existing.args }) }),
+    url: prefillValue({ input: input.url, fallback: existing.url ?? undefined }),
+    allowedToolNames: prefillValue({ input: input.allowedToolNames, fallback: existing.allowedToolNames.join(", ") }),
+    writeAllowedToolNames: prefillValue({ input: input.writeAllowedToolNames, fallback: existing.writeAllowedToolNames.join(", ") }),
+    authMode: prefillValue({ input: input.authMode, fallback: existing.authMode }),
+    accessTokenEnvName: prefillValue({ input: input.accessTokenEnvName, fallback: existing.accessTokenEnvName ?? undefined }),
+    oauthProviderId: prefillValue({ input: input.oauthProviderId, fallback: existing.oauth.providerId ?? undefined }),
+    oauthGrant: prefillValue({ input: input.oauthGrant, fallback: existing.oauth.grant ?? undefined }),
+    oauthClientId: prefillValue({ input: input.oauthClientId, fallback: existing.oauth.clientId ?? undefined }),
+    oauthScopes: prefillValue({ input: input.oauthScopes, fallback: existing.oauth.scopes.join(" ") }),
+    oauthTokenEnvName: prefillValue({ input: input.oauthTokenEnvName, fallback: existing.oauth.tokenEnvName ?? undefined }),
     // NOT merged from `existing` — `ExternalMcpOAuthView` carries no field for a connection's own
     // typed endpoints (only `providerId`, for a registered one). There is nothing stored to merge
     // from; see the host admin UI's `use-external-mcp.hooks.ts` header for the identical, already-disclosed
@@ -105,10 +111,6 @@ export function mergeExternalMcpSavePrefill(
     oauthTokenEndpoint: input.oauthTokenEndpoint,
     oauthDeviceAuthorizationEndpoint: input.oauthDeviceAuthorizationEndpoint,
   };
-  return Object.keys(prefill).reduce((merged, field) => {
-    const key = field as keyof ExternalMcpSaveInput;
-    return { ...merged, [key]: input[key] ?? merged[key] };
-  }, prefill);
 }
 
 /** `{ value }` when `value` is present, an empty object otherwise — the shared shape every optional
@@ -197,16 +199,6 @@ function buildOAuthCoreFields({ input, isUpdate, isStdio }: { input: ExternalMcp
   ];
 }
 
-function buildOAuthTokenEnvField(input: ExternalMcpSaveInput): SecretCardField {
-  return {
-    kind: "string",
-    name: "oauthTokenEnvName",
-    label: "Access token environment variable",
-    required: true,
-    ...fieldValue({ value: input.oauthTokenEnvName }),
-  };
-}
-
 /** What an endpoint field means on a row that self-configures: a manual override for the case where
  *  discovery does not answer, not something to go and look up. See {@link buildOAuthCoreFields}. */
 const DISCOVERABLE_ENDPOINT_HINT = "Leave blank unless discovery against this server's URL fails.";
@@ -238,7 +230,10 @@ function buildOAuthEndpointFields({ input, isStdio }: { input: ExternalMcpSaveIn
 }
 
 function buildOAuthFields({ input, isUpdate, isStdio }: { input: ExternalMcpSaveInput; isUpdate: boolean; isStdio: boolean }, _optional = {}): SecretCardField[] {
-  return [...buildOAuthCoreFields({ input, isUpdate, isStdio }), ...(isStdio ? [buildOAuthTokenEnvField(input)] : []), ...buildOAuthEndpointFields({ input, isStdio })];
+  return [...buildOAuthCoreFields({ input, isUpdate, isStdio }), ...(isStdio ? [{
+    kind: "string" as const, name: "oauthTokenEnvName", label: "Access token environment variable",
+    required: true, ...fieldValue({ value: input.oauthTokenEnvName }),
+  }] : []), ...buildOAuthEndpointFields({ input, isStdio })];
 }
 
 /**

@@ -1,6 +1,6 @@
 import { defaultFederationMessages } from "../federation/messages.js";
 import { afterEach, expect, test, vi } from 'vitest';
-import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, createMcpIdleExitController, sanitizeMcpConfig, sanitizeMcpServer } from '../index.js';
+import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool, createMcpIdleExitController } from '../index.js';
 import { registerFederatedMcpPreset, resetFederatedMcpPresetsForTests, listFederatedMcpPresets } from '../federation/index.js';
 import { IDENTITY_STDIO_LAUNCH_RESOLVER, McpLaunchUnavailableError, stdioLaunchResolverFromEnv } from '../federation/stdio/index.js';
 import { createInMemoryConversationToolApprovalStore, InMemoryExternalMcpToolApprovalRepo, InMemoryMcpSession, ScriptedMcpStdioChannel } from '../federation/testing/index.js';
@@ -9,23 +9,6 @@ import { QuestionShapeError, parseQuestion } from '../tools/ask-choice/question.
 afterEach(() => {
   vi.useRealTimers();
   resetFederatedMcpPresetsForTests({});
-});
-
-test.each([null, false, 123, 'unknown'])('rejects a supplied invalid transport: %s', transport => {
-  expect(sanitizeMcpServer({ raw: { id: 'server', command: 'node', transport } })).toBeNull();
-});
-
-test.each([null, false, 123, 'unknown'])('rejects a supplied invalid authentication mode: %s', authMode => {
-  for (const url of ['http://localhost:3000', 'https://server.example']) {
-    expect(sanitizeMcpServer({ raw: { id: 'server', transport: 'http', url, authMode } })).toBeNull();
-  }
-});
-
-test('an invalid server cannot discard a valid sibling or replace its credentials', () => {
-  const valid = { id: 'valid', transport: 'http', url: 'https://server.example', authMode: 'oauth' };
-  expect(sanitizeMcpConfig({ raw: { servers: [
-    { id: 'invalid', transport: 'http', url: 'http://localhost:3000', authMode: 'typo' }, valid,
-  ] } }).servers).toEqual([{ ...valid, url: 'https://server.example/', enabled: true }]);
 });
 
 const resolverInput = {

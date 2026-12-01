@@ -101,17 +101,15 @@ function forwardAbort(controller: AbortController, callerSignal: AbortSignal | u
   return onCallerAbort;
 }
 
-/** Builds the right {@link McpProtocolError} for a failed POST — distinguishing "the caller
+/** Formats the message for the final {@link McpProtocolError} for a failed POST — distinguishing "the caller
  *  cancelled" from "the request timed out" from "the network/transport itself failed". Split out
  *  of {@link McpHttpSession.postWithTimeout} purely to keep that method under the shop complexity
  *  ceiling; behavior (including the exact message text) is unchanged. */
-function buildPostFailureError(params: { error: unknown; timedOut: boolean; callerAborted: boolean; requestTimeoutMs: number }): McpProtocolError {
+function buildPostFailureMessage(params: { error: unknown; timedOut: boolean; callerAborted: boolean; requestTimeoutMs: number }): string {
   if (params.timedOut) {
-    return new McpProtocolError(
-      { message: params.callerAborted ? "mcp-federation: the request was aborted" : `mcp-federation: the request timed out after ${params.requestTimeoutMs}ms` },
-    );
+    return params.callerAborted ? "mcp-federation: the request was aborted" : `mcp-federation: the request timed out after ${params.requestTimeoutMs}ms`;
   }
-  return new McpProtocolError({ message: `mcp-federation: the request failed — ${params.error instanceof Error ? params.error.message : String(params.error)}` });
+  return `mcp-federation: the request failed — ${params.error instanceof Error ? params.error.message : String(params.error)}`;
 }
 
 /**
@@ -142,34 +140,13 @@ export interface McpHttpSessionDependencies {
 }
 
 class McpHttpSession implements McpSessionPort {
-  private readonly messages: FederationMessages;
-  private readonly exchange: McpHttpExchange;
-  private readonly spec: McpHttpLaunchSpec;
-  private readonly requestTimeoutMs: number;
-  private readonly clientInfo: McpClientInfo;
-  private readonly bearerToken: McpBearerTokenSupplier;
-  private readonly onAuthenticationChallenge: McpAuthenticationChallengeHook | undefined;
-  private readonly logger: McpHttpSessionDependencies["logger"];
   private nextId = 1;
   private sessionId: string | null = null;
   private closed = false;
 
   /** The protocol version the SERVER said it would speak, for diagnostics. */
   public serverProtocolVersion = "";
-  /** The server's self-reported identity, for diagnostics and audit. Untrusted, like everything
-   * else it sends — recorded, never acted on. */
-  public serverInfo: { name?: string | undefined; version?: string | undefined } = {};
-
-  constructor(deps: McpHttpSessionDependencies) {
-    this.messages = deps.messages;
-    this.exchange = deps.exchange;
-    this.clientInfo = deps.clientInfo;
-    this.bearerToken = deps.bearerToken;
-    this.onAuthenticationChallenge = deps.onAuthenticationChallenge;
-    this.logger = deps.logger;
-    this.spec = deps.spec;
-    this.requestTimeoutMs = deps.requestTimeoutMs;
-  }
+  constructor(private readonly deps: McpHttpSessionDependencies) {}
 
   /**
    * @complexity O(p) in `tools/list` pages, bounded by `mcp-protocol.ts`'s page cap.
@@ -201,7 +178,7 @@ class McpHttpSession implements McpSessionPort {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<void>(resolve => {
-      timer = setTimeout(() => { controller.abort(); resolve(); }, this.requestTimeoutMs);
+      timer = setTimeout(() => { controller.abort(); resolve(); }, this.deps.requestTimeoutMs);
     });
     try {
       // Bound credential lookup as well as DELETE. A non-cooperative port must not hold shutdown
@@ -209,7 +186,7 @@ class McpHttpSession implements McpSessionPort {
       const deleting = Promise.resolve().then(async () => {
         const headers = await this.authenticatedHeaders(this.baseHeaders(), controller.signal);
         if (controller.signal.aborted) return;
-        await this.exchange.send({ url: this.spec.url, method: "DELETE", headers: { ...headers, "mcp-session-id": sessionId } }, { signal: controller.signal });
+        await this.deps.exchange.send({ url: this.deps.spec.url, method: "DELETE", headers: { ...headers, "mcp-session-id": sessionId } }, { signal: controller.signal });
       }).catch(() => undefined);
       await Promise.race([deleting, expired]);
     } finally {
@@ -221,9 +198,8 @@ class McpHttpSession implements McpSessionPort {
   /** Sends the handshake. Separate from the constructor because it is the one part that can fail,
    *  and a session object that exists must be one that completed it. */
   async initialize(): Promise<void> {
-    const identity = parseInitializeResult({ result: await this.request("initialize", buildInitializeParams({ clientInfo: this.clientInfo })) });
+    const identity = parseInitializeResult({ result: await this.request("initialize", buildInitializeParams({ clientInfo: this.deps.clientInfo })) });
     this.serverProtocolVersion = identity.protocolVersion;
-    this.serverInfo = identity.info;
     // MCP requires this notification after a successful initialize, and requires that a
     // notification carry no `id`. Its response carries no body to correlate — a 202 is the
     // expected outcome — so unlike every other call it is sent without awaiting a JSON-RPC result.
@@ -234,7 +210,7 @@ class McpHttpSession implements McpSessionPort {
    *  picked up by the next request without mutating the operator's configured header bag. */
   private baseHeaders(): Record<string, string> {
     return {
-      ...this.spec.headers,
+      ...this.deps.spec.headers,
       "content-type": "application/json",
       accept: ACCEPT_BOTH,
       // Required from the negotiated version onward, and harmless before it. Sent on every request
@@ -272,9 +248,9 @@ class McpHttpSession implements McpSessionPort {
     const controller = new AbortController();
     const onCallerAbort = forwardAbort(controller, callerSignal);
 
-    const timer = setTimeout(() => controller.abort(), this.requestTimeoutMs);
+    const timer = setTimeout(() => controller.abort(), this.deps.requestTimeoutMs);
     let response: McpHttpResponse;
-    let secrets = headerSecrets({ headers: this.spec.headers });
+    let secrets = headerSecrets({ headers: this.deps.spec.headers });
     try {
       const authenticated = await this.authenticatedHeaders(headers, controller.signal);
       // Keep proof with its response, never in a growing session history: parallel calls may
@@ -282,16 +258,16 @@ class McpHttpSession implements McpSessionPort {
       // Authorization header are secrets; protocol headers must remain readable.
       const authorization = Object.fromEntries(Object.entries(authenticated).filter(([name]) => name.toLowerCase() === "authorization"));
       secrets = [...secrets, ...headerSecrets({ headers: authorization })];
-      response = await this.exchange.send({ url: this.spec.url, method: "POST", headers: authenticated }, { body, signal: controller.signal });
+      response = await this.deps.exchange.send({ url: this.deps.spec.url, method: "POST", headers: authenticated }, { body, signal: controller.signal });
       if (response.status === 401) await this.notifyAuthenticationChallenge({ response, signal: controller.signal });
     } catch (error) {
-      const failure = buildPostFailureError({
+      const failure = buildPostFailureMessage({
         error,
         timedOut: controller.signal.aborted,
         callerAborted: callerSignal?.aborted === true,
-        requestTimeoutMs: this.requestTimeoutMs,
+        requestTimeoutMs: this.deps.requestTimeoutMs,
       });
-      throw new McpProtocolError({ message: redactSecrets({ input: failure.message }, { exactSecrets: secrets, policy: "exact-only" }) });
+      throw new McpProtocolError({ message: redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" }) });
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener("abort", onCallerAbort);
@@ -303,7 +279,7 @@ class McpHttpSession implements McpSessionPort {
    * @complexity O(1) beyond the injected hook's work, bounded by the request signal.
    */
   private async notifyAuthenticationChallenge({ response, signal }: { response: McpHttpResponse; signal: AbortSignal }): Promise<void> {
-    const hook = this.onAuthenticationChallenge;
+    const hook = this.deps.onAuthenticationChallenge;
     if (!hook || signal.aborted) return;
     let onAbort!: () => void;
     const aborted = new Promise<void>((resolve) => {
@@ -315,10 +291,10 @@ class McpHttpSession implements McpSessionPort {
       // but also bound the wait for a hook that ignores it. Consume even a late rejection so the
       // observer can never hide McpAuthFailedError from the registration's auth-revocation handler.
       const notified = Promise.resolve().then(() => hook({
-        url: this.spec.url, status: 401, wwwAuthenticate: response.wwwAuthenticate,
+        url: this.deps.spec.url, status: 401, wwwAuthenticate: response.wwwAuthenticate,
       }, { signal })).catch(() => {
         try {
-          this.logger?.warn({ message: "mcp-federation: authentication challenge hook failed" });
+          this.deps.logger?.warn({ message: "mcp-federation: authentication challenge hook failed" });
         } catch {
           // Logging is another observer; a broken logger cannot replace the authentication error.
         }
@@ -333,7 +309,7 @@ class McpHttpSession implements McpSessionPort {
    * @complexity O(h) in configured headers, plus the injected supplier's work.
    */
   private async authenticatedHeaders(headers: Record<string, string>, signal?: AbortSignal | undefined): Promise<Record<string, string>> {
-    const token = await this.bearerToken({ url: this.spec.url }, { signal });
+    const token = await this.deps.bearerToken({ url: this.deps.spec.url }, { signal });
     if (token === undefined) return headers;
     const authenticated = Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== "authorization"));
     return { ...authenticated, authorization: `Bearer ${token}` };
@@ -356,7 +332,7 @@ class McpHttpSession implements McpSessionPort {
     const id = this.nextId;
     this.nextId += 1;
     const { response, secrets } = await this.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }), signal);
-    assertOkStatus(method, response, this.messages);
+    assertOkStatus(method, response, this.deps.messages);
 
     const frame = extractJsonRpcFrame({ method, response, id });
     if (frame.error) {

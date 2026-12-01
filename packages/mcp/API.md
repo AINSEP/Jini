@@ -1,14 +1,14 @@
 # MCP API
 
 Public callable boundaries take a required object and an optional settings object. Native
-SDK, fetch, stream, and process signatures remain inside adapters. Existing export names
-remain stable except the separately authorized retirement of the duplicated OAuth engine.
+SDK, fetch, stream, and process signatures remain inside adapters. Retired exports and their restore paths are recorded in
+[w2-125](../../development/cut-log/w2-125.md).
 Effectful lifecycle operations receive an empty required object. Native SDK callbacks and
 zero-argument getters retain their ABI.
 
 | Entry | Runtime | Surface |
 | --- | --- | --- |
-| `@jini-ai/mcp` | Node | Tool/resource hosting, daemon proxy, configuration, token storage, agent installation |
+| `@jini-ai/mcp` | Node | Tool/resource hosting, daemon proxy, agent installation |
 | `@jini-ai/mcp/bin` | Node | Spawnable binary; library invocation `serve({}, deps)` |
 | `@jini-ai/mcp/tools/ask-choice` | Universal | Human question orchestration and optional answer-ticket store |
 | `@jini-ai/mcp/federation` | Node | Protocol/HTTP, trust, admission, bootstrap/reload, fingerprints, approvals |
@@ -28,10 +28,6 @@ new DaemonHttpError({ message, status });
 new DaemonResponseTooLargeError({ limitBytes });
 new McpProtocolError({ message }, { cause });
 
-readMcpConfig({ dataDir }, { filesystem });
-writeMcpConfig({ dataDir, body }, { filesystem });
-setToken({ dataDir, serverId, token }, { filesystem, now });
-buildClaudeMcpJson({ servers }, { tokens });
 planAgentInstall({ slug, spec, ctx }, { env });
 
 createMcpToolServer({ name, version, tools, resolveBaseUrl }, {
@@ -43,8 +39,8 @@ createExecuteDelegatedToolTool({ runId }, { generateToolUseId, delegatedToolTime
 ```
 
 `requireString({ value, name })` returns the validated string. `isAgentSlug(args)` narrows
-`args.value`. Root exports include the filesystem, token-clock/store, install-payload,
-server-required-arguments, delegated-tool-required-arguments, and idle-timer port types.
+`args.value`. Root exports include server-required-arguments,
+delegated-tool-required-arguments, owned-install file ports, and idle-timer port types.
 
 ```ts
 const ask = createAskChoiceTool({
@@ -161,15 +157,6 @@ is observable after replacement. No new symlink-refusal policy is selected.
 The executable retains its injected resolver port using `McpDaemonUrlOptions`, a required shape
 for its environment-only inputs. It assembles its spawning host's URL directly without importing
 a CLI shell. Policy warnings use the shared platform loopback classifier and hide URL userinfo.
-
-## Managed project containment
-
-Managed-project detection resolves real/lexical paths as before, then uses the
-browser-safe `pathContains` helper from `@jini-ai/core/primitives`. Comparison
-follows the host's path case policy and respects directory boundaries. A legal
-project directory beginning with `..` is accepted; escaping the managed root
-or selecting the root itself is still refused. Platform remains required for
-other Node integrations, not for this pure containment check.
 
 Permanent deletion always needs a fresh one-call confirmation. Destructive cards offer neither
 chat nor always approval; matching remembered grants cannot skip them, and forged remember choices

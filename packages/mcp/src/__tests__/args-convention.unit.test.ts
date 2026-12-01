@@ -1,70 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { buildClaudeMcpJson, buildOpenCodeMcpConfigContent, isManagedProjectCwd, readMcpConfig, writeMcpConfig } from '../core/config.js';
-import { getToken, setToken, clearToken, sanitizeTokensFile, isTokenExpired } from '../core/tokens.js';
 import { createMcpIdleExitController } from '../client/client.js';
-import { isAgentSlug, planAgentInstall, applyJsonInstall, removeJsonInstall } from '../agent-install/install.js';
+import { isAgentSlug, planAgentInstall, applyJsonInstall } from '../agent-install/install.js';
 import { requireString, buildToolIndex, handleToolCall } from '../server/tool-protocol.js';
-import type { McpConfigFilesPort } from '../core/config.js';
-
-// A package test supplies its own clock port; the system clock lives in the platform package.
-const testClock = { nowMs: () => Date.now() };
-
-function memoryFiles() {
-  const texts = new Map<string, string>();
-  const files: McpConfigFilesPort = {
-    readText: async ({ filePath }) => {
-      const value = texts.get(filePath);
-      if (value === undefined) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
-      return value;
-    },
-    writer: { writeText: async ({ filePath, content }) => { texts.set(filePath, typeof content === 'string' ? content : new TextDecoder().decode(content)); } },
-  };
-  return { files, texts };
-}
 
 describe('object arguments and injected ports', () => {
-  it('uses host file ports for config and token round trips without disk I/O', async () => {
-    const { files, texts } = memoryFiles();
-    const server = { id: 'remote', transport: 'http' as const, enabled: true, url: 'https://example.test/mcp' };
-    const config = await writeMcpConfig({ files, dataDir: '/virtual', body: { servers: [server] } });
-    expect(await readMcpConfig({ files, dataDir: '/virtual' })).toEqual(config);
-    const token = { accessToken: 'access', tokenType: 'Bearer', savedAt: 123 };
-    await setToken({ files, dataDir: '/virtual', serverId: 'remote', token, clock: testClock });
-    expect(await getToken({ files, dataDir: '/virtual', serverId: 'remote', clock: testClock })).toEqual(token);
-    await clearToken({ files, dataDir: '/virtual', serverId: 'remote', clock: testClock });
-    expect(await getToken({ files, dataDir: '/virtual', serverId: 'remote', clock: testClock })).toBeNull();
-    expect([...texts.keys()].sort()).toEqual(['/virtual/mcp-config.json', '/virtual/mcp-tokens.json']);
-  });
-
-  it('uses the supplied clock when imported tokens omit their saved time', () => {
-    const file = sanitizeTokensFile({ raw: { servers: { a: { accessToken: 'a' } } }, clock: { nowMs: () => 123 } });
-    expect(file.servers.a?.savedAt).toBe(123);
-    expect(isTokenExpired({ token: { accessToken: 'a', tokenType: 'Bearer', savedAt: 0, expiresAt: 500 }, clock: testClock }, { now: 499, skew: 0 })).toBe(false);
-  });
-
-  it('keeps authentication bytes unchanged when optional tokens are supplied separately', () => {
-    const servers = [{ id: 'a', transport: 'http' as const, enabled: true, url: 'https://example.test/mcp' }];
-    expect(buildClaudeMcpJson({ servers }, { tokens: { a: 'token' } })).toEqual({ mcpServers: { a: { type: 'http', url: 'https://example.test/mcp', headers: { Authorization: 'Bearer token' } } } });
-    expect(JSON.parse(buildOpenCodeMcpConfigContent({ servers }, { tokens: { a: 'token' } })!)).toEqual({ mcp: { a: { type: 'remote', url: 'https://example.test/mcp', headers: { Authorization: 'Bearer token' }, enabled: true } } });
-  });
-
-  it('resolves managed paths through the supplied host resolver', () => {
-    const seen: string[] = [];
-    const result = isManagedProjectCwd({ cwd: '/alias/item', projectsDir: '/alias' }, {
-      resolvePath: ({ filePath }) => { seen.push(filePath); return filePath.replace('/alias', '/real'); },
-    });
-    expect(result).toBe(true);
-    expect(seen).toEqual(['/alias', '/alias/item']);
-  });
-
-  it('narrows the guarded argument object and preserves JSON install/remove behavior', () => {
+  it('narrows the guarded argument object and preserves JSON install behavior', () => {
     const args = { value: 'cursor' };
     if (!isAgentSlug(args)) throw new Error('fixture slug must be valid');
     const plan = planAgentInstall({ slug: args.value, spec: { command: 'node', args: ['server.js'], env: {} }, ctx: { home: '/home', platform: 'linux', serverName: 'example' } });
     if (plan.kind !== 'json') throw new Error('cursor must use JSON');
     const installed = applyJsonInstall({ existingText: '{"other":true}', plan });
     expect(JSON.parse(installed)).toEqual({ other: true, mcpServers: { example: { command: 'node', args: ['server.js'], type: 'stdio' } } });
-    expect(JSON.parse(removeJsonInstall({ existingText: installed, plan })!)).toEqual({ other: true, mcpServers: {} });
   });
 
   it('uses injected timers and cancels the host handle when disposed', () => {
@@ -82,8 +28,7 @@ describe('object arguments and injected ports', () => {
     expect(cancelled).toEqual([handle]);
   });
 
-  it('uses a supplied clock for expiration and environment for Windows install paths', () => {
-    expect(isTokenExpired({ token: { accessToken: 'a', tokenType: 'Bearer', savedAt: 0, expiresAt: 500 }, clock: { nowMs: () => 500 } }, { skew: 0 })).toBe(true);
+  it('uses the supplied environment for Windows install paths', () => {
     const plan = planAgentInstall({ slug: 'cline', spec: { command: 'node', args: [], env: {} }, ctx: { home: '/home', platform: 'win32', serverName: 'example' } }, { env: { APPDATA: '/host/appdata' } });
     if (plan.kind !== 'json') throw new Error('cline must use JSON');
     expect(plan.configPath).toBe('/host/appdata/Code/User/globalStorage/saoudrizwan.claude-dev/settings/cline_mcp_settings.json');
