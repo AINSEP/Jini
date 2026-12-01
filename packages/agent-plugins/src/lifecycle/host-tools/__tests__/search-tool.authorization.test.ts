@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { buildAgentPluginSearchRegistrations, loadAgentPluginSearchCandidates } from "../search-tool.js";
 import type { AgentPluginHostToolPorts } from "../ports.js";
 
@@ -177,4 +177,34 @@ test('search registration retains the host approval classification', async () =>
   expect(registration!.descriptor.metadata?.approval).toEqual(approval);
   expect(await registration!.handler({ executionId: 'metadata', run: { id: 'run' }, principal: { id: 'owner' }, input: {}, signal: new AbortController().signal }))
     .toEqual({ matches: [], totalInstalled: 0, totalMatches: 0, nextOffset: null });
+});
+
+test.each([0, 1, 2])('search keeps readable skills and the provider link when skill %s fails', async badIndex => {
+  const packageRoot = await mkdtemp(path.join(os.tmpdir(), 'search-provider-'));
+  try {
+    await writeFile(path.join(packageRoot, 'plugin.json'), JSON.stringify({ name: 'mail', extensions: { jini: { id: 'publisher/mail', providerPlugin: 'mail-provider' } } }));
+    const skills = ['compose', 'deliver', 'archive'].map(name => ({ name, skillPath: `skills/${name}/SKILL.md` }));
+    const failure = new Error('skill cannot be read');
+    const readInstalledSkillMarkdown = vi.fn<AgentPluginHostToolPorts['lifecycle']['readInstalledSkillMarkdown']>(async ({ packageRoot: root, skillPath }) => {
+      if (root !== packageRoot) throw new Error('wrong package root');
+      const index = skills.findIndex(skill => skill.skillPath === skillPath);
+      if (index === -1) throw new Error('unexpected skill path');
+      if (index === badIndex) throw failure;
+      return `# ${skills[index]!.name}\nUseful ${skills[index]!.name} instructions.`;
+    });
+    const warn = vi.fn<NonNullable<AgentPluginHostToolPorts['report']>['warn']>();
+    const candidates = await loadAgentPluginSearchCandidates({ workspaceId: 'workspace-a', ports: {
+      ...ports, layout: { forWorkspace: () => ({ root: packageRoot, pluginPackagesDir: unexpected }) }, report: { warn },
+      lifecycle: { ...ports.lifecycle, listInstalledPlugins: async () => [{ pluginId: 'mail', packageRoot, archiveDigest: 'mail-digest', files: [], skills }],
+        readInstalledSkillMarkdown, readInstalledMcpServerIds: async () => ['mail-mcp'] },
+      readFrontmatterField: () => undefined,
+      activations: { ...ports.activations, isAgentPluginActive: () => true },
+    } });
+    expect(candidates.map(({ pluginId, id, providerPlugin, skills, mcpServerIds }) => ({ pluginId, id, providerPlugin, skills, mcpServerIds }))).toEqual([{
+      pluginId: 'mail', id: 'publisher/mail', providerPlugin: 'mail-provider', mcpServerIds: ['mail-mcp'],
+      skills: skills.filter((_, index) => index !== badIndex).map(({ name }) => ({ name, summary: `Useful ${name} instructions.` })),
+    }]);
+    expect(readInstalledSkillMarkdown.mock.calls).toEqual(skills.map(({ skillPath }) => [{ packageRoot, skillPath }]));
+    expect(warn.mock.calls).toEqual([[{ message: 'Plugin skill could not be read; skipped from search.' }, { error: failure }]]);
+  } finally { await rm(packageRoot, { recursive: true, force: true }); }
 });

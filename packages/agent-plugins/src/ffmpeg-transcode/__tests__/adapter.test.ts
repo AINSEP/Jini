@@ -14,7 +14,7 @@ import { buildVideoTranscodeArgs, createFfmpegMediaTranscoder, type VideoBinaryF
 
 vi.mock("node:fs/promises", async importOriginal => {
   const original = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...original, readFile: vi.fn(original.readFile) };
+  return { ...original, readFile: vi.fn(original.readFile), rm: vi.fn(original.rm) };
 });
 
 const BINARIES = { nice: "/usr/bin/nice", ffmpeg: "/usr/bin/ffmpeg", ffprobe: "/usr/bin/ffprobe" };
@@ -403,4 +403,58 @@ test.each(["unavailable", "busy"] as const)("staged conversion returns %s withou
   assert.equal(acquire.mock.calls.length, reason === "unavailable" ? 0 : 1);
   assert.deepEqual(runProcess.mock.calls, []);
   assert.deepEqual(consume.mock.calls, []);
+});
+
+test.each(["discovery", "process"] as const)("staged cancellation during %s takes precedence over decoder errors", async phase => {
+  const controller = new AbortController();
+  const input: StagedMediaFile = { path: "/staged/input", root: "/staged", byteLength: 32, sha256: "input", contentType: "video/quicktime",
+    openChunks: () => { throw new Error("must not read staged input"); } };
+  const { lock, counts } = countingLock();
+  const runProcess = vi.fn<VideoProcessRunner>(async () => {
+    controller.abort();
+    throw { reason: "timeout" };
+  });
+  const consume = vi.fn(async () => "published");
+  const sealStagedFile = vi.fn<Parameters<typeof createFfmpegMediaTranscoder>[0]["sealStagedFile"]>();
+  const transcoder = createFfmpegMediaTranscoder(deps({ lock, runProcess, sealStagedFile,
+    findBinaries: async () => { if (phase === "discovery") controller.abort(); return BINARIES; },
+  }));
+  assert.deepEqual(await transcoder.transcodeStaged({ input, target: request.target, consume }, { signal: controller.signal }),
+    { ok: false, reason: "canceled", message: MESSAGES.canceled });
+  assert.equal(runProcess.mock.calls.length, phase === "process" ? 1 : 0);
+  assert.deepEqual(sealStagedFile.mock.calls, []);
+  assert.deepEqual(consume.mock.calls, []);
+  assert.deepEqual(counts, { acquired: 1, released: 1 });
+});
+
+test("a failed scratch cleanup preserves the decoder refusal and releases the lock", async () => {
+  const root = await tempDir();
+  const { lock, counts } = countingLock();
+  const cleanup = vi.mocked(rm);
+  cleanup.mockClear().mockRejectedValueOnce(Object.assign(new Error("cleanup denied"), { code: "EACCES" }));
+  try {
+    const transcoder = createFfmpegMediaTranscoder(deps({ lock, runProcess: async () => { throw { reason: "timeout" }; } }), { tempDir: root });
+    assert.deepEqual(await transcoder.transcode(request), { ok: false, reason: "timeout", message: MESSAGES.timeout });
+    const [directory] = await readdir(root);
+    assert.equal(typeof directory, "string");
+    assert.deepEqual(cleanup.mock.calls, [[join(root, directory!), { recursive: true, force: true }]]);
+    assert.deepEqual(counts, { acquired: 1, released: 1 });
+  } finally { cleanup.mockImplementation(filesystem.rm); }
+});
+
+test("a staged decoder timeout remains a timeout when the supplied signal is live", async () => {
+  const controller = new AbortController();
+  const input: StagedMediaFile = { path: "/staged/input", root: "/staged", byteLength: 32, sha256: "input", contentType: "video/quicktime",
+    openChunks: () => { throw new Error("must not read staged input"); } };
+  const { lock, counts } = countingLock();
+  const runProcess = vi.fn<VideoProcessRunner>(async () => { throw { reason: "timeout" }; });
+  const consume = vi.fn(async () => "published");
+  const transcoder = createFfmpegMediaTranscoder(deps({ lock, runProcess }));
+  assert.deepEqual(await transcoder.transcodeStaged({ input, target: request.target, consume }, { signal: controller.signal }),
+    { ok: false, reason: "timeout", message: MESSAGES.timeout });
+  assert.deepEqual(runProcess.mock.calls.map(([, options]) => options), [
+    { timeoutMs: 1_800_000, maxOutputBytes: 65_536, signal: controller.signal },
+  ]);
+  assert.deepEqual(consume.mock.calls, []);
+  assert.deepEqual(counts, { acquired: 1, released: 1 });
 });
