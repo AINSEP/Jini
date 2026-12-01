@@ -210,7 +210,6 @@ export function attachPiRpcSession(requiredArgs: Pick<PiRpcSessionOptions, "chil
     options, stdin, runStartedAt: Date.now(),
     finished: false, fatal: false, sentFirstToken: { value: false },
     nextRpcId: 1, stdinOpen: true, promptRpcId: null,
-    images: [],
   };
   // Emit initial status with model name immediately — before pi even
   // responds — so the UI header shows the model name at session start.
@@ -223,8 +222,7 @@ export function attachPiRpcSession(requiredArgs: Pick<PiRpcSessionOptions, "chil
   // Build the images array for pi's prompt command. pi's RPC protocol
   // accepts `images` as an array of {type, data, mimeType} objects where
   // `data` is base64-encoded file contents.
-  run.images = buildPiImagePayloads({ imagePaths, uploadRoot });
-  sendPiPrompt(run);
+  sendPiPrompt({ run, images: buildPiImagePayloads({ imagePaths, uploadRoot }) });
   wirePiOutput({ run, child, stdout });
   return buildPiRpcSession(run);
 }
@@ -241,7 +239,6 @@ interface PiRun {
   stdinOpen: boolean;
   // Correlate a rejection with the prompt we sent.
   promptRpcId: number | null;
-  images: PiImagePayload[];
 }
 
 function sendPiCommand({ run, type }: { run: PiRun; type: string }, { params = {} }: { params?: JsonRecord } = {}): number | null {
@@ -252,20 +249,20 @@ function sendPiCommand({ run, type }: { run: PiRun; type: string }, { params = {
   return id;
 }
 
-function sendPiPrompt(run: PiRun): void {
+function sendPiPrompt({ run, images }: { run: PiRun; images: PiImagePayload[] }, _optional: Record<string, never> = {}): void {
   run.promptRpcId = sendPiCommand({ run, type: 'prompt' }, {
     params: {
     message: run.options.prompt,
-    ...(run.images.length > 0 ? { images: run.images } : {}),
+    ...(images.length > 0 ? { images } : {}),
   },
   });
 }
 
-function failPi({ run, message }: { run: PiRun; message: string }, { code }: { code?: string } = {}): void {
+function failPi({ run, message }: { run: PiRun; message: string }, _optional: Record<string, never> = {}): void {
   if (run.finished) return;
   run.finished = true;
   run.fatal = true;
-  run.options.send({ event: 'error', payload: { message, ...(code ? { code } : {}) } });
+  run.options.send({ event: 'error', payload: { message } });
   if (!run.options.child.killed) run.options.child.kill('SIGTERM');
 }
 
@@ -318,7 +315,7 @@ function handlePiMessage({ run, raw: value }: { run: PiRun; raw: unknown }): voi
     handlePiResponseMessage({
       raw,
       promptRpcId: run.promptRpcId,
-      fail: (message, code) => failPi({ run, message }, code === undefined ? {} : { code }),
+      fail: (message) => failPi({ run, message }),
     });
     return;
   }

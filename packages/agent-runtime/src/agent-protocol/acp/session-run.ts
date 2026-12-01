@@ -280,15 +280,7 @@ function emitArtifactTextSuppressionSummary(run: AcpRun): void {
     closedBlocks: summary.closedBlocks,
   },
   });
-  sendAgent({ run,
-    payload: {
-    type: 'diagnostic',
-    name: 'acp_artifact_text_suppression_summary',
-    source: ACP_JSON_RPC_SOURCE,
-    elapsedMs: Date.now() - run.runStartedAt,
-    ...summary,
-  },
-  });
+  emitSuppressionSummary({ run, summary, name: 'acp_artifact_text_suppression_summary' });
 }
 
 function noteToolCallTextSuppression(run: AcpRun, { reason }: { reason: string }): void {
@@ -302,17 +294,23 @@ function noteToolCallTextSuppression(run: AcpRun, { reason }: { reason: string }
   });
 }
 
-function emitToolCallTextSuppressionSummary(run: AcpRun): void {
-  if (run.toolCallTextSuppressionSummary.suppressedChars <= 0) return;
+function emitSuppressionSummary({ run, summary, name }: {
+  run: AcpRun; summary: SuppressionSummary; name: string;
+}, _optional: Record<string, never> = {}): void {
   sendAgent({ run,
     payload: {
     type: 'diagnostic',
-    name: 'acp_tool_call_text_suppression_summary',
+    name,
     source: ACP_JSON_RPC_SOURCE,
     elapsedMs: Date.now() - run.runStartedAt,
-    ...run.toolCallTextSuppressionSummary,
+    ...summary,
   },
   });
+}
+
+function emitToolCallTextSuppressionSummary(run: AcpRun): void {
+  if (run.toolCallTextSuppressionSummary.suppressedChars <= 0) return;
+  emitSuppressionSummary({ run, summary: run.toolCallTextSuppressionSummary, name: 'acp_tool_call_text_suppression_summary' });
 }
 
 function sendPrompt(run: AcpRun): void {

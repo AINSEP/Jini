@@ -424,11 +424,7 @@ function startProbe({ config, resolve, reject }: {
       failProbe({ run, message: `ACP model detection timed out after ${config.effectiveTimeoutMs}ms` });
     }, config.effectiveTimeoutMs);
   }
-  writeProbeRpc(run, { id: 1, method: 'initialize', params: {
-    protocolVersion: acpInitializeParams, isUnexpectedAcpInternalError,
-    clientCapabilities: { terminal: false },
-    clientInfo: { name: 'agent-runtime-detect', version: 'runtime-adapter' },
-  } });
+  writeProbeRpc(run, { id: 1, method: 'initialize', params: acpInitializeParams({ clientName: 'agent-runtime-detect' }) });
 }
 
 /**
