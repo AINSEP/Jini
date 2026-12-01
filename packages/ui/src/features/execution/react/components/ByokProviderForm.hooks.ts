@@ -14,20 +14,9 @@ export function useByokProviderForm({ config, onConfigChange, preset, apiKeyStor
    *  `LocalCliAgentCard`'s: there is nowhere in `ByokConfig` for "mid-typing a custom id" to live. */
   const [explicitCustomModel, setExplicitCustomModel] = useState(false);
 
-  // A different provider's model list is not this one's. Without this, switching from a provider
-  // whose model was custom leaves the free-text box open over the new provider's real list.
+  // Provider switches reset model UI state and re-hide the next provider's key.
   useEffect(() => {
     setExplicitCustomModel(false);
-  }, [config.providerId]);
-
-  // Re-hide whenever the card switches to a different provider. `revealKey` is
-  // local state and this component is not keyed by provider, so without this it
-  // survives the switch: reveal provider A's key, pick provider B, and B's own
-  // saved key renders as `type="text"` without anyone asking for it. The
-  // credentials themselves ARE correctly per-provider (`nextConfigForPresetSelect`
-  // snapshots them into `savedByProviderId`); only this disclosure toggle
-  // escaped that isolation.
-  useEffect(() => {
     setRevealKey(false);
   }, [config.providerId]);
 

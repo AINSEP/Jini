@@ -68,56 +68,22 @@ export type { AccentCssVars } from './features/appearance/rules.js';
 // Full surface of the connectors domain logic. `export *` rather than a hand-listed set,
 // matching the old ui-core connectors barrel: the React side imports these modules directly, so
 // an omission here silently becomes a broken import there.
-export * from './features/connectors/constants.js';
-export * from './features/connectors/ports.js';
 export * from './features/connectors/rules.js';
 export * from './features/connectors/types.js';
 
 // --- execution ---
 export {
-  CUSTOM_MODEL_SENTINEL,
-  CUSTOM_PRESET_ID,
-  DEFAULT_AGENT_CLI_ENV_FIELDS,
-  DEFAULT_AGENT_DESCRIPTIONS,
-  DEFAULT_BASE_URL_BY_PROTOCOL,
-  DEFAULT_PROVIDER_PRESETS,
-  PROTOCOL_OPTIONS,
-} from './features/execution/constants.js';
-export {
-  agentCliEnvValue,
-  agentDiagnosticTooltip,
-  agentExecutableRepairState,
-  agentMetaLabel,
-  agentModelSummary,
-  binPathEnvField,
-  cleanAgentVersionLabel,
-  cliEnvFieldsForAgent,
-  credentialsForPreset,
-  customPreset,
-  filterAgentModelOptions,
   groupPresets,
-  isBaseUrlInvalid,
   isProviderConfigured,
   isValidApiBaseUrl,
   missingRequiredFields,
-  nextConfigForAgentCliEnvChange,
   nextConfigForAgentModel,
   nextConfigForAgentReasoning,
   nextConfigForAgentSelect,
-  nextConfigForModeChange,
   nextConfigForPresetSelect,
-  nextConfigForProtocolSelect,
-  parseMaxTokens,
-  presetRequiresApiKey,
-  presetsForProtocol,
   resolveSelectedPreset,
-  selectedAgentModel,
-  selectedAgentReasoning,
-  shouldShowCustomModelInput,
-  showsBaseUrlField,
-  sortDetectedAgents,
 } from './features/execution/rules.js';
-export type { AgentMetaLabels } from './features/execution/rules.js';
+
 export { createFakeExecutionPort } from './features/execution/dependencies.js';
 export type { FakeExecutionPortOptions } from './features/execution/dependencies.js';
 

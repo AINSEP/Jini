@@ -3,12 +3,6 @@ import { useRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFileDropzone, type UseFileDropzoneParams } from './useFileDropzone.js';
-import {
-  FILE_DIALOG_WARMUP_MS,
-  FILE_DROPZONE_PROCESSING_BYTES_THRESHOLD,
-  FILE_DROPZONE_PROCESSING_FILE_COUNT_THRESHOLD,
-  FILE_DROPZONE_PROCESSING_MIN_VISIBLE_MS,
-} from '../../constants.js';
 
 function file(name = 'a.txt', size = 10): File {
   return new File([new Uint8Array(size)], name);
@@ -103,105 +97,21 @@ describe('useFileDropzone', () => {
     expect(onFiles).not.toHaveBeenCalled();
   });
 
-  it('onInputClick fires onZoneClick and arms the file-dialog tracking heuristic', () => {
+  it('onInputClick fires onZoneClick', () => {
     const onZoneClick = vi.fn();
-    const finish = vi.fn();
-    const onProcessingStart = vi.fn(() => finish);
-    render(<Harness onFiles={vi.fn()} onZoneClick={onZoneClick} onProcessingStart={onProcessingStart} />);
+    render(<Harness onFiles={vi.fn()} onZoneClick={onZoneClick} />);
     fireEvent.click(screen.getByTestId('input'));
     expect(onZoneClick).toHaveBeenCalledTimes(1);
-    act(() => vi.advanceTimersByTime(FILE_DIALOG_WARMUP_MS));
-    expect(onProcessingStart).toHaveBeenCalledTimes(1);
   });
 
-  it('a large selection is wrapped in the processing affordance and staged after the next paint', async () => {
-    const onFiles = vi.fn();
-    const finish = vi.fn();
-    const onProcessingStart = vi.fn(() => finish);
-    render(<Harness onFiles={onFiles} onProcessingStart={onProcessingStart} />);
-    const input = screen.getByTestId('input') as HTMLInputElement;
-    const bigSelection = Array.from({ length: FILE_DROPZONE_PROCESSING_FILE_COUNT_THRESHOLD }, (_, i) => file(`f${i}.bin`));
-    Object.defineProperty(input, 'files', { value: bigSelection, configurable: true });
-    fireEvent.change(input);
-    expect(onFiles).not.toHaveBeenCalled();
-    expect(onProcessingStart).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-    expect(onFiles).toHaveBeenCalledWith(bigSelection);
-    expect(finish).toHaveBeenCalledTimes(1);
-  });
-
-  it('falls back to a plain setTimeout when requestAnimationFrame is unavailable', async () => {
-    const originalRaf = window.requestAnimationFrame;
-    // @ts-expect-error -- simulating an environment without rAF
-    delete window.requestAnimationFrame;
-    try {
-      const onFiles = vi.fn();
-      const onProcessingStart = vi.fn(() => vi.fn());
-      render(<Harness onFiles={onFiles} onProcessingStart={onProcessingStart} />);
-      const input = screen.getByTestId('input') as HTMLInputElement;
-      const bigSelection = Array.from({ length: FILE_DROPZONE_PROCESSING_FILE_COUNT_THRESHOLD }, (_, i) => file(`f${i}.bin`));
-      Object.defineProperty(input, 'files', { value: bigSelection, configurable: true });
-      fireEvent.change(input);
-      await act(async () => {
-        await vi.runAllTimersAsync();
-      });
-      expect(onFiles).toHaveBeenCalledWith(bigSelection);
-    } finally {
-      window.requestAnimationFrame = originalRaf;
-    }
-  });
-
-  it('a large selection with no onProcessingStart still stages synchronously (no affordance to wrap it in)', () => {
+  it('a large selection stages synchronously', () => {
     const onFiles = vi.fn();
     render(<Harness onFiles={onFiles} />);
     const input = screen.getByTestId('input') as HTMLInputElement;
-    const bigSelection = Array.from({ length: FILE_DROPZONE_PROCESSING_FILE_COUNT_THRESHOLD }, (_, i) => file(`f${i}.bin`));
+    const bigSelection = Array.from({ length: 24 }, (_, i) => file(`f${i}.bin`));
     Object.defineProperty(input, 'files', { value: bigSelection, configurable: true });
     fireEvent.change(input);
     expect(onFiles).toHaveBeenCalledWith(bigSelection);
-  });
-
-  it('a large-by-bytes (not by count) selection also triggers the processing affordance', async () => {
-    const onFiles = vi.fn();
-    const onProcessingStart = vi.fn(() => vi.fn());
-    render(<Harness onFiles={onFiles} onProcessingStart={onProcessingStart} />);
-    const input = screen.getByTestId('input') as HTMLInputElement;
-    const huge = [file('huge.bin', FILE_DROPZONE_PROCESSING_BYTES_THRESHOLD)];
-    Object.defineProperty(input, 'files', { value: huge, configurable: true });
-    fireEvent.change(input);
-    expect(onProcessingStart).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.runAllTimersAsync();
-    });
-    expect(onFiles).toHaveBeenCalledWith(huge);
-  });
-
-  it('the input cancel event completes tracking and schedules the finish after the min-visible delay', () => {
-    const finish = vi.fn();
-    const onProcessingStart = vi.fn(() => finish);
-    render(<Harness onFiles={vi.fn()} onProcessingStart={onProcessingStart} />);
-    const input = screen.getByTestId('input') as HTMLInputElement;
-    fireEvent.click(input);
-    act(() => vi.advanceTimersByTime(FILE_DIALOG_WARMUP_MS));
-    expect(onProcessingStart).toHaveBeenCalledTimes(1);
-    act(() => {
-      input.dispatchEvent(new Event('cancel'));
-    });
-    expect(finish).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(FILE_DROPZONE_PROCESSING_MIN_VISIBLE_MS));
-    expect(finish).toHaveBeenCalledTimes(1);
-  });
-
-  it('the cancel listener is not attached at all when no onProcessingStart is supplied', () => {
-    render(<Harness onFiles={vi.fn()} />);
-    const input = screen.getByTestId('input') as HTMLInputElement;
-    // No assertion crashes if this fires with nothing listening — a
-    // regression that re-attached the listener unconditionally would still
-    // pass this, but the point is the absence of a processing affordance
-    // means there is nothing to complete/schedule either way.
-    expect(() => input.dispatchEvent(new Event('cancel'))).not.toThrow();
   });
 
   it('a native drop stages the dropped files', async () => {

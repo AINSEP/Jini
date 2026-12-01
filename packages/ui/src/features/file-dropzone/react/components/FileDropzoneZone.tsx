@@ -5,7 +5,7 @@ import { useFileDropzoneZone } from './FileDropzoneZone.hooks.js';
 
 export interface FileDropzoneZoneProps {
   dropzone: UseFileDropzoneResult;
-  /** Text shown inside the zone (the prompt, or the staged names for the simple variant without remove chips). */
+  /** Prompt shown inside the zone. */
   zoneText: string;
   accept?: string | undefined;
   directory?: boolean | undefined;

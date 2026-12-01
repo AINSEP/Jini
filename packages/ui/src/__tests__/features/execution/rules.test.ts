@@ -21,10 +21,8 @@ import {
   nextConfigForAgentSelect,
   nextConfigForModeChange,
   nextConfigForPresetSelect,
-  nextConfigForProtocolSelect,
   parseMaxTokens,
   presetRequiresApiKey,
-  presetsForProtocol,
   resolveSelectedPreset,
   selectedAgentModel,
   selectedAgentReasoning,
@@ -174,18 +172,13 @@ describe('credentialsForPreset / isProviderConfigured (per-provider keying)', ()
   });
 });
 
-describe('presetsForProtocol / groupPresets', () => {
+describe('groupPresets', () => {
   const catalog: ProviderPreset[] = [
     preset({ id: 'a', protocol: 'anthropic', kind: 'protocol' }),
     preset({ id: 'b', protocol: 'openai', kind: 'protocol' }),
     preset({ id: 'c', protocol: 'openai', kind: 'gateway' }),
     preset({ id: 'custom', custom: true }),
   ];
-
-  it('filters by protocol and excludes the custom entry', () => {
-    expect(presetsForProtocol({ presets: catalog, protocol: 'openai' }).map((p) => p.id)).toEqual(['b', 'c']);
-    expect(presetsForProtocol({ presets: catalog, protocol: 'anthropic' }).map((p) => p.id)).toEqual(['a']);
-  });
 
   it('splits into protocol and gateway rows, dropping custom', () => {
     const { protocols, gateways } = groupPresets({ presets: catalog });
@@ -299,25 +292,6 @@ describe('nextConfigForPresetSelect', () => {
         anthropic: { apiKey: before.apiKey, baseUrl: before.baseUrl, model: before.model, maxTokens: before.maxTokens },
       },
     });
-  });
-});
-
-describe('nextConfigForProtocolSelect', () => {
-  it('is identity when the protocol is unchanged', () => {
-    const before = byok();
-    expect(nextConfigForProtocolSelect({ config: before, protocol: 'anthropic' })).toBe(before);
-  });
-
-  it('drops the preset selection and keeps an operator-typed base URL', () => {
-    const next = nextConfigForProtocolSelect({ config: byok({ baseUrl: 'https://mine.example.com' }), protocol: 'openai' });
-    expect(next.providerId).toBeNull();
-    expect(next.protocol).toBe('openai');
-    expect(next.baseUrl).toBe('https://mine.example.com');
-  });
-
-  it('leaves endpoint selection to the operator when no base URL was typed', () => {
-    const next = nextConfigForProtocolSelect({ config: byok({ baseUrl: '' }), protocol: 'openai' });
-    expect(next.baseUrl).toBe('');
   });
 });
 

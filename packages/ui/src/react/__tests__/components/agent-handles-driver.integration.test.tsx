@@ -126,7 +126,7 @@ it.each(['custom', 'shadcn', 'searchable'] as const)('keeps %s select privacy on
     {kind === 'custom' ? <CustomSelect {...props} value="a" options={[{ value: 'a', label: 'A' }]} onChange={onChange} ariaLabel="Kind"
       menuHeader={<PillButton agentHandle="nested-action" label="Nested action" onClick={nestedAction} />} /> : kind === 'shadcn' ?
       <SelectField {...props} value="a" options={[{ value: 'a', label: 'A' }]} onValueChange={onChange} /> :
-      <SearchableModelSelect {...props} value="a" models={[{ id: 'a', label: 'A' }]} minSearchableOptions={1} onChange={onChange} ariaLabel="Kind" searchPlaceholder="Search models" />}
+      <SearchableModelSelect {...props} value="a" models={[{ id: 'a', label: 'A' }, ...Array.from({ length: 7 }, (_, i) => ({ id: `model-${i}`, label: `Model ${i}` }))]} onChange={onChange} ariaLabel="Kind" searchPlaceholder="Search models" />}
   </KitProvider>, { container: mount });
   expect(screen.getByRole('combobox')).not.toHaveAttribute('data-agent-element');
   await userEvent.click(screen.getByRole('combobox'));

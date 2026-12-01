@@ -4,7 +4,7 @@ import type { CustomSelectOption } from '../../../../react/components/CustomSele
 import type { SearchableModelSelectProps } from './SearchableModelSelect.js';
 
 /** Filter model choices and focus or clear the search as the menu opens and closes. */
-export function useSearchableModelSelect({ models, value, additionalOptions, minSearchableOptions }: Pick<SearchableModelSelectProps, 'models' | 'value' | 'additionalOptions'> & { minSearchableOptions: number }, _options = {}) {
+export function useSearchableModelSelect({ models, value, additionalOptions }: Pick<SearchableModelSelectProps, 'models' | 'value' | 'additionalOptions'>, _options = {}) {
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -12,14 +12,15 @@ export function useSearchableModelSelect({ models, value, additionalOptions, min
     ...models.map((model) => ({ value: model.id, label: model.label })),
     ...(additionalOptions ?? []),
   ];
-  const shouldShowSearch = allOptions.length >= minSearchableOptions;
+  const shouldShowSearch = allOptions.length >= 8;
   const filteredModels = filterAgentModelOptions({ options: models, query, selectedValue: value });
-  const filteredIds = new Set(filteredModels.map((model) => model.id));
+  // Union IDs keep every duplicate row, including a model whose ID is also an extra option.
+  const filteredIds = new Set([...filteredModels.map((model) => model.id), ...(additionalOptions ?? []).map((option) => option.value)]);
   // `additionalOptions` (the "Custom" sentinel, chiefly) are never
   // search-filtered out — they are not a model to search FOR, they are the
   // escape hatch that must stay reachable regardless of query.
   const visibleOptions: CustomSelectOption[] = shouldShowSearch
-    ? allOptions.filter((option) => filteredIds.has(option.value) || (additionalOptions ?? []).some((extra) => extra.value === option.value))
+    ? allOptions.filter((option) => filteredIds.has(option.value))
     : allOptions;
 
   const handleOpenChange = (open: boolean) => {

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -46,13 +45,6 @@ describe('FileDropzone', () => {
     render(<FileDropzone onFiles={vi.fn()} helper="Up to 12 MB each" />);
     const hint = screen.getByText('Up to 12 MB each');
     expect(hint).toHaveClass('jini-file-dropzone__hint');
-  });
-
-  it('shows helper text below the zone (not inside it) for the simple/names variant', () => {
-    render(<FileDropzone onFiles={vi.fn()} names={[]} onRemoveName={vi.fn()} helper="Folders are expanded automatically" />);
-    const helperEl = screen.getByText('Folders are expanded automatically');
-    expect(helperEl.tagName).toBe('P');
-    expect(helperEl).toHaveClass('jini-file-dropzone__helper');
   });
 
   it('a click on the zone opens the file picker exactly once (no double-open via the nested input bubbling back)', async () => {
@@ -134,111 +126,7 @@ describe('FileDropzone', () => {
     expect(input).not.toHaveAttribute('webkitdirectory');
   });
 
-  it('renders no browse-folder button by default, and one when onBrowseFolder is supplied', async () => {
-    const onBrowseFolder = vi.fn();
-    const { rerender } = render(<FileDropzone onFiles={vi.fn()} />);
-    expect(screen.queryByText('Browse folder')).not.toBeInTheDocument();
-    rerender(<FileDropzone onFiles={vi.fn()} onBrowseFolder={onBrowseFolder} />);
-    await userEvent.click(screen.getByText('Browse folder'));
-    expect(onBrowseFolder).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders no secondary action by default, and one when secondaryAction is supplied', async () => {
-    const onClick = vi.fn();
-    const { rerender } = render(<FileDropzone onFiles={vi.fn()} />);
-    expect(screen.queryByText('Select from library')).not.toBeInTheDocument();
-    rerender(<FileDropzone onFiles={vi.fn()} secondaryAction={{ label: 'Select from library', onClick }} />);
-    await userEvent.click(screen.getByText('Select from library'));
-    expect(onClick).toHaveBeenCalledTimes(1);
-  });
-
-  describe('the simple/names variant', () => {
-    it('shows the prompt in the zone (not the names) when onRemoveName is supplied, and a separate removable chip list', async () => {
-      const onRemoveName = vi.fn();
-      render(
-        <FileDropzone
-          onFiles={vi.fn()}
-          prompt="Choose a folder"
-          names={['src/a.ts', 'src/b.ts']}
-          onRemoveName={onRemoveName}
-          label="Local code"
-        />,
-      );
-      expect(screen.getByText('Choose a folder')).toBeInTheDocument();
-      const list = screen.getByLabelText('Local code selections');
-      expect(list).toHaveTextContent('src/a.ts');
-      await userEvent.click(screen.getByRole('button', { name: 'Remove src/a.ts' }));
-      expect(onRemoveName).toHaveBeenCalledWith('src/a.ts');
-    });
-
-    it('falls back to a generic "Selections" label with no `label` prop', () => {
-      render(<FileDropzone onFiles={vi.fn()} names={['a.fig']} onRemoveName={vi.fn()} />);
-      expect(screen.getByLabelText('Selections')).toBeInTheDocument();
-    });
-
-    it('shows the comma-joined names directly in the zone text when onRemoveName is omitted, with no chip list', () => {
-      render(<FileDropzone onFiles={vi.fn()} names={['a.fig', 'b.fig']} />);
-      expect(screen.getByText('a.fig, b.fig')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
-    });
-
-    it('renders nothing extra for an empty names array', () => {
-      render(<FileDropzone onFiles={vi.fn()} names={[]} onRemoveName={vi.fn()} prompt="Choose a folder" />);
-      expect(screen.getByText('Choose a folder')).toBeInTheDocument();
-    });
-    it('renders no chip list for an empty names array even when onRemoveName is supplied', () => {
-      const { container } = render(<FileDropzone onFiles={vi.fn()} names={[]} onRemoveName={vi.fn()} />);
-      expect(container.querySelector('.jini-file-dropzone__name-list')).toBeNull();
-    });
-
-    it('renders no chip list when onRemoveName is supplied without names', () => {
-      const { container } = render(<FileDropzone onFiles={vi.fn()} onRemoveName={vi.fn()} />);
-      expect(container.querySelector('.jini-file-dropzone__name-list')).toBeNull();
-    });
-
-    it('shows the custom prompt (not the names) when onRemoveName is omitted but names is empty', () => {
-      render(<FileDropzone onFiles={vi.fn()} names={[]} prompt="Choose a folder" />);
-      expect(screen.getByTestId('file-dropzone-zone')).toHaveTextContent('Choose a folder');
-    });
-  });
-
-  describe('the rich/thumbnail-grid variant', () => {
-    it('renders staged files as a thumbnail grid, opens the lightbox on select, and closes it on close-button click', async () => {
-      const f = file('a.pdf', 'application/pdf');
-      render(<FileDropzone onFiles={vi.fn()} files={[f]} onRemove={vi.fn()} />);
-      expect(screen.getByText('a.pdf')).toBeInTheDocument();
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      await userEvent.click(document.querySelector('.jini-file-dropzone__tile-main')!);
-      expect(screen.getByRole('dialog', { name: 'a.pdf' })).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Close preview' }));
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-
-    it('closes the open lightbox on Escape', async () => {
-      const f = file('a.pdf', 'application/pdf');
-      render(<FileDropzone onFiles={vi.fn()} files={[f]} onRemove={vi.fn()} />);
-      await userEvent.click(document.querySelector('.jini-file-dropzone__tile-main')!);
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
-      await userEvent.keyboard('{Escape}');
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-
-    it('removing a staged file calls onRemove without opening the lightbox', async () => {
-      const onRemove = vi.fn();
-      const f = file('a.pdf', 'application/pdf');
-      render(<FileDropzone onFiles={vi.fn()} files={[f]} onRemove={onRemove} />);
-      await userEvent.click(screen.getByRole('button', { name: 'Remove a.pdf' }));
-      expect(onRemove).toHaveBeenCalledWith(f);
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-
-    it('renders no thumbnail grid at all with an empty files array', () => {
-      const { container } = render(<FileDropzone onFiles={vi.fn()} files={[]} />);
-      expect(container.querySelector('.jini-file-dropzone__grid')).toBeNull();
-    });
-  });
-
-  it('translates label, prompt, helper, browse-folder, secondary-action, and the zone aria-label end-to-end under I18nProvider', () => {
+  it('translates label, prompt, helper and the zone aria-label end-to-end under I18nProvider', () => {
     render(
       <I18nProvider
         dictionaries={{
@@ -259,8 +147,6 @@ describe('FileDropzone', () => {
           label="Local code"
           prompt="Choose a folder"
           helper="Up to 12 MB each"
-          onBrowseFolder={vi.fn()}
-          secondaryAction={{ label: 'Select from library', onClick: vi.fn() }}
           enablePaste
         />
       </I18nProvider>,
@@ -268,8 +154,6 @@ describe('FileDropzone', () => {
     expect(screen.getByText('Code local')).toBeInTheDocument();
     expect(screen.getByText('Choisir un dossier')).toBeInTheDocument();
     expect(screen.getByText("Jusqu'à 12 Mo chacun")).toBeInTheDocument();
-    expect(screen.getByText('Parcourir le dossier')).toBeInTheDocument();
-    expect(screen.getByText('Choisir dans la bibliothèque')).toBeInTheDocument();
     expect(screen.getByTestId('file-dropzone-zone')).toHaveAttribute(
       'aria-label',
       'Ajouter des fichiers — glisser-déposer, coller',
@@ -316,60 +200,9 @@ describe('FileDropzone 4-pattern hook override test suite', () => {
     expect(zone).toHaveClass('is-drag-over');
   });
 
-  it('Pattern 3 — State 3: Staged files thumbnail grid via useFileDropzonePreviews hook override', () => {
-    const demoFile = new File(['content'], 'demo.png', { type: 'image/png' });
-    const customPreviewsHook = () => ({
-      previewUrls: new Map([[demoFile, 'blob:demo']]),
-      fontFamilies: new Map(),
-      textSnippets: new Map(),
-    });
-
-    const { container } = render(
-      <FileDropzone
-        onFiles={vi.fn()}
-        files={[demoFile]}
-        useFileDropzonePreviews={customPreviewsHook as any}
-      />,
-    );
-
-    expect(screen.getByText('demo.png')).toBeInTheDocument();
-    // The caption renders regardless of preview state — assert on the
-    // actual thumbnail `<img>` src too, so a broken/unwired previews hook
-    // (e.g. one that never reaches the thumbnail grid) would fail this test.
-    const thumb = container.querySelector('img.jini-file-dropzone__thumb');
-    expect(thumb).toHaveAttribute('src', 'blob:demo');
-  });
-
-  it('Pattern 4 — State 4: Dynamic staged names state transition walkthrough using React useState inside test harness', () => {
-    function DynamicDropzoneHarness() {
-      const [names, setNames] = useState<string[]>([]);
-      return (
-        <div>
-          <button type="button" onClick={() => setNames(['doc.pdf'])}>
-            Stage file
-          </button>
-          <FileDropzone onFiles={vi.fn()} names={names} onRemoveName={() => setNames([])} />
-        </div>
-      );
-    }
-
-    render(<DynamicDropzoneHarness />);
-
-    expect(screen.queryByText('doc.pdf')).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Stage file' }));
-
-    expect(screen.getByText('doc.pdf')).toBeInTheDocument();
-  });
-
   it('renders the translator supplied through useTHook', () => {
     render(<FileDropzone onFiles={vi.fn()} hooks={{ ...defaultFileDropzoneHooks, useT: useQuotingT }} />);
     expect(screen.getByText('«Drag & drop or browse»')).toBeInTheDocument();
   });
 
-  it('registers its Escape handler through the injected global-keydown hook, disabled until a lightbox opens', () => {
-    const useFakeKeydown = vi.fn();
-    render(<FileDropzone onFiles={vi.fn()} hooks={{ ...defaultFileDropzoneHooks, useGlobalKeydown: useFakeKeydown }} />);
-    expect(useFakeKeydown).toHaveBeenCalledWith({ handler: expect.any(Function) }, { enabled: false });
-  });
 });

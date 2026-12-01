@@ -1,5 +1,7 @@
+import { LocalCliAgentCard } from './LocalCliAgentCard.js';
+
 import type { ReactNode } from 'react';
-import { agentHandleProps } from '@jini-ai/core/agent-handles';
+import { agentHandleProps, buildAgentListHandles } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
 import type {
   AgentCliEnvFieldSpec,
@@ -8,7 +10,6 @@ import type {
   ExecutionCardAgent,
   LocalCliConfig,
 } from '@jini-ai/core/contracts/execution';
-import { useLocalCliAgentCards } from './LocalCliAgentList.hooks.js';
 import { useLocalCliAgentList, type UseLocalCliAgentListResult } from '../hooks/useLocalCliAgentList.js';
 
 export interface LocalCliAgentListProps {
@@ -72,7 +73,7 @@ export function LocalCliAgentList({
   useLocalCliAgentCardsHook = useLocalCliAgentCards,
 }: LocalCliAgentListProps) {
   const t = useTHook();
-  const { installed, renderCard } = useLocalCliAgentCardsHook({ agents, config, onSelect, onModelChange, onReasoningChange, onEnvChange, cliEnvFields, onRescan, onTest, agentTest, renderAgentIcon, agentHandle });
+  const { installedCount, renderCard } = useLocalCliAgentCardsHook({ agents, config, onSelect, onModelChange, onReasoningChange, onEnvChange, cliEnvFields, onRescan, onTest, agentTest, renderAgentIcon, agentHandle });
   const scope = scopeLabel ?? t('Runs a code-agent CLI detected by the host.');
   const list = useAgentList({ agents, selectedAgentId: config.agentId });
 
@@ -81,7 +82,7 @@ export function LocalCliAgentList({
       <div className="jini-section-head">
         <div className="jini-section-head-text">
           <h4 className="jini-agent-group-head">
-            {t('Your CLIs')} ({installed.length})
+            {t('Your CLIs')} ({installedCount})
           </h4>
           <p className="jini-field-hint">{t('Pick the CLI that runs your prompts.')}</p>
         </div>
@@ -157,4 +158,36 @@ function LocalCliAgentGrid({ agents, scan, list, renderCard, agentHandle, useTHo
       ) : null}
     </>
   );
+}
+
+type CardInput = { [K in 'agents' | 'config' | 'onSelect' | 'onModelChange' | 'onReasoningChange' | 'onEnvChange' | 'cliEnvFields' | 'onRescan' | 'onTest' | 'agentTest' | 'renderAgentIcon' | 'agentHandle']: LocalCliAgentListProps[K] };
+
+/** Render each agent with its own stable handle and the host's shared actions. */
+function useLocalCliAgentCards({ agents, config, onSelect, onModelChange, onReasoningChange, onEnvChange, cliEnvFields, onRescan, onTest, agentTest, renderAgentIcon, agentHandle }: CardInput, _options = {}) {
+  const installedCount = agents.filter((agent) => agent.installed).length;
+  const handleList = agentHandle ? buildAgentListHandles({ prefix: agentHandle, ids: agents.map((agent) => agent.id) }) : undefined;
+  const cardHandles = new Map(agents.map((agent, index) => [agent.id, handleList?.[index]]));
+  const renderCard = (agent: ExecutionCardAgent) => {
+    const handle = cardHandles.get(agent.id);
+    return (
+      <LocalCliAgentCard
+        key={agent.id}
+        agent={agent}
+        config={config}
+        selected={config.agentId === agent.id}
+        onSelect={onSelect}
+        onModelChange={onModelChange}
+        onReasoningChange={onReasoningChange}
+        onEnvChange={onEnvChange}
+        cliEnvFields={cliEnvFields}
+        renderIcon={renderAgentIcon}
+        onTest={onTest}
+        agentTest={agentTest}
+        onRescan={onRescan}
+        {...(handle ? { agentHandle: handle } : {})}
+      />
+    );
+  };
+
+  return { installedCount, renderCard };
 }
