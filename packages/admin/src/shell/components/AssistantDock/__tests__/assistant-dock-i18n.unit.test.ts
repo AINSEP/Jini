@@ -18,7 +18,11 @@ describe("ASSISTANT_DOCK_DICT after the locale-group split", () => {
   it("keeps all 21 locales in the original order, each with the same neutral key set", () => {
     expect(Object.keys(ASSISTANT_DOCK_DICT)).toEqual(LOCALES);
     const esKeys = Object.keys(ASSISTANT_DOCK_DICT.es!).sort();
-    expect(esKeys).toHaveLength(42);
+    // w2-028 A02/A03 retired Workspace chat and Close assistant; Close AI chat survives.
+    expect(esKeys).toHaveLength(40);
+    expect(esKeys).not.toContain("Workspace chat");
+    expect(esKeys).not.toContain("Close assistant");
+    expect(ASSISTANT_DOCK_DICT.es!["Close AI chat"]).toBe("Cerrar chat de IA");
     for (const locale of LOCALES) expect(Object.keys(ASSISTANT_DOCK_DICT[locale]!).sort()).toEqual(esKeys);
   });
 

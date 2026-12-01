@@ -10,7 +10,9 @@ it("translates settings load and save states and preserves the error banner frag
   );
   expect(t({ locale: "es", key: "Saving…" })).toBe("Guardando…");
   expect(t({ locale: "es", key: "Saved" })).toBe("Guardado");
-  expect(t({ locale: "es", key: "Skills" })).toBe("Habilidades");
+  // w2-021 P29 retired the Skills tab; appearance copy survives the C08 dictionary merge.
+  expect(t({ locale: "es", key: "Loading appearance…" })).toBe("Cargando apariencia…");
+  expect(t({ locale: "es", key: "Charcoal" })).toBe("Carbón");
   expect(t({ locale: "es", key: "Info" })).toBe("Información");
   expect(t({ locale: "unlisted-locale", key: "Loading settings…" })).toBe("Loading settings…");
   expect(t({ locale: "es", key: "future settings label" })).toBe("future settings label");
