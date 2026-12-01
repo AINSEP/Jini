@@ -83,11 +83,6 @@ function recentLoadsOf(ctx: StoreCtx, { key }: { key: string }): LoadObservation
 function observeLoad(ctx: StoreCtx, { key, generation }: { key: string; generation: number }): void {
   ctx.loads.set(key, [...recentLoadsOf(ctx, { key }), { generation, atMs: ctx.deps.clock.nowMs() }]);
 }
-function takeRecentLoads(ctx: StoreCtx, { key }: { key: string }): LoadObservation[] {
-  const recent = recentLoadsOf(ctx, { key });
-  ctx.loads.delete(key);
-  return recent;
-}
 async function writeRecord(ctx: StoreCtx, { key, required }: {
   key: string;
   required: { revision: number | null; meta: OAuthTokenRecordMeta; payload: VaultMeta };
@@ -185,7 +180,8 @@ async function deleteOnce(ctx: StoreCtx, { key }: { key: string }): Promise<bool
 }
 async function tryAcquireRefreshLease(ctx: StoreCtx, { key }: { key: string }): Promise<boolean> {
   const { deps } = ctx;
-  const recentLoads = takeRecentLoads(ctx, { key });
+  const recentLoads = recentLoadsOf(ctx, { key });
+  ctx.loads.delete(key);
   const generation = await deps.readGeneration({ key });
   if (recentLoads.some(entry => entry.generation !== generation)) return false;
   const record = await openRecord(ctx, { key });
@@ -217,21 +213,10 @@ async function loadCurrent(ctx: StoreCtx, { key }: { key: string }): Promise<OAu
   observeLoad(ctx, { key, generation });
   return record.payload.tokens;
 }
-async function installTokens(ctx: StoreCtx, { key, tokens, generation }: {
-  key: string;
-  tokens: OAuthTokenSet;
-  generation: number;
-}): Promise<void> {
-  const parsed = parseTokenSet({ value: tokens });
+/** Retry only a reported CAS conflict; validation and other storage failures propagate. */
+async function retryWrite({ write }: { write: () => Promise<boolean> }, _optional = {}): Promise<void> {
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
-    if (await installOnce(ctx, { key, required: { tokens: parsed, generation } })) return;
-  }
-  throw new OAuthTokenStoreError({ code: "write-conflict" });
-}
-async function deleteTokens(ctx: StoreCtx, { key }: { key: string }): Promise<void> {
-  ctx.loads.delete(key);
-  for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt += 1) {
-    if (await deleteOnce(ctx, { key })) return;
+    if (await write()) return;
   }
   throw new OAuthTokenStoreError({ code: "write-conflict" });
 }
@@ -256,7 +241,10 @@ export function createVaultOAuthTokenStore(
     async persist({ key, tokens }) {
       await fencedWrite(ctx, { key, required: { status: "active", tokens: parseTokenSet({ value: tokens }) } });
     },
-    install: ({ key, tokens, generation }) => installTokens(ctx, { key, tokens, generation }),
+    async install({ key, tokens, generation }) {
+      const parsed = parseTokenSet({ value: tokens });
+      await retryWrite({ write: () => installOnce(ctx, { key, required: { tokens: parsed, generation } }) });
+    },
     // The reason is not stored: callers may pass provider text, and status must stay secret-free.
     // The refresh token is dead after invalid_grant, so the tokens are cleared with the status change.
     async markNeedsReauth({ key }) {
@@ -264,6 +252,9 @@ export function createVaultOAuthTokenStore(
     },
     tryAcquireRefreshLease: ({ key }) => tryAcquireRefreshLease(ctx, { key }),
     releaseRefreshLease: ({ key }) => releaseRefreshLease(ctx, { key }),
-    delete: ({ key }) => deleteTokens(ctx, { key }),
+    async delete({ key }) {
+      ctx.loads.delete(key);
+      await retryWrite({ write: () => deleteOnce(ctx, { key }) });
+    },
   };
 }

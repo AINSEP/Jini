@@ -78,7 +78,7 @@ function createSharedApiGenerationFence(required: Parameters<typeof createShared
   return { assertGeneration, fencedService };
 }
 function createSharedApiBinder({ storage, bindings }: Pick<SharedApiConnectionDeps, 'storage' | 'bindings'>, { declared, target, ref }: Pick<ReturnType<typeof createSharedApiConsumer>, 'declared' | 'target' | 'ref'>) {
-  async function bind({ keyId, use }: { keyId: string; use: boolean }, _options = {}) {
+  return async function bind({ keyId, use }: { keyId: string; use: boolean }, _options = {}) {
     const context = await storage.readContext({ credentialId: keyId });
     if (!context) throw unavailable();
     const connection = await declared(context);
@@ -87,8 +87,7 @@ function createSharedApiBinder({ storage, bindings }: Pick<SharedApiConnectionDe
     if (shared?.status !== 'connected') throw unavailable();
     assertSharedOAuthCompatibility({ connection: shared, target: await target(connection) });
     await bindings.set({ consumerId: ref(connection), credentialId: keyId });
-  }
-  return bind;
+  };
 }
 function createSharedApiPreparation(required: Parameters<typeof createSharedApiConnections>[0], { storage, bindings, siteId }: Pick<SharedApiConnectionDeps, 'storage' | 'bindings' | 'siteId'>, { declared, consumer, target, ref, assertGeneration, fencedService }: ReturnType<typeof createSharedApiConsumer> & ReturnType<typeof createSharedApiGenerationFence>) {
   return async function prepare({ actorId, context, redirectUri }: { connection: DeclaredApiConnection; actorId: string; context: SharedOAuthIssuingContext; redirectUri?: string }, _options = {}) {
