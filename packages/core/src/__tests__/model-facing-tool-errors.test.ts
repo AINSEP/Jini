@@ -68,6 +68,29 @@ test('every map and registration handler is wrapped; successful values retain id
   assert.equal(await withModelFacingRegistrationErrors({ registrations: [successful], rules })[0]!.handler(ctx), result);
 });
 
+test('wrappers preserve captured map handlers and late registration handlers with their receiver and options', async () => {
+  const result = { value: 'captured' };
+  const handlers = { read: async () => result };
+  const map = withModelFacingErrors({ handlers, rules });
+  handlers.read = async () => ({ value: 'replacement' });
+  assert.equal(await map.read!(ctx), result);
+
+  const registration = { ...registrationThatThrows(null) };
+  const wrapped = withModelFacingRegistrationErrors({ registrations: [registration], rules })[0]!;
+  const calls: unknown[] = [];
+  registration.handler = async function (this: ToolRegistration, required, optional) {
+    assert.equal(this, registration);
+    assert.equal(required, ctx);
+    calls.push(optional);
+    return result;
+  };
+  assert.equal(await wrapped.handler(ctx), result);
+  const options = {};
+  assert.equal(await wrapped.handler(ctx, options), result);
+  assert.deepEqual(calls, [{}, {}]);
+  assert.equal(calls[1], options);
+});
+
 // describeErrorForLog must never echo a message: messages can quote secrets (JSON.parse input, sealer plaintext).
 test('describeErrorForLog names the class and a constant-token code, never the message', () => {
   const secret = ['tok', 'en-', 'value'].join('');

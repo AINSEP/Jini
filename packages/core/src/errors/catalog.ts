@@ -1,12 +1,11 @@
 /**
  * @file The error catalog: sentences keyed by code, bindings grouped by scope, and scoped lookup.
- * It feeds the three existing consumers of "this class is safe and its code is X" (model-facing
- * rules, caller-safe rules, the log describer) from one registration instead of adding a fourth.
+ * It supplies scoped refusal matching, HTTP status lookup and the log describer vocabulary.
  * Immutable after creation; matching runs on the failure path only.
  */
-import type { CallerSafeErrorRule, ErrorDescriberVocabulary, ModelFacingErrorRule } from '../model-facing-tool-errors.js';
+import type { ErrorDescriberVocabulary } from '../model-facing-tool-errors.js';
 import type { Logger } from '../primitives/logger.js';
-import type { ClassErrorBinding, ErrorBinding, ErrorClass, ErrorScope, ErrorText } from './bindings.js';
+import type { ErrorBinding, ErrorClass, ErrorScope, ErrorText } from './bindings.js';
 import type { ErrorSentence, ErrorSentenceSet } from './sentences.js';
 
 /** What one error means in one scope. */
@@ -29,15 +28,10 @@ export interface ErrorMatch {
 export interface ErrorCatalog {
   /** Bindings of ONE scope, in order, first match wins. Never searches another scope. No match means incident. */
   match(required: { error: unknown; scope: string }): ErrorMatch | undefined;
-  sentence(required: { code: string }): ErrorSentence | undefined;
   /** The sentence's status; `undefined` means "use the caller's own table" (a status is never `0`). */
   statusFor(required: { error: { readonly code: string } }): number | undefined;
-  modelFacingRules(required: { scope: string }): readonly ModelFacingErrorRule[];
-  callerSafeRules(required: { scope: string }): readonly CallerSafeErrorRule[];
   /** Input for the unchanged `createErrorDescriber`: every catalog code, and each labelled class. */
   describerVocabulary(): ErrorDescriberVocabulary;
-  /** Every source string a translation must cover (each message and action, once). */
-  sourceSentences(): readonly string[];
 }
 
 /**
@@ -135,12 +129,6 @@ function matchBinding(required: { error: unknown; scope: string; bindings: reado
   };
 }
 
-/** Class-to-code bindings that publish the error's own message or a fixed text: today's rule shapes. */
-function ruleBindings({ bindings }: { bindings: readonly ErrorBinding[] }): readonly (ClassErrorBinding & { text: Exclude<ErrorText, { mode: 'sentence' }> })[] {
-  return bindings.filter((binding): binding is ClassErrorBinding & { text: Exclude<ErrorText, { mode: 'sentence' }> } =>
-    !('codes' in binding) && binding.text.mode !== 'sentence');
-}
-
 function vocabulary({ scopes, sentences }: { scopes: ReadonlyMap<string, readonly ErrorBinding[]>; sentences: ReadonlyMap<string, ErrorSentence> }): ErrorDescriberVocabulary {
   const codes = new Set<string>(sentences.keys());
   const labels = new Map<ErrorClass, string>();
@@ -161,11 +149,6 @@ function vocabulary({ scopes, sentences }: { scopes: ReadonlyMap<string, readonl
  * discriminant's result counts only if it is in the binding's own list; an arbitrary error is never
  * matched by its own `code` property, which is caller-writable.
  *
- * Rules returned for the model and for returned results are field-for-field today's rule shapes:
- * `own-message` gives no `message` (the error's own message is published), `fixed` gives
- * `message: text`. `sentence`-mode and discriminant bindings are not in them, so such a class stays
- * unlisted for the model, which is the redacting default.
- *
  * @throws TypeError when a scope lists a superclass before its subclass, and (unless `onDuplicate: 'warn'`) for a duplicate sentence or scope.
  * @complexity O(codes + bindings²) to build; O(bindings in the scope) per match.
  */
@@ -175,23 +158,12 @@ export function createErrorCatalog(
   const sentences = indexSentences({ sets: required.sentences, optional });
   const scopes = indexScopes({ scopes: required.scopes, optional });
   const describer = vocabulary({ scopes, sentences });
-  const source = [...new Set([...sentences.values()].flatMap(sentence => [sentence.message, sentence.action]))];
   return {
     match: ({ error, scope }) => {
       const bindings = scopes.get(scope);
       return bindings === undefined ? undefined : matchBinding({ error, scope, bindings, sentences });
     },
-    sentence: ({ code }) => sentences.get(code),
     statusFor: ({ error }) => sentences.get(error.code)?.status,
-    modelFacingRules: ({ scope }) => ruleBindings({ bindings: scopes.get(scope) ?? [] }).map(binding => ({
-      error: binding.error, code: binding.code,
-      ...(binding.text.mode === 'fixed' ? { message: binding.text.text } : {}),
-      ...(binding.guidance === undefined ? {} : { guidance: binding.guidance }),
-    })),
-    callerSafeRules: ({ scope }) => ruleBindings({ bindings: scopes.get(scope) ?? [] }).filter((binding): binding is ClassErrorBinding & { text: Extract<ErrorText, { mode: 'fixed' }> } => binding.text.mode === 'fixed').map(binding => ({
-      error: binding.error, message: binding.text.text,
-    })),
     describerVocabulary: () => describer,
-    sourceSentences: () => source,
   };
 }

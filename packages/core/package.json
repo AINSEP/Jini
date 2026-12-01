@@ -146,7 +146,6 @@
       "./errors/bindings": "universal",
       "./errors/catalog": "universal",
       "./errors/reporter": "universal",
-      "./errors/approved-cause": "universal",
       "./errors/disclosure": "universal",
       "./errors/idioms": "universal",
       "./errors/error-id": "universal",
@@ -345,8 +344,7 @@
         "src/errors/reporter.ts",
         "src/errors/disclosure.ts",
         "src/errors/incident-text.ts",
-        "src/errors/sentences.ts",
-        "src/errors/approved-cause.ts"
+        "src/errors/sentences.ts"
       ],
       "forbidden": {
         "universal": [
@@ -1041,11 +1039,6 @@
       "types": "./dist/errors/reporter.d.ts",
       "import": "./dist/errors/reporter.js",
       "default": "./dist/errors/reporter.js"
-    },
-    "./errors/approved-cause": {
-      "types": "./dist/errors/approved-cause.d.ts",
-      "import": "./dist/errors/approved-cause.js",
-      "default": "./dist/errors/approved-cause.js"
     },
     "./errors/disclosure": {
       "types": "./dist/errors/disclosure.d.ts",
