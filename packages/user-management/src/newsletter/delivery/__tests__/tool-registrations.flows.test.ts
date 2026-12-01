@@ -7,8 +7,6 @@ import { InMemoryNewsletterCampaignRepo, InMemoryNewsletterListRepo } from "../.
 import type { CampaignRecord, CampaignStatus } from "../../types.js";
 import {
   buildNewsletterDeliveryRegistrations,
-  contributeNewsletterDeliveryTools,
-  newsletterDeliveryDerivedRisk,
   type NewsletterDeliveryToolDeps,
 } from "../tool-registrations.js";
 
@@ -242,8 +240,4 @@ describe("newsletter_send_campaign run", () => {
     expect(await h.tool("newsletter_send_campaign").handler(ctx({ campaignId: "camp" }))).toEqual({ delivered: false, mailDeliveryAvailable: false, note: "copy-mail-off" });
     expect(freezeAudience).not.toHaveBeenCalled();
   });
-});
-
-it("contributes delivery under its own domain key with the same builder and risk map", () => {
-  expect(contributeNewsletterDeliveryTools()).toEqual({ domain: "newsletter-delivery", build: buildNewsletterDeliveryRegistrations, risk: newsletterDeliveryDerivedRisk });
 });

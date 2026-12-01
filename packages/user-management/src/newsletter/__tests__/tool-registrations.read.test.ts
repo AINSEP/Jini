@@ -1,16 +1,13 @@
 import { expect, it, vi } from "vitest";
-import { buildNewsletterRegistrations, contributeNewsletterTools, newsletterDerivedRisk } from "../tool-registrations.js";
+import { buildNewsletterRegistrations, newsletterDerivedRisk } from "../tool-registrations.js";
 import { toNewsletterSendPipelineDeps } from "../tool-registrations.deps.js";
 import { call, campaignRow, listRow, newsletterHarness, sendRow, subscriptionRow } from "./tool-registrations.harness.js";
 
-it("registers every catalog tool with its derived risk, and contributes under the newsletter domain", () => {
+it("registers every catalog tool with its derived risk", () => {
   const { deps } = newsletterHarness();
   const registrations = buildNewsletterRegistrations(deps);
   expect(registrations.map(row => row.descriptor.id).sort()).toEqual([...newsletterDerivedRisk.keys()].sort());
-  const contributor = contributeNewsletterTools();
-  expect(contributor.domain).toBe("newsletter");
-  expect(contributor.risk).toBe(newsletterDerivedRisk);
-  expect(contributor.build(deps, { surfaceExchanges: { open: vi.fn(), deliver: vi.fn(), findTypedAnswerTarget: vi.fn(), size: vi.fn() } }).map(row => row.descriptor.id)).toEqual(registrations.map(row => row.descriptor.id));
+
 });
 
 it("newsletter_list_campaigns asks for the read permission, filters by status and hides plumbing fields", async () => {

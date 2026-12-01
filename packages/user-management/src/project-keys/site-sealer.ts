@@ -11,13 +11,13 @@ export function ownerKeyHandleOnly({ keyring, derivationRefusedMessage }: { keyr
 }
 
 /** Extract only the selected identity from Jini's frozen vault AAD; the full AAD is compared below. */
-function selectedIdentity({ aad, ownerScope, accessRefusedMessage }: { aad: string | undefined } & Pick<Parameters<typeof siteGrantedSealer>[0], "ownerScope" | "accessRefusedMessage">): { workspaceId: string; id: string } {
+function selectedIdentity({ aad, ownerScope, accessRefusedMessage }: { aad: string | undefined } & Pick<Parameters<typeof siteGrantedSealer>[0], "ownerScope" | "accessRefusedMessage">): string {
   const prefix = 'secrets-vault:v1:';
   if (!aad?.startsWith(prefix)) throw refused(accessRefusedMessage);
   let value: unknown;
   try { value = JSON.parse(aad.slice(prefix.length)); } catch { throw refused(accessRefusedMessage); }
   if (!isOwnerKeyIdentity(value, ownerScope)) throw refused(accessRefusedMessage);
-  return { workspaceId: value[0], id: value[1] };
+  return value[1];
 }
 
 /** Only API-key AAD under the fixed owner scope can reach the owner's crypto service. */
@@ -51,8 +51,7 @@ export function siteGrantedSealer({ allowed, sealer, ownerScope, accessRefusedMe
   return {
     seal: ({ plaintext, key, aad }) => sealer.seal({ plaintext, key, aad }),
     open: async (input, options = {}) => {
-      const identity = selectedIdentity({ aad: options.aad, ownerScope, accessRefusedMessage });
-      const access = { credentialId: identity.id };
+      const access = { credentialId: selectedIdentity({ aad: options.aad, ownerScope, accessRefusedMessage }) };
       if (!await allowed(access)) throw refused(accessRefusedMessage);
       const plaintext = await sealer.open(input, options);
       if (!await allowed(access)) throw refused(accessRefusedMessage);

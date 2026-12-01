@@ -14,11 +14,10 @@ Roles/policies are composed through `@jini-ai/user-management/admin/react`; see
 roles screens and their presentation-controller exports were removed on 2026-10-03.
 The remaining standalone screens below keep their existing wiring.
 
-Import components/hooks/types from `@jini-ai/user-management/react`; import fakes from `/react/testing`. Supply workspace/actor-bound ports and `Translate` from `@jini-ai/ui/panel-kit`. Users requires its `FetchQueryProvider` and a host/workspace/actor-specific `queryScope`. Login and Members use local hook state. No component chooses an HTTP transport.
+Import components/hooks/types from `@jini-ai/user-management/react`; import fakes from `/react/testing`. Supply workspace/actor-bound ports and `Translate` from `@jini-ai/ui/panel-kit`. Users requires its `FetchQueryProvider` and a host/workspace/actor-specific `queryScope`. The login hook and Members use local hook state. The mounted sign-in screen is `@jini-ai/admin/screens/auth/Login`. No component chooses an HTTP transport.
 
 | Component | Required props | Optional props |
 |---|---|---|
-| `Login` / `LoginProps` | `port: LoginPort; translate: Translate; productName: string; onLogin: (user: AdminUser) => void` | `initialUsername?: string; useLoginHook?: typeof useLogin` |
 | `Users` / `UsersProps` | `port: UsersPort; translate: Translate; queryScope: string` | `useUsersHook?: typeof useUsers; openOwnPasswordReset?: boolean; onOwnPasswordResetClosed?: () => void` |
 | `Members` / `MembersProps` | `port: MembersPort; translate: Translate; useMembersHook: (required: MembersDependencies, optional?: MembersOptions) => MembersController` | `refresh?: IdentityRefreshPort; queryScope?: string; description?: string; emptyDescription?: string; renderServerLabel?: (required: { value: string }) => ReactNode` |
 | `UserManagePanel` / `UserManagePanelProps` | `principalId: string; manage: UserManageController; t: (key: string) => string` | None |
@@ -42,7 +41,7 @@ UserRow and UsersTable are internal components even though their props types are
 
 ## Observable interaction rules
 
-- Login renders caller branding and translated sign-in text. Username defaults to blank unless `initialUsername` is supplied. Submit passes the current username/password unchanged to `LoginPort`, disables the submit button while busy, and calls `onLogin` with the returned user. Initial username changes do not overwrite a mounted draft.
+- `useLogin` supplies state to the host sign-in screen. Username defaults to blank unless `initialUsername` is supplied. Submit passes the current username/password unchanged to `LoginPort`, reports busy state, and calls `onLogin` with the returned user. Initial username changes do not overwrite a mounted draft.
 - Users displays loading/error/empty/roster states, creates credentials, edits email, assigns roles/attaches policies, enables/disables accounts, resets passwords, and requests host user deletion. Grant labels resolve IDs to supplied names and fall back to IDs if missing. List order follows port output.
 - Users requires confirmation before disable or delete. Delete visibility uses the `canManageUserTrash` value from `me`; it defaults false until a successful identity response. This is presentation gating; the consumer must authorize mutations independently.
 - User creation/reset password fields use `autocomplete="new-password"`. Reset has separate confirmation text and visibility toggles. Mismatch blocks the dialog's confirm callback; the headless `useUsers.confirmResetPassword` checks only target/password presence. Confirmation and reveal flags clear on target change/close. Create/reset failures retain relevant drafts; successful reset closes and clears the new password.
@@ -57,13 +56,13 @@ Async settlement guards and cache lifetime are specified in [state.spec.md](stat
 
 ## Styling and translation
 
-No package-specific CSS custom properties, stylesheet export, or theme object is defined. The host supplies styles for the source's semantic class hooks, including `login-screen`, `login-card`, `login-error`, `notice`, `error`, `card`, `empty-state`, `integrations-form`, `form-measure`, `editor-actions`, `save-error`, `muted-cell`, `status`, `status-active`, `status-disabled`, `status-pending`, `member-detail`, and `visually-hidden`. Shared DataTable, RowMenu, ConfirmDialog, InfoTip, and TabBar visuals come from peer packages and their theme contracts.
+No package-specific CSS custom properties, stylesheet export, or theme object is defined. The host supplies styles for the source's semantic class hooks, including `notice`, `error`, `card`, `empty-state`, `integrations-form`, `form-measure`, `editor-actions`, `save-error`, `muted-cell`, `status`, `status-active`, `status-disabled`, `status-pending`, `member-detail`, and `visually-hidden`. Shared DataTable, RowMenu, ConfirmDialog, InfoTip, and TabBar visuals come from peer packages and their theme contracts.
 
 Consumer translation applies to controls, headings, mapped transport errors, and confirmation copy. User-provided names/emails/IDs are data. Native Error messages can display verbatim. Some source strings are translated as fragments/dynamic keys; this package supplies neither a locale dictionary nor a guarantee that every sentence can be reordered through a single translation key.
 
 ## Accessibility and automation
 
-The UI uses native forms/buttons/selects, label-wrapped credential/create fields, headings, tables, and member detail description lists. Login focuses username and sets `autocomplete="username"` / `"current-password"`. User/member expansion buttons expose `aria-expanded`. Password visibility buttons have translated `aria-label` and `aria-pressed`; decorative icons use `aria-hidden`. Password mismatch/error paragraphs and member row errors use `role="alert"`. Permission-removal buttons have a translated action label including the permission.
+The UI uses native forms/buttons/selects, label-wrapped credential/create fields, headings, tables, and member detail description lists. User/member expansion buttons expose `aria-expanded`. Password visibility buttons have translated `aria-label` and `aria-pressed`; decorative icons use `aria-hidden`. Password mismatch/error paragraphs and member row errors use `role="alert"`. Permission-removal buttons have a translated action label including the permission.
 
 Row-menu trigger labels identify the relevant user/role/policy/member. Dialog/menu/tab keyboard behavior and focus handling are provided by shared peers; this package does not independently implement a focus trap. Loading and most other error notices are plain text, without a universal live-region guarantee. Generated `data-agent-*` handles support automation but are not substitutes for accessible names. Mounting duplicate screens in one document can repeat fixed password-field IDs/automation handles; the host owns that composition.
 

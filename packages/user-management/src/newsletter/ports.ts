@@ -24,7 +24,6 @@
 import type { UUID } from "@jini-ai/core/primitives";
 import type { ListPage } from "@jini-ai/core/list-page";
 import type { NewsletterSaveOptions } from "./save-guard.js";
-export type { NewsletterSaveOptions } from "./save-guard.js";
 import type {
   AudienceSnapshotRow,
   CampaignRecord,
@@ -34,8 +33,6 @@ import type {
   SendRow,
   SubscriptionRow,
 } from "./types.js";
-
-export type { PositionalMailer as MailerPort } from "@jini-ai/core/contracts/mail";
 
 /* ------------------------------------------------------------------------------------------------
  * SubscriberDirectoryPort — the Members seam (READ-only; Members owns the write side)

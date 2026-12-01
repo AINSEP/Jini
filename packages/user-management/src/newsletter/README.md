@@ -6,9 +6,9 @@ Every module is a leaf subpath. There is no `newsletter` barrel, so import each 
 
 | Subpath | Runtime | Provides |
 |---|---|---|
-| `newsletter/types` | universal | Row and record shapes, `NEWSLETTER_CAMPAIGN_TYPE`, `NEWSLETTER_PERMISSIONS` |
+| `newsletter/types` | universal | Campaign, audience, subscription and delivery row shapes |
 | `newsletter/errors` | universal | One typed error per failure. The host maps them to HTTP status codes. |
-| `newsletter/ports` | universal | Repository ports, `MembersConsentCapability`, `SubscriberDirectoryPort`, `SendBatchJob`, and `MailerPort` (an alias of core's `PositionalMailer`) |
+| `newsletter/ports` | universal | Repository ports, `MembersConsentCapability`, `SubscriberDirectoryPort`, `SendBatchJob` |
 | `newsletter/campaign` | universal | `transitionCampaignStatus`, the campaign status state machine |
 | `newsletter/hooks` | universal | `createHookRegistry`, the fail-closed `recipient.filter` and `beforeSend` chain |
 | `newsletter/lists` | universal | `saveList`, `archiveList`, `ensureDefaultList` |

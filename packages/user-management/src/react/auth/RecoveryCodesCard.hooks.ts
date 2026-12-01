@@ -2,13 +2,7 @@ import { createRecoveryKitDownload as createJiniRecoveryKitDownload, type useRec
 import type { UserFacingError } from '@jini-ai/core';
 
 import { type Translate } from '@jini-ai/core/text';
-export interface OwnerRecoveryStatus { isOwner: boolean; available: boolean; desktopOwnerReset: boolean }
-export interface OwnerRecoveryPort {
-  status(): Promise<OwnerRecoveryStatus>;
-  issue(input: { password: string; code?: string }, optional?: Record<string, never>): Promise<{ codes: string[] }>;
-  reset(input: { password: string }, optional?: Record<string, never>): Promise<void>;
-  recover(input: { code: string; password: string }, optional?: Record<string, never>): Promise<void>;
-}
+import type { OwnerRecoveryPort } from './owner-recovery-api.js';
 /** The host's redacting formatter. `secrets` carries the exact submitted values, because a driver may
  * echo them without a label; the host's redactor scrubs them from the message and the details. */
 export type OwnerRecoveryFailureFormatter = (

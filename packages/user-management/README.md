@@ -9,7 +9,7 @@ All current entries are included in the unchanged 0.1.0 package version:
 | `@jini-ai/user-management/session-bootstrap` | Universal | Initial identity read with one admitted bootstrap, probe-then-redeem decision, plain-HTTP loopback URL guard |
 | `@jini-ai/user-management/server` | Node | Auth, sessions, grants, administration, hashing, memory repos, seeding, migrations, tool metadata/parser and registration composition |
 | `@jini-ai/user-management/server/sql` | Node | Kysely SQL stores for the owner recovery-code, passkey and MFA ports and the role/principal assignment repos; the host injects the kernel, `IdentityTransactionPort` and table names (`kysely` is an optional peer, used type-only) |
-| `@jini-ai/user-management/react` | Browser | Login, Users, Members, hooks, browser DTOs and typed host ports |
+| `@jini-ai/user-management/react` | Browser | Users, Members, login hooks, browser DTOs and typed host ports |
 | `@jini-ai/user-management/react/testing` | Browser | Generalized fake login/users/roles/members ports |
 | `@jini-ai/user-management/react/kit` | Browser | The UI contract the screens render through: four components and five hooks, provided once by the host via `UserManagementKitProvider` |
 | `@jini-ai/user-management/admin/react` | Browser | Composable roles/policies module and lazy screens using ui-kit |
@@ -27,7 +27,7 @@ Server entry imports never pull in React or a native binding eagerly.
 `ensurePrincipal({ principalRepo, externalId, displayName }, { workspaceId, clock })` from the server entry ensures only a credential-free user principal (no roles/policies), using the trimmed external ID as its principal ID; scope defaults to `"local"`, inputs allow 1–255 trimmed characters, and existing rows remain unchanged. It requires the optional atomic `PrincipalRepoPort.insertIfAbsent` capability (otherwise it fails closed); durable adapters must enforce composite-key uniqueness across processes. `InMemoryPrincipalRepo` implements it for tests/dev only.
 
 React consumers install compatible React/React DOM peers (and `@jini-ai/ui-kit` for the roles/policies
-module). These peers are optional for universal/server consumers. The Users, Members and Login screens
+module). These peers are optional for universal/server consumers. The Users and Members screens
 import no `ui` or `admin` component: they render through `<UserManagementKitProvider kit={...}>`
 (`@jini-ai/user-management/react/kit`: four component slots, five hook slots), which the host mounts once
 at its root with its own implementations (`const kit = {...} satisfies UserManagementKit`). Mount the
@@ -35,7 +35,7 @@ provider inside the host's query provider; the fetch hooks in the kit own the ca
 see [roles administration wiring and cleanup](./src/admin/PORT.md).
 Member timestamps use `formatTimestamp({ iso }, { viewerTimeZone })` from `@jini-ai/core/text`; omit `viewerTimeZone` to show the stored time as written.
 Supply `port`, `translate` and a session/workspace `queryScope`.
-Login requires `productName`. Members requires a host-bound `useMembersHook` (bind the exported `useMembers`
+The sign-in screen lives at `@jini-ai/admin/screens/auth/Login`; `useLogin` remains here. Members requires a host-bound `useMembersHook` (bind the exported `useMembers`
 or your own controller hook; the screen has no default) and optionally accepts a host-filtered refresh port.
 Screen ports use object IDs and separate optional fields. The fake roles port
 retains a policy's name when an update omits it or supplies `undefined`.
