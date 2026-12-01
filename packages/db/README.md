@@ -306,15 +306,10 @@ COMMIT followed by a successful ROLLBACK, or a stray ROLLBACK with nothing open,
 The exported error constructor is `new SqliteClientError({ code }, { cause })`; its second object
 is optional.
 
-`@jini-ai/db/migrate` adds `migrate({ kernel, steps, ledgerTable }, options = {})`, which
-delegates to `runMigrations`. Both accept these optional `MigrationOptions` fields:
+`@jini-ai/db/migrate` exposes `runMigrations(kernel, steps, options)`, where
+`options.ledgerTable` is required. It accepts these optional `MigrationOptions` fields:
 
 ```ts
-declare function migrate(
-  required: { kernel: StorageKernel<unknown>; steps: readonly MigrationStep[]; ledgerTable: string },
-  optional?: Omit<MigrationOptions, "ledgerTable">
-): Promise<MigrationReport>;
-
 interface MigrationExtensions {
   atomicity?: "step" | "batch";
   historyCheck?: "known" | "ordered-prefix";

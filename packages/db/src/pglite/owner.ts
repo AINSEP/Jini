@@ -45,7 +45,7 @@ import type { PgliteClass } from "./types.js";
  */
 
 /** The low-memory settings added to `PGlite.defaultStartParams` (`initialMemory` stays at its 128 MB minimum). */
-export const PGLITE_LOW_MEMORY_SETTINGS: readonly string[] = [
+const PGLITE_LOW_MEMORY_SETTINGS: readonly string[] = [
   "-c",
   "shared_buffers=16MB",
   "-c",
@@ -124,7 +124,7 @@ export interface OwnerProcessPort {
 }
 
 /** Optional ports for the owner's filesystem and process access; both default to Node's own. */
-export interface OwnerPorts {
+interface OwnerPorts {
   fs?: OwnerFsPort;
   proc?: OwnerProcessPort;
 }
@@ -489,19 +489,17 @@ export async function startPgliteOwner(
   const releaseLock = acquireOwnerLock({ dataDir, lockFileName: required.lockFileName }, io);
   const { db, server } = await bootOwnerServer({ required, optional, io, dataDir, socketDir, socketPath, releaseLock });
 
-  const serving = server;
-  const open = db;
   let closing: Promise<void> | undefined;
   const owner: PgliteOwner = {
     socketPath,
     socketDir,
-    runExclusive: (fn) => serving.runExclusive(fn),
+    runExclusive: (fn) => server.runExclusive(fn),
     close() {
       closing ??= (async () => {
         runningOwners.delete(dataDir);
         try {
-          await serving.stop();
-          await open.close();
+          await server.stop();
+          await db.close();
         } finally {
           fs.rmSync(socketPath, { force: true });
           releaseLock();

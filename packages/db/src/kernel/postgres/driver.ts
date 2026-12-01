@@ -1,8 +1,8 @@
 import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
-import { Kysely, PostgresDialect } from "kysely";
 
 import { PG_PARSERS } from "../../core/index.js";
-import { buildKernel, postgresLockKey, type KyselyKernel } from "../index.js";
+import type { KyselyKernel } from "../port.js";
+import { nodePostgresKernel } from "./node-kernel.js";
 import { type PgModule, pgTypesFor } from "../../core/pg-types.js";
 
 /**
@@ -46,17 +46,5 @@ export function openPostgresKernel<DB>(
     }
     return client;
   };
-  const base = new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
-  return buildKernel<DB>({ driver: {
-    dialect: "postgres",
-    transport: "node-postgres",
-    capabilities: { interactiveTransactions: true, atomicBatch: true, transactionalDdl: true, backup: false },
-    ready: Promise.resolve(),
-    base,
-    oneConnection: false,
-    poolMax: optional.max ?? 10,
-    begin: (body) => base.transaction().execute((tx) => body(tx)),
-    lockKey: postgresLockKey,
-    close: () => base.destroy(),
-  } });
+  return nodePostgresKernel<DB>({ pool, transport: "node-postgres", oneConnection: false }, { poolMax: optional.max ?? 10 });
 }

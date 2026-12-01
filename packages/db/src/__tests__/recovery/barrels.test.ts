@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import * as corePgTypes from "../../core/pg-types.js";
-import * as postgres from "../../postgres/index.js";
-import * as postgresTypes from "../../postgres/types.js";
+import * as core from "../../core/index.js";
 import * as recovery from "../../recovery/index.js";
 import { resolveDeepLinkContext } from "../../recovery/deep-link.js";
 import { resolveDegradedBanner } from "../../recovery/degraded-banners.js";
@@ -19,14 +18,13 @@ import { buildRestoreHooks, RestorePointNotFoundError, toRecoveryResult } from "
 import { createRestorePoint } from "../../recovery/restore-point-create.js";
 
 /**
- * @file The `./postgres` and `./recovery` entry points are re-export barrels: each must hand a
+ * @file The `./core` and `./recovery` entry points are re-export barrels: each must hand a
  * consumer the very implementation its source module defines, not a copy or a stale twin.
  */
 
-test("the postgres entry and its compatibility path re-export core's pg type policy unchanged", () => {
-  assert.equal(postgres.pgTypesFor, corePgTypes.pgTypesFor);
-  assert.deepEqual(Object.keys(postgresTypes).sort(), Object.keys(corePgTypes).sort());
-  for (const name of Object.keys(corePgTypes) as Array<keyof typeof corePgTypes>) assert.equal(postgresTypes[name], corePgTypes[name], name);
+test("the core entry re-exports its pg type policy unchanged", () => {
+  assert.equal(core.pgTypesFor, corePgTypes.pgTypesFor);
+  for (const name of Object.keys(corePgTypes) as Array<keyof typeof corePgTypes>) assert.equal(core[name], corePgTypes[name], name);
 });
 
 test("the recovery entry exposes each recovery module's own implementation", () => {

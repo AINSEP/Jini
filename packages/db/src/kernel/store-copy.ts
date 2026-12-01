@@ -89,17 +89,11 @@ const quotedName = (table: { schema: string; name: string }): string =>
 const isLedger = (table: { schema: string; name: string }, scope: StoreCopyScope) => scope.ledgers.some((l) => l.schema === table.schema && l.name === table.name);
 
 /** Every non-excluded base table in the moved schemas, with columns and primary key, in a stable order. */
-async function readCatalogInternal(kernel: KyselyKernel<unknown>, scope: StoreCopyScope): Promise<CatalogTable[]> {
+export async function readCatalog({ kernel, scope }: { kernel: KyselyKernel<unknown>; scope: StoreCopyScope }, _optional = {}): Promise<CatalogTable[]> {
   const schemas = sql.join(scope.schemas.map((s) => sql.lit(s)));
   const columns = await kernel.query<{
-    schema: string;
-    table: string;
-    column: string;
-    type: string;
-    not_null: boolean;
-    expression: string | null;
-    identity: string;
-    generated: string;
+    schema: string; table: string; column: string; type: string;
+    not_null: boolean; expression: string | null; identity: string; generated: string;
   }>(sql`
     SELECT n.nspname AS schema, c.relname AS table, a.attname AS column, format_type(a.atttypid, a.atttypmod) AS type,
            a.attnotnull AS not_null, pg_get_expr(d.adbin, d.adrelid) AS expression, a.attidentity::text AS identity,
@@ -168,9 +162,9 @@ async function readIndexes(kernel: KyselyKernel<unknown>, scope: StoreCopyScope)
  * The target's tables that hold rows (ledgers aside). A move goes into an empty database only.
  * @returns `schema.table` names, empty when the target may be used.
  */
-async function nonEmptyTablesInternal(kernel: KyselyKernel<unknown>, scope: StoreCopyScope): Promise<string[]> {
+export async function nonEmptyTables({ kernel, scope }: { kernel: KyselyKernel<unknown>; scope: StoreCopyScope }, _optional = {}): Promise<string[]> {
   const found: string[] = [];
-  for (const table of await readCatalogInternal(kernel, scope)) {
+  for (const table of await readCatalog({ kernel, scope })) {
     if (isLedger(table, scope)) continue;
     const [row] = await kernel.query<{ any: boolean }>(sql`SELECT EXISTS (SELECT 1 FROM ${tableRef(table)}) AS any`);
     if (row?.any) found.push(qualified(table));
@@ -179,7 +173,7 @@ async function nonEmptyTablesInternal(kernel: KyselyKernel<unknown>, scope: Stor
 }
 
 /** Throws unless both ledgers hold the same steps with the same checksums on both sides. */
-async function assertLedgersAgreeInternal(source: KyselyKernel<unknown>, target: KyselyKernel<unknown>, scope: StoreCopyScope): Promise<void> {
+export async function assertLedgersAgree({ source, target, scope }: { source: KyselyKernel<unknown>; target: KyselyKernel<unknown>; scope: StoreCopyScope }, _optional = {}): Promise<void> {
   for (const ledger of scope.ledgers) {
     const read = async (kernel: KyselyKernel<unknown>) =>
       (await kernel.query<{ id: string; checksum: string }>(sql`SELECT id, checksum FROM ${tableRef(ledger)} ORDER BY id`))
@@ -205,9 +199,6 @@ function columnDdl(column: CatalogColumn): RawBuilder<unknown> {
   return ddl;
 }
 
-/** The columns a row is copied through (a generated column is recomputed by the target). */
-const copiedColumns = (table: CatalogTable) => table.columns.filter((c) => !c.generated);
-
 /**
  * Copies the table's non-generated columns through their Postgres text representation.
  * Reads source rows and inserts into the caller's target transaction; driver/SQL errors propagate.
@@ -215,7 +206,8 @@ const copiedColumns = (table: CatalogTable) => table.columns.filter((c) => !c.ge
  * @complexity O(rows × columns) work and O(batch rows × columns) memory.
  */
 async function copyRows(source: KyselyKernel<unknown>, target: KyselyKernel<unknown>, table: CatalogTable): Promise<number> {
-  const columns = copiedColumns(table);
+  // A generated column is recomputed by the target.
+  const columns = table.columns.filter((c) => !c.generated);
   if (columns.length === 0) return 0;
   const batch = Math.max(1, Math.min(BATCH_ROWS, Math.floor(MAX_BIND_PARAMETERS / columns.length)));
   const select = sql.join(columns.map((c) => sql`${sql.ref(c.name)}::text AS ${sql.ref(c.name)}`));
@@ -239,15 +231,11 @@ async function copyRows(source: KyselyKernel<unknown>, target: KyselyKernel<unkn
   }
 }
 
-/** Each primary-key column as text, for the fingerprint's key concatenation. */
-function primaryKeyTexts(table: CatalogTable) {
-  return table.primaryKey.map((c) => sql`${sql.ref(c)}::text`);
-}
-
 /** Row count and an order-independent checksum of the primary keys (count only without one). */
 async function fingerprint(kernel: KyselyKernel<unknown>, table: CatalogTable): Promise<string> {
+  // Each primary-key column uses the database's text form for key concatenation.
   const key =
-    table.primaryKey.length === 0 ? sql`''` : sql`concat_ws(E'\\t', ${sql.join(primaryKeyTexts(table))})`;
+    table.primaryKey.length === 0 ? sql`''` : sql`concat_ws(E'\\t', ${sql.join(table.primaryKey.map((c) => sql`${sql.ref(c)}::text`))})`;
   const [row] = await kernel.query<{ n: number; sum: string }>(
     sql`SELECT count(*)::int AS n, md5(coalesce(string_agg(k, E'\\n' ORDER BY k COLLATE "C"), '')) AS sum
         FROM (SELECT ${key} AS k FROM ${tableRef(table)}) keyed`
@@ -315,15 +303,13 @@ async function verifyFingerprints(
  *   holds rows once locked, a table cannot be recreated, or a table's rows do not verify.
  * @complexity O(total rows) reads and writes, in batches of {@link BATCH_ROWS}.
  */
-async function copyPgStoreInternal(
-  source: KyselyKernel<unknown>,
-  target: KyselyKernel<unknown>,
-  scope: StoreCopyScope,
+export async function copyPgStore(
+  { source, target, scope }: { source: KyselyKernel<unknown>; target: KyselyKernel<unknown>; scope: StoreCopyScope },
   optional: { onCopied?: () => Promise<void> } = {}
 ): Promise<CopiedTable[]> {
-  await assertLedgersAgreeInternal(source, target, scope);
-  const sourceTables = (await readCatalogInternal(source, scope)).filter((t) => !isLedger(t, scope));
-  const targetTables = new Map((await readCatalogInternal(target, scope)).map((t) => [qualified(t), t]));
+  await assertLedgersAgree({ source, target, scope });
+  const sourceTables = (await readCatalog({ kernel: source, scope })).filter((t) => !isLedger(t, scope));
+  const targetTables = new Map((await readCatalog({ kernel: target, scope })).map((t) => [qualified(t), t]));
   assertSharedTableShapesAgree({ sourceTables, targetTables });
   const created = sourceTables.filter((t) => !targetTables.has(qualified(t)));
   const createdIds = new Set(created.map(qualified));
@@ -340,7 +326,7 @@ async function copyPgStoreInternal(
     // after the caller's check would otherwise be lost or mixed in.
     const existing = [...targetTables.values()].filter((t) => !isLedger(t, scope));
     if (existing.length > 0) await target.execute(sql`LOCK TABLE ${sql.join(existing.map(tableRef))} IN ACCESS EXCLUSIVE MODE`);
-    const occupied = await nonEmptyTablesInternal(target, scope);
+    const occupied = await nonEmptyTables({ kernel: target, scope });
     if (occupied.length > 0) throw new StoreCopyError(`the target database already holds data (${occupied.join(", ")}); nothing was copied`);
 
     for (const table of created) {
@@ -365,9 +351,3 @@ async function copyPgStoreInternal(
     return report;
   });
 }
-
-/** Public copy API: required host scope and borrowed kernels; no new kernel is opened. */
-export function readCatalog({ kernel, scope }: { kernel: KyselyKernel<unknown>; scope: StoreCopyScope }, _optional = {}) { return readCatalogInternal(kernel, scope); }
-export function nonEmptyTables({ kernel, scope }: { kernel: KyselyKernel<unknown>; scope: StoreCopyScope }, _optional = {}) { return nonEmptyTablesInternal(kernel, scope); }
-export function assertLedgersAgree({ source, target, scope }: { source: KyselyKernel<unknown>; target: KyselyKernel<unknown>; scope: StoreCopyScope }, _optional = {}) { return assertLedgersAgreeInternal(source, target, scope); }
-export function copyPgStore({ source, target, scope }: { source: KyselyKernel<unknown>; target: KyselyKernel<unknown>; scope: StoreCopyScope }, optional: { onCopied?: () => Promise<void> } = {}) { return copyPgStoreInternal(source, target, scope, optional); }

@@ -69,7 +69,7 @@ function sourceFiles(dir: string): string[] {
 describe("database import isolation", () => {
   it("scans every production TypeScript file and confines optional dependencies", () => {
     const files = sourceFiles(sourceRoot);
-    expect(files).toContain(join(sourceRoot, "postgres/types.ts"));
+    expect(files).toContain(join(sourceRoot, "core/pg-types.ts"));
     expect(files).toContain(join(sourceRoot, "pglite/owner.ts"));
     expect(files).toContain(join(sourceRoot, "kernel/port.ts"));
     expect(files.flatMap(file => violations(relative(sourceRoot, file), readFileSync(file, "utf8")).map(v => `${file}: ${v}`))).toEqual([]);

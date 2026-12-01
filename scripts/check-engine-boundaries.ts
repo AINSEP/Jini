@@ -49,7 +49,7 @@ const FORBIDDEN_TOP_LEVEL_DIRS = ['foundry', 'examples', 'AI-Dev-Shop'];
 
 /** Approved db entry points only: private implementation paths remain forbidden by R2. */
 const DB_PUBLIC_IMPORTS = new Set([
-  '@jini-ai/db/core', '@jini-ai/db/sqlite', '@jini-ai/db/pglite', '@jini-ai/db/postgres',
+  '@jini-ai/db/core', '@jini-ai/db/sqlite', '@jini-ai/db/pglite',
   '@jini-ai/db/kernel', '@jini-ai/db/kernel/sqlite', '@jini-ai/db/kernel/pglite',
   '@jini-ai/db/kernel/postgres', '@jini-ai/db/migrate', '@jini-ai/db/package.json',
 ]);
