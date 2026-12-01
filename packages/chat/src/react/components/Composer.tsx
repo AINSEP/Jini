@@ -5,7 +5,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  * The dumb, presentational half of the composer: takes a `useComposer()`
  * controller (headless state) plus a few UI-only props and renders the
  * textarea/attachment-tray/send-button chrome. Slot extraction points
- * (`ComposerPlusItem[]`, `leadingAccessories`, `footerAccessories`, the mention popover) are
+ * (`ComposerPlusItem[]`, `leadingAccessories`, `footerAccessories`) are
  * generalized from OD's `ChatComposer.tsx` decomposition
  * (`ComposerPlusMenu`/`LibraryPicker`/`SessionModeToggle`-equivalent) per
  * `ADS-memory/reports/jini-port/recon/r4b-webui-design.md` §2/§3 — this component renders

@@ -32,10 +32,7 @@ export type {
   ArtifactRenderer,
 } from './artifact-types.js';
 export type {
-  AgentOption,
   AgentSelection,
-  AnalyticsAdapter,
-  AnnotationAdapter,
   AttachmentTraySlot,
   ComposerDiscoveryArgument,
   ComposerDiscoveryGroup,
@@ -44,17 +41,11 @@ export type {
   ComposerDiscoverySelection,
   ComposerPlusItem,
   ComposerSlots,
-  FilePreviewSlot,
   I18nAdapter,
-  MentionResult,
-  MentionSource,
-  ModelAgentPickerSlot,
   ProjectContextValue,
 } from './slots.js';
 export {
   createToolRendererRegistry,
-  clearToolRenderers,
-  getToolRenderer,
   registerToolRenderer,
 } from './tool-renderer-registry.js';
 export type {
@@ -90,8 +81,8 @@ export type {
 // §2.4 for the full trace and §9 for the re-confirmation against the post-BYOK tree.
 //
 // The unused feature was deleted on 2026-10-02 after re-confirming that no import or export
-// outside its own tests reached it. Model/provider selection belongs to the host-injected
-// `ModelAgentPickerSlot`, not chat's domain. A future standalone picker needs a real consumer
+// outside its own tests reached it. Model/provider selection belongs to the
+// host's picker, outside chat's domain. A future standalone picker needs a real consumer
 // and an explicit API decision (its own subpath, most likely, following Step C's pattern)
 // instead of a standing "just in case" export nobody asked for.
 /**
@@ -179,9 +170,7 @@ export {
   useComposer,
 } from './hooks/useComposer.js';
 export type {
-  ComposerDraftPersistence,
   ComposerPageLifecycle,
-  MentionPopoverState,
   UseComposerOptions,
   UseComposerResult,
 } from './hooks/useComposer.js';
@@ -207,28 +196,6 @@ export type {
   SurfaceExpiryClock,
 } from './hooks/useSurfaceExpiry.js';
 export {
-  usePinnedTodos,
-} from './hooks/usePinnedTodos.js';
-export type {
-  UsePinnedTodosResult,
-} from './hooks/usePinnedTodos.js';
-export {
-  parseSubmittedAnswers,
-  useQuestionForms,
-} from './hooks/useQuestionForms.js';
-export type {
-  ParsedQuestionForm,
-  QuestionFormAnswers,
-  UseQuestionFormsResult,
-} from './hooks/useQuestionForms.js';
-export {
-  useArtifactStream,
-} from './hooks/useArtifactStream.js';
-export type {
-  ArtifactStreamItem,
-  UseArtifactStreamResult,
-} from './hooks/useArtifactStream.js';
-export {
   CHAT_FAB_DRAG_THRESHOLD_PX,
   CHAT_FAB_EDGE_MARGIN_PX,
   clampChatFabToViewport,
@@ -241,10 +208,7 @@ export type {
 export {
   useT,
   useI18n,
-  useAnalytics,
-  useProjectContext,
   useChatTransport,
-  useArtifactRegistry,
 } from './hooks/context.js';
 
 /**
@@ -357,8 +321,8 @@ export { AttachmentTray } from './components/AttachmentTray.js';
 export type { AttachmentTrayProps } from './components/AttachmentTray.js';
 export { ChatFab } from './components/ChatFab.js';
 export type { ChatFabProps } from './components/ChatFab.js';
-export { JiniChatProvider, useJiniChatSlots, useOnFeedback } from './components/JiniChatProvider.js';
-export type { JiniChatProviderProps, JiniChatSlots } from './components/JiniChatProvider.js';
+export { JiniChatProvider } from './components/JiniChatProvider.js';
+export type { JiniChatProviderProps } from './components/JiniChatProvider.js';
 
 /**
  * Agent bridge — the browser half of daemon-relayed frontend control.

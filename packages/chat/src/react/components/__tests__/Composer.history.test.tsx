@@ -12,16 +12,15 @@ function port() {
   let saved: readonly string[] = [];
   return { read: vi.fn(async () => saved), write: vi.fn(async ({ entries }: { entries: readonly string[] }) => { saved = [...entries]; }) };
 }
-function Harness({ storage, initialDraft = '', initialMessages = [user('old', 'old prompt'), user('last', 'last prompt')], slots, mentionOpen = false }: {
+function Harness({ storage, initialDraft = '', initialMessages = [user('old', 'old prompt'), user('last', 'last prompt')], slots }: {
   storage: ComposerHistoryStoragePort;
   initialDraft?: string;
   initialMessages?: ChatMessage[];
   slots?: ComposerSlots;
-  mentionOpen?: boolean;
 }) {
   const [messages, setMessages] = useState(initialMessages);
   const composer = useComposer({ initialDraft, historyMessages: messages, historyScope: 'alice', historyStorage: storage });
-  return <Composer composer={mentionOpen ? { ...composer, mention: { open: true, query: 'x', results: [] } } : composer} onSend={() => {
+  return <Composer composer={composer} onSend={() => {
     setMessages((previous) => [...previous, user(`sent-${previous.length}`, composer.draft)]);
     composer.reset();
   }} {...(slots ? { slots } : {})} />;
@@ -140,12 +139,6 @@ describe('Composer prompt recall keys', () => {
     expect(textarea().value).toBe('last prompt');
     press('ArrowDown', textarea().value.length);
     expect(textarea().value).toBe('');
-  });
-
-  it('does not recall while a mention popup is open', () => {
-    render(<Harness storage={port()} initialDraft="draft" mentionOpen />);
-    expect(press('ArrowUp', 0)).toBe(true);
-    expect(textarea().value).toBe('draft');
   });
 
   it('gives slash suggestions and the context menu priority over recall', () => {

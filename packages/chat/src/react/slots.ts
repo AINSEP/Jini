@@ -1,66 +1,16 @@
-/**
- * @module slots
- *
- * The slot/adapter interfaces a host injects into `<JiniChatProvider>` (or
- * passes directly to a headless hook) to supply everything this package
- * deliberately does not own: project/workspace file access, model/agent
- * optional picker overrides, composer extension points, attachment rendering,
- * analytics, and i18n. Every OD-domain widget (OdCard, design-toolbox, brand-browser,
- * plugin folders, sketch preview, comments/annotation, AMR billing,
- * model/agent picker, file preview) is a host concern reached through one of
- * these slots — see `ADS-memory/reports/jini-port/recon/r4b-webui-design.md` §2, which
- * this module implements field-for-field.
- *
- * Only `import type { ReactNode }` is used here (no JSX, no React runtime
- * value import), so this file stays at the package's top level per the
- * react-layout policy in `ADS-memory/reports/jini-port/god-components-extraction-plan.md`
- * — everything that actually renders (hooks, components) lives under
- * `react/`.
- */
+/** Host-injected composer, attachment and translation contracts. */
 import type { ReactNode } from 'react';
 import type { ChatAttachment } from '../core/index.js';
-import type { ArtifactFile } from './artifact-types.js';
-import type { FeedbackChange, OnFeedback } from '../core/index.js';
 
-export type { FeedbackChange, OnFeedback };
-
-/**
- * Replaces OD's threaded `Project`/`ProjectFile`/`Workspace` props
- * (`providers/registry.projectFileUrl`/`projectRawUrl`) with one injected
- * value a host supplies once, high in its tree.
- */
+/** The standalone composer only needs the host uploader; file links belong to the pane. */
 export interface ProjectContextValue {
-  projectId: string | null;
-  files: ArtifactFile[];
-  resolveFileUrl: (path: string) => string;
-  resolveRawUrl: (path: string) => string;
   uploadFiles?: (files: File[]) => Promise<ChatAttachment[]>;
-  linkedDirs?: string[];
-}
-
-/** One selectable agent/model entry a host's picker UI lists. */
-export interface AgentOption {
-  id: string;
-  label: string;
-  description?: string;
-  models?: string[];
 }
 
 export interface AgentSelection {
   agentId: string;
   model?: string;
   sessionMode?: string;
-}
-
-/**
- * Optional custom model/agent picker slot for lower-level Composer consumers.
- * The self-contained `ChatPane` exports its own default `AgentRuntimePicker`;
- * this slot remains useful when composing the headless primitives directly.
- */
-export interface ModelAgentPickerSlot {
-  value: AgentSelection;
-  onChange: (next: AgentSelection) => void;
-  render?: (props: { value: AgentSelection; onChange: (next: AgentSelection) => void; agents: AgentOption[] }) => ReactNode;
 }
 
 /** Generalizes `ComposerPlusMenu`/`LibraryPicker`/Figma-import/plugin entries. */
@@ -140,22 +90,6 @@ export interface ComposerDiscoveryOutcome {
   draft?: string;
 }
 
-/** One `@`-mention entry an OD skill/file/plugin picker (or any host source) supplies. */
-export interface MentionResult {
-  id: string;
-  label: string;
-  description?: string;
-  insertText?: string;
-}
-
-export interface MentionSource {
-  id: string;
-  label: string;
-  /** Trigger character(s), e.g. `'@'`. Defaults to `'@'` when omitted. */
-  trigger?: string;
-  search: (query: string) => MentionResult[] | Promise<MentionResult[]>;
-}
-
 export interface ComposerSlots {
   plusMenuItems?: ComposerPlusItem[];
   /** Data-only host inventory rendered by the generic grouped add and slash primitives. */
@@ -168,7 +102,6 @@ export interface ComposerSlots {
    * tool call produced — without owning any part of the trigger/filter/keyboard mechanism.
    */
   onDiscoverySelect?: (selection: ComposerDiscoverySelection) => void | ComposerDiscoveryOutcome | Promise<void | ComposerDiscoveryOutcome>;
-  mentionSources?: MentionSource[];
   /**
    * The composer's pinned-context zone: whatever a host wants pinned above the input — a
    * SessionModeToggle/DesignSystemSwitchPicker-equivalent, selected plugins, MCP servers, or
@@ -193,8 +126,6 @@ export interface ComposerSlots {
    * follows this one; only the send group is pushed to the row's far end).
    */
   footerLeadingAccessory?: ReactNode;
-  onAttach?: (a: ChatAttachment) => void;
-  annotationAdapter?: AnnotationAdapter;
 }
 
 export interface AttachmentTraySlot {
@@ -202,23 +133,6 @@ export interface AttachmentTraySlot {
   onRemove: (id: string) => void;
   /** Host renders exotic attachment kinds it knows about; falls back to the built-in chip. */
   renderItem?: (a: ChatAttachment) => ReactNode;
-}
-
-/** Optional comment/annotation bridge (OD's `comments.ts` + `PreviewDrawOverlay`). */
-export interface AnnotationAdapter {
-  enabled: boolean;
-  toAttachment: (selection: unknown) => ChatAttachment;
-  displayName: (a: ChatAttachment) => string;
-}
-
-/** Host-supplied file-preview UI (OD's `FileViewer`/`FileWorkspace` are product-specific). */
-export interface FilePreviewSlot {
-  render: (props: { file: ArtifactFile; onClose?: () => void }) => ReactNode;
-}
-
-/** Default no-op; a host wires its own analytics provider through this shape. */
-export interface AnalyticsAdapter {
-  track: (event: string, props?: Record<string, unknown>) => void;
 }
 
 /**

@@ -32,8 +32,6 @@ export interface OperationToken {
    * operation on a mounted component. Call it after each await, in place of a guard clause.
    */
   ensureCurrent(): void;
-  /** Whether this is still the newest operation and the component is still mounted. */
-  isCurrent(): boolean;
 }
 
 export interface LatestOperation {
@@ -85,7 +83,6 @@ export function useLatestOperation(_requiredArgs: Record<string, never>): Latest
     const generation = generationRef.current;
     const isCurrent = () => mountedRef.current && generation === generationRef.current;
     const token: OperationToken = {
-      isCurrent,
       ensureCurrent: () => {
         // A generation only ever increases and unmount bumps it, so once stale always stale —
         // which is why `run`'s catch needs no `instanceof` test to tell this apart from a real

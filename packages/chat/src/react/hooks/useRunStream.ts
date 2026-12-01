@@ -3,8 +3,7 @@ import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
  * @module useRunStream
  *
  * Owns the current `runId`, streaming flag, accumulated `AgentEvent[]`,
- * error/terminal state, and the ephemeral tool-input-delta buffer (keyed by
- * tool id) for a single active run. Calls `transport.startRun`/
+ * error/terminal state for a single active run. Calls `transport.startRun`/
  * `reattachRun`/`stopRun` — never touches `fetch`/`EventSource` itself; the
  * `ChatTransport` port (see `packages/chat/src/core/transport.ts`) is the only I/O this hook
  * performs. Per `ADS-memory/reports/jini-port/recon/r4b-webui-design.md` §4's hook table.
@@ -18,6 +17,7 @@ import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
  * comparison can't do this — `start()`'s handlers must exist before the
  * transport's promise resolves with the real id).
  */
+import { normalizeOperationError } from './useLatestOperation.js';
 import { mergeRunEvents } from '../../core/durable-projection.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatTransport, RunHandlers, StartRunInput } from '../../core/index.js';
@@ -30,8 +30,6 @@ export interface RunStreamState {
   status: RunStreamStatus;
   events: AgentEvent[];
   error: Error | null;
-  /** Ephemeral live tool-input fragments, keyed by tool-use id. Never persisted. */
-  toolInputDeltas: Record<string, string>;
 }
 
 export type StartRunOptions = Omit<StartRunInput, 'signal' | 'cancelSignal'>;
@@ -44,8 +42,6 @@ export interface UseRunStreamResult extends RunStreamState {
   reattach: (runId: string, initialEvents?: AgentEvent[]) => Promise<void>;
   /** Aborts the current browser-side subscription AND asks the transport to stop the run host-side. */
   cancel: () => void;
-  /** Clears all state back to `idle` without touching the transport (e.g. moving to a fresh turn). */
-  reset: () => void;
 }
 
 function reportRunStreamHostEffectFailure({ effectName, error }: { effectName: string; error: unknown }, { report: logger = createConsoleLogger({ prefix: '' }) }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
@@ -77,7 +73,6 @@ const INITIAL_STATE: RunStreamState = {
   status: 'idle',
   events: [],
   error: null,
-  toolInputDeltas: {},
 };
 
 export function useRunStream({ transport }: { transport: ChatTransport }, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}): UseRunStreamResult {
@@ -87,7 +82,7 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
   const runIdRef = useRef<string | null>(null);
   const subscriptionAbortRef = useRef<AbortController | null>(null);
   const cancelAbortRef = useRef<AbortController | null>(null);
-  // Bumped on every start/reattach/reset. A handler closes over the
+  // Bumped on every start/reattach. A handler closes over the
   // generation it was created for and drops itself once superseded.
   const generationRef = useRef(0);
   /**
@@ -127,13 +122,6 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
       onEvent: (ev: AgentEvent) => {
         if (isStale()) return;
         setState((prev) => ({ ...prev, status: 'streaming', events: [...prev.events, ev] }));
-      },
-      onToolInputDelta: (id: string, _name: string, delta: string) => {
-        if (isStale()) return;
-        setState((prev) => ({
-          ...prev,
-          toolInputDeltas: { ...prev.toolInputDeltas, [id]: (prev.toolInputDeltas[id] ?? '') + delta },
-        }));
       },
       onError: (err: Error) => {
         if (isStale()) return;
@@ -177,7 +165,7 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
         // not accumulate one entry per failed start for the lifetime of the hook.
         canceledGenerations.current.delete(generation);
         if (generationRef.current !== generation) return null;
-        setState((prev) => ({ ...prev, status: 'error', error: toError(err) }));
+        setState((prev) => ({ ...prev, status: 'error', error: normalizeOperationError({ error: err }) }));
         return null;
       }
     },
@@ -197,13 +185,13 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
       setState({ ...INITIAL_STATE, runId, status: 'streaming', events: initialEvents });
       try {
         // The subscription controller reaches the transport, so `teardownSubscription()` (unmount,
-        // reset, or a superseding start/reattach) actually detaches the stream. Without it the
+        // or a superseding start/reattach) actually detaches the stream. Without it the
         // generation guard still stops stale callbacks from clobbering state, but the connection
         // and its read loop stay open until the run ends on its own.
         await transport.reattachRun(runId, makeHandlers(generation), { signal: subscriptionAbort.signal });
       } catch (err) {
         if (generationRef.current !== generation) return;
-        setState((prev) => ({ ...prev, status: 'error', error: toError(err) }));
+        setState((prev) => ({ ...prev, status: 'error', error: normalizeOperationError({ error: err }) }));
       }
     },
     [makeHandlers, teardownSubscription, transport],
@@ -222,16 +210,5 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
     if (runId) runStopRunHostEffect({ effectName: 'transport.stopRun (cancel)', effect: () => transport.stopRun(runId) }, { report });
   }, [teardownSubscription, transport, report]);
 
-  const reset = useCallback(() => {
-    generationRef.current += 1;
-    runIdRef.current = null;
-    teardownSubscription();
-    setState(INITIAL_STATE);
-  }, [teardownSubscription]);
-
-  return { ...state, isStreaming: state.status === 'streaming', start, reattach, cancel, reset };
-}
-
-function toError(err: unknown): Error {
-  return err instanceof Error ? err : new Error(String(err));
+  return { ...state, isStreaming: state.status === 'streaming', start, reattach, cancel };
 }

@@ -1,8 +1,7 @@
 /**
  * @module artifact-types
  *
- * Chat's public streaming artifact contracts, used by useArtifactStream and
- * ProjectContextValue. The renderer implementation is available in @jini-ai/ui,
+ * Chat's public artifact registry contracts. The renderer implementation is available in @jini-ai/ui,
  * but direct delegation would change this compatibility surface: chat registers
  * mutably, resolves newest-first, returns unregister handles, accepts files
  * without manifests and returns the matched file. UI's registry is immutable,

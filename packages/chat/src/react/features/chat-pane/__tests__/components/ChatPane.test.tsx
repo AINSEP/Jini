@@ -242,7 +242,6 @@ describe('ChatPane', () => {
         initialDraft="Initial draft"
         workingDirectory={null}
         projectFileNames={new Set(['index.ts'])}
-        composerSlots={{ mentionSources: [] }}
         onRescanAgents={() => {}}
         className="host-position"
         style={{ minHeight: 400 }}

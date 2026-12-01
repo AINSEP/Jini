@@ -11,7 +11,7 @@
  * `ADS-memory/reports/jini-port/recon/r4b-webui-design.md` §1's "prune OD actions"
  * directive for this component family. A host that wants analytics gets it
  * for free via `<JiniChatProvider analytics={...}>` (not wired into this
- * component directly — see `AnalyticsAdapter`); a host that wants a
+ * component directly); a host that wants a
  * skip-countdown or file-upload-backed answers can compose its own wrapper
  * around the exported `<QuestionForm>` instead. className/structure (`qp-*`)
  * kept close to the original; every user-facing string wrapped in `useT()`.

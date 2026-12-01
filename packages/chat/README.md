@@ -190,13 +190,13 @@ schema with projects and rich daemon sessions. No chat constructor opens a drive
 
 ## Kernel contracts
 
-Run finalization receives `Clock` from `@jini-ai/core/primitives` and reads `nowMs()`;
+Run checkpointing uses the host-injected `now` clock;
 `RunActivityClock` remains a separate activity value object. Public core/React helpers receive
 required argument objects: e.g. `isTerminalRunStatus({ status })`,
 `assistantContentFromEvents({ events })`, `useRunStream({ transport })`, and
 `registerExtEventRenderer({ name, renderer }, { slotKey })`. A slot-key callback receives `{ data }`.
 `interleaveMessageBlocks({ events, content, rows }, { slotOf })` retains its reconstruction checks.
-The isolated `core/run-events`, `core/ag-ui`, `server/run-finalizer`, `react/embed`,
+The isolated `core/run-events`, `core/ag-ui`, `react/embed`,
 `transports/fetch-sse`, `browser/session-store`, `browser/agent-inventory` (last-known agent list as a fail-soft placeholder) and `browser/frontend-session-bridge` subpaths are published. Page control uses the shared frontend bridge and page executor; the retired directive executor and cross-page action queue have been removed.
 `FrontendSessionBridgeArgs` is exported from `react`; hosts pass baseUrl and openStream, optionally request or native fetch.
 The SSE transport takes an injected decoder; browser hosts must supply a browser-safe module.
