@@ -67,6 +67,32 @@ describe('R2: lock and staged files outlive run() and are released in order, onc
 });
 
 describe('R5: cancel stops exactly the child tree', () => {
+  it('cancels with the rig default stopper and still releases the run resources', async () => {
+    const child = createFakeChild(6090);
+    const spawn: SpawnPort = () => { queueMicrotask(() => child.emit('spawn')); return child as unknown as ChildProcess; };
+    const rig = createRig({ def: createDef(), spawn });
+    const runId = await rig.start();
+    await rig.executor.run({ runId, agentId: 'r8a-agent', prompt: 'hi', cwd: '/work' });
+    await rig.lifecycle.cancel({ runId });
+    await flush();
+    expect(rig.onCleanupFailure).not.toHaveBeenCalled();
+    expect(child.kill).not.toHaveBeenCalled();
+    child.emit('close', null, 'SIGTERM');
+    expect((await rig.lifecycle.waitForTerminal({ runId })).state).toBe('cancelled');
+    await flush();
+    expect(rig.events).toEqual(['acquire', 'release', 'cleanup']);
+  });
+
+  it('refuses an unknown agent before spawning or acquiring resources', async () => {
+    const spawn = vi.fn<SpawnPort>();
+    const rig = createRig({ def: createDef(), spawn });
+    const runId = await rig.start();
+    await expect(rig.executor.run({ runId, agentId: 'not-the-rig-agent', prompt: 'hi', cwd: '/work' }))
+      .rejects.toMatchObject({ code: 'AGENT_NOT_FOUND', message: 'AgentExecutor: unknown agentId "not-the-rig-agent"' });
+    expect((await rig.lifecycle.waitForTerminal({ runId })).state).toBe('failed');
+    expect(spawn).not.toHaveBeenCalled();
+    expect(rig.events).toEqual([]);
+  });
   it('lists processes once and hands stopProcesses the child and its descendant, not the unrelated process', async () => {
     const child = createFakeChild(6000);
     const spawn = (() => { queueMicrotask(() => child.emit('spawn')); return child as unknown as ChildProcess; }) as unknown as SpawnPort;

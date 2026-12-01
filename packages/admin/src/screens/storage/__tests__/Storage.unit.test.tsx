@@ -8,6 +8,8 @@ import { createStorageClient, type RetentionPassResult, type StorageClient, type
 import { createScreenshotCleanupClient, type ScreenshotCleanupClient } from "../api/screenshot-cleanup-api.js";
 import { bindStorageScreen, createStorageReporter } from "../storage-screen-bindings.js";
 import { StorageScreen } from "../StorageScreen.js";
+import type { StorageScreenProps } from "../StorageScreen.js";
+import type { ReactElement } from "react";
 import { useWiredStorage } from "../hooks/use-storage.hooks.js";
 import { useScreenshotCleanup } from "../hooks/use-screenshot-cleanup.hooks.js";
 
@@ -54,6 +56,33 @@ function harness() {
 }
 
 afterEach(() => { cleanup(); });
+
+it("adapts submit, disabled and callback-free buttons to the host press contract", async () => {
+  const user = userEvent.setup();
+  const Bound = bindStorageScreen({
+    hooks: { useWiredStorageHook: useWiredStorage, useScreenshotCleanupHook: useScreenshotCleanup },
+    kit: { Button: ({ type, disabled, onPress, children }) => <button type={type} disabled={disabled} onClick={onPress}>{children}</button> },
+    deps: {
+      t: ({ key }) => key, client: { report: async () => report(), cleanup: vi.fn() },
+      screenshotClient: { preview: vi.fn(), apply: vi.fn() }, reportErrors: () => "Failed", now: () => 0,
+      setDocumentTitle: () => () => {}, links: [], categoryLabels: {}, kindLabels: { cache: "Cache", derived: "Derived", "old-copy": "Old" },
+      copy: { automatic: "Auto", yours: "Yours", shown: "Shown", dryRun: "Preview", confirm: "Confirm", clean: "Clean", lastAutomaticPass: "Last", freed: "Freed", failures: "Failures" },
+      screenshotAgeDays: 90, screenshotsAnchor: "shots", screenshotHeading: "Shots",
+    },
+  });
+  const screenElement: ReactElement<StorageScreenProps> = Bound({ useAdminLocaleHook: () => "en" });
+  const Button = screenElement.props.kit.Button;
+  const onClick = vi.fn();
+  render(<><Button type="submit" onClick={onClick}>Submit</Button><Button type="reset">Inert</Button><Button disabled onClick={onClick}>Disabled</Button></>);
+  expect(screen.getByRole("button", { name: "Submit" })).toHaveAttribute("type", "submit");
+  expect(screen.getByRole("button", { name: "Inert" })).toHaveAttribute("type", "button");
+  expect(screen.getByRole("button", { name: "Disabled" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Inert" }));
+  await user.click(screen.getByRole("button", { name: "Disabled" }));
+  expect(onClick).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+  expect(onClick).toHaveBeenCalledExactlyOnceWith(undefined);
+});
 
 describe("StorageScreen", () => {
   it("Storage names its tab and restores the previous title on unmount", () => {

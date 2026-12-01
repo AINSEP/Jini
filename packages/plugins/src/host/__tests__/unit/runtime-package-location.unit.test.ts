@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolvePackageLocation, SAFE_PLUGIN_ID_SEGMENT } from '../../node/runtime-package-location.js';
+import { resolvePackageLocation, SAFE_PLUGIN_ID_SEGMENT, PluginUninstallPathError } from '../../node/runtime-package-location.js';
 import { runPluginIntegrityCommand } from '../../node/integrity-command.js';
 import { resolveLoadTarget } from '../../node/runtime-load-target.js';
 import { PluginPackagePathError } from '../../node/package-files.js';
@@ -98,6 +98,15 @@ function runtimeFor(sources: PluginRuntimeSource[], optional: { installDir?: str
 }
 
 describe('plugin runtime core package folders', () => {
+  it('fails closed before inspecting removal folders when the install root is the filesystem root', async () => {
+    const runtime = runtimeFor([], { installDir: path.parse(process.cwd()).root });
+    try {
+      const removal = runtime.locatePluginPackageDirs('word-tally');
+      await expect(removal).rejects.toBeInstanceOf(PluginUninstallPathError);
+      await expect(removal).rejects.toMatchObject({ name: 'PluginUninstallPathError',
+        message: "plugin id 'word-tally' is not a safe filesystem path segment — refusing to remove it" });
+    } finally { await runtime.dispose({}, {}); }
+  });
   it('lists a built-in source folder through readPluginPackageFiles, and nothing when it has no folder', async () => {
     const sourceDir = await tempDir('tally-src-');
     await writeFile(path.join(sourceDir, 'plugin.mjs'), 'export default 1;\n');

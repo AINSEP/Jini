@@ -1,6 +1,29 @@
 import { expect, it, vi } from 'vitest';
 import { boot, credential, finish, fixture, gate, PRIVATE, stubExecutor, URL } from './fixture.js';
 
+it('closes the listener without a signal when creating the shutdown deadline fails', async () => {
+  const f = fixture();
+  const failure = new Error('shutdown clock unavailable');
+  f.deadline.mockImplementationOnce(() => { throw failure; });
+  const host = await boot(f.required, { makeAgentExecutor: stubExecutor() });
+  await host.close({});
+  expect(f.app.close).toHaveBeenCalledExactlyOnceWith({});
+  expect(f.dispose).not.toHaveBeenCalled();
+  expect(f.diagnostics.entries).toHaveLength(1);
+  expect(JSON.stringify(f.diagnostics.entries)).toContain('shutdown clock unavailable');
+});
+
+it('reports deadline disposal failure after releasing the listener', async () => {
+  const f = fixture();
+  f.dispose.mockImplementationOnce(() => { throw new Error('deadline disposal refused'); });
+  const host = await boot(f.required, { makeAgentExecutor: stubExecutor() });
+  await host.close({});
+  expect(f.app.close).toHaveBeenCalledExactlyOnceWith({}, { signal: f.controller.signal });
+  expect(f.dispose).toHaveBeenCalledExactlyOnceWith({});
+  expect(f.diagnostics.entries).toHaveLength(1);
+  expect(JSON.stringify(f.diagnostics.entries)).toContain('deadline disposal refused');
+});
+
 it('leaves failed bind cleanup with the app and never builds an executor', async () => {
   const f = fixture();
   const error = new Error('bind refused');

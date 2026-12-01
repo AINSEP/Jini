@@ -614,6 +614,18 @@ describe("AG-UI run edges: caller-driven failures, pre-start drops and Stop list
 });
 
 describe("terminal outcomes at the AG-UI adapter", () => {
+  it("forwards a live reply and ignores events, errors and duplicate completion after the first final transcript", () => {
+    const { handlers: recorder } = setup();
+    const guarded = guardTerminalOutcome({ handlers: recorder, intentionalStop: () => false, copy: { noReply: "No reply" } });
+    guarded.onEvent({ kind: "text", text: "live reply" });
+    guarded.onDone([]);
+    guarded.onEvent({ kind: "text", text: "late reply" });
+    guarded.onError(new Error("late failure"));
+    guarded.onDone([{ kind: "text", text: "duplicate" }]);
+    expect(recorder.onEvent).toHaveBeenCalledExactlyOnceWith({ kind: "text", text: "live reply" });
+    expect(recorder.onDone).toHaveBeenCalledExactlyOnceWith([]);
+    expect(recorder.onError).not.toHaveBeenCalled();
+  });
   it("reports actionable copy when a run finishes without any reply", () => {
     const { handlers: recorder } = setup();
     const guarded = guardTerminalOutcome({ copy: { noReply: "The assistant did not reply. Send your message again." }, handlers: recorder, intentionalStop: () => false });
@@ -650,6 +662,119 @@ describe("terminal outcomes at the AG-UI adapter", () => {
     expect(recorder.onError).toHaveBeenCalledExactlyOnceWith(first);
     expect(recorder.onDone.mock.calls.map(([events]) => events)).toEqual([[]]);
   });
+});
+
+it('wraps a synchronous SDK run failure and releases the rejected segment', async () => {
+  const failure = new Error('SDK setup refused');
+  const agent = fakeAgent();
+  agent.run = () => { throw failure; };
+  const client = createAgUiRunClient({ ports: { endpoint: '/wire', runIdPrefix: 'ag-', customEventNames: NAMES,
+    mintId: () => 'sync', createAgent: () => agent } });
+  const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
+  const signal = new AbortController();
+  await expect(client.startAgUiRun({ input: { history, signal: signal.signal }, handlers })).rejects.toMatchObject({
+    message: 'The agent run stream stopped with an error (Error); send the message again.', cause: failure,
+  });
+  signal.abort();
+  await client.stopAgUiRun({ runId: 'ag-sync' });
+  expect(agent.abortRun).not.toHaveBeenCalled();
+  expect(handlers.onError).not.toHaveBeenCalled();
+  expect(handlers.onDone).not.toHaveBeenCalled();
+});
+
+it.each(['host detach', 'agent stop'] as const)('rejects an unstarted segment on a buffered frame after %s', async reason => {
+  const { client, agents, handlers } = setup();
+  const detach = new AbortController();
+  const starting = client.startAgUiRun({ input: { history, signal: detach.signal }, handlers });
+  if (reason === 'host detach') detach.abort();
+  else await client.stopAgUiRun({ runId: 'agui-id1' });
+  // Aborting a fetch can race a frame already queued by the SDK reader.
+  agents[0]!.observer!.next({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: 'm', delta: 'buffered' });
+  await expect(starting).rejects.toMatchObject({ name: 'AbortError', message: 'Run cancelled' });
+  expect(handlers.onEvent).not.toHaveBeenCalled();
+  expect(handlers.onError).not.toHaveBeenCalled();
+  expect(handlers.onDone).not.toHaveBeenCalled();
+  expect(agents[0]!.abortRun).toHaveBeenCalledTimes(1);
+});
+
+it('repeated Stop by segment ID shares pending cancellation even after canonical acceptance', async () => {
+  const { client, agents, handlers, binding, bindRun } = durableSetup();
+  let finishPending!: () => void;
+  binding.cancelPendingRun.mockImplementationOnce(() => new Promise<void>(resolve => { finishPending = resolve; }));
+  const starting = client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers,
+    durable: { launch: LAUNCH, bindRun } });
+  const stop1 = client.stopAgUiRun({ runId: 'agui-id1' });
+  const stop2 = client.stopAgUiRun({ runId: 'agui-id1' });
+  expect(binding.cancelPendingRun).toHaveBeenCalledExactlyOnceWith({ messageId: 'a-1', conversationId: 'conv-1' }, {});
+  finishPending();
+  await Promise.all([stop1, stop2]);
+  agents[0]!.observer!.next({ type: EventType.RUN_STARTED, threadId: 'conv-1', runId: 'run-canon' });
+  expect(await starting).toEqual({ runId: 'run-canon' });
+  await client.stopAgUiRun({ runId: 'agui-id1' });
+  expect(binding.cancelAcceptedRun).not.toHaveBeenCalled();
+  expect(agents[0]!.abortRun).not.toHaveBeenCalled();
+  binding.followAcceptedRun.mock.calls[0]![0].handlers.onDone([{ kind: 'text', text: 'cancelled final' }]);
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([{ kind: 'text', text: 'cancelled final' }]);
+});
+
+it('Stop by a live segment ID cancels the accepted run rather than its delivery agent', async () => {
+  const { client, agents, handlers, binding, bindRun } = durableSetup();
+  const starting = client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers,
+    durable: { launch: LAUNCH, bindRun } });
+  agents[0]!.observer!.next({ type: EventType.RUN_STARTED, threadId: 'conv-1', runId: 'run-canon' });
+  await starting;
+  await client.stopAgUiRun({ runId: 'agui-id1' });
+  await client.stopAgUiRun({ runId: 'run-canon' });
+  expect(binding.cancelAcceptedRun).toHaveBeenCalledExactlyOnceWith({ runId: 'run-canon', messageId: 'a-1', conversationId: 'conv-1' }, {});
+  expect(agents[0]!.abortRun).not.toHaveBeenCalled();
+  binding.followAcceptedRun.mock.calls[0]![0].handlers.onDone([]);
+  expect(client.isAcceptedAgUiRun?.({ runId: 'run-canon' })).toBe(false);
+});
+
+it('detaching during an accepted terminal frame leaves the final transcript to its follower', async () => {
+  const detach = new AbortController();
+  const f = durableSetup({ onLiveEvent: ({ event }) => {
+    if (typeof event === 'object' && event !== null && 'type' in event && event.type === EventType.RUN_FINISHED) detach.abort();
+    return false;
+  } });
+  const starting = f.client.startAgUiRun({ input: { history, signal: detach.signal }, handlers: f.handlers,
+    durable: { launch: LAUNCH, bindRun: f.bindRun } });
+  const agent = f.agents[0]!;
+  // The SDK reports an abort through the subscription; registration stays on the real signal.
+  agent.abortController.signal.addEventListener('abort', () => agent.observer!.error(new DOMException('Aborted', 'AbortError')), { once: true });
+  agent.observer!.next({ type: EventType.RUN_STARTED, threadId: 'conv-1', runId: 'run-canon' });
+  await starting;
+  agent.observer!.next({ type: EventType.RUN_FINISHED, threadId: 'conv-1', runId: 'run-canon' });
+  expect(agent.abortRun).toHaveBeenCalledExactlyOnceWith();
+  expect(f.handlers.onDone).not.toHaveBeenCalled();
+  expect(f.binding.cancelAcceptedRun).not.toHaveBeenCalled();
+  expect(f.client.isAcceptedAgUiRun?.({ runId: 'run-canon' })).toBe(false);
+  f.binding.followAcceptedRun.mock.calls[0]![0].handlers.onDone([{ kind: 'text', text: 'saved final' }]);
+  expect(f.handlers.onDone).toHaveBeenCalledExactlyOnceWith([{ kind: 'text', text: 'saved final' }]);
+  expect(f.handlers.onError).not.toHaveBeenCalled();
+});
+
+it('approval transport forwards raw observations with the exact request before delivering translated text', async () => {
+  const agent = fakeAgent();
+  const observe = vi.fn();
+  const client = createAgUiApprovalRunClient({ ports: { endpoint: '/wire', runIdPrefix: 'ag-', customEventNames: NAMES,
+    mintId: () => 'observed', createAgent: () => agent, observe }, copy: { noReply: 'No reply', expired: 'Expired', unsent: 'Unsent' } });
+  const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
+  const starting = client.startAgUiRun({ input: { history: [], conversationId: 'thread', signal: new AbortController().signal }, handlers });
+  const frames = [
+    { type: EventType.RUN_STARTED, threadId: 'thread', runId: 'ag-observed' },
+    { type: EventType.TEXT_MESSAGE_CONTENT, messageId: 'm', delta: 'observed reply' },
+    { type: EventType.RUN_FINISHED, threadId: 'thread', runId: 'ag-observed' },
+  ];
+  agent.observer!.next(frames[0]);
+  await starting;
+  agent.observer!.next(frames[1]);
+  agent.observer!.next(frames[2]);
+  const wire = { threadId: 'thread', runId: 'ag-observed', state: null, messages: [], tools: [], context: [], forwardedProps: {} };
+  expect(observe.mock.calls).toEqual(frames.map(event => [{ threadId: 'thread', event, input: wire }, {}]));
+  expect(handlers.onEvent).toHaveBeenCalledExactlyOnceWith({ kind: 'text', text: 'observed reply' });
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([{ kind: 'text', text: 'observed reply' }]);
+  expect(handlers.onError).not.toHaveBeenCalled();
 });
 
 it("Stop for one segment does not suppress another segment’s error", async () => {
