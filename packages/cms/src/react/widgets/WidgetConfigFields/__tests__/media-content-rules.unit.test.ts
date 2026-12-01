@@ -8,6 +8,31 @@ const library: AdminMedia[] = [{
   width: 120, height: 80, cssClass: null, htmlAttributes: null, contentType: "image/png", publicUrl: "/m/roof-garden",
 }];
 
+it.each([
+  { label: 'legacy HTML', config: { html: '<p>Legacy</p>' }, mode: 'html', html: '<p>Legacy</p>' },
+  { label: 'explicit media overrides HTML', config: { mode: 'media', html: '<p>Inactive</p>' }, mode: 'media', html: '' },
+  { label: 'non-string legacy HTML', config: { html: 17 }, mode: 'media', html: '' },
+  { label: 'empty config', config: {}, mode: 'media', html: '' },
+])('reads $label without inventing structured items', ({ config, mode, html }) => {
+  expect(readMediaContent({ widgetType: 'media', config })).toEqual({ mode, html, media: { layout: 'single', items: [] } });
+});
+
+it('reads legacy images through the config reader when structured items are absent', () => {
+  expect(readMediaContent({ widgetType: 'gallery', config: { images: [{ mediaId: 'legacy-17', caption: 'Authored' }] } }, { library }))
+    .toEqual({ mode: 'media', html: '', media: { layout: 'grid', items: [{ slug: 'roof-garden', caption: 'Authored' }] } });
+});
+
+it('uses retained tab content in either direction when no stash overrides it', () => {
+  const media = { layout: 'grid' as const, items: [{ slug: 'owl', caption: 'Evening' }] };
+  // The state carries both tabs after a switch; an absent stash must not erase either one.
+  expect(switchMediaContentMode({ stored: { mode: 'media', media, html: '<p>Retained</p>' }, stash: {}, mode: 'html' })).toEqual({
+    stash: { media }, viewMode: null, emit: { mode: 'html', media, html: '<p>Retained</p>' },
+  });
+  expect(switchMediaContentMode({ stored: { mode: 'html', media, html: '<p>Retained</p>' }, stash: {}, mode: 'media' })).toEqual({
+    stash: { html: '<p>Retained</p>' }, viewMode: null, emit: { mode: 'media', media, html: '<p>Retained</p>' },
+  });
+});
+
 it("migrates legacy image IDs to slugs while keeping unresolved rows and authored text", () => {
   expect(legacyImagesToItems({ images: [
     { mediaId: "legacy-17", alt: "New alt", caption: "New caption", src: "ignored" },

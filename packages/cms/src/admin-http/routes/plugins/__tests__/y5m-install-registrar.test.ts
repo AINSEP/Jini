@@ -1,6 +1,20 @@
 import { expect, it, vi } from 'vitest';
 import { readZipUpload, registerPluginInstallRoutes, respondInstallFailure } from '../install.js';
 
+it.each([
+  { code: 'PLUGIN_INSTALL_RECOVERY_REQUIRED', status: 500 },
+  { code: 'PLUGIN_ID_CONFLICT', status: 409 },
+  { code: 'PLUGIN_ARCHIVE_INVALID', status: 400 },
+])('writes the $status response for a typed $code install failure', ({ code, status }) => {
+  class InstallError extends Error { readonly code = code; }
+  const json = vi.fn();
+  const failure = vi.fn();
+  respondInstallFailure({ error: new InstallError('The package could not be installed.'),
+    deps: { installError: InstallError, json, failure } });
+  expect(json.mock.calls).toEqual([[{ code, error: 'The package could not be installed.' }, status]]);
+  expect(failure.mock.calls).toEqual([]);
+});
+
 it('constructs one parser, defers ZIP reading past authorization and keeps failure event counts', async () => {
   const parse = vi.fn<() => Promise<unknown>>(async () => undefined);
   const parserFactory = vi.fn(() => parse);

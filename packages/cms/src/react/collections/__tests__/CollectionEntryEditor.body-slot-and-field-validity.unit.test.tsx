@@ -111,6 +111,24 @@ function editorProps({ overrides = {} }: { overrides?: Partial<CollectionEntryVi
   };
 }
 
+it('shows translated saving feedback and blocks duplicate saves until the save finishes', () => {
+  const save = vi.fn();
+  const t = ({ key }: { key: string }) => `fr:${key}`;
+  const view = render(<CollectionEntryEditor {...editorProps({ overrides: { saving: true, busy: true, save, t } })} />);
+  const saving = view.getByRole('button', { name: 'fr:Saving…' });
+  expect(saving.textContent).toBe('fr:Saving…');
+  expect(saving.hasAttribute('disabled')).toBe(true);
+  fireEvent.click(saving);
+  expect(save.mock.calls).toEqual([]);
+
+  view.rerender(<CollectionEntryEditor {...editorProps({ overrides: { saving: false, busy: false, save, t } })} />);
+  expect(view.queryByRole('button', { name: 'fr:Saving…' })).toBeNull();
+  const ready = view.getByRole('button', { name: 'fr:Save' });
+  expect(ready.hasAttribute('disabled')).toBe(false);
+  fireEvent.click(ready);
+  expect(save.mock.calls).toEqual([[]]);
+});
+
 it('keeps title and slug edits in the new-entry controls and shows save feedback', () => {
   const props = editorProps({ overrides: { message: 'Draft saved', error: 'Could not publish' } });
   const view = render(<CollectionEntryEditor {...props} />);

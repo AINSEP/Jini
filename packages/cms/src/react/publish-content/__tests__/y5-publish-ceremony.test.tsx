@@ -98,6 +98,39 @@ function ceremony(peers = [peer], prepare: Parameters<typeof usePublishContentCo
   return { port, plan, useConfirm, describeApiError, advance: () => { now += 401; } };
 }
 
+test('ignores overwrite actions before a baseline arrives and after confirmation starts', async () => {
+  const h = ceremony();
+  const planning = deferred<PublishContentPlanResult>();
+  const confirming = deferred<{ confirmationToken: string }>();
+  h.port.planPublish.mockReturnValueOnce(planning.promise);
+  h.port.confirmPublish.mockReturnValueOnce(confirming.promise);
+  const { result } = renderHook(() => h.useConfirm({ onCancel: () => {}, t: identity, confirmArmDelayMs: 0 }));
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  act(() => result.current.onToggleOverwrite('post:one'));
+  expect([...result.current.overwriteKeys]).toEqual([]);
+  expect(h.port.planPublish.mock.calls).toEqual([]);
+
+  act(() => { void result.current.onPrimary(); });
+  expect(result.current.phase.kind).toBe('planning');
+  act(() => result.current.onToggleOverwrite('post:one'));
+  expect([...result.current.overwriteKeys]).toEqual([]);
+  expect(h.port.planPublish.mock.calls).toEqual([[{ peerId: 'live' }]]);
+  await act(async () => planning.resolve(h.plan));
+  expect(result.current.phase).toEqual({ kind: 'planned', plan: h.plan });
+
+  act(() => { void result.current.onPrimary(); });
+  await waitFor(() => expect(h.port.confirmPublish.mock.calls).toEqual([[{ peerId: 'live', planId: 'plan', planHash: 'hash' }]]));
+  expect(result.current.phase.kind).toBe('confirming');
+  act(() => result.current.onToggleOverwrite('post:one'));
+  expect(result.current.phase.kind).toBe('confirming');
+  expect([...result.current.overwriteKeys]).toEqual([]);
+  expect(h.port.planPublish.mock.calls).toEqual([[{ peerId: 'live' }]]);
+  expect(h.port.confirmPublish.mock.calls).toEqual([[{ peerId: 'live', planId: 'plan', planHash: 'hash' }]]);
+  await act(async () => confirming.resolve({ confirmationToken: 'confirmed' }));
+  await waitFor(() => expect(result.current.phase.kind).toBe('done'));
+  expect(h.port.executePublish.mock.calls).toEqual([[{ peerId: 'live', bundleId: 'bundle', confirmationToken: 'confirmed' }]]);
+});
+
 test("planning cannot execute; one confirmed token executes once after confirm arming", async () => {
   const { port, useConfirm, advance } = ceremony();
   let confirm!: (value: { confirmationToken: string }) => void;

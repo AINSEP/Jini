@@ -33,6 +33,26 @@ it("does not let a late list read revert a confirmed toggle", async () => {
 const firstRow: AgentPluginListRow = { pluginId: "alpha", version: "1.0.0", description: null, keywords: [], skills: [], mcpServerIds: [], enabled: false };
 const secondRow: AgentPluginListRow = { ...firstRow, pluginId: "beta", version: "3.0.0" };
 
+it('replaces only the confirmed middle row while reconciliation is still pending', async () => {
+  const third = { ...firstRow, pluginId: 'gamma', version: '4.0.0' };
+  const enabled = { ...secondRow, enabled: true };
+  let complete!: (value: { agentPlugins: AgentPluginListRow[] }) => void;
+  const reconciliation = new Promise<{ agentPlugins: AgentPluginListRow[] }>(resolve => { complete = resolve; });
+  const listAgentPlugins = vi.fn<Parameters<typeof useWiredAgentPlugins>[0]['port']['listAgentPlugins']>()
+    .mockResolvedValueOnce({ agentPlugins: [firstRow, secondRow, third] }).mockReturnValue(reconciliation);
+  const setAgentPluginEnabled = vi.fn(async () => ({ agentPlugin: enabled }));
+  const { result, unmount } = renderPlugins({ listAgentPlugins, setAgentPluginEnabled, getAgentPluginFiles: vi.fn() });
+  try {
+    await waitFor(() => expect(result.current.agentPlugins).toEqual([firstRow, secondRow, third]));
+    await act(async () => { await result.current.onToggleEnabled(secondRow); });
+    expect(setAgentPluginEnabled.mock.calls).toEqual([[{ pluginId: 'beta', input: { enabled: true } }]]);
+    expect(result.current.agentPlugins).toEqual([firstRow, enabled, third]);
+    expect([...result.current.togglingIds]).toEqual([]);
+    await act(async () => { complete({ agentPlugins: [firstRow, enabled, third] }); });
+    expect(result.current.agentPlugins).toEqual([firstRow, enabled, third]);
+  } finally { unmount(); }
+});
+
 function renderPlugins(port: Parameters<typeof useWiredAgentPlugins>[0]["port"]) {
   const wrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider>{children}</FetchQueryProvider>;
   return renderHook(() => useWiredAgentPlugins({
