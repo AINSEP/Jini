@@ -3,7 +3,6 @@ import * as barrel from '../index.js';
 import * as i18n from '../features/i18n/index.js';
 import * as observability from '../features/observability/index.js';
 import * as connectors from '../features/connectors/index.js';
-import * as browserChrome from '../features/browser-chrome/index.js';
 import * as assetGrid from '../features/asset-grid/index.js';
 import * as viewerShell from '../features/viewer-shell/index.js';
 import * as versionManager from '../features/version-manager/index.js';
@@ -36,7 +35,6 @@ const featureModules: Record<string, object> = {
   'features/i18n': i18n,
   'features/observability': observability,
   'features/connectors': connectors,
-  'features/browser-chrome': browserChrome,
   'features/asset-grid': assetGrid,
   'features/viewer-shell': viewerShell,
   'features/version-manager': versionManager,

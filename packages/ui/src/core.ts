@@ -68,7 +68,6 @@ export type { AccentCssVars } from './features/appearance/rules.js';
 // Full surface of the connectors domain logic. `export *` rather than a hand-listed set,
 // matching the old ui-core connectors barrel: the React side imports these modules directly, so
 // an omission here silently becomes a broken import there.
-export * from './features/connectors/constants.js';
 export * from './features/connectors/ports.js';
 export * from './features/connectors/rules.js';
 export * from './features/connectors/types.js';

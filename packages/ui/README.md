@@ -149,7 +149,7 @@ Three concerns, easy to confuse, so state them plainly:
 | Surface | Holds | Rule of thumb |
 |---|---|---|
 | `@jini-ai/ui/core` | framework-free half of this package's features | importable with zero React/DOM; never mounts UI by itself |
-| `@jini-ai/ui` (root) | generic, product-neutral UI: primitives (`asset-grid`, `command-palette`, `list-detail-panel`) **and** the React half of everything under `./core` | a thing a *non-admin* product would also want |
+| `@jini-ai/ui` (root) | generic, product-neutral UI: primitives (`asset-grid`, `list-detail-panel`) **and** the React half of everything under `./core` | a thing a *non-admin* product would also want |
 | `@jini-ai/admin` | the admin application surface: panel registry, routing, transport, admin panels | only meaningful inside an admin |
 
 Known wrinkle, recorded rather than silently tolerated: this package holds both genuine primitives
@@ -199,20 +199,9 @@ the archived provenance ledger for full per-section provenance:
   components and the `useInView` hook (2026-07-17) — the first content in
   these two directories, and the first task to pull in `react`/`react-dom`
   as real dependencies of this package.
-- `src/features/connectors/` — the `ConnectorsBrowser.tsx` god-component
-  canary (2026-07-17), per `ADS-memory/reports/jini-port/god-components-extraction-plan.md`
-  §0: an OAuth integration marketplace UI (ports+dependencies+hooks+
-  components+barrel).
-- `src/features/browser-chrome/` — a **partial** slice of
-  `DesignBrowserPanel.tsx` (2026-07-17), per
-  `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s Section B: the
-  generic "embeddable webview/iframe browser tab" primitive (navigation
-  stack, address-bar normalization, history/favicon utilities, a
-  viewport-preset switcher, and ports for `onNavigate`/history storage/
-  brand-bridge registration) — not the full file. The first feature to use
-  the new `react/{hooks,components}/` layout described above. See
-  the archived provenance ledger for the full breakdown, including a confirmed
-  duplicate with `FileViewer.tsx`'s (not-yet-ported) viewport controls.
+- `src/features/connectors/` — shared connector contracts, reconciliation rules,
+  and the decorative logo used by Memory. The unused Connectors screen and
+  browser chrome were retired in w2-145; see `development/cut-log/w2-145.md`.
 - `src/features/sketch-editor/` — `SketchEditor.tsx`'s Excalidraw-integration
   shim (2026-07-17), per the god-components-extraction-plan.md Consolidation
   map §B: theme sync, dirty/save/export orchestration, and a DOM-enhancement
@@ -315,14 +304,6 @@ the archived provenance ledger for full per-section provenance:
   `OD_PREVIEW_KEEP_ALIVE` env-var toggle. Fixed two real bugs found while
   porting (a missing `px`-unit append on numeric style values, and a reused
   parked iframe never having its hidden/inert markers undone) — see
-  the archived provenance ledger.
-- `src/features/command-palette/` — `CommandPalette`, a generic Cmd/Ctrl+P
-  fuzzy file-and-item palette (2026-07-18), ported from `QuickSwitcher.tsx`.
-  Collapses the origin's file/tab discriminated union into one
-  `CommandPaletteItem` shape; recents persist via a real
-  `localStorage`-backed `CommandPaletteRecentsPort`. Confirmed distinct from
-  `features/mention-autocomplete/` (already checked in that feature's
-  source-map section) rather than re-litigated. See
   the archived provenance ledger.
 - `src/features/tab-launcher-menu/` — `TabLauncherMenu`, an anchored,
   portal-rendered "+"-button command-palette dropdown (2026-07-18), ported
