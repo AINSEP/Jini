@@ -89,7 +89,6 @@ export interface TerminalService {
   attach(id: string, lastEventId: number, sink: TerminalSseSink): 'attached' | 'ended' | 'not-found';
   detach(id: string, sink: TerminalSseSink): void;
   shutdownActive(options?: { graceMs?: number }): Promise<void>;
-  isTerminal(status: string): boolean;
 }
 
 export interface PtyPort { createTerminalService(required: CreateTerminalServiceOptions): TerminalService; }

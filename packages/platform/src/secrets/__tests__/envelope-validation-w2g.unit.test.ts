@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { openWithPassphrase, sealWithPassphrase } from '../passphrase-envelope.js';
+import { openWithPassphrase } from '../passphrase-envelope.js';
 
 function envelope(_required = {}, _optional = {}) {
   return { header: { format: 'jini-passphrase-envelope', version: 1,
@@ -19,8 +19,7 @@ test('refuses a non-text salt and noncanonical base64 instead of accepting decod
     sealed: { ...value.sealed, nonce: value.sealed.nonce + '\n' } }), passphrase: 'fixture' })).rejects.toThrow('invalid or unsupported envelope');
 });
 
-test('runtime non-string input is refused by both seal and open boundaries', async () => {
-  await expect(sealWithPassphrase({ payload: null as unknown as string, passphrase: 'fixture' })).rejects.toThrow('expected a string');
+test('runtime non-string input is refused by the open boundary', async () => {
   await expect(openWithPassphrase({ envelope: null as unknown as string, passphrase: 'fixture' })).rejects.toThrow('expected a string');
   await expect(openWithPassphrase({ envelope: JSON.stringify(envelope()), passphrase: 123 as unknown as string })).rejects.toThrow('expected a string');
 });

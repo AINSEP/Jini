@@ -1,6 +1,6 @@
+import { errorCodeOf } from "../../fs/errno.js";
 import type { KeyringPort } from '@jini-ai/core/contracts/vault';
 import { createSiteKeyringErrors } from './site-keyring-errors.js';
-import { dirname } from "node:path";
 import { FixedRootKeyKeyring, fingerprintRootKeyHex, type parseRootKeyHex, type generateFileRootKey } from "../keyring.env.js";
 import { firstPresentSiteKey, inspectSiteKeyMaterial, revealSiteKeyMaterial, type SiteKeySource, type SiteKeySourceMaterial } from "./material.js";
 
@@ -35,35 +35,6 @@ function resolveKeyring(required: Parameters<typeof createOrderedSiteKeyring>[0]
 
 export function isNoSiteKeyError({ error }: { error: unknown }, _optional: Record<string, never> = {}): boolean {
   return error instanceof Error && (error.message === "no site key" || error.message.startsWith("no site key: none of the configured sources resolved ("));
-}
-
-export function createExclusiveSiteKeyGenerator(required: {
-  fs: Pick<typeof import("node:fs"), "mkdirSync" | "writeFileSync">;
-  randomBytes: (size: number) => Buffer; directoryMode: number; fileMode: number;
-  alreadyExistsError: (required: { keyFilePath: string }) => Error;
-}, _optional = {}) {
-  return function generateFileSiteKey({ keyFilePath }: { keyFilePath: string }, _optional = {}) {
-    required.fs.mkdirSync(dirname(keyFilePath), { recursive: true, mode: required.directoryMode });
-    const generated = required.randomBytes(32);
-    const hex = generated.toString("hex");
-    required.fs.mkdirSync(dirname(keyFilePath), { recursive: true, mode: required.directoryMode });
-    try {
-      required.fs.writeFileSync(keyFilePath, hex, { mode: required.fileMode, flag: "wx" });
-    } catch (error) {
-      if (isAlreadyExistsError({ err: error })) throw required.alreadyExistsError({ keyFilePath });
-      throw error;
-    }
-    return { hex, fingerprint: fingerprintRootKeyHex({ hex }), keyFilePath };
-  };
-}
-
-/** Whether a failed exclusive create failed BECAUSE the path was taken (`EEXIST`), as opposed to a
- *  genuine I/O or permission fault that must keep propagating. `ELOOP` is the same answer wearing a
- *  different errno: a symlink chain the kernel refused to follow is still "something is there". */
-function isAlreadyExistsError({ err }: { err: unknown }, _optional = {}): boolean {
-  if (typeof err !== "object" || err === null || !("code" in err)) return false;
-  const code = (err as { code?: unknown }).code;
-  return code === "EEXIST" || code === "ELOOP";
 }
 
 export function bindSiteKeyrings(required: Omit<Parameters<typeof createOrderedSiteKeyring>[0], 'sources' | 'keyId' | 'unusableSiteKeyError'> & Parameters<typeof createSiteKeyringErrors>[0] & {
@@ -105,7 +76,7 @@ export function bindSiteKeyrings(required: Omit<Parameters<typeof createOrderedS
       required.prepareDirectory(options);
       try { return required.generateFileSiteKey(options); }
       catch (error) {
-        if (error instanceof required.SiteKeyFileAlreadyExistsError || isAlreadyExistsError({ err: error })) throw new errors.SiteKeyFileAlreadyExistsError(options);
+        if (error instanceof required.SiteKeyFileAlreadyExistsError || ["EEXIST", "ELOOP"].includes(errorCodeOf({ error }) ?? "")) throw new errors.SiteKeyFileAlreadyExistsError(options);
         throw error;
       }
     },

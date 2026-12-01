@@ -1,5 +1,7 @@
+import { errorCodeOf } from "../../fs/errno.js";
 import { reconcileRootKey } from "./reconcile.js";
-import { atomicCreateSiteKeyFile as atomicCreate, moveSiteKeyFileAside as moveAside, installSiteKey as install } from "./files.js";
+import { atomicCreateSiteKeyFile as atomicCreate, moveSiteKeyFileAside as moveAside, installSiteKey as install, type InstallSiteKeyResult } from "./files.js";
+export type { InstallSiteKeyResult } from "./files.js";
 import type { SiteKeyEnsureAction } from "./decide.js";
 import type { RootKeyRejection as SiteKeyRejection } from "../keyring.env.js";
 import type { SiteKeySource } from "./material.js";
@@ -280,12 +282,6 @@ export interface InstallSiteKeyInput {
   readonly cwd?: string | undefined;
 }
 
-/** `installed`: the key file now holds `hex` and the stamp names it. `env-key-set`: an env var
- *  holding a DIFFERENT key outranks every file (production), so nothing was written. */
-export type InstallSiteKeyResult =
-  | { readonly outcome: "installed"; readonly keyFilePath: string; readonly fingerprint: string }
-  | { readonly outcome: "env-key-set" };
-
 /**
  * Makes `hex` this site's key — the site key tab's recovery writer (design §4.3/§4.6: "Unlock
  * with token", "Start fresh"). The caller has already decided `hex` is right; this only writes it.
@@ -413,7 +409,7 @@ function mintMinimalSiteMetaJson(
     config.fs.writeFileSync(metaPath, JSON.stringify(content, null, 2), { flag: "wx", mode: config.fileMode });
     return siteKeyId;
   } catch (err) {
-    if (!isErrorCode({ err, code: "EEXIST" })) throw err;
+    if (errorCodeOf({ error: err }) !== "EEXIST") throw err;
     return config.resolveSiteKeyId({ siteDir });
   }
 }
@@ -427,11 +423,6 @@ function moveSiteKeyFileAside(required: { filePath: string; expectedContent: str
 function atomicCreateSiteKeyFile(required: { filePath: string; hex: string; config: Parameters<typeof createSiteKeyEnsurer>[0] }, _optional = {}): string {
   return atomicCreate({ ...required, fs: required.config.fs,
     pid: required.config.pid, randomHex: ({ bytes }) => required.config.randomBytes(bytes).toString("hex"), directoryMode: required.config.directoryMode, fileMode: required.config.fileMode });
-}
-
-function isErrorCode({ err, code }: { err: unknown; code: "EEXIST" | "ENOENT" }, _optional = {}): boolean {
-  if (typeof err !== "object" || err === null || !("code" in err)) return false;
-  return (err as { code?: unknown }).code === code;
 }
 
 function readRawSiteKeyMaterial({ source, env, config }: { source: SiteKeySource; env: NodeJS.ProcessEnv; config: Parameters<typeof createSiteKeyEnsurer>[0] }, _optional = {}): string | undefined {

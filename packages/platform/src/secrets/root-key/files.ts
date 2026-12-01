@@ -1,3 +1,4 @@
+import { errorCodeOf } from "../../fs/errno.js";
 import { parseRootKeyHex as parseSiteKeyHex, fingerprintRootKeyHex as fingerprintSiteKeyHex, type RootKeyRejection } from "../keyring.env.js";
 import { matchesFingerprint } from "./decide.js";
 import type { SiteKeySource, SiteKeySourceMaterial } from "./material.js";
@@ -23,7 +24,7 @@ export function moveSiteKeyFileAside(
   try {
     current = readFileSync(filePath, "utf8");
   } catch (err) {
-    if (isErrorCode({ err, code: "ENOENT" })) return undefined;
+    if (errorCodeOf({ error: err }) === "ENOENT") return undefined;
     throw err;
   }
   if (current !== expectedContent) return undefined;
@@ -32,7 +33,7 @@ export function moveSiteKeyFileAside(
   try {
     renameSync(filePath, backupPath);
   } catch (err) {
-    if (isErrorCode({ err, code: "ENOENT" })) return undefined;
+    if (errorCodeOf({ error: err }) === "ENOENT") return undefined;
     throw err;
   }
   chmodSync(backupPath, fileMode);
@@ -80,7 +81,7 @@ export function atomicCreateSiteKeyFile({ filePath, hex, fs, pid, randomHex, dir
     try {
       linkSync(tmpPath, filePath);
     } catch (err) {
-      if (!isErrorCode({ err, code: "EEXIST" })) throw err;
+      if (errorCodeOf({ error: err }) !== "EEXIST") throw err;
       // Lost the race — another process's file is now canonical; fall through to read it back.
     }
   } finally {
@@ -91,17 +92,6 @@ export function atomicCreateSiteKeyFile({ filePath, hex, fs, pid, randomHex, dir
     }
   }
   return readFileSync(filePath, "utf8").trim();
-}
-
-
-/** Whether a failed fs call failed with exactly `code` (e.g. `EEXIST`: the target path was already
- *  taken), as opposed to a genuine I/O or permission fault that must keep propagating. Shared by
- *  {@link atomicCreateSiteKeyFile}'s `linkSync` and {@link mintMinimalSiteMetaJson}'s `writeFileSync(…,
- *  {flag:"wx"})` — both are "only the FIRST writer wins, everyone else reads the result back"
- *  primitives — and by {@link moveSiteKeyFileAside}'s `ENOENT` (another instance moved it first). */
-function isErrorCode({ err, code }: { err: unknown; code: "EEXIST" | "ENOENT" }, _optional = {}): boolean {
-  if (typeof err !== "object" || err === null || !("code" in err)) return false;
-  return (err as { code?: unknown }).code === code;
 }
 
 export interface InstallSiteKeyInput {

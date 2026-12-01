@@ -13,7 +13,7 @@ import type { AgentToolDefinition } from "@jini-ai/core";
 import { DEFAULT_MAX_CHARS, MAX_MAX_CHARS, MAX_URL_LENGTH, WEB_FETCH_FORMATS } from "./web-page.js";
 
 /** The `web_fetch_page` JSON input schema; `urlDescription` states which origins the host admits. */
-export function webFetchPageInputSchema({ urlDescription }: { urlDescription: string }, _options = {}) {
+function webFetchPageInputSchema({ urlDescription }: { urlDescription: string }, _options = {}) {
   return {
     type: "object",
     additionalProperties: false,

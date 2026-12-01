@@ -84,7 +84,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 
 describe('@jini-ai/platform — terminal — spawnHelperCandidatePaths', () => {
   it('returns empty on win32', () => {
-    expect(spawnHelperCandidatePaths({ platform: 'win32' })).toEqual([]);
+    expect(spawnHelperCandidatePaths({ platform: 'win32', resolve: () => { throw new Error('must not resolve on Windows'); } })).toEqual([]);
   });
 
   it('defaults platform to process.platform when omitted', () => {
@@ -105,33 +105,6 @@ describe('@jini-ai/platform — terminal — spawnHelperCandidatePaths', () => {
         },
       }),
     ).toEqual([]);
-  });
-
-  it('uses the real require.resolve-based default resolver, whichever way it resolves in this workspace', () => {
-    // This package deliberately does not depend on node-pty (see the module docblock) — but
-    // whether `require.resolve('node-pty')` actually throws from this file depends on the test
-    // runner's own module resolution and on which sibling packages currently declare node-pty as
-    // a real dependency (e.g. @jini-ai/daemon, added 2026-07-21), not on anything this package or
-    // this test controls. Verified directly, not assumed: a plain `node -e
-    // "require.resolve('node-pty')"` run from this package's own directory still throws (real
-    // production Node resolution is unaffected by a sibling package's dependency) — only
-    // vitest/Vite's broader test-time resolver can differ. Rather than hardcoding an outcome that
-    // depends on ambient workspace composition (and silently going stale — exactly the kind of
-    // now-false "not installed" assumption that used to make this test fail outright once
-    // @jini-ai/daemon added node-pty), this asserts the real default resolver's behavior is
-    // internally consistent in whichever state actually holds right now.
-    const result = spawnHelperCandidatePaths({ platform: 'linux' });
-    if (result.length === 0) {
-      // The common case for this package: node-pty is not resolvable, the graceful-degradation
-      // path the adjacent injected-throw test above also covers, exercised here via the real
-      // resolver instead of a fake one.
-      return;
-    }
-    // node-pty happens to be resolvable through the test runner's own resolution right now — real
-    // coverage of the default resolver's success path, previously never exercised for real.
-    expect(result).toHaveLength(2);
-    expect(result[0]).toMatch(/spawn-helper$/);
-    expect(result[1]).toMatch(/spawn-helper$/);
   });
 
   it('derives the two candidate paths from a resolved package entry point', () => {
@@ -348,12 +321,6 @@ describe('@jini-ai/platform — terminal — createTerminalService lifecycle', (
     expect(service.kill(session.id, 'SIGKILL')).toBe(false);
     expect(service.get(session.id)?.status).toBe('exited');
     expect(service.get(session.id)?.signal).toBe('SIGKILL');
-  });
-
-  it('isTerminal reflects the exited-status set', () => {
-    const { service } = makeService();
-    expect(service.isTerminal('exited')).toBe(true);
-    expect(service.isTerminal('running')).toBe(false);
   });
 
   it('attach reports not-found for an unknown id', async () => {

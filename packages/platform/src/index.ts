@@ -88,7 +88,7 @@ export type { WellKnownUserToolchainOptions } from "./toolchain.js";
 export { wellKnownUserToolchainBins } from "./toolchain.js";
 
 export type { BufferedCommandResult } from "./shell.js";
-export { execCommandViaLoginShell, execFileBuffered } from "./shell.js";
+export { execFileBuffered } from "./shell.js";
 
 export type { AssetCache, AssetCacheOptions, AssetCacheResult } from "./asset-cache.js";
 export {
@@ -132,7 +132,7 @@ export {
   resolveProcessResourcesPath,
 } from "./resource-paths.js";
 
-export { createTerminalService, ensureSpawnHelperExecutable, resolveShell, spawnHelperCandidatePaths, terminalSessionState } from "./terminal.js";
+export { createTerminalService, ensureSpawnHelperExecutable, resolveShell, spawnHelperCandidatePaths } from "./terminal.js";
 
 export type { DownloadCopyAndClearOptions, DownloadCopyAndClearResult, ManagedDownloadChecksum, ManagedDownloadErrorCode, ManagedDownloadInspection, ManagedDownloadOptions, ManagedDownloadPayload, ManagedDownloadProgress, ManagedDownloadResult, PruneManagedDownloadsOptions, PruneManagedDownloadsResult, RemoveManagedDownloadOptions, RemoveManagedDownloadResult } from "./download-types.js";
 export { MANAGED_DOWNLOAD_ERROR_CODES, ManagedDownloadError } from "./download-types.js";
