@@ -1,4 +1,4 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import type { AgentToolDefinition as SharedAgentToolDefinition, AgentToolSideEffect } from "@jini-ai/core";
 /**
  * @file Publishing readiness, connection, and human-confirmed pulls from the live site.
  *
@@ -27,8 +27,6 @@ import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/
  * than trusting review — the same guard `publish-trust/__tests__/provisioning.test.ts` already
  * applies to its own refusals.
  */
-
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "deletes-durable-state" | "mints-token";
 
 export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect; actorClassRule?: "confirmer-must-equal-own-delegatedBy" };
 

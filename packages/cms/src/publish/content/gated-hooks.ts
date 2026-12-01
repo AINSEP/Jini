@@ -6,7 +6,7 @@ import { computeBlobStorageKey } from "../../media/blob-key.js";
 
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
 import { loadActiveBundle } from "../transfer/bundle-staging.js";
-import type { PublishContentBundleRepoPort } from "../transfer/bundle-staging.js";
+import type { PublishContentBundleRepoPort, StagedBundleRecord } from "../transfer/bundle-staging.js";
 import type { PublishContentBaselineRepoPort } from "./baseline-repo.js";
 import { planImport } from "./planner.js";
 import type { PublishContentSeedHashFn } from "./seed-hash.js";
@@ -105,6 +105,17 @@ export class PublishContentBundleNotFoundError extends Error {
   }
 }
 
+/** The planner and apply loop require the same active, workspace-scoped bundle. */
+export async function requireActivePublishContentBundle(
+  required: Parameters<typeof loadActiveBundle>[0], _optional = {}
+): Promise<StagedBundleRecord> {
+  const staged = await loadActiveBundle(required);
+  if (!staged) {
+    throw new PublishContentBundleNotFoundError({ message: `publish-content: bundle '${required.id}' was not found, or has expired, for workspace '${required.workspaceId}'` });
+  }
+  return staged;
+}
+
 /**
  * Task 8's seam: applies an already-computed, already-authorized {@link PublishContentReport}. Never
  * called by anything in this file except `executeMutation()`, and never before the restore point is
@@ -136,31 +147,34 @@ export interface PublishContentApplyPort {
      */
     authorize?: PublishContentDeps<unknown>["authorize"];
     backstop?: PublishContentDeps<unknown>["backstop"];
-  }, optional?: {}): Promise<{
-    /** Actual outcomes after apply, including race-time conflict downgrades. */
-    report?: PublishContentReport;
-    runId: string;
-    changeSetIds: readonly string[];
-    /** publish-overwrite-live-plan §4 — the change sets that retired a live address holder, one per
-     *  retire-forced row that landed. Kept apart from `changeSetIds` so that list stays one per row. */
-    retiredChangeSetIds: readonly string[];
-    /** R5 (`plan-publish-repoint-menus-2026-09-24.md` §2.3) — the change sets a live-reference
-     *  repoint pass produced, one per holder actually rewritten (e.g. one menu). Kept apart from
-     *  `changeSetIds` for the identical "one list per row-shaped concern" reason
-     *  {@link retiredChangeSetIds} already is. */
-    repointChangeSetIds: readonly string[];
-    /** Total links repointed this run across every handler — `0` when there was nothing to repoint. */
-    menuLinksUpdated: number;
-    /** Operator-facing lines for a holder a repoint pass could not update (a denied grant, a
-     *  concurrent edit, or a whole-handler failure) — never silent, and a repoint failure never
-     *  fails the run (`type-registry.ts`'s `RepointResult.notUpdated`, `apply-loop.ts`'s own
-     *  per-handler catch). */
-    menuLinksNotUpdated: readonly string[];
-    /** Post-publish safety check (2026-09-26) — operator-facing lines for published content that
-     *  landed but will not show correctly here (`PublishContentHandler.verifyApplied`). Empty when
-     *  every check passed; never fails the run. */
-    verificationProblems: readonly string[];
-  }>;
+  }, optional?: {}): Promise<PublishContentApplyResult>;
+}
+
+/** The documented result of applying a verified content report. */
+export interface PublishContentApplyResult {
+  /** Actual outcomes after apply, including race-time conflict downgrades. */
+  report?: PublishContentReport;
+  runId: string;
+  changeSetIds: readonly string[];
+  /** publish-overwrite-live-plan §4 — the change sets that retired a live address holder, one per
+   *  retire-forced row that landed. Kept apart from `changeSetIds` so that list stays one per row. */
+  retiredChangeSetIds: readonly string[];
+  /** R5 (`plan-publish-repoint-menus-2026-09-24.md` §2.3) — the change sets a live-reference
+   *  repoint pass produced, one per holder actually rewritten (e.g. one menu). Kept apart from
+   *  `changeSetIds` for the identical "one list per row-shaped concern" reason
+   *  {@link retiredChangeSetIds} already is. */
+  repointChangeSetIds: readonly string[];
+  /** Total links repointed this run across every handler — `0` when there was nothing to repoint. */
+  menuLinksUpdated: number;
+  /** Operator-facing lines for a holder a repoint pass could not update (a denied grant, a
+   *  concurrent edit, or a whole-handler failure) — never silent, and a repoint failure never
+   *  fails the run (`type-registry.ts`'s `RepointResult.notUpdated`, `apply-loop.ts`'s own
+   *  per-handler catch). */
+  menuLinksNotUpdated: readonly string[];
+  /** Post-publish safety check (2026-09-26) — operator-facing lines for published content that
+   *  landed but will not show correctly here (`PublishContentHandler.verifyApplied`). Empty when
+   *  every check passed; never fails the run. */
+  verificationProblems: readonly string[];
 }
 
 /**
@@ -236,17 +250,8 @@ export interface BuildPublishContentImportHooksInput<P> {
  */
 /** What a confirmed import reports back: the restore point taken before the first write, and what the
  *  apply run did. */
-export interface PublishContentImportResult {
+export interface PublishContentImportResult extends PublishContentApplyResult {
   restorePointId: string;
-  /** Actual outcomes after apply, including race-time conflict downgrades. */
-  report?: PublishContentReport;
-  runId: string;
-  changeSetIds: readonly string[];
-  retiredChangeSetIds: readonly string[];
-  repointChangeSetIds: readonly string[];
-  menuLinksUpdated: number;
-  menuLinksNotUpdated: readonly string[];
-  verificationProblems: readonly string[];
 }
 
 export function buildPublishContentImportHooks<P>(
@@ -271,10 +276,7 @@ export function buildPublishContentImportHooks<P>(
  *  @complexity One bundle read, then `planImport`'s cost over the bundle's entities. */
 async function planStagedImport<P>({ input }: { input: BuildPublishContentImportHooksInput<P> }, _optional = {}): Promise<PublishContentReport> {
   const now = clockNowIso({ clock: input.clock });
-  const staged = await loadActiveBundle({ repo: input.bundleRepo, workspaceId: input.workspaceId, id: input.bundleId, now });
-  if (!staged) {
-    throw new PublishContentBundleNotFoundError({ message: `publish-content: bundle '${input.bundleId}' was not found, or has expired, for workspace '${input.workspaceId}'` });
-  }
+  const staged = await requireActivePublishContentBundle({ repo: input.bundleRepo, workspaceId: input.workspaceId, id: input.bundleId, now });
 
   const bundle: PublishContentBundle = {
     artifactFormatVersion: staged.artifactFormatVersion,

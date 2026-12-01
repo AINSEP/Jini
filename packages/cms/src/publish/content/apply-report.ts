@@ -7,14 +7,13 @@ import {
   type ApplyRowContext, type ApplyRowStep,
 } from "./apply-row.js";
 import type { BackstopAuditRecord, BackstopInverse, PackedEntity } from "../transfer/index.js";
-import { loadActiveBundle } from "../transfer/index.js";
 import {
   currentChangeSetIds, currentReport, currentRetiredChangeSetIds, runItemStates, saveRunRecord, saveRunSnapshot,
   type ApplyRun, type ApplyRunIdentity, type CreatePublishContentApplyPortInput,
 } from "./apply-run.js";
 import type { BackstopService } from "./backstop-service.js";
 import { contentHash } from "./content-hash.js";
-import { PublishContentBundleNotFoundError } from "./gated-hooks.js";
+import { requireActivePublishContentBundle } from "./gated-hooks.js";
 import type { PublishContentApplyPort } from "./gated-hooks.js";
 import { publishContentItemIdempotencyKey } from "./idempotency.js";
 import { entityKey } from "./plan-rows.js";
@@ -52,20 +51,6 @@ function capitalize({ value }: { value: string }, _optional = {}): string {
   return value.length === 0 ? value : value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-/** Verify the report's unchanged destination before refreshing sync memory. Carry that exact
- * snapshot through the baseline read so an edit during either step cannot become agreement. */
-async function applyNonWritingRow({ row, ctx }: {
-  row: PublishContentOutcomeRow; ctx: ApplyRowContext;
-}, _optional = {}): Promise<ApplyRowResult> {
-  const entity = ctx.entityByKey.get(entityKey({ entityType: row.entityType, entityId: row.entityId }));
-  if (row.outcome !== "unchanged" || !entity) return refreshNonWritingRow({ row, ctx });
-  const destinationSnapshot = await ctx.handlerByType.get(row.entityType)?.inspect({ id: row.entityId });
-  if (!destinationSnapshot || destinationSnapshot.hash !== entity.contentHash) {
-    return downgradedRow({ row, outcome: "conflict", reason: "The destination changed before its sync baseline was saved." });
-  }
-  return refreshNonWritingRow({ row, ctx, destinationSnapshot });
-}
-
 /**
  * Applies exactly one report row, mutating nothing — returns the row as it actually resolved (which
  * may differ from the plan's own prediction, see `apply-row.ts`'s header) plus the `changeSetId` a write
@@ -84,7 +69,7 @@ async function applyOneRow({ row, ctx }: { row: PublishContentOutcomeRow; ctx: A
   const key = entityKey({ entityType: row.entityType, entityId: row.entityId });
 
   if (!row.writes) {
-    return applyNonWritingRow({ row, ctx });
+    return refreshNonWritingRow({ row, ctx });
   }
   const entity = ctx.entityByKey.get(key);
   const handler = ctx.handlerByType.get(row.entityType);
@@ -115,23 +100,6 @@ async function applyOneRow({ row, ctx }: { row: PublishContentOutcomeRow; ctx: A
 
 type ApplyReportInput = Parameters<PublishContentApplyPort["applyReport"]>[0];
 type ApplyReportResult = Awaited<ReturnType<PublishContentApplyPort["applyReport"]>>;
-
-/** Loads the staged bundle this run applies, or says it is gone. */
-async function loadStagedBundle<P>(
-  { input, bundleId, startedAt }: { input: CreatePublishContentApplyPortInput<P>; bundleId: string; startedAt: string },
-  _optional = {}
-) {
-  const staged = await loadActiveBundle({
-    repo: input.bundleRepo,
-    workspaceId: input.workspaceId,
-    id: bundleId,
-    now: startedAt,
-  });
-  if (!staged) {
-    throw new PublishContentBundleNotFoundError({ message: `publish-content: bundle '${bundleId}' was not found, or has expired, for workspace '${input.workspaceId}'` });
-  }
-  return staged;
-}
 
 /** Reachable per `gated-hooks.ts`'s own doc: a plan confirmed while ALREADY refused stays
  *  refused at execute time too (same hash both times), so `PLAN_STALE` never intercepts it —
@@ -366,7 +334,8 @@ async function runRepointPass<P>({ run }: { run: ApplyRun<P> }, _optional = {}):
 async function runVerifyPass<P>({ run }: { run: ApplyRun<P> }, _optional = {}): Promise<string[]> {
   const problems: string[] = [];
   for (const handler of run.handlerByType.values()) {
-    if (!handler.verifyApplied) continue;
+    const verify = handler.verifyApplied?.bind(handler);
+    if (!verify) continue;
     const entities = run.progress.report.rows.flatMap((row) => {
       if (row.entityType !== handler.entityType) return [];
       const key = entityKey({ entityType: row.entityType, entityId: row.entityId });
@@ -375,7 +344,7 @@ async function runVerifyPass<P>({ run }: { run: ApplyRun<P> }, _optional = {}): 
       return entity && outcome !== "blocked" && outcome !== "conflict" ? [entity] : [];
     });
     if (entities.length > 0) {
-      problems.push(...(await verifyPublishedEntities({ handler, entities })));
+      problems.push(...(await verifyPublishedEntities({ entityType: handler.entityType, verify, entities })));
     }
   }
   return problems;
@@ -561,7 +530,7 @@ export async function applyPublishContentReport<P>(
   _optional = {}
 ): Promise<ApplyReportResult> {
   const startedAt = clockNowIso({ clock: input.clock });
-  const staged = await loadStagedBundle({ input, bundleId, startedAt });
+  const staged = await requireActivePublishContentBundle({ repo: input.bundleRepo, workspaceId: input.workspaceId, id: bundleId, now: startedAt });
   const identity: ApplyRunIdentity = { runId: input.idGen.newId(), startedAt, sourcePrincipalId: staged.sourcePrincipalId, principalId, restorePointId };
   if (report.refused) return abandonRefusedRun({ input, identity, report });
 
@@ -592,14 +561,14 @@ function backstopAuditItems(
 
 /** Verification reports a problem after committed writes; it never aborts the published run. */
 async function verifyPublishedEntities(
-  { handler, entities }: { handler: PublishContentHandler; entities: readonly PackedEntity[] },
+  { entityType, verify, entities }: { entityType: string; verify: NonNullable<PublishContentHandler["verifyApplied"]>; entities: readonly PackedEntity[] },
   _optional = {},
 ): Promise<readonly string[]> {
   try {
-    if (!handler.verifyApplied) throw new Error("Publish content handler has no verification operation");
-    return await handler.verifyApplied({ entities });
+    // runVerifyPass supplies a bound verifier only after checking that the handler has one.
+    return await verify({ entities });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return [`${capitalize({ value: handler.entityType })} could not be checked after publishing: ${message}`];
+    return [`${capitalize({ value: entityType })} could not be checked after publishing: ${message}`];
   }
 }

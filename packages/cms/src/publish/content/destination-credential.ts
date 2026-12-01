@@ -43,7 +43,7 @@ export interface DestinationPeerRepo {
   findById(input: { workspaceId: string; id: string }): Promise<DestinationPeerRecord | null>;
 }
 
-/** The credential shape the transport driver consumes, whichever way it was obtained. */
+/** The credential shape the transport consumes. In memory for one request only; NEVER serialize it. */
 export interface ResolvedDestinationCredential {
   readonly id: string;
   readonly label: string;
