@@ -5,6 +5,7 @@
  * which re-exports them. Types only (XP4): the screen controllers stay in the package because they
  * carry React state setters.
  */
+import type { PolicyPermissionRecord, PolicyRecord, RoleRecord } from "./user-management.js";
 
 /** WebAuthn ceremony JSON shared by server issuance and browser execution. */
 export type PasskeyOptions = { challenge: string; [key: string]: unknown };
@@ -32,35 +33,18 @@ export interface AdminIdentityUser {
   policyIds: string[];
 }
 
-export interface AdminRole {
-  id: string;
-  workspaceId: string;
-  name: string;
-  isBuiltin: boolean;
-  /** The row's compare-and-set version; an editor sends the one it loaded back as `expectedVersion`. */
-  version: number;
-}
+/** Explicit wire fields retain the row's compare-and-set version without admitting future fields. */
+export interface AdminRole extends Pick<RoleRecord, "id" | "workspaceId" | "name" | "isBuiltin" | "version"> {}
 
-export interface AdminPolicy {
-  id: string;
-  workspaceId: string;
-  name: string;
-  description?: string | undefined;
-  isBuiltin: boolean;
-  isFrozen: boolean;
-  /** The row's compare-and-set version; an editor sends the one it loaded back as `expectedVersion`. */
-  version: number;
-}
+export interface AdminPolicy extends Pick<PolicyRecord,
+  "id" | "workspaceId" | "name" | "description" | "isBuiltin" | "isFrozen" | "version"
+> {}
 
 /** One permission row written onto a policy (OQ-10). Mirrors `identity`'s `PolicyPermissionRecord`
  *  — the shape `GET policies/:policyId/permissions` returns. `id` is what
  *  {@link RolesPort.removePolicyPermission} deletes by; nothing else in the admin exposed it, which
  *  is why a policy's permission set used to be append-only from this UI. */
-export interface AdminPolicyPermission {
-  id: string;
-  workspaceId: string;
-  policyId: string;
-  permission: string;
+export interface AdminPolicyPermission extends Pick<PolicyPermissionRecord, "id" | "workspaceId" | "policyId" | "permission"> {
   resourceType?: string | null | undefined;
   constraintJson?: string | null | undefined;
 }
@@ -78,12 +62,10 @@ export interface AdminMember {
 }
 
 /** One screen loads users, roles and policies together, so splitting the port would leave full-screen fakes with the same dependencies. */
-export interface UsersPort {
+export interface UsersPort extends Pick<RolesPort, "listRoles" | "listPolicies"> {
   listUsers(required: Record<string, never>): Promise<{ users: AdminIdentityUser[] }>;
 
   me(required: Record<string, never>): Promise<{ user: { id: string }; canManageUserTrash: boolean; effectivePermissions?: string[] | undefined }>;
-  listRoles(required: Record<string, never>): Promise<{ roles: AdminRole[] }>;
-  listPolicies(required: Record<string, never>): Promise<{ policies: AdminPolicy[] }>;
   createUser(
     input: { username: string; password: string },
     options?: { email?: string  | undefined},
