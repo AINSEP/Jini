@@ -68,16 +68,13 @@
  */
 import { defaultDnsLookup, validateBaseUrlResolved } from './connection-guard.js';
 import { buildOpenAIChatTokenParam } from './token-params.js';
-import { createTurnEndGuard } from './turn-end-guard.js';
+import { runOpenAiCompatibleLoop } from './openai-chat-loop.js';
 import type { ProviderSchemaFallback, ProviderProtocol } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
-import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { omitKeys } from '@jini-ai/core/records';
-import { type OpenAiTurnOptions, type OpenAiMessageParam, type StrictToolRetryState, type OpenAiTurnEndReason, type OpenAiCompatibleRequestInit, type OpenAiCompatibleRequestOutcome, type OpenAiTurnResult, type OpenAiTurnEvent } from './openai-chat-types.js';
+import { type OpenAiTurnOptions, type OpenAiMessageParam, type StrictToolRetryState, type OpenAiTurnEndReason, type OpenAiCompatibleRequestInit, type OpenAiCompatibleRequestOutcome, type OpenAiTurnResult } from './openai-chat-types.js';
 import { runOpenAiCompatibleRequest } from './openai-chat-request.js';
-import { buildOpenAiAssistantToolCalls, executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';
 const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com';
-const DEFAULT_MAX_TOOL_TURNS = 8;
 /** Matches OD's own default (`apps/daemon/src/routes/chat.ts`'s openai/azure handlers both fall back to this when the caller doesn't supply one) — a real, explicit bound is always sent, never an unbounded request. */
 export const DEFAULT_OPENAI_MAX_TOKENS = 8192;
 
@@ -226,35 +223,7 @@ async function runSingleOpenAiRequest({ options, messages, emitEnd, hasEnded, re
 export async function runOpenAiToolTurn(requiredArgs: Pick<OpenAiTurnOptions, OpenAiRequiredOption>, optionalArgs: Omit<OpenAiTurnOptions, OpenAiRequiredOption> = {}): Promise<OpenAiTurnResult> {
   const options: OpenAiTurnOptions = { ...optionalArgs, ...requiredArgs };
   const retry = createStrictToolRetry({ protocol: 'openai', onSchemaFallback: options.onSchemaFallback });
-  const maxToolTurns = options.maxToolTurns ?? DEFAULT_MAX_TOOL_TURNS;
-  const executeTool = options.executeTool;
-
-  const endGuard = createTurnEndGuard<OpenAiTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
-  const emitEnd = endGuard.emitEnd;
-
-  let messages = options.messages.slice();
-  let toolTurns = 0;
-  let lastFinishReason: string | null = null;
-
-  while (true) {
-    const outcome = await runSingleOpenAiRequest({ options, messages, emitEnd, hasEnded: endGuard.hasEnded, retry });
-    lastFinishReason = outcome.finishReason;
-    const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.finishReason === 'tool_calls', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
-    if (verdict.stop || !executeTool) {
-      if (verdict.emit) emitEnd(verdict.emit);
-      break;
-    }
-    toolTurns += 1;
-
-    const assistantToolCalls = buildOpenAiAssistantToolCalls({ toolCalls: outcome.toolCalls });
-    const { toolResultMessages, followUpParts } = await executeOpenAiToolCalls({ executeTool: executeTool, calls: outcome.toolCalls, onEvent: options.onEvent });
-
-    messages = [
-      ...messages,
-      buildOpenAiAssistantToolCallMessage({ text: outcome.text, toolCalls: assistantToolCalls }),
-      ...buildOpenAiToolExchangeMessages({ toolResultMessages: toolResultMessages, followUpParts: followUpParts }),
-    ];
-  }
-
-  return { finishReason: lastFinishReason, toolTurns };
+  return runOpenAiCompatibleLoop({ options,
+    request: input => runSingleOpenAiRequest({ ...input, options, retry }),
+  });
 }

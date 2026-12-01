@@ -56,13 +56,5 @@ export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; 
     onEvent({ type: 'raw', line });
   }
 
-  function feed({ chunk }: { chunk: string }) {
-    lines.feed({ chunk: chunk });
-  }
-
-  function flush(): void {
-    lines.flush();
-  }
-
-  return { feed, flush };
+  return lines;
 }
