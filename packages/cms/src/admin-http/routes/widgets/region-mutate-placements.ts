@@ -1,6 +1,7 @@
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 
 import {
   mutateWidgetAreaPlacements,
@@ -34,7 +35,7 @@ function isPlacementShape(value: unknown): value is { placementId: string; widge
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   if (typeof v.placementId !== "string" || typeof v.widgetEntryId !== "string" || typeof v.enabled !== "boolean") return false;
-  return v.content === undefined || (typeof v.content === "object" && v.content !== null && !Array.isArray(v.content));
+  return v.content === undefined || isNonArrayRecord({ value: v.content });
 }
 
 /**

@@ -3,7 +3,7 @@ import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cur
 import { createModerationLogEntry } from "../moderation-log.js";
 import type { CommentRepoPort } from "../ports.js";
 import { type CommentTables, type ModerationLogTables, toLogRow, toRecord, toRow } from "./repo.rows.js";
-import type { CommentRecord, CommentStatus, ModerationAction, ModerationLogEntry, ModerationQueuePage } from "../types.js";
+import type { CommentRecord, CommentStatus, ModerationLogEntry, ModerationQueuePage } from "../types.js";
 import type { Kysely } from "kysely";
 
 /**
@@ -117,16 +117,7 @@ export class SqlCommentRepo implements CommentRepoPort {
     });
   }
 
-  async applyModeration(required: {
-    workspaceId: string;
-    id: string;
-    expectedVersion: number;
-    action: ModerationAction;
-    toStatus: CommentStatus;
-    actorPrincipalId: string;
-    note: string | null;
-    at: string;
-  }, _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["applyModeration"]> {
+  async applyModeration(required: Parameters<CommentRepoPort["applyModeration"]>[0], _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["applyModeration"]> {
     return this.kernel.transaction(async () => {
       await this.kernel.lockKey(`comments:${required.workspaceId}:${required.id}`);
       const current = await this.findById({ workspaceId: required.workspaceId, id: required.id });
@@ -162,13 +153,7 @@ export class SqlCommentRepo implements CommentRepoPort {
     });
   }
 
-  async purge(required: {
-    workspaceId: string;
-    id: string;
-    actorPrincipalId: string;
-    note: string | null;
-    at: string;
-  }, _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["purge"]> {
+  async purge(required: Parameters<CommentRepoPort["purge"]>[0], _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["purge"]> {
     return this.kernel.transaction(async () => {
       await this.kernel.lockKey(`comments:${required.workspaceId}:${required.id}`);
       const current = await this.findById({ workspaceId: required.workspaceId, id: required.id });

@@ -8,7 +8,7 @@ import { resolveWidgetPlacementView, listWidgetRegionsWithCounts } from "./read-
  * id -> handler table; see that file's header for the authorization shape these share.
  */
 import { AGENT_TOOL_PRINCIPAL_KIND, requireInputRecord, requireNumber, requireString } from "@jini-ai/core/registration-kit";
-import { isRecord } from "@jini-ai/core/records";
+import { isNonArrayRecord, isRecord } from "@jini-ai/core/records";
 import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 import type { ToolHandler } from "@jini-ai/core";
 import type { JsonObject } from "@jini-ai/core/primitives";
@@ -35,7 +35,7 @@ function toWidgetAreaToolView(area: Pick<WidgetAreaEntry, "id" | "regionKey" | "
 
 function placementContent({ content }: { content: unknown }, _options: Record<string, never> = {}): { content?: JsonObject } {
   if (content === undefined) return {};
-  if (typeof content !== 'object' || content === null || Array.isArray(content)) throw new ToolInputError({ message: 'placement content must be an object' });
+  if (!isNonArrayRecord({ value: content })) throw new ToolInputError({ message: 'placement content must be an object' });
   return { content: content as JsonObject };
 }
 

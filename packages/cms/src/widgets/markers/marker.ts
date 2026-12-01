@@ -785,13 +785,13 @@ export function withInnerContentFinal({ marker, inner }: { marker: EmbedMarker; 
  * wants that rule, so it lives here rather than being re-implemented per call site.
  *
  * Applies right-to-left so each splice leaves the earlier markers' offsets valid.
+ * A caller that already scanned the exact same HTML may pass that scan to reuse its offsets.
  */
 export function substituteMarkers(
   { html, resolve }: { html: string; resolve: (marker: EmbedMarker) => string | undefined },
-  _optional: Record<string, never> = {},
-
+  { scan }: { scan?: ScanEmbedMarkersResult } = {},
 ): string {
-  const { markers } = scanEmbedMarkers({ html: html });
+  const { markers } = scan ?? scanEmbedMarkers({ html });
   let out = html;
   for (let i = markers.length - 1; i >= 0; i -= 1) {
     // The reverse loop keeps i within the scanner result.

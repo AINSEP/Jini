@@ -1,5 +1,5 @@
 /** Theme-authored {"type":"comments"} placement through the shared HTML marker parser. */
-import { markersOfType, substituteMarkers, withElementKeptIfAttributed } from '../../widgets/markers/marker.js';
+import { scanEmbedMarkers, substituteMarkers, withElementKeptIfAttributed } from '../../widgets/markers/marker.js';
 import type { CommentThreadScript, CommentsProviderRegistry } from "@jini-ai/core/contracts/site/comments-providers";
 import type { DeclaredScript } from '@jini-ai/core/contracts/site/cookie-consent';
 
@@ -19,7 +19,9 @@ export async function renderCommentsMarkers(required: {
   html: string; siteId: string; providers?: CommentsProviderRegistry;
   entry: { id: string; slug: string; title: string; canonicalUrl: string; status: string };
 }, optional: MarkerOptions = {}): Promise<string> {
-  if (markersOfType({ html: required.html, type: 'comments' }).length === 0) return required.html;
+  const { html: source } = required;
+  const scan = scanEmbedMarkers({ html: source });
+  if (!scan.markers.some(marker => marker.type === 'comments')) return source;
   let html = '';
   if (required.providers && required.entry.status === 'published') {
     const active = await required.providers.active({ siteId: required.siteId });
@@ -30,6 +32,6 @@ export async function renderCommentsMarkers(required: {
       contributeScripts({ providers: required.providers, providerId: active.providerId, ...(rendered.scripts && { scripts: rendered.scripts }) }, optional);
     }
   }
-  return substituteMarkers({ html: required.html, resolve: marker => marker.type === 'comments'
-    ? withElementKeptIfAttributed({ marker, inner: `<div data-comments-surface>${html}</div>` }) : undefined });
+  return substituteMarkers({ html: source, resolve: marker => marker.type === 'comments'
+    ? withElementKeptIfAttributed({ marker, inner: `<div data-comments-surface>${html}</div>` }) : undefined }, { scan });
 }
