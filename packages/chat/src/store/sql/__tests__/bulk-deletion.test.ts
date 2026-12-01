@@ -85,3 +85,102 @@ it('reports a chat kept when the database declines its guarded delete', async ()
   });
   expect(await store.get({ id: 'old' })).toMatchObject({ id: 'old', title: 'Old' });
 });
+
+it('previews each retention reason and measures only deletable message bytes', async () => {
+  const { store, bulk, open } = await setup();
+  for (const id of ['pinned', 'open', 'active', 'legacy']) await store.create({ id, title: id });
+  await store.updateConversation({ id: 'pinned', pinned: true });
+  open.add('open');
+  await store.appendMessage({ conversationId: 'active', message: {
+    id: 'running', role: 'assistant', content: 'keep active', runStatus: 'running',
+  } });
+  await store.appendMessage({ conversationId: 'legacy', message: {
+    id: 'legacy-run', role: 'assistant', content: 'keep recoverable', runId: 'interrupted',
+  } });
+  await store.appendMessage({ conversationId: 'old', message: {
+    id: 'unicode', role: 'assistant', content: 'é🙂', events: [], attachments: [],
+  } });
+  await store.appendMessage({ conversationId: 'old', message: { id: 'plain', role: 'user', content: 'A' } });
+  expect(await bulk.preview({ before: 10 })).toEqual({
+    ids: ['old'], count: 1, bytes: 11, before: 10, kept: [
+      { id: 'active', title: 'active', reason: 'active' },
+      { id: 'legacy', title: 'legacy', reason: 'recoverable' },
+      { id: 'open', title: 'open', reason: 'open' },
+      { id: 'pinned', title: 'pinned', reason: 'pinned' },
+    ],
+  });
+  expect(await bulk.apply({ ids: ['old', 'pinned', 'open', 'active', 'legacy'], before: 10 })).toEqual({
+    deleted: ['old'], kept: [
+      { id: 'active', title: 'active', reason: 'active' },
+      { id: 'legacy', title: 'legacy', reason: 'unknown' },
+      { id: 'open', title: 'open', reason: 'open' },
+      { id: 'pinned', title: 'pinned', reason: 'pinned' },
+    ],
+  });
+  expect((await store.list()).map(chat => chat.id).sort()).toEqual(['active', 'legacy', 'open', 'pinned']);
+  expect(f.rows<{ id: string }>('SELECT id FROM ai_chat_messages ORDER BY id')).toEqual([
+    { id: 'legacy-run' }, { id: 'running' },
+  ]);
+});
+
+it.each(['unavailable', 'rejected'] as const)('keeps unpinned chats when open-chat state is %s, then permits a safe retry', async failure => {
+  const { store } = await setup();
+  await store.create({ id: 'pinned', title: 'Pinned' });
+  await store.updateConversation({ id: 'pinned', pinned: true });
+  let available = false;
+  const bulk = createChatBulkDeletion({ kernel: f.kernel, scope, now: () => 1,
+    openConversations: async () => {
+      if (available) return new Set<string>();
+      if (failure === 'rejected') throw new Error('open-chat registry offline');
+      return undefined;
+    },
+  });
+  expect(await bulk.preview({ before: 10 })).toEqual({
+    ids: [], count: 0, bytes: 0, before: 10, kept: [
+      { id: 'old', title: 'Old', reason: 'unknown' },
+      { id: 'pinned', title: 'Pinned', reason: 'pinned' },
+    ],
+  });
+  expect(await bulk.apply({ ids: ['old', 'pinned'], before: 10 })).toEqual({ deleted: [], kept: [
+    { id: 'old', title: 'Old', reason: 'unknown' }, { id: 'pinned', title: 'Pinned', reason: 'pinned' },
+  ] });
+  expect((await store.list()).map(chat => chat.id).sort()).toEqual(['old', 'pinned']);
+  available = true;
+  expect(await bulk.preview({ before: 10 })).toMatchObject({ ids: ['old'], count: 1, bytes: 0 });
+  expect(await bulk.apply({ ids: ['old'], before: 10 })).toEqual({ deleted: ['old'], kept: [] });
+  expect(await store.get({ id: 'old' })).toBeNull();
+  expect(await store.get({ id: 'pinned' })).toMatchObject({ id: 'pinned', title: 'Pinned', pinned: true });
+});
+
+it('returns an empty zero-byte preview when no chats precede the cutoff', async () => {
+  const { store, bulk } = await setup();
+  expect(await bulk.preview({ before: 1 })).toEqual({ ids: [], count: 0, bytes: 0, before: 1, kept: [] });
+  expect(await store.get({ id: 'old' })).toMatchObject({ id: 'old', title: 'Old', updatedAt: 1 });
+});
+
+it('keeps a completed run until its recovery deadline, then deletes it at the deadline', async () => {
+  const { store, bulk, setNow } = await setup();
+  await store.appendMessage({ conversationId: 'old', message: {
+    id: 'completed', role: 'assistant', content: 'x', runId: 'run', runStatus: 'succeeded',
+  } });
+  // A terminal transcript can still have a pending recovery window in the host's run ledger.
+  f.sql(`INSERT INTO assistant_run_attempts
+    (message_id, engine, accepted_json, recovery_count, recovery_deadline, recovery_elapsed_ms,
+     attempt_started_at, last_progress_at, session_confirmed, attempt_base_json)
+    VALUES ('completed', 'daemon', '{}', 0, 2, 0, 1, 1, 0, '[]')`);
+  expect(await bulk.preview({ before: 10 })).toEqual({
+    ids: [], count: 0, bytes: 0, before: 10, kept: [{ id: 'old', title: 'Old', reason: 'recoverable' }],
+  });
+  expect(await bulk.apply({ ids: ['old'], before: 10 })).toEqual({
+    deleted: [], kept: [{ id: 'old', title: 'Old', reason: 'recoverable' }],
+  });
+  expect(await store.message!({ conversationId: 'old', messageId: 'completed' })).toMatchObject({
+    id: 'completed', content: 'x', runId: 'run', runStatus: 'succeeded',
+  });
+  setNow(2);
+  expect(await bulk.preview({ before: 10 })).toEqual({ ids: ['old'], count: 1, bytes: 1, before: 10, kept: [] });
+  expect(await bulk.apply({ ids: ['old'], before: 10 })).toEqual({ deleted: ['old'], kept: [] });
+  expect(await store.get({ id: 'old' })).toBeNull();
+  expect(await store.messages({ conversationId: 'old' })).toEqual([]);
+  expect(f.rows('SELECT message_id FROM assistant_run_attempts')).toEqual([]);
+});
