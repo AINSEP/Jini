@@ -11,6 +11,44 @@ import type { ToolExecutionContext } from '@jini-ai/core';
 const config: ConsentConfig = { ...SITE_CONSENT_DEFAULTS, enabled: true, title: 'Example privacy', policyVersion: 'policy-7', privacyPolicyUrl: '/privacy', regionMode: 'opt-in' };
 const editor = { principalId: 'owner-7' };
 
+it('read tools accept an explicit empty request and default diagnostic paths without writing policy', async () => {
+  const h = site();
+  const tools = consentTools({ service: h.service });
+  expect(await tools.invoke({ id: 'consent_get_settings', input: {} })).toMatchObject({
+    draft: null, published: null, effective: { title: 'Example privacy' },
+  });
+  await tools.invoke({ id: 'consent_get_readiness' });
+  await tools.invoke({ id: 'consent_explain_blocked', input: {} });
+  expect(h.ports.consentPagePath.mock.calls).toEqual([[{ path: '/' }], [{ path: '/' }]]);
+  expect(await h.store.read({})).toEqual({ draft: null, published: null });
+  expect(tools.descriptions).toEqual([]);
+});
+
+it.each([null, 'stale-revision'])('publication refuses draft token %j before confirmation or mutation', async draftId => {
+  const h = site();
+  const tools = consentTools({ service: h.service });
+  const revision = await h.service.saveDraft({ ...editor, config, expectedDraftId: null });
+  const before = await h.store.read({});
+  const refused = tools.invoke({ id: 'consent_publish_settings', input: { draftId, expectedPublishedId: null } });
+  await expect(refused).rejects.toBeInstanceOf(ToolInputError);
+  await expect(refused)
+    .rejects.toEqual(new ToolInputError({ message: 'Reload the saved consent draft before publishing.' }));
+  expect(before.draft?.id).toBe(revision.revision.id);
+  expect(await h.store.read({})).toEqual(before);
+  expect(tools.descriptions).toEqual([]);
+});
+
+it('publication refuses a token when no durable draft exists', async () => {
+  const h = site();
+  const tools = consentTools({ service: h.service });
+  const refused = tools.invoke({ id: 'consent_publish_settings', input: { draftId: 'revision-1', expectedPublishedId: null } });
+  await expect(refused).rejects.toBeInstanceOf(ToolInputError);
+  await expect(refused)
+    .rejects.toEqual(new ToolInputError({ message: 'Reload the saved consent draft before publishing.' }));
+  expect(await h.store.read({})).toEqual({ draft: null, published: null });
+  expect(tools.descriptions).toEqual([]);
+});
+
 function consentTools({ service }: { service: ReturnType<typeof createSiteConsentService> }) {
   const descriptions: ConsentApprovalDescription[] = [];
   // This injected host grants confirmation; these tests verify the prepared service contract.

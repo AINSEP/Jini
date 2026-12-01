@@ -239,10 +239,37 @@ it("read-only vault bindings refuse keyring access and implicit peer IDs", async
   const options = calls.options!;
   await expect(options.keyring.activeKey({})).rejects.toThrowError(new Error("peer read cannot access keyring"));
   await expect(options.keyring.derive({ workspaceId: "ws", purpose: "peer", info: "read" })).rejects.toThrowError(new Error("peer read cannot access keyring"));
+  await expect(options.keyring.deriveSigningSecret({ workspaceId: "ws", subscriptionId: "peer", version: 1 })).rejects.toThrowError(new Error("peer read cannot access keyring"));
   expect(() => options.newId()).toThrowError(new Error("peer ID must be supplied"));
   for (const context of [{ kind: "other", ownerKey: "acme-host", principalId: null }, { kind: "publish-peer", ownerKey: "acme-host", principalId: "operator" }]) {
     await expect(options.authorize({ context })).rejects.toMatchObject({ code: "context" });
   }
+});
+
+it('a read-side vault factory receives a real wall clock without obtaining a keyring', async () => {
+  const { deps, calls } = setup();
+  await createPublishContentPeer({ deps, input: INPUT });
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-11-30T12:34:56.000Z'));
+    await resolvePeerCredential({ deps: { repo: deps.repo, sealer: deps.sealer }, input: { workspaceId: INPUT.workspaceId, id: 'peer-1' } });
+    expect(calls.options!.now()).toBe('2026-11-30T12:34:56.000Z');
+  } finally { vi.useRealTimers(); }
+});
+
+it('inserting an opaque sealed peer never invents hint fields from its display mask', async () => {
+  const { deps, repo } = setup();
+  const sealed = { keyId: 'legacy', ciphertext: 'opaque-bytes', nonce: 'nonce', alg: 'test' };
+  const record: PublishContentPeerRecord = { workspaceId: INPUT.workspaceId, id: 'imported', label: 'Imported',
+    baseUrl: INPUT.baseUrl, remoteWorkspaceId: 'remote', sealed, masked: '••••fake', aadVersion: 1,
+    createdAt: '2026-01-01', updatedAt: '2026-01-02' };
+  await repo.insert({ record });
+  expect(await repo.vault.find({ workspaceId: INPUT.workspaceId, id: 'imported' })).toMatchObject({
+    sealed, last4: null, tokenLength: null, revision: 1,
+  });
+  expect(await getPublishContentPeerSummary({ deps, input: { workspaceId: INPUT.workspaceId, id: 'imported' } })).toEqual({
+    id: 'imported', label: 'Imported', baseUrl: INPUT.baseUrl, remoteWorkspaceId: 'remote', masked: '••••', hasCredential: true,
+  });
 });
 
 it("refuses credential replacement if the row disappears between metadata read and vault CAS", async () => {

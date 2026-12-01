@@ -7,6 +7,28 @@ import { WidgetConfigFields, type WidgetConfigFieldsProps } from "../WidgetConfi
 
 afterEach(cleanup);
 
+it.each(['menu', 'contact-form'] as const)('untagged %s controls still forward edited values without agent metadata', async widgetType => {
+  const props = configFixture();
+  const onChange = vi.fn();
+  const config = { retained: 'keep' };
+  const port = { ...props.port,
+    listMenus: async () => [{ id: 'footer', title: 'Footer', status: 'active' }],
+    listForms: async () => [{ id: 'contact', name: 'Contact', status: 'active' }],
+  };
+  const view = render(<WidgetConfigFields {...props} {...{ widgetType, config, port, onChange }} />);
+  const select = await view.findByRole('combobox', { name: widgetType === 'menu' ? 'Menu' : 'Form' });
+  expect(select.hasAttribute('data-agent-element')).toBe(false);
+  fireEvent.change(select, { target: { value: widgetType === 'menu' ? 'footer' : 'contact' } });
+  expect(onChange.mock.calls).toEqual([[widgetType === 'menu'
+    ? { retained: 'keep', menuRef: 'footer' } : { retained: 'keep', formDefinitionId: 'contact' }]]);
+  if (widgetType === 'contact-form') {
+    const message = view.getByRole('textbox', { name: 'Success message (optional)' });
+    expect(message.hasAttribute('data-agent-element')).toBe(false);
+    fireEvent.change(message, { target: { value: 'Y' } });
+    expect(onChange).toHaveBeenLastCalledWith({ retained: 'keep', successMessage: 'Y' });
+  }
+});
+
 it("forwards collection changes to the reset-owning hook with either test catalog", async () => {
   const setCollection = vi.fn();
   const props: WidgetConfigFieldsProps = {

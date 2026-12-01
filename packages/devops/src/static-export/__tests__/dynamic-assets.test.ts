@@ -1,8 +1,18 @@
 import { expect, test } from 'vitest';
 import { exportSite, extractAssetUrls, rewriteRouteBodyForBasePath } from '../entry.js';
 import type { ExportFetchPort, ExportSiteArgs } from '../entry.js';
+import { scriptAssetLocations } from '../dynamic-asset-locations.js';
 
 interface Asset { url: string; type: string; body: string }
+
+test('script scanning stops at the shared reference budget without consuming a later token', () => {
+  const budget = { characters: 100, references: 1 };
+  const script = "'/first.png'; '/second.png'";
+  expect(scriptAssetLocations({ script, start: 20, budget })).toEqual([
+    { start: 21, end: 31, kind: 'url' },
+  ]);
+  expect(budget).toEqual({ characters: 73, references: 0 });
+});
 const PREFIX = '/theme-assets/runtime/';
 const json = ({ name, links }: { name: string; links: string[] }, _optional = {}): Asset => ({
   url: PREFIX + name + '.json', type: 'application/json', body: JSON.stringify({ items: links.map(src => ({ src })) }),

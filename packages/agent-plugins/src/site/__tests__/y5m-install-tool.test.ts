@@ -59,6 +59,18 @@ const updateFrom = 'a'.repeat(64);
 const plugin = { pluginId: 'sample', packageRoot: '/packages/sample', archiveDigest: 'f'.repeat(64), version: '3.1.2', files: [], skills: [] };
 const archive = new Uint8Array([80, 75, 3, 4]);
 
+it('uploaded replacement reports the previous version even when the new package has no version', async () => {
+  const { version: _version, ...unversioned } = plugin;
+  const f = toolRig(() => ({ kind: 'zip', replace: true }), {
+    previewUploadedAgentPlugin: async () => ({ pluginId: 'sample', digest: 'approved', skills: [], warning: 'Unverified' }),
+    installUploadedAgentPlugin: async () => ({ plugin: unversioned, alreadyInstalled: false, enabled: false, warnings: [], upgradeFrom: ['2.0.0'] }),
+  });
+  expect(await f.call('install', {})).toEqual({ installed: true, alreadyInstalled: false, enabled: false,
+    plugin: { id: 'sample', upgradeFrom: ['2.0.0'] }, warning: 'Unverified',
+    note: "Installed OFF. Enable with plugins_set_enabled (family 'agent-plugin') if requested.",
+  });
+});
+
 function toolRig(source: ToolSource['readRequest'], overrides: Partial<Binding> = {}) {
   const unexpected = () => { throw new Error('unexpected host port call'); };
   const layout = { ...createAgentPluginLayout({ root: '/agent-plugins-test' }), workspacesDir: '/agent-plugins-test/ws' };
