@@ -2,58 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { isLoopbackHostname } from '@jini-ai/core/net';
 import {
   localOriginFromHeader,
-  normalizeLocalAuthority,
   requireLocalDaemonRequest,
   validateLocalDaemonRequest,
 } from '../local-daemon-request.js';
-
-describe('normalizeLocalAuthority', () => {
-  it.each(['localhost?', 'localhost?q=1', '127.0.0.1:4173?', '[::1]:4173?x=1', 'localhost#', 'localhost#fragment', 'localhost\\path'])('rejects URL delimiters in an authority (%s)', (value) => {
-    expect(normalizeLocalAuthority({ value })).toBeNull();
-  });
-  it('parses a bare hostname', () => {
-    expect(normalizeLocalAuthority({ value: 'localhost' })).toEqual({ hostname: 'localhost', port: '' });
-  });
-
-  it('parses a hostname:port pair', () => {
-    expect(normalizeLocalAuthority({ value: '127.0.0.1:4173' })).toEqual({ hostname: '127.0.0.1', port: '4173' });
-  });
-
-  it('lower-cases the hostname and strips a trailing dot', () => {
-    expect(normalizeLocalAuthority({ value: 'LocalHost.' })).toEqual({ hostname: 'localhost', port: '' });
-  });
-
-  it.each([undefined, null, 42, {}])('returns null for a non-string value (%p)', (value) => {
-    expect(normalizeLocalAuthority({ value })).toBeNull();
-  });
-
-  it('returns null for an empty or whitespace-only string', () => {
-    expect(normalizeLocalAuthority({ value: '' })).toBeNull();
-    expect(normalizeLocalAuthority({ value: '   ' })).toBeNull();
-  });
-
-  it('returns null when the value contains whitespace, "@", or a comma', () => {
-    expect(normalizeLocalAuthority({ value: 'a b' })).toBeNull();
-    expect(normalizeLocalAuthority({ value: 'user@host' })).toBeNull();
-    expect(normalizeLocalAuthority({ value: 'a,b' })).toBeNull();
-  });
-
-  it('returns null for an unparseable authority', () => {
-    expect(normalizeLocalAuthority({ value: '::::' })).toBeNull();
-  });
-
-  it('returns null when the hostname is empty after stripping a lone trailing dot', () => {
-    expect(normalizeLocalAuthority({ value: '.' })).toBeNull();
-  });
-
-  it('returns null when the authority carries userinfo', () => {
-    expect(normalizeLocalAuthority({ value: 'user:pass@host' })).toBeNull();
-  });
-
-  it('returns null when the authority resolves to a non-root path', () => {
-    expect(normalizeLocalAuthority({ value: 'host/path' })).toBeNull();
-  });
-});
 
 describe('isLoopbackHostname', () => {
   it('accepts localhost', () => {
@@ -138,7 +89,7 @@ describe('localOriginFromHeader', () => {
   });
 });
 
-function makeRequest(opts: { remoteAddress?: string; host?: string; origin?: string }) {
+function makeRequest(opts: { remoteAddress?: string; host?: unknown; origin?: string }) {
   return {
     socket: { remoteAddress: opts.remoteAddress },
     get: (name: string) => {
@@ -151,6 +102,20 @@ function makeRequest(opts: { remoteAddress?: string; host?: string; origin?: str
 }
 
 describe('validateLocalDaemonRequest', () => {
+  it.each(['localhost', '127.0.0.1:4173', 'LocalHost.', '[::1]:4173'])('accepts the loopback Host %s', (host) => {
+    const req = makeRequest({ remoteAddress: '127.0.0.1', host });
+    expect(validateLocalDaemonRequest({ req })).toEqual({ ok: true, origin: null });
+  });
+
+  it.each([
+    undefined, null, 42, {}, '', '   ', '::::', '.', 'local host', 'user@localhost', 'user:pass@localhost',
+    'localhost,localhost', 'localhost/path', 'localhost?', 'localhost?q=1', '127.0.0.1:4173?',
+    '[::1]:4173?x=1', 'localhost#', 'localhost#fragment', 'localhost\\path', 'localhost:no', '[::1]:65536',
+  ])('rejects the malformed Host %p', (host) => {
+    const req = makeRequest({ remoteAddress: '127.0.0.1', host });
+    expect(validateLocalDaemonRequest({ req })).toMatchObject({ ok: false, details: { header: 'host' } });
+  });
+
   it('accepts a loopback peer + loopback host + no Origin header', () => {
     const req = makeRequest({ remoteAddress: '127.0.0.1', host: '127.0.0.1:4173' });
     expect(validateLocalDaemonRequest({ req })).toEqual({ ok: true, origin: null });

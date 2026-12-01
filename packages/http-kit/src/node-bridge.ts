@@ -11,7 +11,9 @@ import { Readable } from 'node:stream';
 import { inspect } from 'node:util';
 import { redactSecrets, type SecretRedactionPattern } from '@jini-ai/core';
 import { createRouteTable, type RouteMatch, type Server } from '@jini-ai/core/contracts/server';
-import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { recordHttpFailure } from './reporter-internal-error.js';
+import { parsedRequestBody } from './request.js';
 
 /** Optional per-request hints from a host framework that already touched the request. */
 export interface NodeDispatchOptions {
@@ -87,7 +89,7 @@ export interface NodeDispatcher {
 
 /**
  * How many times longer a JSON text can get when it is parsed and printed again
- * (`JSON.stringify(JSON.parse(text))`), which is what {@link consumedBody} does to a body an upstream
+ * (`JSON.stringify(JSON.parse(text))`), which is what {@link parsedRequestBody} does to a body an upstream
  * parser already read. The only JSON production that grows is a number written in exponent form:
  * `1e20` (4 bytes) prints as `100000000000000000000` (21 bytes), 21 / 4 = 5.25. Nothing does worse:
  * from `1e21` up JavaScript prints the exponent form again, and a sign, a longer mantissa or a
@@ -104,13 +106,6 @@ const JSON_RESERIALIZE_MAX_EXPANSION = 5.25;
  */
 export function maxReserializedJsonBytes(required: { parserLimitBytes: number }, _optional: Record<string, never> = {}): number {
   return Math.ceil(required.parserLimitBytes * JSON_RESERIALIZE_MAX_EXPANSION);
-}
-
-function consumedBody(parsedBody: unknown): Uint8Array | string | null {
-  if (parsedBody === undefined || parsedBody === null) return null;
-  if (parsedBody instanceof Uint8Array) return new Uint8Array(parsedBody);
-  if (typeof parsedBody === 'string') return parsedBody;
-  return JSON.stringify(parsedBody);
 }
 
 /**
@@ -150,10 +145,11 @@ function describeRebuiltBody({ headers, body }: { headers: Headers; body: Uint8A
 }
 
 /** The body for the web `Request`: the untouched stream, or what an upstream parser left of it (with `headers` corrected to match). */
-function requestBody({ incoming, headers, parsedBody }: { incoming: IncomingMessage; headers: Headers; parsedBody: unknown }): ReadableStream<Uint8Array> | Uint8Array | string | null {
+function requestBody({ incoming, headers, parsedBody }: { incoming: IncomingMessage; headers: Headers; parsedBody: unknown }): ReadableStream<Uint8Array> | Uint8Array<ArrayBuffer> | string | null {
   if (!incoming.readableEnded) return Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
   // An upstream parser has drained the socket; rebuild from what it produced, not from the empty stream.
-  const rebuilt = consumedBody(parsedBody);
+  const body = parsedRequestBody({ body: parsedBody });
+  const rebuilt = body instanceof Uint8Array ? new Uint8Array(body) : body;
   if (rebuilt !== null) describeRebuiltBody({ headers, body: rebuilt });
   return rebuilt;
 }
@@ -352,22 +348,13 @@ function incidentSource({ reporter, onUnhandledError, redactionPatterns }: {
   readonly reporter: NodeDispatcherOptions['reporter'] | undefined; readonly onUnhandledError: NodeDispatcherOptions['onUnhandledError'] | undefined;
   readonly redactionPatterns: readonly SecretRedactionPattern[];
 }): ReportIncident {
-  if (reporter) return ({ error, step }) => recordWithReporter({ reporter, error, step });
+  if (reporter) return ({ error, step }) => recordHttpFailure({ reporter, error, step });
   const sink = containedSink(onUnhandledError ?? stderrSink(redactionPatterns));
   return ({ error }) => {
     const reference = newErrorReference();
     sink({ error, reference });
     return reference;
   };
-}
-
-/** The reporter promises never to throw; this guard keeps a broken one from rejecting `handle()`, and the caller still gets the stand-in ID. */
-function recordWithReporter({ reporter, error, step }: { readonly reporter: Pick<ErrorReporter, 'record'>; readonly error: unknown; readonly step: string }): string {
-  try {
-    return reporter.record({ error, step, operation: 'http.route' }).errorId;
-  } catch {
-    return UNAVAILABLE_ERROR_ID;
-  }
 }
 
 interface Dispatch {

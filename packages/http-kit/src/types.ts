@@ -34,7 +34,7 @@ export interface JsonRoutePorts<Deps, Context = undefined> {
    */
   readonly requestFacts?: (requiredArgs: { readonly req: Request; readonly deps: Deps }) => RouteRequestFacts;
   /**
-   * Opt-in writer for the body-cap 413 that `allowRouteBody` answers when a spec's `maxBodyBytes` is
+   * Opt-in writer for the body-cap 413 that the adapter writes when a spec's `maxBodyBytes` is
    * exceeded (JSON and raw mounts alike). Absent, core's `payloadTooLargeError` envelope is written
    * unchanged. A host whose admin client already reads its own 413 body supplies this so a route moved
    * onto a spec keeps that body; the cap still runs before the workspace port and the handler.

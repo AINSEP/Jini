@@ -45,7 +45,7 @@ The limiter validates nonempty string keys, but does not validate the profile or
 
 HTTP-kit does not supply user authentication, tenant ownership, durable domain stores, distributed rate-limit atomicity, an HTTP listener, a general outbound policy, automatic provider retries, UI components, theme/accessibility contracts or a complete proxy allowlist. Domain routes belong to daemon/http; CMS settings routes belong to cms/http/settings.
 
-The route-inventory array is shallow-copied; returned entries remain shared. `defineJsonRoute` merges required/optional settings into a new object. `normalizeLocalAuthority` rejects path, userinfo, query, fragment, backslash, comma and whitespace delimiters before parsing.
+The route-inventory array is shallow-copied; returned entries remain shared. `defineJsonRoute` merges required/optional settings into a new object. The local daemon Host guard rejects path, userinfo, query, fragment, backslash, comma and whitespace delimiters before parsing.
 
 Evidence: current adapter, request/response, security middleware, rate limiter and core origin source; inspection only.
 
