@@ -10,10 +10,8 @@
  */
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
-export type TranslationVars = Record<string, string | number>;
-export interface TranslationDict {
-  [key: string]: string;
-}
+import type { TranslationDict, TranslationVars } from '../../features/i18n/types.js';
+export type { TranslationDict, TranslationVars } from '../../features/i18n/types.js';
 
 export interface I18nContextValue {
   t: (key: string, vars?: TranslationVars) => string;

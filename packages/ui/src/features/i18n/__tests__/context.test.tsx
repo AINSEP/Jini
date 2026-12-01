@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { I18nProvider, useI18n, useT } from '../context.js';
 import type { TranslationDict } from '../types.js';
 
@@ -126,8 +126,7 @@ describe('I18nProvider', () => {
     expect(screen.getByTestId('greeting').textContent).toBe('greeting');
   });
 
-  it('setLocale updates the active locale and persists the choice', () => {
-    const setStoredLocale = vi.fn();
+  it('setLocale updates the active locale', () => {
     function Switcher() {
       const { locale, setLocale, t } = useI18n();
       return (
@@ -142,7 +141,6 @@ describe('I18nProvider', () => {
       <I18nProvider
         initialLocale="en"
         dictionaries={{ en: EN, fr: FR }}
-        persistence={{ getStoredLocale: () => null, setStoredLocale }}
       >
         <Switcher />
       </I18nProvider>,
@@ -153,7 +151,6 @@ describe('I18nProvider', () => {
     });
     expect(screen.getByTestId('locale').textContent).toBe('fr');
     expect(screen.getByTestId('greeting').textContent).toBe('Bonjour');
-    expect(setStoredLocale).toHaveBeenCalledWith('fr');
   });
 
   it('syncs <html lang/dir> and flips dir for an RTL locale', () => {

@@ -2,7 +2,8 @@
 import { createRef } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, type TranslationDict, type useT } from '../../../../i18n/index.js';
+import { I18nProvider, type useT } from '../../../../i18n/index.js';
+import type { TranslationDict } from '../../../../i18n/types.js';
 import { AssetTreeBreadcrumbs } from '../../../react/components/AssetTreeBreadcrumbs.js';
 import { AssetTreeEmptyState } from '../../../react/components/AssetTreeEmptyState.js';
 import { AssetTreeFileRow } from '../../../react/components/AssetTreeFileRow.js';

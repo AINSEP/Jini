@@ -1,7 +1,8 @@
 import type { ComponentProps } from 'react';
 import { render, screen } from '../../../__tests__/ui-kit-render-support.js';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, type TranslationDict, type useT } from '../../i18n/index.js';
+import { I18nProvider, type useT } from '../../i18n/index.js';
+import type { TranslationDict } from '../../i18n/types.js';
 import { validateSourceDraft } from '../rules.js';
 import type { SourceFieldSpec, SourceTrustOption } from '../types.js';
 import { SourceConfigAddForm } from '../react/components/SourceConfigAddForm.js';

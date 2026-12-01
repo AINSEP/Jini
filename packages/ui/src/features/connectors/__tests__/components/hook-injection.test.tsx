@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, type TranslationDict, type useT } from '../../../i18n/index.js';
+import { I18nProvider, type useT } from '../../../i18n/index.js';
+import type { TranslationDict } from '../../../i18n/types.js';
 import { ConnectorAlertList } from '../../components/ConnectorAlertList.js';
 import { ConnectorGrid } from '../../components/ConnectorGrid.js';
 import { ConnectorCard } from '../../components/ConnectorCard.js';

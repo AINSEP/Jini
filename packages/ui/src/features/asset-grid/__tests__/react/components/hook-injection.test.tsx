@@ -2,7 +2,8 @@
 import { createRef, type MutableRefObject } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, type TranslationDict, type useT } from '../../../../i18n/index.js';
+import { I18nProvider, type useT } from '../../../../i18n/index.js';
+import type { TranslationDict } from '../../../../i18n/types.js';
 import type { useInView } from '../../../../../react/hooks/useInView.js';
 import { AssetCard, defaultAssetCardHooks } from '../../../react/components/AssetCard.js';
 import { AssetGrid, defaultAssetGridHooks } from '../../../react/components/AssetGrid.js';
