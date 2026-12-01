@@ -54,20 +54,12 @@ function arrangeCommitFiles(required: { input: CommitExportArgs; report: ExportR
   }
 }
 
-/**
- * Export into a fresh run directory, reporting it through `claim` before any export I/O starts.
- *
- * The directory is minted per RUN (the layout receives a new `runId` every call), never a fixed path per
- * provider: with a fixed path two overlapping commits would `clean` and rewrite the same directory under each
- * other. It is disposable once the export returns, because every byte the commit needs travels in the
- * report's `data` fields and nothing re-reads the directory. A failed route AND a failed asset both refuse
- * the commit (a page can export fine while its stylesheet or hero image 404s, and committing that is worse
- * than refusing).
- */
-async function exportIntoRunDirectory(input: CommitExportArgs, claim: (outputDir: string) => void): Promise<ExportResult> {
+/** Export into a fresh run directory and always attempt cleanup after claiming it.
+ * Each invocation owns its directory; even overlapping commits cannot clean each other's output. */
+async function exportForCommit({ input }: { input: CommitExportArgs }): Promise<ExportResult> {
+  let outputDir: string | undefined;
   try {
-    const outputDir = input.layout.outputDirectory({ workspaceId: input.workspaceId, providerId: input.providerId, runId: input.ids.next({}) });
-    claim(outputDir);
+    outputDir = input.layout.outputDirectory({ workspaceId: input.workspaceId, providerId: input.providerId, runId: input.ids.next({}) });
     const report = await input.files.export({ outputDir }, { clean: true });
     const failure = firstExportFailure({ report });
     if (failure) return { ok: false, code: 'EXPORT_FAILED', message: `refused to commit: ${failure.count} ${failure.kind}(s) failed to export (first: '${failure.identifier}' — ${failure.reason})` };
@@ -77,18 +69,9 @@ async function exportIntoRunDirectory(input: CommitExportArgs, claim: (outputDir
     return arranged;
   } catch (error) {
     return { ok: false, code: 'EXPORT_FAILED', message: `export failed before committing could start: ${input.describeError({ error, stage: 'export' })}` };
-  }
-}
-/** The run directory is removed on every path out: success, refusal and throw alike. */
-async function exportForCommit(input: CommitExportArgs): Promise<ExportResult> {
-  let outputDir: string | undefined;
-  try {
-    return await exportIntoRunDirectory(input, claimed => { outputDir = claimed; });
   } finally {
     if (outputDir !== undefined) {
-      // Byte payloads are retained by the report; cleanup cannot invalidate the commit. Best effort by design: a
-      // directory that could not be removed is disposable scratch, and failing the commit over it would
-      // turn a finished export into a refusal.
+      // The report owns the bytes; failed scratch cleanup must not refuse a finished export.
       try { await input.layout.cleanup({ outputDir }); } catch { /* Best effort, matching the original service. */ }
     }
   }
@@ -104,7 +87,7 @@ async function exportForCommit(input: CommitExportArgs): Promise<ExportResult> {
 export async function previewCommitExport(required: CommitExportArgs, optional: CommitOptions = {}): Promise<PreviewCommitExportResult> {
   const error = validateCommitTarget(required, optional) ?? folderError(required);
   if (error) return { ok: false, code: 'INVALID_CONFIG', message: error };
-  const exported = await exportForCommit(required);
+  const exported = await exportForCommit({ input: required });
   if (!exported.ok) return exported;
   return { ok: true, fileCount: exported.files.length, totalBytes: exported.files.reduce((sum, file) => sum + Buffer.byteLength(file.data), 0), paths: exported.files.map(file => prefixRepositoryPath({ folder: required.folder, path: file.path })).sort().slice(0, 50) };
 }
@@ -173,7 +156,7 @@ export async function commitSiteToSourceControl(required: CommitOrchestrationArg
   if (configError) return { ok: false, code: 'INVALID_CONFIG', message: configError };
   const resolved = await resolveProviderCredential(required);
   if (!resolved.ok) return resolved;
-  const exported = await exportForCommit(required);
+  const exported = await exportForCommit({ input: required });
   if (!exported.ok) return exported;
   return commitExportedFiles({ args: required, token: resolved.credential.token, files: exported.files }, optional);
 }

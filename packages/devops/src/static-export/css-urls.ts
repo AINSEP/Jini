@@ -1,5 +1,5 @@
 /** One CSS `url(...)` token: its span in the source, the quote it used ('' when bare) and the raw value. */
-export interface CssUrlToken { start: number; end: number; quote: string; value: string }
+interface CssUrlToken { start: number; end: number; quote: string; value: string }
 
 const VALUE_STOP = "'\")";
 const isSpace = (char: string | undefined): boolean => char !== undefined && /\s/.test(char);

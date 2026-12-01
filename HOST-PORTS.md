@@ -697,7 +697,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `SleepPort` | port | interface | `packages/devops/src/packaging/electron/ports.ts:38` |
 | `SourceControlFetchPort` | port | type | `packages/devops/src/source-control/contracts.ts:50` |
 | `SourceControlProviderKit` | kit | interface | `packages/devops/src/source-control/contracts.ts:51` |
-| `ProviderCatalogPort` | port | interface | `packages/devops/src/source-control/contracts.ts:79` |
 | `CredentialResolverPort` | port | interface | `packages/devops/src/source-control/contracts.ts:83` |
 | `FileSourcePort` | port | interface | `packages/devops/src/source-control/contracts.ts:84` |
 | `CommitLayoutPort` | port | interface | `packages/devops/src/source-control/contracts.ts:85` |

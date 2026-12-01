@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import { DeployError } from '../../core/deploy-types.js';
-import { createSourceControlFetchAdapter, createSourceControlProviderKit } from '../kit.js';
+import { createSourceControlProviderKit } from '../kit.js';
 import type { SourceControlFetchPort } from '../contracts.js';
 
 /** Hand-written fetch port that records the init each request was sent with. */
@@ -49,16 +49,5 @@ describe('createSourceControlProviderKit', () => {
     const kit = createSourceControlProviderKit({ httpClient: unusedHttpClient, fetch: recordingFetch().port, describeTransportError });
     expect(kit.httpClient).toBe(unusedHttpClient);
     expect(kit.describeTransportError({ error: 'ECONNRESET' })).toEqual({ refusal: undefined, logDetail: 'described: ECONNRESET' });
-  });
-});
-
-describe('createSourceControlFetchAdapter', () => {
-  it('calls the host-selected fetch with the url and init, and with no init when none is given', async () => {
-    const seen: [string, RequestInit | undefined][] = [];
-    const adapter = createSourceControlFetchAdapter({ fetch: async (input, init) => { seen.push([String(input), init]); return new Response('body'); } });
-    const init: RequestInit = { method: 'HEAD' };
-    expect(await (await adapter({ url: 'https://git.example/a' }, { init })).text()).toBe('body');
-    await adapter({ url: 'https://git.example/b' });
-    expect(seen).toEqual([['https://git.example/a', init], ['https://git.example/b', undefined]]);
   });
 });

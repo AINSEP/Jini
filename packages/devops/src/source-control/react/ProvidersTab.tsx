@@ -273,7 +273,7 @@ function SourceControlProviderRow({
         label: `${info.label}'s saved source control connection — ${connected ? "connected" : "not yet connected"}`,
       })}
     >
-      <SourceControlRowSummary row={row} label={info.label} connected={connected} t={translate} viewerTimeZone={props.viewerTimeZone} CredentialHint={props.CredentialHint} kit={props.kit} lineIcon={props.lineIcon} />
+      <SourceControlRowSummary row={row} t={translate} viewerTimeZone={props.viewerTimeZone} CredentialHint={props.CredentialHint} kit={props.kit} lineIcon={props.lineIcon} />
       {/* An unlisted host (plugin off or missing) takes no new token; Access tokens can remove it. */}
       {info.listed ? (
         <SourceControlCredentialFields row={row} controller={controller} t={translate} kit={props.kit} lineIcon={props.lineIcon} fieldHelpText={props.fieldHelpText} fieldNameHandleSegment={props.fieldNameHandleSegment} copy={props.copy} />
@@ -309,18 +309,16 @@ function SourceControlProviderRow({
  */
 function SourceControlRowSummary({
   row,
-  label,
-  connected,
   t: translate,
   viewerTimeZone, CredentialHint, kit: { Icon }, lineIcon,
 }: Pick<ProvidersTabProps, "viewerTimeZone" | "CredentialHint" | "kit" | "lineIcon"> & {
   row: SourceControlCredentialRowState;
-  label: string;
-  connected: boolean;
   t: Translate;
 }) {
   const saved = row.saved;
-  if (connected && !saved) throw new Error(`source control provider ${row.providerId} has no saved credential`);
+  // Both facts come from this row; a connected row always has its saved credential.
+  const connected = saved !== undefined;
+  const label = row.info.label;
   return (
     <summary className="source-control-row-summary">
       <span className={connected ? "source-control-row-marker source-control-row-marker-done" : "source-control-row-marker"} aria-hidden="true">

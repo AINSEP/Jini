@@ -41,13 +41,11 @@ Exported aliases include `DeployErrorDetails` (UnknownRecord|string|undefined), 
 | `repositoryTargetError` | `({ owner, repo }, { validateTarget? } = {}) => string | null` |
 | `validateCommitTarget` | `({ owner, repo, commitMessage }, { validateTarget?, branch? } = {}) => string | null` |
 | `createSourceControlProviderKit` | `({ httpClient, fetch, describeTransportError }) => SourceControlProviderKit` |
-| `createSourceControlFetchAdapter` | `({ fetch: typeof fetch }) => SourceControlFetchPort` |
 | `parseSourceControlProvidersFile` | `({ raw: string, readExtensions }) => { ok: true; descriptors: SourceControlProviderDescriptor[] } | { ok: false; reason: string }` |
-| `loadSourceControlProviderRegistry` | `({ workspaceId, descriptorFileName, catalog, readExtensions, describeError }) => Promise<SourceControlProviderRegistry>` |
-| `buildLoadedSourceControlProvider` | `({ loaded, kit }) => SourceControlProvider` |
-| `buildSourceControlProvider` | `(required: BuildProviderArgs) => Promise<BuildSourceControlProviderResult>` |
-| `buildSourceControlProviders` | `(required: BuildProvidersArgs) => Promise<{ providers; refusals; noProviderMessage }>` |
-| `buildSourceControlProviderForApi` | `(required: BuildProvidersArgs & { baseUrl: string }) => Promise<BuildSourceControlProviderResult>` |
+| `buildLoadedSourceControlProvider` | `({ loaded, kit }) => Operations & SourceControlHostFacts & { supportsFolder; validateTarget? }` |
+| `buildSourceControlProvider` | `(required: SharedBuildProviderArgs) => Promise<{ ok: true; provider } | { ok: false; message; refusals }>` |
+| `buildSourceControlProviders` | `(required: SharedBuildProviderArgs) => Promise<{ providers; refusals; noProviderMessage }>` |
+| `buildSourceControlProviderForApi` | `(required: SharedBuildProviderArgs & { baseUrl: string }) => Promise<{ ok: true; provider } | { ok: false; message; refusals }>` |
 | `findReservedPath` | `({ folder }, { reservedPaths? } = {}) => string | undefined` |
 | `isUnderWorkflowPath` | `({ filePath }, { workflowPaths? } = {}) => boolean` |
 | `originOf` | `({ url: string }) => string | undefined` |
@@ -62,15 +60,11 @@ Consumer ports and shapes:
 - `CommitExportArgs` requires workspaceId/owner/repo/commitMessage/providerId, files `export({ outputDir }, { clean? }?) => Promise<ExportReport>`, layout `outputDirectory({ workspaceId, providerId, runId }) => string` and `cleanup({ outputDir }) => Promise<void>`, ids `next({}) => string`, safe `describeError({ error }) => string`. Orchestration adds credentials `resolve({ workspaceId, providerId }) => Promise<{ providerId; token } | null>` and adapter.commitSite. Options permit branch and validateTarget.
 - Preview returns fileCount/totalBytes/paths on success; commit returns owner/repo/branch/branchCreated/commitSha/commitUrl/filesChanged/filesDeleted/divergedPaths. Failures carry ok false/code/message (see errors contract).
 - Host facts require id/label/apiOrigin; optional maxFileBytes/reservedPaths/workflowPaths. A descriptor adds module and optional credential/i18n. These are metadata, not automatic provider enforcement.
-- `SourceControlProviderOperations`: commitSite({ token, owner, repo, commitMessage, files }, { branch? }?); readAccountLabel({ token }); planFileWrite({ baseUrl, authorization, owner, repo, branch, files }); commitFiles(same target plus branch/commitMessage/files/plan); inspectBackupRepository(target plus folder, { branch? }?); uploadBackupBlob({ target, file: { path, content: Uint8Array } }); commitBackupTree(target plus branch/folder/commitMessage/parentCommitSha/baseTreeSha/htmlUrl/blobs). All return Promises of their exported discriminated result types; readAccountLabel returns string|null.
-- `FileWritePlan` requires parentCommitSha/baseTreeSha/fileStates `{ path; exists }[]`; `WriteFile` has path/content. `BackupRepositoryState` adds branch/htmlUrl/folderExists; `UploadedBackupBlob` has path/blobSha/bytes/sha256. Credentialed target requires baseUrl/authorization/owner/repo. Provider call failures, file plan/commit/backup inspection result aliases and failure-code unions are exported.
 - `HttpClientPort` is imported and re-exported from `@jini-ai/core/primitives`: `send({ request: HttpRequest }, { redirect? }?) => Promise<HttpResponse>`. Import request/response types from core. Requests retain method/url/headers and require `timeoutMs` or `idleTimeoutMs`; optional body/signal/maxResponseBytes/totalDeadlineMs and bounded binary response fields use the kernel contract. `SourceControlFetchPort({ url }, { init? }?) => Promise<Response>`.
 - Kit exposes fetch({ url, init }), redirectGuardInit({ init }), assertNotRedirected({ response, hostName }), isRedirectRefusal({ error }), httpClient, describeTransportError({ error }) => `{ refusal: string | undefined; logDetail: string }`.
-- Catalog `list({ workspaceId, descriptorFileName }) => Promise<readonly CatalogPackage[]>`; entries are refused(reason), inactive(descriptorText), or trusted(descriptorText/importModule({ relativePath })). The catalog must verify activation/digest/realpath containment before permitting import. `DescriptorExtensionReader({ entry, at })` returns ok/extensions or false/reason.
-- Provider module `create({ kit })` returns operations plus optional validateTarget. Loaded provider pairs descriptor/pluginId/module. Registry exposes list({}), get({ providerId }), readonly refusals and switchedOff map.
-- `BuildProviderArgs` requires workspaceId/providerId/kit/load({ workspaceId })/noProviderMessage({ registry, providerId }); plural builder omits providerId and accepts noProviderMessage({ registry }). Build result is ok/provider or false/message/refusals.
+- `SharedBuildProviderArgs` requires workspaceId/providerId/kit/load({ workspaceId })/noProviderMessage({ registry, providerId }); plural builder omits providerId and accepts noProviderMessage({ registry }). Build result is ok/provider or false/message/refusals.
 
-Exported names for these structural ports: `RepositoryTarget`, `RepositoryTargetValidator`, `CredentialResolverPort`, `FileSourcePort`, `CommitLayoutPort`, `SourceControlHostFacts`, `SourceControlProviderModule`, `LoadedSourceControlProvider`, `ProviderCatalogPort`, `DescriptorExtensions`, `DescribedTransportError`. `CommitSiteInput` requires token/owner/repo/commitMessage/files; `CommitBackupTreeInput` extends `CredentialedRepositoryTarget` with branch/folder/commitMessage/parentCommitSha/baseTreeSha/htmlUrl/blobs. `FileWriteState` is path/exists. `SourceControlCommitResult` is provider success or repository-not-found/no-changes/diverged/network-unreachable/provider-error. `ProviderCallFailure` is provider-error/message or network-unreachable/message/logDetail; `FileWritePlanResult` adds success/plan or branch-not-found; `CommitFilesResult` adds success/commitSha/commitUrl or diverged. `InspectBackupRepositoryResult` adds success/state or `InspectBackupRepositoryFailureCode`: repo-not-found/repo-not-private/no-push-permission/repo-empty/branch-not-found/folder-is-file. `CommitFailureCode` is the uppercase orchestration failure union in [errors.spec.md](errors.spec.md).
+The root exports `RepositoryTarget`, `RepositoryTargetValidator`, `CredentialResolverPort`, `FileSourcePort`, `CommitLayoutPort`, `SourceControlHostFacts`, `SourceControlProviderDescriptor`, `DescriptorExtensions`, `DescribedTransportError`, and shared `BackupRepositoryState`. `CommitOrchestrationArgs.adapter` retains only its object-shaped `commitSite` port. Positional provider operations, file-write plans, and backup inputs remain on `@jini-ai/devops/source-control/site/provider-module`. The live Agent Plugin contribution loader owns activation, digest and contained-import authorization; the root retains descriptor parsing and generic provider builders.
 
 ```ts
 import { commitSiteToSourceControl } from '@jini-ai/devops/source-control';
@@ -86,7 +80,6 @@ const result = await commitSiteToSourceControl({
 | Entry point | Current signature and return |
 |---|---|
 | `exportSite` | `(required: ExportSiteArgs, optional: ExportSiteOptions = {}) => Promise<ExportReport>` |
-| `createExportFetchAdapter` | `({ fetch: typeof fetch }) => ExportFetchPort` |
 | `firstExportFailure` | `({ report }) => ExportFailureSummary | undefined` |
 | `normalizeBasePath` | `({ raw: string }) => string` |
 | `rewriteRouteBodyForBasePath` | `({ path, body, basePath }) => string` |
@@ -106,11 +99,11 @@ const result = await commitSiteToSourceControl({
 Record aliases: `ExportedRoute` is path/kind/outputFile/data: string/contentType?: string|null; `ExportedAsset` is url/outputFile/data: Buffer/contentType?: string|null; `FailedRoute` is path/kind/reason; `FailedAsset` is url/reason.
 
 ```ts
-import { exportSite, createExportFetchAdapter } from '@jini-ai/devops/static-export';
+import { exportSite } from '@jini-ai/devops/static-export';
 import { createNodeArtifactWriter, createNodeAssetSource, createNodeAppFactory } from '@jini-ai/devops/static-export/node';
 const report = await exportSite({ outputDir: '/srv/export/run-1', manifest,
   app: createNodeAppFactory({ createApp }), writer: createNodeArtifactWriter({}),
-  assetSource: createNodeAssetSource({}), fetch: createExportFetchAdapter({ fetch: hostFetch }),
+  assetSource: createNodeAssetSource({}), fetch: ({ url }, options = {}) => hostFetch(url, options.init),
   themeLayout, assetUrlPrefixes, requestHeaders, security, errorPage, describeError });
 // Supply host routing/layout/security policy and the actual application factory.
 ```

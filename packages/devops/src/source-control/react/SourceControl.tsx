@@ -20,7 +20,7 @@ import type { AgentHandleProps } from "@jini-ai/core/agent-handles";
  * `deployment/Deployment.tsx`, does. This file now mirrors `Deployment.tsx`'s shell exactly — same
  * `TabBar` (not `@jini-ai/ui`'s `SettingsDialogShell`, for the identical reason that file's own
  * header gives: a dialog-shaped shell bundling its own sidebar plus a kicker/title/subtitle header
- * fights a page's own `.page-header`), same {@link resolveSourceControlTabId} guard against a junk `?tab=`
+ * fights a page's own `.page-header`), same injected tab resolver guard against a junk `?tab=`
  * value, same `navigate(..., { replace: true })` on tab switch so the URL stays a correct deep link
  * without growing back-button history one entry per click.
  *
@@ -38,18 +38,6 @@ import type { AgentHandleProps } from "@jini-ai/core/agent-handles";
  */
 
 const SOURCE_CONTROL_TAB_IDS = ["providers"] as const;
-type SourceControlTabId = (typeof SOURCE_CONTROL_TAB_IDS)[number];
-
-/** Falls back to the one tab for an absent or unrecognized `?tab=` value. Delegates to the shared
- *  injected guard `Deployment.tsx`/`Security.tsx`/`Database.tsx`/
- *  `Themes.tsx` all use, for the same reason (a stale link or a typo must not blank the panel).
- *  Kept as a real function rather than inlined even with one tab today: `Deployment.tsx` started
- *  at five tabs where this guard mattered immediately, and a second real tab landing here later
- *  should not have to reintroduce it. */
-function resolveSourceControlTabId({ tabId, resolveActiveTabId }: { tabId: string | null | undefined; resolveActiveTabId: SourceControlProps["resolveActiveTabId"] }, _optional = {}): SourceControlTabId {
-  return resolveActiveTabId({ tabId: tabId, validIds: SOURCE_CONTROL_TAB_IDS, defaultId: "providers" });
-}
-
 export interface SourceControlTabBarProps {
   tabs: readonly {
     id: string;
@@ -67,7 +55,7 @@ export interface SourceControlTabBarProps {
 export interface SourceControlProps {
   readonly classes: { readonly page: string; readonly pageHeader: string; readonly pageHeaderText: string; readonly pageKicker: string; readonly pageTitle: string; readonly pageDescription: string };
   /** The `?tab=` query value from `panels.tsx`'s `source-control` route (`URLSearchParams.get`
-   *  returns `null` when the param is absent). See {@link resolveSourceControlTabId}. */
+   *  returns `null` when the param is absent). The injected resolver falls back to the Providers tab. */
   tabId?: string | null | undefined;
   useAdminLocaleHook: (
     required: Record<string, never>, optional?: Record<string, never>,
@@ -88,7 +76,7 @@ export interface SourceControlProps {
 export function SourceControl({
   useAdminLocaleHook, t, resolveActiveTabId, TabBar, onTabChange, providerIcon, providers, headerAttrs, copy, classes, ...props }: SourceControlProps) {
   const locale = useAdminLocaleHook({});
-  const activeTabId = resolveSourceControlTabId({ tabId: props.tabId, resolveActiveTabId });
+  const activeTabId = resolveActiveTabId({ tabId: props.tabId, validIds: SOURCE_CONTROL_TAB_IDS, defaultId: "providers" });
 
   const tabs: SourceControlTabBarProps["tabs"] = [
     {
