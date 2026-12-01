@@ -2,7 +2,8 @@ import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '../node.js';
 import { partitionArgs } from '../../__tests__/partition-args.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMediaDispatchEngine } from '../engine.js';
-import { createVendorAdapterRegistry, createBuiltinVendorAdapterRegistry } from '../vendor-registry.js';
+import { VendorAdapterRegistry } from '../vendor-registry-core.js';
+import { createBuiltinVendorAdapterRegistry } from '../vendor-registry.js';
 import type { VendorAdapter } from '../types.js';
 import type { MediaGenerationRequest } from '../types.js';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
@@ -144,7 +145,7 @@ describe('createMediaDispatchEngine — dispatch routing', () => {
     it('selects a catalogued provider\'s adapter only when the injected registry holds it', async () => {
         // Merged with b-g5b: the catalogue carries no vendor-plugin row any more, so a built-in catalogued provider
         // stands in; an empty injected registry has no renderer for it until the host registers one.
-        const registry = createVendorAdapterRegistry();
+        const registry = new VendorAdapterRegistry();
         const fetchMock = vi.fn(async () => new Response('ok', { status: 200 }));
         vi.stubGlobal('fetch', fetchMock);
         const make = () => createMediaDispatchEngine({ registry, httpClient: createNodeMediaHttpClient({}), guardedFetch: nodeMediaGuardedFetch }, { credentials: { imagerouter: { apiKey: 'router-key' } } });
@@ -421,7 +422,7 @@ describe('host-owned media registries', () => {
   it('requires a client at construction even when stub fallback is enabled', () => {
     expect(() => {
       // @ts-expect-error A client is a required engine dependency.
-      createMediaDispatchEngine({ registry: createVendorAdapterRegistry() }, { allowStubFallback: true });
+      createMediaDispatchEngine({ registry: new VendorAdapterRegistry() }, { allowStubFallback: true });
     }).toThrow(new TypeError('Media outbound requires an injected guarded HttpClientPort'));
   });
 
@@ -432,8 +433,8 @@ describe('host-owned media registries', () => {
   const httpClient: HttpClientPort = { send: async () => ({ status: 200, headers: {}, bodyText: '' }) };
 
   it('dispatches the same key independently in two engines without consulting the singleton', async () => {
-    const first = createVendorAdapterRegistry();
-    const second = createVendorAdapterRegistry();
+    const first = new VendorAdapterRegistry();
+    const second = new VendorAdapterRegistry();
     first.register({ providerId: 'openai', routeKey: 'image', adapter: adapter('first') });
     second.register({ providerId: 'openai', routeKey: 'image', adapter: adapter('second') });
     const a = createMediaDispatchEngine({ registry: first, httpClient, guardedFetch: nodeMediaGuardedFetch });
@@ -446,13 +447,13 @@ describe('host-owned media registries', () => {
 
 
   it('keeps an empty host registry empty even for a builtin route', async () => {
-    const engine = createMediaDispatchEngine({ registry: createVendorAdapterRegistry(), httpClient, guardedFetch: nodeMediaGuardedFetch });
+    const engine = createMediaDispatchEngine({ registry: new VendorAdapterRegistry(), httpClient, guardedFetch: nodeMediaGuardedFetch });
     await expect(engine.generate({ surface: 'image', model: 'dall-e-3' }))
       .rejects.toThrow('no renderer configured for provider "openai" / surface "image"');
   });
 
   it('sees host registrations made after engine construction', async () => {
-    const registry = createVendorAdapterRegistry();
+    const registry = new VendorAdapterRegistry();
     const engine = createMediaDispatchEngine({ registry, httpClient, guardedFetch: nodeMediaGuardedFetch });
     await expect(engine.generate({ surface: 'image', model: 'dall-e-3' })).rejects.toThrow('no renderer configured');
     registry.register({ providerId: 'openai', routeKey: 'image', adapter: adapter('registered later') });
@@ -478,7 +479,7 @@ describe('createMediaDispatchEngine — injected guarded fetch', () => {
   const clientFixture = (): HttpClientPort => ({ send: vi.fn(async () => ({ status: 200, headers: {}, bodyText: 'from client' })) });
 
   it('media generation forwards caller abort to an in-flight guarded request and skips dispatch when already stopped', async () => {
-    const registry = createVendorAdapterRegistry();
+    const registry = new VendorAdapterRegistry();
     const vendor = new AbortController();
     registry.register({ providerId: 'openai', routeKey: 'image', adapter: { ...adapter,
       buildRequest: () => ({ url: 'https://vendor.example/generate', init: { method: 'POST', signal: vendor.signal }, meta: undefined }),
@@ -504,7 +505,7 @@ describe('createMediaDispatchEngine — injected guarded fetch', () => {
   });
 
   it('a caller signal alone becomes the guarded request signal when the vendor sets none', async () => {
-    const registry = createVendorAdapterRegistry();
+    const registry = new VendorAdapterRegistry();
     registry.register({ providerId: 'openai', routeKey: 'image', adapter });
     const guardedFetch = vi.fn<MediaGuardedFetch>(async () => new Response('plain', { status: 200 }));
     const engine = createMediaDispatchEngine({ registry, httpClient: clientFixture(), guardedFetch });
@@ -516,7 +517,7 @@ describe('createMediaDispatchEngine — injected guarded fetch', () => {
 
   // REGRESSION: fails if the engine ignores the host's guardedFetch and binds its own adapter.
   it('routes vendor calls through the guarded fetch the host injected', async () => {
-    const registry = createVendorAdapterRegistry();
+    const registry = new VendorAdapterRegistry();
     registry.register({ providerId: 'openai', routeKey: 'image', adapter });
     const httpClient = clientFixture();
     const guardedFetch = vi.fn(async () => new Response('from injected port'));
@@ -528,7 +529,7 @@ describe('createMediaDispatchEngine — injected guarded fetch', () => {
 
   // REGRESSION: the engine must not fall back to the node composer; a host that omits the port fails fast.
   it('requires an injected guarded fetch at construction', () => {
-    const registry = createVendorAdapterRegistry();
+    const registry = new VendorAdapterRegistry();
     registry.register({ providerId: 'openai', routeKey: 'image', adapter });
     expect(() => {
       // @ts-expect-error guardedFetch is a required engine dependency.

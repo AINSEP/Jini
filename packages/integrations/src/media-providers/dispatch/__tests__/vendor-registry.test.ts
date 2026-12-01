@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createVendorAdapterRegistry, mediaVendorRegistry } from '../vendor-registry.js';
+import { VendorAdapterRegistry } from '../vendor-registry-core.js';
+import { mediaVendorRegistry } from '../vendor-registry.js';
 import type { VendorAdapter } from '../types.js';
 
 function fakeAdapter(): VendorAdapter {
@@ -11,28 +12,28 @@ function fakeAdapter(): VendorAdapter {
 
 describe('VendorAdapterRegistry', () => {
     it('register() then get() returns the same adapter instance', () => {
-        const registry = createVendorAdapterRegistry();
+        const registry = new VendorAdapterRegistry();
         const adapter = fakeAdapter();
         registry.register({ providerId: 'acme', routeKey: 'image', adapter: adapter });
         expect(registry.get({ providerId: 'acme', routeKey: 'image' })).toBe(adapter);
     });
     it('get() returns undefined for an unregistered providerId', () => {
-        const registry = createVendorAdapterRegistry();
+        const registry = new VendorAdapterRegistry();
         expect(registry.get({ providerId: 'nope', routeKey: 'image' })).toBeUndefined();
     });
     it('get() returns undefined for a known providerId but unregistered routeKey', () => {
-        const registry = createVendorAdapterRegistry();
+        const registry = new VendorAdapterRegistry();
         registry.register({ providerId: 'acme', routeKey: 'image', adapter: fakeAdapter() });
         expect(registry.get({ providerId: 'acme', routeKey: 'audio:speech' })).toBeUndefined();
     });
     it('has() reflects registration state', () => {
-        const registry = createVendorAdapterRegistry();
+        const registry = new VendorAdapterRegistry();
         expect(registry.has({ providerId: 'acme', routeKey: 'image' })).toBe(false);
         registry.register({ providerId: 'acme', routeKey: 'image', adapter: fakeAdapter() });
         expect(registry.has({ providerId: 'acme', routeKey: 'image' })).toBe(true);
     });
     it('supports multiple routeKeys for the same providerId', () => {
-        const registry = createVendorAdapterRegistry();
+        const registry = new VendorAdapterRegistry();
         const imageAdapter = fakeAdapter();
         const speechAdapter = fakeAdapter();
         registry.register({ providerId: 'acme', routeKey: 'image', adapter: imageAdapter });
@@ -41,12 +42,12 @@ describe('VendorAdapterRegistry', () => {
         expect(registry.get({ providerId: 'acme', routeKey: 'audio:speech' })).toBe(speechAdapter);
     });
     it('throws when the same (providerId, routeKey) is registered twice', () => {
-        const registry = createVendorAdapterRegistry();
+        const registry = new VendorAdapterRegistry();
         registry.register({ providerId: 'acme', routeKey: 'image', adapter: fakeAdapter() });
         expect(() => registry.register({ providerId: 'acme', routeKey: 'image', adapter: fakeAdapter() })).toThrow(/already registered/);
     });
     it('list() enumerates every registered (providerId, routeKey) pair', () => {
-        const registry = createVendorAdapterRegistry();
+        const registry = new VendorAdapterRegistry();
         registry.register({ providerId: 'acme', routeKey: 'image', adapter: fakeAdapter() });
         registry.register({ providerId: 'acme', routeKey: 'audio:speech', adapter: fakeAdapter() });
         registry.register({ providerId: 'other', routeKey: 'video', adapter: fakeAdapter() });
@@ -54,11 +55,11 @@ describe('VendorAdapterRegistry', () => {
         expect(pairs).toEqual(['acme/audio:speech', 'acme/image', 'other/video']);
     });
     it('list() returns an empty array for a fresh registry', () => {
-        expect(createVendorAdapterRegistry().list()).toEqual([]);
+        expect(new VendorAdapterRegistry().list()).toEqual([]);
     });
-    it('createVendorAdapterRegistry() returns independent instances', () => {
-        const a = createVendorAdapterRegistry();
-        const b = createVendorAdapterRegistry();
+    it('keeps independent registry instances', () => {
+        const a = new VendorAdapterRegistry();
+        const b = new VendorAdapterRegistry();
         a.register({ providerId: 'acme', routeKey: 'image', adapter: fakeAdapter() });
         expect(b.has({ providerId: 'acme', routeKey: 'image' })).toBe(false);
     });

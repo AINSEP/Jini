@@ -3,7 +3,7 @@ import { accessTokenExistingRowReadyToSave, accessTokenExtraFieldIdSuffix, acces
 
 type Fields = Parameters<typeof accessTokenRowReadyToSave>[0]["fields"];
 type Info = Parameters<typeof accessTokenRowReadyToSave>[0]["info"];
-const info: Info = { kind: "custom", providerId: "p", label: "P", vendorLabel: "P", purposeLabel: "x", category: "general", tokenPageUrl: "", scopeGuidanceKey: "", extraFields: [{ name: "accountId", label: "Account", required: true }] };
+const info: Info = { extraFields: [{ name: "accountId", label: "Account", required: true }] };
 const fields = (over: Partial<Fields> = {}): Fields => ({ ref: { kind: "custom", providerId: "p" }, name: "Key", token: "tok-a", values: { accountId: "1" }, username: "", ...over });
 const requiredFieldsFilled = vi.fn(({ values }: { values: Readonly<Record<string, string>> }) => Boolean(values.accountId));
 
