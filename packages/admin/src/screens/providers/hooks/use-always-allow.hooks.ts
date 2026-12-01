@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { useFetchMutation as UseFetchMutationHook, useFetchQuery as UseFetchQueryHook } from "../../../react/kit.js";
-import { ALWAYS_ALLOW_KEYS, formatGrantedAt, groupAlwaysAllow, type AlwaysAllowGroup } from "../always-allow-rules.js";
+import { ALWAYS_ALLOW_LIST_KEY, formatGrantedAt, groupAlwaysAllow, type AlwaysAllowGroup } from "../always-allow-rules.js";
 import type { AlwaysAllowPort } from "../always-allow-ports.js";
 
 /**
@@ -48,7 +48,7 @@ export function useAlwaysAllow({ port, t, locale, useFetchQuery, useFetchMutatio
   const [revoked, setRevoked] = useState<ReadonlySet<string>>(() => new Set());
 
   const list = useFetchQuery({
-    key: ALWAYS_ALLOW_KEYS.list,
+    key: ALWAYS_ALLOW_LIST_KEY,
     fetch: async () => {
       const [{ approvals }, { servers }] = await Promise.all([port.listExternalMcpToolApprovals(), port.listExternalMcpServers()]);
       return { approvals, servers };
@@ -70,7 +70,7 @@ export function useAlwaysAllow({ port, t, locale, useFetchQuery, useFetchMutatio
       }
     },
   }, {
-    invalidates: [ALWAYS_ALLOW_KEYS.list],
+    invalidates: [ALWAYS_ALLOW_LIST_KEY],
   });
 
   function revoke({ serverId, toolName }: { serverId: string; toolName: string }, _options: Record<string, never> = {}): void {

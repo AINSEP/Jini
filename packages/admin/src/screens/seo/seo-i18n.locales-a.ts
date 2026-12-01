@@ -1,4 +1,3 @@
-import { SITEMAP_LINK } from "./seo-i18n.sitemap-link.js";
 
 /** SEO screen translations for es, id, de, zh-CN, zh-TW. Split from `seo-i18n.ts` (file-size limit); merged there in order. */
 export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
@@ -39,7 +38,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "Título",
   URL: "URL",
   "View sitemap": "Ver mapa del sitio",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "Mapa del sitio en caché",
   Crawling: "Rastreo",
@@ -125,7 +123,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "Judul",
   URL: "URL",
   "View sitemap": "Lihat peta situs",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "Peta situs di cache",
   Crawling: "Perayapan",
@@ -211,7 +208,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "Titel",
   URL: "URL",
   "View sitemap": "Sitemap anzeigen",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "Zwischengespeicherte Sitemap",
   Crawling: "Crawling",
@@ -297,7 +293,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "标题",
   URL: "URL",
   "View sitemap": "查看站点地图",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "缓存的站点地图",
   Crawling: "抓取",
@@ -383,7 +378,6 @@ export const SEO_LOCALES_A: Record<string, Record<string, string>> = {
   Title: "標題",
   URL: "URL",
   "View sitemap": "查看網站地圖",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "快取的網站地圖",
   Crawling: "檢索",

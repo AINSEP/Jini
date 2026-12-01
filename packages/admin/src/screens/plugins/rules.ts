@@ -1,3 +1,4 @@
+import { humanizeAgentPluginId } from "../../agent-plugins/rules.js";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
 import type { AdminPluginProviderSettingField } from "./api/plugins-api.types.js";
 import type { AdminPluginDto, AdminPluginFilesEnvelope } from "@jini-ai/core/contracts/site/cms-plugins";
@@ -418,56 +419,12 @@ function createPluginActionRules({ translate: t }: Pick<PluginRulesDeps, "transl
   return { pluginToggleControl, pluginToggleAriaLabel, pluginSubline, pluginRemoveBlocker, pluginRemoveAriaLabel, buildPluginRemoveConfirmCopy };
 }
 
-function createAgentPluginNameRules() {
-  /**
-   * Title-cases a kebab-case Agent Plugin id into a human display name (`"site-compliance"` ->
-   * `"Site Compliance"`) — `AGENT_PLUGINS_LIST` (`server/inbound/admin-http/routes/agent-plugins/
-   * list.ts`) reports only `pluginId`, never a separate hand-curated `displayName` the way the old,
-   * now-deleted `the host-bundled agent-plugin` catalog did, so `AgentPlugins.tsx` needs a pure
-   * formatting step rather than a stored field. Mirrors `tool-registrations.ts`'s server-side
-   * `humanize()` (same transform, independently kept per that file's own "private formatting helper
-   * of a sibling module" precedent — see its header) — that copy has no override map of its own; it
-   * feeds an LLM-facing tool description, a different surface this pass did not touch.
-   *
-   * @complexity O(n) in `pluginId`'s length.
-   */
-  /**
-   * Segments that are acronyms, not words. Title-casing these produced "Ui Ux Design" for the
-   * installed `ui-ux-design` package (2026-09-09, seen rendered) — a name an operator has to decode
-   * rather than recognize, on the one screen whose whole job is recognizing a package at a glance.
-   *
-   * A closed list, not a heuristic: no rule distinguishes the acronym "ui" from a hypothetical word
-   * segment, and inventing one would eventually shout a real word in capitals.
-   */
-  const AGENT_PLUGIN_ID_ACRONYMS = new Set([
-    "ai", "api", "cli", "css", "html", "http", "id", "io", "json", "mcp", "rss", "sdk", "seo", "sql", "ui", "url", "ux", "yaml",
-  ]);
-
-  function humanizeAgentPluginId({ pluginId }: { pluginId: string }, _optional = {}): string {
-    return pluginId
-      .split("-")
-      .filter((part) => part.length > 0)
-      .map((part) =>
-        AGENT_PLUGIN_ID_ACRONYMS.has(part.toLowerCase())
-          ? part.toUpperCase()
-          : part.charAt(0).toUpperCase() + part.slice(1),
-      )
-      .join(" ");
-  }
-
-  /**
-   * The name a row shows: the package's own `displayName` (`plugin.json` `extensions.jini.displayName`)
-   * when it set one, else {@link humanizeAgentPluginId}. The id stays the stable key; only the title
-   * can differ ("deploy" shows as "Server Deploy").
-   *
-   * @complexity O(n) in `pluginId`'s length.
-   */
-  function agentPluginDisplayName(plugin: { pluginId: string; displayName?: string | null }): string {
-    return plugin.displayName?.trim() || humanizeAgentPluginId({ pluginId: plugin.pluginId });
-  }
-
-  return { humanizeAgentPluginId, agentPluginDisplayName };
+/** Prefer the manifest's display name; the id formatter is shared with the module screen. */
+function agentPluginDisplayName(plugin: { pluginId: string; displayName?: string | null }): string {
+  return plugin.displayName?.trim() || humanizeAgentPluginId({ pluginId: plugin.pluginId });
 }
+
+type AgentPluginNameRules = { agentPluginDisplayName: typeof agentPluginDisplayName };
 
 function createAgentPluginGlyphRules() {
   /**
@@ -541,7 +498,7 @@ function createAgentPluginGlyphRules() {
   return { agentPluginGlyphKind };
 }
 
-function createAgentPluginDisableRules({ productName, translate: t, agentPluginDisplayName }: Pick<PluginRulesDeps, "productName" | "translate"> & Pick<ReturnType<typeof createAgentPluginNameRules>, "agentPluginDisplayName">) {
+function createAgentPluginDisableRules({ productName, translate: t, agentPluginDisplayName }: Pick<PluginRulesDeps, "productName" | "translate"> & AgentPluginNameRules) {
   /**
    * The enable/disable switch's `aria-label`. Same reasoning as {@link pluginToggleAriaLabel} for the
    * sibling screen: every row's switch reads "Enable"/"Disable" identically, so without the plugin's
@@ -637,7 +594,7 @@ function createAgentPluginDisableRules({ productName, translate: t, agentPluginD
   return { agentPluginToggleAriaLabel, buildAgentPluginDisableConfirmCopy, agentPluginWarningText };
 }
 
-function createAgentPluginAvailabilityRules({ productName, translate: t, isProviderSettingRequired, agentPluginDisplayName }: Pick<PluginRulesDeps, "productName" | "translate" | "isProviderSettingRequired"> & Pick<ReturnType<typeof createAgentPluginNameRules>, "agentPluginDisplayName">) {
+function createAgentPluginAvailabilityRules({ productName, translate: t, isProviderSettingRequired, agentPluginDisplayName }: Pick<PluginRulesDeps, "productName" | "translate" | "isProviderSettingRequired"> & AgentPluginNameRules) {
   /**
    * The row's compatibility lines, shown under its name: refused by this host version (the switch
    * then answers `PLUGIN_HOST_INCOMPATIBLE`), and capabilities no other enabled plugin provides
@@ -803,10 +760,9 @@ export function createPluginRules({ productName, translate: t, describeApiError:
   const conflicts = createPluginConflictRules({ productName });
   const presentation = createPluginPresentationRules({ productName, pluginConflictLines: conflicts.pluginConflictLines });
   const actions = createPluginActionRules({ translate: t });
-  const names = createAgentPluginNameRules();
   const glyphs = createAgentPluginGlyphRules();
-  const disable = createAgentPluginDisableRules({ productName, translate: t, agentPluginDisplayName: names.agentPluginDisplayName });
-  const availability = createAgentPluginAvailabilityRules({ productName, translate: t, isProviderSettingRequired, agentPluginDisplayName: names.agentPluginDisplayName });
+  const disable = createAgentPluginDisableRules({ productName, translate: t, agentPluginDisplayName });
+  const availability = createAgentPluginAvailabilityRules({ productName, translate: t, isProviderSettingRequired, agentPluginDisplayName });
   return {
     PLUGINS_RESOURCE,
     AGENT_PLUGINS_RESOURCE,
@@ -815,7 +771,8 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     ...conflicts,
     ...presentation,
     ...actions,
-    ...names,
+    humanizeAgentPluginId,
+    agentPluginDisplayName,
     ...glyphs,
     ...disable,
     ...availability,

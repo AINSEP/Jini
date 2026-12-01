@@ -1,4 +1,3 @@
-import { SITEMAP_LINK } from "./seo-i18n.sitemap-link.js";
 
 /** SEO screen translations for pt-BR, ru, fa, ar, ja, ko. Split from `seo-i18n.ts` (file-size limit); merged there in order. */
 export const SEO_LOCALES_B: Record<string, Record<string, string>> = {
@@ -39,7 +38,6 @@ export const SEO_LOCALES_B: Record<string, Record<string, string>> = {
   Title: "Título",
   URL: "URL",
   "View sitemap": "Ver mapa do site",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "Sitemap em cache",
   Crawling: "Rastreamento",
@@ -125,7 +123,6 @@ export const SEO_LOCALES_B: Record<string, Record<string, string>> = {
   Title: "Заголовок",
   URL: "URL",
   "View sitemap": "Просмотреть карту сайта",
-  [SITEMAP_LINK]: SITEMAP_LINK,
   "—": "—",
   "Cached sitemap": "Кэшированная карта сайта",
   Crawling: "Сканирование",
@@ -195,7 +192,7 @@ export const SEO_LOCALES_B: Record<string, Record<string, string>> = {
     "Using image from page content: {name}": "استفاده از تصویر محتوای صفحه: {name}",
     "Selected image": "تصویر انتخاب‌شده",
 
-  "Choose image": "انتخاب تصویر", Close: "بستن", "Filter by URL…": "فیلتر بر اساس URL…", "Last modified": "آخرین تغییر", "Loading sitemap…": "در حال بارگذاری نقشه سایت…", "No URLs match this filter.": "هیچ URL با این فیلتر مطابقت ندارد.", "Raw XML": "XML خام", Remove: "حذف", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "نقشه سایت خاموش است. برای انتشار آن، «نقشه سایت فعال است» را در بالا روشن کنید.", "Sitemap · {count} URLs": "نقشه سایت · {count} URL", Table: "جدول", "The sitemap has no URLs yet.": "نقشه سایت هنوز URL ندارد.", Title: "عنوان", URL: "URL", "View sitemap": "نمایش نقشه سایت", [SITEMAP_LINK]: SITEMAP_LINK, "—": "—",
+  "Choose image": "انتخاب تصویر", Close: "بستن", "Filter by URL…": "فیلتر بر اساس URL…", "Last modified": "آخرین تغییر", "Loading sitemap…": "در حال بارگذاری نقشه سایت…", "No URLs match this filter.": "هیچ URL با این فیلتر مطابقت ندارد.", "Raw XML": "XML خام", Remove: "حذف", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "نقشه سایت خاموش است. برای انتشار آن، «نقشه سایت فعال است» را در بالا روشن کنید.", "Sitemap · {count} URLs": "نقشه سایت · {count} URL", Table: "جدول", "The sitemap has no URLs yet.": "نقشه سایت هنوز URL ندارد.", Title: "عنوان", URL: "URL", "View sitemap": "نمایش نقشه سایت", "—": "—",
   "Filter sitemap URLs": "فیلتر کردن نشانی‌های نقشه سایت",
   "Cached sitemap": "نقشه سایت ذخیره‌شده",
   Crawling: "خزش",
@@ -265,7 +262,7 @@ export const SEO_LOCALES_B: Record<string, Record<string, string>> = {
     "Using image from page content: {name}": "تُستخدم صورة من محتوى الصفحة: {name}",
     "Selected image": "الصورة المحددة",
 
-  "Choose image": "اختر صورة", Close: "إغلاق", "Filter by URL…": "تصفية حسب URL…", "Last modified": "آخر تعديل", "Loading sitemap…": "جارٍ تحميل خريطة الموقع…", "No URLs match this filter.": "لا توجد عناوين URL تطابق هذا المرشح.", "Raw XML": "XML خام", Remove: "إزالة", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "خريطة الموقع معطلة. فعّل «خريطة الموقع مفعلة» أعلاه لنشرها.", "Sitemap · {count} URLs": "خريطة الموقع · {count} URL", Table: "جدول", "The sitemap has no URLs yet.": "لا تحتوي خريطة الموقع على عناوين URL بعد.", Title: "العنوان", URL: "URL", "View sitemap": "عرض خريطة الموقع", [SITEMAP_LINK]: SITEMAP_LINK, "—": "—",
+  "Choose image": "اختر صورة", Close: "إغلاق", "Filter by URL…": "تصفية حسب URL…", "Last modified": "آخر تعديل", "Loading sitemap…": "جارٍ تحميل خريطة الموقع…", "No URLs match this filter.": "لا توجد عناوين URL تطابق هذا المرشح.", "Raw XML": "XML خام", Remove: "إزالة", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "خريطة الموقع معطلة. فعّل «خريطة الموقع مفعلة» أعلاه لنشرها.", "Sitemap · {count} URLs": "خريطة الموقع · {count} URL", Table: "جدول", "The sitemap has no URLs yet.": "لا تحتوي خريطة الموقع على عناوين URL بعد.", Title: "العنوان", URL: "URL", "View sitemap": "عرض خريطة الموقع", "—": "—",
   "Filter sitemap URLs": "تصفية عناوين URL لخريطة الموقع",
   "Cached sitemap": "خريطة الموقع المخزّنة مؤقتًا",
   Crawling: "الزحف",
@@ -335,7 +332,7 @@ export const SEO_LOCALES_B: Record<string, Record<string, string>> = {
     "Using image from page content: {name}": "ページのコンテンツ内の画像を使用中: {name}",
     "Selected image": "選択した画像",
 
-  "Choose image": "画像を選択", Close: "閉じる", "Filter by URL…": "URLで絞り込む…", "Last modified": "最終更新", "Loading sitemap…": "サイトマップを読み込み中…", "No URLs match this filter.": "このフィルターに一致するURLはありません。", "Raw XML": "生のXML", Remove: "削除", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "サイトマップはオフです。公開するには上の「サイトマップを有効化」をオンにしてください。", "Sitemap · {count} URLs": "サイトマップ · {count} URL", Table: "テーブル", "The sitemap has no URLs yet.": "サイトマップにはまだURLがありません。", Title: "タイトル", URL: "URL", "View sitemap": "サイトマップを表示", [SITEMAP_LINK]: SITEMAP_LINK, "—": "—",
+  "Choose image": "画像を選択", Close: "閉じる", "Filter by URL…": "URLで絞り込む…", "Last modified": "最終更新", "Loading sitemap…": "サイトマップを読み込み中…", "No URLs match this filter.": "このフィルターに一致するURLはありません。", "Raw XML": "生のXML", Remove: "削除", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "サイトマップはオフです。公開するには上の「サイトマップを有効化」をオンにしてください。", "Sitemap · {count} URLs": "サイトマップ · {count} URL", Table: "テーブル", "The sitemap has no URLs yet.": "サイトマップにはまだURLがありません。", Title: "タイトル", URL: "URL", "View sitemap": "サイトマップを表示", "—": "—",
   "Filter sitemap URLs": "サイトマップのURLを絞り込む",
   "Cached sitemap": "キャッシュされたサイトマップ",
   Crawling: "クロール",
@@ -405,7 +402,7 @@ export const SEO_LOCALES_B: Record<string, Record<string, string>> = {
     "Using image from page content: {name}": "페이지 콘텐츠의 이미지 사용 중: {name}",
     "Selected image": "선택한 이미지",
 
-  "Choose image": "이미지 선택", Close: "닫기", "Filter by URL…": "URL로 필터링…", "Last modified": "최종 수정", "Loading sitemap…": "사이트맵을 불러오는 중…", "No URLs match this filter.": "이 필터와 일치하는 URL이 없습니다.", "Raw XML": "원시 XML", Remove: "제거", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "사이트맵이 꺼져 있습니다. 게시하려면 위에서 \"사이트맵 활성화\"를 켜세요.", "Sitemap · {count} URLs": "사이트맵 · {count}개 URL", Table: "표", "The sitemap has no URLs yet.": "사이트맵에 아직 URL이 없습니다.", Title: "제목", URL: "URL", "View sitemap": "사이트맵 보기", [SITEMAP_LINK]: SITEMAP_LINK, "—": "—",
+  "Choose image": "이미지 선택", Close: "닫기", "Filter by URL…": "URL로 필터링…", "Last modified": "최종 수정", "Loading sitemap…": "사이트맵을 불러오는 중…", "No URLs match this filter.": "이 필터와 일치하는 URL이 없습니다.", "Raw XML": "원시 XML", Remove: "제거", "Sitemap is off. Turn on \"Sitemap enabled\" above to publish one.": "사이트맵이 꺼져 있습니다. 게시하려면 위에서 \"사이트맵 활성화\"를 켜세요.", "Sitemap · {count} URLs": "사이트맵 · {count}개 URL", Table: "표", "The sitemap has no URLs yet.": "사이트맵에 아직 URL이 없습니다.", Title: "제목", URL: "URL", "View sitemap": "사이트맵 보기", "—": "—",
   "Filter sitemap URLs": "사이트맵 URL 필터링",
   "Cached sitemap": "캐시된 사이트맵",
   Crawling: "크롤링",

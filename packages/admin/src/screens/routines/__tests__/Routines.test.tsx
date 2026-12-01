@@ -175,7 +175,7 @@ it.each(["success", "failure"] as const)("stops polling while hidden and drops a
   expect(result.current.view).toEqual(expectedView);
 });
 
-it("sends the displayed delete revision, then lets the operator dismiss a stale deletion notice", async () => {
+it("sends the displayed delete revision and reloads after a stale deletion", async () => {
   const current = { ...row, revision: 19 };
   const list = vi.fn<RoutinesApi["list"]>().mockResolvedValueOnce({ state: "ready", routines: [row] })
     .mockResolvedValueOnce({ state: "ready", routines: [current] });
@@ -190,8 +190,6 @@ it("sends the displayed delete revision, then lets the operator dismiss a stale 
   expect(remove).toHaveBeenCalledExactlyOnceWith({ id: "routine", revision: 3 });
   expect(result.current.view).toEqual({ kind: "ready", routines: [current] });
   expect(result.current.notice).toEqual({ key: "stale-delete", errorId: "delete-1" });
-  act(() => result.current.dismissNotice());
-  expect(result.current.notice).toBeNull();
 });
 
 it("uses create for a new draft and update with the displayed revision for an edit", async () => {
@@ -301,10 +299,10 @@ const kit: RoutinesKit = {
 
 function routinesProps(view: RoutinesController["view"], notice: RoutinesController["notice"] = null) {
   const controller = {
-    view, notice, busyId: null, refresh: vi.fn<RoutinesController["refresh"]>(),
+    view, notice, refresh: vi.fn<RoutinesController["refresh"]>(),
     save: vi.fn<RoutinesController["save"]>().mockResolvedValue(true),
     setEnabled: vi.fn<RoutinesController["setEnabled"]>().mockResolvedValue(true),
-    remove: vi.fn<RoutinesController["remove"]>().mockResolvedValue(true), dismissNotice: vi.fn(),
+    remove: vi.fn<RoutinesController["remove"]>().mockResolvedValue(true),
   };
   const props = {
     kit, t, locale: "en", theme: "night", visible: true,
@@ -472,7 +470,6 @@ it("reports a write failure that is not a routines error as a plain save failure
   await act(async () => { expect(await result.current.remove({ row })).toBe(false); });
   expect(remove).toHaveBeenCalledExactlyOnceWith({ id: "routine", revision: 3 });
   expect(result.current.notice).toEqual({ key: "save-failed", errorId: null });
-  expect(result.current.busyId).toBeNull();
   expect(list).toHaveBeenCalledTimes(1);
   await act(async () => { expect(await result.current.remove({ row })).toBe(false); });
   expect(result.current.notice).toEqual({ key: "save-failed", errorId: "write-5" });

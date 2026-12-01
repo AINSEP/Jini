@@ -20,9 +20,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Las notas se cargan automáticamente al usar este plugin.",
     "Uninstall · keep memory": "Desinstalar · conservar memoria",
     "Uninstall and delete memory": "Desinstalar y eliminar memoria",
-    "Save plugin note?": "¿Guardar nota del plugin?",
-    "File": "Archivo",
-    "Note": "Nota"
   },
   "id": {
     "Memory": "Memori",
@@ -41,9 +38,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Catatan dimuat otomatis saat plugin ini digunakan.",
     "Uninstall · keep memory": "Copot · simpan memori",
     "Uninstall and delete memory": "Copot dan hapus memori",
-    "Save plugin note?": "Simpan catatan plugin?",
-    "File": "Berkas",
-    "Note": "Catatan"
   },
   "de": {
     "Memory": "Speicher",
@@ -62,9 +56,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Notizen werden bei Verwendung dieses Plugins automatisch geladen.",
     "Uninstall · keep memory": "Deinstallieren · Speicher behalten",
     "Uninstall and delete memory": "Deinstallieren und Speicher löschen",
-    "Save plugin note?": "Plugin-Notiz speichern?",
-    "File": "Datei",
-    "Note": "Notiz"
   },
   "zh-CN": {
     "Memory": "记忆",
@@ -83,9 +74,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "使用此插件时会自动加载笔记。",
     "Uninstall · keep memory": "卸载 · 保留记忆",
     "Uninstall and delete memory": "卸载并删除记忆",
-    "Save plugin note?": "保存插件笔记？",
-    "File": "文件",
-    "Note": "笔记"
   },
   "zh-TW": {
     "Memory": "記憶",
@@ -104,9 +92,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "使用此外掛時會自動載入筆記。",
     "Uninstall · keep memory": "解除安裝 · 保留記憶",
     "Uninstall and delete memory": "解除安裝並刪除記憶",
-    "Save plugin note?": "儲存外掛筆記？",
-    "File": "檔案",
-    "Note": "筆記"
   },
   "pt-BR": {
     "Memory": "Memória",
@@ -125,9 +110,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "As notas são carregadas automaticamente ao usar este plugin.",
     "Uninstall · keep memory": "Desinstalar · manter memória",
     "Uninstall and delete memory": "Desinstalar e excluir memória",
-    "Save plugin note?": "Salvar nota do plugin?",
-    "File": "Arquivo",
-    "Note": "Nota"
   },
   "ru": {
     "Memory": "Память",
@@ -146,9 +128,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Заметки загружаются автоматически при использовании плагина.",
     "Uninstall · keep memory": "Удалить · сохранить память",
     "Uninstall and delete memory": "Удалить плагин и память",
-    "Save plugin note?": "Сохранить заметку плагина?",
-    "File": "Файл",
-    "Note": "Заметка"
   },
   "fa": {
     "Memory": "حافظه",
@@ -167,9 +146,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "یادداشت‌ها هنگام استفاده از این افزونه خودکار بارگذاری می‌شوند.",
     "Uninstall · keep memory": "حذف · حفظ حافظه",
     "Uninstall and delete memory": "حذف افزونه و حافظه",
-    "Save plugin note?": "یادداشت افزونه ذخیره شود؟",
-    "File": "فایل",
-    "Note": "یادداشت"
   },
   "ar": {
     "Memory": "الذاكرة",
@@ -188,9 +164,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "تُحمّل الملاحظات تلقائيًا عند استخدام هذه الإضافة.",
     "Uninstall · keep memory": "إزالة · الاحتفاظ بالذاكرة",
     "Uninstall and delete memory": "إزالة الإضافة والذاكرة",
-    "Save plugin note?": "حفظ ملاحظة الإضافة؟",
-    "File": "ملف",
-    "Note": "ملاحظة"
   },
   "ja": {
     "Memory": "メモリ",
@@ -209,9 +182,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "このプラグインを使用するとメモが自動的に読み込まれます。",
     "Uninstall · keep memory": "アンインストール · メモリを保持",
     "Uninstall and delete memory": "アンインストールしてメモリを削除",
-    "Save plugin note?": "プラグインのメモを保存しますか？",
-    "File": "ファイル",
-    "Note": "メモ"
   },
   "ko": {
     "Memory": "메모리",
@@ -230,9 +200,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "이 플러그인을 사용할 때 메모가 자동으로 로드됩니다.",
     "Uninstall · keep memory": "제거 · 메모리 유지",
     "Uninstall and delete memory": "제거 및 메모리 삭제",
-    "Save plugin note?": "플러그인 메모를 저장할까요?",
-    "File": "파일",
-    "Note": "메모"
   },
   "pl": {
     "Memory": "Pamięć",
@@ -251,9 +218,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Notatki są wczytywane automatycznie podczas używania tej wtyczki.",
     "Uninstall · keep memory": "Odinstaluj · zachowaj pamięć",
     "Uninstall and delete memory": "Odinstaluj i usuń pamięć",
-    "Save plugin note?": "Zapisać notatkę wtyczki?",
-    "File": "Plik",
-    "Note": "Notatka"
   },
   "hu": {
     "Memory": "Memória",
@@ -272,9 +236,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "A jegyzetek automatikusan betöltődnek a bővítmény használatakor.",
     "Uninstall · keep memory": "Eltávolítás · memória megtartása",
     "Uninstall and delete memory": "Eltávolítás és memória törlése",
-    "Save plugin note?": "Bővítményjegyzet mentése?",
-    "File": "Fájl",
-    "Note": "Jegyzet"
   },
   "fr": {
     "Memory": "Mémoire",
@@ -293,9 +254,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Les notes sont chargées automatiquement lors de l’utilisation de ce plugin.",
     "Uninstall · keep memory": "Désinstaller · conserver la mémoire",
     "Uninstall and delete memory": "Désinstaller et supprimer la mémoire",
-    "Save plugin note?": "Enregistrer une note du plugin ?",
-    "File": "Fichier",
-    "Note": "Note"
   },
   "uk": {
     "Memory": "Пам’ять",
@@ -314,9 +272,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Нотатки автоматично завантажуються під час використання плагіна.",
     "Uninstall · keep memory": "Видалити · зберегти пам’ять",
     "Uninstall and delete memory": "Видалити плагін і пам’ять",
-    "Save plugin note?": "Зберегти нотатку плагіна?",
-    "File": "Файл",
-    "Note": "Нотатка"
   },
   "tr": {
     "Memory": "Bellek",
@@ -335,9 +290,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Bu eklenti kullanıldığında notlar otomatik yüklenir.",
     "Uninstall · keep memory": "Kaldır · belleği koru",
     "Uninstall and delete memory": "Kaldır ve belleği sil",
-    "Save plugin note?": "Eklenti notu kaydedilsin mi?",
-    "File": "Dosya",
-    "Note": "Not"
   },
   "th": {
     "Memory": "หน่วยความจำ",
@@ -356,9 +308,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "บันทึกจะโหลดอัตโนมัติเมื่อใช้ปลั๊กอินนี้",
     "Uninstall · keep memory": "ถอนการติดตั้ง · เก็บหน่วยความจำ",
     "Uninstall and delete memory": "ถอนการติดตั้งและลบหน่วยความจำ",
-    "Save plugin note?": "บันทึกโน้ตของปลั๊กอินหรือไม่",
-    "File": "ไฟล์",
-    "Note": "บันทึก"
   },
   "it": {
     "Memory": "Memoria",
@@ -377,9 +326,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "Le note vengono caricate automaticamente quando si usa questo plugin.",
     "Uninstall · keep memory": "Disinstalla · conserva memoria",
     "Uninstall and delete memory": "Disinstalla ed elimina memoria",
-    "Save plugin note?": "Salvare la nota del plugin?",
-    "File": "File",
-    "Note": "Nota"
   },
   "hi": {
     "Memory": "मेमोरी",
@@ -398,9 +344,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "इस प्लगइन के उपयोग पर नोट्स अपने आप लोड होते हैं।",
     "Uninstall · keep memory": "हटाएँ · मेमोरी रखें",
     "Uninstall and delete memory": "हटाएँ और मेमोरी मिटाएँ",
-    "Save plugin note?": "प्लगइन नोट सहेजें?",
-    "File": "फ़ाइल",
-    "Note": "नोट"
   },
   "ur": {
     "Memory": "میموری",
@@ -419,9 +362,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "اس پلگ ان کے استعمال پر نوٹس خودکار لوڈ ہوتے ہیں۔",
     "Uninstall · keep memory": "ہٹائیں · میموری رکھیں",
     "Uninstall and delete memory": "ہٹائیں اور میموری حذف کریں",
-    "Save plugin note?": "پلگ ان نوٹ محفوظ کریں؟",
-    "File": "فائل",
-    "Note": "نوٹ"
   },
   "bn": {
     "Memory": "মেমরি",
@@ -440,9 +380,6 @@ export const PLUGIN_MEMORY_DICT: Record<string, Record<string, string>> = {
     "Notes load automatically when this plugin is used.": "এই প্লাগইন ব্যবহার করলে নোট স্বয়ংক্রিয়ভাবে লোড হয়।",
     "Uninstall · keep memory": "আনইনস্টল · মেমরি রাখুন",
     "Uninstall and delete memory": "আনইনস্টল ও মেমরি মুছুন",
-    "Save plugin note?": "প্লাগইনের নোট সংরক্ষণ করবেন?",
-    "File": "ফাইল",
-    "Note": "নোট"
   }
 };
 export const t = createDictionaryTranslator({ featureDictionary: PLUGIN_MEMORY_DICT }, { commonDictionary: COMMON_I18N });
