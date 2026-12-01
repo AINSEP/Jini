@@ -43,17 +43,8 @@ export const NAV_DOC_TYPE = "menu" as const;
 // Link targets
 // ---------------------------------------------------------------------------
 
-/** A link to another content entry (page/post/media/…). Integrity-tracked. */
-export interface NavEntryTarget {
-  readonly kind: "entryRef";
-  /** Optional content-type hint for editors; reference integrity and routing still use entryId. */
-  readonly entryType?: string;
-  /** Author's last known URL, retained for exports and routing misses. A known unavailable
-   * entry must remain hidden; this snapshot never overrides an availability decision. */
-  readonly lastKnownHref?: string;
-  /** Target entry id. Extracted to `entry_refs` at the write chokepoint. */
-  readonly entryId: UUID;
-}
+/** Integrity-tracked content link. Hints never override a known unavailable target. */
+export type NavEntryTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuEntryTargetDto;
 
 export type NavTermTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuTermTargetDto;
 
@@ -153,14 +144,7 @@ export type NavLocationKey = string;
  * constraint that enforces *exactly one menu per location* — an invariant a
  * per-entry JSON field cannot express.
  */
-export interface NavLocationBindingRow {
-  readonly workspaceId: UUID;
-  readonly locationKey: NavLocationKey;
-  /** The menu entry currently bound to this location. */
-  readonly menuId: UUID;
-  /** When the binding was last (re)assigned; for audit/debug only. */
-  readonly boundAt: ISODateTime;
-}
+export type NavLocationBindingRow = Readonly<import("@jini-ai/core/contracts/site/cms-menus").AdminMenuBindingDto>;
 
 /**
  * A named navigation location declared by a theme or plugin. Location metadata is data; a menu may be bound to

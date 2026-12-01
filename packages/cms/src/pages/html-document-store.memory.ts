@@ -9,13 +9,13 @@ import { type PostRecord, type PostRepoPort } from "../posts/post.js";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 // Not from the barrel above — see `html-document-store.sqlite.ts`'s identical import for why.
 import { announcePendingGoLive } from "../entries/go-live.js";
-import { SYSTEM_ACTOR_ID } from "../posts/post.js";
 import type { PostKind } from "@jini-ai/core/contracts/site/post-kind";
 import { normalizeEmbedMarkerQuoting } from "../widgets/markers/marker.js";
 import type { WidgetSlugLookupPort } from "../widgets/widget-slug-normalization.js";
 import type { EntryRefsRepoPort } from "../widgets/ports.js";
 import {
   withPageWidgetIds, readPageEmbedWarnings, replacePageEntryRefs, reindexPageHtmlEntryRefs,
+  appendPageHtmlRevision,
   PageConcurrentEditError,
   PageKindMismatchError,
   PageNotFoundError,
@@ -78,26 +78,6 @@ export class InMemoryPagesHtmlDocumentStore {
     return this.lastReadVersion;
   }
 
-  /**
-   * S1 (fix plan 2026-09-24 row 14) — mirrors the real store's `appendRevision` helper. Unlike that
-   * store's optional `deps.revisions`, `deps.repo` here IS a full `PostRepoPort` unconditionally (it
-   * is what this whole double is built over — see this file's header), so there is no "supplied or
-   * not" branch: every call appends.
-   */
-  private async appendRevision({ seq, recordedAt }: { seq: number; recordedAt: string }, _optional = {}): Promise<void> {
-    const row = await this.load();
-    if (!row) return;
-    await this.deps.repo.appendRevision({
-      postId: this.scope.postId,
-      workspaceId: this.scope.workspaceId,
-      seq,
-      op: "update",
-      stateJson: row,
-      actorId: this.scope.actorId ?? SYSTEM_ACTOR_ID,
-      recordedAt,
-    });
-  }
-
   /** @see SqlPagesHtmlDocumentStore's `catchUpGoLive`; `row` is the row before this write. */
   private async catchUpGoLive({ row, nowIso }: { row: PostRecord; nowIso: string }, _optional = {}): Promise<void> {
     if (this.deps.outbox) await announcePendingGoLive({ outbox: this.deps.outbox, post: row, nowIso });
@@ -130,7 +110,7 @@ export class InMemoryPagesHtmlDocumentStore {
       // when a revision at this exact `seq` already exists.
       const existing = await this.deps.repo.listRevisions({ workspaceId: this.scope.workspaceId, postId: this.scope.postId });
       if (!existing.some((revision) => revision.seq === row.version)) {
-        await this.appendRevision({ seq: row.version, recordedAt: updatedAt });
+        await appendPageHtmlRevision({ revisions: this.deps.repo, scope: this.scope, seq: row.version, recordedAt: updatedAt });
       }
       const { applied } = await this.deps.repo.saveIfVersion({ record: { ...row,
         bodyFormat: "html",
@@ -139,7 +119,7 @@ export class InMemoryPagesHtmlDocumentStore {
         updatedAt,
       }, ifVersion: row.version });
       if (!applied) throw new PageConcurrentEditError(`page '${this.scope.postId}' was edited elsewhere while it was being converted to HTML — retry`);
-      await this.appendRevision({ seq: nextVersion, recordedAt: updatedAt });
+      await appendPageHtmlRevision({ revisions: this.deps.repo, scope: this.scope, seq: nextVersion, recordedAt: updatedAt });
       await this.catchUpGoLive({ row, nowIso: updatedAt });
     } });
     this.lastReadVersion = nextVersion;
@@ -214,7 +194,7 @@ export class InMemoryPagesHtmlDocumentStore {
     // S1 (fix plan 2026-09-24 row 14) — after, not inside, `saveIfVersion`: that call is this
     // store's own atomic compare-and-set (see this method's own header), so there is nothing left to
     // wrap in a `transaction()` by the time `applied` is known true.
-    await this.appendRevision({ seq: nextVersion, recordedAt: updatedAt });
+    await appendPageHtmlRevision({ revisions: this.deps.repo, scope: this.scope, seq: nextVersion, recordedAt: updatedAt });
     await this.catchUpGoLive({ row, nowIso: updatedAt });
     this.lastReadVersion = nextVersion;
     await reindexPageHtmlEntryRefs({ html, scope: this.scope, deps: this.deps });
@@ -233,7 +213,7 @@ export class InMemoryPagesHtmlDocumentStore {
     await this.deps.repo.transaction({ fn: async () => {
       const { applied } = await this.deps.repo.saveIfVersion({ record: { ...row, ...body, version: nextVersion, updatedAt } as PostRecord, ifVersion: expectedVersion });
       if (!applied) throw conflict();
-      await this.appendRevision({ seq: nextVersion, recordedAt: updatedAt });
+      await appendPageHtmlRevision({ revisions: this.deps.repo, scope: this.scope, seq: nextVersion, recordedAt: updatedAt });
     } });
     this.lastReadVersion = nextVersion;
     await replacePageEntryRefs({ scope: this.scope, entryRefsRepo: this.deps.entryRefsRepo, refs: () =>
