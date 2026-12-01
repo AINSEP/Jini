@@ -421,7 +421,8 @@ describe('secret-card lifecycle', () => {
 
 // Exact hashes include the intended detail-layout fix (c4c19234) and shared requiredUnless script
 // (4b31ffd20), plus live requiredWhen marks, saved-value presence and input-driven requirement refresh,
-// and the shared coarse-pointer 44px rule (1e4b1d4ba); all other emitted bytes stay pinned.
+// and the shared coarse-pointer 44px rule (1e4b1d4ba). w2-150 also reworded the emitted sandbox
+// comment after retiring MCP_UI_VIEW_SANDBOX; executable behavior and all other bytes stay pinned.
 describe('secret-card exact emitted output', () => {
   const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -432,13 +433,13 @@ describe('secret-card exact emitted output', () => {
     f.setAnswer({ status: 'received', params: { token: CANARY, label: 'Changed' } });
     expect(await f.run()).toEqual({ saved: true, id: 'saved-1' });
     expect(f.save.mock.calls).toEqual([[{ values: { token: CANARY, label: 'Changed' }, prep: { target: 'entry-1' }, signal: f.ctx.signal }]]);
-    expect(digest(f.emissions)).toBe('3c0cd89206eab4edf5e92c6530191d52284b0c7d2f822adaf761e481fd6b13c4');
+    expect(digest(f.emissions)).toBe('5940eecf9220e652d25094ded1b96efe27b97d643107532d8d5d59cd70b25018');
   });
 
   it('pins the default-option form, options cancel label fallback and success outcome', async () => {
     const f = fixture({ text: { cancelLabel: 'Options cancel' } });
     expect(await f.run()).toEqual({ saved: true, id: 'saved-1' });
-    expect(digest(f.emissions)).toBe('c799cc1ca023d708c716153b76e237b17805f6d2b9ad37c66e252e9f63062d31');
+    expect(digest(f.emissions)).toBe('34e8445f680218f5fe9b1d62f5648981746834dffd5c36f3061b14a69a97bb15');
   });
 
   it('pins the redacted failure outcome, result and fixed log metadata', async () => {
@@ -448,7 +449,7 @@ describe('secret-card exact emitted output', () => {
     const output = await f.run();
     expect(output).toEqual({ saved: false, reason: 'failed', message: 'Rejected [REDACTED:exact_secret]' });
     expect(logFailure.mock.calls).toEqual([[{ toolId: 'save_credential', exchangeId: 'exchange-1', saved: false }]]);
-    expect(digest(f.emissions)).toBe('f677dd6cb13232539873f99f80a8ef97b9c28a9515db89bf72ab3d915a7bdc37');
+    expect(digest(f.emissions)).toBe('ce02832f74cf3a4ee2fb38c0b3d0ac00c78649cb5e3dec6aa8ef53b4cd8740b1');
   });
 
   it.each([
@@ -460,7 +461,7 @@ describe('secret-card exact emitted output', () => {
     f.setAnswer(answer);
     expect(await f.run()).toEqual({ saved: false, reason });
     expect(f.save).not.toHaveBeenCalled();
-    expect(digest(f.emissions)).toBe('5e4a1dd25c97aa9b56ac6e2fd855115989a3742107264a26a924238c6ae682fd');
+    expect(digest(f.emissions)).toBe('7fd14edf96ca848a8fcd5e162d264416308be858e340712ef0b4f50f90883687');
   });
 
   it('an abort raised while the submitted values are read wins over the save', async () => {
