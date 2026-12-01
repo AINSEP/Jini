@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_TR: Record<string, string> = {
   "Skills": "Beceriler",
   "Version and runtime details.": "Sürüm ve çalışma zamanı ayrıntıları.",
   "Version": "Sürüm",
-  "Open as dialog": "İletişim kutusu olarak aç",
-  "All changes saved": "Tüm değişiklikler kaydedildi",
 };

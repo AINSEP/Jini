@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_TH: Record<string, string> = {
   "Skills": "ทักษะ",
   "Version and runtime details.": "รายละเอียดเวอร์ชันและสภาพแวดล้อมรันไทม์",
   "Version": "เวอร์ชัน",
-  "Open as dialog": "เปิดเป็นกล่องโต้ตอบ",
-  "All changes saved": "บันทึกการเปลี่ยนแปลงทั้งหมดแล้ว",
 };

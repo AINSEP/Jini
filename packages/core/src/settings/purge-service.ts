@@ -82,38 +82,19 @@ function purgeRevisionAppender({ deps, input }: PurgeContext): AppendPurgeRevisi
   });
 }
 
-/** Single-subject erasure: one principal's user-scope rows only; returns the purged row count. */
-async function purgeOnePrincipal(
-  { deps, input, principalId }: PurgeContext & { principalId: UUID }, appendPurgeRevision: AppendPurgeRevision,
+type PurgeValuesContext = PurgeContext & { appendPurgeRevision: AppendPurgeRevision };
+
+/** Purge one principal's rows or all user rows, preserving revision-before-delete order.
+ * O(rows) sequential writes; malformed rows without a principal remain untouched. */
+async function purgeUserValues(
+  { deps, input, principalId, appendPurgeRevision }: PurgeValuesContext & { principalId?: UUID },
 ): Promise<number> {
-  const userValues = await deps.repo.listUserValues({
-    workspaceId: input.workspaceId,
-    principalId: principalId,
-  });
-  for (const value of userValues) {
-    await appendPurgeRevision({ scope: "user", principalId: principalId, value });
-    await deps.repo.deleteUserValue({
-      workspaceId: input.workspaceId,
-      principalId: principalId,
-      settingId: value.settingId,
-    });
-  }
-  return userValues.length;
-}
-
-/** Full tenant teardown: every workspace-scope row, then every principal's user-scope row. */
-async function purgeWholeTenant({ deps, input }: PurgeContext, appendPurgeRevision: AppendPurgeRevision): Promise<number> {
+  const userValues = principalId
+    ? await deps.repo.listUserValues({ workspaceId: input.workspaceId, principalId })
+    : await deps.repo.listUserValuesByWorkspace({ workspaceId: input.workspaceId });
   let purgedCount = 0;
-  const workspaceValues = await deps.repo.listWorkspaceValues({ workspaceId: input.workspaceId });
-  for (const value of workspaceValues) {
-    await appendPurgeRevision({ scope: "workspace", principalId: null, value });
-    await deps.repo.deleteWorkspaceValue({ workspaceId: input.workspaceId, settingId: value.settingId });
-    purgedCount++;
-  }
-
-  const userValues = await deps.repo.listUserValuesByWorkspace({ workspaceId: input.workspaceId });
   for (const value of userValues) {
-    const targetPrincipalId = value.principalId;
+    const targetPrincipalId = principalId ?? value.principalId;
     if (!targetPrincipalId) continue; // defensive: every setting_values_user row carries a principal_id
     await appendPurgeRevision({ scope: "user", principalId: targetPrincipalId, value });
     await deps.repo.deleteUserValue({
@@ -124,6 +105,19 @@ async function purgeWholeTenant({ deps, input }: PurgeContext, appendPurgeRevisi
     purgedCount++;
   }
   return purgedCount;
+}
+
+/** Full tenant teardown: every workspace-scope row, then every principal's user-scope row. */
+async function purgeWholeTenant({ deps, input, appendPurgeRevision }: PurgeValuesContext): Promise<number> {
+  let purgedCount = 0;
+  const workspaceValues = await deps.repo.listWorkspaceValues({ workspaceId: input.workspaceId });
+  for (const value of workspaceValues) {
+    await appendPurgeRevision({ scope: "workspace", principalId: null, value });
+    await deps.repo.deleteWorkspaceValue({ workspaceId: input.workspaceId, settingId: value.settingId });
+    purgedCount++;
+  }
+
+  return purgedCount + await purgeUserValues({ deps, input, appendPurgeRevision });
 }
 
 /**
@@ -140,8 +134,8 @@ export async function purgeTenantSettings(
   const result = await deps.repo.transaction(async () => {
     const appendPurgeRevision = purgeRevisionAppender({ deps, input });
     const purgedCount = input.principalId
-      ? await purgeOnePrincipal({ deps, input, principalId: input.principalId }, appendPurgeRevision)
-      : await purgeWholeTenant({ deps, input }, appendPurgeRevision);
+      ? await purgeUserValues({ deps, input, principalId: input.principalId, appendPurgeRevision })
+      : await purgeWholeTenant({ deps, input, appendPurgeRevision });
     return { purgedCount };
   });
 

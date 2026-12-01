@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_UK: Record<string, string> = {
   "Skills": "Навички",
   "Version and runtime details.": "Відомості про версію та середовище виконання.",
   "Version": "Версія",
-  "Open as dialog": "Відкрити як діалог",
-  "All changes saved": "Усі зміни збережено",
 };

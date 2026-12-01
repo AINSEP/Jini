@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_AR: Record<string, string> = {
   "Skills": "المهارات",
   "Version and runtime details.": "تفاصيل الإصدار وبيئة التشغيل.",
   "Version": "الإصدار",
-  "Open as dialog": "فتح كمربع حوار",
-  "All changes saved": "تم حفظ جميع التغييرات",
 };

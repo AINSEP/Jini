@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_KO: Record<string, string> = {
   "Skills": "스킬",
   "Version and runtime details.": "버전 및 런타임 세부 정보입니다.",
   "Version": "버전",
-  "Open as dialog": "대화 상자로 열기",
-  "All changes saved": "모든 변경 사항이 저장되었습니다",
 };

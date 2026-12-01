@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_ID: Record<string, string> = {
   "Skills": "Skill",
   "Version and runtime details.": "Detail versi dan runtime.",
   "Version": "Versi",
-  "Open as dialog": "Buka sebagai dialog",
-  "All changes saved": "Semua perubahan tersimpan",
 };

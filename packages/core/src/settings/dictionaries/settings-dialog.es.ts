@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_ES: Record<string, string> = {
   "Skills": "Habilidades",
   "Version and runtime details.": "Detalles de versión y del entorno de ejecución.",
   "Version": "Versión",
-  "Open as dialog": "Abrir como diálogo",
-  "All changes saved": "Todos los cambios guardados",
 };

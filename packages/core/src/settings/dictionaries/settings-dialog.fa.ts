@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_FA: Record<string, string> = {
   "Skills": "مهارت‌ها",
   "Version and runtime details.": "جزئیات نسخه و زمان اجرا.",
   "Version": "نسخه",
-  "Open as dialog": "باز کردن به‌صورت پنجرهٔ گفتگو",
-  "All changes saved": "همهٔ تغییرات ذخیره شد",
 };
