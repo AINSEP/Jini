@@ -2,7 +2,7 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
 import type { PageEditorProps } from "./PageEditor.js";
 import type { PageEditorController } from "./hooks/use-page-editor.hooks.js";
-import type { PageEditorView } from "./page-editor-rules.js";
+import type { PageEditorView } from "@jini-ai/cms/react/pages/page-editor-rules";
 
 const VIEWS: ReadonlyArray<{ key: PageEditorView; label: string }> = [
   { key: "html", label: "HTML" },

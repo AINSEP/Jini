@@ -140,29 +140,27 @@ export function PostPreview({
   if (!postId) return <p className="notice" role="status">{t("Save this post to preview it.")}</p>;
 
   const pane = (
-    <>
-      <div className="editor-shell post-editor-pane">
-        {/* Keep the note inside the pane: its negative top margin would cover a preceding sibling. */}
-        <p className="field-hint editor-preview-note">{t("Cookie banner hidden in preview. Embedded videos may not play here; open the page to check.")}</p>
-        <DevicePreviewFrame width={width} frameRef={frameRef} paneWidth={paneWidth} expanded={expanded}>
-          <PostPreviewFrame
-            canShowLiveSite={canShowLiveSite}
-            canShowTemplatePreview={canShowTemplatePreview}
-            bodyJson={bodyJson}
-            slug={slug}
-            templatePreviewUrl={templatePreviewUrl}
-            previewFormRef={previewFormRef}
-            previewFormTarget={previewFormTarget}
-            expanded={expanded}
-            onCollapse={onToggleExpanded}
-            t={t}
-            sandbox={sandbox}
-            usePostPreviewIframeEscapeHook={usePostPreviewIframeEscapeHook}
-            useThemePreviewFrameHook={useThemePreviewFrameHook}
-          />
-        </DevicePreviewFrame>
-      </div>
-    </>
+    <div className="editor-shell post-editor-pane">
+      {/* Keep the note inside the pane: its negative top margin would cover a preceding sibling. */}
+      <p className="field-hint editor-preview-note">{t("Cookie banner hidden in preview. Embedded videos may not play here; open the page to check.")}</p>
+      <DevicePreviewFrame width={width} frameRef={frameRef} paneWidth={paneWidth} expanded={expanded}>
+        <PostPreviewFrame
+          canShowLiveSite={canShowLiveSite}
+          canShowTemplatePreview={canShowTemplatePreview}
+          bodyJson={bodyJson}
+          slug={slug}
+          templatePreviewUrl={templatePreviewUrl}
+          previewFormRef={previewFormRef}
+          previewFormTarget={previewFormTarget}
+          expanded={expanded}
+          onCollapse={onToggleExpanded}
+          t={t}
+          sandbox={sandbox}
+          usePostPreviewIframeEscapeHook={usePostPreviewIframeEscapeHook}
+          useThemePreviewFrameHook={useThemePreviewFrameHook}
+        />
+      </DevicePreviewFrame>
+    </div>
   );
 
   const fab = <PostPreviewFab expanded={expanded} onToggleExpanded={onToggleExpanded} t={t} />;

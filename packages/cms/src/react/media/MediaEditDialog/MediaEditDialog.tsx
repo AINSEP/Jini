@@ -121,28 +121,27 @@ export function MediaEditDialog({ initial, onSave, onCancel, showAlt = true, use
 function HtmlAttributesField({ htmlAttributesId, htmlAttributes, setHtmlAttributes, htmlAttributesError, renderHtmlAttributes, t }:
   Pick<ReturnType<MediaEditDialogProps["useDialog"]>, "htmlAttributes" | "setHtmlAttributes" | "htmlAttributesError" | "t"> &
   Pick<MediaEditDialogProps, "renderHtmlAttributes"> & { htmlAttributesId: string }) {
+  const label = t({ key: "HTML attributes (optional)" });
   return (
-    renderHtmlAttributes ? (
-      <div className="field" role="group" aria-labelledby={htmlAttributesId}>
-        <span className="field-label" id={htmlAttributesId}>
-          {t({ key: "HTML attributes (optional)" })}
-        </span>
-        {renderHtmlAttributes({ value: htmlAttributes, onChange: setHtmlAttributes })}
-        {htmlAttributesError ? <p className="field-error">{htmlAttributesError}</p> : null}
-      </div>
-    ) : (
-      <div className="field">
-        <label className="field-label" htmlFor={htmlAttributesId}>
-          {t({ key: "HTML attributes (optional)" })}
-        </label>
-        <input
-          id={htmlAttributesId}
-          value={htmlAttributes}
-          onChange={(e) => setHtmlAttributes(e.target.value)}
-          aria-invalid={htmlAttributesError ? true : undefined}
-        />
-        {htmlAttributesError ? <p className="field-error">{htmlAttributesError}</p> : null}
-      </div>
-    )
+    <div className="field" role={renderHtmlAttributes ? "group" : undefined}
+      aria-labelledby={renderHtmlAttributes ? htmlAttributesId : undefined}>
+      {renderHtmlAttributes ? (
+        <>
+          <span className="field-label" id={htmlAttributesId}>{label}</span>
+          {renderHtmlAttributes({ value: htmlAttributes, onChange: setHtmlAttributes })}
+        </>
+      ) : (
+        <>
+          <label className="field-label" htmlFor={htmlAttributesId}>{label}</label>
+          <input
+            id={htmlAttributesId}
+            value={htmlAttributes}
+            onChange={(e) => setHtmlAttributes(e.target.value)}
+            aria-invalid={htmlAttributesError ? true : undefined}
+          />
+        </>
+      )}
+      {htmlAttributesError ? <p className="field-error">{htmlAttributesError}</p> : null}
+    </div>
   );
 }

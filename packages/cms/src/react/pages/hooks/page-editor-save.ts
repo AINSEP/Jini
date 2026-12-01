@@ -22,6 +22,13 @@ export interface PageSavePlan {
   };
 }
 
+interface PageMetadataSetters<Row> {
+  setPage: (page: Row) => void;
+  setSlug: (slug: string) => void;
+  setStatus: (status: "draft" | "published") => void;
+  setSavedTemplateChoice: (value: string | null) => void;
+}
+
 /** `save`'s own "apply a successful write" step, named out of `save`'s body for the same
  *  complexity-ceiling reason {@link computeContentDirty} above documents (2026-09-05
  *  stale-settlement sweep: adding the generation guard pushed `save` over the gate). Called only
@@ -34,11 +41,7 @@ export function applySavedPage<Row extends { slug: string; status: "draft" | "pu
     canSaveHtml: boolean;
     pageUnchangedSaveMessage: (required: { t: (required: { locale: string; key: string }) => string; locale: string; version: number }) => string;
     pageSaveSuccessMessage: (required: { t: (required: { locale: string; key: string }) => string; locale: string; canSaveHtml: boolean }) => string;
-    setters: {
-      setPage: (page: Row) => void;
-      setSlug: (slug: string) => void;
-      setStatus: (status: "draft" | "published") => void;
-      setSavedTemplateChoice: (value: string | null) => void;
+    setters: PageMetadataSetters<Row> & {
       setSavedHtml: (value: string) => void;
       setMessage: (value: string) => void;
     };
@@ -47,10 +50,7 @@ export function applySavedPage<Row extends { slug: string; status: "draft" | "pu
   },
   _options = {},
 ): void {
-  setters.setPage(updated);
-  setters.setSlug(updated.slug);
-  setters.setStatus(updated.status);
-  setters.setSavedTemplateChoice(form.templateChoice);
+  applyPartialSave({ updated, form, setters });
   if (canSaveHtml) setters.setSavedHtml(form.html);
   if (form.nextStatus) setters.setStatus(form.nextStatus);
   // The server skips a save whose content matches what's stored and answers with the SAME version
@@ -111,12 +111,7 @@ export function applyPartialSave<Row extends { slug: string; status: "draft" | "
   { updated, form, setters }: {
     updated: Row;
     form: { templateChoice: string | null };
-    setters: {
-      setPage: (page: Row) => void;
-      setSlug: (slug: string) => void;
-      setStatus: (status: "draft" | "published") => void;
-      setSavedTemplateChoice: (value: string | null) => void;
-    };
+    setters: PageMetadataSetters<Row>;
   },
   _options = {},
 ): void {
@@ -146,11 +141,7 @@ export function applySaveFailure<Row extends { slug: string; status: "draft" | "
     pagePartialSaveMessage: (required: { t: (required: { locale: string; key: string }) => string; locale: string; reason: unknown }) => string;
     attemptedStatus: "draft" | "published" | undefined;
     form: { templateChoice: string | null };
-    setters: {
-      setPage: (page: Row) => void;
-      setSlug: (slug: string) => void;
-      setStatus: (status: "draft" | "published") => void;
-      setSavedTemplateChoice: (value: string | null) => void;
+    setters: PageMetadataSetters<Row> & {
       setSaveConflict: (value: Conflict) => void;
       setError: (value: string) => void;
     };

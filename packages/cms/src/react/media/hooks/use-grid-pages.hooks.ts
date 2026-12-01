@@ -1,6 +1,6 @@
 import type { useCallback as UseCallback, useState as UseState } from "react";
 
-import type { AdminMedia, MediaGridOrder, MediaGridPage, MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
+import type { AdminMedia, MediaGridPage, MediaGridRequest } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 
 /**
@@ -14,10 +14,10 @@ import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 export const GRID_PAGE_SIZE = 50;
 
 /** The one view of the grid a request is for. */
-export interface MediaGridView { tab: MediaGridTab; orderBy: MediaGridOrder }
+export type MediaGridView = Pick<MediaGridRequest, "tab" | "orderBy">;
 
 /** One request's paging: a page size, the previous page's opaque cursor, or one exact asset. */
-export interface MediaGridPageRequest { limit?: number; cursor?: string; itemId?: string }
+export type MediaGridPageRequest = Pick<MediaGridRequest, "limit" | "cursor" | "itemId">;
 
 /** The admin route a grid page is read from. */
 export interface MediaGridPort {
@@ -50,7 +50,6 @@ export interface GridPages {
   loadingMore: boolean;
   loadMoreError: Error | null;
   loadMore: () => Promise<void>;
-  retryLoadMore: () => Promise<void>;
 }
 
 /** Pages after page one, valid only for the page-one answer (`base`) they were read after. */
@@ -104,13 +103,7 @@ function exactItemFor({ loaded, exactPage }: { loaded: boolean; exactPage: Media
 /** The server-answered fields the screen reads, never counted from loaded rows. @complexity O(1). */
 function summarizeGrid({ shown, more, cursor }: { shown: MediaGridPage | undefined; more: MorePages | null; cursor: string | null }, _optional: Record<string, never> = {}) {
   const pending = more ?? NO_MORE;
-  return { ...pageSummary({ shown }), hasMore: cursor !== null, loadingMore: pending.loading, loadMoreError: pending.error };
-}
-
-/** Page one's server counts and untyped-MIME flag; none before page one lands. @complexity O(1). */
-function pageSummary({ shown }: { shown: MediaGridPage | undefined }, _optional: Record<string, never> = {}) {
-  if (!shown) return { counts: null, hasUntypedActive: false };
-  return { counts: shown.counts ?? null, hasUntypedActive: shown.hasUntypedActive ?? false };
+  return { counts: shown?.counts ?? null, hasUntypedActive: shown?.hasUntypedActive ?? false, hasMore: cursor !== null, loadingMore: pending.loading, loadMoreError: pending.error };
 }
 
 /**
@@ -152,6 +145,5 @@ export function useGridPages(required: GridPagesDeps, optional: { itemId?: strin
     retentionDays: tab === "trash" ? (first.data?.retentionDays ?? null) : null,
     error: first.error,
     loadMore,
-    retryLoadMore: loadMore,
   };
 }

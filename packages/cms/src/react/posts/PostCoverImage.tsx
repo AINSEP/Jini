@@ -1,5 +1,5 @@
 import { useId, type ComponentType } from "react";
-import type { AgentHandleOptions, AgentHandleProps } from "@jini-ai/core/agent-handles";
+import type { agentHandle as coreAgentHandle } from "@jini-ai/core/agent-handles";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { PostFeaturedImageController } from "./hooks/use-post-featured-image.hooks.js";
 
@@ -16,11 +16,6 @@ import { type Translate } from '@jini-ai/core/text';
  * toggle (`ext["post-presentation"].hideCoverImageInBody`, saved with the post) sits under the slot.
  */
 
-type AgentAttrs = (
-  required: { handle: string },
-  optional?: AgentHandleOptions,
-) => AgentHandleProps;
-
 export interface PostCoverImageBindings {
   Icon: ComponentType<{ name: "image"; size: 16; "aria-hidden": "true" }>;
   InfoTip: ComponentType<{ label: string; descriptionId: string; agentHandle: string }>;
@@ -30,7 +25,7 @@ export interface PostCoverImageBindings {
     accept: readonly string[];
     agentHandle: string;
   }>;
-  agentHandle: AgentAttrs;
+  agentHandle: typeof coreAgentHandle;
   showsCoverImageSlot: (
     required: { bodyFormat: "doc" | "html" | undefined },
     optional?: Record<string, never>,
@@ -81,7 +76,7 @@ export function PostCoverImage({ bodyFormat, featuredMediaId, setFeaturedMediaId
 
 /** `src` is the caller's already-checked `picker.previewUrl` (this only renders when one exists),
  *  so the image needs no `previewUrl ?? undefined` fallback for a null it can never see. */
-function PostCoverPreview({ picker, src, t, agentHandle }: { picker: PostFeaturedImageController; src: string; t: Translate; agentHandle: AgentAttrs }) {
+function PostCoverPreview({ picker, src, t, agentHandle }: { picker: PostFeaturedImageController; src: string; t: Translate; agentHandle: typeof coreAgentHandle }) {
   return (
     <span className="post-cover-frame">
       {picker.previewFailed ? (
@@ -113,7 +108,7 @@ function PostCoverPreview({ picker, src, t, agentHandle }: { picker: PostFeature
 
 /** The checkbox under the slot. The ⓘ is a sibling of the `<label>`, not inside it, so tapping it
  *  cannot also toggle the checkbox (same layout as `AssistantToggleRow`). */
-function PostCoverBodyToggle({ checked, onChange, t, agentHandle, InfoTip }: { checked: boolean; onChange: (value: boolean) => void; t: Translate; agentHandle: AgentAttrs; InfoTip: PostCoverImageBindings["InfoTip"] }) {
+function PostCoverBodyToggle({ checked, onChange, t, agentHandle, InfoTip }: { checked: boolean; onChange: (value: boolean) => void; t: Translate; agentHandle: typeof coreAgentHandle; InfoTip: PostCoverImageBindings["InfoTip"] }) {
   const infoId = useId();
   return (
     <span className="post-cover-option">

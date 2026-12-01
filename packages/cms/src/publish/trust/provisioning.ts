@@ -53,13 +53,8 @@ const MAX_DOCUMENT_BYTES = 16_384;
  *
  *  Long on purpose. The expiry exists as the LAST-RESORT revocation path for the case where both
  *  deliberate ones are gone (no repository access and no provider console) — not as a renewal
- *  ritual. Every provisioning write re-stamps it, so reconnecting or rotating renews it for free,
- *  and {@link describeConnection} warns {@link RENEWAL_WARNING_DAYS} ahead rather than letting
- *  publishing stop without notice. */
+ *  ritual. Every provisioning write re-stamps it, so reconnecting or rotating renews it for free. */
 export const GRANT_LIFETIME_DAYS = 365;
-
-/** How far ahead of `notAfter` the source starts saying "renew this on your next deploy". */
-export const RENEWAL_WARNING_DAYS = 30;
 
 export const MS_PER_DAY = 86_400_000;
 
@@ -194,10 +189,9 @@ export function removeGrant(
  */
 export function grantNotAfterFrom(
   { nowIso }: { nowIso: string },
-  { lifetimeDays }: { readonly lifetimeDays?: number } = {}
+  _optional: Record<string, never> = {}
 ): string {
-  const days = lifetimeDays ?? GRANT_LIFETIME_DAYS;
-  return new Date(Date.parse(nowIso) + days * MS_PER_DAY).toISOString();
+  return new Date(Date.parse(nowIso) + GRANT_LIFETIME_DAYS * MS_PER_DAY).toISOString();
 }
 
 // ---------------------------------------------------------------------------
@@ -367,8 +361,6 @@ export interface PublishTrustProvisioningPort {
  */
 export interface ProvisioningCodec {
   readonly kind: string;
-  /** Repo-relative conventional path, for callers that have not chosen one. */
-  readonly defaultPath: string;
   /** Compact JSON when the format needs the value on a single line. */
   readonly pretty: boolean;
   readonly nextStep: string;
@@ -385,7 +377,6 @@ export interface ProvisioningCodec {
  *  on a bare VPS as readily as on a managed platform. */
 export const COMMITTED_JSON_CODEC: ProvisioningCodec = {
   kind: "committed-json",
-  defaultPath: PUBLISH_TRUST_CONFIG_PATH,
   pretty: true,
   nextStep: `Commit ${PUBLISH_TRUST_CONFIG_PATH} and deploy. It holds public keys only — there is nothing secret in it.`,
   decode: ({ fileContents }) => fileContents,

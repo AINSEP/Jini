@@ -128,7 +128,7 @@ describe("media grid cursor paging", () => {
     expect(result.current.hasMore).toBe(true);
     expect(result.current.items?.map(({ id }) => id)).toEqual(["first"]);
 
-    act(() => { next = result.current.retryLoadMore(); });
+    act(() => { next = result.current.loadMore(); });
     expect(waiting).toHaveLength(3);
     expect(waiting[2]!.page).toEqual({ limit: 50, cursor: "opaque-cursor" });
     await act(async () => { waiting[2]!.resolve(answer(["first", "second"], null)); await next; });

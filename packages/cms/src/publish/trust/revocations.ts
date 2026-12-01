@@ -38,11 +38,6 @@ import { findGrantForSource } from "./provisioning.js";
  *  list longer than the machine list it shadows means something is appending in a loop. */
 export const MAX_REVOCATIONS = 64;
 
-/** Bound on the stored file, for the same reason the grant document has one. */
-const MAX_DOCUMENT_BYTES = 16_384;
-
-const MAX_FIELD_LENGTH = 512;
-
 /** One computer the owner has disconnected from this site. Carries no key material: it names a
  *  source installation and when the owner said no. */
 export interface PublishTrustRevocation {
@@ -79,69 +74,6 @@ export interface PublishTrustRevocationPort {
   restore(input: { readonly sourceInstallationId: string }, optional?: {}): Promise<RevocationWrite>;
 }
 
-/** @complexity O(1). */
-function isBoundedString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= MAX_FIELD_LENGTH;
-}
-
-/**
- * Parses the stored revocation list.
- *
- * Refuses the whole document on any bad element, like every other parser in this feature — and here
- * the consequence of refusing is that NOBODY publishes, which is the safe direction for a list whose
- * job is to say no.
- *
- * @complexity O(n) in the record count, bounded by {@link MAX_REVOCATIONS}.
- */
-export function parseRevocationDocument({ text }: { text: string }, _optional = {}): RevocationRead {
-  if (text.length > MAX_DOCUMENT_BYTES) return { ok: false, reason: `revocation list exceeds ${MAX_DOCUMENT_BYTES} bytes` };
-  if (text.trim().length === 0) return { ok: true, revocations: [] };
-
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch (error) {
-    return { ok: false, reason: `revocation list is not valid JSON: ${(error as Error).message}` };
-  }
-  if (!Array.isArray(raw)) return { ok: false, reason: "revocation list must be a JSON array" };
-  if (raw.length > MAX_REVOCATIONS) return { ok: false, reason: `revocation list holds more than ${MAX_REVOCATIONS} records` };
-
-  const revocations: PublishTrustRevocation[] = [];
-  for (const entry of raw) {
-    const revocation = parseRevocationEntry({ entry });
-    if (typeof revocation === "string") return { ok: false, reason: revocation };
-    revocations.push(revocation);
-  }
-  return { ok: true, revocations };
-}
-
-/**
- * Validates one stored record in a fixed order — object, id, date, note — keeping only those three
- * fields; an absent or null note becomes `null`.
- *
- * @returns The record, or a reason string.
- * @complexity O(1) — every string is bounded by `MAX_FIELD_LENGTH`.
- */
-function parseRevocationEntry({ entry }: { entry: unknown }, _optional = {}): PublishTrustRevocation | string {
-  if (typeof entry !== "object" || entry === null) return "each revocation must be an object";
-  const { sourceInstallationId, revokedAt, note } = entry as Record<string, unknown>;
-  if (!isBoundedString(sourceInstallationId)) return "each revocation needs a 'sourceInstallationId'";
-  if (!isBoundedString(revokedAt) || Number.isNaN(Date.parse(revokedAt))) {
-    return "each revocation needs an ISO-8601 'revokedAt'";
-  }
-  const noteRefusal = refuseNote({ note });
-  if (noteRefusal !== undefined) return noteRefusal;
-  return { sourceInstallationId, revokedAt, note: typeof note === "string" ? note : null };
-}
-
-/** The reason a stored record's optional `note` is invalid, or `undefined` when absent, null or fine. @complexity O(1). */
-function refuseNote({ note }: { note: unknown }, _optional = {}): string | undefined {
-  if (note !== undefined && note !== null && !isBoundedString(note)) {
-    return "a revocation 'note' must be a non-empty string when present";
-  }
-  return undefined;
-}
-
 /**
  * True when `sourceInstallationId` has been disconnected.
  *
@@ -175,7 +107,7 @@ export type PublishAdmission =
  *  "no accepted public key for the claimed generation".
  *  @complexity O(1). */
 function refusalMessage(
-  { refusal, siteLabel }: { refusal: Exclude<AdmissionRefusal, never>; siteLabel: string },
+  { refusal, siteLabel }: { refusal: AdmissionRefusal; siteLabel: string },
   _optional = {}
 ): string {
   switch (refusal) {

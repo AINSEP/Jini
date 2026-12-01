@@ -1,10 +1,5 @@
-import type { AgentHandleOptions, AgentHandleProps } from "@jini-ai/core/agent-handles";
+import type { agentHandle as coreAgentHandle } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
-
-type AgentAttrs = (
-  required: { handle: string },
-  optional?: AgentHandleOptions,
-) => AgentHandleProps;
 
 /**
  * The EXTERNAL-CHANGE notice (2026-09-16) — an assistant tool wrote a newer version of this page
@@ -18,7 +13,7 @@ type AgentAttrs = (
  * Save. "Load latest" mirrors that banner's "Save anyway" in shape (an explicit, named action) but
  * opposite in effect — it discards the operator's edits rather than the other write.
  */
-export function PageExternalChangeBanner({ onLoadLatest, onKeepEdits, t, agentHandle, copy }: { onLoadLatest: () => void; onKeepEdits: () => void; t: Translate; agentHandle: AgentAttrs; copy: { messageKey: string; regionAgentLabel: string; loadLatestAgentLabel: string; keepEditsAgentLabel: string } }) {
+export function PageExternalChangeBanner({ onLoadLatest, onKeepEdits, t, agentHandle, copy }: { onLoadLatest: () => void; onKeepEdits: () => void; t: Translate; agentHandle: typeof coreAgentHandle; copy: { messageKey: string; regionAgentLabel: string; loadLatestAgentLabel: string; keepEditsAgentLabel: string } }) {
   return (
     <div
       className="notice warning"

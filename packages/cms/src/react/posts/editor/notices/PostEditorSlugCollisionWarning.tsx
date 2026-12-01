@@ -1,10 +1,5 @@
-import type { AgentHandleOptions, AgentHandleProps } from "@jini-ai/core/agent-handles";
+import type { agentHandle as coreAgentHandle } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
-
-type AgentAttrs = (
-  required: { handle: string },
-  optional?: AgentHandleOptions,
-) => AgentHandleProps;
 
 /**
  * Slug-collision override, tri-state (2026-08-10, tri-state default flip 2026-08-15) — surfaced live
@@ -41,7 +36,7 @@ export function PostEditorSlugCollisionWarning({
   overridesThemePage: boolean | null;
   setOverridesThemePage: (overridesThemePage: boolean | null) => void;
   t: Translate;
-  agentHandle: AgentAttrs;
+  agentHandle: typeof coreAgentHandle;
   overridesThemePageSelectValue: (required: { overridesThemePage: boolean | null }, optional?: Record<string, never>) => "default" | "post" | "theme";
   overridesThemePageFromSelectValue: (required: { value: string }, optional?: Record<string, never>) => boolean | null;
   copy: { warning: string; field: string; defaultOption: string; postOption: string; themeOption: string; regionAgentLabel: string; fieldAgentLabel: string };

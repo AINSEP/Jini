@@ -566,7 +566,6 @@
       "./publish/trust/handshake-client": "node",
       "./publish/trust/keys": "node",
       "./publish/trust/provisioning": "universal",
-      "./publish/trust/provisioning-status": "universal",
       "./publish/trust/provisioning.node-io": "node",
       "./publish/trust/revocations": "universal",
       "./publish/trust/session": "node",
@@ -4225,11 +4224,6 @@
       "types": "./dist/publish/trust/provisioning.d.ts",
       "import": "./dist/publish/trust/provisioning.js",
       "default": "./dist/publish/trust/provisioning.js"
-    },
-    "./publish/trust/provisioning-status": {
-      "types": "./dist/publish/trust/provisioning-status.d.ts",
-      "import": "./dist/publish/trust/provisioning-status.js",
-      "default": "./dist/publish/trust/provisioning-status.js"
     },
     "./publish/trust/provisioning.node-io": {
       "types": "./dist/publish/trust/provisioning.node-io.d.ts",

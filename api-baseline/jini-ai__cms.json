@@ -7069,7 +7069,6 @@
    "PublishingCapability": "type:5555877d5a",
    "backstopGrantAllows": "function:530750acc6",
    "grantAllowsCapability": "function:a85219ba19",
-   "grantAllowsEntityType": "function:269a6cdb43",
    "isBackstopEntityType": "function:e886f4d175",
    "isGrantActive": "function:d6006599a0",
    "isPublishTrustRoute": "function:10cb24879f",
@@ -7123,7 +7122,6 @@
    "PublishTrustProvisioningPort": "interface:e177df6593",
    "PublishTrustResolution": "interface:981009d88c",
    "PublishTrustState": "type:ed1fead7d5",
-   "RENEWAL_WARNING_DAYS": "variable:f052845cbf",
    "createFileProvisioning": "function:e60071396f",
    "findGrantForSource": "function:f76743803c",
    "grantNotAfterFrom": "function:8e3d0fae64",
@@ -7132,15 +7130,6 @@
    "removeGrant": "function:042acf0e5a",
    "resolvePublishTrust": "function:6b3d4bdb67",
    "serializeGrantDocument": "function:27bee0429e"
-  }
- },
- "./publish/trust/provisioning-status": {
-  "types": "./dist/publish/trust/provisioning-status.d.ts",
-  "symbols": {
-   "ConnectionStatus": "interface:9ad6ee5dff",
-   "ConnectionVerdict": "type:3e4d1631ba",
-   "describeConnection": "function:930fe4dafb",
-   "describePublishTrustState": "function:c80f2bed77"
   }
  },
  "./publish/trust/provisioning.node-io": {
@@ -7161,8 +7150,7 @@
    "RevocationWrite": "type:3cfd6f51bd",
    "admitPublish": "function:19b57f8269",
    "createInMemoryRevocations": "function:21ddb82f3c",
-   "isRevoked": "function:4951c590d8",
-   "parseRevocationDocument": "function:0b9d2ce5fb"
+   "isRevoked": "function:4951c590d8"
   }
  },
  "./publish/trust/revocations.sql": {
@@ -7200,12 +7188,8 @@
  "./react/media": {
   "types": "./dist/react/media/index.d.ts",
   "symbols": {
-   "DescribeError": "type:25569e3be4",
-   "HeaderTipComponent": "type:44c6ef224d",
-   "ImportDialogKit": "interface:ca55dba547",
    "MediaImportPort": "interface:70a7bd95f2",
    "RemoteImageImport": "function:3f75c73825",
-   "RemoteImageImportCollaborators": "interface:9ef2d7db69",
    "useRemoteImageImport": "function:4d335ce20f"
   }
  },
