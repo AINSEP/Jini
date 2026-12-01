@@ -5,8 +5,7 @@ import type { FederatedCallTarget, FederatedGateVerdict } from "../ports.js";
 import { rosterRefusalFor } from "./revocation.js";
 import { resolveExternalMcpAuthMode, resolveExternalMcpOAuthStatus } from "./auth.js";
 
-/** What {@link createHostedMcpConnectionGate} closes over — split out so
- *  {@link readConnectionRowOrRefuse} can share the exact same shape rather than restating it. */
+/** Repository and authorization dependencies of {@link createHostedMcpConnectionGate}. */
 export interface ExternalMcpConnectionGateDeps {
   readonly workspaceId: UUID;
   readonly repo: Pick<ExternalMcpServerRepoPort, "findByServerId">;
@@ -68,7 +67,14 @@ export interface HostedMcpConnectionGatePorts extends ExternalMcpConnectionGateD
  */
 export function createHostedMcpConnectionGate(deps: HostedMcpConnectionGatePorts): (connectionId: string, call: FederatedCallTarget) => Promise<void | FederatedGateVerdict> {
   return async (connectionId, call) => {
-    const record = await readConnectionRowOrRefuse(deps, connectionId);
+    let record: ExternalMcpServerRecord | null;
+    try {
+      record = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: connectionId });
+    } catch (error) {
+      // Keep unreadable-row details in host diagnostics; the model gets only the generic refusal.
+      deps.logUnreadableRow({ connectionId, error });
+      throw deps.revoked({ serverId: connectionId, label: null, remoteName: "", reason: "unverifiable" });
+    }
     await assertProvisioningPluginEnabled({ deps, record });
     const isPreset = call.origin?.kind === "preset";
     const refusal = isPreset ? null : rosterRefusalFor({ record, call });
@@ -105,21 +111,6 @@ async function assertProvisioningPluginEnabled({ deps, record }: { deps: HostedM
   try { enabled = await deps.isPluginEnabled(pluginId); }
   catch { /* An unreadable activation must not authorize a remote call. */ }
   if (!enabled) throw new ToolInputError({ message: deps.recovery.pluginOff({ pluginId }) });
-}
-
-/** The gate's row read, guarded: a read that THROWS (a locked database, a corrupt row) must not leak
- *  its detail to the model — that detail can carry a file path or a driver's internal message — so it
- *  goes to the host's `logUnreadableRow` port for an operator to find, and the model gets only `unverifiable`'s generic
- *  text. Split out of {@link createHostedMcpConnectionGate} purely to keep that function's
- *  complexity under the shop ceiling.
- *  @complexity O(1). */
-async function readConnectionRowOrRefuse(deps: HostedMcpConnectionGatePorts, connectionId: string): Promise<ExternalMcpServerRecord | null> {
-  try {
-    return await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: connectionId });
-  } catch (error) {
-    deps.logUnreadableRow({ connectionId, error });
-    throw deps.revoked({ serverId: connectionId, label: null, remoteName: "", reason: "unverifiable" });
-  }
 }
 
 /** The gate's ORIGINAL body, byte-identical in behaviour: a missing row, or one not OAuth-authenticated,
