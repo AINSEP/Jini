@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { parseFlags, positionalArgs } from '../flags.js';
 
 describe('parseFlags', () => {
+  it('rejects undeclared flags when options are omitted', () => {
+    const parse = () => parseFlags({ argv: ['--name=cards'] });
+
+    expect(parse).toThrowError(Error);
+    expect(parse).toThrowError(/^unknown flag: --name\. Run with --help for the list of accepted flags\.$/);
+  });
+
   it('parses --flag=value', () => {
     expect(parseFlags({ argv: ['--name=cards'] }, { string: new Set(['name']) })).toEqual({ name: 'cards' });
   });
