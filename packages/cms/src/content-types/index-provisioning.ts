@@ -1,4 +1,4 @@
-import { InvalidFieldKindError } from "./errors.js";
+import { InvalidFieldKindError, InvalidFieldNameGrammarError, InvalidKeyGrammarError } from "./errors.js";
 import {
   INDEXABLE_FIELD_KINDS,
   type ContentTypeFieldKind,
@@ -29,6 +29,56 @@ const IDENTIFIER_GRAMMAR = new RegExp(IDENTIFIER_GRAMMAR_PATTERN);
 export function validateIdentifierGrammar(requiredArgs: { value: string }, optionalArgs: Record<string, never> = {}): boolean {
   const { value } = requiredArgs;
   return IDENTIFIER_GRAMMAR.test(value);
+}
+
+/** Only these fixed literal values may reach a SQL CAST position; never interpolate the kind.
+ * Exhaustiveness over IndexableFieldKind keeps storage-only kinds out of this table. */
+const KIND_TO_CAST_LITERAL: Record<IndexableFieldKind, string> = {
+  text: "TEXT",
+  integer: "INTEGER",
+  real: "REAL",
+  boolean: "BOOLEAN",
+  datetime: "TEXT",
+  relation: "TEXT",
+};
+
+/** Map an indexable kind to a fixed SQL token; reject storage-only or untrusted input.
+ * @complexity O(1), bounded by the closed field-kind set. */
+export function mapFieldKindToCast(requiredArgs: { kind: ContentTypeFieldKind }, optionalArgs: Record<string, never> = {}): string {
+  const { kind } = requiredArgs;
+  const candidate = { value: kind };
+  if (!isIndexableFieldKind(candidate)) {
+    throw new InvalidFieldKindError({ message: `'${String(kind)}' is not an indexable field kind (${INDEXABLE_FIELD_KINDS.join("|")})` });
+  }
+  return KIND_TO_CAST_LITERAL[candidate.value];
+}
+
+/** Preserve the historical UTF-8 SHA-256 workspace segment, including surrogate replacement.
+ * @complexity O(n) time and space in the workspace ID length. */
+async function workspaceIndexSegment(workspaceId: string): Promise<string> {
+  const hash = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(workspaceId));
+  const digest = Array.from(new Uint8Array(hash).subarray(0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `w${digest}`;
+}
+
+/** Grammar failures throw synchronously before hashing; digest failures reject the promise.
+ * Slash delimiters are outside the identifier alphabet, preventing boundary-shift collisions.
+ * @complexity O(n) time and space in the workspace ID length, plus bounded grammar checks. */
+export function buildQueryableFieldIndexName(params: {
+  workspaceId: string;
+  contentTypeKey: string;
+  fieldName: string;
+}): Promise<string> {
+  if (!validateIdentifierGrammar({ value: params.contentTypeKey })) {
+    throw new InvalidKeyGrammarError({ message: `content-type key '${params.contentTypeKey}' fails the identifier grammar gate ^[a-z][a-z0-9_]{0,63}$` });
+  }
+  if (!validateIdentifierGrammar({ value: params.fieldName })) {
+    throw new InvalidFieldNameGrammarError({ message: `field name '${params.fieldName}' fails the identifier grammar gate ^[a-z][a-z0-9_]{0,63}$` });
+  }
+  const { workspaceId, contentTypeKey, fieldName } = params;
+  return workspaceIndexSegment(workspaceId).then(
+    (segment) => `q/${segment}/${contentTypeKey}/${fieldName}`,
+  );
 }
 
 /** A field's `(kind, queryable)` pair at one side of an update call, or `undefined` if absent (new/removed). */

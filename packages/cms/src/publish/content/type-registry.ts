@@ -97,9 +97,6 @@ export interface PublishContentDeps<TPorts> {
   readonly ports: Partial<TPorts>;
 }
 
-/** The plan hash binds this live holder and its hash; apply re-verifies both before retirement. */
-export type RetireTarget = import("@jini-ai/core/contracts/site/cms-publish-content").PublishContentRetireTargetDto;
-
 /**
  * The live row a slug-clash overwrite would retire, named so the confirm dialog can say what it is
  * about to move to Trash — `publish-overwrite-live-plan-2026-09-24.md` §4. Produced by

@@ -2,7 +2,7 @@
 import type { CommentsSelectionStorePort, CommentsProviderRegistry } from '@jini-ai/core/contracts/site/comments-providers';
 import { ToolInputError } from '@jini-ai/core';
 import { observed } from "@jini-ai/core/errors/idioms";
-import { toMsClock } from '@jini-ai/core/primitives';
+import { toMsClock } from '../../core/clock.js';
 import { ensureSettingDefinitions, set, SettingsRevisionConflictError, type SettingsRepoPort } from '@jini-ai/core/settings';
 import type { SetCommentsSettingsDeps, EnsureCommentsSettingDefinitionsDeps } from './settings.js';
 import type { CommentRepoPort, CommentIngressPolicy } from '../ports.js';

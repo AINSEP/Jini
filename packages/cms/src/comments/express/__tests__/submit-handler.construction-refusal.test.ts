@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { Request, Response } from "express";
 import { test } from "vitest";
-import { createCommentSubmitHandler, type CommentSubmitRequired } from "../index.js";
+import { createCommentSubmitHandler, type CommentSubmitRequired } from "../submit-handler.js";
 
 test("comment submit handler refuses every missing required port at construction", () => {
   const complete: CommentSubmitRequired = {

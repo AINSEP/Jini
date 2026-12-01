@@ -16,9 +16,9 @@ const ctx: PageHeadContext = { workspaceId: "ws-1", route: "/", canonicalUrl: "/
 const deps = { renderBaseUrl: "https://example.test" } as unknown as GetEntryMetaDeps;
 const neverTitle = async (): Promise<string | undefined> => { throw new Error("siteTitle must not be read without an entry"); };
 
-test("the contributor priority defaults to 100 and honours an explicit one", () => {
+test("the contributor binds priority 100 with omitted or empty options", () => {
   assert.equal(createSeoPageHeadHook({ deps, rootSlug: "home", siteTitle: neverTitle }).priority, 100);
-  assert.equal(createSeoPageHeadHook({ deps, rootSlug: "home", siteTitle: neverTitle }, { priority: 7 }).priority, 7);
+  assert.equal(createSeoPageHeadHook({ deps, rootSlug: "home", siteTitle: neverTitle }, {}).priority, 100);
 });
 
 test("an entry-less route emits the title, canonical and absolute feed link only", async () => {

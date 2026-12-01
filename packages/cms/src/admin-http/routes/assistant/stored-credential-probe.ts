@@ -1,5 +1,3 @@
-import { trimCharsEnd } from "@jini-ai/core/primitives";
-
 /**
  * @file The single chokepoint deciding WHICH key a BYOK probe sends and WHERE it sends it, shared by
  * `test-connection.ts` and `list-models.ts`.

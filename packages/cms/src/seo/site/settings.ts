@@ -1,5 +1,5 @@
 import { boundedStringRefusal } from "../string-refusal.js";
-import { toMsClock } from "@jini-ai/core/primitives";
+import { toMsClock } from "../../core/clock.js";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, JsonValue, UUID } from "@jini-ai/core/primitives";
 import type { PrincipalRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import type {

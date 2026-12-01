@@ -3,7 +3,7 @@ import type { MediaRecord, TransformDefinitionRepoPort } from "../index.js";
 import { getLatestTransformDefinition } from "../transform-registry.js";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "./bootstrap.js";
 import type { MediaContentTypeStorePort } from "./content-type-store.js";
-import { EXT_BY_TRANSFORM_FORMAT, mediaPublicPath, mediaUrlKey } from "./public-path.js";
+import { mediaPublicPath, mediaUrlKey } from "./public-path.js";
 
 /**
  * @file Batch-resolves each media asset's `/m/...` public URL, the real implementation behind

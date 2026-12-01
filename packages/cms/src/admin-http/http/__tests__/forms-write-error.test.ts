@@ -1,10 +1,12 @@
+import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 import { ToolInputError } from "@jini-ai/core";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { RecordVersionConflictError, versionConflictBody } from "@jini-ai/core/optimistic-concurrency";
 
 import { ForbiddenError } from "../../../core/index.js";
 import { FormDefinitionNotFoundError, FormFieldValidationError, FormSlugConflictError, FormSubmissionNotFoundError } from "../../../forms/index.js";
-import { formsWriteErrorAnswer } from "../../routes/forms/write-error.js";
+import { rejectFormsWriteError } from "../../routes/forms/write-error.js";
 
 const outwardErrorMessage = ({ error }: { error: Error }) => error.message;
 
@@ -25,19 +27,31 @@ const errorCases = [
     body: { error: "bad input", code: "VALIDATION_ERROR" } },
 ];
 
-describe("formsWriteErrorAnswer", () => {
+describe("rejectFormsWriteError", () => {
   for (const { label, error, status, body } of errorCases) {
     it(`sends exact ${label} status and details`, () => {
-      expect(formsWriteErrorAnswer({ err: error, outwardErrorMessage })).toEqual({ status, body });
+      assert.throws(() => rejectFormsWriteError({ err: error, outwardErrorMessage }), (refusal: unknown) => {
+        assert.ok(refusal instanceof RouteRefusalError);
+        expect(refusal.response).toEqual({ status, body });
+        return true;
+      });
     });
   }
 
   it("maps a version conflict to the shared conflict body at 409", () => {
     const err = new RecordVersionConflictError({ recordKind: "form", recordId: "f1", expectedVersion: 1, currentVersion: 2 });
-    expect(formsWriteErrorAnswer({ err, outwardErrorMessage })).toEqual({ status: 409, body: versionConflictBody({ error: err }) });
+    assert.throws(() => rejectFormsWriteError({ err, outwardErrorMessage }), (refusal: unknown) => {
+      assert.ok(refusal instanceof RouteRefusalError);
+      expect(refusal.response).toEqual({ status: 409, body: versionConflictBody({ error: err }) });
+      return true;
+    });
   });
 
-  it("leaves an unknown error unmapped so the caller falls back to its generic 500", () => {
-    expect(formsWriteErrorAnswer({ err: new Error("private db path"), outwardErrorMessage })).toBeUndefined();
+  it("rethrows an unknown error unchanged so the host can answer its generic 500", () => {
+    const err = new Error("private db path");
+    assert.throws(() => rejectFormsWriteError({ err, outwardErrorMessage }), (refusal: unknown) => {
+      expect(refusal).toBe(err);
+      return true;
+    });
   });
 });

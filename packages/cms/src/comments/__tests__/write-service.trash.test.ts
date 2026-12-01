@@ -9,7 +9,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { SqlCommentRepo as SqliteCommentRepo, commentRepoFor } from "../sql/repo.js";
+import { InspectedSqlCommentRepo } from "./support/inspected-comment-repo.js";
 import { eachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
 
@@ -55,7 +55,7 @@ interface RemoveCall {
   actor: { principalId: string; pluginId?: string | null };
 }
 
-function makeService(options: { removeFails?: "not-found" | "version-changed"; repo?: InMemoryCommentRepo | SqliteCommentRepo; transaction?: <T>(fn: () => Promise<T>) => Promise<T> } = {}) {
+function makeService(options: { removeFails?: "not-found" | "version-changed"; repo?: InMemoryCommentRepo | InspectedSqlCommentRepo; transaction?: <T>(fn: () => Promise<T>) => Promise<T> } = {}) {
   const repo = options.repo ?? new InMemoryCommentRepo();
   const outbox = new InMemoryOutbox();
   const hooks = createCommentHookRegistry();
@@ -185,7 +185,7 @@ test("an ordinary moderation that never touches trash touches neither side of th
 for (const adapter of eachDialect({
   tables: tableNames,
   createTables,
-  make: (kernel) => ({ kernel, repo: commentRepoFor({ kernel, tables }, {}) }),
+  make: (kernel) => ({ kernel, repo: new InspectedSqlCommentRepo({ kernel, tables }, {}) }),
 }, {})) {
   test(`[${adapter.name}] a failed index write rolls the moderation back rather than leaving a hidden comment with no Trash row`, async () => {
     const { kernel, repo: sqlRepo } = adapter.make();

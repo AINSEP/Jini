@@ -69,7 +69,7 @@ export async function withPageWidgetIds({ html, scope, deps }: {
 }
 
 export async function readPageEmbedWarnings({ html, scope, deps }: {
-  html: string; scope: PagesHtmlDocumentStoreScope; deps: Pick<PagesHtmlDocumentStoreDeps, "validatePluginEmbeds">;
+  html: string; scope: PagesHtmlDocumentStoreScope; deps: { validatePluginEmbeds?: PagesHtmlDocumentStoreDeps["validatePluginEmbeds"] };
 }, _options = {}): Promise<readonly PluginEmbedDiagnostic[]> {
   return await deps.validatePluginEmbeds?.({ workspaceId: scope.workspaceId, html }) ?? [];
 }

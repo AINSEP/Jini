@@ -1,5 +1,5 @@
 import { derivePostSlugBase, isAutomaticPostSlug } from "../../posts/slug.js";
-import { VERSION_CONFLICT_CODE, type SaveConflict } from "@jini-ai/core/optimistic-concurrency";
+import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
 import type { StandingDraftAutosaveInput, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
 
 
@@ -34,7 +34,14 @@ export const POST_VERSION_CONFLICT_CODE = VERSION_CONFLICT_CODE;
 
 /** A rejected save whose basis version had already been superseded — {@link readVersionConflict}'s
  *  output, and the editor's own conflict state. */
-export type PostSaveConflict = SaveConflict;
+export interface PostSaveConflict {
+  /** The editor's basis; null if omitted by the server. */
+  expectedVersion: number | null;
+  /** The version stored now; null if omitted by the server. */
+  currentVersion: number | null;
+  /** Preserve the rejected save's intent for an explicit retry. */
+  attemptedStatus: "draft" | "published" | undefined;
+}
 
 /** The admin post-row fields slug-following reads (structural, so this module needs no host types). */
 interface PostSlugState {

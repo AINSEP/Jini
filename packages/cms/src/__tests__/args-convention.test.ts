@@ -64,8 +64,8 @@ describe("existing CMS APIs use required and optional argument objects", () => {
     const parents: string[] = [];
     validateHierarchyAssignment({
       childTaxonomyId: "taxonomy", taxonomyIsHierarchical: true,
-      candidateParentId: "parent", resolvedParent: { id: "parent", taxonomyId: "taxonomy" },
-      termId: "child", wouldCreateCycle: ({ candidateParentId }) => {
+      candidateParentId: "parent", resolvedParent: "taxonomy",
+      wouldCreateCycle: ({ candidateParentId }) => {
         parents.push(candidateParentId);
         return false;
       },

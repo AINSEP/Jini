@@ -1,4 +1,3 @@
-import { siteLabelFor } from "../../../publish/content/publish-readiness.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { hasForbiddenRawUrlCharacter } from "@jini-ai/core/contracts/server/verified-origin";
 import type { PublishContentPeerView, PublishDestinationView } from "@jini-ai/core/contracts/site/cms-publish-content";

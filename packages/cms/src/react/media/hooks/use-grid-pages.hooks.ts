@@ -1,6 +1,6 @@
 import type { useCallback as UseCallback, useState as UseState } from "react";
 
-import type { AdminMedia, MediaGridPage, MediaGridRequest } from "@jini-ai/core/contracts/site/cms-admin-media";
+import type { AdminMedia, MediaGridOrder, MediaGridPage, MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 
 /**
@@ -14,10 +14,10 @@ import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 export const GRID_PAGE_SIZE = 50;
 
 /** The one view of the grid a request is for. */
-export type MediaGridView = Pick<MediaGridRequest, "tab" | "orderBy">;
+export interface MediaGridView { tab: MediaGridTab; orderBy: MediaGridOrder }
 
 /** One request's paging: a page size, the previous page's opaque cursor, or one exact asset. */
-export type MediaGridPageRequest = Pick<MediaGridRequest, "limit" | "cursor" | "itemId">;
+export interface MediaGridPageRequest { limit?: number; cursor?: string; itemId?: string }
 
 /** The admin route a grid page is read from. */
 export interface MediaGridPort {

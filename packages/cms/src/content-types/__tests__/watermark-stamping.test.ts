@@ -117,7 +117,6 @@ test("AC-48: an entry_revisions row for an api_key-delegated write carries (dele
     input: {
       workspaceId: "ws-1",
       actorId: "api-key-1", actor: { id: "api-key-1", kind: "system" },
-      principalKind: "api_key",
       delegatedByWorkspaceId: "ws-1",
       delegatedById: "user-owner-2",
       type: "recipe",

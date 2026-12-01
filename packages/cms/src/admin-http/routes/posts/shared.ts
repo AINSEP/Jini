@@ -125,17 +125,6 @@ export function contentDeleteRungs(
 }
 
 /**
- * Not found, then the lost compare-and-set (2026-09-20: the trash write can lose a race with another
- * save; the version-conflict subclass answers here too). This route is a NEW endpoint, so its codes
- * follow errors.spec.md §1. No plugin hook runs on a delete.
- */
-export const contentDeleteRungs = ({ errors }: { errors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest } }) => [
-  FORBIDDEN_RUNG, DUPLICATE_RUNG,
-  messageRung({ matches: errors.isNotFound, status: 404 }, { code: "ENTRY_NOT_FOUND" }),
-  messageRung({ matches: errors.isConflict, status: 409 }, { code: "ENTRY_CONFLICT" }),
-];
-
-/**
  * Refuses with the first matching rung (a plugin hook's refusal first, when the route saves through
  * one); anything unmapped is rethrown unchanged, so the host's error port answers its redacted 500.
  * @complexity O(n) in the route's fixed rung list.
