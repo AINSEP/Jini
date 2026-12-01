@@ -59,7 +59,6 @@ export const ValidationFailedErrorSchema = z
     message: z.string(),
   })
   .strict();
-export type ValidationFailedError = z.infer<typeof ValidationFailedErrorSchema>;
 
 export const GenericErrorSchema = z
   .object({
@@ -70,10 +69,8 @@ export const GenericErrorSchema = z
   })
   .passthrough()
   .refine((v) => ('surfaceId' in v) !== ('functionCallId' in v), 'exactly one of surfaceId/functionCallId is required');
-export type GenericError = z.infer<typeof GenericErrorSchema>;
 
 export const ErrorPayloadSchema = z.union([ValidationFailedErrorSchema, GenericErrorSchema]);
-export type ErrorPayload = z.infer<typeof ErrorPayloadSchema>;
 
 export const ActionMessageSchema = z
   .object({ version: z.literal(PROTOCOL_VERSION), action: ActionMessagePayloadSchema })
@@ -106,9 +103,9 @@ export function buildGenericErrorMessage({ code, message, target }: { code: stri
   return { version: PROTOCOL_VERSION, error: { code, message, ...target } };
 }
 
-const MESSAGE_KEYS = ['action', 'functionResponse', 'error'] as const;
 /** The schema each message key's envelope is validated against. */
 const MESSAGE_SCHEMAS = { action: ActionMessageSchema, functionResponse: FunctionResponseMessageSchema, error: ErrorMessageSchema } as const;
+const MESSAGE_KEYS = Object.keys(MESSAGE_SCHEMAS) as (keyof typeof MESSAGE_SCHEMAS)[];
 
 export interface RendererParseFailure {
   readonly ok: false;

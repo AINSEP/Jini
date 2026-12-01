@@ -23,7 +23,7 @@ No peer dependencies. `zod` and `@jini-ai/core` are regular dependencies, instal
 - **Run events** — `RunEvent<Name, Payload>` (the transport-neutral envelope, not tied to SSE),
   `RunProtocolEvent`, and the concrete lifecycle/agent payloads (`RunStartPayload`,
   `RunChunkPayload`, `RunEndPayload`, `RunAgentPayload`).
-- **Errors** — `ApiError`/`ApiErrorResponse`/`ApiValidationIssue`, `GENERIC_ERROR_CODES`/
+- **Errors** — `ApiError`/`ApiErrorResponse`, `GENERIC_ERROR_CODES`/
   `GenericErrorCode`/`ApiErrorCode` (open union — a pack's own codes type-check without a kernel
   edit), `createApiError`/`createApiErrorResponse`, and `RunErrorPayload`.
 - **Durable event log port** — `EventLog`, `EventLogEntry`, `EventLogAppendInput`,
@@ -44,8 +44,7 @@ No peer dependencies. `zod` and `@jini-ai/core` are regular dependencies, instal
   shared, optional `{prompt, history}` encoding for `RunCreateRequest.contextRef`, so a host
   driving a chat-shaped agent doesn't have to invent its own encoding (`contextRef` itself stays
   an opaque string as far as the kernel is concerned — using this helper is never required).
-- **Common shapes** — `BoundedJsonConstraints`, `OkResponse`, `IdResponse`,
-  `EntityResponse`/`EntityListResponse`, `Nullable`.
+- **Common response** — `OkResponse` (`{ ok: true }`).
 
 ## Usage
 

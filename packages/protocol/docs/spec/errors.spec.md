@@ -15,12 +15,10 @@ No package-owned error class is exported. `ApiError` is data:
 type ApiError = { code: ApiErrorCode; message: string; details?: JsonValue;
   retryable?: boolean; requestId?: string };
 type ApiErrorResponse = { error: ApiError };
-type ApiValidationIssue = { path: string; message: string; code?: string };
-type ApiValidationErrorDetails = { kind: 'validation'; issues: ApiValidationIssue[] };
 type RunErrorPayload = { message: string; error?: ApiError };
 ```
 
-`LegacyErrorResponse` permits `{error:string}` or `{code:string,error:string}`. `CompatibleErrorResponse` permits a legacy shape or `ApiErrorResponse`. `ApiErrorCode` remains open to consumer-defined strings.
+`decodeApiError` accepts legacy `{error:string}` and flat code/message responses as well as the nested `ApiErrorResponse` envelope. `ApiErrorCode` remains open to consumer-defined strings.
 
 ## Generic vocabulary
 

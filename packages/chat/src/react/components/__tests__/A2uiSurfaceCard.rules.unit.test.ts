@@ -9,7 +9,6 @@ function recordingInterpreter() {
   const interpreter: A2uiInterpreter = {
     applyAgentMessage: unused('applyAgentMessage'),
     getSurface: unused('getSurface'),
-    listSurfaceIds: unused('listSurfaceIds'),
     getRoot: unused('getRoot'),
     buildAction: unused('buildAction'),
     subscribe: unused('subscribe'),

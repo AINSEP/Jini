@@ -22,11 +22,9 @@ import { z } from 'zod/v3';
 
 /** `common_types.json#/$defs/ComponentId` — "The unique identifier for a component, used for both definitions and references within the same surface." */
 export const ComponentIdSchema = z.string();
-export type ComponentId = z.infer<typeof ComponentIdSchema>;
 
 /** `common_types.json#/$defs/CallId` — "The unique identifier for an agent initiated function call." */
 export const CallIdSchema = z.string();
-export type CallId = z.infer<typeof CallIdSchema>;
 
 /** `common_types.json#/$defs/DataBinding` — a JSON Pointer (RFC 6901) reference into the data model. */
 export const DataBindingSchema = z.object({ path: z.string() }).strict();
@@ -60,8 +58,9 @@ export interface FunctionCall {
 }
 
 /** `common_types.json#/$defs/DynamicValue`'s `args`-position shape: a `DynamicValue`, or a literal object (catalog-defined config). Recursive because `args` values may themselves be `FunctionCall`s. */
+// The lazy read preserves the dynamic alternatives' issue order before the literal-record fallback.
 const ArgValueSchema: z.ZodType<ArgValue> = z.lazy(() =>
-  z.union([z.string(), z.number(), z.boolean(), z.array(z.unknown()), DataBindingSchema, FunctionCallSchema, z.record(z.string(), z.unknown())]),
+  z.union([...DynamicValueSchema.options, z.record(z.string(), z.unknown())]),
 );
 export type ArgValue = string | number | boolean | unknown[] | DataBinding | FunctionCall | Record<string, unknown>;
 
@@ -85,34 +84,15 @@ export function parseDynamicValue({ value }: { value: unknown }, _optional: Reco
 
 /** `common_types.json#/$defs/DynamicString` — literal, JSON-Pointer binding, or `FunctionCall` returning a string. */
 export const DynamicStringSchema = z.union([z.string(), DataBindingSchema, FunctionCallSchema]);
-export type DynamicString = z.infer<typeof DynamicStringSchema>;
 
 /** `common_types.json#/$defs/DynamicNumber`. */
 export const DynamicNumberSchema = z.union([z.number(), DataBindingSchema, FunctionCallSchema]);
-export type DynamicNumber = z.infer<typeof DynamicNumberSchema>;
 
 /** `common_types.json#/$defs/DynamicBoolean`. */
 export const DynamicBooleanSchema = z.union([z.boolean(), DataBindingSchema, FunctionCallSchema]);
-export type DynamicBoolean = z.infer<typeof DynamicBooleanSchema>;
 
 /** `common_types.json#/$defs/DynamicStringList`. */
 export const DynamicStringListSchema = z.union([z.array(z.string()), DataBindingSchema, FunctionCallSchema]);
-export type DynamicStringList = z.infer<typeof DynamicStringListSchema>;
-
-/**
- * `common_types.json#/$defs/IndexSystemFunction` — "Returns the 0-based index of the current item
- * when rendering a dynamic list from a template. This function MUST ONLY be available when
- * evaluating template items within a list context." `call` is the literal `@index`; catalogs
- * "MUST NOT define functions prefixed with `@`" per the catalog spec's system-namespace rule, so
- * this is the one function name every catalog implicitly carries.
- */
-export const IndexSystemFunctionSchema = z
-  .object({
-    call: z.literal('@index'),
-    args: z.object({ offset: DynamicNumberSchema.optional() }).strict().optional(),
-  })
-  .strict();
-export type IndexSystemFunction = z.infer<typeof IndexSystemFunctionSchema>;
 
 /** `common_types.json#/$defs/AccessibilityAttributes`. */
 export const AccessibilityAttributesSchema = z
@@ -121,18 +101,9 @@ export const AccessibilityAttributesSchema = z
     description: DynamicStringSchema.optional(),
   })
   .strict();
-export type AccessibilityAttributes = z.infer<typeof AccessibilityAttributesSchema>;
-
-/** `common_types.json#/$defs/ComponentCommon` — every component carries at least `id`. */
-export const ComponentCommonSchema = z.object({
-  id: ComponentIdSchema,
-  accessibility: AccessibilityAttributesSchema.optional(),
-});
-export type ComponentCommon = z.infer<typeof ComponentCommonSchema>;
 
 /** `common_types.json#/$defs/Child` — "A reference to a single child component ID." */
 export const ChildSchema = ComponentIdSchema;
-export type Child = z.infer<typeof ChildSchema>;
 
 /**
  * `common_types.json#/$defs/ChildList` — either a static array of `ComponentId`s, or a template
@@ -142,8 +113,6 @@ export const ChildListSchema = z.union([
   z.array(ComponentIdSchema),
   z.object({ componentId: ComponentIdSchema, path: z.string() }).strict(),
 ]);
-export type ChildList = z.infer<typeof ChildListSchema>;
-export type ChildListTemplate = Extract<ChildList, { componentId: string }>;
 
 /** `common_types.json#/$defs/CheckRule` — "A single validation rule applied to an input component." */
 export const CheckRuleSchema = z
@@ -152,11 +121,6 @@ export const CheckRuleSchema = z
     message: z.string(),
   })
   .strict();
-export type CheckRule = z.infer<typeof CheckRuleSchema>;
-
-/** `common_types.json#/$defs/Checkable`. */
-export const CheckableSchema = z.object({ checks: z.array(CheckRuleSchema).optional() });
-export type Checkable = z.infer<typeof CheckableSchema>;
 
 /**
  * `common_types.json#/$defs/Action` — "Defines an interaction handler that can either trigger an
@@ -178,14 +142,4 @@ export const ActionSchema = z.union([
   z.object({ functionCall: FunctionCallSchema }).strict(),
 ]);
 export type Action = z.infer<typeof ActionSchema>;
-export type AgentEventAction = Extract<Action, { event: AgentActionEvent }>;
 export type LocalFunctionAction = Extract<Action, { functionCall: FunctionCall }>;
-
-export function isAgentEventAction(required: { action: Action }, _optional: Record<string, never> = {}): required is { action: AgentEventAction } {
-  const { action } = required;
-  return 'event' in action;
-}
-export function isLocalFunctionAction(required: { action: Action }, _optional: Record<string, never> = {}): required is { action: LocalFunctionAction } {
-  const { action } = required;
-  return 'functionCall' in action;
-}
