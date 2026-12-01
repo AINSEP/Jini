@@ -50,19 +50,15 @@ export function credentialStoreRefusal({ err, rows }: { err: unknown; rows: read
   return row ? { status: row.status, body: { error: row.error, detail: (err as Error).message } } : undefined;
 }
 
-function rejectCredentialStoreError({ err, rows }: { err: unknown; rows: readonly CredentialErrorRow[] }, _optional: Record<string, never> = {}): never {
-  const refusal = credentialStoreRefusal({ err, rows });
-  if (!refusal) throw err;
-  throw new RouteRefusalError(refusal);
-}
-
 /** Run one store step with the family ladder applied to anything it throws.
  * @complexity O(1) beyond `run`. */
 export async function withCredentialStoreErrors<T>({ run, rows }: { run: () => Promise<T>; rows: readonly CredentialErrorRow[] }, _optional: Record<string, never> = {}): Promise<T> {
   try {
     return await run();
   } catch (err) {
-    return rejectCredentialStoreError({ err, rows });
+    const refusal = credentialStoreRefusal({ err, rows });
+    if (!refusal) throw err;
+    throw new RouteRefusalError(refusal);
   }
 }
 

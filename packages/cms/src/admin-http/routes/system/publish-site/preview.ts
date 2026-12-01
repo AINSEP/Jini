@@ -23,30 +23,22 @@ export interface PublishPreviewRouteDeps {
   previewPublish: PublishPreviewFn;
 }
 
-/**
- * The preview body, or the refusal. A provider inspection that rejects the caller's input (a stale
- * connection id) is a `400` with `PROVIDER_INSPECTION_FAILED`, not a 500; anything else is rethrown
- * for the host's redacted 500 (the DB-backed credential read can reach a real backing store).
- * @complexity O(1) plus the injected preview.
- */
-async function readPreview({ deps, query }: { deps: PublishPreviewRouteDeps; query: Readonly<Record<string, unknown>> }, _optional: Record<string, never> = {}) {
-  try {
-    const result = await deps.previewPublish({ query });
-    if (!result.ok) rejectRoute({ status: 400, error: result.error });
-    return result.value;
-  } catch (err) {
-    if (err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: 'PROVIDER_INSPECTION_FAILED' });
-    throw err;
-  }
-}
-
-/** `GET .../system/publish/preview`: the preview for the queried target and config. */
+/** `GET .../system/publish/preview`: the preview for the queried target and config.
+ * Provider input failures are 400; unexpected failures reach the host's redacted 500.
+ * @complexity O(1) plus the injected preview. */
 export const publishPreviewRoute = defineJsonRoute<{ query: Readonly<Record<string, unknown>> }, Readonly<Record<string, unknown>>, PublishPreviewRouteDeps, PublishSitePrincipal>({
   method: 'get',
   path: '/api/admin/v1/workspaces/:workspaceId/system/publish/preview',
   parse: (raw) => ok({ value: { query: raw.query } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizePublish({ authorize, permission: 'system.read' });
-    return ok({ value: await readPreview({ deps, query: input.query }) });
+    try {
+      const result = await deps.previewPublish({ query: input.query });
+      if (!result.ok) rejectRoute({ status: 400, error: result.error });
+      return ok({ value: result.value });
+    } catch (err) {
+      if (err instanceof ToolInputError) rejectRoute({ status: 400, error: err.message, code: 'PROVIDER_INSPECTION_FAILED' });
+      throw err;
+    }
   },
 });
