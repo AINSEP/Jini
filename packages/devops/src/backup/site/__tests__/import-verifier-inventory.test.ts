@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { SiteShareRefusal } from "../share-refusal.js";
+import type { ArchiveManifest } from "../archive-manifest.js";
 import { buildManifestInventory, checkArchiveMatchesInventory, parseShareManifest, readListedFiles, refuseArchive, scanArchiveMetadata, sha256Hex, ignoredArchivePath, type ImportInventoryHost } from "../import-verifier-inventory.js";
 
 type Entry = { kind: "file" | "directory" | "symlink"; entryPath: string; declaredSize?: number; body?: Buffer };
@@ -242,4 +243,30 @@ it.each([1, 2])('honors cancellation in metadata pass %s before reading any payl
   await expect(scanArchiveMetadata({ archive: Buffer.alloc(0), reader: archiveReader, host: host() }, { signal: controller.signal })).rejects.toBe(error);
   expect(pass).toBe(cancelledPass);
   expect(reads).toBe(0);
+});
+
+it('maps secret-scan paths using the supplied manifest plugin inventory', async () => {
+  const content = Buffer.from('safe guidance');
+  const plugin = { kind: 'agent' as const, id: 'writer', version: '1.2.3', digest: 'b'.repeat(64), enabled: true, shipped: true };
+  const record = { path: 'agent-plugins/writer/package/SKILL.md', bytes: content.length, sha256: sha256Hex({ bytes: content }) };
+  const suppliedManifest: ArchiveManifest = {
+    formatVersion: 2, profile: 'share', schema: { index: 1, tag: 'fixture' }, site: { name: 'Writing site' },
+    scopes: {}, media: [], plugins: [plugin], files: [record],
+  };
+  const archiveSecretScanPath = vi.fn<ImportInventoryHost['archiveSecretScanPath']>(({ path, plugins }) => {
+    const owner = plugins.find(item => item.kind === 'agent' && item.id === 'writer');
+    if (!owner || path !== 'agent-plugins/writer/package/SKILL.md') throw new Error('missing archive plugin ownership');
+    return `plugins/${owner.id}/SKILL.md`;
+  });
+  const requireShareSecretFree = vi.fn<ImportInventoryHost['requireShareSecretFree']>(() => true);
+  const files = await readListedFiles({
+    archive: Buffer.alloc(0), reader: reader([file(record.path, 'safe guidance')]), inventory: new Map([[record.path, record]]),
+    manifestBytes: Buffer.from('{}'), manifest: suppliedManifest,
+    host: host({ archiveSecretScanPath, requireShareSecretFree }),
+  });
+  expect(archiveSecretScanPath.mock.calls).toEqual([[{ path: 'agent-plugins/writer/package/SKILL.md', plugins: [plugin] }]]);
+  expect(requireShareSecretFree.mock.calls).toEqual([
+    [{ path: 'plugins/writer/SKILL.md', bytes: content }, { shownPath: 'agent-plugins/writer/package/SKILL.md' }],
+  ]);
+  expect([...files]).toEqual([['agent-plugins/writer/package/SKILL.md', content]]);
 });

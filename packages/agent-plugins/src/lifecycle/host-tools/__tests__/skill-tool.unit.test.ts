@@ -297,3 +297,21 @@ test('guidance registrations preserve the host review metadata without changing 
   expect(registration!.descriptor.metadata?.approval).toEqual(approval);
   expect(await registration!.handler(call({}))).toEqual({ pluginId, skillName: 'draft', guidance: 'Write a useful brief.', files: [], availableSkills: [] });
 });
+
+test('an unknown simple skill name is identified in recovery guidance with every valid choice', async () => {
+  const [registration] = buildAgentPluginToolRegistrations({
+    sources: [{ id: toolId, pluginId, archiveDigest: 'pinned', description: 'Read guidance', defaultSkillName: 'draft',
+      skills: [
+        { name: 'draft', summary: 'Draft a brief', markdown: 'Write an outline first.' },
+        { name: 'revise', summary: 'Revise a brief', markdown: 'Review the existing draft.' },
+      ] }],
+    withExtensionApprovalPolicy: ({ registration }) => registration,
+    gate: { isCallable: async ({ archiveDigest }) => archiveDigest === 'pinned' },
+    ports: { permissions: { use: 'read', enable: 'enable' } },
+  });
+  expect(await registration!.handler(call({ skill: 'missing-skill' }))).toEqual({
+    pluginId, skillName: 'draft', guidance: 'Write an outline first.', files: [],
+    availableSkills: [{ name: 'revise', description: 'Revise a brief' }],
+    note: "Unrecognized skill 'missing-skill' for the 'studio-docs' plugin — showing the default skill 'draft' instead. Valid values: draft, revise.",
+  });
+});

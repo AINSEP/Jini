@@ -88,3 +88,40 @@ test("a future observed version is a conflict rather than permission to overwrit
     .rejects.toBeInstanceOf(MediaVersionConflictError);
   expect(await deps.mediaRepo.findById(input)).toStrictEqual(media);
 });
+
+test("an unversioned metadata edit stops after three lost comparisons and preserves the competing edits", async () => {
+  const { deps, media, input } = fixture();
+  const save = deps.mediaRepo.saveIfVersion.bind(deps.mediaRepo);
+  let races = 0;
+  const conditional = vi.spyOn(deps.mediaRepo, "saveIfVersion").mockImplementation(async required => {
+    races += 1;
+    await deps.mediaRepo.save({ ...media, caption: `Human edit ${races}`, version: required.ifVersion + 1 });
+    return save(required);
+  });
+  try {
+    const pending = updateMediaMetadata({ deps, input: { ...input, description: "Assistant description" } });
+    await expect(pending).rejects.toBeInstanceOf(MediaConflictError);
+    await expect(pending).rejects.toThrow("media 'photo' kept changing; re-read it and retry");
+    expect(conditional.mock.calls.map(([request]) => ({ ifVersion: request.ifVersion, description: request.record.description })))
+      .toEqual([{ ifVersion: 7, description: "Assistant description" }, { ifVersion: 8, description: "Assistant description" }, { ifVersion: 9, description: "Assistant description" }]);
+    expect(await deps.mediaRepo.findById(input)).toStrictEqual({ ...media, caption: "Human edit 3", version: 10 });
+  } finally { conditional.mockRestore(); }
+});
+
+test("an unversioned metadata edit can succeed on its third and final comparison", async () => {
+  const { deps, media, input } = fixture();
+  const save = deps.mediaRepo.saveIfVersion.bind(deps.mediaRepo);
+  let attempts = 0;
+  const conditional = vi.spyOn(deps.mediaRepo, "saveIfVersion").mockImplementation(async required => {
+    attempts += 1;
+    if (attempts < 3) await deps.mediaRepo.save({ ...media, caption: `Human edit ${attempts}`, version: required.ifVersion + 1 });
+    return save(required);
+  });
+  try {
+    const result = await updateMediaMetadata({ deps, input: { ...input, description: "Assistant description" } });
+    const expected = { ...media, caption: "Human edit 2", description: "Assistant description", version: 10, updatedAt: "2026-11-29T00:00:00.000Z" };
+    expect(result).toStrictEqual({ media: expected });
+    expect(conditional.mock.calls.map(([request]) => request.ifVersion)).toEqual([7, 8, 9]);
+    expect(await deps.mediaRepo.findById(input)).toStrictEqual(expected);
+  } finally { conditional.mockRestore(); }
+});

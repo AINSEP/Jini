@@ -117,6 +117,21 @@ function commitFixture({ hosts = [github], rows = [], switchedOff = new Map<stri
     run, execute: (input: unknown = commitCommand, overrides?: Partial<SourceControlToolDeps>) => run("source_control_execute_commit", input, overrides) };
 }
 
+test("a real commit carries the provider's target validator through to the commit port", async () => {
+  const validateTarget = vi.fn(({ owner }: { owner: string; repo: string }) => owner === "studio" ? null : "Owner must be studio");
+  const f = commitFixture({ hosts: [{ ...github, module: { ...github.module, validateTarget } }], rows: [record("github", "explicit-key", true)] });
+  const validations: unknown[] = [];
+  f.commitSiteToSourceControl.mockImplementationOnce(async (deps) => {
+    validations.push(deps.validateTarget?.({ owner: "personal", repo: "website" }));
+    return { ok: false, code: "EXPORT_FAILED", message: "No export was written." };
+  });
+  expect(await f.execute()).toEqual({ committed: false, cancelled: false, code: "EXPORT_FAILED", message: "No export was written." });
+  expect(f.commitSiteToSourceControl).toHaveBeenCalledTimes(1);
+  expect(f.commitSiteToSourceControl.mock.calls[0]![0].validateTarget).toBe(validateTarget);
+  expect(validations).toEqual(["Owner must be studio"]);
+  expect(validateTarget.mock.calls).toEqual([[{ owner: "studio", repo: "website" }], [{ owner: "personal", repo: "website" }]]);
+});
+
 test.each([
   ["non-string branch", { branch: 17 }, "source_control_execute_commit: 'branch' must be a string when provided"],
   ["noncanonical folder", { folder: "public/../private" }, "source_control_execute_commit: Target folder cannot contain . or .. segments."],
