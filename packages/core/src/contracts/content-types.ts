@@ -67,10 +67,6 @@ export function humanizeFieldName({ name }: { name: string }, _options = {}): st
     .filter((word) => word.length > 0)
     .map((word) => word.toLowerCase());
 
-  const [first, ...rest] = words;
-  if (first === undefined) {
-    return "";
-  }
-  const capitalizedFirst = first.charAt(0).toUpperCase() + first.slice(1);
-  return rest.length > 0 ? `${capitalizedFirst} ${rest.join(" ")}` : capitalizedFirst;
+  const label = words.join(" ");
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }
