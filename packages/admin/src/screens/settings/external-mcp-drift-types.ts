@@ -56,13 +56,13 @@ export type AdmissionDriftKind =
   // this connection, it never even ATTEMPTED to — `readEnabledExternalMcpConfigs` could not decrypt
   // its sealed env because the site key is not available, and the operator was being told to
   // restart the assistant for a problem restarting cannot fix on its own. See
-  // {@link isDecryptFailureReason} and the `configFailures` plumbing in {@link describeAdmissionDrift}.
+  // the `configFailures` handling in {@link describeAdmissionDrift}.
   | "decrypt-failed"
   // The other specific reading of `not-running` (2026-09-29): the daemon DID try this connection at
   // its last boot and the server failed to start or answer — a crashed stdio child, a timed-out
   // handshake. Restarting re-runs the same failing launch, so the generic "restart to load it" copy
   // sent the operator round a loop (observed: namecom's child exiting with code 1 on every boot).
-  // The daemon's own reason is shown instead. See {@link FAILED_TO_START_KEY}.
+  // The daemon's own reason is shown instead. See {@link ExternalMcpDriftCopy.failedToStart}.
   | "failed-to-start"
   | "missing-launcher"
   // An OAuth connection that isn't signed in (2026-10-23): fixed by the row's Connect button.

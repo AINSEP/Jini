@@ -13,25 +13,6 @@ function isMissingLauncher({ saved, reason }: { saved: SavedConnectionIntent; re
 }
 
 /**
- * Whether a boot-time config-resolution failure names a decrypt failure specifically, the one case
- * {@link DECRYPT_FAILED_KEY} exists for. Matches `external-mcp-store.ts`'s own `openExternalMcpEnv`
- * wording (`"stored credentials could not be decrypted: ..."`) by substring rather than by importing
- * a server-side string constant across the admin/website package boundary — the same loose-coupling
- * choice `probe.ts`'s own `looksLikeReauthFailure` makes for the identical reason: a future wording
- * change on that side just stops matching here (falling back to the pre-existing generic message),
- * never throws.
- *
- * Deliberately does NOT surface `reason` itself in the banner even though `external-mcp-store.ts`
- * guarantees it is secret-free (`probe.ts`'s INV-006 doc) — this file's whole job is translated,
- * predictable operator copy, not a window onto whatever a future error message happens to say.
- *
- * @complexity O(1).
- */
-function isDecryptFailureReason({ reason }: { reason: string }, _options = {}): boolean {
-  return reason.includes("could not be decrypted");
-}
-
-/**
  * The four-combination truth table {@link connectionLevelEntry} documents, as a flat chain rather
  * than a nested ternary — the same extraction `@jini-ai/ui/fetch-query`'s
  * `resolveFetchQueryStatus` records the reasoning for.
@@ -50,9 +31,9 @@ function resolveConnectionLevelKind({ enabled, isLive, liveToolCount }: { enable
 /**
  * Resolves a `not-running`/`disabled-but-running` connection-level row's final kind and copy, giving
  * the `not-running` arm a more specific reading when a boot-time config-resolution failure names a
- * decrypt problem — see {@link DECRYPT_FAILED_KEY}'s own doc on why the generic "restart the
+ * decrypt problem — see {@link ExternalMcpDriftCopy.decryptFailed}'s own doc on why the generic "restart the
  * assistant" copy is actively wrong for that one case — and, for any OTHER reported failure, the
- * {@link FAILED_TO_START_KEY} reading, where restarting is just as wrong. A missing absolute stdio
+ * {@link ExternalMcpDriftCopy.failedToStart} reading, where restarting is just as wrong. A missing absolute stdio
  * launcher gets terse recovery copy instead of the spawn path. A `disabled-but-running` connection never
  * takes this branch: it is live by definition, and a config-resolution failure means the connection
  * never got that far. Split out of {@link connectionLevelEntry}, the same "flat chain rather than a
@@ -77,7 +58,8 @@ function resolveNotRunningCopy(
     if (isMissingLauncher({ saved, reason: configFailureReason })) {
       return { kind: "missing-launcher", messageKey: copy.launcherMissing, messageVars: {} };
     }
-    return isDecryptFailureReason({ reason: configFailureReason })
+    // Match the stored-credential decrypt wording; show predictable recovery copy, not its raw reason.
+    return configFailureReason.includes("could not be decrypted")
       ? { kind: "decrypt-failed", messageKey: copy.decryptFailed, messageVars: {} }
       : { kind: "failed-to-start", messageKey: copy.failedToStart, messageVars: { reason: configFailureReason } };
   }
