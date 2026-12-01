@@ -1,14 +1,14 @@
 import type { Translate } from "@jini-ai/core/text";
 import { type CriteriaSelection, type PublishContentPlanResult, type PublishContentReport, type PublishCriteria, type PublishReportRow, type PublishRequestResult, type PublishScope } from "../../../publish/content/ui/index.js";
 import type { PublishContentPort } from "./publish-content-port.hooks.js";
-import type { PublishContentConfirmView, PublishContentConnectOffer, PublishPrimaryKind } from "./publish-confirm-view.js";
+import type { PublishContentConfirmView } from "./publish-confirm-view.js";
 import { usePublishPeers, usePublishConnect } from "./publish-peers.hooks.js";
 import { usePublishLifecycle, usePublishReport, usePublishCriteria, usePublishSelection } from "./publish-lifecycle.hooks.js";
 import { usePublishConfirmFailure, usePublishPreparedPlan, usePublishConfirmPlan, usePublishExecution, usePublishPrimary } from "./publish-execution.hooks.js";
 import { usePublishPlanState, usePublishPlan, usePublishOverwrite } from "./publish-plan.hooks.js";
 import { publishConfirmView } from "./publish-confirm-view.js";
-export type { PublishContentConfirmView, PublishContentConnectOffer, PublishPrimaryKind } from "./publish-confirm-view.js";
-export { CONFIRM_ARM_DELAY_MS, liveGapLinesFor, publishMismatchMessage } from "./publish-confirm-view.js";
+export type { PublishContentConfirmView } from "./publish-confirm-view.js";
+export { liveGapLinesFor, publishMismatchMessage } from "./publish-confirm-view.js";
 /**
  * Operator-facing copy for a failed call, via the shared `describeApiError` base case rather than a
  * local `error.message` read (the 2026-08-01 adversarial-UX audit's cross-cutting finding #2: every

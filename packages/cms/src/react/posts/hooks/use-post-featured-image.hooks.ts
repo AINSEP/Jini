@@ -32,14 +32,6 @@ export interface PostFeaturedImageController {
 
 const FEATURED_IMAGE_ACCEPT: readonly string[] = ["image/*"];
 
-/** The preview for a chosen image: its rendition when one is offered, else the original. */
-function featuredPreviewUrl(
-  { value, rendition, port }: { value: string; rendition: ((required: { id: string }, optional?: Record<string, never>) => string) | undefined; port: { mediaOriginalUrl: (required: { id: string }, optional?: Record<string, never>) => string } },
-  _options: Record<string, never> = {},
-): string {
-  return rendition ? rendition({ id: value }) : port.mediaOriginalUrl({ id: value });
-}
-
 export function usePostFeaturedImage({ value, onChange, deps }: { value: string | null; onChange: (id: string | null) => void; deps: {
     port: { mediaOriginalUrl: (required: { id: string }, optional?: Record<string, never>) => string };
     /** A resized rendition's URL, tried before the original (2026-10-10: the cover slot downloaded a
@@ -63,7 +55,7 @@ export function usePostFeaturedImage({ value, onChange, deps }: { value: string 
       setPickerOpen(false);
     },
     clear: () => onChange(null),
-    previewUrl: value ? featuredPreviewUrl({ value: value, rendition: rendition, port: deps.port }) : null,
+    previewUrl: value ? (rendition ? rendition({ id: value }) : deps.port.mediaOriginalUrl({ id: value })) : null,
     accept: FEATURED_IMAGE_ACCEPT,
     previewFailed: value !== null && failedId === value,
     onPreviewError: () => (rendition ? setRenditionFailedId(value) : setFailedId(value)),

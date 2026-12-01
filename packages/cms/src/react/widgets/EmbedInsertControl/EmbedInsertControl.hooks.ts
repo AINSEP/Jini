@@ -33,7 +33,7 @@ export interface WidgetAddControlState<Type extends string = string> {
 }
 
 /** The host's `useWidgetAddControl`: one instance per pinned shortcut. */
-export type UseWidgetAddControlHook<Type extends string, Port> = (
+type UseWidgetAddControlHook<Type extends string, Port> = (
   required: { triggerLabel: string; onResolved: (widgetEntryId: string) => void },
   optional: { port?: Port | undefined },
 ) => WidgetAddControlState<Type>;

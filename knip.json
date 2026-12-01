@@ -309,7 +309,6 @@
         "src/comments/express/index.ts",
         "src/redirects/index.ts",
         "src/redirects/sql/index.ts",
-        "src/redirects/express/index.ts",
         "src/redirects/spa/index.ts",
         "src/redirects/host-config/index.ts",
         "src/seo/index.ts",

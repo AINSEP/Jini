@@ -72,7 +72,7 @@ export function buildPostUpdatePatch(required: {
 }
 
 /** The saved row's values a successful save folds back into the working copy and the baseline. */
-export interface SavedPostFields {
+interface SavedPostFields {
   slug: string;
   author: string;
   showAuthor: boolean;
