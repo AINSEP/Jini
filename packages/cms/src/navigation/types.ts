@@ -214,8 +214,7 @@ export interface NavLocationBindingRow {
 }
 
 /**
- * A theme/plugin-registered navigation location (registered via
- * `navigation.locations.register`). Registration is data; a menu may be bound to
+ * A named navigation location declared by a theme or plugin. Location metadata is data; a menu may be bound to
  * an **unregistered** key so assignments survive a theme switch (fixes WP's
  * "lose your menus on theme change" sin).
  */

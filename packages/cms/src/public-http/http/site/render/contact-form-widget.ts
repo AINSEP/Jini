@@ -3,7 +3,7 @@ import type { FormCollectionPlan } from "@jini-ai/core/contracts/forms";
 import { escapeHtml } from "@jini-ai/core/text";
 import type { FieldDescriptor } from "../../../../forms/index.js";
 import { FORM_SUCCESS_CLASS } from "../form-presentation-assets.js";
-import { str, arr } from "./value-readers.js";
+import { str, arr } from "../../../../core/value-readers.js";
 import { renderWidgetPlaceholder } from "./widgets/placeholder.js";
 import type { ContactFormWidgetHost } from "./widgets/widget-render-contract.js";
 

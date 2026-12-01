@@ -30,31 +30,17 @@ export { NAV_MENU_CONTENT_TYPE, NAV_FIELD_NAMESPACE, NAV_DOC_TYPE } from "./type
 export type {
   NavLocationBindingRepoPort,
   NavResolveContext,
-  NavTargetResolver,
   NavMenuReadModel,
-  NavLocationRegistry,
 } from "./ports.js";
 
 export type {
-  NavigationPermission,
-  CreateMenuInput,
-  UpdateMenuInput,
-  AssignLocationInput,
-  UnassignLocationInput,
-  DeleteMenuInput,
   NavigationEventName,
   NavMenuChangedPayload,
-  NavLocationChangedPayload,
-  NavigationHookName,
-  NavigationAiTool,
-  NavWhereUsedResult,
 } from "./contracts.js";
 
 export {
   NAVIGATION_PERMISSIONS,
   NAVIGATION_EVENTS,
-  NAVIGATION_HOOKS,
-  NAVIGATION_AI_TOOLS,
 } from "./contracts.js";
 
 export { createNavMenuReadModel, type NavMenuReadModelDeps, type NavMenuReadModelOptions } from "./read-model.js";
@@ -67,7 +53,6 @@ export { createNavMenuReadModel, type NavMenuReadModelDeps, type NavMenuReadMode
 export {
   InMemoryMenuRepo,
   InMemoryNavLocationBindingRepo,
-  menuVersionConflictError,
   type MenuRepoPort,
   type MenuSaveOptions,
 } from "./repo.memory.js";
@@ -86,6 +71,7 @@ export {
 export { isAllowedHref, toAllowedHref, ALLOWED_HREF_SHAPES_DESCRIPTION } from "./href.js";
 
 export {
+  menuVersionConflictError,
   createMenu,
   updateMenuTree,
   assignLocation,

@@ -1,7 +1,7 @@
 import type { SiteRenderContext } from "../../render-context.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { escapeHtml } from "@jini-ai/core/text";
-import { str, arr, obj } from "../value-readers.js";
+import { str, arr, obj } from "../../../../../core/value-readers.js";
 import { toAllowedHref } from "../../../../../navigation/href.js";
 
 export function siteHeader(ctx: SiteRenderContext, props: JsonObject): string {

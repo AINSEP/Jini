@@ -1,5 +1,5 @@
 import type { JsonValue, JsonObject } from "@jini-ai/core/primitives";
-import { obj, str, arr } from "../value-readers.js";
+import { obj, str, arr } from "../../../../../core/value-readers.js";
 import { escapeHtml } from "@jini-ai/core/text";
 import { toAllowedHref } from "../../../../../navigation/href.js";
 import type { DocRenderClasses } from "../doc/doc-render-contract.js";

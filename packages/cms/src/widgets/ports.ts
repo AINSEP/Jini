@@ -76,7 +76,7 @@ export interface WidgetRegionBindingRepoPort {
 // Read-only registry of theme/plugin-declared regions
 // ---------------------------------------------------------------------------
 
-/** Registry of theme/plugin-declared widget regions (mirrors `NavLocationRegistry`). */
+/** Registry of theme/plugin-declared widget regions. */
 export interface WidgetRegionRegistry {
   list(required: { workspaceId: UUID }): WidgetRegionDescriptor[];
   get(required: { workspaceId: UUID; key: WidgetRegionKey }): WidgetRegionDescriptor | null;

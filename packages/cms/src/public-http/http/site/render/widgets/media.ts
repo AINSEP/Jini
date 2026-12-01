@@ -1,6 +1,7 @@
 import type { JsonValue, JsonObject } from "@jini-ai/core/primitives";
 import type { MarkerAttribute } from "../../../../../widgets/markers/index.js";
-import { isObject, str } from "../value-readers.js";
+import { isObject } from "../value-readers.js";
+import { str } from "../../../../../core/value-readers.js";
 import { renderWidgetPlaceholder } from "./placeholder.js";
 import { MEDIA_PLAYBACK_COPY } from "../media-playback-copy.js";
 import type { GalleryImageRenderer } from "../../../../../widgets/html/gallery-render.js";

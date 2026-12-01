@@ -58,7 +58,7 @@ export class InMemoryVersionedMediaRepo implements VersionedMediaRepoPort {
    *  `(workspaceId, slug)` uniqueness the real UNIQUE index enforces on the sqlite adapter — kept
    *  here as a runtime invariant of {@link retireSlug}/{@link reclaimOwnSlug} rather than a schema
    *  constraint, since this adapter has none). */
-  private retired: Array<{ workspaceId: UUID; slug: string; mediaId: UUID; retiredAt: string }>;
+  private retired: Array<{ workspaceId: UUID; slug: string; mediaId: UUID }>;
 
   private readonly renditionRepo: InMemoryAssetRenditionRepo;
 
@@ -100,9 +100,9 @@ export class InMemoryVersionedMediaRepo implements VersionedMediaRepoPort {
 
   /** Moves `oldSlug` into {@link retired} for `mediaId`, unless the rename is a no-op or there was
    *  no prior slug (a brand-new row). */
-  private retireSlug({ workspaceId, mediaId, oldSlug, newSlug, retiredAt }: { workspaceId: UUID; mediaId: UUID; oldSlug: string | null | undefined; newSlug: string; retiredAt: string }, _options = {}): void {
+  private retireSlug({ workspaceId, mediaId, oldSlug, newSlug }: { workspaceId: UUID; mediaId: UUID; oldSlug: string | null | undefined; newSlug: string }, _options = {}): void {
     if (!oldSlug || oldSlug === newSlug) return;
-    this.retired.push({ workspaceId, slug: oldSlug, mediaId, retiredAt });
+    this.retired.push({ workspaceId, slug: oldSlug, mediaId });
   }
 
   async save(record: MediaRecord): Promise<void> {
@@ -115,7 +115,7 @@ export class InMemoryVersionedMediaRepo implements VersionedMediaRepoPort {
     } else {
       this.rows[index] = preserveMediaCreator({ record, original });
     }
-    this.retireSlug({ workspaceId: record.workspaceId, mediaId: record.id, oldSlug: priorSlug, newSlug: record.slug, retiredAt: record.updatedAt });
+    this.retireSlug({ workspaceId: record.workspaceId, mediaId: record.id, oldSlug: priorSlug, newSlug: record.slug });
   }
 
   async remove(required: { workspaceId: UUID; id: UUID }): Promise<void> {
@@ -146,7 +146,7 @@ export class InMemoryVersionedMediaRepo implements VersionedMediaRepoPort {
     this.reclaimOwnSlug({ workspaceId: record.workspaceId, mediaId: record.id, slug: record.slug });
     const priorSlug = original.slug;
     this.rows[index] = preserveMediaCreator({ record, original });
-    this.retireSlug({ workspaceId: record.workspaceId, mediaId: record.id, oldSlug: priorSlug, newSlug: record.slug, retiredAt: record.updatedAt });
+    this.retireSlug({ workspaceId: record.workspaceId, mediaId: record.id, oldSlug: priorSlug, newSlug: record.slug });
     return { applied: true };
   }
 

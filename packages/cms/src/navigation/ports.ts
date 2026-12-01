@@ -13,21 +13,12 @@
  *   already passes rule-of-two. Inventing a `MenuRepoPort` would be a second
  *   store for data that already has one.
  *
- * - **`NavTargetResolver` is NOT a port — it is one evaluator.** Resolving a
- *   target ref to an href/label is ordinary core code over routing + entries +
- *   taxonomy (typed calls). There is exactly one production
- *   implementation, so — following the identity library's self-application of the rule-of-two to
- *   `authorize()` ("no PolicyPort; one evaluator") — it stays a plain typed-call
- *   contract, refactored into a port only if a second real resolver appears.
- *
  * INTERFACES ONLY. No feature logic lives here.
  */
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 import type {
   NavLocationBindingRow,
-  NavLocationDescriptor,
   NavLocationKey,
-  NavMenuDoc,
   NavMenuEntry,
   ResolvedNav,
 } from "./types.js";
@@ -100,23 +91,6 @@ export interface NavResolveContext {
 }
 
 /**
- * Resolves a stored `NavMenuDoc` into a render-ready `ResolvedNav` — targets to
- * hrefs, labels filled from targets, active-state computed, unavailable targets
- * flagged. One production evaluator (routing + entries + taxonomy typed calls),
- * so this is a contract, not a port (see file header). The theme receives only
- * the resolved data.
- */
-export interface NavTargetResolver {
-  resolve(required: {
-    context: NavResolveContext;
-    menuId: UUID;
-    locationKey: NavLocationKey;
-    title: string;
-    doc: NavMenuDoc;
-  }): Promise<ResolvedNav>;
-}
-
-/**
  * The navigation library's public read surface over the entries repo, exposed as
  * typed calls so callers (theme renderer, routing, AI tools) never
  * reach into storage. Reuses the entries repo underneath — adds no new port.
@@ -135,14 +109,4 @@ export interface NavMenuReadModel {
     context: NavResolveContext;
     locationKey: NavLocationKey;
   }): Promise<ResolvedNav | null>;
-}
-
-/**
- * Registry of theme/plugin-declared locations (populated by the
- * `navigation.locations.register` hook). Read-only lookup; the
- * writable side is the hook, not this contract.
- */
-export interface NavLocationRegistry {
-  list(required: { workspaceId: UUID }): NavLocationDescriptor[];
-  get(required: { workspaceId: UUID; key: NavLocationKey }): NavLocationDescriptor | null;
 }

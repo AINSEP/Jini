@@ -3480,6 +3480,14 @@
    "requireToolPermission": "function:4a1a650143"
   }
  },
+ "./core/value-readers": {
+  "types": "./dist/core/value-readers.d.ts",
+  "symbols": {
+   "arr": "function:015b3f9738",
+   "obj": "function:2960a14d59",
+   "str": "function:c90112bb62"
+  }
+ },
  "./entries": {
   "types": "./dist/entries/index.d.ts",
   "symbols": {
@@ -4975,19 +4983,16 @@
   "symbols": {
    "ALLOWED_HREF_SHAPES_DESCRIPTION": "variable:1fc7003b00",
    "AssignLocationDeps": "interface:338a1a0265",
-   "AssignLocationInput": "interface:8ea8521761",
    "AssignLocationOptional": "interface:ddb59bc646",
    "AssignLocationRequired": "interface:be623296f0",
    "AssignLocationServiceInput": "interface:9ade9b8654",
    "CreateMenuDeps": "interface:81e3c49f33",
-   "CreateMenuInput": "interface:428e7be14e",
    "CreateMenuOptional": "interface:b659e1e837",
    "CreateMenuRequired": "interface:a47fc9ba7c",
    "CreateMenuServiceInput": "interface:baf4752046",
    "DEFAULT_MAX_ITEM_COUNT": "variable:395d29a655",
    "DEFAULT_MAX_TREE_DEPTH": "variable:b688690b9f",
    "DeleteMenuDeps": "interface:dc1a34c9de",
-   "DeleteMenuInput": "interface:1690921604",
    "DeleteMenuOptional": "interface:03c094a0f1",
    "DeleteMenuRequired": "interface:99f92d99d7",
    "DeleteMenuServiceInput": "interface:bd8f11eeb6",
@@ -5007,9 +5012,7 @@
    "MenuValidationError": "class:8c480559c5",
    "MenuVersionConflictError": "class:4e1ac49dbd",
    "MenusToolDeps": "interface:faf06a8780",
-   "NAVIGATION_AI_TOOLS": "variable:9d17fee015",
    "NAVIGATION_EVENTS": "variable:efeb1a0be2",
-   "NAVIGATION_HOOKS": "variable:cddc9eaa0c",
    "NAVIGATION_PERMISSIONS": "variable:40493eea68",
    "NAV_DOC_TYPE": "variable:64ebeaf0a8",
    "NAV_FIELD_NAMESPACE": "variable:436abbbea4",
@@ -5019,10 +5022,8 @@
    "NavItemNode": "interface:56d3f26ba5",
    "NavLocationBindingRepoPort": "interface:15ca2aaeb0",
    "NavLocationBindingRow": "interface:fc548f685a",
-   "NavLocationChangedPayload": "interface:27d4060273",
    "NavLocationDescriptor": "interface:f33f8c4656",
    "NavLocationKey": "type:d70376dd0b",
-   "NavLocationRegistry": "interface:0ed596cea4",
    "NavMenuChangedPayload": "interface:d46cf7aa4a",
    "NavMenuDoc": "interface:3076b43b6f",
    "NavMenuEntry": "interface:fae97e996f",
@@ -5034,14 +5035,9 @@
    "NavRouteTarget": "interface:3e432bf5d4",
    "NavTarget": "type:4fde5c2ac8",
    "NavTargetKind": "type:5d0052b4b1",
-   "NavTargetResolver": "interface:c3d22bb5aa",
    "NavTermTarget": "interface:cebfd0a419",
    "NavUrlTarget": "interface:ab52298588",
-   "NavWhereUsedResult": "interface:0a906a037b",
-   "NavigationAiTool": "type:a6c02eadd1",
    "NavigationEventName": "type:e5baeae87e",
-   "NavigationHookName": "type:c6d2947e7f",
-   "NavigationPermission": "type:65e203b33e",
    "RebuildNavLocationBindingsDeps": "interface:08986c0351",
    "RebuildNavLocationBindingsResult": "interface:a34bc91c83",
    "ReservedNavTargetKind": "type:22e1439930",
@@ -5054,8 +5050,6 @@
    "ResolvedNavItem": "interface:111ab85e38",
    "ResolvedTargetHref": "interface:de962e4558",
    "TreeValidationLimits": "interface:b23659aa84",
-   "UnassignLocationInput": "interface:8fb4e01fda",
-   "UpdateMenuInput": "interface:68683086d1",
    "UpdateMenuTreeDeps": "interface:505039b105",
    "UpdateMenuTreeOptional": "interface:885c7bd201",
    "UpdateMenuTreeRequired": "interface:32a07f17d0",
@@ -5111,19 +5105,16 @@
   "symbols": {
    "ALLOWED_HREF_SHAPES_DESCRIPTION": "variable:1fc7003b00",
    "AssignLocationDeps": "interface:338a1a0265",
-   "AssignLocationInput": "interface:8ea8521761",
    "AssignLocationOptional": "interface:ddb59bc646",
    "AssignLocationRequired": "interface:be623296f0",
    "AssignLocationServiceInput": "interface:9ade9b8654",
    "CreateMenuDeps": "interface:81e3c49f33",
-   "CreateMenuInput": "interface:428e7be14e",
    "CreateMenuOptional": "interface:b659e1e837",
    "CreateMenuRequired": "interface:a47fc9ba7c",
    "CreateMenuServiceInput": "interface:baf4752046",
    "DEFAULT_MAX_ITEM_COUNT": "variable:395d29a655",
    "DEFAULT_MAX_TREE_DEPTH": "variable:b688690b9f",
    "DeleteMenuDeps": "interface:dc1a34c9de",
-   "DeleteMenuInput": "interface:1690921604",
    "DeleteMenuOptional": "interface:03c094a0f1",
    "DeleteMenuRequired": "interface:99f92d99d7",
    "DeleteMenuServiceInput": "interface:bd8f11eeb6",
@@ -5143,9 +5134,7 @@
    "MenuValidationError": "class:8c480559c5",
    "MenuVersionConflictError": "class:4e1ac49dbd",
    "MenusToolDeps": "interface:faf06a8780",
-   "NAVIGATION_AI_TOOLS": "variable:9d17fee015",
    "NAVIGATION_EVENTS": "variable:efeb1a0be2",
-   "NAVIGATION_HOOKS": "variable:cddc9eaa0c",
    "NAVIGATION_PERMISSIONS": "variable:40493eea68",
    "NAV_DOC_TYPE": "variable:64ebeaf0a8",
    "NAV_FIELD_NAMESPACE": "variable:436abbbea4",
@@ -5155,10 +5144,8 @@
    "NavItemNode": "interface:56d3f26ba5",
    "NavLocationBindingRepoPort": "interface:15ca2aaeb0",
    "NavLocationBindingRow": "interface:fc548f685a",
-   "NavLocationChangedPayload": "interface:27d4060273",
    "NavLocationDescriptor": "interface:f33f8c4656",
    "NavLocationKey": "type:d70376dd0b",
-   "NavLocationRegistry": "interface:0ed596cea4",
    "NavMenuChangedPayload": "interface:d46cf7aa4a",
    "NavMenuDoc": "interface:3076b43b6f",
    "NavMenuEntry": "interface:fae97e996f",
@@ -5170,14 +5157,9 @@
    "NavRouteTarget": "interface:3e432bf5d4",
    "NavTarget": "type:4fde5c2ac8",
    "NavTargetKind": "type:5d0052b4b1",
-   "NavTargetResolver": "interface:c3d22bb5aa",
    "NavTermTarget": "interface:cebfd0a419",
    "NavUrlTarget": "interface:ab52298588",
-   "NavWhereUsedResult": "interface:0a906a037b",
-   "NavigationAiTool": "type:a6c02eadd1",
    "NavigationEventName": "type:e5baeae87e",
-   "NavigationHookName": "type:c6d2947e7f",
-   "NavigationPermission": "type:65e203b33e",
    "RebuildNavLocationBindingsDeps": "interface:08986c0351",
    "RebuildNavLocationBindingsResult": "interface:a34bc91c83",
    "ReservedNavTargetKind": "type:22e1439930",
@@ -5190,8 +5172,6 @@
    "ResolvedNavItem": "interface:111ab85e38",
    "ResolvedTargetHref": "interface:de962e4558",
    "TreeValidationLimits": "interface:b23659aa84",
-   "UnassignLocationInput": "interface:8fb4e01fda",
-   "UpdateMenuInput": "interface:68683086d1",
    "UpdateMenuTreeDeps": "interface:505039b105",
    "UpdateMenuTreeOptional": "interface:885c7bd201",
    "UpdateMenuTreeRequired": "interface:32a07f17d0",
@@ -5252,8 +5232,6 @@
  "./navigation/site/repoint-menu-refs": {
   "types": "./dist/navigation/site/repoint-menu-refs.d.ts",
   "symbols": {
-   "MenuRepointReplacement": "interface:b6d262b01c",
-   "ReferenceHolder": "interface:8693c20fc7",
    "menuHoldersReferencing": "function:5fa27ddc55",
    "repointMenuItems": "function:8c59dc0103"
   }
@@ -5908,10 +5886,7 @@
  "./public-http/http/site/render/value-readers": {
   "types": "./dist/public-http/http/site/render/value-readers.d.ts",
   "symbols": {
-   "arr": "function:015b3f9738",
-   "isObject": "function:654e395519",
-   "obj": "function:2960a14d59",
-   "str": "function:c90112bb62"
+   "isObject": "function:654e395519"
   }
  },
  "./public-http/http/site/render/widgets/media": {

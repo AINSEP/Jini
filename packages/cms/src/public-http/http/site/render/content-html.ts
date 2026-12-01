@@ -4,7 +4,8 @@ import { renderDocNodeWith, renderNodes, MAX_RENDER_DEPTH } from "./doc/doc-node
 import { renderDocWithManagedMarkers } from "../../../../widgets/document-markers.js";
 import type { WidgetRenderIR } from "../../../../widgets/index.js";
 import { escapeHtml } from "@jini-ai/core/text";
-import { str, isObject } from "./value-readers.js";
+import { isObject } from "./value-readers.js";
+import { str } from "../../../../core/value-readers.js";
 import { renderWidgetSocialLinks, renderWidgetRecentEntries, renderWidgetEntrySummary } from "./widgets/social-entries.js";
 import { renderWidgetMenu } from "../../../../navigation/menu-render.js";
 import { renderHtmlTaxonomy } from "../../../../taxonomy/render-entry.js";

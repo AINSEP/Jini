@@ -1,4 +1,4 @@
-import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
+import type { JsonObject } from "@jini-ai/core/primitives";
 
 /**
  * @file Template-tree renderer for the public site (SPEC-004 spike slice).
@@ -22,18 +22,4 @@ import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 
 export function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// --- Prop readers (templates are untrusted-ish data — read defensively) ---
-
-export function str({ value }: { value: JsonValue | undefined }, { fallback = "" }: { fallback?: string } = {}): string {
-  return typeof value === "string" ? value : fallback;
-}
-
-export function arr({ value }: { value: JsonValue | undefined }, _optional = {}): JsonValue[] {
-  return Array.isArray(value) ? value : [];
-}
-
-export function obj({ value }: { value: JsonValue | undefined }, _optional = {}): JsonObject | undefined {
-  return isObject(value) ? value : undefined;
 }
