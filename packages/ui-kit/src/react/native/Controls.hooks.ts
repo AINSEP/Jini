@@ -63,19 +63,18 @@ export function useNativeTextField(required: TextFieldProps, _optional: Record<s
   return { ...vm, toggle: reveal.toggle, props: { ...(reveal.toggle ? secretControlAttrs({ attrs: vm.props }) : vm.props), id: vm.id, ref: required.ref, type: reveal.type, value: required.value,
     // Off on a secret: once revealed as type="text", enhanced spellcheck would send it to a cloud service.
     spellCheck: reveal.toggle ? false : undefined,
-    placeholder: required.placeholder, onChange: vm.props.onChange } };
+    placeholder: required.placeholder } };
 }
 export function useNativeTextArea(required: TextAreaProps, _optional: Record<string, never> = {}) {
   const vm = useField(required);
   return { ...vm, props: { ...vm.props, className: `jini-textarea ${required.className ?? ''}`.trim(), id: vm.id, ref: required.ref, value: required.value, rows: required.rows ?? 3,
-    placeholder: required.placeholder, onChange: vm.props.onChange } };
+    placeholder: required.placeholder } };
 }
 export function useNativeSelect(required: SelectProps, _optional: Record<string, never> = {}) {
   const vm = useField(required);
   // Keep a real HTMLSelectElement: the host agent driver can set an option without library-specific knowledge.
   const options = required.options.map(option => createElement('option', { className: 'jini-select-option', key: option.value, value: option.value, disabled: option.disabled }, option.label));
-  return { ...vm, options, props: { ...vm.props, className: `jini-select ${required.className ?? ''}`.trim(), id: vm.id, ref: required.ref, value: required.value,
-    onChange: vm.props.onChange } };
+  return { ...vm, options, props: { ...vm.props, className: `jini-select ${required.className ?? ''}`.trim(), id: vm.id, ref: required.ref, value: required.value } };
 }
 export function useNativeCheckbox(required: SwitchProps, optional: { role?: 'switch' } = {}) {
   const generated = useId();
