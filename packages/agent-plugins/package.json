@@ -147,7 +147,8 @@
       "./connect/host-deps": "universal",
       "./connect/installed-plugin": "universal",
       "./charts-echarts": "universal",
-      "./charts-echarts/*": "universal"
+      "./charts-echarts/*": "universal",
+      "./site/tool-catalog": "universal"
     },
     "isolation": {
       "entries": {
@@ -561,7 +562,12 @@
       "default": "./dist/connect/installed-plugin.js"
     },
     "./charts-echarts": "./charts-echarts/plugin.json",
-    "./charts-echarts/*": "./charts-echarts/*"
+    "./charts-echarts/*": "./charts-echarts/*",
+    "./site/tool-catalog": {
+      "types": "./dist/site/tool-catalog.d.ts",
+      "import": "./dist/site/tool-catalog.js",
+      "default": "./dist/site/tool-catalog.js"
+    }
   },
   "files": [
     "formspree",
