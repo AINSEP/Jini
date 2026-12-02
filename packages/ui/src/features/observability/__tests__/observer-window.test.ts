@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveObserverWindow } from '../observer-window.js';
 
 /** A second, real window realm: a jsdom iframe's own `contentWindow`. */
-function frameWindow(): { win: Window; remove: () => void } {
+function frameWindow(): { win: Window & typeof globalThis; remove: () => void } {
   const frame = document.createElement('iframe');
   document.body.appendChild(frame);
-  return { win: frame.contentWindow!, remove: () => frame.remove() };
+  return { win: frame.contentWindow as Window & typeof globalThis, remove: () => frame.remove() };
 }
 
 afterEach(() => {

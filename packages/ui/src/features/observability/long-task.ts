@@ -42,14 +42,8 @@ export function installLongTaskObserver(options: LongTaskObserverOptions = {}): 
   const reporter = options.reporter ?? noopSafetyEventReporter;
   const minDurationMs = options.minDurationMs ?? DEFAULT_MIN_DURATION_MS;
   const realm: ObserverRealm = (options.target as ObserverRealm | undefined) ?? globalThis;
-  const Observer = realm.PerformanceObserver;
-
-  if (typeof Observer === 'undefined') return () => undefined;
-  // Some engines report `longtask` as an unsupported entry type; observe()
-  // throws or no-ops either way, so bail silently rather than let one
-  // observer's absence break install ordering for the rest.
-  const supported = Observer.supportedEntryTypes?.includes?.('longtask');
-  if (supported !== true) return () => undefined;
+  const Observer = longTaskObserverClass({ realm });
+  if (!Observer) return () => undefined;
   // A repeat install shares the live observer; its teardown disconnects
   // whichever observer is live when it runs (pinned in long-task.pin.test.ts).
   if (observersByRealm.has(realm)) return () => observersByRealm.get(realm)?.disconnect();
@@ -66,6 +60,19 @@ export function installLongTaskObserver(options: LongTaskObserverOptions = {}): 
     observersByRealm.get(realm)?.disconnect();
     observersByRealm.delete(realm);
   };
+}
+
+/** The realm's `PerformanceObserver` when it supports `longtask`, else `undefined`. */
+function longTaskObserverClass(
+  { realm }: { realm: ObserverRealm },
+  _options: Record<string, never> = {},
+): typeof PerformanceObserver | undefined {
+  const Observer = realm.PerformanceObserver;
+  if (typeof Observer === 'undefined') return undefined;
+  // Some engines report `longtask` as an unsupported entry type; observe()
+  // throws or no-ops either way, so bail silently rather than let one
+  // observer's absence break install ordering for the rest.
+  return Observer.supportedEntryTypes?.includes?.('longtask') === true ? Observer : undefined;
 }
 
 function reportLongTasks(
