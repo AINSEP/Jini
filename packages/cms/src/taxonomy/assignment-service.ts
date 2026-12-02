@@ -4,15 +4,17 @@ import { validateContentJoin } from "./validation-chain.js";
 import type { EntryTermRepoPort, WriteServiceDeps } from "./write-contracts.js";
 import { TermRecordNotFoundError, ContentRecordNotFoundError, authorizeTaxonomyManage } from "./write-validation.js";
 
-/** The fixed post/page taxonomy allow-list (permanent, see
+/** The hardcoded post/page taxonomy allow-list (permanent, see
  * `docs/decisions/taxonomy-content-type-allow-list.md`) — every taxonomy is applicable to
- * `post`/`page` content. This predicate is never widened to admit a Collection's content-type key; a
+ * `post`/`page` content. This set is never grown to admit a Collection's content-type key; a
  * Collection entry instead becomes eligible through {@link ContentTypeTaxonomyPolicyPort} above,
  * an intentionally parallel (not layered) per-content-type policy carried by a host's own
  * `content_types` registry. */
+export const TAXONOMY_ALLOWED_CONTENT_TYPES: ReadonlySet<string> = new Set(["post", "page"]);
+
 export function isContentTypeOnAllowList(requiredArgs: { contentType: string }, optionalArgs: Record<string, never> = {}): boolean {
   const { contentType } = requiredArgs;
-  return contentType === "post" || contentType === "page";
+  return TAXONOMY_ALLOWED_CONTENT_TYPES.has(contentType);
 }
 
 export interface AssignTermsRequired {

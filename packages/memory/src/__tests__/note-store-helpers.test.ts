@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { isValidUpsertInput } from '../index.js';
 import { assertSafeSubdir } from '../note-subdir.js';
 import { createNoteStore, type NoteChangeEvent, type NoteStore } from '../note-store.js';
 
@@ -88,5 +89,21 @@ describe('upsert decisions at the store boundary', () => {
     expect(events).toEqual([{ kind: 'upsert', id: 'user_a', name: 'A', description: '', type: 'user', source: 'heuristic', at: 123 }]);
     expect(snapshots).toHaveLength(1);
     expect(await snapshots[0]).toEqual([expect.objectContaining({ id: 'user_a' }), expect.stringContaining('- [A](user_a.md)')]);
+  });
+});
+
+describe('isValidUpsertInput', () => {
+  const isType = ({ type }: { type: unknown }): boolean => type === 'user';
+
+  it('is true when name is non-empty and type is recognized', () => {
+    expect(isValidUpsertInput({ ...{ name: 'Role', type: 'user' }, ...{ isType } })).toBe(true);
+  });
+
+  it('is false when name is empty', () => {
+    expect(isValidUpsertInput({ ...{ name: '', type: 'user' }, ...{ isType } })).toBe(false);
+  });
+
+  it('is false when type is not recognized', () => {
+    expect(isValidUpsertInput({ ...{ name: 'Role', type: 'bogus' }, ...{ isType } })).toBe(false);
   });
 });

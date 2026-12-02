@@ -196,6 +196,9 @@ export interface SeoMeta {
 export interface SitemapEntry {
   loc: string;
   lastmod?: string | undefined;
+  changefreq?: "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never" | undefined;
+  /** 0.0–1.0. */
+  priority?: number | undefined;
 }
 
 /** Context handed to the (v1 empty) `seo.sitemap.collect` hook. */

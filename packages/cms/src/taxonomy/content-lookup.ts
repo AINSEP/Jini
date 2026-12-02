@@ -62,7 +62,7 @@ export function createPostBackedContentLookup(deps: {
  * A1 (taxonomy plan) — the single capability taxonomy needs from a host's Collections entry
  * repository, narrowed the same way {@link ContentRecordLookupPort} narrows the post repo. The
  * field is `type` (an entry's own column name), mapped to this port's `kind` by
- * {@link createContentLookup} below — never renamed in the host's own repo just to
+ * {@link createEntryBackedContentLookup} below — never renamed in the host's own repo just to
  * satisfy this shape.
  */
 export interface EntryRecordLookupPort {
@@ -81,12 +81,25 @@ export function createContentLookup(deps: {
   entryRepo: EntryRecordLookupPort;
   workspaceId: string;
 }): ContentLookupPort {
-  const { entryRepo, workspaceId } = deps;
+  const entryLookup = createEntryBackedContentLookup({ entryRepo: deps.entryRepo, workspaceId: deps.workspaceId });
   const postLookup = createPostBackedContentLookup({ postRepo: deps.postRepo, workspaceId: deps.workspaceId });
   return {
     async resolve(params) {
-      if (isContentTypeOnAllowList({ contentType: params.contentType })) return postLookup.resolve(params);
-      const entry = await entryRepo.findById({ workspaceId, id: params.contentId });
+      return isContentTypeOnAllowList({ contentType: params.contentType }) ? postLookup.resolve(params) : entryLookup.resolve(params);
+    },
+  };
+}
+
+/** `ContentLookupPort` adapter backed by a host's Collections entry repository — the entries-table
+ * counterpart to `createPostBackedContentLookup` above, for every `contentType` that is a
+ * Collection key rather than `post`/`page`. */
+export function createEntryBackedContentLookup(deps: {
+  entryRepo: EntryRecordLookupPort;
+  workspaceId: string;
+}, _optional: Record<string, never> = {}): ContentLookupPort {
+  return {
+    async resolve({ contentId }) {
+      const entry = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: contentId });
       return entry ? { workspaceId: entry.workspaceId, kind: entry.type } : null;
     },
   };

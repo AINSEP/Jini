@@ -186,3 +186,35 @@ export interface RouteResolveContext {
    */
   readonly originOverride?: string;
 }
+
+/**
+ * Sync filter hook (lane 3): lets a plugin transform or short-circuit a
+ * resolution — e.g. an i18n plugin rewriting the target per locale, or an SEO
+ * plugin adding canonicalization. Declared-before-attached; ordered by explicit
+ * priority. Conditional (geo/device/auth) redirects are the named v1-deferred
+ * feature that lands ON this hook, not in core.
+ */
+// Staged extension rationale retained; no runtime filter-hook registry is installed here.
+
+/**
+ * The single named slot content's write chokepoint calls inside the rename
+ * transaction. Declared here by routing (content knows nothing of
+ * redirects); implemented by the redirects library; wired by the composition
+ * root. **No slot implementation may be plugin-supplied** (Round-2 amendment 1
+ * — the slot is core-resident by definition).
+ *
+ * Constraints on any bound implementation (Round-2 amendment 2): idempotent by
+ * `changeSetId`, no external I/O, no in-tx publish (an outbox row may be
+ * written in-tx per the transactional-outbox pattern, but dispatch happens
+ * post-commit), and a strict lock order of content row before redirect rows.
+ *
+ * Fail-closed nuance (Round-2 amendment 3, not enforced by this library):
+ * absent binding is a no-op only before Redirects is installed, or while
+ * slug-preservation is disabled for the workspace. Once link-preservation is
+ * enabled, a slug-changing rename with no bound capture MUST fail
+ * `LINK_PRESERVATION_UNAVAILABLE` rather than silently skip the redirect. That
+ * enforcement belongs to the content write chokepoint (which knows whether
+ * preservation is enabled) and to Redirects composition — the canonical
+ * routing owner exposes the registration slot.
+ */
+// The canonical capture contract and registration slot live in ../routing/types.ts.

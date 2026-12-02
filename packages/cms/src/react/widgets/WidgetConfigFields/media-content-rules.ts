@@ -161,7 +161,7 @@ export function toMediaConfig(required: { state: MediaContentState }): Record<st
 }
 
 /** Whether a tab holds anything that saving the OTHER tab would discard. */
-function hasModeContent(required: { state: MediaContentState; mode: MediaContentMode }): boolean {
+export function hasModeContent(required: { state: MediaContentState; mode: MediaContentMode }): boolean {
   return required.mode === "html" ? required.state.html.trim() !== "" : required.state.media.items.length > 0;
 }
 

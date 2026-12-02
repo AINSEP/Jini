@@ -1,9 +1,17 @@
 import { parseMediaHtmlAttributes, type EmbedPolicyPort } from "../../../media/index.js";
 
-/** HTML attribute editing keeps every authored row, including rows rejected by host policy. */
+/**
+ * @file Pure rules behind `MediaContentEditor` — the two-tab ("Media" / "Raw HTML") editor for a
+ * `media` widget's config, a `gallery` widget's config (Gallery is a compatibility alias over the
+ * same Jini resolver), and a `widgetEmbed` node's per-placement `content` override. The shapes are
+ * the mediawidget server contract (`ADS-memory/.local-artifacts/codex/2026-10-10-16/w8-out/
+ * mediawidget-CONTRACT.md`); the server's `parseGalleryConfig` stays the real validator — every
+ * check here is UX guidance that mirrors it, never a second source of truth.
+ *
+ * No React and no I/O, so every branch is asserted directly (`media-content-rules.unit.test.ts`).
+ */
 
-/** Used by the host media editor markup tests. */
-export type MediaSlugProblem = "empty" | "invalid" | "duplicate" | "unknown" | "full";
+export type { MediaSlugProblem } from "@jini-ai/cms/react/widgets/WidgetConfigFields/media-content-rules";
 
 /** One editable `name = value` row of the HTML attributes section. */
 export interface HtmlAttributeRow {
@@ -74,3 +82,12 @@ export function isDroppedAttributeRow({ row, policy }: { row: HtmlAttributeRow; 
   if (row.name.trim() === "") return false;
   return parseMediaHtmlAttributes({ text: rowsToHtmlAttributes({ rows: [row] }), policy }).error !== null;
 }
+
+// Both published editors use the CMS rules; HTML attribute policy stays injected above.
+export {
+  mediaLayoutsFor, layoutUsesColumns,
+  legacyImagesToItems, readMediaContent, toMediaConfig, hasModeContent,
+  viewedMediaContent, switchMediaContentMode, inactiveTabWillBeDropped, moveMediaItem,
+  slugCanShowEnd, isValidMediaSlug, mediaSlugProblem, appendMediaSlugs,
+  mediaKindOf, mediaSnippetFor, insertAtSelection, lineCount,
+} from "@jini-ai/cms/react/widgets/WidgetConfigFields/media-content-rules";

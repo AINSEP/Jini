@@ -14,11 +14,26 @@ async function getLatestTransformDefinition({ deps, input }: {
 import { isAbsoluteUrl } from "./url-kind.js";
 
 /**
- * Resolves share images through the host's featured-image port. URLs target the latest
- * registered transform, which the public /m/ route can lazily generate on first anonymous
- * fetch; resolution never requires an existing rendition row. Missing or trashed assets
- * and unregistered transforms resolve to undefined without disturbing the rest of the head.
+ * @file `resolveSeoImageRef` (ADR-PIPE-008 Decision §6, C-013, EC-07;
+ * EC-07's "never generates" clause AMENDED 2026-09-05 — see the ADR's
+ * Amendments section) — media-ref-to-URL resolution for
+ * `ogImage`/`twitterImage`. Read-only, over `media`'s existing repos (no new
+ * port). Never throws — resolves `undefined` on any lookup miss (deleted
+ * asset, trashed asset, unregistered transform) so the rest of the head
+ * render never breaks over one bad image reference.
+ *
+ * Does NOT require a rendition to already exist. It always composes the URL
+ * for the LATEST registered version of `transformName` (`buildSeoImageUrl`
+ * below), whether or not that exact rendition row has been generated yet.
+ * This is safe because the public serving route
+ * (`routes/site/media-rendition.ts` -> `resolveMediaRendition` ->
+ * `isLatestTransformVersion`) always allows anonymous lazy generation for a
+ * not-yet-generated rendition of the latest registered version — the same
+ * "latest" this function selects — so every URL this function emits is
+ * guaranteed servable on first fetch. Rendition storage stays a host concern;
+ * {@link SeoMediaPort} binds the existing featured-image and transform reads.
  */
+
 export interface ResolveSeoImageRefInput {
   workspaceId: UUID;
   /** Either `"{idOrSlug}:{transformName}"` (the asset's id, or — since readable-slugs S4/S5b — its
@@ -139,4 +154,29 @@ export async function seoImageRefRefusal(required: {
   const resolution = await deps.featuredImage.resolveFeaturedImageRef({ workspaceId: input.workspaceId, ref: parts.idOrSlug });
   if (resolution.ok || resolution.reason !== "not-image") return null;
   return `${input.field}: media asset '${parts.idOrSlug}' is ${resolution.contentType}, not an image. A social share image must be an image.`;
+}
+
+/**
+ * Resolves an `ogImage`/`twitterImage` field to a URL, or `undefined` on any
+ * miss. Returns `ref` unchanged when it is already an absolute URL; otherwise
+ * returns the site-relative `/m/{key}/...` URL contract, keyed by the asset's current
+ * slug when it has a valid one (readable-slugs S4), otherwise its id —
+ * NOT necessarily absolute (this function has no origin to join, by design;
+ * `seo.ts`'s `resolveShareImages` is the one caller and absolutizes the
+ * result via `toAbsoluteUrl`, since `og:image`/`twitter:image` must be
+ * absolute for crawlers, same as `og:url`).
+ *
+ * Does not check whether a rendition row already exists (AMENDED 2026-09-05
+ * — see this file's header doc for the safety argument): the emitted URL
+ * always targets the latest registered transform version, which the public
+ * `/m/` route always lazily generates on first anonymous fetch.
+ *
+ * @complexity O(1) — bounded repo lookups (one asset read, one transform-
+ * version listing).
+ */
+export async function resolveSeoImageRef(
+  required: { deps: SeoMediaPort; input: ResolveSeoImageRefInput },
+  _optional: Record<string, never> = {}
+): Promise<string | undefined> {
+  return (await resolveSeoImageDetails(required))?.url;
 }

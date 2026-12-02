@@ -861,7 +861,10 @@
       "./redirects/express": "node",
       "./redirects/spa": "universal",
       "./redirects/host-config": "universal",
-      "./seo/dom": "browser"
+      "./seo/dom": "browser",
+      "./settings": "universal",
+      "./public-http/http/site/render/value-readers": "universal",
+      "./react/widgets/WidgetConfigFields/media-content-rules": "universal"
     },
     "isolation": {
       "domains": {
@@ -5673,6 +5676,21 @@
       "types": "./dist/seo/dom/index.d.ts",
       "import": "./dist/seo/dom/index.js",
       "default": "./dist/seo/dom/index.js"
+    },
+    "./settings": {
+      "types": "./dist/settings/index.d.ts",
+      "import": "./dist/settings/index.js",
+      "default": "./dist/settings/index.js"
+    },
+    "./public-http/http/site/render/value-readers": {
+      "types": "./dist/core/value-readers.d.ts",
+      "import": "./dist/core/value-readers.js",
+      "default": "./dist/core/value-readers.js"
+    },
+    "./react/widgets/WidgetConfigFields/media-content-rules": {
+      "types": "./dist/react/widgets/WidgetConfigFields/media-content-rules.d.ts",
+      "import": "./dist/react/widgets/WidgetConfigFields/media-content-rules.js",
+      "default": "./dist/react/widgets/WidgetConfigFields/media-content-rules.js"
     }
   },
   "files": [

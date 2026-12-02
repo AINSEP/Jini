@@ -303,7 +303,9 @@
         "src/widgets/sql/index.ts",
         "src/listing/index.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
-        "tests/**/*.types.ts"
+        "tests/**/*.types.ts",
+        "src/settings/index.ts",
+        "src/react/widgets/WidgetConfigFields/media-content-rules.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
