@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ElectronBrowserWindowLike } from '../electron-surfaces.js';
-import { createFakeBrowserWindowFactory, type FakeWindowScript } from './fixtures.js';
+import { createFakeBrowserWindowFactory } from '../testing.js';
+
+// The fakes moved to the published `../testing.js` entry, which keeps its script type private;
+// derive it from the factory instead of widening that public surface.
+type FakeWindowScript = NonNullable<Parameters<typeof createFakeBrowserWindowFactory>[1]>;
 
 type NavigationWindow = ElectronBrowserWindowLike & {
   triggerBeforeRequest(url: string): { cancel: boolean };

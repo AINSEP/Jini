@@ -40,7 +40,8 @@ interface LegacyNavigableContents {
 type NavigableContents = ElectronNavigableContents | LegacyNavigableContents;
 type WindowOpenContents = Pick<ElectronNavigableContents, "setWindowOpenHandler"> | Pick<LegacyNavigableContents, "setWindowOpenHandler">;
 
-function isNativeContents({ contents }: { contents: NavigableContents }): contents is ElectronNavigableContents {
+// Positional on purpose: a type predicate can only name a whole parameter, not a destructured field.
+function isNativeContents(contents: NavigableContents): contents is ElectronNavigableContents {
   // Electron's EventEmitter takes event + listener; the old registration object takes one arg.
   return contents.on.length !== 1;
 }
@@ -133,7 +134,7 @@ function installNavigationBoundary({ contents, isInApp, openExternal }: { conten
     details.preventDefault();
     handOff(details.url);
   };
-  if (isNativeContents({ contents })) {
+  if (isNativeContents(contents)) {
     contents.on("will-navigate", onNavigate);
     contents.on("will-redirect", onRedirect);
   } else {
