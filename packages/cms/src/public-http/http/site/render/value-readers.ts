@@ -1,5 +1,3 @@
-import type { JsonObject } from "@jini-ai/core/primitives";
-
 /**
  * @file Template-tree renderer for the public site (SPEC-004 spike slice).
  *
@@ -20,9 +18,5 @@ import type { JsonObject } from "@jini-ai/core/primitives";
  * replace this implementation without touching themes.
  */
 
-export function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 // Shared defensive JSON readers preserve the public renderer entry and navigation rules; templates are untrusted data.
-export { str, arr, obj } from "../../../../core/value-readers.js";
+export { str, arr, obj, isObject } from "../../../../core/value-readers.js";

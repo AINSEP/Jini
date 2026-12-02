@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EnvOrFileKeyring, FixedRootKeyKeyring, type EnvOrFileKeyringRequired } from "../keyring.env.js";
+import { inspectRootKeyMaterial, revealRootKeyMaterial, EnvOrFileKeyring, FixedRootKeyKeyring, type EnvOrFileKeyringRequired } from "../keyring.env.js";
 
 import { inspectSiteKeyMaterial, revealSiteKeyMaterial } from "../root-key/material.js";
 import { createSiteKeySources } from "../root-key/sources.js";
@@ -62,7 +62,7 @@ describe("keyring security defaults", () => {
   });
 });
 
-it("inspection and reveal share the injected env source without generating a key file", () => {
+it("ordered-source inspection and reveal share the injected env source without generating a key file", () => {
   const required = fixture();
   const hex = "cc".repeat(32);
   const sources = createSiteKeySources({ envName: required.envVarName, metadataFilename: "meta.json",
@@ -76,5 +76,17 @@ it("inspection and reveal share the injected env source without generating a key
   expect(status).toMatchObject({ active: true, source: "env" });
   expect(status).not.toHaveProperty("hex");
   expect(revealSiteKeyMaterial(options)).toEqual({ ...status, hex });
+  expect(existsSync(required.keyFilePath)).toBe(false);
+});
+
+it("inspection and reveal share the injected env source without generating a key file", () => {
+  const required = fixture();
+  const hex = "cc".repeat(32);
+  const options = { envVarName: required.envVarName, keyFilePath: required.keyFilePath,
+    env: { read: ({ name }: { name: string }) => name === required.envVarName ? hex : undefined } };
+  const status = inspectRootKeyMaterial(options);
+  expect(status).toMatchObject({ active: true, source: "env" });
+  expect(status).not.toHaveProperty("hex");
+  expect(revealRootKeyMaterial(options)).toEqual({ ...status, hex });
   expect(existsSync(required.keyFilePath)).toBe(false);
 });

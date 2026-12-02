@@ -50,6 +50,7 @@ export {
   isValidWebMcpToolName,
   toWebMcpTool,
   toWebMcpTools,
+  isValidWebMcpToolName,
   type WebMcpToolRegistration,
   type WebMcpRegisterToolOptions,
   type WebMcpUserInteraction,

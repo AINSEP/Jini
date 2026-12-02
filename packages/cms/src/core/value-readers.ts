@@ -1,16 +1,19 @@
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 
 /** Defensive JSON readers shared by navigation and the public template renderer.
- * Templates are untrusted data: accept exact JSON shapes without coercion. */
-export function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+ * Templates are untrusted declarative data: accept exact JSON shapes without coercion
+ * and never execute theme code when reading their props. */
 export function str({ value }: { value: JsonValue | undefined }, { fallback = "" }: { fallback?: string } = {}): string {
   return typeof value === "string" ? value : fallback;
 }
 
 export function arr({ value }: { value: JsonValue | undefined }, _optional = {}): JsonValue[] {
   return Array.isArray(value) ? value : [];
+}
+
+/** Whether a template value is an object rather than an array or null. */
+export function isObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function obj({ value }: { value: JsonValue | undefined }, _optional = {}): JsonObject | undefined {
@@ -25,9 +28,4 @@ export function siteFieldValue(
 ): unknown {
   const fields = row.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null | undefined;
   return fields?.ext?.site?.[field];
-}
-
-/** Template values are untrusted data: arrays and null are not object property bags. */
-export function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

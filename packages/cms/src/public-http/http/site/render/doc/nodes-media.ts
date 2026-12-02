@@ -1,5 +1,5 @@
 import type { DocNodeHandlerRequired, DocNodeRenderDeps } from "./doc-render-contract.js";
-import { isObject } from "../value-readers.js";
+import { isObject } from "../../../../../core/value-readers.js";
 import { tryRenderRefImage, mediaNodeStyleOverride } from "./media-ref.js";
 import { mediaPlaceholder } from "../media-placeholder.js";
 import { escapeHtml } from "@jini-ai/core/text";

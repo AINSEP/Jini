@@ -147,7 +147,7 @@ const DEFAULT_ROWS = 24;
 
 
 /** The grouping-key-free session fields, copied field by field so a richer internal record never leaks extra keys. */
-function terminalSessionState({ session }: { session: TerminalSessionState }, _optional: Record<string, never> = {}): TerminalSessionState {
+export function terminalSessionState({ session }: { session: TerminalSessionState }, _optional: Record<string, never> = {}): TerminalSessionState {
   return { id: session.id, cwd: session.cwd, shell: session.shell, cols: session.cols, rows: session.rows, status: session.status, createdAt: session.createdAt, updatedAt: session.updatedAt, exitCode: session.exitCode, signal: session.signal };
 }
 

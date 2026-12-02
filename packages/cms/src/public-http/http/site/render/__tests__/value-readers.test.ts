@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arr, isObject, obj, str } from '../value-readers.js';
+import { arr, isObject, obj, str } from '@jini-ai/cms/public-http/http/site/render/value-readers';
 
 describe('template value readers', () => {
   it('reads strings, falling back for every non-string value', () => {

@@ -1,3 +1,4 @@
+import type { ToolContributor } from "@jini-ai/core";
 import { requireExpectedVersion } from "@jini-ai/core/optimistic-concurrency";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/email-templates";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, type AgentToolSideEffect, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
@@ -78,4 +79,9 @@ export function buildEmailTemplatesRegistrations(deps: EmailTemplatesToolDeps): 
     { error: EmailTemplateInputError, code: "EMAIL_TEMPLATES_INVALID_INPUT" },
     { error: EmailTemplateVersionConflictError, code: "EMAIL_TEMPLATES_VERSION_CONFLICT" },
   ] }) });
+}
+
+/** Contributes the email-template tools; registered once by `tool-catalog-manifest.ts`. */
+export function contributeEmailTemplatesTools(): ToolContributor<EmailTemplatesToolDeps, unknown> {
+  return { domain: "email-templates", build: buildEmailTemplatesRegistrations, risk: emailTemplatesDerivedRisk };
 }

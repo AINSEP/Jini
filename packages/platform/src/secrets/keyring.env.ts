@@ -1,6 +1,7 @@
+import { firstPresentSiteKey } from "./root-key/material.js";
 import { errorCodeOf } from "../fs/errno.js";
 import { defaultPlatformMessages, type PlatformMessages } from "../messages.js";
-/** Env/file root-key adapter. Raw keys never enter sealed records.
+/** Env/file root-key adapter and uncached inspection helpers. Raw keys never enter sealed records.
  * HKDF salts and source locations belong to the host. File generation refuses existing paths.
  */
 import { createHash, hkdfSync, randomBytes } from "node:crypto";
@@ -269,8 +270,46 @@ export interface RootKeyStatus {
   readonly keyFilePath: string;
 }
 
+interface InspectRootKeyMaterialOptions {
+  env: RootKeyEnvironmentPort;
+  envVarName: string;
+  keyFilePath: string;
+}
+
+/** Fresh injected env/file status read, without caching, writes or exposing key material.
+ * @complexity O(k) time/space for k key characters; at most one file read.
+ * @example inspectRootKeyMaterial({ env, envVarName, keyFilePath })
+ */
+export function inspectRootKeyMaterial(options: InspectRootKeyMaterialOptions, _optional = {}): RootKeyStatus {
+  const { hex: _hex, ...status } = revealRootKeyMaterial(options);
+  return status;
+}
+
 export interface RootKeyReveal extends RootKeyStatus {
   readonly hex?: string;
+}
+
+/** Explicit sensitive read through host env/file sources; returns usable key material in the clear.
+ * @complexity O(k) time/space for k key characters; at most one file read and no writes.
+ * @example revealRootKeyMaterial({ env, envVarName, keyFilePath })
+ */
+export function revealRootKeyMaterial(options: InspectRootKeyMaterialOptions, _optional = {}): RootKeyReveal {
+  const present = firstPresentSiteKey({
+    sources: [{ kind: "env" }, { kind: "file", path: options.keyFilePath }], env: {},
+    readSiteKeySourceMaterial: ({ source }) => {
+      if (source.kind === "env") {
+        const raw = options.env.read({ name: options.envVarName });
+        return raw ? { raw } : undefined;
+      }
+      return existsSync(options.keyFilePath) ? { raw: readFileSync(options.keyFilePath, "utf8") } : undefined;
+    },
+  });
+  const keyFilePath = options.keyFilePath;
+  if (!present) return { active: false, source: "none", keyFilePath };
+  const source = present.source.kind === "env" ? "env" : "file";
+  return present.parsed.ok
+    ? { active: true, source, hex: present.parsed.hex, fingerprint: fingerprintRootKeyHex({ hex: present.parsed.hex }), keyFilePath }
+    : { active: false, source, invalid: true, reason: present.parsed.reason, keyFilePath };
 }
 
 export class RootKeyFileAlreadyExistsError extends Error {

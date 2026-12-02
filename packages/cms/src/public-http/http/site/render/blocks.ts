@@ -2,7 +2,7 @@ import type { SiteRenderContext } from "../render-context.js";
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 import { escapeHtml } from "@jini-ai/core/text";
 import { renderPostBody } from "./post-body.js";
-import { isObject } from "./value-readers.js";
+import { isObject } from "../../../../core/value-readers.js";
 import type { BodyRenderPorts } from "./body-render-ports.js";
 
 /** What a theme-referenced component renders from. Hosts own the component table; this module only

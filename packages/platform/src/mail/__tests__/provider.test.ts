@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { ProviderRegistryError } from "@jini-ai/core/provider-registry";
-import { computeMailStatus, createMailProviderRegistry, validateMailProvider, type MailProviderModule } from "../provider.js";
+import { computeMailStatus, createMailProviderRegistry, initialMailProviderSetting, validateMailProvider, type MailProviderModule } from "../provider.js";
 import { createConsoleMailProvider, createSmtpMailProvider, parseSmtpEndpoint } from "../builtin-providers.js";
 import type { SmtpTransport } from "@jini-ai/core/contracts/mail";
 
@@ -49,6 +49,19 @@ describe("createMailProviderRegistry", () => {
     assert.equal(registry.refusals()[0]?.code, "invalid_provider");
     assert.throws(() => createMailProviderRegistry({}, { builtins: [hosted("Bad Id")] }), ProviderRegistryError);
     assert.equal(createMailProviderRegistry().list().length, 0);
+  });
+});
+
+describe("initialMailProviderSetting", () => {
+  const registry = createMailProviderRegistry({}, { builtins: [hosted("smtp"), createConsoleMailProvider({ clock: CLOCK, preview: () => {} })] });
+  test("keeps a hosted effective provider on both lanes", () => {
+    assert.deepEqual(initialMailProviderSetting({}, { effectiveProviderId: "smtp", registry }), { transactional: "smtp", bulk: "smtp" });
+  });
+  test("console, unknown or nothing becomes unconfigured", () => {
+    assert.deepEqual(initialMailProviderSetting({}, { effectiveProviderId: "console", registry }), { transactional: null, bulk: null });
+    assert.deepEqual(initialMailProviderSetting({}, { effectiveProviderId: "ghost", registry }), { transactional: null, bulk: null });
+    assert.deepEqual(initialMailProviderSetting({}, { effectiveProviderId: "smtp" }), { transactional: null, bulk: null });
+    assert.deepEqual(initialMailProviderSetting({}), { transactional: null, bulk: null });
   });
 });
 

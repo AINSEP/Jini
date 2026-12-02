@@ -10,10 +10,10 @@ import {
   parseMacosScutilProxyOutput,
   parseWindowsInternetSettingsProxyOutput,
   resolveSystemProxyEnv,
-} from "../proxy-env.js";
+} from "../index.js";
 import { waitForHttpOk } from "../http.js";
 import { wellKnownUserToolchainBins } from "../toolchain.js";
-import { isProcessAlive, readFlagValue } from "../process.js";
+import { isProcessAlive, readFlagValue } from "../index.js";
 import { collectProcessTreePids } from "@jini-ai/core/contracts/runtime";
 
 describe("@jini-ai/platform — command", () => {

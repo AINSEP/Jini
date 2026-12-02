@@ -1,6 +1,6 @@
 import type { JsonValue, JsonObject } from "@jini-ai/core/primitives";
 import type { WidgetDocRendering } from "../doc/doc-render-contract.js";
-import { isObject } from "../value-readers.js";
+import { isObject } from "../../../../../core/value-readers.js";
 import { str } from "../../../../../core/value-readers.js";
 import { EMPTY_INLINE_RESOLVED, EMPTY_MEDIA_TRANSFORM_VERSIONS, EMPTY_MEDIA_ASSET_METADATA } from "../doc/doc-nodes.js";
 import type { MediaAssetRenderMeta } from "@jini-ai/core/contracts/site/cms-media";
