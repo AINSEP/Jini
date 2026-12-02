@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import type { BigIntStats, Dirent, Stats } from "node:fs";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, stat, unlink } from "node:fs/promises";
 import path from "node:path";
+/** Structural mirror of the platform's reviewed-file contract: metadata captured when a caller reviews
+ *  a file, before its later read. */
 export interface ReviewedFile {
   readonly root: string;
   readonly absPath: string;
@@ -10,12 +12,14 @@ export interface ReviewedFile {
   readonly identity: string | null;
   readonly nlink: number;
 }
+/** Metadata and bytes must come from the same open descriptor. */
 export interface ReviewedFileHandle {
   stat(): Promise<Pick<Stats, "isFile" | "size" | "mtimeMs">>;
   stat(options: { bigint: true }): Promise<Pick<BigIntStats, "dev" | "ino">>;
   readFile(): Promise<Buffer>;
   close(): Promise<void>;
 }
+/** Injectable filesystem boundary for deterministic path-swap probes. */
 export interface ReviewedFileSystem {
   open(file: string, flags: number): Promise<ReviewedFileHandle>;
   lstat(file: string): Promise<Pick<BigIntStats, "dev" | "ino" | "nlink" | "isSymbolicLink" | "isDirectory">>;

@@ -1,9 +1,9 @@
 /** Common host primitives; other platform APIs live at their dedicated subpaths. */
-export { createTerminalService, ensureSpawnHelperExecutable, spawnHelperCandidatePaths } from "./terminal.js";
-export { fetchWithTimeout } from "./fetch-with-timeout.js";
-export { assertSafePublicUrl, createValidatingLookup } from "./asset-cache.js";
+export { createTerminalService, ensureSpawnHelperExecutable, resolveShell, spawnHelperCandidatePaths, terminalSessionState } from "./terminal.js";
+export { FetchTimeoutError, ResponseLimitExceededError, createDeadlineSignal, fetchWithTimeout } from "./fetch-with-timeout.js";
+export { assertSafePublicUrl, createAssetCacheDispatcher, createValidatingLookup, isCacheableExternalUrl } from "./asset-cache.js";
 export { waitForHttpOk } from "./http.js";
-export { listProcessSnapshots, stopProcesses, waitForProcessExit } from "./process.js";
+export { createProcessStampArgs, isProcessAlive, listProcessSnapshots, listProcessUsage, matchesProcessStamp, matchesStampedProcess, readFlagValue, readProcessStamp, readProcessStampFromCommand, spawnBackgroundProcess, spawnLoggedProcess, stopProcesses, waitForProcessExit } from "./process.js";
 export type { SigV4Credentials, SignSigV4Input, SignSigV4Result } from "./aws-sigv4.js";
 export { signSigV4 } from './aws-sigv4.js';
 
@@ -17,3 +17,9 @@ export * from './resource-paths.js';
 export * from './sandbox-env.js';
 
 export { inspectManagedDownload, pruneManagedDownloads, removeManagedDownload } from "./download-maintenance.js";
+
+export { mergeProxyAwareEnv, parseMacosScutilProxyOutput, parseWindowsInternetSettingsProxyOutput, resolveSystemProxyEnv } from "./proxy-env.js";
+/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/platform-process`; removed at the next major. */
+export type { ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
+export { execCommandViaLoginShell, execFileBuffered } from "./shell.js";
+export * as mail from "./mail/index.js";

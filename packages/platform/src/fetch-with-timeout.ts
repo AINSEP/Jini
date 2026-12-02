@@ -35,8 +35,9 @@
  *
  * **Also exported as its own subpath, `@jini-ai/platform/fetch-with-timeout`, deliberately.** This
  * module has zero imports of its own — no `node:*` builtin, no `undici` — unlike the package's root
- * barrel (`index.ts`), which re-exports sibling modules (`process.ts`, `terminal.ts`,
- * `asset-cache.ts`, …) that import `node:child_process`, `node:fs`, etc.
+ * barrel (`index.ts`), which re-exports sibling modules (`process.ts`, `fs.ts`, `terminal.ts`,
+ * `asset-cache.ts`, …) that import `node:child_process`, `node:fs`, etc.; the asset-cache
+ * dispatcher constructs its required `undici` dependency only when its synchronous factory is called.
  * Importing from the root barrel in browser-bundled code is silently fine in a *production* build
  * through Vite/Rollup — tree-shaking (this package sets `sideEffects: false`) proves the Node-only
  * re-exports are unused and drops them before the `node:*` imports are ever resolved — but it is
@@ -87,6 +88,70 @@ export interface FetchWithTimeoutOptions {
   timeoutMs: number;
   /** Host-supplied transport; defaults to the global fetch. */
   fetch?: typeof fetch;
+}
+
+/** Optional caller cancellation and elapsed-time accounting for a wait budget. */
+interface DeadlineSignalOptions {
+  signal?: AbortSignal;
+  /** Start time in milliseconds, on the same clock as `now`. */
+  startedAt?: number;
+  /** Clock port in milliseconds; defaults to Date.now and is read only with startedAt. */
+  now?: () => number;
+  /** Resolves after ms; aborting signal must release the wait and settle its promise. */
+  wait?: (input: { ms: number; signal: AbortSignal }) => Promise<void>;
+}
+
+/** Browser-safe timer adapter; completion and cancellation both release its listener. */
+function waitForDeadline(
+  { ms, signal }: { ms: number; signal: AbortSignal }, _options: Record<string, never> = {},
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const abort = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, ms);
+    // Like native timeout signals, pending deadlines must not keep a Node process alive.
+    if (typeof timer === "object") timer.unref();
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+/**
+ * Creates one signal that aborts when the remaining wait budget expires or the caller cancels.
+ * Spent time is subtracted once; future start times cannot increase the original budget.
+ * @param input - Wait budget in milliseconds. Negative remaining budgets become zero.
+ * @param options - Optional caller signal, start time, clock and cancellable wait ports.
+ * @returns A signal preserving the first abort reason and an idempotent dispose function.
+ * Dispose in finally to cancel the wait and detach the parent without aborting the returned signal.
+ * Zero expires asynchronously,
+ * following AbortSignal.timeout(0); an already-aborted caller is reflected immediately.
+ * Uses real timers by default without mutating inputs or the caller's signal.
+ * @throws {RangeError} If the remaining delay is invalid for AbortSignal.timeout.
+ * @complexity O(1) time and space.
+ * @example const { signal, dispose } = createDeadlineSignal({ waitMs: 5_000 }, { wait });
+ */
+export function createDeadlineSignal(
+  { waitMs }: { waitMs: number },
+  { signal, startedAt, now = Date.now, wait = waitForDeadline }: DeadlineSignalOptions = {},
+): { signal: AbortSignal; dispose: () => void } {
+  const elapsedMs = startedAt === undefined ? 0 : Math.max(0, now() - startedAt);
+  const ms = Math.max(0, waitMs - elapsedMs);
+  if (!Number.isSafeInteger(ms)) throw new RangeError("remaining deadline must be a nonnegative safe integer");
+  const deadline = new AbortController();
+  const timer = new AbortController();
+  const dispose = () => { timer.abort(); signal?.removeEventListener("abort", onAbort); };
+  const finish = (reason: unknown) => {
+    if (!timer.signal.aborted) deadline.abort(reason);
+    dispose();
+  };
+  const onAbort = () => finish(signal!.reason);
+  if (signal?.aborted) onAbort();
+  else {
+    signal?.addEventListener("abort", onAbort, { once: true });
+    void wait({ ms, signal: timer.signal }).then(
+      () => finish(new DOMException("The operation was aborted due to timeout", "TimeoutError")), finish,
+    );
+  }
+  return { signal: deadline.signal, dispose };
 }
 
 type TextReadDetails = { text: string; byteLength: number; truncated: boolean };

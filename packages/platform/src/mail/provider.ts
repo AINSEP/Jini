@@ -48,6 +48,21 @@ export function createMailProviderRegistry(
 
 export const MAIL_PROVIDER_SETTING_KEY = "mail.provider";
 
+/**
+ * The value written on first boot: whatever the host was effectively using, so a live site never
+ * silently switches provider when selection becomes explicit. A local driver (console) or nothing
+ * becomes `null` — the explicit `unconfigured` state, not a fake "working" default.
+ */
+export function initialMailProviderSetting(
+  _required: Record<string, never>,
+  optional: { effectiveProviderId?: string | null; registry?: MailProviderRegistry } = {},
+): MailProviderSetting {
+  const id = optional.effectiveProviderId ?? null;
+  const hosted = id !== null && optional.registry?.get({ id })?.provider.capabilities.hosted === true;
+  const value = hosted ? id : null;
+  return { transactional: value, bulk: value };
+}
+
 function laneStatus(
   required: { lane: MailDeliveryLane; providerId: string | null; registry: MailProviderRegistry; hasCredential: (id: string) => boolean },
 ): MailLaneStatus {

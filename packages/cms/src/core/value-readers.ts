@@ -1,6 +1,7 @@
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 
-/** Defensive JSON readers shared by navigation and the public template renderer. */
+/** Defensive JSON readers shared by navigation and the public template renderer.
+ * Templates remain untrusted declarative data; reading their props never executes theme code. */
 export function str({ value }: { value: JsonValue | undefined }, { fallback = "" }: { fallback?: string } = {}): string {
   return typeof value === "string" ? value : fallback;
 }
@@ -9,8 +10,13 @@ export function arr({ value }: { value: JsonValue | undefined }, _optional = {})
   return Array.isArray(value) ? value : [];
 }
 
+/** Whether a template value is an object rather than an array or null. */
+export function isObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export function obj({ value }: { value: JsonValue | undefined }, _optional = {}): JsonObject | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
+  return isObject(value) ? value : undefined;
 }
 
 /** Reads a collection entry's `ext.site` field without coercion; missing envelope levels yield

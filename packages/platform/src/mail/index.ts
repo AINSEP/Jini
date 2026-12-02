@@ -5,13 +5,13 @@ export type { WrapMailerWithPurposeGateOptions, PurposeGateRequired } from "./pu
 export { isMailDeliveryAvailable } from "./delivery-availability.js";
 export { createMailSenderIdentityResolver, SenderIdentityNotConfiguredError } from "./sender-identity.js";
 export type { ConfiguredMailSender, CreateMailSenderIdentityResolverOptional, MailSenderIdentityPort } from "./sender-identity.js";
-export { createMailProviderRegistry, validateMailProvider, MAIL_PROVIDER_SETTING_KEY, computeMailStatus } from "./provider.js";
+export { createMailProviderRegistry, validateMailProvider, initialMailProviderSetting, MAIL_PROVIDER_SETTING_KEY, computeMailStatus } from "./provider.js";
 export type * from "./provider.js";
 export { createMailLaneLimiter } from "./rate-limit.js";
 export type { MailLaneLimiter } from "./rate-limit.js";
 export { createMailDeliveryPolicy, createPolicyMailer, laneForPurpose, hasOneClickUnsubscribe, mailPayloadHash, MAIL_RATE_LIMITED, isMailRateLimited } from "./policy.js";
 export type { MailDeliveryPolicy, MailDeliveryPolicyDeps, MailDeliveryPolicyOptions, MailResendPolicy, MailTestMode } from "./policy.js";
-export { createMailFeedbackIngest } from "./feedback.js";
+export { createMailFeedbackIngest, suppressionScopeFor } from "./feedback.js";
 export type { MailFeedbackIngestDeps, MailFeedbackIngestOptions, MailFeedbackResponse } from "./feedback.js";
 export { createSmtpMailProvider, createConsoleMailProvider, parseSmtpEndpoint } from "./builtin-providers.js";
 export { safeMailProviderText, credentialSecrets } from "./provider-error.js";

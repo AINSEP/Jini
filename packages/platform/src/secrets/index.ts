@@ -1,6 +1,6 @@
 export type { SealedSecret } from "@jini-ai/core/contracts/vault";
 export { AesGcmSecretSealer, LegacyUnboundAesGcmSecretSealer, SecretOpenError, SECRET_OPEN_FAILED } from "./secret-sealer.aesgcm.js";
-export { openWithPassphrase } from "./passphrase-envelope.js";
+export { sealWithPassphrase, openWithPassphrase } from "./passphrase-envelope.js";
 export { EnvOrFileKeyring } from "./keyring.env.js";
 export type { EnvOrFileKeyringRequired, EnvOrFileKeyringOptions } from "./keyring.env.js";
 
@@ -28,3 +28,14 @@ export { defaultPlatformMessages } from "../messages.js";
 export type { PlatformMessages } from "../messages.js";
 
 export * from "./credential-token.js";
+export { inspectRootKeyMaterial as inspectSiteKeyMaterial } from "./keyring.env.js"; // site-key-legacy: implementation binding; remove on/after 2026-11-01
+export { revealRootKeyMaterial as revealSiteKeyMaterial } from "./keyring.env.js"; // site-key-legacy: implementation binding; remove on/after 2026-11-01
+export { UnusableRootKeyError } from "./keyring.env.js"; // site-key-legacy: deprecated alias; remove on/after 2026-11-01
+export { RootKeyFileAlreadyExistsError } from "./keyring.env.js"; // site-key-legacy: deprecated alias; remove on/after 2026-11-01
+export { parseRootKeyHex } from "./keyring.env.js"; // site-key-legacy: deprecated alias; remove on/after 2026-11-01
+export { fingerprintRootKeyHex } from "./keyring.env.js"; // site-key-legacy: deprecated alias; remove on/after 2026-11-01
+export { inspectRootKeyMaterial } from "./keyring.env.js"; // site-key-legacy: deprecated alias; remove on/after 2026-11-01
+export { revealRootKeyMaterial } from "./keyring.env.js"; // site-key-legacy: deprecated alias; remove on/after 2026-11-01
+export { generateFileRootKey } from "./keyring.env.js"; // site-key-legacy: deprecated alias; remove on/after 2026-11-01
+export { deriveFromRootKey } from "./keyring.env.js"; // site-key-legacy: deprecated alias; remove on/after 2026-11-01
+export { deriveSigningSecretFromRootKey } from "./keyring.env.js"; // site-key-legacy: deprecated alias; remove on/after 2026-11-01

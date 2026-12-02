@@ -4,9 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "vitest";
-import { EnvOrFileKeyring, FixedRootKeyKeyring, fingerprintRootKeyHex, generateFileRootKey, RootKeyFileAlreadyExistsError, UnusableRootKeyError, } from "../keyring.env.js";
-import { createSiteKeySources } from "../root-key/sources.js";
-import { inspectSiteKeyMaterial as inspectKeyMaterial, revealSiteKeyMaterial as revealKeyMaterial } from "../root-key/material.js";
+import { EnvOrFileKeyring, FixedRootKeyKeyring, fingerprintRootKeyHex, generateFileRootKey, inspectRootKeyMaterial as inspectKeyMaterial, revealRootKeyMaterial as revealKeyMaterial, RootKeyFileAlreadyExistsError, UnusableRootKeyError, } from "../keyring.env.js";
 const ENV_VAR = "PLATFORM_TEST_INTEGRATIONS_ROOT_KEY";
 async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
     const dir = mkdtempSync(join(tmpdir(), "platform-keyring-test-"));
@@ -484,14 +482,7 @@ test("a caller-chosen salt changes the derived secret with root key and labels h
     assert.notDeepEqual(await treatment.derive(input), await baseline.derive(input));
 });
 
-/** Host fixture binds env/file locations to the same ordered reader used by current hosts. */
-function inspectionOptions({ envVarName, keyFilePath }: { envVarName: string; keyFilePath: string }) {
-    const sources = createSiteKeySources({ envName: envVarName, metadataFilename: "meta.json",
-        fields: { siteId: "id", siteKeyId: "keyId", fingerprint: "fingerprint" },
-        localSegments: [], sharedSegments: [], volumeSegments: [], legacyVolumeSegments: [],
-        assertHomeIsolation: () => {}, fs: { existsSync, readFileSync } });
-    return { sources: [{ kind: "env" }, { kind: "file", path: keyFilePath }], env: () => process.env,
-        siteKeyFilePathFrom: () => keyFilePath, readSiteKeySourceMaterial: sources.readSiteKeySourceMaterial };
-}
-function inspectRootKeyMaterial(options: { envVarName: string; keyFilePath: string }) { return inspectKeyMaterial(inspectionOptions(options)); }
-function revealRootKeyMaterial(options: { envVarName: string; keyFilePath: string }) { return revealKeyMaterial(inspectionOptions(options)); }
+/** Characterization host injects its live environment instead of library ambient reads. */
+const inspectionEnv = { read: ({ name }: { name: string }) => process.env[name] };
+function inspectRootKeyMaterial(options: Omit<Parameters<typeof inspectKeyMaterial>[0], "env">) { return inspectKeyMaterial({ ...options, env: inspectionEnv }); }
+function revealRootKeyMaterial(options: Omit<Parameters<typeof inspectKeyMaterial>[0], "env">) { return revealKeyMaterial({ ...options, env: inspectionEnv }); }

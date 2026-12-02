@@ -174,7 +174,7 @@ function header(headers: Readonly<Record<string, string>>, name: string): string
 
 /** text/*, JavaScript, SVG, HTML/XHTML, XML (incl. RSS/Atom/sitemaps), JSON (incl. +json);
  * a missing type is judged by the body. */
-function isAllowedContentType({ mediaType }: { mediaType: string }, _optional: Record<string, never> = {}): boolean {
+export function isAllowedContentType({ mediaType }: { mediaType: string }, _optional: Record<string, never> = {}): boolean {
   if (mediaType === "" || mediaType.startsWith("text/")) return true;
   return /^(?:image\/svg\+xml|application\/(?:javascript|ecmascript|xhtml\+xml|xml|json|[\w.+-]+\+(?:xml|json)))$/.test(mediaType);
 }

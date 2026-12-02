@@ -1,6 +1,9 @@
 import type { SecretsVaultService } from "./vault.service.js";
 import {
   VaultError,
+  isInVaultQueryScope,
+  type VaultQuery,
+  type VaultRepoPort,
   type VaultKind,
   type VaultMeta,
   type VaultOptions,
@@ -23,6 +26,45 @@ export interface VaultArchiveEntry {
 function assertPortable(kind: VaultKind, principalId: string | null): void {
   // Personal and MCP credentials require their own identity/configuration transport, outside v1.
   if (principalId !== null || ["personal-execution", "mcp-env", "mcp-auth"].includes(kind)) throw new VaultError({ code: "context" });
+}
+
+/** Capture through the owning service's authorization and parsers. Hosts supply exact scopes and
+ * attachment-filtered repositories; this helper never discovers other workspaces or principals.
+ * Diagnostics contain only a count, because even labels/IDs may contain pasted secrets.
+ * @example const captured = await captureVaultArchive({ vault, repo, queries: [siteScope] });
+ * @complexity O(rows + payload bytes), bounded to 2,000 rows by the transport contract.
+ */
+export async function captureVaultArchive(
+  { vault, queries, repo }: { vault: SecretsVaultService; queries: readonly VaultQuery[]; repo?: Pick<VaultRepoPort, "list"> },
+  _options: VaultOptions = {},
+): Promise<{ entries: VaultArchiveEntry[]; notices: string[] }> {
+  const entries: VaultArchiveEntry[] = [];
+  let omitted = 0, count = 0;
+  for (const query of queries) {
+    assertPortable(query.kind, query.principalId);
+    // Optional raw enumeration isolates unsupported metadata; every payload still passes get's
+    // exact identity, authorization, parser and AAD checks before it can enter the result.
+    for (const row of await (repo ?? vault).list(query)) {
+      if (++count > 2000) throw new VaultError({ code: "invalid-record" });
+      try {
+        assertArchiveQueryScope({ record: row, query });
+        const found = await vault.get(row);
+        appendVaultArchiveEntry({ entries, found });
+      } catch { omitted++; }
+    }
+  }
+  return { entries, notices: omitted ? [`${omitted} saved credential(s) could not be opened and were left out.`] : [] };
+}
+
+function assertArchiveQueryScope(scope: Parameters<typeof isInVaultQueryScope>[0], _optional: VaultOptions = {}): void {
+  if (!isInVaultQueryScope(scope)) throw new VaultError({ code: "context" });
+}
+
+function appendVaultArchiveEntry({ entries, found }: { entries: VaultArchiveEntry[]; found: Awaited<ReturnType<SecretsVaultService["get"]>> }, _optional: VaultOptions = {}): void {
+  if (!found) throw new VaultError({ code: "conflict" });
+  const s = found.summary;
+  entries.push({ id: s.id, kind: s.kind, ownerKey: s.ownerKey, binding: s.binding, provider: s.provider,
+    label: s.label, isDefault: s.isDefault, meta: s.meta, payload: found.payload });
 }
 
 /** Validate and re-seal every entry before the host atomically commits any of them. Keeping the

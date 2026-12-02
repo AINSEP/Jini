@@ -56,7 +56,9 @@ export type ArchiveReaderPort = (required: { archive: Uint8Array }, optional?: R
 /** Host computes the established sha256-hex digest; the ordered loader compares it to the manifest. */
 export type VerifyDigestPort = (required: { absoluteFilePath: string }, optional?: Record<string, never>) => Promise<string>;
 
-/** Package identity and executable import port supplied by the host. */
+/** STRUCTURAL mirrors of Phase 13, packages/agent-plugins/src/lifecycle/{trusted-plugin-files,
+ * contribution-loader}.ts. Both packages are L4; the host supplies the existing implementations.
+ * These are declarations only: no parallel trust, activation or contribution-loader owner. */
 export interface TrustedPluginPackage { readonly pluginId: string; readonly packageRoot: string }
 export type PluginModuleImportPort = (input: { readonly plugin: TrustedPluginPackage; readonly modulePath: string }) => Promise<{ readonly exported: unknown } | string>;
 export type { RemoveEntity } from "@jini-ai/core/contracts/site/plugins-host";

@@ -440,6 +440,17 @@ function validateContributionList(
  * @complexity O(fields.length + capabilities.length + hooks.length) — bounded by one manifest's
  * own declared arrays, never by external/unbounded input.
  */
+/**
+ * Validates one already-parsed manifest against BR-02 steps (2)-(6), collecting every applicable
+ * error rather than stopping at the first (BR-02: "collect ALL statically-determinable errors").
+ * Pure — no I/O, no mutation of `manifest`.
+ *
+ * @throws Nothing — validation failures are reported via the returned `errors` array, never a
+ * thrown error (this function itself cannot fail; a malformed top-level shape, e.g. `manifest`
+ * being `null` or an array, is itself a `MANIFEST_MALFORMED` entry in the result, not a throw).
+ * @complexity O(fields.length + capabilities.length + hooks.length) — bounded by one manifest's
+ * own declared arrays, never by external/unbounded input.
+ */
 export function validateManifest<H extends HookPoints>(
   required: ValidateManifestRequired<H>,
   _optional: ValidateManifestOptional = {}

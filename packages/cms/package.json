@@ -182,6 +182,7 @@
       "./admin-http/http/entity-not-live": "universal",
       "./admin-http/routes/settings/preview-feed-access": "universal",
       "./admin-http/sea-runtime": "node",
+      "./public-http/http/site/render/value-readers": "universal",
       "./core/value-readers": "universal",
       "./public-http/http/site/render/doc/doc-render-contract": "universal",
       "./public-http/http/site/render/doc/doc-nodes": "universal",
@@ -2293,6 +2294,11 @@
       "types": "./dist/public-http/http/site/render/media-placeholder.d.ts",
       "import": "./dist/public-http/http/site/render/media-placeholder.js",
       "default": "./dist/public-http/http/site/render/media-placeholder.js"
+    },
+    "./public-http/http/site/render/value-readers": {
+      "types": "./dist/core/value-readers.d.ts",
+      "import": "./dist/core/value-readers.js",
+      "default": "./dist/core/value-readers.js"
     },
     "./core/value-readers": {
       "types": "./dist/core/value-readers.d.ts",

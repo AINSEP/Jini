@@ -1,8 +1,8 @@
 /**
  * @module process
  *
- * OS process lifecycle primitives: spawn background and logged child processes,
- * probe liveness, enumerate process snapshots (POSIX `ps` / Windows `Get-CimInstance`),
+ * OS process lifecycle and stamp primitives: construct, decode and match host-defined stamps,
+ * spawn background and logged child processes, probe liveness, enumerate snapshots,
  * and stop a set of PIDs with SIGTERM-then-SIGKILL escalation.
  *
  * Uses `command` for invocation construction and a bounded shared probe for usage samples.
@@ -18,6 +18,23 @@ import { createCommandInvocation } from "./command.js";
 import { execFileBuffered } from "./shell.js";
 import { topReadings } from "./process-top-footprint.js";
 import { listPosixProcessSnapshots, listWindowsProcessSnapshots, parsePsUsage, parseCimUsage, processUsageCommand, processProbeOutput, parsePrivateWorkingSets, assertPrivateMemorySample } from "./process-probes.js";
+
+type ProcessStampShape = object;
+
+type ProcessStampField<TStamp extends ProcessStampShape> = Extract<keyof TStamp, string>;
+
+type ProcessStampContract<
+  TStamp extends ProcessStampShape,
+  TCriteria extends Partial<TStamp> = Partial<TStamp>,
+> = {
+  normalizeStamp(input: unknown): TStamp;
+  normalizeStampCriteria(input?: unknown): TCriteria;
+  stampFields: readonly ProcessStampField<TStamp>[];
+  stampFlags: { readonly [K in ProcessStampField<TStamp>]: string };
+};
+
+/** Deprecated re-export: import these from `@jini-ai/core/contracts/site/platform-process`; removed at the next major. */
+export type { ProcessPrivateMemory, ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
 
 export type SpawnProcessRequest = CommandInvocationRequest & {
   cwd?: string;
@@ -52,6 +69,108 @@ export function readFlagValue({ args, flagName }: { args: readonly string[]; fla
     }
   }
   return null;
+}
+
+/**
+ * Serialize a process stamp into `--flag=value` CLI arguments per the contract.
+ * Every stamp field must normalize to a string or an error is thrown.
+ *
+ * @param stamp - The stamp object to encode.
+ * @param contract - The stamp contract providing field list, flags, and normalization.
+ * @returns The `--flag=value` argument strings, one per stamp field.
+ */
+export function createProcessStampArgs<TStamp extends ProcessStampShape>(
+  { stamp, contract }: { stamp: TStamp; contract: ProcessStampContract<TStamp> },
+  _optional: Record<string, never> = {},
+): string[] {
+  const normalized = contract.normalizeStamp(stamp);
+  return contract.stampFields.map((field) => {
+    const value = normalized[field];
+    if (typeof value !== "string") {
+      throw new Error(`process stamp field ${field} must normalize to a string`);
+    }
+    return `${contract.stampFlags[field]}=${value}`;
+  });
+}
+
+/** @internal Split a command line string into whitespace-separated argument tokens. */
+function commandArgs({ command }: { command: string }, _optional: Record<string, never> = {}): string[] {
+  return command.trim().split(/\s+/).filter((part) => part.length > 0);
+}
+
+/**
+ * Decode a process stamp from a raw argument list per the contract, returning
+ * `null` when normalization fails (e.g. a required field is missing).
+ *
+ * @param args - The process argument list to read stamp flags from.
+ * @param contract - The stamp contract providing field list, flags, and normalization.
+ * @returns The decoded stamp, or `null` when it cannot be normalized.
+ */
+export function readProcessStamp<TStamp extends ProcessStampShape>(
+  { args, contract }: { args: readonly string[]; contract: ProcessStampContract<TStamp> },
+  _optional: Record<string, never> = {},
+): TStamp | null {
+  try {
+    const input = Object.fromEntries(
+      contract.stampFields.map((field) => [field, readFlagValue({ args, flagName: contract.stampFlags[field] })]),
+    );
+    return contract.normalizeStamp(input);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decode a process stamp from a full command-line string by tokenizing it first.
+ *
+ * @param command - The full command line to read stamp flags from.
+ * @param contract - The stamp contract providing field list, flags, and normalization.
+ * @returns The decoded stamp, or `null` when it cannot be normalized.
+ */
+export function readProcessStampFromCommand<TStamp extends ProcessStampShape>(
+  { command, contract }: { command: string; contract: ProcessStampContract<TStamp> },
+  _optional: Record<string, never> = {},
+): TStamp | null {
+  return readProcessStamp({ args: commandArgs({ command }), contract });
+}
+
+/**
+ * Test whether a stamp matches criteria: every criterion field that is set must
+ * equal the corresponding normalized stamp field; unset criteria fields match
+ * anything.
+ *
+ * @param stamp - The stamp to test.
+ * @param criteria - The partial criteria to match against (undefined matches all).
+ * @param contract - The stamp contract providing field list and normalization.
+ * @returns `true` when every specified criterion matches the stamp.
+ */
+export function matchesProcessStamp<TStamp extends ProcessStampShape, TCriteria extends Partial<TStamp> = Partial<TStamp>>(
+  { stamp, criteria, contract }: { stamp: TStamp; criteria: TCriteria | undefined; contract: ProcessStampContract<TStamp, TCriteria> },
+  _optional: Record<string, never> = {},
+): boolean {
+  const normalizedStamp = contract.normalizeStamp(stamp);
+  const normalizedCriteria = contract.normalizeStampCriteria(criteria ?? {});
+  return contract.stampFields.every((field) => {
+    const expected = normalizedCriteria[field as keyof TCriteria];
+    return expected == null || normalizedStamp[field] === expected;
+  });
+}
+
+/**
+ * Test whether a process snapshot's command line carries a stamp matching the
+ * criteria. Combines stamp decoding from the command with `matchesProcessStamp`.
+ *
+ * @param processInfo - A snapshot exposing at least the `command` string.
+ * @param criteria - The partial criteria to match against (undefined matches all).
+ * @param contract - The stamp contract providing field list and normalization.
+ * @returns `true` when the command carries a decodable stamp that matches.
+ */
+export function matchesStampedProcess<TStamp extends ProcessStampShape, TCriteria extends Partial<TStamp> = Partial<TStamp>>(
+  { processInfo, criteria, contract }: { processInfo: Pick<ProcessSnapshot, "command">; criteria: TCriteria | undefined; contract: ProcessStampContract<TStamp, TCriteria> },
+  _optional: Record<string, never> = {},
+): boolean {
+  const stamp = readProcessStampFromCommand({ command: processInfo.command, contract });
+  return stamp != null && matchesProcessStamp({ stamp, criteria, contract });
 }
 
 /** @internal Resolve once the child emits `spawn`, or reject on the child's `error` event. */

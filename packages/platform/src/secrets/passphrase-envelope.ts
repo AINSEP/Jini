@@ -1,4 +1,4 @@
-import { scrypt } from "node:crypto";
+import { randomBytes, scrypt } from "node:crypto";
 
 import { FixedRootKeyKeyring } from "./keyring.env.js";
 import { AesGcmSecretSealer } from "./secret-sealer.aesgcm.js";
@@ -21,6 +21,39 @@ interface ScryptHeader {
 interface Envelope {
   header: { format: typeof FORMAT; version: 1; kdf: ScryptHeader };
   sealed: SealedSecret;
+}
+
+/** Optional randomness port for reproducible wire fixtures; production uses Node's CSPRNG. */
+interface PassphraseEnvelopeOptions {
+  randomBytesFn?: (input: { byteLength: number }) => Uint8Array;
+}
+
+/** Encrypts a UTF-8 payload (up to 16 MiB) into portable JSON, without host key material.
+ * Uses asynchronous scrypt and the existing sealer; performs no filesystem or environment I/O.
+ * Rejects invalid inputs or randomness. Passphrases are not normalized; only an empty one is refused,
+ * because sealing under "" turns the export into obfuscation (strength policy stays with the host).
+ * @complexity O(n + N*r*p) time and O(n + N*r) space for n payload bytes and bounded KDF costs.
+ */
+export async function sealWithPassphrase(
+  { payload, passphrase }: { payload: string; passphrase: string },
+  options: PassphraseEnvelopeOptions = {},
+): Promise<string> {
+  assertText(payload, MAX_PAYLOAD_BYTES);
+  assertText(passphrase, MAX_PAYLOAD_BYTES);
+  if (passphrase === "") throw new TypeError("Passphrase envelope: passphrase must not be empty");
+  const randomBytesFn = options.randomBytesFn ?? (({ byteLength }) => randomBytes(byteLength));
+  const salt = Buffer.from(randomBytesFn({ byteLength: 16 }));
+  if (salt.length !== 16) throw new TypeError("Passphrase envelope: salt must contain exactly 16 bytes");
+  const header: Envelope["header"] = {
+    format: FORMAT, version: 1,
+    kdf: { name: "scrypt", salt: salt.toString("hex"), N: 32768, r: 8, p: 1 },
+  };
+  const keyring = await deriveKeyring({ passphrase, kdf: header.kdf });
+  const sealer = new AesGcmSecretSealer({ keyring }, { randomBytesFn });
+  const sealed = await sealer.seal({
+    plaintext: payload, key: await keyring.activeKey({}), aad: JSON.stringify(header),
+  });
+  return JSON.stringify({ header, sealed });
 }
 
 /** Authenticates a portable JSON envelope before returning its exact UTF-8 payload.
