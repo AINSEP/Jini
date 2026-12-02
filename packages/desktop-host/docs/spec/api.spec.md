@@ -142,7 +142,7 @@ if (lock.claim({ onSecondInstance: () => windows.showMainWindow() })) {
 | `createElectronShellPort(required:ElectronShellSurfaces)` | `ShellPort` |
 | `createTauriDesktopHost(required:TauriDesktopHostSurfaces, optional:Partial<DesktopHostPorts> = {})` | `DesktopHost` |
 | `createTauriSingleInstanceLockPort({api:TauriSingleInstanceApi})` | `SingleInstanceLockPort` |
-| `createTauriWindowLifecyclePort({createTauriWindow:TauriWindowFactory})` | `WindowLifecyclePort` |
+| `createTauriWindowLifecyclePort({createTauriWindow:TauriWindowFactory}, optional = {labelPrefix?})` | `WindowLifecyclePort` |
 | `createTauriProtocolHandlerPort({})` | `ProtocolHandlerPort`; method throws |
 | `createTauriRenderService({})` | `RenderService`; methods reject |
 | `createTauriShellPort(required:TauriShellSurfaces)` | `ShellPort`; recent directories unsupported |

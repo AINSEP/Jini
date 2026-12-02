@@ -21,6 +21,21 @@ describe('createTauriWindowLifecyclePort', () => {
     expect(port.getMainWindow()).toBeNull();
   });
 
+  it('numbers window labels per port, under an optional prefix', async () => {
+    const { factory } = createFakeTauriWindowFactory({});
+    const labels: string[] = [];
+    const spyFactory: typeof factory = (requiredArgs, options = {}) => {
+      labels.push(requiredArgs.label);
+      return factory(requiredArgs, options);
+    };
+    const first = createTauriWindowLifecyclePort({ createTauriWindow: spyFactory });
+    const second = createTauriWindowLifecyclePort({ createTauriWindow: spyFactory }, { labelPrefix: 'secondary' });
+    await first.createWindow({ url: 'https://example.test/' });
+    await first.createWindow({ url: 'https://example.test/' });
+    await second.createWindow({ url: 'https://example.test/' });
+    expect(labels).toEqual(['jini-desktop-host-1', 'jini-desktop-host-2', 'secondary-1']);
+  });
+
   it('passes explicit width/height through to the Tauri window factory', async () => {
     const { factory } = createFakeTauriWindowFactory({});
     let capturedOptions: Parameters<typeof factory>[1] | undefined;

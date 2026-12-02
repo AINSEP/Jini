@@ -8,10 +8,23 @@ export interface TauriWindowHandle extends WindowHandle {
 
 export type TauriWindowLifecyclePort = WindowLifecyclePort<TauriWindowHandle>;
 
-let windowLabelCounter = 0;
-function nextWindowLabel(): string {
-  windowLabelCounter += 1;
-  return `jini-desktop-host-${windowLabelCounter}`;
+/** Optional knobs for {@link createTauriWindowLifecyclePort}. */
+export interface TauriWindowLifecycleOptions {
+  /**
+   * Prefix for the labels this port gives its windows (`<prefix>-<n>`, n counting from 1 per port).
+   * Tauri requires labels unique per app, so a host that builds more than one port against the
+   * same app must give each a distinct prefix. @default 'jini-desktop-host'
+   */
+  labelPrefix?: string;
+}
+
+/** A label sequence owned by one port, so window numbering is per port rather than per process. */
+function createWindowLabelSequence({ labelPrefix }: { labelPrefix: string }): () => string {
+  let count = 0;
+  return () => {
+    count += 1;
+    return `${labelPrefix}-${count}`;
+  };
 }
 
 function toWindowHandle(win: TauriWindowLike): TauriWindowHandle {
@@ -42,7 +55,11 @@ function toWindowHandle(win: TauriWindowLike): TauriWindowHandle {
   };
 }
 
-export function createTauriWindowLifecyclePort({ createTauriWindow }: { createTauriWindow: TauriWindowFactory }): TauriWindowLifecyclePort {
+export function createTauriWindowLifecyclePort(
+  { createTauriWindow }: { createTauriWindow: TauriWindowFactory },
+  { labelPrefix = 'jini-desktop-host' }: TauriWindowLifecycleOptions = {},
+): TauriWindowLifecyclePort {
+  const nextWindowLabel = createWindowLabelSequence({ labelPrefix });
   return withMainWindowTracking({ createWindowImpl: async (requiredArgs: Pick<WindowCreateOptions, 'url'>, optionalArgs: Omit<WindowCreateOptions, 'url'> = {}) => {
     const options = { ...optionalArgs, ...requiredArgs };
     const win = await createTauriWindow({ label: nextWindowLabel(), url: options.url }, {
