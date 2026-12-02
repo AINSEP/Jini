@@ -2,7 +2,7 @@
 import { MAX_SKILL_BYTES, MAX_SKILL_FILES, MAX_SKILL_FILE_BYTES, decodeSkillBase64, SkillInputError } from "./validation.js";
 import type { SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 import type { SkillFetchPort } from "./ports.js";
-import { createGitHubJsonReader, type GitHubJson } from "./adapters/github-rest.js";
+import { createGitHubJsonReader, gitHubRepoApiBase, type GitHubJson } from "./adapters/github-rest.js";
 
 export interface GitHubSkillSource { readonly githubUrl: string; readonly commit: string }
 
@@ -28,7 +28,7 @@ const REGULAR_FILE_MODES = ["100644", "100755"];
  */
 export async function fetchGitHubSkill({ githubUrl, fetch: fetchImpl }: { githubUrl: string; fetch: SkillFetchPort }, _optional: Record<string, never> = {}) {
   const { owner, repo, ref, prefix } = parseGitHubSkillUrl({ githubUrl });
-  const base = `https://api.github.com/repos/${owner}/${repo}`;
+  const base = gitHubRepoApiBase({ owner, repo });
   // One deadline for the whole fetch, including streaming response bodies.
   const json = createGitHubJsonReader({ fetch: fetchImpl, signal: AbortSignal.timeout(30_000) });
   const commit = (await json(`${base}/commits/${encodeURIComponent(ref)}`)).sha;

@@ -3,6 +3,14 @@ import type { SkillFetchPort } from "../ports.js";
 
 export type GitHubJson = (endpoint: string) => Promise<Record<string, unknown>>;
 
+/** GitHub's REST API origin — the only host the skill installer requests from. */
+export const GITHUB_API_ORIGIN = "https://api.github.com";
+
+/** REST base for one repository. Callers pass segments already validated as plain names. */
+export function gitHubRepoApiBase({ owner, repo }: { owner: string; repo: string }, _optional: Record<string, never> = {}): string {
+  return `${GITHUB_API_ORIGIN}/repos/${owner}/${repo}`;
+}
+
 /** One JSON endpoint reader sharing the redirect policy, accept header and deadline. */
 export function createGitHubJsonReader({ fetch: fetchImpl, signal }: { fetch: SkillFetchPort; signal: AbortSignal }, _optional: Record<string, never> = {}): GitHubJson {
   return async endpoint => {
