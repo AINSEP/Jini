@@ -4,6 +4,7 @@ import { test } from "vitest";
 import { getEffective } from "../settings.js";
 import { InMemorySettingsRepo } from "../repo.memory.js";
 import type { SettingDefinitionRecord, SettingValueRecord } from "../types.js";
+import type { JsonValue } from "../../primitives/index.js";
 
 const NOW = "2026-07-11T00:00:00.000Z";
 
@@ -162,4 +163,21 @@ test("getEffective returns null for a tombstoned key (EC-10)", async () => {
     namespace: def.namespace, key: def.key, scopeContext: {} }
   );
   assert.equal(result, null);
+});
+
+test("getEffective coerces a value stored under a stale def_version in memory, no write-back (AC-21/EC-08)", async () => {
+  const coercers = new Map([["upcase", ({ value }: { value: JsonValue }) => (typeof value === "string" ? value.toUpperCase() : value)]]);
+  const def = definition({ version: 2, coercionTag: "upcase" });
+  const staleValue = value({ scope: "global", valueJson: "lowercase", defVersion: 1 });
+  const repo = new InMemorySettingsRepo({ definitions: [def], globalValues: [staleValue] });
+
+  const result = await getEffective(
+    { deps: { repo },
+    namespace: def.namespace, key: def.key, scopeContext: {} },
+    { coercers },
+  );
+
+  assert.equal(result?.value, "LOWERCASE");
+  const stillStale = await repo.getGlobalValue(def.settingId);
+  assert.equal(stillStale?.defVersion, 1, "no write-back — the stored row keeps its original defVersion");
 });

@@ -215,7 +215,25 @@ export type RuntimeStdoutPolicy =
    */
   | { readonly buffering: 'live' }
   /** Sanitize complete stdout lines before live delivery; partial lines remain bounded by the host. */
-  | { readonly buffering: 'line'; readonly sanitize: (requiredArgs: { fullText: string }) => string };
+  | { readonly buffering: 'line'; readonly sanitize: (requiredArgs: { fullText: string }) => string }
+  /**
+   * Accumulate every stdout chunk and forward the whole thing exactly once,
+   * after the child process closes. For adapters that can print a secret
+   * (e.g. an interactive OAuth URL) to stdout and *still exit 0*, where the
+   * only safe moment to decide what the user sees is after the output is
+   * complete.
+   */
+  | {
+      readonly buffering: 'until-close';
+      /**
+       * Last transform applied to the fully-accumulated stdout before it is
+       * emitted. Receives the concatenation of every chunk; returns what the
+       * client may see. Must be pure and must not throw — the caller has
+       * nothing better to fall back on than the unsanitized text, so a
+       * throwing sanitizer is the leak it was added to prevent.
+       */
+      readonly sanitize?: (requiredArgs: { fullText: string }) => string;
+    };
 
 /**
  * Context for {@link RuntimeLock.acquire}, so a def can decide whether the
@@ -692,3 +710,48 @@ export interface AcpModelProbe {
   detectMetadata?(requiredArgs: Pick<AcpModelProbeRequest, 'bin' | 'args'>,
     optionalArgs?: Omit<AcpModelProbeRequest, 'bin' | 'args'>): Promise<{ models: RuntimeModelOption[]; currentModelId: string | null }>;
 }
+
+/**
+ * Context for {@link RuntimeLockHold.waitForHandoff} — everything a def needs
+ * to observe the spawned process confirming it consumed the guarded side
+ * effect, without the caller handing over a `ChildProcess` (which would couple
+ * `RuntimeAgentDef` to `node:child_process`'s process model for a concern that
+ * is really just "did the child read the file yet").
+ */
+export type RuntimeLockHandoffContext = {
+  /**
+   * The temp path the caller staged into `RuntimeContext.agentLogFilePath`
+   * for this spawn — `undefined` when the def did not declare
+   * `needsAgentLogFile`, or the caller could not stage one.
+   */
+  readonly logFilePath: string | undefined;
+  /** The same value {@link RuntimeLockAcquireContext.model} carried. */
+  readonly model: string | undefined;
+  /**
+   * Aborts once the spawned process has exited. A def that polls for its
+   * handoff signal should pass this straight into its poller so the poll
+   * stops promptly instead of running out its own timeout against a log file
+   * that will never grow again.
+   */
+  readonly processExited: AbortSignal;
+};
+
+/** A held {@link RuntimeLock}. See that type's doc for the release contract. */
+export type RuntimeLockHold = {
+  /**
+   * Releases the lock. **Must be idempotent** — the caller invokes it on
+   * whichever of `waitForHandoff` settling or process exit happens first, and
+   * makes no attempt to suppress the second.
+   */
+  readonly release: () => void;
+  /**
+   * Resolves once the spawned process has demonstrably consumed the guarded
+   * side effect, at which point the caller releases. Rejecting is treated
+   * exactly like resolving (the caller releases either way — a lock held
+   * forever because a watcher threw is worse than an early release).
+   *
+   * Omit it to hold the lock for the child's entire lifetime: the caller then
+   * releases only on process exit.
+   */
+  readonly waitForHandoff?: (context: RuntimeLockHandoffContext) => Promise<void>;
+};

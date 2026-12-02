@@ -104,6 +104,7 @@ export { normalizeToolInput, withNormalizationNotes, ToolInputNormalizationError
 export { decodeToolInputObject, unwrapToolInputEnvelope } from './tool-input-envelope.js';
 export {
   dispatchByIdPresence,
+  renameInputSelector,
   renameInputSelectors,
   renameSchemaSelector,
   rewriteSchemaDescriptions,
@@ -129,3 +130,5 @@ export {
 } from './batch-tool-inputs.js';
 
 export type { MediaProviderCatalogPolicy, MediaProviderOption, ProviderPreset, ProviderPresetKind } from './provider-catalog.js';
+
+export { ToolRegistryToken } from './tool-tokens.js';

@@ -14,16 +14,19 @@ function registryWith(descriptors: readonly ToolDescriptor[]): ToolRegistry {
 }
 
 describe('wire-name projection', () => {
-  it('maps dotted, long, Unicode, empty and prototype-like IDs within conservative wire limits', () => {
+  it('round trips dotted, long, Unicode, empty and prototype-like IDs within conservative wire limits', () => {
     const ids = ['content_read.menu', 'a'.repeat(300), 'region/☃', '', '7pages', '__proto__', 'constructor', 'safe_name'];
     const names = createToolNameMap({ toolIds: ids });
     const wires = ids.map(toolId => names.wireNameFor({ toolId })!);
     expect(new Set(wires).size).toBe(ids.length);
-    for (const wireName of wires) {
+    for (const [i, wireName] of wires.entries()) {
       expect(wireName).toMatch(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
+      expect(names.toolIdFor({ wireName })).toBe(ids[i]);
     }
     expect(names.wireNameFor({ toolId: 'safe_name' })).toBe('safe_name');
     expect(names.wireNameFor({ toolId: 'missing' })).toBeUndefined();
+    expect(names.toolIdFor({ wireName: 'missing' })).toBeUndefined();
+    expect(names.toolIdFor({ wireName: 'content_read.menu' })).toBeUndefined();
   });
 
   it('reserves native and transport names and resolves collisions independently of source order', () => {
@@ -39,7 +42,9 @@ describe('wire-name projection', () => {
     for (const toolId of new Set(ids)) {
       const wireName = first.wireNameFor({ toolId })!;
       expect(second.wireNameFor({ toolId })).toBe(wireName);
+      expect(first.toolIdFor({ wireName })).toBe(toolId);
     }
+    expect(first.toolIdFor({ wireName: 'describe_tool' })).toBeUndefined();
   });
 
   it('keeps collision suffixes inside the maximum name length', () => {
@@ -47,6 +52,7 @@ describe('wire-name projection', () => {
     const names = createToolNameMap({ toolIds: [toolId] }, { reservedNames: [toolId] });
     const wireName = `${'a'.repeat(62)}_1`;
     expect(names.wireNameFor({ toolId })).toBe(wireName);
+    expect(names.toolIdFor({ wireName })).toBe(toolId);
   });
 });
 
@@ -73,7 +79,7 @@ describe('run-scoped exposure', () => {
     expect(batchItemRequiredFields({ inputSchema: exposed.inputSchema })).toEqual(['root', 'path']);
   });
 
-  it('isolates promotions, revisions and published names across two runs', () => {
+  it('isolates promotions, revisions and reverse lookup across two runs', () => {
     const registry = registryWith([{ id: 'one.read' }, { id: 'two.write' }]);
     const first = createToolExposure({ registry });
     const second = createToolExposure({ registry });
@@ -85,12 +91,12 @@ describe('run-scoped exposure', () => {
     expect(initial).toEqual({ revision: 0, tools: [], schemaBytes: 0 });
     expect(second.getSnapshot({})).toEqual(initial);
     const wireName = delta.snapshot.tools[0]!.wireName;
-    expect(first.getSnapshot({}).tools).toEqual([{ wireName, descriptor: { id: 'one.read' } }]);
-    expect(second.getSnapshot({}).tools).toEqual([]);
+    expect(first.resolveToolId({ wireName })).toBe('one.read');
+    expect(second.resolveToolId({ wireName })).toBeUndefined();
     second.promote({ toolIds: ['two.write'] });
     expect(first.getSnapshot({}).tools.map(tool => tool.descriptor.id)).toEqual(['one.read']);
     expect(second.getSnapshot({}).tools.map(tool => tool.descriptor.id)).toEqual(['two.write']);
-    expect(Object.keys(first).sort()).toEqual(['getSnapshot', 'promote']);
+    expect(Object.keys(first).sort()).toEqual(['getSnapshot', 'promote', 'resolveToolId']);
   });
 
   it('serializes concurrent promotions without duplicate publication, lost updates or mutable old snapshots', async () => {
@@ -158,7 +164,7 @@ describe('run-scoped exposure', () => {
     expect(fresh.snapshot.tools[0]!.descriptor.description).toBe('v2');
     registrations.replace({ registrations: [] });
     expect(registry.has({ toolId: 'read.card' })).toBe(false);
-    expect(scope.getSnapshot({})).toBe(first);
+    expect(scope.resolveToolId({ wireName: first.tools[0]!.wireName })).toBe('read.card');
   });
 
   it('admits newly registered descriptors without changing already published wire names', () => {
@@ -169,8 +175,8 @@ describe('run-scoped exposure', () => {
     const next = scope.promote({ toolIds: [original.wireName] });
     expect(next.snapshot.tools[0]).toBe(original);
     expect(next.snapshot.tools[1]!.wireName).not.toBe(original.wireName);
-    expect(next.snapshot.tools[0]!.descriptor.id).toBe('one.read');
-    expect(next.snapshot.tools[1]!.descriptor.id).toBe(original.wireName);
+    expect(scope.resolveToolId({ wireName: original.wireName })).toBe('one.read');
+    expect(scope.resolveToolId({ wireName: next.snapshot.tools[1]!.wireName })).toBe(original.wireName);
   });
 
   it('uses host-filtered descriptors and never promotes an ID missing from that source', () => {
@@ -179,7 +185,7 @@ describe('run-scoped exposure', () => {
     const delta = scope.promote({ toolIds: ['hidden', 'absent', 'visible', 'hidden'] });
     expect(delta.added).toEqual(['visible']);
     expect(delta.skipped).toEqual([{ toolId: 'hidden', reason: 'not-found' }, { toolId: 'absent', reason: 'not-found' }]);
-    expect(delta.snapshot.tools.map(tool => tool.descriptor.id)).toEqual(['visible']);
+    expect(scope.resolveToolId({ wireName: 'hidden' })).toBeUndefined();
     expect(registry.has({ toolId: 'hidden' })).toBe(true);
   });
 });
@@ -193,9 +199,9 @@ describe('bounded promotion', () => {
     expect(delta.added).toEqual(['two']);
     expect(delta.skipped).toEqual([{ toolId: 'three', reason: 'tool-limit' }]);
     expect(delta.snapshot.tools.map(tool => tool.descriptor.id)).toEqual(['one', 'two']);
-    expect(delta.snapshot.tools[0]).toEqual({ wireName: 'one', descriptor: { id: 'one' } });
-    expect(delta.snapshot.tools[1]).toEqual({ wireName: 'two', descriptor: { id: 'two' } });
-    expect(delta.snapshot.tools).toHaveLength(2);
+    expect(scope.resolveToolId({ wireName: 'one' })).toBe('one');
+    expect(scope.resolveToolId({ wireName: 'two' })).toBe('two');
+    expect(scope.resolveToolId({ wireName: 'three' })).toBeUndefined();
     expect(registry.list({}).map(tool => tool.id)).toEqual(['one', 'two', 'three']);
   });
 
@@ -252,7 +258,7 @@ describe('bounded promotion', () => {
     const before = scope.promote({ toolIds: ['first'] }).snapshot;
     expect(() => scope.promote({ toolIds: ['valid', 'bad'] })).toThrow(ToolExposureError);
     expect(scope.getSnapshot({})).toBe(before);
-    expect(scope.getSnapshot({}).tools.map(tool => tool.descriptor.id)).toEqual(['first']);
+    expect(scope.resolveToolId({ wireName: 'valid' })).toBeUndefined();
     expect(scope.promote({ toolIds: ['valid'] }).added).toEqual(['valid']);
     expect(scope.getSnapshot({}).revision).toBe(2);
   });

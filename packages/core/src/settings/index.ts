@@ -47,6 +47,7 @@ export { InMemorySettingsRepo } from "./repo.memory.js";
 
 export {
   type DefinitionInput,
+  type SettingCoercer,
   validateDefinitionInput,
   validateValueAgainstSchema,
   invalidateDefinitionNamespaceCache,
@@ -134,16 +135,16 @@ export {
   type SettingsToolDeps,
 } from "./tool-registrations.js";
 
-/** The settings-dialog chrome copy (15 generic tab labels/subtitles), shared across every host. */
-export { SETTINGS_DIALOG_DICTIONARIES } from "./dictionaries/index.js";
-export { AGENT_WRITE_CONFIRMATION_SETTINGS, type AgentSettingWriteRule } from "./agent-write-denylist.js";
-export type { SettingsWriteConfirmation } from "./agent-value-write-tools.js";
+/** The settings-dialog chrome copy (23 generic tab labels/subtitles), shared across every host. */
+export { SETTINGS_DIALOG_DICTIONARIES, translateSettingsDialog } from "./dictionaries/index.js";
+export { AGENT_WRITE_CONFIRMATION_SETTINGS, AGENT_WRITE_DENIED_SETTINGS, findAgentWriteRule, type AgentSettingWriteRule } from "./agent-write-denylist.js";
+export type { SettingsWriteConfirmation, SettingsValueWriteToolId } from "./agent-value-write-tools.js";
 
 export type { SettingsPrincipalLookupPort } from "./principal-lookup.js";
 
 export type {
   Authorize, SettingsPermissions, SettingsService,
-  EffectiveSettingRow, RawSetting, UserLayerReadTarget,
+  EffectiveSettingRow, RawSetting, TargetWorkspaceResolution, UserLayerReadTarget,
 } from "./route-policy.js";
 export { resolveTargetWorkspaceId, resolveUserLayerReadTarget, settingsWritePermission } from "./route-policy.js";
 export { applyDefinitions, createCmsSettingsService, createCmsSettingsChangeFeed } from "./cms-adapter.js";

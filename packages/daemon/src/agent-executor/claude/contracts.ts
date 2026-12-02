@@ -4,6 +4,11 @@ type ConfigDirSlot = NonNullable<AgentRuntimeStrategies['configDir']>;
 /** Match the injected config-directory staging slot, including exact optional seam semantics. */
 export type ClaudeConfigDirIsolationOptions = NonNullable<NonNullable<Parameters<ConfigDirSlot['stage']>[1]>['seams']>;
 
+/** Staged directory returned by the injected configuration strategy. */
+export type PreparedClaudeConfigDir = Awaited<ReturnType<ConfigDirSlot['stage']>>;
+/** Filesystem seams accepted by that same strategy. */
+export type ClaudeConfigDirSeams = Required<ClaudeConfigDirIsolationOptions>;
+
 export interface ClaudeExecutorOptions {
   /**
    * Finding 1 of SEC-assistant-env-isolation-2026-09-07's injectable filesystem seams — see

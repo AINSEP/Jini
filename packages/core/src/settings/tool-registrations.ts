@@ -51,9 +51,10 @@ export interface SettingsToolDeps {
   settingsUiTabsReady: Promise<void>;
   settingsRepo: SettingsRepoPort;
   principalRepo: SettingsPrincipalLookupPort;
-  /** Host denials are explicit policy, never agent inputs. */
+  /** Host extensions: explicit deny or human-confirmation rules, never agent inputs. */
   extraDeniedSettings?: readonly AgentSettingWriteRule[];
-  /** Host confirmation policy replaces the package defaults. */
+  extraConfirmationSettings?: readonly AgentSettingWriteRule[];
+  /** Host policy replaces the package defaults; extensions still add explicit protected keys. */
   confirmationSettings?: readonly AgentSettingWriteRule[];
   /** Must obtain an authenticated human card decision; absent means protected keys fail closed.
    * `options` is the invoking transport's execution options (its `emitSurface`), forwarded from the
@@ -86,7 +87,13 @@ async function resolveOwnOrOtherPrincipalRead({ routeDeps, input, ctx, permissio
   const workspaceId = routeDeps.workspaceId;
   const requestedPrincipalId = optionalString({ input, key: "principalId" });
   const callerPrincipalId = ctx.principal.id;
-  // Omitted targets read the caller's user layer. An explicit empty string still needs the other-user grant.
+  // Defaults to the CALLER, never to `undefined`. `undefined` does not mean "the caller" to
+  // `getEffective` — it means "skip the user layer entirely" (`settings.ts`'s
+  // `if (workspaceId && principalId)` guard), so an omitted `principalId` would otherwise make
+  // every read tool report the workspace/global/default value while silently ignoring the
+  // operator's own — a read tool that cannot see the layer the operator is actually looking at
+  // does not fail loudly; it produces confident wrong answers.
+  // An explicit empty string still needs the other-user grant.
   const principalId = requestedPrincipalId ?? callerPrincipalId;
   if (principalId !== callerPrincipalId) {
     await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: callerPrincipalId, permission: CROSS_PRINCIPAL_SETTINGS_READ_PERMISSION }, { entityType: "setting-value" });

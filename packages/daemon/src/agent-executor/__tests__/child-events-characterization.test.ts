@@ -5,6 +5,7 @@ import { delegatedResultMarker } from '@jini-ai/protocol';
 import type { RunProtocolEvent } from '@jini-ai/protocol';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
+import type { ToolExecutionResult } from '../../tool-executor-types.js';
 import { createFakeChild, createDef, stopResult, flush } from './r8a-rig.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
 import type { AgentStreamSink } from '../../ports/agent-runtime.js';
@@ -27,7 +28,7 @@ async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[
     streams: agentRuntimeFixture().streams, strategies: agentRuntimeFixture().strategies, identityKind: agentRuntimeFixture().models.identityKind,
     def: createDef({ streamFormat: 'claude-stream-json', promptInputFormat: 'stream-json' }),
     streamFormat: 'claude-stream-json', onCleanupFailure: vi.fn(), cleanupStagedFiles: async () => {},
-    journal: undefined, classifyFailure: undefined,
+    journal: undefined, continuation: undefined, classifyFailure: undefined,
     bufferedStdoutMaxBytes: 1024, expectsJiniBridge: false, bridgeProbeEntry: undefined,
     probeMcpBridge: vi.fn(), listProcessSnapshots: async () => [],
     collectProcessTreePids: () => [], stopProcesses: async () => stopResult, ...overrides,
@@ -36,7 +37,7 @@ async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[
 }
 
 const structuredFormats = ['claude-stream-json', 'qoder-stream-json', 'json-event-stream'] as const;
-const stdoutPolicies = ['live', 'line'] as const;
+const stdoutPolicies = ['live', 'line', 'until-close'] as const;
 const malformedCases = structuredFormats.flatMap(streamFormat => stdoutPolicies.map(buffering => ({ streamFormat, buffering })));
 
 it.each(malformedCases)('contains malformed $streamFormat stdout with $buffering buffering', async ({ streamFormat, buffering }) => {
@@ -53,7 +54,7 @@ it.each(malformedCases)('contains malformed $streamFormat stdout with $buffering
   }) });
   wireChildLifecycle(rig.ctx);
   expect(() => rig.child.stdout.emit('data', 'bad\n')).not.toThrow();
-  rig.child.stdout.emit('data', 'kept\n');
+  if (buffering !== 'until-close') rig.child.stdout.emit('data', 'kept\n');
   rig.child.emit('close', 0, null);
   expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('failed');
   expect(rig.events.filter(event => event.kind === 'error').map(event => event.payload.message)).toEqual([
@@ -61,7 +62,7 @@ it.each(malformedCases)('contains malformed $streamFormat stdout with $buffering
     'R8a Agent ended with an error.',
   ]);
   expect(JSON.stringify(rig.events.filter(event => event.kind === 'error'))).not.toContain('private-token');
-  expect(rig.events).toContainEqual(expect.objectContaining({
+  if (buffering !== 'until-close') expect(rig.events).toContainEqual(expect.objectContaining({
     kind: 'agent', payload: { type: 'text_delta', delta: 'kept\n' },
   }));
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'failed' } });
@@ -109,9 +110,12 @@ it('child: cancel during close drain cancels the run and pairs unresolved tools'
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'canceled' } });
 });
 
-// Read child.pid only when the queued task executes.
-it('reads PID when its FIFO task executes and preserves tool-result order', async () => {
-  const rig = await fixture({ startingModel: 'held-model' });
+// Mutations: read child.pid or compute projectEcho before enqueueing its task.
+it('reads PID and delegated echo projection only when their FIFO tasks execute', async () => {
+  let matches = false;
+  const rig = await fixture({ startingModel: 'held-model', delegatedResultCorrelation: {
+    record() {}, matches: () => matches, clearRun() {},
+  } });
   const gate = deferred();
   const entered = deferred();
   const emit = rig.lifecycle.emit.bind(rig.lifecycle);
@@ -128,24 +132,25 @@ it('reads PID when its FIFO task executes and preserves tool-result order', asyn
     type: 'tool_result', tool_use_id: 'C', content: [delegatedResultMarker({ toolUseId: 'B' }), { type: 'text', text: 'result' }],
   }] } }) + '\n');
   rig.child.pid = 7200;
+  matches = true;
   rig.child.emit('close', 0, null);
   gate.resolve();
   await rig.lifecycle.waitForTerminal({ runId: rig.runId });
   const init = rig.events.findIndex(event => event.kind === 'agent' && event.payload.type === 'status' && event.payload.label === 'initializing');
   const echo = rig.events.findIndex(event => event.kind === 'agent' && event.payload.type === 'tool_result');
   expect(rig.events[init]).toMatchObject({ payload: { childPid: 7200 } });
-  expect(rig.events[echo]).toMatchObject({ payload: { content: `${delegatedResultMarker({ toolUseId: 'B' }).text}\nresult` } });
+  expect(rig.events[echo]).toMatchObject({ payload: { content: 'Result shown by delegated call B.' } });
   expect(init).toBeGreaterThan(-1);
   expect(echo).toBeGreaterThan(init);
   expect(rig.events.at(-1)?.kind).toBe('end');
 });
 
-// Mutation: capture the queue tail before flushing the sanitized line.
+// Mutation: capture the queue tail before flushBufferedStdout.
 it('journals raw bytes and flushes sanitized stdout before reading the close FIFO tail', async () => {
   const record = vi.fn(async () => {});
   const rig = await fixture({ streamFormat: 'plain', def: createDef({ stdoutPolicy: {
-    buffering: 'line', sanitize: ({ fullText }) => fullText.replace('private', 'safe'),
-  } }), journal: { record } });
+    buffering: 'until-close', sanitize: ({ fullText }) => fullText.replace('private', 'safe'),
+  } }), journal: { record, read: async () => [] } });
   const gate = deferred();
   const entered = deferred();
   const emit = rig.lifecycle.emit.bind(rig.lifecycle);
@@ -172,6 +177,50 @@ it('journals raw bytes and flushes sanitized stdout before reading the close FIF
   ]);
 });
 
+// Mutations: remove finally/resume or inject stdin before awaiting the result append.
+it('resumes the watchdog after tool rejection and persists the error before injecting stdin', async () => {
+  const tool = deferred<ToolExecutionResult>();
+  const entered = deferred();
+  const gate = deferred();
+  const order: string[] = [];
+  const rig = await fixture({ continuation: { principal: { id: 'test' }, autonomousToolNames: new Set(['Bash']),
+    toolExecutor: {
+      execute: async () => { order.push('execute'); return tool.promise; },
+      resumeConfirmation() {}, cancel() {}, getAuditRecord: () => null,
+    },
+  } });
+  vi.spyOn(rig.lifecycle, 'suspendSlowRunNotice').mockImplementation(() => { order.push('suspend'); });
+  vi.spyOn(rig.lifecycle, 'resumeSlowRunNotice').mockImplementation(() => { order.push('resume'); });
+  const emit = rig.lifecycle.emit.bind(rig.lifecycle);
+  vi.spyOn(rig.lifecycle, 'emit').mockImplementation(async args => {
+    if (args.input.event === 'agent' && args.input.data.type === 'tool_result') {
+      order.push('append'); entered.resolve(); await gate.promise;
+    }
+    return emit(args);
+  });
+  const write = vi.fn((_line: string) => { order.push('write'); return true; });
+  Object.assign(rig.child.stdin, { write });
+  wireChildLifecycle(rig.ctx);
+  rig.child.stdout.emit('data', JSON.stringify({ type: 'assistant', message: {
+    id: 'm1', content: [{ type: 'tool_use', id: 'tu-1', name: 'Bash', input: { command: 'ls' } }], stop_reason: 'tool_use',
+  } }) + '\n');
+  await flush();
+  expect(order).toEqual(['suspend', 'execute']);
+  tool.reject(new Error('tool rejected'));
+  await entered.promise;
+  expect(order).toEqual(['suspend', 'execute', 'resume', 'append']);
+  expect(write).not.toHaveBeenCalled();
+  gate.resolve();
+  await flush();
+  expect(order).toEqual(['suspend', 'execute', 'resume', 'append', 'write']);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(write.mock.calls[0]![0])).toMatchObject({ type: 'user', message: {
+    content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'tool rejected', is_error: true }],
+  } });
+  rig.child.emit('close', 0, null);
+  await rig.lifecycle.waitForTerminal({ runId: rig.runId });
+});
+
 it('parses the final complete Claude event even without a newline before process close', async () => {
   const rig = await fixture({ def: createDef({
     streamFormat: 'claude-stream-json', promptViaStdin: true, promptInputFormat: 'stream-json',
@@ -187,6 +236,22 @@ it('parses the final complete Claude event even without a newline before process
     .toEqual([{ type: 'text_delta', delta: text }]);
   expect(rig.events.at(-1)?.kind).toBe('end');
 });
+
+it('reports structured stdout truncation even if the sanitizer produces no parser output', async () => {
+  const rig = await fixture({ bufferedStdoutMaxBytes: 4, def: createDef({
+    streamFormat: 'claude-stream-json', stdoutPolicy: { buffering: 'until-close', sanitize: () => '' },
+  }) });
+  wireChildLifecycle(rig.ctx);
+  rig.child.stdout.emit('data', '1234');
+  rig.child.stdout.emit('data', 'discarded');
+  rig.child.emit('close', 0, null);
+  await rig.lifecycle.waitForTerminal({ runId: rig.runId });
+  expect(rig.events.filter(event => event.kind === 'error').map(event => event.payload)).toContainEqual({
+    message: '\n[jini] agent stdout truncated: 9 byte(s) dropped after the 4-byte buffer limit was reached.\n',
+  });
+  expect(rig.events.filter(event => event.kind === 'stdout')).toEqual([]);
+});
+
 it('reports a failed tool-event subscription without stranding the child lifecycle', async () => {
   const rig = await fixture();
   const failure = new Error('event replay failed');

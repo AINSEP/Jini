@@ -127,7 +127,7 @@ function buildNewRunRecord({ startInput, runId, now }: {
   };
 }
 
-export function createRunStartAppender({ runs, idempotencyIndex, appendEvent }: { runs: Map<string, RunRecord>; idempotencyIndex: Map<string, string>; appendEvent: ReturnType<typeof createRunEventWriter> }) {
+export function createRunStartAppender({ runs, input, idempotencyIndex, appendEvent }: { input: CreateRunLifecycleInput; runs: Map<string, RunRecord>; idempotencyIndex: Map<string, string>; appendEvent: ReturnType<typeof createRunEventWriter> }) {
   /** `start()`'s phase 2: appends the durable `'start'` entry, rolling back the in-memory record and idempotency-index entry on failure. */
   return async function appendStartOrRollback(runId: string, record: RunRecord, startInput: StartRunInput): Promise<void> {
     const startPayload = buildStartPayload({ runId: runId, startInput: startInput });
@@ -138,6 +138,7 @@ export function createRunStartAppender({ runs, idempotencyIndex, appendEvent }: 
       record.startPromise = undefined;
     } catch (error) {
       runs.delete(runId);
+      input.delegatedResultCorrelation?.clearRun({ runId });
       clearIdempotencyIndexEntryIfMatching({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey, runId: runId });
       throw error;
     }

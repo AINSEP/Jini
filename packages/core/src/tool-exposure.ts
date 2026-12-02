@@ -4,12 +4,14 @@ import type { ToolDescriptor, ToolRegistry } from './tool-registry.js';
 const SAFE_NAME = /^[A-Za-z_]\w{0,63}$/;
 const MAX_NAME_LENGTH = 64;
 
-interface ToolNameMap {
+export interface ToolNameMap {
   wireNameFor(required: { toolId: string }, optional?: Record<string, never>): string | undefined;
+  toolIdFor(required: { wireName: string }, optional?: Record<string, never>): string | undefined;
 }
 
 interface NameIndex {
   readonly forward: Map<string, string>;
+  readonly reverse: Map<string, string>;
   readonly occupied: Set<string>;
 }
 
@@ -39,6 +41,7 @@ function assignName(index: NameIndex, id: string): void {
     candidate = `${base.slice(0, MAX_NAME_LENGTH - suffix.length)}${suffix}`;
   }
   index.forward.set(id, candidate);
+  index.reverse.set(candidate, id);
   index.occupied.add(candidate);
 }
 
@@ -53,17 +56,18 @@ function indexNames(index: NameIndex, toolIds: readonly string[]): void {
  * Build a deterministic, collision-checked mapping to conservative 64-character wire names.
  * @param required - Registry IDs; duplicates share one mapping.
  * @param optional - Names already occupied by transport-owned tools.
- * @returns Read-only forward lookups, with no descriptors or execution authority.
+ * @returns Read-only forward/reverse lookups, with no descriptors or execution authority.
  * @complexity O(n log n + l + c) time, O(n + l) space for n IDs, l characters and c collision probes.
  */
 export function createToolNameMap(
   { toolIds }: { toolIds: readonly string[] },
   { reservedNames = [] }: { reservedNames?: readonly string[] } = {},
 ): ToolNameMap {
-  const index: NameIndex = { forward: new Map(), occupied: new Set(reservedNames) };
+  const index: NameIndex = { forward: new Map(), reverse: new Map(), occupied: new Set(reservedNames) };
   indexNames(index, toolIds);
   return Object.freeze({
     wireNameFor: ({ toolId }: { toolId: string }, _optional = {}) => index.forward.get(toolId),
+    toolIdFor: ({ wireName }: { wireName: string }, _optional = {}) => index.reverse.get(wireName),
   });
 }
 
@@ -72,14 +76,14 @@ export interface ExposedToolDescriptor {
   readonly descriptor: ToolDescriptor;
 }
 
-interface ToolExposureSnapshot {
+export interface ToolExposureSnapshot {
   readonly revision: number;
   readonly tools: readonly ExposedToolDescriptor[];
   /** UTF-8 bytes of JSON-serialized input schemas, excluding absent schemas. */
   readonly schemaBytes: number;
 }
 
-interface ToolExposureSkipped {
+export interface ToolExposureSkipped {
   readonly toolId: string;
   readonly reason: 'not-found' | 'tool-limit' | 'schema-byte-limit';
 }
@@ -94,6 +98,8 @@ export interface ToolExposure {
   /** Synchronous and idempotent; successful promotions are never evicted within this scope. */
   promote(required: { toolIds: readonly string[] }, optional?: Record<string, never>): ToolExposurePromotion;
   getSnapshot(required: Record<string, never>, optional?: Record<string, never>): ToolExposureSnapshot;
+  /** Resolves published names only. Callers must still invoke the authoritative executor. */
+  resolveToolId(required: { wireName: string }, optional?: Record<string, never>): string | undefined;
 }
 
 export class ToolExposureError extends Error {
@@ -141,6 +147,7 @@ function pinDescriptor(descriptor: ToolDescriptor): { descriptor: ToolDescriptor
 
 interface ExposureLimits { readonly maxTools: number; readonly maxSchemaBytes: number }
 
+/** Count and byte caps reject new entries without evicting any previously callable definition. */
 /** A tool that can join the snapshot (pinned), or why it is skipped. */
 function promotionCandidate(
   { descriptor, snapshot, limits }: { descriptor: ToolDescriptor | undefined; snapshot: ToolExposureSnapshot; limits: ExposureLimits },
@@ -201,7 +208,7 @@ export function createToolExposure(
 ): ToolExposure {
   assertLimit(maxTools);
   assertLimit(maxSchemaBytes);
-  const names: NameIndex = { forward: new Map(), occupied: new Set(reservedNames) };
+  const names: NameIndex = { forward: new Map(), reverse: new Map(), occupied: new Set(reservedNames) };
   let snapshot: ToolExposureSnapshot = Object.freeze({ revision: 0, tools: Object.freeze([]), schemaBytes: 0 });
   return Object.freeze({
     promote({ toolIds }: { toolIds: readonly string[] }, _optional = {}): ToolExposurePromotion {
@@ -212,5 +219,8 @@ export function createToolExposure(
       return result;
     },
     getSnapshot(_required: Record<string, never>, _optional = {}): ToolExposureSnapshot { return snapshot; },
+    resolveToolId({ wireName }: { wireName: string }, _optional = {}): string | undefined {
+      return snapshot.tools.find(tool => tool.wireName === wireName)?.descriptor.id;
+    },
   });
 }

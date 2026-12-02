@@ -26,6 +26,10 @@ describe('@jini-ai/daemon/http barrel', () => {
   });
 
 
+  it('re-exports cancelRunsOwnedBy', () => {
+    expect(typeof HttpBarrel.cancelRunsOwnedBy).toBe('function');
+  });
+
   it('re-exports the host-tools registrar', () => {
     expect(typeof HttpBarrel.hostToolsRoutes).toBe('function');
   });

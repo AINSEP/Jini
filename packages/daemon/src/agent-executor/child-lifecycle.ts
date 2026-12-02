@@ -9,18 +9,22 @@ import { createChildInput } from './child-input.js';
 import { createChildStreamHandler } from './child-stream-events.js';
 import type { ChildProcess } from 'node:child_process';
 import type { RuntimeAgentDef, ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
+import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
+import type { StdoutJournalBlobPort } from '../tool-result-diagnostics.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import type { RunByteJournal } from '../continuation/journal.js';
 import type { RunMessageRelay } from './message-relay.js';
 import type { McpBridgeProbe, McpBridgeProbeEntry } from './mcp-bridge-probe.js';
 import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailureContext,
-  ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
+  ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   readonly streams: AgentRuntimePort['streams'];
   readonly strategies: AgentRuntimePort['strategies'];
   readonly identityKind: AgentRuntimePort['models']['identityKind'];
   readonly registerMessageRelay?: (relay: RunMessageRelay) => void;
+  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
+  readonly stdoutJournalBlobs?: StdoutJournalBlobPort;
   readonly startingModel?: string;
   readonly modelCatalog?: ModelCatalogSnapshot;
   readonly runId: string;
@@ -42,9 +46,11 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   readonly cleanupStagedFiles: () => Promise<void>;
   /** Gap 1's byte-journal (see `continuation/journal.ts`). `undefined` when a caller configured none — every journal call site below is then a no-op. */
   readonly journal: RunByteJournal | undefined;
-  /** Host-owned classifier for resumable failed runs. */
+  /** Gap 3's stdin-tool-result injection config. `undefined` means every `turn_end` closes stdin unconditionally — see `ContinuationOptions`'s own doc. */
+  readonly continuation?: ContinuationOptions | undefined;
+  /** Gap 4's failure classifier. `undefined` means every `'failed'` outcome stays `resumable: false` — byte-identical to pre-gap-4 behavior. See `ClassifyFailure`'s own doc. */
   readonly classifyFailure: ClassifyFailure | undefined;
-  /** Ceiling on each incomplete sanitized stdout line — see {@link DEFAULT_BUFFERED_STDOUT_MAX_BYTES}. Always resolved by `run()`, never left to this function to default. */
+  /** Ceiling on the `'until-close'` stdout accumulator — see {@link DEFAULT_BUFFERED_STDOUT_MAX_BYTES}. Always resolved by `run()`, never left to this function to default. */
   readonly bufferedStdoutMaxBytes: number;
   /**
    * True when this run's CLI was handed the `jini` bridge (`'claude-mcp-json'` delivery). The first
@@ -111,10 +117,15 @@ export interface ChildBridgeState {
  *
  *   - `'live'` (the default) — emit per
  *     chunk, as it arrives.
+ *   - `'until-close'` — accumulate, and emit the whole thing exactly once
+ *     from the `close` handler, after `def.stdoutPolicy.sanitize`. For an
+ *     adapter that can print a secret to stdout and still exit 0, no
+ *     per-chunk decision is safe: the pattern to redact can straddle two
+ *     `'data'` events.
  *   - `'line'` — sanitize each bounded complete wire line before both raw delivery and parsing;
  *     retain only its partial tail. Secrets split across chunks stay private without waiting for exit.
  *
- * The line sanitizer holds back the raw `'stdout'` echo too, not just the
+ * The buffered path holds back the raw `'stdout'` echo too, not just the
  * `'agent'`/`text_delta`, and sanitizes both. Emitting an unsanitized raw
  * echo while withholding the chat copy would leak the exact string the
  * sanitizer exists to remove to any client subscribed to the run's events —
@@ -155,7 +166,7 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
   child.on('close', (code, signal) => {
     input.markClosed();
     void finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
-      unsubscribeCancel, output, code, signal });
+      stdoutDiagnostics, unsubscribeCancel, output, code, signal });
   });
   return input.handle;
 }
@@ -218,11 +229,11 @@ function registerChildLifecycle({ ctx, signals, enqueueEmit }: {
 }
 
 async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, input, streamHandler,
-  unsubscribeCancel, output, code, signal }: {
+  stdoutDiagnostics, unsubscribeCancel, output, code, signal }: {
   ctx: WireChildLifecycleContext; signals: ChildRunSignals; bridge: ChildBridgeState;
   queue: ReturnType<typeof createRunEventQueue>; tools: ReturnType<typeof observeUnresolvedToolCalls>;
   stdout: ReturnType<typeof createChildStdout>; input: ReturnType<typeof createChildInput>;
-  streamHandler: StreamHandler | null;
+  streamHandler: StreamHandler | null; stdoutDiagnostics: ReturnType<typeof createStdoutDiagnostics>;
   unsubscribeCancel: () => void; output: ReturnType<typeof observeRunOutput>;
   code: number | null; signal: NodeJS.Signals | null;
 }, _options = {}): Promise<void> {
@@ -237,10 +248,12 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // `streamHandler` is null for `'plain'` (no
   // parser, hence nothing to flush) — `?.` skips it cleanly.
   input.flushControlTail();
+  stdout.flushBufferedStdout();
   stdout.flushLine();
   streamHandler?.flush();
   input.endSession();
-  // The line flush is queued before `await emitQueue` so its sanitized events are durable
+  stdoutDiagnostics.flush();
+  // The buffered flush is queued before `await emitQueue` so its sanitized events are durable
   // ahead of `finish()`'s `'end'`, exactly like every live-path emit already is.
   await queue.getTail();
   if (signals.cancelRequested) await tools.cancelUnresolvedToolCalls();
@@ -250,7 +263,7 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // Both of the next two steps are guarded: neither a failed cleanup nor a rejecting host
   // classifier may prevent the terminal transition below — see each helper's own doc.
   await cleanupStagedFilesSafely(ctx);
-  const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }) });
+  const status = await output.settle({ status: bridge.bridgeUnavailable ? 'failed' : classifyRunCloseStatus({ cancelRequested: signals.cancelRequested, code }, { signal }) });
   const resumable = await resolveChildResumable({ ctx, signals, bridge, status, code, signal }, {});
   await lifecycle.finish({ runId, status, code, signal: signal ?? null, resumable }, { ...(signals.capturedSessionId !== undefined ? { sessionRef: signals.capturedSessionId } : {}) });
 }

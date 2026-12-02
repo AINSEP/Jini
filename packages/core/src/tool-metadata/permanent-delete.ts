@@ -1,6 +1,7 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
+/** permanent-delete registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   "comments_purge_comment": {
     title: 'Permanently delete this comment',
@@ -13,6 +14,7 @@ export const toolMetadata = {
       ],
     },
     approval: { class: 'delete', confirmation: 'plan' },
+    mcpUi: { exchangeOnly: true },
   },
   "custom_credential_delete": {
     title: 'Permanently delete this saved credential',
@@ -25,6 +27,7 @@ export const toolMetadata = {
       ],
     },
     approval: { class: 'delete', confirmation: 'plan' },
+    mcpUi: { exchangeOnly: true },
   },
   "deployment_delete_provider_credential": {
     title: 'Delete this hosting credential',
@@ -37,6 +40,7 @@ export const toolMetadata = {
       ],
     },
     approval: { class: 'delete', confirmation: 'plan' },
+    mcpUi: { exchangeOnly: true },
   },
   "external_mcp_delete": {
     title: 'Delete this external tool connection',
@@ -49,6 +53,7 @@ export const toolMetadata = {
       ],
     },
     approval: { class: 'delete', confirmation: 'plan' },
+    mcpUi: { exchangeOnly: true },
   },
   "identity_user_delete": {
     title: 'Permanently delete this user account',
@@ -61,6 +66,7 @@ export const toolMetadata = {
       ],
     },
     approval: { class: 'delete', confirmation: 'plan' },
+    mcpUi: { exchangeOnly: true },
   },
   "media_purge_asset": {
     title: 'Permanently delete this media file',
@@ -73,6 +79,7 @@ export const toolMetadata = {
       ],
     },
     approval: { class: 'delete', confirmation: 'plan' },
+    mcpUi: { exchangeOnly: true },
   },
   "source_control_delete_credential": {
     title: 'Delete this repository credential',
@@ -85,6 +92,7 @@ export const toolMetadata = {
       ],
     },
     approval: { class: 'delete', confirmation: 'plan' },
+    mcpUi: { exchangeOnly: true },
   },
 
   "trash_empty": {
@@ -98,6 +106,7 @@ export const toolMetadata = {
       ],
     },
     approval: { class: 'delete', confirmation: 'plan' },
+    mcpUi: { exchangeOnly: true },
   },
 
   "trash_purge_item": {
@@ -111,5 +120,6 @@ export const toolMetadata = {
       ],
     },
     approval: { class: 'delete', confirmation: 'plan' },
+    mcpUi: { exchangeOnly: true },
   },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;

@@ -149,3 +149,6 @@ export interface AdmittedCall {
 }
 
 export type ExecutorExecute = (required: Parameters<ToolExecutor['execute']>[0], optional?: NonNullable<Parameters<ToolExecutor['execute']>[1]> & { invocationRegistry?: ToolRegistry }) => Promise<ToolExecutionResult>;
+
+/** Compatibility name for Core's canonical executor authorization context. */
+export type ToolAuthorizationRequest = ToolAuthorizationContext;

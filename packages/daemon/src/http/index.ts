@@ -360,3 +360,5 @@ export { readChatAttachmentForOwner, chatAttachmentSidecarFileName, type Attachm
 export { resolveContainedAttachmentPath, isChatAttachmentSidecarShape } from './attachment-sidecar.js';
 
 export type { RunCancellationService } from './cancel-owned-runs.js';
+
+export { cancelRunsOwnedBy } from './cancel-owned-runs.js';

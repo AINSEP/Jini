@@ -59,7 +59,7 @@
  *   identity. The project's .mcp.json is only a merge source; staged files are
  *   removed at cleanup so live credentials do not outlast the run. Credentials
  *   travel in environments, never argv, which other local users can inspect.
- * - incomplete sanitized stdout lines are bounded because an adversarial child can exhaust the
+ * - until-close stdout and incomplete sanitized lines are bounded because an adversarial child can exhaust the
  *   daemon heap. Whole chunks preserve multibyte characters; a host truncation
  *   note follows vendor sanitization so redaction cannot hide missing output.
  * - Fallible buildArgs, staged-file cleanup, classification and reporting must
@@ -84,7 +84,7 @@ export * from './run-lifecycle.js';
 export { createDaemonRunServices, type DaemonRunServices } from './run-services.js';
 export { DEFAULT_TERMINAL_RETENTION_MS } from './run-lifecycle-registry.js';
 export * from './ai-trace-lifecycle.js';
-export { type ConfirmationDecision, type ToolConfirmationRequest, type ExecutionDelegate, type ToolExecutionPhase, type ToolExecutionAuditEvent, type ToolExecutionAuditRecord, type ToolExecutionStatus, type ToolExecutionErrorKind, type ToolExecutionResult, type ToolExecutor, type PrepareToolGuidance, type CreateToolExecutorOptions } from './tool-executor-types.js';
+export { type ConfirmationDecision, type ToolAuthorizationRequest, type ToolConfirmationRequest, type ExecutionDelegate, type ToolExecutionPhase, type ToolExecutionAuditEvent, type ToolExecutionAuditRecord, type ToolExecutionStatus, type ToolExecutionErrorKind, type ToolExecutionResult, type ToolExecutor, type PrepareToolGuidance, type CreateToolExecutorOptions } from './tool-executor-types.js';
 export { DEFAULT_MAX_AUDIT_RECORDS } from './tool-executor-audit.js';
 export { createToolExecutor } from './tool-executor.js';
 export * from './delegated-tool-bridge.js';
@@ -113,3 +113,5 @@ export * from './tool-access-lowering.js';
 export * from './run-tool-consent.js';
 
 export * from './legacy-data-migration.js';
+
+export * from './delegated-result-correlation.js';

@@ -148,7 +148,7 @@ export function renameSchemaSelector(
  * @throws ToolInputError for conflicting spellings, even when their values are equal.
  * @complexity O(k) time/space for k input keys; no I/O.
  */
-function renameInputSelector(
+export function renameInputSelector(
   { input, from, to }: { input: unknown; from: string; to: string }, _options = {},
 ): NormalizedToolInput {
   const candidate = { value: input };

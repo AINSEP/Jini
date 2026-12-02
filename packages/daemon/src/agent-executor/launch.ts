@@ -1054,9 +1054,9 @@ async function selectRunModel({ scope, input, def, launch, spawnEnv }: { scope: 
   return modelCatalog;
 }
 
-function bridgeProbeEntryForRun({ mcpBridge }: { mcpBridge: McpBridgeDelivery | null }, _options = {}) {
+function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mcpBridge: McpBridgeDelivery | null }, _options = {}) {
   // probeMcpBridge itself strips the run credential and swaps in a diagnostic run id.
-  return mcpBridge?.kind === 'claude-mcp-json'
+  return mcpBridge?.kind === 'claude-mcp-json' && scope.options.mcpJsonInjection?.probeOnFailure !== false
     ? mcpBridge.serverEntry
     : undefined;
 }
@@ -1080,6 +1080,9 @@ function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cl
   const stdinHandle = isStdinDrivenFormat(formatForStdin)
     ? wireChildLifecycle({
         ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
+        continuation: scope.options.continuation,
+        ...(scope.options.delegatedResultCorrelation ? { delegatedResultCorrelation: scope.options.delegatedResultCorrelation } : {}),
+        ...(scope.options.stdoutJournalBlobs ? { stdoutJournalBlobs: scope.options.stdoutJournalBlobs } : {}),
         ...(canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
         ...(input.model ? { startingModel: input.model } : {}),
         ...(modelCatalog ? { modelCatalog } : {}),
@@ -1091,7 +1094,7 @@ function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cl
         strategies: scope.agentRuntime.strategies,
         bufferedStdoutMaxBytes: scope.bufferedStdoutMaxBytes,
         expectsJiniBridge: writtenMcpJsonPath !== undefined || httpMcp === true,
-        bridgeProbeEntry: bridgeProbeEntryForRun({ mcpBridge }, {}),
+        bridgeProbeEntry: bridgeProbeEntryForRun({ scope, mcpBridge }, {}),
         probeMcpBridge: scope.options.probeMcpBridge ?? (({ entry }) => probeMcpBridge({ entry, spawn: scope.runtime.spawn, hostEnv: scope.hostEnv })),
       })
     : null;
@@ -1504,6 +1507,96 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
   await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
 }
 
+function validateStdoutJournalOptions(options: Pick<CreateAgentExecutorOptions, 'delegatedResultCorrelation' | 'journal' | 'stdoutJournalBlobs'>, _options = {}): void {
+  if (options.delegatedResultCorrelation && options.journal && !options.stdoutJournalBlobs) {
+    throw new Error('delegated result correlation with a byte journal requires stdoutJournalBlobs');
+  }
+}
+
+function createFilesystemCleanup({ filesystemTemps }: Pick<ExecutorScope, 'filesystemTemps'>, _optional = {}) {
+  /** Remove this run's private temp directories on startup failure, exit, crash or cancellation.
+   * O(d) removals for d staged directories; each failure is reported without skipping the others.
+   */
+  return async function cleanupFilesystemTemp({ runId }: { runId: string }, _optional = {}) {
+    const paths = filesystemTemps.get(runId);
+    if (!paths) return;
+    await Promise.all(paths.map(path => fsPromises.rm(path, { recursive: true, force: true })
+      .catch(() => console.warn('[agent-executor] private temp cleanup failed'))));
+    filesystemTemps.delete(runId);
+  };
+}
+
+function createLaunchFailure({ lifecycle, cleanupFilesystemTemp }: Pick<ExecutorScope, 'lifecycle' | 'cleanupFilesystemTemp'>, _optional = {}): FailBeforeSpawn {
+  /**
+   * Transitions `runId` to `'failed'` (idempotent, never resumable — no
+   * classifier exists, see index.ts module doc) then rejects with a typed
+   * {@link AgentExecutorError}. Every pre-spawn guard in `run()` returns
+   * this call directly.
+   * @param runId - The run to transition.
+   * @param code - The machine-readable failure reason.
+   * @param message - The human-readable rejection message.
+   * @throws Always — this function never returns normally.
+   * @complexity O(1) plus `lifecycle.finish()`'s own cost.
+   * @overallScore 100/100
+   */
+  return async function failBeforeSpawn({ runId, code, message }: { readonly runId: string; readonly code: AgentExecutorErrorCode; readonly message: string }): Promise<never> {
+    // The reason goes on the run's own stream before `end`, not only into the thrown error: the
+    // thrown error reaches the server log, while a chat client sees only this stream. Without it
+    // the user got a bare "Run failed". Best-effort: a stream that will not take the event must not
+    // stop the run from finishing.
+    await lifecycle
+      .emit({ runId: runId, input: { event: 'error', data: { error: { code, message }, message: `The assistant could not start: ${message.replace(/^AgentExecutor:\s*/, '')}` } } })
+      .catch(() => undefined);
+    await cleanupFilesystemTemp({ runId }, {});
+    await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
+    throw new AgentExecutorError({ code: code, message: message });
+  };
+}
+
+/** Assembly holds only injected host services and bounded per-live-run state. */
+function createExecutorScope({ options }: { options: CreateAgentExecutorOptions }, _optional = {}): ExecutorScope {
+  const { lifecycle, agentRuntime, runtime } = options;
+  // The host supplies env and the runtime names the host-configured variables it reads.
+  const hostEnv = selectAgentExecutorHostEnv({ env: options.hostEnv, hostEnvNames: agentRuntime.launch.hostEnvNames() });
+  const createCommandInvocation = createCommandPlanner({ commandShell: runtime.commandShell });
+  const processTree = createProcessTreeDeps({ processes: runtime.processes });
+  const { onCleanupFailure, bufferedStdoutMaxBytes } = resolveMiscExecutorDeps(options);
+  validateStdoutJournalOptions(options);
+  const claudeConfigDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
+  const filesystemTemps = new Map<string, string[]>();
+  const cleanupFilesystemTemp = createFilesystemCleanup({ filesystemTemps });
+  const failBeforeSpawn = createLaunchFailure({ lifecycle, cleanupFilesystemTemp });
+  /**
+   * Every run with a live child, keyed by run id, mapped to how a mid-run message reaches it — the
+   * stdin handle's `sendUserMessage` for a stdin-driven run, a constant `'unsupported'` for an
+   * ACP/pi run (whose RPC takes one prompt per turn). Removed on the child's `'close'`, so a
+   * finished or unknown run reads as `'not-running'`. Bounded by the number of live children.
+   */
+  const liveRunInputs = new Map<string, StdinCloseHandle['sendUserMessage']>();
+  const liveRunRelays = new Map<string, RunMessageRelay>();
+  return {
+    options, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
+    filesystemTemps, liveRunInputs, liveRunRelays,
+    processTree, createCommandInvocation,
+    onCleanupFailure, bufferedStdoutMaxBytes,
+    claudeConfigDirIsolationEnabled,
+  };
+}
+
+function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional = {}): Pick<AgentExecutor, 'sendUserMessage' | 'claimUserMessages'> {
+  const { liveRunInputs } = scope;
+  /** `AgentExecutor.sendUserMessage()` — see that interface method's own doc. @complexity O(1). */
+  async function sendUserMessage(
+    { runId, text, id = randomUUID(), attachmentIds }: Parameters<AgentExecutor['sendUserMessage']>[0],
+    { imageContents }: { readonly imageContents?: readonly MessageAttachmentImage[] } = {},
+  ): Promise<UserMessageDelivery> {
+    const deliver = liveRunInputs.get(runId);
+    if (!deliver) return 'not-running';
+    return deliver({ text, id, ...(attachmentIds ? { attachmentIds } : {}) }, imageContents ? { imageContents } : {});
+  }
+  return { sendUserMessage, claimUserMessages: ({ runId, via }) => scope.liveRunRelays.get(runId)?.claim({ via }) ?? [] };
+}
+
 /**
  * Creates the `AgentExecutor` reference implementation: an in-process
  * `RunLifecycle` driver over real (by default) `@jini-ai/agent-runtime`
@@ -1519,84 +1612,10 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "journal" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
-  const lifecycle = options.lifecycle;
-  const { agentRuntime, runtime } = options;
-  // The host passes its env and the runtime names the host-configured variables it reads; nothing here reads the ambient process env.
-  const hostEnv = selectAgentExecutorHostEnv({ env: options.hostEnv, hostEnvNames: agentRuntime.launch.hostEnvNames() });
-  const createCommandInvocationFn = createCommandPlanner({ commandShell: runtime.commandShell });
-  const processTree = createProcessTreeDeps({ processes: runtime.processes });
-  const { onCleanupFailure: onCleanupFailureFn, bufferedStdoutMaxBytes } = resolveMiscExecutorDeps(options);
-  const claudeConfigDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
-
-  const filesystemTemps = new Map<string, string[]>();
-
-  /** Remove this run's private temp directories on startup failure, exit, crash or cancellation.
-   * O(d) removals for d staged directories; each failure is reported without skipping the others.
-   */
-  async function cleanupFilesystemTemp({ runId }: { runId: string }, _optional = {}) {
-    const paths = filesystemTemps.get(runId);
-    if (!paths) return;
-    await Promise.all(paths.map(path => fsPromises.rm(path, { recursive: true, force: true })
-      .catch(() => console.warn('[agent-executor] private temp cleanup failed'))));
-    filesystemTemps.delete(runId);
-  }
-
-  /**
-   * Transitions `runId` to `'failed'` (idempotent, never resumable — no
-   * classifier exists, see index.ts module doc) then rejects with a typed
-   * {@link AgentExecutorError}. Every pre-spawn guard in `run()` returns
-   * this call directly.
-   * @param runId - The run to transition.
-   * @param code - The machine-readable failure reason.
-   * @param message - The human-readable rejection message.
-   * @throws Always — this function never returns normally.
-   * @complexity O(1) plus `lifecycle.finish()`'s own cost.
-   * @overallScore 100/100
-   */
-  async function failBeforeSpawn({ runId, code, message }: { readonly runId: string; readonly code: AgentExecutorErrorCode; readonly message: string }): Promise<never> {
-    // The reason goes on the run's own stream before `end`, not only into the thrown error: the
-    // thrown error reaches the server log, while a chat client sees only this stream. Without it
-    // the user got a bare "Run failed". Best-effort: a stream that will not take the event must not
-    // stop the run from finishing.
-    await lifecycle
-      .emit({ runId: runId, input: { event: 'error', data: { error: { code, message }, message: `The assistant could not start: ${message.replace(/^AgentExecutor:\s*/, '')}` } } })
-      .catch(() => undefined);
-    await cleanupFilesystemTemp({ runId }, {});
-    await lifecycle.finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
-    throw new AgentExecutorError({ code: code, message: message });
-  }
-
-  /**
-   * Every run with a live child, keyed by run id, mapped to how a mid-run message reaches it — the
-   * stdin handle's `sendUserMessage` for a stdin-driven run, a constant `'unsupported'` for an
-   * ACP/pi run (whose RPC takes one prompt per turn). Removed on the child's `'close'`, so a
-   * finished or unknown run reads as `'not-running'`. Bounded by the number of live children.
-   */
-  const liveRunInputs = new Map<string, StdinCloseHandle['sendUserMessage']>();
-  const liveRunRelays = new Map<string, RunMessageRelay>();
-
-  const claimUserMessages: AgentExecutor['claimUserMessages'] = ({ runId, via }) => liveRunRelays.get(runId)?.claim({ via }) ?? [];
-
-  /** `AgentExecutor.sendUserMessage()` — see that interface method's own doc. @complexity O(1). */
-  async function sendUserMessage(
-    { runId, text, id = randomUUID(), attachmentIds }: Parameters<AgentExecutor['sendUserMessage']>[0],
-    { imageContents }: { readonly imageContents?: readonly MessageAttachmentImage[] } = {},
-  ): Promise<UserMessageDelivery> {
-    const deliver = liveRunInputs.get(runId);
-    if (!deliver) return 'not-running';
-    return deliver({ text, id, ...(attachmentIds ? { attachmentIds } : {}) }, imageContents ? { imageContents } : {});
-  }
-
-  const scope: ExecutorScope = {
-    options, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
-    filesystemTemps, liveRunInputs, liveRunRelays,
-    processTree,
-    createCommandInvocation: createCommandInvocationFn, onCleanupFailure: onCleanupFailureFn,
-    bufferedStdoutMaxBytes, claudeConfigDirIsolationEnabled,
-  };
-
+  const scope = createExecutorScope({ options });
+  const messaging = createExecutorMessaging({ scope });
   /**
    * `AgentExecutor.run()` — see that interface method's own doc for the
    * public contract. Implementation note on shape: every failure path below
@@ -1615,5 +1634,5 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
     await handoffLaunch({ scope, staged });
   };
 
-  return { run, sendUserMessage, claimUserMessages };
+  return { run, ...messaging };
 }

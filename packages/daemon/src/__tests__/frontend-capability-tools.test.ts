@@ -71,6 +71,13 @@ describe('createFrontendCapabilityRegistrations', () => {
       expect(registration?.descriptor.timeoutMs).toBe(DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS);
     });
 
+    it('lets a host override the timeout', () => {
+      const { registry } = recordingRegistry();
+
+      const [registration] = createFrontendCapabilityRegistrations({ registry, capabilities: [PAGE_CLICK] }, { timeoutMs: 1_500 });
+
+      expect(registration?.descriptor.timeoutMs).toBe(1_500);
+    });
 
     it('carries requiresConfirmation through to the descriptor, and omits it when unset', () => {
       const { registry } = recordingRegistry();
@@ -221,10 +228,10 @@ describe('createFrontendCapabilityRegistrations', () => {
     it('completes a round trip from tool handler to attached surface and back', async () => {
       const registry = createFrontendSessionRegistry({  }, { newInvocationId: () => 'inv-1' });
       const delivered: unknown[] = [];
-      const handle = registry.attach({ descriptor: { sessionId: 'session-1', capabilities: ['page.click'] }, deliver: (invocation) => {
+      registry.attach({ descriptor: { sessionId: 'session-1', capabilities: ['page.click'] }, deliver: (invocation) => {
         delivered.push(invocation);
       } });
-      registry.bindRunByToken({ runId: 'run-1', bindToken: handle.bindToken });
+      registry.bindRun({ runId: 'run-1', sessionId: 'session-1' });
       const [registration] = createFrontendCapabilityRegistrations({ registry, capabilities: [PAGE_CLICK] }, { policy: { authorize: () => 'allow' } });
 
       const pending = registration?.handler(executionContext({ input: { element: 'save' } }));

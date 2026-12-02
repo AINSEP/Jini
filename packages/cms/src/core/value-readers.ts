@@ -1,6 +1,10 @@
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 
-/** Defensive JSON readers shared by navigation and the public template renderer. */
+/** Defensive JSON readers shared by navigation and the public template renderer.
+ * Templates are untrusted data: accept exact JSON shapes without coercion. */
+export function isObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 export function str({ value }: { value: JsonValue | undefined }, { fallback = "" }: { fallback?: string } = {}): string {
   return typeof value === "string" ? value : fallback;
 }

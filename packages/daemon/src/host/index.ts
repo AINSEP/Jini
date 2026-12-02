@@ -81,7 +81,7 @@ export async function createAssistantHost<Scope, Signals, Message>(
   for (const tool of tools.build({ scopeOf })) registry.register(tool);
   registerToolGapList({ registry, identity, conversations, description: tools.auditListDescription });
   const catalog = tools.catalog({ registry });
-  const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalog });
+  const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalog, correlation: run.executorOptions.delegatedResultCorrelation });
   const resources = { state, listener, shutdown, reporter };
   try {
     const daemonUrl = validateBridgeUrl(listener);
