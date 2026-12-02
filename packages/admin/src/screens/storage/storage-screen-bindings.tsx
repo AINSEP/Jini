@@ -2,6 +2,17 @@ import type { ButtonHTMLAttributes, ComponentType, ReactNode } from "react";
 import { StorageScreen, type StorageScreenProps } from "./StorageScreen.js";
 import type { StorageLink } from "./hooks/use-storage.hooks.js";
 
+/** Names the active page and restores the prior title when its screen unmounts. */
+export function createStorageDocumentTitle({ document, titleSuffix }: {
+  document: Pick<Document, "title">; titleSuffix: string;
+}, _optional: Record<string, never> = {}) {
+  return ({ title }: { title: string }, _optional: Record<string, never> = {}) => {
+    const previousTitle = document.title;
+    document.title = `${title}${titleSuffix}`;
+    return () => { document.title = previousTitle; };
+  };
+}
+
 /** The domain screens that own each category's data; labels are translated per locale. */
 export function localizeStorageLinks({ locale, deps }: { locale: string; deps: {
   links: readonly { key: string; href: string; categories: readonly string[] }[];

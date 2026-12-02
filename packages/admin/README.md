@@ -21,6 +21,9 @@ not in your bundle.
 | `@jini-ai/admin/react/shell` | Session gate, panel rendering and persistent assistant slot | React and injected session/navigation |
 | `@jini-ai/admin/react/entities` | Schema-driven index, list, detail and create/edit screens | React and injected registry/translation/navigation |
 | `@jini-ai/admin/browser/shell-navigation` | Query-preserving History API adapter for the shell | Injected browser window/document/location |
+| `@jini-ai/admin/screens/settings/settings-ui-bindings` | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` | Injected kit components, version, copy and translator props |
+| `@jini-ai/admin/shell/hooks/use-conversation-deep-link` | `createConversationLinkBuilder`, `createOwnedConversationLookup`, dock deep-link admission | Injected route/query key, authenticated list and dock ports |
+| `@jini-ai/admin/screens/storage/storage-screen-bindings` | `bindStorageScreen`, `createStorageReporter`, `createStorageDocumentTitle` | Injected clients, kit, logger, document and product title suffix |
 
 `/core` is the layer a panel author codes against: no React, no DOM, no I/O. That boundary is
 enforced at runtime — this package's vitest config runs `src/core/**` without a jsdom environment,

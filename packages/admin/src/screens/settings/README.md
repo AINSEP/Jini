@@ -73,6 +73,12 @@ back to `ADMIN_COMMON_I18N`; `createUserInterfaceSettingsPanelTranslator`; `useS
 `--jini-admin-space-3/-4`, `--jini-admin-fg`, `--jini-admin-muted`, `--jini-admin-text-sm`, each falling back to the
 shared `--jini-*` token; a host with its own theme names maps them on the rows).
 
+`@jini-ai/admin/screens/settings/settings-ui-bindings` is a browser entry exposing
+`createSettingsUiKitAdapters({ SettingsDialogShell, ExecutionTab })` and
+`bindSettingsAboutPanel({ version, explanationKey })`. The adapters omit unset optional props;
+the About panel receives its translators as props and renders host-provided version and copy.
+All kit components, product names and version values remain host inputs.
+
 ```tsx
 const port: ExternalMcpSharedChoicePort = {
   listSharedMcpConnections: ({ serverId }) => api.listSharedMcpConnections({ serverId }).catch(toAdminApiError),

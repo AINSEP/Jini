@@ -18,6 +18,35 @@ export type DeepLinkPorts = Readonly<{
   openDock: () => void;
 }>;
 
+/**
+ * Authorized-detail URL builder for a routine's conversation. Why: a routine row links to the
+ * conversation its run produced; the link only carries the id. Whether the owner may open it is
+ * decided when the dock applies the link (`useApplyConversationDeepLink`), never by this builder.
+ * The host supplies its route and query key; identifiers remain one encoded query value.
+ */
+export function createConversationLinkBuilder({ routePath, queryKey }: {
+  routePath: string; queryKey: string;
+}, _optional: Record<string, never> = {}) {
+  return function useConversationLinkBuilder(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
+    return {
+      hrefFor: ({ conversationId }: { conversationId: string }, _optional: Record<string, never> = {}) =>
+        `${routePath}?${encodeURIComponent(queryKey)}=${encodeURIComponent(conversationId)}`,
+    };
+  };
+}
+
+/**
+ * Production admission uses the current owner-scoped list read. Why: a link must never create a
+ * conversation, send a message or start a run. Lookup errors propagate so a transient failure is
+ * never mistaken for absence. The host supplies the authenticated list, not a global chat client.
+ */
+export function createOwnedConversationLookup({ listConversations }: {
+  listConversations: (required: Record<string, never>, optional?: Record<string, never>) => Promise<readonly { id: string }[]>;
+}, _optional: Record<string, never> = {}): DeepLinkPorts["lookupConversation"] {
+  return async ({ id }: { id: string }, _optional: Record<string, never> = {}) =>
+    (await listConversations({}, {})).some((conversation) => conversation.id === id);
+}
+
 export function useApplyConversationDeepLink({ query, chats, lookupConversation, replaceQuery, notify, openDock, principalId }: DeepLinkPorts & {
   query: URLSearchParams | null; chats: DeepLinkChats; principalId: string;
 }, _optional: Record<string, never> = {}): void {
