@@ -30,8 +30,10 @@ export {
 } from './routing/rules.js';
 
 // Transport — the seam every route group is built on.
-export { createHttpTransport } from './transport/index.js';
+export { createAdminClient, createHttpTransport } from './transport/index.js';
 export type {
+  AdminClient,
+  AdminRouteGroupFactory,
   AdminTransport,
   AdminFetch,
   HttpTransportOptions,

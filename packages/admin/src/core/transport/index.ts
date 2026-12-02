@@ -1,3 +1,3 @@
-export { createHttpTransport } from './http.js';
+export { createAdminClient, createHttpTransport } from './http.js';
 export type { AdminFetch, HttpTransportOptions } from './http.js';
-export type { AdminTransport } from './types.js';
+export type { AdminClient, AdminRouteGroupFactory, AdminTransport } from './types.js';

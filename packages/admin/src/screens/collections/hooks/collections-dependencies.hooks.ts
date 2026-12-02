@@ -34,10 +34,14 @@ export interface FakeCollectionsPortOptions {
  * the update) so a test can drive `load()`'s re-fetch the same way `runLifecycle` does in
  * production.
  */
-export function createFakeCollectionsPort(options: FakeCollectionsPortOptions = {}): CollectionsPort {
+export function createFakeCollectionsPort(options: FakeCollectionsPortOptions = {}): CollectionsPort & {
+  /** Every content type currently in the fake's store, in list order. */
+  readonly types: AdminContentType[];
+} {
   const types = [...(options.types ?? [])];
 
   return {
+    types,
     async listContentTypes() {
       return { items: [...types] };
     },

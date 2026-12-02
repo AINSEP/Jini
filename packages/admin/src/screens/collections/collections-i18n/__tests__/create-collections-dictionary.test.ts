@@ -65,4 +65,13 @@ describe("createCollectionsDictionary", () => {
     expect(entryLifecycleFailureMessage({ locale: "fr", op: "unpublish" })).toBe("Échec de la dépublication de l'entrée");
   });
 
+  it("composes the host's product entries last, so they win and extend", () => {
+    const { dictionary } = createCollectionsDictionary({
+      commonDictionary,
+      productEntries: { es: { "Collections": "Texto del producto", "Zzz product": "Producto" } },
+    });
+    expect(dictionary.es?.["Collections"]).toBe("Texto del producto");
+    expect(dictionary.es?.["Zzz product"]).toBe("Producto");
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(70 + 1);
+  });
 });

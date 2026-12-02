@@ -27,7 +27,9 @@ import { useCallback, useEffect, useState } from 'react';
  * convenience into a support ticket.
  */
 
-/** Storage key for the sidebar's section expansion preferences. */
+/** Storage key used when the host does not supply one. Namespaced to this package for the same
+ *  reason {@link DEFAULT_SIDEBAR_RAIL_STORAGE_KEY} is — two products embedding the admin under one
+ *  origin must not silently share a layout preference. */
 export const DEFAULT_NAV_SECTIONS_STORAGE_KEY = 'jini-admin-nav-sections';
 
 /** `{ [groupLabel]: isOpen }`. A label absent from the map has no stored preference and defaults to
@@ -48,7 +50,7 @@ export type NavSectionState = Readonly<Record<string, boolean>>;
  * Non-boolean entries are dropped individually rather than rejecting the whole map, so one bad key
  * cannot discard a user's other sections.
  */
-function readPersisted(storageKey: string, storage: Pick<Storage, 'getItem'>): NavSectionState {
+function readPersisted({ storageKey, storage }: { storageKey: string; storage: Pick<Storage, 'getItem'> }): NavSectionState {
   try {
     const raw = storage.getItem(storageKey);
     if (raw === null) return {};
@@ -64,7 +66,7 @@ function readPersisted(storageKey: string, storage: Pick<Storage, 'getItem'>): N
   }
 }
 
-function writePersisted(storageKey: string, state: NavSectionState, storage: Pick<Storage, 'setItem'>): void {
+function writePersisted({ storageKey, state, storage }: { storageKey: string; state: NavSectionState; storage: Pick<Storage, 'setItem'> }): void {
   try {
     storage.setItem(storageKey, JSON.stringify(state));
   } catch {
@@ -80,6 +82,10 @@ export interface NavSections {
 }
 
 /**
+ * @param storageKey `localStorage` key to persist under. Defaults to
+ * {@link DEFAULT_NAV_SECTIONS_STORAGE_KEY}. Read on first render only — same contract as
+ * `useSidebarRail`'s, for the same reason (no host changes this mid-session).
+ *
  * @complexity O(1) per `isOpen` (one object lookup) and O(s) per `toggle` in the number of stored
  * sections, from the single JSON serialization. `s` is the count of collapsible nav sections — a
  * handful, fixed by the host's panel manifest, never user-variable.
@@ -87,9 +93,9 @@ export interface NavSections {
  */
 export function useNavSections(
   { storage, events }: { readonly storage: Pick<Storage, 'getItem' | 'setItem'>; readonly events: Pick<Window, 'addEventListener' | 'removeEventListener'> },
-  _options: Record<string, never> = {},
+  { storageKey = DEFAULT_NAV_SECTIONS_STORAGE_KEY }: { readonly storageKey?: string } = {},
 ): NavSections {
-  const [state, setState] = useState<NavSectionState>(() => readPersisted(DEFAULT_NAV_SECTIONS_STORAGE_KEY, storage));
+  const [state, setState] = useState<NavSectionState>(() => readPersisted({ storageKey, storage }));
 
   const isOpen = useCallback(({ groupLabel }: { readonly groupLabel: string }) => state[groupLabel] ?? true, [state]);
 
@@ -100,11 +106,11 @@ export function useNavSections(
         // has to close it (it is currently rendered open), not open an already-open section — which
         // is what a bare `!current[label]` would do on the `undefined` first press.
         const next = { ...current, [groupLabel]: !(current[groupLabel] ?? true) };
-        writePersisted(DEFAULT_NAV_SECTIONS_STORAGE_KEY, next, storage);
+        writePersisted({ storageKey, state: next, storage });
         return next;
       });
     },
-    [storage],
+    [storageKey, storage],
   );
 
   /** Cross-tab sync — two admin tabs should agree on the layout rather than diverging the moment
@@ -113,12 +119,12 @@ export function useNavSections(
    *  rather than as "everything closed". */
   useEffect(() => {
     function onStorage(event: StorageEvent) {
-      if (event.key !== DEFAULT_NAV_SECTIONS_STORAGE_KEY) return;
-      setState(event.newValue === null ? {} : readPersisted(DEFAULT_NAV_SECTIONS_STORAGE_KEY, storage));
+      if (event.key !== storageKey) return;
+      setState(event.newValue === null ? {} : readPersisted({ storageKey, storage }));
     }
     events.addEventListener('storage', onStorage);
     return () => events.removeEventListener('storage', onStorage);
-  }, [storage, events]);
+  }, [storageKey, storage, events]);
 
   return { isOpen, toggle };
 }

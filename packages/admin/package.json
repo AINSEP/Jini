@@ -777,7 +777,28 @@
       "./source-control/react": "browser",
       "./source-control/adapters/http": "universal",
       "./source-control/adapters/memory": "universal",
-      "./source-control/conformance": "universal"
+      "./source-control/conformance": "universal",
+      "./forms/conformance": "universal",
+      "./redirects/conformance": "universal",
+      "./posts/Posts.hooks": "universal",
+      "./posts/posts-i18n/posts-list-i18n": "universal",
+      "./posts/posts-i18n/posts-list-sort-i18n": "universal",
+      "./posts/posts-i18n/posts-trash-dialog-i18n": "universal",
+      "./posts/posts-i18n/posts-editor-header-i18n": "universal",
+      "./posts/posts-i18n/posts-save-feedback-i18n": "universal",
+      "./posts/posts-i18n/posts-errors-i18n": "universal",
+      "./posts/posts-i18n/posts-settings-dialog-i18n": "universal",
+      "./posts/posts-i18n/posts-toolbar-marks-i18n": "universal",
+      "./posts/posts-i18n/posts-toolbar-blocks-i18n": "universal",
+      "./posts/posts-i18n/posts-toolbar-style-i18n": "universal",
+      "./posts/posts-i18n/posts-slug-collision-i18n": "universal",
+      "./posts/posts-i18n/posts-template-preview-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-audit-embed-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-dialogs-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-entries-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-hooks-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-lifecycle-i18n": "universal",
+      "./screens/collections/collections-i18n/collections-list-i18n": "universal"
     },
     "isolation": {
       "shared": [
@@ -4870,6 +4891,111 @@
       "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
       "import": "./dist/source-control/conformance/source-control-api.conformance.js",
       "default": "./dist/source-control/conformance/source-control-api.conformance.js"
+    },
+    "./forms/conformance": {
+      "types": "./dist/forms/conformance/forms-api.conformance.d.ts",
+      "import": "./dist/forms/conformance/forms-api.conformance.js",
+      "default": "./dist/forms/conformance/forms-api.conformance.js"
+    },
+    "./redirects/conformance": {
+      "types": "./dist/redirects/conformance/redirects-api.conformance.d.ts",
+      "import": "./dist/redirects/conformance/redirects-api.conformance.js",
+      "default": "./dist/redirects/conformance/redirects-api.conformance.js"
+    },
+    "./posts/Posts.hooks": {
+      "types": "./dist/posts/Posts.hooks.d.ts",
+      "import": "./dist/posts/Posts.hooks.js",
+      "default": "./dist/posts/Posts.hooks.js"
+    },
+    "./posts/posts-i18n/posts-list-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-list-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-list-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-list-i18n.js"
+    },
+    "./posts/posts-i18n/posts-list-sort-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-list-sort-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-list-sort-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-list-sort-i18n.js"
+    },
+    "./posts/posts-i18n/posts-trash-dialog-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.js"
+    },
+    "./posts/posts-i18n/posts-editor-header-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-editor-header-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-editor-header-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-editor-header-i18n.js"
+    },
+    "./posts/posts-i18n/posts-save-feedback-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-save-feedback-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-save-feedback-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-save-feedback-i18n.js"
+    },
+    "./posts/posts-i18n/posts-errors-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-errors-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-errors-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-errors-i18n.js"
+    },
+    "./posts/posts-i18n/posts-settings-dialog-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.js"
+    },
+    "./posts/posts-i18n/posts-toolbar-marks-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.js"
+    },
+    "./posts/posts-i18n/posts-toolbar-blocks-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.js"
+    },
+    "./posts/posts-i18n/posts-toolbar-style-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.js"
+    },
+    "./posts/posts-i18n/posts-slug-collision-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-slug-collision-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-slug-collision-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-slug-collision-i18n.js"
+    },
+    "./posts/posts-i18n/posts-template-preview-i18n": {
+      "types": "./dist/posts/posts-i18n/posts-template-preview-i18n.d.ts",
+      "import": "./dist/posts/posts-i18n/posts-template-preview-i18n.js",
+      "default": "./dist/posts/posts-i18n/posts-template-preview-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-audit-embed-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-dialogs-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-entries-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-entries-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-entries-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-entries-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-hooks-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-lifecycle-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.js"
+    },
+    "./screens/collections/collections-i18n/collections-list-i18n": {
+      "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
+      "import": "./dist/screens/collections/collections-i18n/collections-list-i18n.js",
+      "default": "./dist/screens/collections/collections-i18n/collections-list-i18n.js"
     }
   },
   "files": [

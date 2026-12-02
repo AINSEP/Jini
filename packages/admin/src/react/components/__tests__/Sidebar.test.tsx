@@ -224,6 +224,29 @@ describe('Sidebar.Nav', () => {
     expect(container.querySelector('svg')!.children).toHaveLength(0);
   });
 
+  it('hands rendering to renderItem when supplied, with active/href/collapsed precomputed', () => {
+    const seen: Array<{ id: string; active: boolean; href: string; collapsed: boolean }> = [];
+    render(
+      <Sidebar activeId="posts">
+        <Sidebar.Nav
+          groups={groups}
+          renderItem={(item, ctx) => {
+            seen.push({ id: item.id, ...ctx });
+            return <span data-testid={`custom-${item.id}`}>{item.label}</span>;
+          }}
+        />
+      </Sidebar>,
+    );
+    expect(screen.getByTestId('custom-posts')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(seen.find((s) => s.id === 'posts')).toEqual({
+      id: 'posts',
+      active: true,
+      href: '/admin/posts',
+      collapsed: false,
+    });
+  });
+
   it('lets the host override the soon badge text', () => {
     render(
       <Sidebar activeId="posts">

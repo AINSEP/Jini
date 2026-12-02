@@ -128,19 +128,20 @@ describe('DataTable optional parts', () => {
     expect(screen.getByRole('table', { name: 'Posts' })).toBeInTheDocument();
   });
 
-  it('applies table and static cell classes', () => {
+  it('applies table, header and static cell classes', () => {
     const { container } = render(
       <DataTable
         rows={posts}
         rowKey={(p) => p.id}
         className="dense"
         columns={[
-          { key: 'title', header: 'Title', cell: (p) => p.title },
+          { key: 'title', header: 'Title', cell: (p) => p.title, headerClassName: 'wide' },
           { key: 'status', header: 'Status', cell: (p) => p.status, cellClassName: 'status-cell' },
         ]}
       />,
     );
     expect(container.querySelector('table')).toHaveClass('list-table', 'dense');
+    expect(screen.getAllByRole('columnheader')[0]).toHaveClass('wide');
 
     const rows = screen.getAllByRole('row').slice(1);
     expect(within(rows[1] as HTMLElement).getAllByRole('cell')[1]).toHaveClass('status-cell');

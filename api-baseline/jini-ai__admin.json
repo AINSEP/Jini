@@ -170,7 +170,10 @@
    "resolveAgentPageId": "function:bfc1b97df6",
    "resolvePanels": "function:6f02ee31d6",
    "saveChangedEntries": "function:add1fa0f1c",
-   "stripTrailingSlash": "function:21e8a87467"
+   "stripTrailingSlash": "function:21e8a87467",
+   "AdminClient": "type:240169632d",
+   "AdminRouteGroupFactory": "type:ad9637ab95",
+   "createAdminClient": "function:8d3af4eb96"
   }
  },
  "./agent-plugins": {
@@ -594,7 +597,10 @@
    "resolveAgentPageId": "function:bfc1b97df6",
    "resolvePanels": "function:6f02ee31d6",
    "saveChangedEntries": "function:add1fa0f1c",
-   "stripTrailingSlash": "function:21e8a87467"
+   "stripTrailingSlash": "function:21e8a87467",
+   "AdminClient": "type:240169632d",
+   "AdminRouteGroupFactory": "type:ad9637ab95",
+   "createAdminClient": "function:8d3af4eb96"
   }
  },
  "./core/bind-dictionary-names": {
@@ -715,7 +721,41 @@
    "formHtmlEmbed": "function:06a79bde85",
    "formHtmlStarter": "function:2e5bac6237",
    "formsMessagesEn": "variable:4a523e1e95",
-   "translateForms": "variable:f6e5199aee"
+   "translateForms": "variable:f6e5199aee",
+   "addAttrRow": "function:8e72426b75",
+   "addFormField": "function:b93f14b0c6",
+   "attrRowsFromField": "function:0fbe193d06",
+   "blankField": "function:90ceef73a9",
+   "buildFieldAttributesPatch": "function:ac7f1ce4fc",
+   "createFieldAttributesDialogController": "function:a1b2a2a430",
+   "createFormEditorController": "function:30b5ba676a",
+   "createFormFieldsEditorController": "function:12856f94d5",
+   "createFormSubmissionDetailController": "function:d263eef988",
+   "createFormSubmissionsController": "function:4186b768d6",
+   "createFormsListController": "function:ae5783a9d0",
+   "describeTrashError": "function:abc3f21807",
+   "existingFieldIdsOf": "function:821ed257af",
+   "fieldDisplayName": "function:af8369468b",
+   "formAnswerColumns": "function:de6b940e6f",
+   "formAnswerFile": "function:9d4d362de0",
+   "formRowMenuItems": "function:be919a2c11",
+   "formSubmissionRows": "function:def788d7e8",
+   "formatFormAnswer": "function:34ad49d26d",
+   "formsApiToken": "variable:46dfa5d160",
+   "formsCatalogToken": "variable:827a9ae4f2",
+   "formsEventsToken": "variable:96af384c98",
+   "formsListError": "function:a32bc9dcd6",
+   "formsModule": "variable:494b8520f1",
+   "formsNavigationToken": "variable:50b0e53df2",
+   "formsTrashToken": "variable:a5412f9920",
+   "newestUpdatedForms": "function:eb66ad7f2a",
+   "nextTabIndex": "function:9ebfbecff0",
+   "removeAttrRow": "function:d136bce73b",
+   "removeFormField": "function:ccc2d8c375",
+   "replaceFormField": "function:3cf3ea5879",
+   "updateAttrRow": "function:fb33f99162",
+   "updateFormField": "function:547dca046f",
+   "visibleFormEditorError": "function:08659f3882"
   }
  },
  "./forms/adapters/http": {
@@ -914,7 +954,8 @@
   "symbols": {
    "PagesController": "interface:068a02bcb9",
    "PagesDependencies": "interface:0c5be3e14c",
-   "usePages": "function:865ac1a0a4"
+   "usePages": "function:865ac1a0a4",
+   "usePageRowMenuHandleMap": "function:2ea4f4ff36"
   }
  },
  "./pages/hooks/use-theme-pages.hooks": {
@@ -1162,7 +1203,8 @@
   "types": "./dist/posts/view-tabs.d.ts",
   "symbols": {
    "PostEditorView": "type:4ddbd36f20",
-   "VIEW_TABS": "variable:d3effc1f24"
+   "VIEW_TABS": "variable:d3effc1f24",
+   "VIEWS": "variable:0512611f8a"
   }
  },
  "./publish-content/screen/hooks/publish-availability.store": {
@@ -1273,7 +1315,9 @@
    "useProcessRestart": "function:50ee8d0c0e",
    "useRailLabelTitles": "function:92e28c8259",
    "useSidebar": "function:5da63ee4df",
-   "useSidebarRail": "function:bdd1f93e70"
+   "useSidebarRail": "function:bdd1f93e70",
+   "InteractiveHtmlEditor": "function:cb701a7dd0",
+   "InteractiveHtmlEditorProps": "type:452bb27c08"
   }
  },
  "./react/kit": {
@@ -6980,6 +7024,129 @@
   "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
   "symbols": {
    "runPlaygroundApiConformance": "function:3ea1431b97"
+  }
+ },
+ "./forms/conformance": {
+  "types": "./dist/forms/conformance/forms-api.conformance.d.ts",
+  "symbols": {
+   "FormsConformanceResult": "interface:de48a43d81",
+   "runFormsApiConformance": "function:1ba85022e7"
+  }
+ },
+ "./posts/Posts.hooks": {
+  "types": "./dist/posts/Posts.hooks.d.ts",
+  "symbols": {
+   "createPostsTranslator": "function:7fcca15997"
+  }
+ },
+ "./posts/posts-i18n/posts-editor-header-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-editor-header-i18n.d.ts",
+  "symbols": {
+   "POSTS_EDITOR_HEADER_I18N": "variable:2d74dfe4ff"
+  }
+ },
+ "./posts/posts-i18n/posts-errors-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-errors-i18n.d.ts",
+  "symbols": {
+   "POSTS_ERRORS_I18N": "variable:0d15d28d47"
+  }
+ },
+ "./posts/posts-i18n/posts-list-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-list-i18n.d.ts",
+  "symbols": {
+   "POSTS_LIST_I18N": "variable:dbb03e0450"
+  }
+ },
+ "./posts/posts-i18n/posts-list-sort-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-list-sort-i18n.d.ts",
+  "symbols": {
+   "POSTS_LIST_SORT_I18N": "variable:0bde3863e8"
+  }
+ },
+ "./posts/posts-i18n/posts-save-feedback-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-save-feedback-i18n.d.ts",
+  "symbols": {
+   "POSTS_SAVE_FEEDBACK_I18N": "variable:56bd7bb5f9"
+  }
+ },
+ "./posts/posts-i18n/posts-settings-dialog-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.d.ts",
+  "symbols": {
+   "POSTS_SETTINGS_DIALOG_I18N": "variable:c750b015d9"
+  }
+ },
+ "./posts/posts-i18n/posts-slug-collision-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-slug-collision-i18n.d.ts",
+  "symbols": {
+   "POSTS_SLUG_COLLISION_I18N": "variable:6a25dab7a8"
+  }
+ },
+ "./posts/posts-i18n/posts-template-preview-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-template-preview-i18n.d.ts",
+  "symbols": {
+   "POSTS_TEMPLATE_PREVIEW_I18N": "variable:d7900ce8e8"
+  }
+ },
+ "./posts/posts-i18n/posts-toolbar-blocks-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.d.ts",
+  "symbols": {
+   "POSTS_TOOLBAR_BLOCKS_I18N": "variable:f0d9682683"
+  }
+ },
+ "./posts/posts-i18n/posts-toolbar-marks-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.d.ts",
+  "symbols": {
+   "POSTS_TOOLBAR_MARKS_I18N": "variable:b093048d1a"
+  }
+ },
+ "./posts/posts-i18n/posts-toolbar-style-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.d.ts",
+  "symbols": {
+   "POSTS_TOOLBAR_STYLE_I18N": "variable:3733103454"
+  }
+ },
+ "./posts/posts-i18n/posts-trash-dialog-i18n": {
+  "types": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.d.ts",
+  "symbols": {
+   "POSTS_TRASH_DIALOG_I18N": "variable:07591017da"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-audit-embed-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-audit-embed-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_AUDIT_I18N": "variable:ea415ef774",
+   "COLLECTIONS_EMBED_I18N": "variable:214e6754b4"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-dialogs-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-dialogs-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_DIALOGS_I18N": "variable:f852a62d86"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-entries-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-entries-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_ENTRIES_I18N": "variable:fc51b21358"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-hooks-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-hooks-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_HOOKS_I18N": "variable:494df43954"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-lifecycle-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-lifecycle-i18n.d.ts",
+  "symbols": {
+   "entryLifecycleFailureMessage": "function:e814e090d1",
+   "lifecycleFailureMessage": "function:765ee7c93b"
+  }
+ },
+ "./screens/collections/collections-i18n/collections-list-i18n": {
+  "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
+  "symbols": {
+   "COLLECTIONS_LIST_I18N": "variable:9c11d6ae88"
   }
  }
 }

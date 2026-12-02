@@ -42,6 +42,12 @@ import { join } from "node:path";
  * skipping the check.
  */
 
+/** `DockerfileSourceSnapshot.etag` is a content-derived optimistic-concurrency token:
+ * `"<sha256 of contents>"` (RFC 9110 strong validator quoting) when the file exists, or
+ * {@link MISSING_DOCKERFILE_ETAG} when it does not. Always recomputed from whatever is actually
+ * on disk at read time — never persisted, never cached across calls. Pass the observed value
+ * back as `ifMatch` (the HTTP `If-Match` header) to {@link writeDockerfileSourceWithIfMatch}
+ * to prove a write is based on the CURRENT contents. */
 export type { DockerfileSourceSnapshot };
 
 /** The one path either read/write function in this module ever touches — never derived from

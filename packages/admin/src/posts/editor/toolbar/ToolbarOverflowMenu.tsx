@@ -2,6 +2,12 @@ import type { Translate } from "@jini-ai/core/text";
 
 import type { ToolbarOverflowController } from "../../hooks/use-post-editor-ui.hooks.js";
 
+/**
+ * The two fields of the host's toolbar-overflow controller this button reads. The host's measuring
+ * hook owns the rest (toolbar ref, ranked slots) and passes its whole controller; structural typing
+ * keeps this package free of that hook module. The host's measuring hook finds this button by its
+ * `data-toolbar-more` attribute (not a class), so restyling it can never break the phone-row fit.
+ */
 /* Phone overflow (owner, 2026-10-15: the wrapped toolbar was "so messed up, janky"). At phone
     width only the `data-tb="primary"` controls show, in one row; this toggles the rest in
     below them. Hidden by CSS on wider panes, where every control already shows. Which ranked

@@ -309,6 +309,10 @@ export interface SidebarNavProps {
   groups: readonly AdminNavGroup[];
   /** Label on a `soon` item's badge. @default "Soon" */
   soonLabel?: ReactNode;
+  /** Replaces the default row rendering entirely. `active` is precomputed from the root's
+   *  `activeId`; `href` already has the base applied. Use for a host that needs a framework
+   *  `<Link>` instead of an `<a>`. */
+  renderItem?: (item: AdminNavItem, ctx: { active: boolean; href: string; collapsed: boolean }) => ReactNode;
   /**
    * Labels of groups whose heading toggles the section open/closed, persisted per
    * `useNavSections`. Defaults to none, so a host that does not opt in renders exactly as before —
@@ -353,7 +357,7 @@ function SidebarNav({ useSidebarHook = useSidebar, useNavSectionsHook = useNavSe
           <div className="cms-section-items" id={panelId} hidden={!open}>
           {group.items.map((item) => (
             <NavItemRow key={item.id} item={item} nav={props} active={item.id === activeId}
-              href={adminHref({ routePath: item.href }, { base })} railTooltipProps={railTooltipProps} />
+              href={adminHref({ routePath: item.href }, { base })} collapsed={collapsed} railTooltipProps={railTooltipProps} />
           ))}
           </div>
         </div>
@@ -400,10 +404,11 @@ function DisabledSoonItem({ item, soonLabel }: { readonly item: AdminNavItem; re
   );
 }
 
-function NavItemRow({ item, nav, active, href, railTooltipProps }: {
+function NavItemRow({ item, nav, active, href, collapsed, railTooltipProps }: {
   readonly item: AdminNavItem; readonly nav: SidebarNavProps; readonly active: boolean; readonly href: string;
-  readonly railTooltipProps: (label: string) => RailTooltipHandlers;
+  readonly collapsed: boolean; readonly railTooltipProps: (label: string) => RailTooltipHandlers;
 }) {
+  if (nav.renderItem) return <>{nav.renderItem(item, { active, href, collapsed })}</>;
   const soonLabel = nav.soonLabel ?? 'Soon';
   if (item.soon && !item.soonPreviewable) return <DisabledSoonItem item={item} soonLabel={soonLabel} />;
   // `soonPreviewable`: same real `<a>` as a shipped row (active state, aria-current,

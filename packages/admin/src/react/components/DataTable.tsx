@@ -101,6 +101,8 @@ export interface DataTableColumn<Row> {
   headerLabel?: string;
   /** Renders one cell. Receives the row and its index. */
   cell: (row: Row, index: number) => ReactNode;
+  /** Class on this column's `<th>`. */
+  headerClassName?: string;
   /** Class on this column's `<td>`. */
   cellClassName?: string;
   /** Makes this column's header clickable to sort. Omit for a column that never sorts — its `<th>`
@@ -203,6 +205,33 @@ function sortCaretGlyph(direction: DataTableSortDirection | null): string {
   return direction === 'asc' ? ' ▲' : ' ▼';
 }
 
+/** One shared header cell keeps host styling identical for sortable and plain columns. */
+function TableColumnHeader<Row>(
+  { column, table }: { column: DataTableColumn<Row>; table: Pick<DataTableProps<Row>, 'sort' | 'onSortChange'> },
+) {
+  const direction = table.sort?.column === column.key ? table.sort.direction : null;
+  return (
+    <th
+      scope="col"
+      className={column.headerClassName}
+      aria-sort={column.sort ? ariaSortValue(direction) : undefined}
+      aria-label={!column.sort && column.header === undefined ? column.headerLabel : undefined}
+    >
+      {column.sort ? (
+        <button
+          type="button"
+          className="sortable-column-header"
+          onClick={() => table.onSortChange?.(nextSortState(table.sort, column))}
+          aria-label={column.sort.label(direction)}
+        >
+          {column.header}
+          <span aria-hidden="true">{sortCaretGlyph(direction)}</span>
+        </button>
+      ) : column.header}
+    </th>
+  );
+}
+
 /**
  * @complexity O(rows × columns) per render for cell rendering, same as always; see
  * {@link sortedTableRows} for the one added cost, paid only when `sort` names an active column.
@@ -220,29 +249,9 @@ export function DataTable<Row>(props: DataTableProps<Row>) {
       <table className={['list-table', props.className].filter(Boolean).join(' ')} aria-label={props.label}>
         <thead>
           <tr>
-            {props.columns.map((column) => {
-              const direction = props.sort?.column === column.key ? props.sort.direction : null;
-              return (
-                <th
-                  key={column.key}
-                  scope="col"
-                  aria-sort={column.sort ? ariaSortValue(direction) : undefined}
-                  aria-label={!column.sort && column.header === undefined ? column.headerLabel : undefined}
-                >
-                  {column.sort ? (
-                    <button
-                      type="button"
-                      className="sortable-column-header"
-                      onClick={() => props.onSortChange?.(nextSortState(props.sort, column))}
-                      aria-label={column.sort.label(direction)}
-                    >
-                      {column.header}
-                      <span aria-hidden="true">{sortCaretGlyph(direction)}</span>
-                    </button>
-                  ) : column.header}
-                </th>
-              );
-            })}
+            {props.columns.map((column) => (
+              <TableColumnHeader key={column.key} column={column} table={props} />
+            ))}
           </tr>
         </thead>
         <tbody>

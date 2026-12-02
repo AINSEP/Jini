@@ -59,8 +59,23 @@ export interface PagesController<Row extends PageListRow = PageListRow> {
    */
   locale: string;
   /** Each page's row-menu agent handle, keyed by page id — looked up by ID, never by render
-   *  position, so sorting cannot change a row's handle. */
+   *  position. See {@link usePageRowMenuHandleMap}'s own doc for why. */
   rowMenuHandleById: Map<string, string>;
+}
+
+/**
+ * `DataTable` sorts internally from `sort` + each column's own comparator — `pages` is passed
+ * through unsorted, and only `DataTable`'s own render order changes as `sort` changes. Handles are
+ * built once from `pages`' own stable order and looked up BY ID in each cell, rather than by render
+ * position: `buildPageRowMenuHandleMap`'s own contract derives a handle from each id, not its
+ * position, specifically so a control keeps the same handle even after the table reorders — which
+ * is exactly what re-sorting does. Memoized on `pages` alone so re-sorting or any other unrelated
+ * re-render (`sort`, `locale`) does not rebuild this map and hand `RowMenu` a new handle-string
+ * identity every time. Mirrors `use-posts.hooks.ts`'s `usePostRowMenuHandleMap` verbatim.
+ * Now: `use-posts.hooks.ts` is the host's Posts list hook.
+ */
+export function usePageRowMenuHandleMap({ pages }: { pages: readonly PageListRow[] | null }, _options = {}): Map<string, string> {
+  return useMemo(() => buildPageRowMenuHandleMap({ pages }), [pages]);
 }
 
 export interface PagesDependencies<Row extends PageListRow = PageListRow> {
@@ -271,8 +286,7 @@ function usePagesState<Row extends PageListRow>(
   const load = useCallback(() => invalidate({ key: ["pages"] }), [invalidate]);
   useEffect(() => events.subscribe(load), [events, load]);
 
-  // Key by ID in the original list order; DataTable sorts its own view of these rows.
-  const rowMenuHandleById = useMemo(() => buildPageRowMenuHandleMap({ pages }), [pages]);
+  const rowMenuHandleById = usePageRowMenuHandleMap({ pages });
   return {
     port, navigate, t, locale, pages, setPages, write, setError, error, creating, setCreating, rowSavingId, setRowSavingId, pendingDelete, setPendingDelete,
     rowMenuHandleById,

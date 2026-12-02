@@ -688,6 +688,7 @@ export const CodeWrapToggle = slot('CodeWrapToggle');
 export const PreviewModalShell = slot('PreviewModalShell');
 export const SecretInput = slot('SecretInput');
 export const SeeMore = slot('SeeMore');
+export const SearchableModelSelect = slot('SearchableModelSelect');
 export const FileDropzone = slot('FileDropzone');
 
 export const useAgentHandle: AdminKitHooks['useAgentHandle'] = (r, o) => useAdminKit().hooks.useAgentHandle(r, o);
@@ -731,6 +732,11 @@ function chatSlot<K extends ChatComponentName>(name: K): ComponentType<Component
 export const ConversationList = chatSlot('ConversationList');
 export const ChatSettingsSegmented = chatSlot('ChatSettingsSegmented');
 export const McpUiSurfaceCard = chatSlot('McpUiSurfaceCard');
+/** The attachment uploader factory, read once per render: the injected function, never copied. */
+export function useAdminKitChatRunValues(_required: Record<string, never> = {}, _optional: Record<string, never> = {})
+  : Pick<AdminKitChat, 'createDaemonAttachmentUploader'> {
+  return useAdminKit().chat;
+}
 /** The chat library's plain values (selection resolver and notice copy), read once per render: the injected object, never copied. */
 export function useAdminKitChatValues(_required: Record<string, never> = {}, _optional: Record<string, never> = {})
   : Pick<AdminKitChat, 'resolveChatPaneSelection' | 'SECRET_REDACTED_NOTICE' | 'CREDENTIAL_CARD_GUIDANCE' | 'conversationTitleForDisplay' | 'deriveConversationTitle'

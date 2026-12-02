@@ -81,7 +81,9 @@
         "src/playground/react/index.ts",
         "src/playground/adapters/http.ts",
         "src/playground/adapters/memory.ts",
-        "src/playground/conformance/playground-api.conformance.ts"
+        "src/playground/conformance/playground-api.conformance.ts",
+        "src/forms/conformance/forms-api.conformance.ts",
+        "src/redirects/conformance/redirects-api.conformance.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",

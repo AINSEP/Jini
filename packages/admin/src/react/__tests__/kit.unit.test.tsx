@@ -1,10 +1,10 @@
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { AdminKitProvider, useAdminKit, SeeMore, Button, Icon, InfoTip, TabBar, type AdminKitChat, type InfoTipProps, type KitIconName, useAdminKitValues, useAdminThemeKit, useChatT, useDirtyGuard, useFetchQuery, useMediaProviderRules, useT } from '../kit.js';
+import { AdminKitProvider, useAdminKit, SearchableModelSelect, SeeMore, Button, Icon, InfoTip, TabBar, type AdminKitChat, type InfoTipProps, type KitIconName, useAdminKitValues, useAdminThemeKit, useChatT, useDirtyGuard, useFetchQuery, useMediaProviderRules, useT } from '../kit.js';
 import {
   CodeWithLines, CodeWrapToggle, FileDropzone, I18nProvider, PreviewModalShell, RemixIcon, SettingsDialogShell, Toast,
-  useAdminKitChatValues, useAgentPluginFileTree, useCodeWrap, useFabPosition, useInfoTip, useSerialWrites, useTabBarKeyboard,
+  useAdminKitChatValues, useAdminKitChatRunValues, useAgentPluginFileTree, useCodeWrap, useFabPosition, useInfoTip, useSerialWrites, useTabBarKeyboard,
   ChatSettingsSegmented, ConversationList, McpUiSurfaceCard, type AdminKit, type AdminKitHooks, type AdminKitValues, type ChatPaneAgent, type FabPositionInput,
 } from '../kit.js';
 import { fakeAdminKit, fixtureQuery } from '../testing-kit.js';
@@ -516,7 +516,7 @@ describe('admin kit: chat components and run values (x8)', () => {
     const upload = async () => [];
     const chat: Partial<AdminKitChat> = { createDaemonAttachmentUploader: vi.fn(() => upload) };
     const wrapper = ({ children }: { children: ReactNode }) => <AdminKitProvider kit={fakeAdminKit({ chat })}>{children}</AdminKitProvider>;
-    const values = renderHook(() => useAdminKitChatValues(), { wrapper }).result.current;
+    const values = renderHook(() => useAdminKitChatRunValues(), { wrapper }).result.current;
     const required = { baseUrl: '', fetch: globalThis.fetch };
     expect(values.createDaemonAttachmentUploader(required, { concurrency: 1 })).toBe(upload);
     expect(chat.createDaemonAttachmentUploader).toHaveBeenCalledWith(required, { concurrency: 1 });
@@ -531,7 +531,6 @@ describe('admin kit: settings slots (SeeMore, SearchableModelSelect)', () => {
       SearchableModelSelect: (props) => { seen.Model = props; return <span data-testid="model-select">{props.value}</span>; },
     } });
     const onChange = () => {};
-    const { SearchableModelSelect } = kit.components;
     renderWithAdminKit(<><SeeMore lines={1} moreLabel="More">body</SeeMore>
       <SearchableModelSelect models={[{ id: 'm1', label: 'M1' }]} value="m1" onChange={onChange} ariaLabel="Model" searchPlaceholder="Search" /></>, { kit });
     expect(screen.getByTestId('see-more').textContent).toBe('body');

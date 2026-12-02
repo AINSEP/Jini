@@ -85,6 +85,13 @@ describe('useNavSections', () => {
     expect(localStorage.getItem('host-sections-key')).toBe('{"Studio":false}');
   });
 
+  it('uses a host-supplied key instead of the package default', () => {
+    const { result } = renderHook(() => useNavSections({ storage: localStorage, events: window }, { storageKey: 'host-sections-key' }));
+    act(() => result.current.toggle({ groupLabel: 'People' }));
+    expect(localStorage.getItem('host-sections-key')).toContain('People');
+    expect(localStorage.getItem(DEFAULT_NAV_SECTIONS_STORAGE_KEY)).toBeNull();
+  });
+
   it('syncs across tabs on a storage event', () => {
     const { result } = renderHook(() => useNavSections({ storage: localStorage, events: window }));
     expect(result.current.isOpen({ groupLabel: 'People' })).toBe(true);
