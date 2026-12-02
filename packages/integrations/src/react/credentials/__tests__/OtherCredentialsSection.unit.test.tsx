@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AGENT_ELEMENT_ATTRIBUTE, AGENT_LABEL_ATTRIBUTE } from "@jini-ai/core/agent-handles";
 import { formatTimestamp } from "@jini-ai/core/text";
-import { OtherCredentialEntry } from "../OtherCredentialsSection.js";
+import { bindOtherCredentialEntry, OtherCredentialEntry } from "../OtherCredentialsSection.js";
 import { rowHandleBase, useOtherCredentialRemoveDialog, type OtherCredentialRowState } from "../OtherCredentialsSection.hooks.js";
 import type { OtherCredentialStoreInfo } from "../other-credential-stores.js";
 
@@ -45,6 +45,25 @@ function controller(_optional = {}) {
 }
 
 describe("OtherCredentialEntry", () => {
+  it("binds host dependencies while forwarding each row and controller on rerender", async () => {
+    const BoundEntry = bindOtherCredentialEntry({ deps });
+    const s = store("external-mcp", false);
+    const initial = row(s);
+    const initialController = controller();
+    const view = render(<BoundEntry store={s} row={initial} controller={initialController} />);
+    expect(screen.getByRole("heading").textContent).toBe("Item A · T(Ops)");
+    const updated = row(s, { name: "New row", itemId: "item-b" });
+    const updatedController = controller();
+    view.rerender(<BoundEntry store={s} row={updated} controller={updatedController} />);
+    fireEvent.click(screen.getByRole("button", { name: "T(Remove from the host) — New row" }));
+    const dialog = view.container.querySelector("dialog")!;
+    expect(dialog.querySelector("h2")?.textContent).toBe("pt: remove New row?");
+    const confirm = dialog.querySelector<HTMLButtonElement>(".btn-danger")!;
+    fireEvent.click(confirm);
+    await waitFor(() => expect(updatedController.remove).toHaveBeenCalledExactlyOnceWith(updated));
+    expect(initialController.remove).not.toHaveBeenCalled();
+  });
+
   it("a not-configured store shows its own label, a placeholder and a deep link only", () => {
     const s = store("media-provider", true);
     const { container } = render(<OtherCredentialEntry store={s} row={undefined} controller={controller()} deps={deps} />);
