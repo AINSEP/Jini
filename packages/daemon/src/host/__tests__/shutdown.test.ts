@@ -201,3 +201,32 @@ it.each([0, 1, 2, 3, 4])('leaves no live run when close lands %i microtasks afte
   }
   expect(run).not.toHaveBeenCalled();
 });
+
+it('closes the listener without a signal when deadline creation fails and reports the first failure', async () => {
+  const f = fixture();
+  f.deadline.mockImplementationOnce(() => { throw new Error('deadline creation failed'); });
+  f.app.close.mockRejectedValueOnce(new Error('secondary listener failure'));
+  const host = await boot(f.required, { makeAgentExecutor: stubExecutor() });
+  await host.close({});
+  expect(f.deadline).toHaveBeenCalledExactlyOnceWith({});
+  expect(f.app.close.mock.calls).toEqual([[{}]]);
+  expect(f.dispose).not.toHaveBeenCalled();
+  expect(f.diagnostics.entries).toHaveLength(1);
+  expect(f.diagnostics.entries[0]).toMatchObject({ meta: { step: 'Close assistant host' } });
+  expect(f.diagnostics.reports[0]).toMatchObject({ context: { operation: 'assistant-host.close' } });
+  expect(JSON.stringify(f.diagnostics.entries)).toContain('deadline creation failed');
+  expect(JSON.stringify(f.diagnostics.entries)).not.toContain('secondary listener failure');
+});
+
+it('reports deadline disposal failure after successfully closing the listener', async () => {
+  const f = fixture();
+  f.dispose.mockImplementationOnce(() => { throw new Error('deadline disposal failed'); });
+  const host = await boot(f.required, { makeAgentExecutor: stubExecutor() });
+  await host.close({});
+  expect(f.app.close).toHaveBeenCalledExactlyOnceWith({}, { signal: f.controller.signal });
+  expect(f.dispose).toHaveBeenCalledExactlyOnceWith({});
+  expect(f.diagnostics.entries).toHaveLength(1);
+  expect(f.diagnostics.entries[0]).toMatchObject({ meta: { step: 'Close assistant host' } });
+  expect(f.diagnostics.reports[0]).toMatchObject({ context: { operation: 'assistant-host.close' } });
+  expect(JSON.stringify(f.diagnostics.entries)).toContain('deadline disposal failed');
+});

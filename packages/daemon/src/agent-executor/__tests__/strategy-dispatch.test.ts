@@ -122,3 +122,20 @@ it('unbound configured delivery fails before acquiring a credential', async () =
   expect(cleanupStagedFiles).toHaveBeenCalledTimes(1);
   expect(failBeforeSpawn).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  { mechanism: 'config-file' as const, message: 'A JSON-config-file MCP strategy needs the runtime to bind the slot that places its config file' },
+  { mechanism: 'staged-home' as const, message: 'A staged-home MCP strategy needs the runtime to bind the home slot that builds its delivery' },
+])('refuses $mechanism delivery when its required runtime slot is missing', ({ mechanism, message }) => {
+  const build = () => buildMcpBridgeDelivery({ cwd: '/work', runId: 'missing-slot', mechanism, options, credential: undefined });
+  expect(build).toThrow(TypeError);
+  expect(build).toThrow(message);
+});
+
+it.each(['unknown-transport', 'toString', '__proto__'])('refuses an untrusted MCP mechanism %s before dispatching a builder', mechanism => {
+  // JavaScript hosts can cross the typed port boundary with unvalidated configuration.
+  const build = () => buildMcpBridgeDelivery({ cwd: '/work', runId: 'invalid-mechanism',
+    mechanism: mechanism as NonNullable<AgentRuntimeStrategies['mcpBridgeMechanism']>, options, credential: undefined });
+  expect(build).toThrow(TypeError);
+  expect(build).toThrow(`Unknown MCP bridge strategy: ${mechanism}`);
+});
