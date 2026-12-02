@@ -347,3 +347,33 @@ catalog/executor invocation (such as invalid credentials, malformed requests or
 unknown tools rejected by the HTTP route) remain transport diagnostics. Existing
 conversation tool-gap persistence remains independent. Omit the port to preserve
 existing behavior and storage requirements.
+
+### Engine capability queries
+
+`@jini-ai/daemon/host` exports `describeEngineCapabilities` and the
+`EngineCapabilities`, `EngineToolCapability`, and `EngineCapabilityToolIds` types.
+Every assistant host also exposes `host.capabilities({ agentId }, { runId? })`.
+The definition supplies native image delivery and the existing MCP delivery strategy.
+Missing image declarations remain `unknown`; no model-name inference is applied.
+
+Classify the host's existing feature entry points with
+`tools.capabilityToolIds: { attachments?, dataCards?, externalWebTools? }`.
+Each value is a list of alternative tool IDs that supply that feature. A live-run query
+intersects these IDs with the same authoritative run view used by search, describe,
+publication, and execution. Hidden tools are never reported as available. Metadata
+does not grant authority or replace execution policy/approval checks.
+
+```ts
+const engine = host.capabilities({ agentId: selectedEngine });
+// Show image delivery and any personal MCP setup requirement before sending.
+const scoped = host.capabilities({ agentId: selectedEngine }, { runId });
+// Scoped host features now have available/unavailable states and visible tool IDs.
+```
+
+Without a run, declared host features remain `unknown` until scope preparation.
+An explicit empty feature list means `unavailable`; omitting a classification means
+`unknown`. Unknown engines, missing/retired runs, engine/run mismatches, and closed
+hosts return `null`. Metadata describes delivery/discovery support, not a CLI
+connection-health receipt. For a host that already owns a scoped descriptor snapshot,
+the pure `describeEngineCapabilities({ def }, { toolIds, visibleToolIds })` helper
+provides the same projection without creating a run or another catalog.

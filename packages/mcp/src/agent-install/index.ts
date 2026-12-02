@@ -9,3 +9,4 @@ export * from './install.js';
 export { CHROME_DEVTOOLS_MCP_PRESET } from './chrome-devtools.js';
 
 export { installOwnedJsonAgent, type OwnedJsonInstallFiles } from './owned-json-install.js';
+export { createInheritedMcpPreparation, type InheritedMcpPreparation } from './inherited-preparation.js';

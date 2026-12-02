@@ -9,8 +9,11 @@ import type { AssistantHost, AssistantHostRequired, Pad, ScopeLookup } from './p
 import { bindHostClose, releaseHost } from './shutdown.js';
 import { registerToolGapList } from './tool-gaps.js';
 import { bindStartTurn, type TurnState } from './turn.js';
+import { bindEngineCapabilities } from './engine-capabilities.js';
 
 export type { HostToolAttemptAudit } from './tool-attempt-audit.js';
+export { describeEngineCapabilities } from './engine-capabilities.js';
+export type { EngineCapabilities, EngineCapabilityToolIds, EngineToolCapability } from './engine-capabilities.js';
 export { createRunToolViews } from './run-tools.js';
 export type { PrepareRunTools, RunToolView, RunToolViews } from './run-tools.js';
 export type { RunToolCatalogFor } from './run-tool-catalog.js';
@@ -128,6 +131,8 @@ export async function createAssistantHost<Scope, Signals, Message>(
       daemonUrl, scopeOf,
       lifecycle: { get: lifecycle.get, cancel: lifecycle.cancel, stream: lifecycle.stream, waitForTerminal: lifecycle.waitForTerminal },
       toolIds: (_required, _optional = {}) => services.registry.list({}).map(({ id }) => id),
+      capabilities: bindEngineCapabilities({ state, runtime: run.agentRuntime, toolViews,
+        ...(required.tools.capabilityToolIds === undefined ? {} : { toolIds: required.tools.capabilityToolIds }) }),
       startTurn: bindStartTurn({ state, required, executor, reporter }),
       close: bindHostClose(resources),
     };

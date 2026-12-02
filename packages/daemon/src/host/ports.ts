@@ -16,6 +16,7 @@ import type { RunToolCatalogFor } from './run-tool-catalog.js';
 import type { ReviewFederatedToolApproval } from './run-tool-approval.js';
 import type { HostToolAttemptAudit } from './tool-attempt-audit.js';
 import type { ConversationStorePort } from './conversation-store.js';
+import type { EngineCapabilities, EngineCapabilityToolIds } from './engine-capabilities.js';
 
 export type Pad = Record<string, never>;
 type Awaitable<T> = T | Promise<T>;
@@ -75,6 +76,8 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
     executorOptions: Omit<ExecutorOptions, 'mcpJsonInjection'>;
   };
   tools: {
+    /** Semantic feature ids for capability queries, intersected with each run's authoritative view. */
+    capabilityToolIds?: EngineCapabilityToolIds;
     build(required: { scopeOf: ScopeLookup<Scope> }, optional?: Pad): readonly ToolRegistration[];
     catalog(required: { registry: Pick<ToolRegistry, 'list'> }, optional?: Pad): ToolCatalogQuery;
     /** Authoritative per-run visibility over local and prepared tools. Null describe hides a tool
@@ -120,6 +123,9 @@ export interface AssistantHost<Scope> {
   readonly lifecycle: Pick<RunLifecycle, 'get' | 'stream' | 'cancel' | 'waitForTerminal'>;
   scopeOf: ScopeLookup<Scope>;
   toolIds(required: Pad, optional?: Pad): readonly string[];
+  /** Without runId, host features remain unknown until scoped tools are prepared. Null for an
+   * unknown engine, closed host, or a run that is missing, retired or belongs to another engine. */
+  capabilities(required: { agentId: string }, optional?: { runId?: string }): EngineCapabilities | null;
   startTurn(required: TurnInput, optional?: TurnOptions<Scope>): Promise<{ runId: string }>;
   close(required: Pad, optional?: Pad): Promise<void>;
 }
