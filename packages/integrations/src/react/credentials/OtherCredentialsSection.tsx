@@ -73,6 +73,20 @@ export function OtherCredentialEntry({ store, row, controller, deps }: { store: 
   );
 }
 
+/** Bind the host's locale, removal copy and dialog hook once, keeping the row's component
+ * identity stable when the parent list rerenders. No host branding or operations live here. */
+export function bindOtherCredentialEntry(
+  { deps }: Pick<Parameters<typeof OtherCredentialEntry>[0], "deps">,
+  _optional: Record<string, never> = {},
+) {
+  return function BoundOtherCredentialEntry(
+    props: Omit<Parameters<typeof OtherCredentialEntry>[0], "deps">,
+    _optional: Record<string, never> = {},
+  ) {
+    return <OtherCredentialEntry {...props} deps={deps} />;
+  };
+}
+
 /** The entry's body — placeholder / static-configured / replaceable-configured, split out purely for
  *  the complexity gate (this repo's hard 9/9 cyclomatic/cognitive ceiling — `eslint.config.mjs`'s
  *  `F06 option B`). */

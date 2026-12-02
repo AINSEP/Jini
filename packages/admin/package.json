@@ -828,7 +828,8 @@
       "./shell/components/AssistantDock/AssistantDock.state.hooks": "browser",
       "./shell/components/AssistantDock/DockChatPane": "browser",
       "./screens/plugins/AgentPlugins": "browser",
-      "./screens/plugins/Plugins": "browser"
+      "./screens/plugins/Plugins": "browser",
+      "./security/react/live/security-panel-bindings": "browser"
     },
     "isolation": {
       "shared": [
@@ -5180,6 +5181,11 @@
       "types": "./dist/screens/plugins/Plugins.d.ts",
       "import": "./dist/screens/plugins/Plugins.js",
       "default": "./dist/screens/plugins/Plugins.js"
+    },
+    "./security/react/live/security-panel-bindings": {
+      "types": "./dist/security/react/live/security-panel-bindings.d.ts",
+      "import": "./dist/security/react/live/security-panel-bindings.js",
+      "default": "./dist/security/react/live/security-panel-bindings.js"
     }
   },
   "files": [
@@ -5799,6 +5805,9 @@
       ],
       "shell/components/AssistantDock/assistant-dock-props": [
         "./dist/shell/components/AssistantDock/assistant-dock-props.d.ts"
+      ],
+      "security/react/live/security-panel-bindings": [
+        "./dist/security/react/live/security-panel-bindings.d.ts"
       ]
     }
   },

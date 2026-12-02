@@ -304,6 +304,8 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/admin/contracts/*` | Focused framework-free editor/menu/domain contracts; wildcard import family. | `credentialManagementToken`, `mediaPickerToken`, `playgroundRenderTargetToken` | universal | Tovu: admin |
 | `@jini-ai/admin/security` | Credential/access-token/root-key module and controllers; host owns secure operations. | `securityModule`, `securityMessagesEn`, `createAccessTokensController` | universal | none yet |
 | `@jini-ai/admin/security/react` | React security panels over injected security ports. | `security`, `useSecurityPorts` | browser | none yet |
+| `@jini-ai/admin/security/react/live/security-panel-bindings` | Assemble injected credential, site-key and owner-auth panels; hosts supply all components, hooks, ports and product copy. | `createSecurityPanelFactory` | browser | Tovu: admin |
+| `@jini-ai/integrations/react/credentials/OtherCredentialsSection` | Credential rows with injected locale, removal dialog and host copy; bind once for stable component identity. | `OtherCredentialEntry`, `bindOtherCredentialEntry` | browser | Tovu: admin |
 | `@jini-ai/admin/security/adapters/http` | HTTP adapters for tokens, other credentials and root keys. | `createHttpSecurityApi`, `createHttpOtherCredentials`, `createHttpRootKey` | universal | none yet |
 | `@jini-ai/admin/security/adapters/memory` | In-memory security APIs for fixtures and previews. | `createMemorySecurityApi`, `createMemoryOtherCredentials`, `createMemoryRootKey` | universal | none yet |
 | `@jini-ai/admin/security/conformance` | Security API conformance scenarios; explicit validation helper. | `runSecurityApiConformance` | universal | none yet |

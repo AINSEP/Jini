@@ -56,6 +56,7 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `AdminThemePreferenceStorePort` | port | interface | `packages/admin/src/react/shell/theme-ports.ts:4` |
 | `RedirectsTransportPort` | port | interface | `packages/admin/src/redirects/adapters/http.ts:3` |
 | `RedirectsEventsPort` | port | interface | `packages/admin/src/redirects/ports.ts:5` |
+| `SecurityPanelBindings` | bindings | interface | `packages/admin/src/security/react/live/security-panel-bindings.tsx:10` |
 | `CredentialStorePort` | port | interface | `packages/admin/src/security/ports.ts:4` |
 | `SecurityApiPort` | port | interface | `packages/admin/src/security/ports.ts:11` |
 | `OtherCredentialsPort` | port | interface | `packages/admin/src/security/ports.ts:16` |
