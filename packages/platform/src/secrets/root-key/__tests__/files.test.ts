@@ -118,3 +118,25 @@ it('removes candidate bytes if preparing the temporary key permissions fails', (
     pid: 123, randomHex: () => 'd0618200', directoryMode: 0o700, fileMode: 0o600 })).toThrow(failure);
   expect(fs.readdirSync(dir)).toEqual([]);
 });
+
+it('propagates non-collision link errors after removing the candidate file', () => {
+  const dir = scratch();
+  const failure = Object.assign(new Error('Cannot publish key'), { code: 'EACCES' });
+  expect(() => atomicCreateSiteKeyFile({ filePath: join(dir, 'key.hex'), hex: 'aa'.repeat(32),
+    fs: { ...fs, linkSync: () => { throw failure; } }, pid: 123, randomHex: () => 'd0618200',
+    directoryMode: 0o700, fileMode: 0o600 })).toThrow(failure);
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
+
+it('reads the published key when a concurrent cleanup has already removed the temporary name', () => {
+  const dir = scratch();
+  const filePath = join(dir, 'key.hex');
+  const unlinkSync: typeof fs.unlinkSync = path => {
+    fs.unlinkSync(path);
+    throw Object.assign(new Error('Concurrent cleanup'), { code: 'ENOENT' });
+  };
+  expect(atomicCreateSiteKeyFile({ filePath, hex: 'bb'.repeat(32), fs: { ...fs, unlinkSync },
+    pid: 123, randomHex: () => 'd0618200', directoryMode: 0o700, fileMode: 0o600 })).toBe('bb'.repeat(32));
+  expect(fs.readFileSync(filePath, 'utf8')).toBe('bb'.repeat(32));
+  expect(fs.readdirSync(dir)).toEqual(['key.hex']);
+});

@@ -94,3 +94,32 @@ test('the fingerprint getter is read after per-site material and before later so
   await reconcileRootKey({ ports: f.ports });
   assert.deepEqual(order.slice(0, 3), ['per-site', 'stamp', 'other']);
 });
+
+test('minting on an empty site replaces a stale stamp and reuses the dependent-data verdict', async () => {
+  const writes: string[] = [];
+  const f = fixture({ stamped: fingerprint(other), meta: { kind: 'meta', fingerprint: fingerprint(other), write: ({ fingerprint }) => { writes.push(fingerprint); } } });
+  assert.deepEqual(await reconcileRootKey({ ports: f.ports }), { action: 'mint', fingerprint: fingerprint(key) });
+  assert.deepEqual(writes, [fingerprint(key)]);
+  assert.deepEqual(f.calls, ['per-site', 'scan', 'mint', `create:${key}`, 'stamp']);
+});
+
+test('an existing per-site key never overwrites a differing stamp even without dependent data', async () => {
+  const writes: string[] = [];
+  const f = fixture({ perSite: key, meta: { kind: 'meta', fingerprint: fingerprint(other), write: ({ fingerprint }) => { writes.push(fingerprint); } } });
+  assert.deepEqual(await reconcileRootKey({ ports: f.ports }), { action: 'mismatch', fingerprint: fingerprint(key) });
+  assert.deepEqual(writes, []);
+  assert.deepEqual(f.calls, ['per-site', 'stamp']);
+});
+
+test('stamp recovery skips absent, malformed and valid-but-different sources before the matching key', async () => {
+  const writes: string[] = [];
+  const reads: string[] = [];
+  const f = fixture({ perSite: other, stamped: fingerprint(key),
+    others: [undefined, 'broken', winner, key].map((raw, index) => () => { reads.push(String(index)); return raw; }),
+    meta: { kind: 'meta', fingerprint: fingerprint(key), write: ({ fingerprint }) => { writes.push(fingerprint); } },
+  });
+  assert.deepEqual(await reconcileRootKey({ ports: f.ports }), { action: 'adopt', fingerprint: fingerprint(key) });
+  assert.deepEqual(reads, ['0', '1', '2', '3']);
+  assert.deepEqual(f.calls, ['per-site', `aside:${other}`, `create:${key}`, 'stamp']);
+  assert.deepEqual(writes, []);
+});

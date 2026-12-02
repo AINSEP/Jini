@@ -137,3 +137,40 @@ test.each([
     name: "OwnerStoreBackupError", code: "invalid-backup", message: "Owner store backup: invalid-backup",
   });
 });
+
+test.each([
+  { binding: 17 }, { provider: false }, { payload: [] },
+])('rejects a single malformed portable entry field %j', async patch => {
+  const doc = v2();
+  doc.entries[0] = { ...first, ...patch };
+  await expect(readLegacyOwnerBackup({ envelope: await seal(doc), passphrase: 'recovery' })).rejects.toMatchObject({
+    name: 'OwnerStoreBackupError', code: 'invalid-backup', message: 'Owner store backup: invalid-backup',
+  });
+});
+
+test('rejects a pending cleanup whose destination is not a string', async () => {
+  const doc = v2();
+  doc.revocations[0].workspaceId = 17;
+  await expect(readLegacyOwnerBackup({ envelope: await seal(doc), passphrase: 'recovery' })).rejects.toMatchObject({
+    name: 'OwnerStoreBackupError', code: 'invalid-backup', message: 'Owner store backup: invalid-backup',
+  });
+});
+
+test.each([
+  { kind: 'database-destination', meta: {}, last4: null, tokenLength: 12 },
+  { payload: null, last4: null, tokenLength: 12 },
+])('refuses a length-only hint for a hintless entry (%j)', async patch => {
+  const doc = v2();
+  doc.entries[0] = { ...doc.entries[0], ...patch };
+  await expect(readLegacyOwnerBackup({ envelope: await seal(doc), passphrase: 'recovery' })).rejects.toMatchObject({
+    name: 'OwnerStoreBackupError', code: 'invalid-backup', message: 'Owner store backup: invalid-backup',
+  });
+});
+
+test.each([null, [], 'entry', 17])('refuses a non-object backup entry (%j)', async entry => {
+  const doc = publishedV1();
+  doc.entries = [entry];
+  await expect(readLegacyOwnerBackup({ envelope: await seal(doc), passphrase: 'recovery' })).rejects.toMatchObject({
+    name: 'OwnerStoreBackupError', code: 'invalid-backup', message: 'Owner store backup: invalid-backup',
+  });
+});

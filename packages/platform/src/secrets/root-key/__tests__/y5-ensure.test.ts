@@ -138,3 +138,99 @@ it("backs up a different installed key and stamps only the requested fingerprint
     expect(randomBytes.mock.calls).toEqual([[2], [4]]);
   } finally { rmSync(f.dir, { recursive: true, force: true }); }
 });
+
+it('exposes key minting and exclusive creation with injected entropy and configured file modes', () => {
+  const f = fixture();
+  try {
+    const randomBytes = vi.fn((size: number) => Buffer.alloc(size, 0xbc));
+    const ensure = createSiteKeyEnsurer({ ...f.required, randomBytes });
+    const filePath = join(f.dir, 'direct.hex');
+    expect(ensure.mintSiteKeyHex()).toBe('bc'.repeat(32));
+    expect(ensure.atomicCreateSiteKeyFile({ filePath, hex: 'aa'.repeat(32) })).toBe('aa'.repeat(32));
+    expect(ensure.atomicCreateSiteKeyFile({ filePath, hex: 'bb'.repeat(32) })).toBe('aa'.repeat(32));
+    expect(readFileSync(filePath, 'utf8')).toBe('aa'.repeat(32));
+    expect(fs.statSync(filePath).mode & 0o777).toBe(0o600);
+    expect(randomBytes.mock.calls).toEqual([[32], [4], [4]]);
+    expect(fs.readdirSync(f.dir)).toEqual(['direct.hex']);
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+it('recovers the stamped key from env by backing up a substituted per-site key', async () => {
+  const f = fixture();
+  try {
+    const keyPath = join(f.dir, 'keys', 'current.hex');
+    writeFileSync(join(f.dir, '.meta.json'), JSON.stringify({ keyId: 'current', fingerprint: 'e0e77a507412', keep: true }));
+    fs.mkdirSync(join(f.dir, 'keys'));
+    writeFileSync(keyPath, 'bb'.repeat(32));
+    const ensure = createSiteKeyEnsurer({ ...f.required, randomBytes: size => Buffer.alloc(size, 0xab) });
+    expect(await ensure.ensureSiteKey({ siteDir: f.dir, siteKeyId: 'current', env: { HOST_KEY: 'aa'.repeat(32) } }))
+      .toEqual({ action: 'adopt', perSiteFilePath: keyPath, fingerprint: 'e0e77a507412' });
+    expect(readFileSync(keyPath, 'utf8')).toBe('aa'.repeat(32));
+    expect(readFileSync(keyPath + '.wrong-2026-11-25T00-00-00-000Z-abab', 'utf8')).toBe('bb'.repeat(32));
+    expect(JSON.parse(readFileSync(join(f.dir, '.meta.json'), 'utf8'))).toEqual({ keyId: 'current', fingerprint: 'e0e77a507412', keep: true });
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+it('can mint a key without metadata when the caller already supplies its site key ID', async () => {
+  const f = fixture();
+  try {
+    const ensure = createSiteKeyEnsurer(f.required);
+    expect(await ensure.ensureSiteKey({ siteDir: f.dir, siteKeyId: 'explicit' })).toEqual({
+      action: 'mint', perSiteFilePath: join(f.dir, 'keys', 'explicit.hex'), fingerprint: 'e0e77a507412',
+    });
+    expect(readFileSync(join(f.dir, 'keys', 'explicit.hex'), 'utf8')).toBe('aa'.repeat(32));
+    expect(fs.existsSync(join(f.dir, '.meta.json'))).toBe(false);
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+it('boot writes key-only metadata when the database cannot yet provide complete metadata', async () => {
+  const f = fixture();
+  try {
+    const ensure = createSiteKeyEnsurer({ ...f.required, buildSiteMetaForNewKey: async () => undefined });
+    await ensure.ensureSiteKeyForBoot({ siteDir: f.dir });
+    expect(JSON.parse(readFileSync(join(f.dir, '.meta.json'), 'utf8'))).toEqual({ keyId: 'candidate', fingerprint: 'e0e77a507412' });
+    expect(readFileSync(join(f.dir, 'keys', 'candidate.hex'), 'utf8')).toBe('aa'.repeat(32));
+    expect(f.logBootError.mock.calls).toEqual([]);
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+it('installation reports invalid key material before creating metadata or files', () => {
+  const f = fixture();
+  try {
+    expect(() => createSiteKeyEnsurer(f.required).installSiteKey({ siteDir: f.dir, hex: 'secret-invalid' }))
+      .toThrow('installSiteKey: not a valid site key (not-hex)');
+    expect(fs.readdirSync(f.dir)).toEqual([]);
+    expect(f.randomUUID.mock.calls).toEqual([]);
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+it('installation reports a missing file target without changing metadata', () => {
+  const f = fixture();
+  try {
+    const meta = '{"keyId":"current","keep":true}';
+    writeFileSync(join(f.dir, '.meta.json'), meta);
+    const ensure = createSiteKeyEnsurer({ ...f.required, siteKeySources: () => [] });
+    expect(() => ensure.installSiteKey({ siteDir: f.dir, hex: 'aa'.repeat(32) }))
+      .toThrow('installSiteKey: this site has no key file to write');
+    expect(readFileSync(join(f.dir, '.meta.json'), 'utf8')).toBe(meta);
+    expect(fs.readdirSync(f.dir)).toEqual(['.meta.json']);
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+it('installation preserves the race winner and refuses to stamp the losing candidate', () => {
+  const f = fixture();
+  try {
+    const meta = '{"keyId":"current","keep":true}';
+    writeFileSync(join(f.dir, '.meta.json'), meta);
+    const linkSync: typeof fs.linkSync = (_from, to) => {
+      writeFileSync(to, 'bb'.repeat(32));
+      throw Object.assign(new Error('Race lost'), { code: 'EEXIST' });
+    };
+    const ensure = createSiteKeyEnsurer({ ...f.required, fs: { ...fs, linkSync } });
+    expect(() => ensure.installSiteKey({ siteDir: f.dir, hex: 'aa'.repeat(32) }))
+      .toThrow('installSiteKey: another process wrote a different key at the same moment; nothing was stamped');
+    expect(readFileSync(join(f.dir, 'keys', 'current.hex'), 'utf8')).toBe('bb'.repeat(32));
+    expect(readFileSync(join(f.dir, '.meta.json'), 'utf8')).toBe(meta);
+    expect(fs.readdirSync(join(f.dir, 'keys'))).toEqual(['current.hex']);
+  } finally { rmSync(f.dir, { recursive: true, force: true }); }
+});
