@@ -1,5 +1,21 @@
 # Integrations extraction provenance
 
+## Vendor credential vault compatibility
+
+`src/vendor-credentials/vault-adapter.ts` already owns the reusable sealed-record
+mapping, scoped reads, hint redaction, compatibility defaults and revision-aware
+account-label updates. The original host's
+`apps/website/src/features/vendor-credentials/__tests__/vault-adapter.unit.test.ts`
+characterization cases now live in
+`src/vendor-credentials/__tests__/vault-adapter.compatibility.test.ts` and use
+Vitest, an independent owner key and injected metadata parsers. Recovery metadata
+preservation remains covered without importing the host's policy implementation.
+The host retains its service composition and policy integration tests.
+
+The existing `@jini-ai/integrations/vendor-credentials/vault-adapter` export,
+universal runtime entry and API baseline are reused; its legacy TypeScript
+resolution mapping is now declared alongside the other credential entry points.
+
 ## EXTRACT-S9 credential tools
 
 `src/credentialed-http/tools/` owns credential-save/create/rotate/plugin-card orchestration,
