@@ -828,7 +828,9 @@
       "./shell/components/AssistantDock/AssistantDock.state.hooks": "browser",
       "./shell/components/AssistantDock/DockChatPane": "browser",
       "./screens/plugins/AgentPlugins": "browser",
-      "./screens/plugins/Plugins": "browser"
+      "./screens/plugins/Plugins": "browser",
+      "./pages/page-editor-host": "browser",
+      "./pages/hooks/page-editor-host.hooks": "browser"
     },
     "isolation": {
       "shared": [
@@ -1164,7 +1166,9 @@
         "./browser/server-reconnect": "browser",
         "./browser/settings-events": "browser",
         "./react/shell/Placeholder": "browser",
-        "./react/shell/appearance": "browser"
+        "./react/shell/appearance": "browser",
+        "./pages/page-editor-host": "browser",
+        "./pages/hooks/page-editor-host.hooks": "browser"
       }
     },
     "optionalPeers": {
@@ -5180,6 +5184,16 @@
       "types": "./dist/screens/plugins/Plugins.d.ts",
       "import": "./dist/screens/plugins/Plugins.js",
       "default": "./dist/screens/plugins/Plugins.js"
+    },
+    "./pages/page-editor-host": {
+      "types": "./dist/pages/page-editor-host.d.ts",
+      "import": "./dist/pages/page-editor-host.js",
+      "default": "./dist/pages/page-editor-host.js"
+    },
+    "./pages/hooks/page-editor-host.hooks": {
+      "types": "./dist/pages/hooks/page-editor-host.hooks.d.ts",
+      "import": "./dist/pages/hooks/page-editor-host.hooks.js",
+      "default": "./dist/pages/hooks/page-editor-host.hooks.js"
     }
   },
   "files": [
@@ -5799,6 +5813,12 @@
       ],
       "shell/components/AssistantDock/assistant-dock-props": [
         "./dist/shell/components/AssistantDock/assistant-dock-props.d.ts"
+      ],
+      "pages/page-editor-host": [
+        "./dist/pages/page-editor-host.d.ts"
+      ],
+      "pages/hooks/page-editor-host.hooks": [
+        "./dist/pages/hooks/page-editor-host.hooks.d.ts"
       ]
     }
   },
