@@ -55,6 +55,22 @@ test("parseNonRegisterDefinitionOp narrows only the four table ops, never regist
   }
 });
 
+test('deprecate preserves the definition value and records the caller in its revision', async () => {
+  const { ctx, repo } = await seeded('a');
+  const before = await repo.findActiveDefinition({ namespace: 'core.ns', key: 'a', workspaceId: null });
+  assert.ok(before);
+  const cursor = await repo.maxRevisionSeq();
+
+  await NON_REGISTER_DEFINITION_OPS.deprecate({ ctx, item: item('a') });
+
+  const after = await repo.findDefinitionBySettingId({ settingId: before.settingId });
+  assert.deepEqual(after, { ...before, status: 'deprecated' });
+  const revisions = await repo.listRevisionsSince({ sinceSeq: cursor, limit: 10, workspaceId: 'ws-1' });
+  assert.deepEqual(revisions.map(({ settingId, op, actor, workspaceId }) => ({ settingId, op, actor, workspaceId })), [
+    { settingId: before.settingId, op: 'deprecate', actor: 'actor-1', workspaceId: null },
+  ]);
+});
+
 test("retype with no defaultJson and no coercionJson writes a null default under the identity coercer", async () => {
   const { ctx, repo } = await seeded("a");
 

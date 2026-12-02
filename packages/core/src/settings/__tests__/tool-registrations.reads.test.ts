@@ -107,6 +107,20 @@ test("list_definitions marks a global-only definition as not agent-writable", as
   assert.deepEqual(data.map((row) => [row.agentWritable, row.confirmationRequired]), [[false, false]]);
 });
 
+test('list_definitions accepts omitted tool input and returns the authorized catalog', async () => {
+  const f = fixture();
+  assert.deepEqual(await f.call('settings_list_definitions', {}, { input: undefined }), {
+    data: [{
+      namespace: 'core.presentation', key: 'timezone', ownerKind: 'core', version: 1,
+      status: 'active', schema: { type: 'string' }, scopes: 7,
+      agentWritable: true, confirmationRequired: false,
+    }],
+  });
+  assert.deepEqual(f.authorizeCalls, [{
+    principalId: 'caller', workspaceId: 'ws-1', permission: 'settings.read.definitions', entityType: 'setting-definition',
+  }]);
+});
+
 test("list_definitions advertises optional text and namespace filters", () => {
   const f = fixture();
   const schema = f.registrations.find((r) => r.descriptor.id === "settings_list_definitions")!.descriptor.inputSchema as Record<string, unknown>;
