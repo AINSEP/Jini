@@ -15,7 +15,7 @@ spec_mode: reverse_spec
 | AmrModelLoadingCache instance; exported amrModelLoadingCache singleton | String key → last successful remote rows/time, shared in-flight refresh, last remote error | Memory only; resetForTests clears map but does not cancel outstanding loads |
 | agentCapabilities | Agent ID → discovered capability map | Public mutable module-global Map; help-probe work also single-flighted internally |
 | Executable resolution configuration | Module-global env-variable-name overrides | Applies to later resolutions; configure at host bootstrap; not tenant-isolated |
-| ACP probe seam | One active AcpModelProbe per module instance | setAcpModelProbe replaces collaborator; null restores no-op; no persistence |
+| ACP probe seam | One compatibility AcpModelProbe per AgentRuntimeState (`unboundAcpModelProbe`; defaultRuntimeState unless a state is passed), separate from the host-selected `acpModelProbe` | setAcpModelProbe replaces collaborator; null restores native; no persistence |
 | ElevenLabs voice cache | Workspace, normalized endpoint, clamped limit, SHA-256 credential fingerprint | Module-global successful-result cache; ten-minute TTL; no public eviction or single-flight guarantee |
 | PendingAuthCache | OAuth state string → pending grant data | Delegates to @jini-ai/oauth memory cache; one-shot consume, TTL, pruning timer; stop cancels timer |
 | OAuth token files | Caller dataDir/fileName → `{token?: StoredOAuthToken}` | Disk; write temp sibling, rename, best-effort chmod 0600; clear writes empty object when token exists |

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach } from 'vitest';
 import { setAcpModelProbe, noopAcpModelProbe, detectAcpModels } from '../acp-model-probe.js';
+import { createAgentRuntimeState, defaultRuntimeState } from '../runtime-state.js';
 import { noopAmrProfileResolver, type AmrProfileResolver } from '../amr-profile-resolver.js';
 import { noopArtifactTaxonomy, type ArtifactTaxonomy } from '../artifact-taxonomy.js';
 import { detectAgents } from '../detection.js';
@@ -153,6 +154,18 @@ describe('compatibility port: AcpModelProbe', () => {
     const models = await detectAcpModels({ bin: 'hermes', args: ['acp'] });
     expect(models).toEqual([{ id: 'stub-model', label: 'Stub Model' }]);
     expect(seen).toEqual([{ bin: 'hermes', args: ['acp'] }]);
+  });
+
+  it('the compatibility probe lives on a runtime state, apart from the host-selected acpModelProbe', async () => {
+    const stub: AcpModelProbe = { detectModels: async () => [{ id: 'owned', label: 'Owned' }] };
+    const state = createAgentRuntimeState({});
+    setAcpModelProbe({ probe: stub }, { state });
+    expect(state.unboundAcpModelProbe).toBe(stub);
+    expect(state.acpModelProbe).toBeUndefined();
+    expect(defaultRuntimeState.unboundAcpModelProbe).toBeUndefined();
+    await expect(detectAcpModels({ bin: 'hermes', args: ['acp'] }, { state })).resolves.toEqual([{ id: 'owned', label: 'Owned' }]);
+    setAcpModelProbe({ probe: null }, { state });
+    expect(state.unboundAcpModelProbe).toBeUndefined();
   });
 
   it('a custom probe is reached transitively through a real def literal\'s fetchModels (devin)', async () => {

@@ -14,6 +14,9 @@ export interface AgentRuntimeState {
   readonly claudeModels: Map<string, { expiresAt: number; value: Promise<readonly RuntimeModelOption[] | null> }>;
   /** Host-owned transport. Absent only for legacy definitions using the compatibility wrapper. */
   acpModelProbe?: AcpModelProbe;
+  /** Probe installed by the `setAcpModelProbe` compatibility setter for definitions bound to no host.
+   * Kept apart from `acpModelProbe` so the setter never changes a host's selected transport. */
+  unboundAcpModelProbe?: AcpModelProbe;
   discoveryDeps?: ModelDiscoveryDeps;
   readonly modelCatalog: Map<string, ModelCacheEntry>;
   readonly executable: {

@@ -396,7 +396,7 @@ function createQoderStreamHandler({ onEvent }: { onEvent: QoderEventSink }, _opt
 
 ```ts
 function probeAcpModels(requiredArgs: Pick<AcpModelProbeRequest, "bin" | "args">, optionalArgs: Omit<AcpModelProbeRequest, "bin" | "args"> = {}): Promise<RuntimeModelOption[]>;
-function setAcpModelProbe({ probe }: { probe: AcpModelProbe | null }, _optional: Record<string, never> = {}): void;
+function setAcpModelProbe({ probe }: { probe: AcpModelProbe | null }, { state }: { state?: AgentRuntimeState } = {}): void;  // installs on state.unboundAcpModelProbe (defaultRuntimeState unless given)
 ```
 
 ### [pi-models.ts](../../src/pi-models.ts)
