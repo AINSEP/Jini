@@ -17,3 +17,5 @@ export {
   SETTINGS_DIALOG_DICTIONARIES,
 } from './dictionaries/index.js';
 export type { SettingsDialogDict } from './dictionaries/index.js';
+export { LanguagePicker } from './LanguagePicker.js';
+export type { LanguagePickerProps, LanguagePickerLocale, LanguagePickerKit } from './language-picker.types.js';

@@ -20,3 +20,6 @@ export { extensionForMimeType } from './mime.js';
 export { formatByteSize } from './format-byte-size.js';
 export type { FormatByteSizeOptions } from './format-byte-size.js';
 export { describeUploadOverLimit } from './upload-limit-message.js';
+
+export { LOCALES, ADMIN_LOCALES, LOCALE_NATIVE_LABELS, RTL_LOCALES, isRtl } from './locales.js';
+export type { Locale } from './locales.js';

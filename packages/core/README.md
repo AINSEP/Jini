@@ -360,3 +360,12 @@ factory that opens the real instance on first use.
 because two of their search queries name host-owned words: the host calls
 `createDeployOpsToolMetadata({ siteKeyEnvName })` and `createSiteBackupToolMetadata({ archiveLabel })` once in
 its aggregator and its registration files import that bound map.
+
+## Shared locale inventory
+
+`@jini-ai/core/text` exports `LOCALES` / `ADMIN_LOCALES` (one inventory of 22
+options with native labels and RTL flags), the `Locale` code union,
+`LOCALE_NATIVE_LABELS`, `RTL_LOCALES`, and `isRtl({ locale })` (including regional
+RTL tags). This entry has no React dependency, so server locale-discovery tools
+can use the same data as a host's settings UI. See `@jini-ai/ui`'s README for
+provider and injected `LanguagePicker` wiring.

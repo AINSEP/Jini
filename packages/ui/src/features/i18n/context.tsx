@@ -12,6 +12,7 @@
  * (OD's 19 baked-in locale dictionaries, OD's desktop-host OS-locale
  * bridge, the manual-vs-auto-detected localStorage tagging).
  */
+import { RTL_LOCALES } from '@jini-ai/core/text';
 import {
   createContext,
   useContext,
@@ -30,7 +31,7 @@ export { detectInitialLocale, resolveSystemLocale };
 export type { LocalePersistencePort, SystemLocaleDetector };
 
 /** Locale codes rendered right-to-left when no `rtlLocales` override is given. */
-const DEFAULT_RTL_LOCALES: readonly Locale[] = ['ar', 'fa', 'he', 'ur'];
+const DEFAULT_RTL_LOCALES: readonly Locale[] = RTL_LOCALES;
 
 export interface I18nContextValue {
   locale: Locale;

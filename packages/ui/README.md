@@ -531,3 +531,46 @@ React root; without it these components throw a message naming the missing provi
 
 Tests of ui and of packages whose screens render under it import `fakeUiKit`, an in-memory `UiKit`, from
 `@jini-ai/ui/react/testing` (test-only; never import it from production code).
+
+## Shared locale list and language picker
+
+Use `LOCALES` (also named `ADMIN_LOCALES`), the `Locale` code union,
+`LOCALE_NATIVE_LABELS`, `RTL_LOCALES` and `isRtl({ locale })` from
+`@jini-ai/core/text`. The inventory has English plus 21 locales, native labels
+and explicit `rtl` flags. Hosts may pass a subset or add their own picker options.
+The provider still accepts arbitrary locale strings for such hosts.
+
+```tsx
+import { LOCALES } from '@jini-ai/core/text';
+import { I18nProvider, LanguagePicker, useI18n, Icon,
+  SETTINGS_DIALOG_DICTIONARIES } from '@jini-ai/ui';
+import '@jini-ai/ui/settings-dialog.css';
+
+// Inject host primitives; a custom Button must forward native button/ARIA/keyboard props.
+const kit = { Button: 'button' as const, Icon };
+
+function LanguageSettings(_required = {}, _optional = {}) {
+  const { locale, setLocale } = useI18n();
+  return <LanguagePicker locales={LOCALES} value={locale} onChange={setLocale} kit={kit} />;
+}
+
+function HostSettings(_required = {}, _optional = {}) {
+  return <I18nProvider dictionaries={SETTINGS_DIALOG_DICTIONARIES} initialLocale="en">
+    <LanguageSettings />
+  </I18nProvider>;
+}
+```
+
+The provider supplies the translated “Language” group name (included in all 21
+non-English settings dictionaries) and current writing direction. The picker
+supports a single tab stop, arrow keys, Home/End, native Enter/Space activation,
+RTL horizontal navigation, and isolated native labels. Override `ariaLabel` or
+`dir` when a host needs different presentation. Locale selection is controlled
+through `value`/`onChange`; persistence remains a host responsibility. For a
+server-backed setting, pass the ledger value/change handler and synchronize it
+into the provider through `useI18n().setLocale` after external changes;
+`initialLocale` is read only on mount. Only one provider should own document
+attributes; use `syncDocumentAttributes={false}` for nested providers.
+
+`LanguageTab` retains its existing props and delegates to `LanguagePicker`, so
+older hosts use the same grid and keyboard behavior.
