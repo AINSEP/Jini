@@ -105,7 +105,7 @@ interface Job {
 }
 
 /** A Postgres ErrorResponse frame. */
-function errorResponseFrame({ severity, code, message }: { severity: "ERROR" | "FATAL"; code: string; message: string }, _optional: Record<string, never> = {}): Buffer {
+export function errorResponseFrame({ severity, code, message }: { severity: "ERROR" | "FATAL"; code: string; message: string }, _optional: Record<string, never> = {}): Buffer {
   const field = (tag: string, value: string) => Buffer.concat([Buffer.from(tag), Buffer.from(`${value}\0`)]);
   const body = Buffer.concat([field("S", severity), field("V", severity), field("C", code), field("M", message), Buffer.from([0])]);
   const head = Buffer.alloc(5);
