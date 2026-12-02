@@ -114,6 +114,7 @@ export async function restorePostToolWrite({ routeDeps, ctx, priorPost }: { rout
     input: {
       prior: priorPost,
       ...assistantPostAttribution({ principalId: ctx.principal.id }),
+      // Same delegatedBy* attribution as the forward write.
       delegatedByWorkspaceId: routeDeps.workspaceId,
       delegatedById: ctx.principal.id,
     },

@@ -5,14 +5,15 @@
 export type TextSecretScanner = (input: { text: string }) => readonly { readonly patternName: string }[];
 
 /**
- * @file `publish-files-plan-2026-09-24.md` §2 — the theme file-tree policy, applied on BOTH
+ * @file `publish-files-plan-2026-09-24.md` §2 — the one pure module every file-tree publish type
+ * (`theme-files` today; `agent-skill`/`agent-plugin`/`site-plugin` later) filters through, on BOTH
  * sides of a publish: the source decides what it is willing to pack, and the destination re-runs the
  * identical check in `precheck` because it never trusts the source's own filtering (that file's §3
  * step 1). One module, one set of rules, so the two can never drift apart.
  *
  * ## Why a tree is blocked WHOLE, never trimmed
  *
- * A theme is one thing an operator recognizes and one thing that must swap
+ * A theme (or skill, or plugin) is one thing an operator recognizes and one thing that must swap
  * atomically (§0's own reasoning for why a whole tree, not one file, is the publish unit). Silently
  * dropping the one file that failed a check would ship a theme missing a file it depends on — broken
  * in a way nothing surfaces until a page 404s. Every check in this module therefore reports one
@@ -39,8 +40,24 @@ export type TextSecretScanner = (input: { text: string }) => readonly { readonly
  *   secret scan) is unaffected and still gets the title prefix.
  */
 
-/** Theme trees are the only registered file-tree publisher. */
-export type FileTreeKind = "theme-files";
+/** Every file-tree publish type this policy module knows about, per §1's inventory table. Only
+ *  `theme-files` has a real contributor yet (S-F3/S-F4) — the other three are declared here now so
+ *  the shape is fixed once, and the static test in this module's own `__tests__/` pins that this set
+ *  never shrinks or silently gains an unreviewed 5th kind. */
+export type FileTreeKind = "theme-files" | "agent-skill" | "agent-plugin" | "site-plugin";
+
+/** One kind's static shape: `baseDir` is the fixed, non-configurable first path segment under the
+ *  site root (§2's own inventory paths) — never itself a caller-chosen value, which is what makes
+ *  {@link resolveTreeRelativePath}'s output structurally unable to ever equal a bare site-root
+ *  filename (`config.json`, `.site-meta.json`, ...): every resolved path is `${baseDir}/...`, and no
+ *  site-root file name contains a `/`. `idSegmentCount` is how many further, tree-address-choosing
+ *  segments follow (theme-files: tier + id; agent-skill: workspace + id; site-plugin: id + version).
+ *  `allowedExtensions` is `null` for a code-class kind (§2: "Code-class kinds allow any extension"). */
+interface FileTreeKindSpec {
+  readonly baseDir: string;
+  readonly idSegmentCount: number;
+  readonly allowedExtensions: readonly string[] | null;
+}
 
 /** §2's extension allow-list for `theme-files` — any file whose extension is not on this list blocks
  *  the whole tree (never silently dropped; see this file's header). */
@@ -48,6 +65,13 @@ export const THEME_FILE_TREE_ALLOWED_EXTENSIONS: readonly string[] = [
   "html", "htm", "css", "js", "mjs", "map", "json", "svg", "png", "jpg", "jpeg", "gif", "webp",
   "avif", "ico", "woff", "woff2", "ttf", "otf", "txt", "md", "xml", "webmanifest", "liquid",
 ];
+
+export const FILE_TREE_KINDS: Readonly<Record<FileTreeKind, FileTreeKindSpec>> = {
+  "theme-files": { baseDir: "themes", idSegmentCount: 2, allowedExtensions: THEME_FILE_TREE_ALLOWED_EXTENSIONS },
+  "agent-skill": { baseDir: "skills", idSegmentCount: 2, allowedExtensions: null },
+  "agent-plugin": { baseDir: "agent-plugins", idSegmentCount: 2, allowedExtensions: null },
+  "site-plugin": { baseDir: "plugins", idSegmentCount: 2, allowedExtensions: null },
+};
 
 /** §2: every id segment (a tier name, a theme id, a workspace id, a package digest, ...) must match
  *  this shape — lowercase alphanumerics, optionally hyphen/dot-joined, no leading/trailing separator,
@@ -57,23 +81,26 @@ const MAX_ID_SEGMENT_LENGTH = 64;
 
 /**
  * Validates and joins one file tree's own address segments (e.g. `["static", "basic"]` for a theme)
- * into the POSIX-relative root a real contributor resolves against its own themes
+ * into the POSIX-relative root a real contributor resolves against its own themes/skills/plugins
  * root. Returns `null` when any segment fails {@link ID_SEGMENT_PATTERN}/length, the segment count
- * is not two, the kind is not theme-files, or a segment is empty.
+ * does not match `kind`'s `idSegmentCount`, or a segment is empty.
  *
- * Every result starts with the fixed `themes/` prefix, so no valid tree address can
- * equal a bare site-root filename.
+ * Every kind's result is prefixed with its own fixed, non-configurable `baseDir` — this is the
+ * property the static boundary test (§2 item b) checks: no combination of (kind, valid id segments)
+ * can ever produce a bare site-root filename, because a site-root file's own name never contains `/`
+ * and every result here does.
  *
  * @complexity O(s) in the segment count (fixed, small).
  */
 export function resolveTreeRelativePath({ kind, idSegments }: { kind: FileTreeKind; idSegments: readonly string[] }, _optional = {}): string | null {
-  if (kind !== "theme-files" || idSegments.length !== 2) return null;
+  const spec = FILE_TREE_KINDS[kind];
+  if (idSegments.length !== spec.idSegmentCount) return null;
   for (const segment of idSegments) {
     if (segment.length === 0 || segment.length > MAX_ID_SEGMENT_LENGTH || !ID_SEGMENT_PATTERN.test(segment)) {
       return null;
     }
   }
-  return ["themes", ...idSegments].join("/");
+  return [spec.baseDir, ...idSegments].join("/");
 }
 
 /** §2 deny-list — path SEGMENTS (never just the leaf name) that block a tree at any depth: a nested
@@ -86,7 +113,10 @@ const DENY_SEGMENTS: ReadonlySet<string> = new Set([".git", "node_modules", ".pu
  *  material and raw database files, neither of which belongs in a published content/code tree. */
 const DENY_EXTENSIONS: ReadonlySet<string> = new Set(["pem", "key", "p12", "pfx", "db", "sqlite", "db-wal", "db-shm"]);
 
-/** Matches `.mcp.<anything>.json`, a server configuration file that can carry secrets. */
+/** Matches `.mcp.<anything>.json` — an MCP server config file, which can carry secrets in its own
+ *  right (§2's separate "Structural secret rule" governs the one shape of that file this module still
+ *  allows through: an `agent-plugin`'s own `mcp.json`/`.mcp.json`, checked by
+ *  {@link checkMcpJsonSecretPlaceholders} instead of being denied outright). */
 const MCP_CONFIG_NAME_PATTERN = /^\.mcp\..*\.json$/;
 
 /**
@@ -113,7 +143,8 @@ export function isIgnoredTreeFileName({ name }: { name: string }, _optional = {}
 /**
  * Whether `name` (a bare file name, not a path) is denied at ANY depth within a tree, and why.
  * `.env`/`.env.*` (any suffix), `.npmrc`/`.netrc` (package manager credentials), `.mcp.*.json`
- * (MCP server env),
+ * (MCP server env — never THIS shape; an agent-plugin's own `mcp.json`/`.mcp.json` is a different,
+ * unprefixed name and is checked by {@link checkMcpJsonSecretPlaceholders} instead),
  * `.fs-custom-root.json` (a local absolute path), `.storage-secret.json` (a Postgres site's sealed
  * connection string, `storage-secret.ts`), and any `id_rsa`/`id_ed25519` private key file
  * (with or without an extension, e.g. `id_rsa.bak`). macOS's `.DS_Store` and its siblings are NOT
@@ -153,7 +184,7 @@ function deniedKeyOrDatabaseReason({ base }: { base: string }, _optional: Record
 }
 
 /** §2: `.site-meta.json` and `config.json` are denied only AT THE TREE ROOT (depth 0) — both are a
- *  site's own per-install identity/host config, never a real theme file, but the name
+ *  site's own per-install identity/host config, never a real theme/skill/plugin file, but the name
  *  alone is not suspicious at depth inside a tree (a theme could legitimately have its own nested
  *  `config.json` fixture). `${path}` here is already known to contain no `/` when this is checked. */
 const ROOT_ONLY_DENIED_NAMES: ReadonlySet<string> = new Set([".site-meta.json", "config.json"]);
@@ -239,7 +270,7 @@ export function wrapTreePolicyReason({ title, reason }: { title: string; reason:
  *
  * @returns A human-readable reason `relPath` is not publishable, or `null` when it is clean of every
  *   shape/deny-list rule this function checks — {@link checkTreeFiles} additionally applies the
- *   theme extension allow-list, caps, and content scan, none of which a single path can answer on
+ *   per-kind extension allow-list, caps, and content scan, none of which a single path can answer on
  *   its own.
  * @complexity O(k) in `relPath`'s length (segment split, one deny-list lookup per segment).
  */
@@ -287,6 +318,73 @@ function treePathSegmentReason({ relPath, segments }: { relPath: string; segment
     if (DENY_SEGMENTS.has(segment)) return `"${relPath}" contains a '${segment}' segment, which is never published`;
   }
 
+  return null;
+}
+
+/**
+ * §2's structural secret rule for an agent-plugin's own `mcp.json`/`.mcp.json`: every `env`/`headers`
+ * value must be empty or a `${VAR}` placeholder — never a literal token. Exported for `agent-plugin`'s
+ * own contributor (S-F5) to call directly on a candidate file's text; not invoked by
+ * {@link checkTreeFiles} itself, since only `agent-plugin` trees ever carry this file shape and
+ * {@link checkTreeFiles} has no per-file "this one is mcp.json" signal to key off of without adding a
+ * caller contract every other kind would have to satisfy for nothing.
+ *
+ * @returns A reason naming the first offending key, or `null` when every `env`/`headers` value (at
+ *   any nesting, including each server's own sections) is empty or a `${...}` placeholder, or when the JSON
+ *   does not parse (a malformed `mcp.json` is a different tree's own problem, not this check's).
+ * @complexity O(n) in the JSON text length.
+ */
+export function checkMcpJsonSecretPlaceholders({ jsonText }: { jsonText: string }, _optional = {}): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+
+  return mcpConfigReason({ value: parsed, path: "" });
+}
+
+/** Find env/header sections in server declarations as well as the legacy root shape.
+ * @complexity O(n) JSON nodes; traversal uses O(depth) stack space. */
+function mcpConfigReason({ value, path }: { value: unknown; path: string }, _options = {}): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  for (const key of ["env", "headers"] as const) {
+    const section = path ? `${path}.${key}` : key;
+    const reason = mcpSectionReason({ section, value: record[key] });
+    if (reason) return reason;
+  }
+  return mcpNestedConfigReason({ record, path });
+}
+
+/** Search child declarations only after this node's env/headers have passed.
+ * @complexity O(n) JSON nodes; traversal uses O(depth) stack space. */
+function mcpNestedConfigReason(
+  { record, path }: { record: Record<string, unknown>; path: string },
+  _options: Record<string, never> = {}
+): string | null {
+  for (const [key, entry] of Object.entries(record)) {
+    if (key === "env" || key === "headers") continue;
+    const reason = mcpConfigReason({ value: entry, path: path ? `${path}.${key}` : key });
+    if (reason) return reason;
+  }
+  return null;
+}
+
+/** Check every string leaf in an MCP section, including nested objects and arrays.
+ * @complexity O(n) section nodes; O(depth) stack space. */
+function mcpSectionReason({ section, value }: { section: string; value: unknown }, _options = {}): string | null {
+  if (typeof value === "string") {
+    return value.length === 0 || /^\$\{[^}]+\}$/.test(value) ? null
+      : `has a key written into mcp.json (${section}); move it to live's settings`;
+  }
+  if (typeof value !== "object" || value === null) return null;
+  for (const [key, entry] of Object.entries(value)) {
+    const reason = mcpSectionReason({ section: `${section}.${key}`, value: entry });
+    if (reason) return reason;
+  }
   return null;
 }
 
@@ -340,8 +438,6 @@ export interface FileTreeFileInput {
  *   scanned file's `textSample` length.
  */
 export function checkTreeFiles({ kind, files, scanTextForSecrets, maxFileBytes }: { kind: FileTreeKind; files: readonly FileTreeFileInput[]; scanTextForSecrets: TextSecretScanner; maxFileBytes: number }, _optional = {}): string | null {
-  // Untyped senders must not bypass the theme policy by supplying a retired tree kind.
-  if (kind !== "theme-files") return "this tree kind is not supported";
   const limits = FILE_TREE_LIMITS;
   if (files.length > limits.maxTreeFiles) {
     return `this tree has ${files.length} files, more than the ${limits.maxTreeFiles}-file limit`;
@@ -352,9 +448,10 @@ export function checkTreeFiles({ kind, files, scanTextForSecrets, maxFileBytes }
   }
 
   const seenLowercase = new Map<string, string>();
+  const spec = FILE_TREE_KINDS[kind];
 
   for (const file of files) {
-    const reason = treeFileReason({ file, seenLowercase, scanTextForSecrets, maxFileBytes });
+    const reason = treeFileReason({ file, spec, seenLowercase, scanTextForSecrets, maxFileBytes });
     if (reason) return reason;
   }
 
@@ -362,8 +459,8 @@ export function checkTreeFiles({ kind, files, scanTextForSecrets, maxFileBytes }
 }
 
 /** Checks one file in original refusal order, recording case collisions. @complexity O(k) in path length. */
-function treeFileReason({ file, seenLowercase, scanTextForSecrets, maxFileBytes }: {
-  file: FileTreeFileInput; seenLowercase: Map<string, string>; scanTextForSecrets: TextSecretScanner; maxFileBytes: number;
+function treeFileReason({ file, spec, seenLowercase, scanTextForSecrets, maxFileBytes }: {
+  file: FileTreeFileInput; spec: FileTreeKindSpec; seenLowercase: Map<string, string>; scanTextForSecrets: TextSecretScanner; maxFileBytes: number;
 }, _options = {}): string | null {
   const shapeReason = checkTreePath({ relPath: file.path });
   if (shapeReason) return shapeReason;
@@ -385,26 +482,32 @@ function treeFileReason({ file, seenLowercase, scanTextForSecrets, maxFileBytes 
     return `"${file.path}" is ${file.size} bytes, larger than the ${maxFileBytes}-byte per-file limit`;
   }
 
-  return treeFileContentReason({ file, scanTextForSecrets });
+  return treeFileContentReason({ file, spec, scanTextForSecrets });
 }
 
-/** Applies the theme allowlist, refusing missing scan input before checking text.
+/** Applies the kind's allowlist, refusing missing scan input before checking text.
  * @complexity O(b) in sample length. */
-function treeFileContentReason({ file, scanTextForSecrets }: { file: FileTreeFileInput; scanTextForSecrets: TextSecretScanner }, _options = {}): string | null {
+function treeFileContentReason({ file, spec, scanTextForSecrets }: { file: FileTreeFileInput; spec: FileTreeKindSpec; scanTextForSecrets: TextSecretScanner }, _options = {}): string | null {
   // Bundled vendor attribution must travel with the theme. Treat canonical extensionless notices
   // as text so they get the same mandatory secret scan, never a blanket extensionless exemption.
   const ext = /^(?:LICENSE|COPYING|NOTICE)$/i.test(baseNameOf({ relPath: file.path })) ? "txt" : extensionOf({ relPath: file.path });
-  if (!THEME_FILE_TREE_ALLOWED_EXTENSIONS.includes(ext)) {
+  if (spec.allowedExtensions && !spec.allowedExtensions.includes(ext)) {
     return disallowedExtensionReason({ path: file.path });
   }
 
   if (TEXT_LIKE_SCAN_EXTENSIONS.has(ext) && file.size <= MAX_SECRET_SCAN_BYTES) {
-    if (file.textSample === undefined) return `"${file.path}" is missing the text required for its secret scan`;
-    const hits = scanTextForSecrets({ text: file.textSample });
-    if (hits.length > 0) {
-      const hit = hits[0]!; // The scanner returned a non-empty hit list.
-      return `"${file.path}" looks like it holds a key (${hit.patternName})`;
-    }
+    return treeFileSecretReason({ file, scanTextForSecrets });
+  }
+  return null;
+}
+
+/** Runs the injected scanner over one file's sample, refusing a missing sample. @complexity O(b) in sample length. */
+function treeFileSecretReason({ file, scanTextForSecrets }: { file: FileTreeFileInput; scanTextForSecrets: TextSecretScanner }, _options = {}): string | null {
+  if (file.textSample === undefined) return `"${file.path}" is missing the text required for its secret scan`;
+  const hits = scanTextForSecrets({ text: file.textSample });
+  if (hits.length > 0) {
+    const hit = hits[0]!; // The scanner returned a non-empty hit list.
+    return `"${file.path}" looks like it holds a key (${hit.patternName})`;
   }
   return null;
 }

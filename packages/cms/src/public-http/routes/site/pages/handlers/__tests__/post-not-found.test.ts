@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { handleSlugRouteError, postNotFoundPage, handlePostNotFoundOnSlugRoute } from '../post-not-found.js';
+import { handleSlugRouteError, classifySlugFailure, postNotFoundPage, handlePostNotFoundOnSlugRoute } from '../post-not-found.js';
 import { PostNotFoundError } from '../../../../../../posts/post.js';
 import { ListingBatchNotFoundError } from '../../../../../../listing/request-state.js';
 
@@ -22,6 +22,9 @@ it('redirects before rendering a 404 or recording not-found', async () => {
   await handleSlugRouteError({ ...paths, err: Object.create(PostNotFoundError.prototype) });
   await handleSlugRouteError({ ...paths, err: new Error('fault') });
   expect(failures).toEqual(['listing', 'missing', 'fault']);
+  expect(classifySlugFailure({ err: Object.create(ListingBatchNotFoundError.prototype) })).toBe('listing');
+  expect(classifySlugFailure({ err: Object.create(PostNotFoundError.prototype) })).toBe('missing');
+  expect(classifySlugFailure({ err: new Error('fault') })).toBe('fault');
 });
 
 it('turns a themed 404 render failure inside the slug catch into the same reported 500', async () => {

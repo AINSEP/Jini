@@ -11,6 +11,7 @@ test("set/get round-trips an entry", () => {
   const index = createFileBlobIndex();
   index.set({ sha256: "sha-a", entry: { absPath: "/a", size: 10 } });
   assert.deepEqual(index.get({ sha256: "sha-a" }), { absPath: "/a", size: 10 });
+  assert.equal(index.size, 1);
 });
 
 test("get returns undefined for a sha that was never recorded", () => {
@@ -19,11 +20,10 @@ test("get returns undefined for a sha that was never recorded", () => {
 });
 
 test("set overwrites an existing key without growing size", () => {
-  const index = createFileBlobIndex({ maxEntries: 2 });
+  const index = createFileBlobIndex();
   index.set({ sha256: "sha-a", entry: { absPath: "/a", size: 10 } });
-  index.set({ sha256: "sha-b", entry: { absPath: "/b", size: 30 } });
   index.set({ sha256: "sha-a", entry: { absPath: "/a-moved", size: 20 } });
-  assert.deepEqual(index.get({ sha256: "sha-b" }), { absPath: "/b", size: 30 });
+  assert.equal(index.size, 1);
   assert.deepEqual(index.get({ sha256: "sha-a" }), { absPath: "/a-moved", size: 20 });
 });
 
@@ -43,6 +43,7 @@ test("evicts the least-recently-touched entry once the cap is exceeded", () => {
   index.set({ sha256: "sha-2", entry: { absPath: "/2", size: 2 } });
   index.set({ sha256: "sha-3", entry: { absPath: "/3", size: 3 } });
   index.set({ sha256: "sha-4", entry: { absPath: "/4", size: 4 } }); // over the cap — evicts sha-1, the oldest untouched entry
+  assert.equal(index.size, 3);
   assert.equal(index.get({ sha256: "sha-1" }), undefined);
   assert.deepEqual(index.get({ sha256: "sha-2" }), { absPath: "/2", size: 2 });
   assert.deepEqual(index.get({ sha256: "sha-3" }), { absPath: "/3", size: 3 });

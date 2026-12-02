@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { publishContentAgentToolCatalog } from "../agent-tools.js";
 import { humanConfirmedHandler, ToolInputError, type HumanConfirmer } from "@jini-ai/core";
 import { PlanStaleError } from "@jini-ai/core/gated-mutations";
-import { buildPublishContentRegistrations, requirePublishTrustProvisioning, type PublishContentToolDeps } from "../tool-registrations.js";
+import { buildPublishContentRegistrations, contributePublishContentTools, requirePublishTrustProvisioning, type PublishContentToolDeps } from "../tool-registrations.js";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import { InMemoryPublishContentBundleRepo } from "../../transfer/index.js";
@@ -127,18 +127,17 @@ it.each([true, false])("uses the contributed host audit only when ready (%s)", a
   const f = fixture();
   const gaps = [{ label: "Notes", count: 2, lastReason: "Unsupported by normal publish", lastAt: "2026-11-25T00:00:00Z" }];
   const readGaps = vi.fn(async () => gaps);
-  const makePublishContentDeps = vi.fn(() => ({
+  const buildPublishContentDeps = vi.fn(() => ({
     workspaceId: f.deps.workspaceId, clock: f.deps.clock, idGen: f.deps.idGen, ports: {},
     backstop: { coveredTables: [], coveredRoots: [], audit: {
       ready: async () => ready, gaps: readGaps, save: vi.fn(), get: async () => null,
     } },
   }));
-  const registrations = buildPublishContentRegistrations({
-    routeDeps: { ...f.deps, makePublishContentDeps }, surfaces: { surfaceExchanges: {} as never },
-  });
+  const contributor = contributePublishContentTools({ buildPublishContentDeps });
+  const registrations = contributor.build(f.deps, { surfaceExchanges: {} as never });
   const handler = registrations.find(registration => registration.descriptor.id === "publish_backstop_gaps")!.handler;
   expect(await handler(ctx({}))).toEqual({ gaps: ready ? gaps : [] });
-  expect(makePublishContentDeps).toHaveBeenCalledExactlyOnceWith();
+  expect(buildPublishContentDeps).toHaveBeenCalledExactlyOnceWith(f.deps);
   expect(readGaps.mock.calls).toEqual(ready ? [[{ workspaceId: "w" }]] : []);
 });
 

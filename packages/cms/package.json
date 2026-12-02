@@ -861,7 +861,14 @@
       "./redirects/express": "node",
       "./redirects/spa": "universal",
       "./redirects/host-config": "universal",
-      "./seo/dom": "browser"
+      "./seo/dom": "browser",
+      "./public-http/http/shared/post": "universal",
+      "./public-http/http/site/render/doc/media-ref": "universal",
+      "./public-http/http/site/render/doc/nodes-media": "universal",
+      "./public-http/http/site/render/media-playback-copy": "universal",
+      "./public-http/http/site/render/value-readers": "universal",
+      "./public-http/http/site/render/widgets/media": "universal",
+      "./publish/trust/provisioning-status": "universal"
     },
     "isolation": {
       "domains": {
@@ -5673,6 +5680,41 @@
       "types": "./dist/seo/dom/index.d.ts",
       "import": "./dist/seo/dom/index.js",
       "default": "./dist/seo/dom/index.js"
+    },
+    "./public-http/http/shared/post": {
+      "types": "./dist/public-http/http/shared/post.d.ts",
+      "import": "./dist/public-http/http/shared/post.js",
+      "default": "./dist/public-http/http/shared/post.js"
+    },
+    "./public-http/http/site/render/doc/media-ref": {
+      "types": "./dist/public-http/http/site/render/doc/media-ref.d.ts",
+      "import": "./dist/public-http/http/site/render/doc/media-ref.js",
+      "default": "./dist/public-http/http/site/render/doc/media-ref.js"
+    },
+    "./public-http/http/site/render/doc/nodes-media": {
+      "types": "./dist/public-http/http/site/render/doc/nodes-media.d.ts",
+      "import": "./dist/public-http/http/site/render/doc/nodes-media.js",
+      "default": "./dist/public-http/http/site/render/doc/nodes-media.js"
+    },
+    "./public-http/http/site/render/media-playback-copy": {
+      "types": "./dist/public-http/http/site/render/media-playback-copy.d.ts",
+      "import": "./dist/public-http/http/site/render/media-playback-copy.js",
+      "default": "./dist/public-http/http/site/render/media-playback-copy.js"
+    },
+    "./public-http/http/site/render/value-readers": {
+      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
+      "import": "./dist/public-http/http/site/render/value-readers.js",
+      "default": "./dist/public-http/http/site/render/value-readers.js"
+    },
+    "./public-http/http/site/render/widgets/media": {
+      "types": "./dist/public-http/http/site/render/widgets/media.d.ts",
+      "import": "./dist/public-http/http/site/render/widgets/media.js",
+      "default": "./dist/public-http/http/site/render/widgets/media.js"
+    },
+    "./publish/trust/provisioning-status": {
+      "types": "./dist/publish/trust/provisioning-status.d.ts",
+      "import": "./dist/publish/trust/provisioning-status.js",
+      "default": "./dist/publish/trust/provisioning-status.js"
     }
   },
   "files": [

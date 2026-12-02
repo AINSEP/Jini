@@ -28,6 +28,7 @@ function twoLineCodec(): { codec: ProvisioningCodec; encodedInto: (string | null
   const encodedInto: (string | null)[] = [];
   const codec: ProvisioningCodec = {
     kind: "two-line",
+    defaultPath: "deploy/two-line.conf",
     pretty: false,
     nextStep: "Deploy.",
     decode: ({ fileContents }) => fileContents?.split("\n")[1]?.replace(/^grants=/, "") ?? null,

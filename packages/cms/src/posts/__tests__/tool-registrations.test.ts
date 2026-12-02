@@ -13,7 +13,7 @@ import type { PostRecord } from "../post.js";
 import type { PostToolDeps } from "../post-tool-deps.js";
 import { createPostFeaturedImageRefusals } from "../post-tool-policy.js";
 import { bindInMemoryPostRepo } from "../repo.memory.js";
-import { buildPostRegistrations, createPostToolPost, deletePostToolPost } from "../tool-registrations.js";
+import { contributePostTools, createPostToolPost, deletePostToolPost } from "../tool-registrations.js";
 import { updatePostToolPost } from "../tool-registrations.update.js";
 
 const now = "2026-11-26T00:00:00.000Z";
@@ -76,7 +76,7 @@ function fixture(rows: PostRecord[] = [row]) {
     pluginBeforeSaveHook: async () => ({}), slugChangeCapture: () => undefined, removePost, forgetRemovedPost,
   };
   const call = (name: string, input: unknown) => {
-    const handler: ToolHandler = buildPostRegistrations(deps, surfaces).find(({ descriptor }) => descriptor.id === name)!.handler;
+    const handler: ToolHandler = contributePostTools().build(deps, surfaces).find(({ descriptor }) => descriptor.id === name)!.handler;
     return handler(ctx(input));
   };
   return { deps, postRepo, authorize, postSearch, changeSets, processOutbox, removePost, forgetRemovedPost, trash, readPostTemplateOptions, call };

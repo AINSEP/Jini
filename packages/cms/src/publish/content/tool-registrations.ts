@@ -1,4 +1,4 @@
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, adaptLegacyAuthorize, requireToolPermission, ToolInputError, type AgentToolDefinition, type ToolExecutionContext, type ToolHandler, type ToolRegistration, type HumanConfirmer, type ToolExecutionOptions } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, adaptLegacyAuthorize, requireToolPermission, ToolInputError, type AgentToolDefinition, type ToolExecutionContext, type ToolHandler, type ToolRegistration, type ToolContributor, type HumanConfirmer, type ToolExecutionOptions } from "@jini-ai/core";
 import { ForbiddenError, PlanStaleError, type plan as corePlan, type confirm as coreConfirm, type execute as coreExecute } from "@jini-ai/core/gated-mutations";
 import { nowIso } from "@jini-ai/core/primitives";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
@@ -357,6 +357,24 @@ export function buildPublishContentRegistrations(
   });
 }
 
+
+/**
+ * Contributes the publishing tools to the assistant's catalog — called once by
+ * `server/runtime/composition/tool-catalog-manifest.ts`'s `installFirstPartyToolContributors()`.
+ * @param options.buildPublishContentDeps - The HTTP importer's content-port projection, injected
+ *   by server composition so this feature needs no server import. Explicit test ports also work.
+ * @returns The existing publish-content domain, including its pull tools and risk map.
+ * @example contributePublishContentTools({ buildPublishContentDeps: toPublishContentDeps });
+ * @complexity O(1); registrations are built lazily by the contributor's build callback.
+ */
+export function contributePublishContentTools<TDeps extends PublishContentToolDeps = PublishContentToolDeps>(options: {
+  buildPublishContentDeps?: (deps: TDeps) => PublishContentDeps<Record<string, unknown>>;
+} = {}, _optional: Record<string, never> = {}): ToolContributor<TDeps, AssistantSurfaceDeps> {
+  return { domain: "publish-content", risk: publishContentDerivedRisk, build: (deps, surfaces) => {
+    const buildDeps = options.buildPublishContentDeps;
+    return buildPublishContentRegistrations({ routeDeps: buildDeps ? { ...deps, makePublishContentDeps: () => buildDeps(deps) } : deps, surfaces });
+  } };
+}
 
 /** A blank address uses the discovered site; other supplied types are input errors. */
 async function connectSiteUrl(
