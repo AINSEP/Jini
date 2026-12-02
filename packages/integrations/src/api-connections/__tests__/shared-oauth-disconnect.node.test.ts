@@ -103,3 +103,33 @@ test('the digest port is injected into both review and apply', async () => {
   assert.equal(digest.mock.calls.length, 2);
   assert.equal(digest.mock.calls[0]![0].text, digest.mock.calls[1]![0].text);
 });
+
+test('wider factory inputs cannot override per-call storage during review or apply', async () => {
+  const f = await fixture();
+  const readContext = vi.fn(async () => null);
+  const widerOwner = { ownerWorkspaceId: 'ws-1',
+    copy: { changed: 'grants changed', revocationUnavailable: 'revocation unavailable' },
+    storage: { ...f.required.storage, readContext } };
+  const bound = createNodeSharedOAuthDisconnect(widerOwner);
+  const { report } = await bound.inspectSharedOAuthDisconnect(f.required);
+  assert.deepEqual(report.sites, ['A', 'B']);
+  const result = await bound.disconnectSharedOAuth({ ...f.required,
+    expectedRevision: report.revision, expectedDigest: report.sourceDigest }, { revoke: async () => {} });
+  assert.equal(result.remoteRevocation, 'confirmed');
+  assert.equal(readContext.mock.calls.length, 0);
+});
+
+test('wider factory inputs cannot replace the per-call confirmation digest', async () => {
+  const f = await fixture();
+  const { report } = await inspectSharedOAuthDisconnect(f.required);
+  const widerOwner = { ownerWorkspaceId: 'ws-1',
+    copy: { changed: 'grants changed', revocationUnavailable: 'revocation unavailable' },
+    expectedDigest: report.sourceDigest };
+  const bound = createNodeSharedOAuthDisconnect(widerOwner);
+  await assert.rejects(bound.disconnectSharedOAuth({ ...f.required,
+    expectedRevision: report.revision, expectedDigest: 'stale-confirmation' }), /changed/);
+  assert.equal(f.record().status, 'connected');
+  assert.equal(f.record().generation, 1);
+  assert.equal(f.credentialPresent(), true);
+  assert.equal((await f.required.attachments.usersOf({ keyId: KEY })).length, 2);
+});

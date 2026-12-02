@@ -36,7 +36,8 @@ const nodeDigest: DisconnectOwner['digest'] = ({ text }, _optional = {}) => crea
  */
 export function createNodeSharedOAuthDisconnect(required: Pick<DisconnectOwner, 'ownerWorkspaceId' | 'copy'>,
   optional: { digest?: DisconnectOwner['digest'] } = {}) {
-  const owner = { ...required, digest: optional.digest ?? nodeDigest };
+  // Wider factory inputs must not capture or override per-call ports and confirmation fields.
+  const owner = { ownerWorkspaceId: required.ownerWorkspaceId, copy: required.copy, digest: optional.digest ?? nodeDigest };
   return {
     inspectSharedOAuthDisconnect: (input: Omit<Parameters<typeof inspectSharedOAuthDisconnect>[0], keyof typeof owner>, _optional: Empty = {}) =>
       inspectSharedOAuthDisconnect({ ...input, ...owner }),
