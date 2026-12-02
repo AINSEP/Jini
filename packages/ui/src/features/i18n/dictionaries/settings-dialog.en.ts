@@ -2,7 +2,8 @@ import type { TranslationDict } from '../types.js';
 import { SETTINGS_DIALOG_ES } from './settings-dialog.es.js';
 
 // Notification preferences use semantic IDs. Other settings keys are English copy.
-const soundLabels = new Map<string, string>([
+// Read-only: only consulted by `.get` while building the dictionary below.
+const soundLabels: ReadonlyMap<string, string> = new Map([
   ['notifications.sound.ding', 'Ding'],
   ['notifications.sound.chime', 'Chime'],
   ['notifications.sound.twoToneUp', 'Two-tone up'],
