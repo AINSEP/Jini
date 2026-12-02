@@ -3,6 +3,7 @@ import { sql } from "kysely";
 import { expect, test, vi } from "vitest";
 import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { bindKernelUserTrashAdapter } from "../kernel-user-trash-store.js";
+import { createUserTrashAdapter, USER_ENTITY_TYPE } from "../kernel-user-trash-adapter.js";
 
 const input = { workspaceId: "site", entityId: "member", at: "now", expectedVersion: null };
 
@@ -17,11 +18,39 @@ async function fixture() {
   const assertAccountAction = vi.fn(async () => {});
   const purgeUser = vi.fn();
   const eventValues = (event: { name: string; payload: unknown }) => ({ type: event.name, payload: JSON.stringify(event.payload) });
-  const createUserTrashAdapter = bindKernelUserTrashAdapter({ entityType: "user", kernelFor: () => () => kernel });
-  const adapter = createUserTrashAdapter({ db: kernel, assertAccountAction, purge: { purgeUser }, eventValues,
-    idGen: { next: () => "event" }, clock: { nowIso: () => "now" } });
-  return { kernel, adapter, assertAccountAction, purgeUser };
+  const deps = { db: kernel, assertAccountAction, purge: { purgeUser }, eventValues,
+    idGen: { next: () => "event" }, clock: { nowIso: () => "now" } };
+  const adapter = createUserTrashAdapter(deps);
+  return { kernel, adapter, deps, assertAccountAction, purgeUser };
 }
+
+test("the public SQL factory stays lazy and lets a host choose the entity lock namespace", async () => {
+  const f = await fixture();
+  try {
+    const run = vi.spyOn(f.kernel, "run");
+    const lock = vi.spyOn(f.kernel, "lockKey");
+    const adapter = createUserTrashAdapter(f.deps, { entityType: "account" });
+    expect(f.adapter.entityType).toBe(USER_ENTITY_TYPE);
+    expect(adapter.entityType).toBe("account");
+    expect(run).not.toHaveBeenCalled();
+    expect(lock).not.toHaveBeenCalled();
+    expect(await adapter.hide(input, { actor: { principalId: "operator" } }))
+      .toEqual({ ok: true, version: null, priorMarker: "active" });
+    expect(lock).toHaveBeenCalledExactlyOnceWith("trash:account:site:member");
+    expect(f.assertAccountAction).toHaveBeenCalledExactlyOnceWith(
+      { workspaceId: "site", principalId: "member", action: "trash" }, { callerPrincipalId: "operator" });
+  } finally { await f.kernel.close(); }
+});
+
+test("the lower-level binding still accepts a host kernel resolver", async () => {
+  const f = await fixture();
+  try {
+    const kernelFor = vi.fn(() => () => f.kernel);
+    const create = bindKernelUserTrashAdapter({ entityType: "account", kernelFor });
+    expect(await create(f.deps).hide(input)).toEqual({ ok: true, version: null, priorMarker: "active" });
+    expect(kernelFor).toHaveBeenCalledExactlyOnceWith({ store: f.kernel });
+  } finally { await f.kernel.close(); }
+});
 
 test("a status change after the initial read refuses a stale hide without sessions or event writes", async () => {
   const f = await fixture();

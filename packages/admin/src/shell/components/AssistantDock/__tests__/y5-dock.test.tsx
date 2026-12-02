@@ -3,6 +3,8 @@ import { act, cleanup, render, renderHook, screen } from "@testing-library/react
 import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { bindAssistantDock } from "../AssistantDock.js";
+import type { KitChatPaneProps } from "../../../../react/kit.js";
+import { bindAssistantDockShell } from "../AssistantDock.binding.js";
 import { bindAssistantDockState, useAssistantDockState } from "../AssistantDock.state.hooks.js";
 import { bindDockChatPane } from "../DockChatPane.js";
 import { bindExecutionConfig } from "../hooks/execution-config.hooks.js";
@@ -339,8 +341,8 @@ test("without a principal or deep-link ports the deep link gets an empty princip
 test("supplied deep-link ports replace every host default", () => {
   const deepLink = vi.fn();
   const ports = { lookupConversation: vi.fn(async () => false), replaceQuery: vi.fn(), notify: vi.fn(), openDock: vi.fn() };
-  renderHook(() => useAssistantDockState({ ...input, props: { query: null, principalId: "owner", useConversationDeepLink: deepLink, deepLinkPorts: ports } }));
-  expect(deepLink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ principalId: "owner", ...ports }));
+  renderHook(() => useAssistantDockState({ ...input, props: { query: null, conversationQueryKey: "thread", principalId: "owner", useConversationDeepLink: deepLink, deepLinkPorts: ports } }));
+  expect(deepLink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ principalId: "owner", queryKey: "thread", ...ports }));
 });
 
 test("the pane shows a translated page-activation error and gives the settings dialog the dock translator", () => {
@@ -443,21 +445,67 @@ test("bound execution config turns a dock mode pick into the stored mode and wir
   for (const unsubscribe of unsubscribes) expect(unsubscribe).toHaveBeenCalledOnce();
 });
 
-test("the chat cleanup is wired once and lives in the More settings dialog, sharing its state with the switcher", () => {
-  const { result } = renderHook(() => useAssistantDockState(input));
-  const dock = { ...result.current, ChatPaneView: (props: { header?: ReactNode }) => <>{props.header}</> };
+test.each([false, true])("the composed dock shares one cleanup between settings and switcher (binding overrides=%s)", (override) => {
   const chatCleanup = { listHooks: {}, open: false, selectedIds: [], select: vi.fn(), togglePin: vi.fn(), visibleConversations: vi.fn() };
   const useDockChatCleanup = vi.fn(() => chatCleanup);
+  const defaultCleanup = vi.fn(() => chatCleanup);
+  const useConfirmRequest = vi.fn(input.hooks.useConfirmRequest);
+  const defaultConfirm = vi.fn(input.hooks.useConfirmRequest);
   const header = vi.fn((_props: ComponentProps<typeof paneInput.kit.DockCleanupHeader>) => null);
   const dialog = vi.fn((_props: ComponentProps<typeof paneInput.kit.ChatSettingsDialog>) => null);
   const panel = vi.fn((_props: ComponentProps<typeof paneInput.kit.ChatCleanupPanel>) => <p>broom</p>);
-  const PaneView = bindDockChatPane({ ...paneInput, hooks: { ...paneInput.hooks, useDockChatCleanup },
-    kit: { ...paneInput.kit, DockCleanupHeader: header, ChatSettingsDialog: dialog, ChatCleanupPanel: panel } });
-  render(<PaneView dock={dock} />);
-  expect(useDockChatCleanup).toHaveBeenCalledExactlyOnceWith({ t: dock.t, locale: dock.locale, untitled: dock.chatI18n.t("Untitled") });
+  const createAdminTypedAnswerPoster = vi.fn(paneInput.deps.createAdminTypedAnswerPoster);
+  const createMidRunMessagePoster = vi.fn(paneInput.deps.createMidRunMessagePoster);
+  const Dock = bindAssistantDockShell({
+    state: { ...input, hooks: { ...input.hooks, useConfirmRequest: override ? defaultConfirm : useConfirmRequest } },
+    pane: { ...paneInput, hooks: { ...paneInput.hooks, useDockChatCleanup: override ? defaultCleanup : useDockChatCleanup },
+      kit: { ...paneInput.kit, DockCleanupHeader: header, ChatSettingsDialog: dialog, ChatCleanupPanel: panel },
+      deps: { ...paneInput.deps, createAdminTypedAnswerPoster, createMidRunMessagePoster, baseUrl: "/host" } },
+  }, override ? { state: { hooks: { useConfirmRequest } }, pane: { hooks: { useDockChatCleanup } } } : {});
+  const ChatPane = ({ header }: { header?: ReactNode }) => <>{header}</>;
+  render(<Dock {...input.props} ChatPane={ChatPane} />);
+  expect(useConfirmRequest).toHaveBeenCalledOnce();
+  expect(useDockChatCleanup).toHaveBeenCalledExactlyOnceWith({ t: header.mock.calls[0]![0].t, locale: "en", untitled: "Untitled" });
+  expect(defaultConfirm).not.toHaveBeenCalled();
+  expect(defaultCleanup).not.toHaveBeenCalled();
+  expect(createAdminTypedAnswerPoster).toHaveBeenCalledExactlyOnceWith({ fetch: paneInput.deps.fetch });
+  expect(createMidRunMessagePoster).toHaveBeenCalledExactlyOnceWith({ fetch: paneInput.deps.fetch, baseUrl: "/host" }, { onSecretRedacted: paneInput.deps.onSecretRedacted });
   expect(header.mock.calls[0]![0]).toEqual(expect.objectContaining({ chatCleanup, ChatCleanupSelectionActions: paneInput.kit.ChatCleanupSelectionActions }));
   expect(header.mock.calls[0]![0]).not.toHaveProperty("ChatCleanupPanel");
   render(<>{dialog.mock.calls[0]![0].displayExtra}</>);
   expect(screen.getByText("broom")).toBeTruthy();
-  expect(panel.mock.calls[0]![0]).toEqual({ cleanup: chatCleanup, confirm: dock.conversationDelete.confirm });
+  expect(panel.mock.calls[0]![0]).toEqual({ cleanup: chatCleanup, confirm: useConfirmRequest.mock.results[0]!.value.confirm });
+});
+
+test("composition retains the default message publisher and the component's execution hook override", () => {
+  const { useMessages: _useMessages, ...hostHooks } = input.hooks;
+  const defaultExecution = vi.fn(input.hooks.useExecutionConfig);
+  const useExecutionConfig = vi.fn(input.hooks.useExecutionConfig);
+  const Dock = bindAssistantDockShell({
+    state: { ...input, hooks: { ...hostHooks, useExecutionConfig: defaultExecution } }, pane: paneInput,
+  });
+  let onMessagesChange: KitChatPaneProps["onMessagesChange"];
+  const ChatPane = (props: KitChatPaneProps) => { onMessagesChange = props.onMessagesChange; return null; };
+  render(<Dock {...input.props} ChatPane={ChatPane} useExecutionConfig={useExecutionConfig} />);
+  expect(useExecutionConfig).toHaveBeenCalledOnce();
+  expect(defaultExecution).not.toHaveBeenCalled();
+  const messages: Parameters<NonNullable<typeof onMessagesChange>>[0] = [];
+  expect(onMessagesChange).toBeTypeOf("function");
+  act(() => onMessagesChange!(messages));
+  expect(input.deps.publishMessages).toHaveBeenCalledExactlyOnceWith(messages);
+  expect(chats.onMessagesChange).toHaveBeenCalledExactlyOnceWith({ messages });
+});
+
+test.each([false, true])("composition uses the host prewarm hook and voice policy (voice=%s)", (voiceInputEnabled) => {
+  const usePrewarm = vi.fn(() => "Host page service unavailable");
+  const PushToTalkMicButton = () => <button>Host microphone</button>;
+  const ChatPane = ({ composerSlots }: KitChatPaneProps) => <>{composerSlots?.footerLeadingAccessory}</>;
+  const Dock = bindAssistantDockShell({
+    state: { ...input, hooks: { ...input.hooks, usePrewarm } },
+    pane: { ...paneInput, kit: { ...paneInput.kit, PushToTalkMicButton }, deps: { ...paneInput.deps, voiceInputEnabled } },
+  });
+  render(<Dock {...input.props} ChatPane={ChatPane} />);
+  expect(usePrewarm).toHaveBeenCalledExactlyOnceWith({ mode: "byok", configLoaded: true, agentBridge: null });
+  expect(screen.getByRole("alert").textContent).toBe("Host page service unavailable");
+  expect(screen.queryByRole("button", { name: "Host microphone" }) !== null).toBe(voiceInputEnabled);
 });

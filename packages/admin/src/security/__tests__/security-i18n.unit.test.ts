@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accessTokensLoadErrorMessage, accessTokenSaveErrorMessage,
   copyKeysResultText, createSecurityDictionary, sharedKeyReplaceWarning,
   siteKeyGenerateErrorMessage, siteKeyLoadErrorMessage, siteKeyRevealErrorMessage,
 } from "../security-i18n.js";
@@ -63,7 +64,17 @@ describe("createSecurityDictionary", () => {
   it("names the credential and the product in the Remove dialog title", () => {
     const { removeDialogTitle } = createSecurityDictionary({ commonDictionary: {}, productName: "Acme" });
     expect(removeDialogTitle({ locale: "en", name: "Deploy bot" })).toBe('Remove "Deploy bot" from Acme?');
-    expect(removeDialogTitle({ locale: "fr", name: "Deploy bot" })).toBe('Remove "Deploy bot" from Acme?');
+    expect(removeDialogTitle({ locale: "fr", name: "Deploy bot" })).toBe('Supprimer « Deploy bot » de Acme ?');
+    expect(removeDialogTitle({ locale: "xx", name: "Deploy bot" })).toBe('Remove "Deploy bot" from Acme?');
+  });
+
+  it.each(LOCALES)("localizes the Remove title in %s and preserves the credential and host names", (locale) => {
+    const { removeDialogTitle } = createSecurityDictionary({ commonDictionary: {}, productName: "Acme" });
+    const title = removeDialogTitle({ locale, name: "Deploy bot" });
+    expect(title).toContain("Deploy bot");
+    expect(title).toContain("Acme");
+    expect(placeholders(title)).toEqual([]);
+    if (locale !== "en") expect(title).not.toBe(removeDialogTitle({ locale: "en", name: "Deploy bot" }));
   });
 
   it("keeps what the token is for and who revokes it as two separate names in the Remove body", () => {
@@ -71,6 +82,23 @@ describe("createSecurityDictionary", () => {
     expect(removeDialogBody({ locale: "en", credentialLabel: "GitHub Pages", vendor: "GitHub" })).toBe(
       "This deletes Acme's saved copy of this GitHub Pages token. It does NOT revoke the token on GitHub — it stays valid there until you revoke it yourself.",
     );
+    expect(removeDialogBody({ locale: "fr", credentialLabel: "GitHub Pages", vendor: "GitHub" })).toBe(
+      "Cela supprime la copie de ce jeton GitHub Pages enregistrée dans Acme. Le jeton n'est PAS révoqué sur GitHub : il y reste valide jusqu'à ce que vous le révoquiez vous-même.",
+    );
+    expect(removeDialogBody({ locale: "xx", credentialLabel: "GitHub Pages", vendor: "GitHub" })).toBe(
+      removeDialogBody({ locale: "en", credentialLabel: "GitHub Pages", vendor: "GitHub" }),
+    );
+  });
+
+  it.each(LOCALES)("localizes the Remove body in %s and interpolates all three distinct names", (locale) => {
+    const { removeDialogBody } = createSecurityDictionary({ commonDictionary: {}, productName: "Acme" });
+    const names = { credentialLabel: "Deploy credential", vendor: "Issuer console" };
+    const body = removeDialogBody({ locale, ...names });
+    expect(body).toContain("Acme");
+    expect(body).toContain(names.credentialLabel);
+    expect(body).toContain(names.vendor);
+    expect(placeholders(body)).toEqual([]);
+    if (locale !== "en") expect(body).not.toBe(removeDialogBody({ locale: "en", ...names }));
   });
 
   it("gives the external MCP store its own fully translated, unrecoverable-delete wording", () => {
@@ -137,6 +165,23 @@ describe("copyKeysResultText", () => {
   it("never renders an unknown or missing reason code, only the generic failure", () => {
     expect(copyKeysResultText({ result: { kind: "k", id: "a", status: "failed", reasonCode: "<b>raw server text</b>" }, t: echo })).toBe("Copying keys failed. Try again.");
     expect(copyKeysResultText({ result: { kind: "k", id: "a", status: "failed" }, t: echo })).toBe("Copying keys failed. Try again.");
+  });
+});
+
+describe("access token error banners", () => {
+  it.each([
+    ["load", accessTokensLoadErrorMessage, "Couldn't load saved access tokens: boom", "No se pudieron cargar los tokens de acceso guardados: boom"],
+    ["save", accessTokenSaveErrorMessage, "Couldn't save this token: boom", "No se pudo guardar este token: boom"],
+  ] as const)("fills the %s error into a translated template in every shipped locale", (_name, message, english, spanish) => {
+    expect(message({ locale: "en", error: "boom" })).toBe(english);
+    expect(message({ locale: "es", error: "boom" })).toBe(spanish);
+    expect(message({ locale: "xx", error: "boom" })).toBe(english);
+    for (const locale of LOCALES) {
+      const text = message({ locale, error: "boom" });
+      expect(text).toContain("boom");
+      expect(placeholders(text)).toEqual([]);
+      if (locale !== "en") expect(text).not.toBe(english);
+    }
   });
 });
 

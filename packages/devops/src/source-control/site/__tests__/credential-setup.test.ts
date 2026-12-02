@@ -1,6 +1,7 @@
+import { bindSourceControlCredentials, type SourceControlCredentialHost } from "../credential-bindings.js";
 import { abortGuardedCredentialRepo } from "@jini-ai/integrations/vendor-credentials/abort-guarded-repo";
 import { expect, it, vi } from "vitest";
-import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
+import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { SecretCardForm, SurfaceCardOutcome, SurfaceCardSecretRun, SurfaceCardsPort } from "@jini-ai/core/contracts/cards";
 import type { CanonicalSourceControlKeys, SourceControlCredentialSetRecord, SourceControlCredentialSetRepoPort, SourceControlCredentialSummary } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { VaultPutRecord } from "@jini-ai/core/contracts/vault";
@@ -296,4 +297,36 @@ it("refuses canonical creation without a provider-owned create action", async ()
   await expect(repo.canonical!.create!({ workspaceId: "site", connection: { providerId: "forge", token: "placeholder-token" } }))
     .rejects.toThrow(new ToolInputError({ message: "Open the provider API key card to save this key." }));
   expect(await canonical.list({ workspaceId: "site" })).toEqual([]);
+});
+
+it("bound credential setup forwards secure-card emissions and uses the caller's repository", async () => {
+  const f = cardFixture();
+  const { deps, defineSecretCardTool, applyPluginCredentialCard, findPluginCredentialCard, askThenReport,
+    credentialSaveToolId, credentialFormUriHost, backupRepositoryRules, credentialText, formatCredentialHint,
+    reportCredentialFailure, assertCredentialFreeField, buildSourceControlProvider, isProjectKeyCreateConflictError, ...request } = f.deps;
+  const host: SourceControlCredentialHost = { deps, defineSecretCardTool, applyPluginCredentialCard, findPluginCredentialCard, askThenReport,
+    credentialSaveToolId, credentialFormUriHost, backupRepositoryRules, credentialText, formatCredentialHint,
+    reportCredentialFailure, assertCredentialFreeField, buildSourceControlProvider, isProjectKeyCreateConflictError };
+  const tools = bindSourceControlCredentials({ host });
+  const emitSurface = vi.fn(async () => {});
+  const originalCard = host.defineSecretCardTool;
+  host.defineSecretCardTool = (spec, options) => {
+    const card = originalCard(spec, options);
+    return { ...card, handler: options => {
+      const handler = card.handler(options);
+      return (ctx: ToolExecutionContext, execution: ToolExecutionOptions = {}) => {
+        expect(execution.emitSurface).toBe(emitSurface);
+        return handler(ctx, execution);
+      };
+    } };
+  };
+  const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: confirmationInput, signal: new AbortController().signal };
+  const result = await tools.proposeSourceControlCredential({ ctx, deps: request, surfaces: { surfaceExchanges: {} as never } }, { emitSurface });
+  expect(result).toMatchObject({ saved: true, provider: "forge" });
+  expect(f.create).toHaveBeenCalledOnce();
+  expect(await f.canonical.list({ workspaceId: "site" })).toHaveLength(1);
+  expect(f.create.mock.calls[0]![0]).toEqual({ workspaceId: "site", connection: {
+    providerId: "forge", token: "fake-primary--0017", login: "studio", pin: "pair-pin",
+  } });
+  for (const secret of ["fake-primary--0017", "pair-pin", "must-not-cross-the-port"]) expect(JSON.stringify(result)).not.toContain(secret);
 });

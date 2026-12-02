@@ -1,6 +1,6 @@
 /** Public-export catalog over the lifecycle's bundled digest and containment gates. */
 import { orFallback } from "@jini-ai/core/errors/idioms";
-import type { parseAgentPluginManifest } from "../../lifecycle/manifest.js";
+import { parseAgentPluginManifest, type AgentPluginIdentityReadOptions } from "../../lifecycle/manifest.js";
 import type { TrustedPluginPackage, createAgentPluginLifecycle } from "../../lifecycle/index.js";
 import type { AgentPluginExport } from "@jini-ai/core/contracts/site/agent-plugins-manifest";
 import type { AgentPluginExportMetadata } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
@@ -41,16 +41,18 @@ async function readPackage(required: { lifecycle: Parameters<typeof createPlugin
   });
 }
 
-/** Discover disabled declarations through the same digest gate so editors can explain fallback.
+/** Defaults to canonical parsing; legacy identity reads require the host's explicit policy.
+ * Discover disabled declarations through the same digest gate so editors can explain fallback.
  * Activation is a separate admitted set: the lifecycle's inactive callback runs before its digest
  * check and therefore must never be used as a trusted catalog.
  * @complexity O(p + m) packages plus manifest bytes; two bounded lifecycle catalog scans.
  */
 export function createPluginExportSource(required: {
   lifecycle: Pick<ReturnType<typeof createAgentPluginLifecycle>, 'findTrustedPluginPackages' | 'readTrustedPluginFile' | 'assertContainedOnDisk'>;
-  parseAgentPluginManifest: typeof parseAgentPluginManifest; readAssetFile(path: string): Promise<Uint8Array>;
-}, _options = {}): PluginExportSource {
+  parseAgentPluginManifest?: typeof parseAgentPluginManifest; readAssetFile(path: string): Promise<Uint8Array>;
+}, optional: AgentPluginIdentityReadOptions = {}): PluginExportSource {
   const { lifecycle } = required;
+  const parseManifest: typeof parseAgentPluginManifest = required.parseAgentPluginManifest ?? (input => parseAgentPluginManifest(input, optional));
   return {
     list: async ({ workspaceId }, _options = {}) => {
       const query = { workspaceId, filename: "plugin.json", contribution: "public page exports", orderByPluginId: true };
@@ -60,7 +62,7 @@ export function createPluginExportSource(required: {
       const packages: PluginExportPackage[] = [];
       for (const verdict of admitted) {
         if (!("trusted" in verdict)) continue;
-        const item = await readPackage({ lifecycle, plugin: verdict.trusted, enabled: enabled.has(verdict.trusted.packageRoot), parseAgentPluginManifest: required.parseAgentPluginManifest });
+        const item = await readPackage({ lifecycle, plugin: verdict.trusted, enabled: enabled.has(verdict.trusted.packageRoot), parseAgentPluginManifest: parseManifest });
         if (item) packages.push(item);
       }
       return packages;

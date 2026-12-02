@@ -60,6 +60,7 @@ export function ExternalMcpRemoveConfirmSection(props: {
   onConfirm: (sourceId: string) => void;
   onCancel: () => void;
 }, _optional = {}) {
+  // Removal may discard credentials unavailable from the read API. Only this dialog can confirm.
   const { ExternalMcpRemoveConfirmDialog } = props.kit;
   const { sourceDisplayLabel, buildExternalMcpFieldSpecs, resolveExternalMcpEffectiveAuthMode } = props.deps;
   const { confirmRemoveId, sources, cardHandles, tDrift, onConfirm, onCancel } = props;

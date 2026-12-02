@@ -5,11 +5,13 @@ export function createSiteKeyringErrors(required: {
   UnusableSiteKeyError: abstract new (...args: never[]) => Error & { source: 'env' | 'file'; reason: RootKeyRejection };
   describeSource(source: SiteKeySource): string;
   copy: {
-    envVarName: string; fileWarningSubject: string; envWarningSubject: string;
+    envVarName: string;
     rejectionDetail: Record<RootKeyRejection, (required: { hexDigits: number }) => string>;
-    refusal(required: { subject: string; detail: string }): string;
-    sealedWarning(required: { subject: string }): string;
-    alreadyExists(required: { keyFilePath: string }): string;
+    refusal(required: { subject: string; detail: string }, optional?: Record<string, never>): string;
+    /** Host policy returns the complete suffix, including spacing, or an empty string.
+     * Receives provenance and rejection only, never rejected key material. */
+    recoveryWarning(required: { source: SiteKeySource; reason: RootKeyRejection }, optional?: Record<string, never>): string;
+    alreadyExists(required: { keyFilePath: string }, optional?: Record<string, never>): string;
     rootRefusal: string; siteRefusal: string;
   };
 }, _optional = {}) {
@@ -28,14 +30,14 @@ export function createSiteKeyringErrors(required: {
   }
   return {
     UnusableSiteKeyError, SiteKeyFileAlreadyExistsError,
-    unusableSiteKeyError: ({ source, rejection }: { source: SiteKeySource; rejection: { reason: RootKeyRejection; hexDigits: number } }) => {
+    unusableSiteKeyError: ({ source, rejection }: { source: SiteKeySource; rejection: { reason: RootKeyRejection; hexDigits: number } }, _optional = {}) => {
       const isEnv = source.kind === 'env';
       const subject = isEnv ? required.copy.envVarName : required.describeSource(source);
       const detail = required.copy.rejectionDetail[rejection.reason]({ hexDigits: rejection.hexDigits });
-      const sealedWarningSubject = !isEnv ? required.copy.fileWarningSubject : rejection.reason === 'too-short' ? required.copy.envWarningSubject : undefined;
+      const recoveryWarning = required.copy.recoveryWarning({ source, reason: rejection.reason });
       const refusal = required.copy.refusal({ subject, detail });
       return new UnusableSiteKeyError({ source: isEnv ? 'env' : 'file', reason: rejection.reason,
-        message: sealedWarningSubject === undefined ? refusal : refusal + required.copy.sealedWarning({ subject: sealedWarningSubject }),
+        message: refusal + recoveryWarning,
       });
     },
     rethrowKeyringError: ({ error }: { error: unknown }): never => {

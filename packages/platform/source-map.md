@@ -38,3 +38,20 @@ provenance-marker / proven-dead-owner protocol is product-neutral, so it lives h
 the prefixes, the parent folders and the lock adapter (whose process port is the liveness probe).
 A `<root>.owner` provenance marker was added to the design so a failed in-`finally` removal stays
 sweepable; roots without it are report-only.
+
+## Site-key host bindings (T21, 2026-12-01)
+
+`apps/website/src/features/webhooks/keyring.env.ts` diagnostic formatting moved to
+`src/secrets/root-key/site-keyring-copy.ts`, exported as
+`@jini-ai/platform/secrets/root-key/site-keyring-copy` (`createSiteKeyringCopy`).
+The host injects its environment name, refusal prefix and required recovery-warning callback.
+The callback receives only source provenance and rejection reason, returning the full warning
+suffix (including spacing) or an empty string; no legacy reader history is assumed.
+Existing `bindSiteKeyrings` and `createSiteKeySources` continue to own keyring behavior
+and source resolution;
+the host retains only frozen HKDF salt, source/path policy, process environment,
+filesystem bindings, isolation guard, recovery-warning policy, and its ADR/durability history.
+Parser, fingerprint and missing-key classification callers import their existing package entries directly.
+Reusable utility tests moved to `root-key/__tests__/site-key-utilities.test.ts`;
+diagnostic cases are in `root-key/__tests__/site-keyring-copy.test.ts`.
+Host wording, durable paths, permission policy and sealed-byte fixtures stay in the host.

@@ -9,7 +9,7 @@ test('inactive export metadata is admitted only through the digest gate and acti
     lifecycle: { findTrustedPluginPackages: async input => { calls.push(input.requireActive!); return input.requireActive ? [] : [{ trusted: { pluginId: 'demo', packageRoot: '/demo' } }, { refusal: 'untrusted' }]; },
       readTrustedPluginFile: async ({ plugin }) => { read.push(plugin.pluginId); return JSON.stringify({ '$schema': 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json', name: 'demo', description: 'Demo', extensions: { jini: { id: 'publisher/demo', exports: {} } } }); },
       assertContainedOnDisk: async () => { throw new Error('no asset read expected'); },
-    }, parseAgentPluginManifest, readAssetFile: async () => { throw new Error('no asset read expected'); },
+    }, readAssetFile: async () => { throw new Error('no asset read expected'); },
   });
   const packages = await source.list({ workspaceId: 'ws' });
   assert.deepEqual(calls, [false, true]); assert.deepEqual(read, ['demo']);
@@ -74,4 +74,43 @@ test('a refusal in the active discovery marks nothing enabled while the trusted 
   });
   const packages = await source.list({ workspaceId: 'ws' });
   assert.deepEqual(packages.map(({ id, enabled }) => ({ id, enabled })), [{ id: 'acme/off', enabled: false }, { id: 'acme/on', enabled: true }]);
+});
+
+test('default parsing stays canonical and a host can opt into its legacy namespace', async () => {
+  const plugin = { pluginId: 'demo', packageRoot: '/demo' };
+  const ports = {
+    lifecycle: {
+      findTrustedPluginPackages: async () => [{ trusted: plugin }],
+      readTrustedPluginFile: async () => JSON.stringify({
+        '$schema': 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json', name: 'demo',
+        extensions: { legacy: { id: 'publisher/demo', displayName: 'Legacy demo' } },
+      }),
+      assertContainedOnDisk: async () => { throw new Error('no asset read expected'); },
+    },
+    readAssetFile: async () => { throw new Error('no asset read expected'); },
+  };
+  const canonical = await createPluginExportSource(ports).list({ workspaceId: 'ws' });
+  assert.equal(canonical.some(item => item.id === 'publisher/demo'), false);
+  const compatible = await createPluginExportSource(ports, {
+    legacyIdentity: { namespace: 'legacy', warning: 'Legacy metadata is deprecated.' },
+  }).list({ workspaceId: 'ws' });
+  assert.deepEqual(compatible.map(({ id, displayName }) => ({ id, displayName })), [
+    { id: 'publisher/demo', displayName: 'Legacy demo' },
+  ]);
+});
+
+test('an injected parser still owns catalog parsing when identity options are supplied', async () => {
+  const calls: unknown[] = [];
+  const plugin = { pluginId: 'demo', packageRoot: '/demo' };
+  const source = createPluginExportSource({
+    lifecycle: {
+      findTrustedPluginPackages: async () => [{ trusted: plugin }],
+      readTrustedPluginFile: async () => JSON.stringify({ name: 'demo' }),
+      assertContainedOnDisk: async () => { throw new Error('no asset read expected'); },
+    },
+    parseAgentPluginManifest: input => { calls.push(input); return { ok: false, errors: ['Host refusal'] }; },
+    readAssetFile: async () => { throw new Error('no asset read expected'); },
+  }, { legacyIdentity: { namespace: 'legacy', warning: 'Legacy metadata is deprecated.' } });
+  assert.deepEqual(await source.list({ workspaceId: 'ws' }), []);
+  assert.deepEqual(calls, [{ value: { name: 'demo' } }]);
 });

@@ -15,6 +15,7 @@ There is no root entry. Import the binding family you need:
 | --- | --- | --- |
 | `@jini-ai/node-adapters/fs` | `createFileLockPort`, `createAtomicWriterPort` (and the `AtomicWriterFunctions` type) | core's `FileLockPort` and `AtomicFileWriterPort` |
 | `@jini-ai/node-adapters/process` | `createProcessControlPort` (and the `ProcessFunctions` type), `createSpawnPort`, `nodeSpawnPort`, `nodeCommandShell` | core's `ProcessControlPort`, the spawn port, the command planner's inputs |
+| `@jini-ai/node-adapters/revisions` | `createNodeRevisionRuntime` (and the `RevisionRuntime` type) | revision clocks, native UUIDs and exact UTF-8 SHA-256 JSON digests; the host injects `nowIso` |
 | `@jini-ai/node-adapters/agent-plugins` | `createNodeAgentPluginEffects` (and the `AgentPluginPlatformFunctions` type) | the agent-plugin lifecycle's native effects |
 
 `createProcessControlPort({ functions })` takes the three platform process functions injected (the host

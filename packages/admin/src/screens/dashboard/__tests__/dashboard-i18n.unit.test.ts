@@ -64,6 +64,16 @@ describe("DASHBOARD_DICT: t() falls back to COMMON_I18N", () => {
     }
   });
 
+  it("translates the host-supplied form-recipient notice and keeps English as the source key", () => {
+    const key = "Form notification recipients stay local on each site; copying a form does not copy them.";
+    const translate = createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary: COMMON_I18N });
+    for (const locale of Object.keys(COMMON_I18N)) {
+      expect(translate({ locale, key }), locale).toBe(COMMON_I18N[locale]?.[key]);
+      expect(translate({ locale, key }), locale).not.toBe(key);
+    }
+    expect(translate({ locale: "en", key })).toBe(key);
+  });
+
   it("translates 'Save' in German even though DASHBOARD_DICT.de never carries it", () => {
     expect(DASHBOARD_DICT.de?.Save).toBeUndefined();
     expect(t({ locale: "de", key: "Save" })).toBe(COMMON_I18N.de?.Save);

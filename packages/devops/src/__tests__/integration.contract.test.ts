@@ -6,6 +6,10 @@ import { expect, test } from 'vitest';
 import * as sourceControl from '../source-control/entry.js';
 import * as staticExport from '../static-export/entry.js';
 import * as electron from '../packaging/electron/entry.js';
+import { bindSourceControlCredentials, bindSourceControlCredentialStore } from '../source-control/site/credential-bindings.js';
+import * as agentJobs from '../agent-jobs/entry.js';
+import { createSiteBackupServiceBindings } from '../backup/site/service-bindings.js';
+import { createSiteBackupModelFacingErrors } from '../backup/site/tool-registrations.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const subpaths = {
@@ -15,7 +19,20 @@ const subpaths = {
   './static-export/node': 'static-export/node-adapters',
   './packaging/electron': 'packaging/electron/entry',
   './packaging/electron/typescript': 'packaging/electron/typescript',
+  './agent-jobs': 'agent-jobs/entry',
+  './backup/site/service-bindings': 'backup/site/service-bindings',
 };
+
+test('publishes the credential host binding factories with universal runtime metadata', () => {
+  expect(typeof bindSourceControlCredentials).toBe('function');
+  expect(typeof bindSourceControlCredentialStore).toBe('function');
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const entry = 'source-control/site/credential-bindings';
+  expect(manifest.jini.entries[`./${entry}`]).toBe('universal');
+  expect(manifest.exports[`./${entry}`]).toEqual({
+    types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js`,
+  });
+});
 
 test('each extracted subpath has matching declarations, ESM and runtime metadata', () => {
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -34,6 +51,22 @@ test('public entry points expose orchestration', () => {
   expect(typeof sourceControl.commitSiteToSourceControl).toBe('function');
   expect(typeof staticExport.exportSite).toBe('function');
   expect(typeof electron.verifyAsarAgainstSource).toBe('function');
+  expect(typeof agentJobs.runAgentJobs).toBe('function');
+  expect(typeof createSiteBackupServiceBindings).toBe('function');
+  expect(typeof createSiteBackupModelFacingErrors).toBe('function');
+});
+
+test('static-site screen and controller subpaths retain browser runtime metadata and declarations', () => {
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  for (const entry of ['StaticSiteTab', 'hooks/use-static-export.hooks', 'hooks/use-static-publish.hooks', 'hooks/use-publish-credentials.hooks']) {
+    const subpath = `./deploy/react/${entry}`;
+    expect(manifest.exports[subpath]).toEqual({
+      types: `./dist/deploy/react/${entry}.d.ts`,
+      import: `./dist/deploy/react/${entry}.js`,
+      default: `./dist/deploy/react/${entry}.js`,
+    });
+    expect(manifest.jini.entries[subpath]).toBe('browser');
+  }
 });
 
 

@@ -1,7 +1,8 @@
+import { bindPublishContentTools } from "../tool-bindings.js";
 import { PublishContentBundleNotFoundError } from "../gated-hooks.js";
 import { connectDestination, disconnectDestination, PublishTrustConnectError } from "../../trust/connect.js";
 import { expect, it, vi } from "vitest";
-import { publishContentAgentToolCatalog } from "../agent-tools.js";
+import { publishContentAgentToolCatalog, PUBLISH_BACKSTOP_GAPS_TOOL_ID, PUBLISH_CONTENT_PUBLISH_TOOL_ID } from "../agent-tools.js";
 import { humanConfirmedHandler, ToolInputError, type HumanConfirmer } from "@jini-ai/core";
 import { PlanStaleError } from "@jini-ai/core/gated-mutations";
 import { buildPublishContentRegistrations, contributePublishContentTools, requirePublishTrustProvisioning, type PublishContentToolDeps } from "../tool-registrations.js";
@@ -29,7 +30,8 @@ function fixture(observeDialog?: (dialog: HumanConfirmSpec) => void) {
     confirm: vi.fn(async () => { effects.push("confirm"); throw new PlanStaleError({ message: "changed" }); }),
     execute: vi.fn(),
   };
-  const pullAndStageFromPeer = vi.fn(async (_required: { input: { peerId: string } }) => ({ bundleId: "bundle", expiresAt: "later", peerLabel: "Live", blobsUnavailable: [], blobsDeferred: [] }));
+  const pullAndStageFromPeer = vi.fn(async (_required: { input: { peerId: string } }) => ({ peerId: _required.input.peerId, bundleId: "bundle", expiresAt: "later", peerLabel: "Live",
+    entityCount: 0, blobManifest: [], blobsDownloaded: [], blobsAlreadyPresent: [], blobsUnavailable: [], blobsDeferred: [] }));
   const deps = {
     buildPublishContentImportHooks: vi.fn(() => ({})), PublishContentBundleNotFoundError, connectDestination, disconnectDestination, PublishTrustConnectError,
     workspaceId: "w", authorize: async () => ({ allowed: true }), clock: { nowMs: () => Date.parse("2026-11-25T00:00:00Z") }, idGen: { newId: () => "id" },
@@ -306,4 +308,75 @@ it.each([
   f.deps.connectDestination = async () => { throw error; };
   expect(await f.handler("publish_content_connect")(ctx({ siteUrl: "https://store.example" }))).toEqual({ connected: false, message, nextStep });
   expect(await f.deps.publishContentPeerRepo.listByWorkspace({ workspaceId: "w" })).toEqual([]);
+});
+
+it("bound publishing contributors preserve the caller's lazy HTTP content projection", async () => {
+  const f = fixture();
+  const host = { tools: f.deps, auditLabel: "Caller-owned gap" };
+  const resolveDeps = vi.fn(({ routeDeps }: { routeDeps: typeof host }) => routeDeps.tools);
+  const tools = bindPublishContentTools({ resolveDeps });
+  const readGaps = vi.fn(async () => [{ label: host.auditLabel, count: 1, lastReason: "Uncovered", lastAt: "2026-11-25T00:00:00Z" }]);
+  const buildPublishContentDeps = vi.fn((routeDeps: typeof host) => ({
+    workspaceId: routeDeps.tools.workspaceId, clock: routeDeps.tools.clock, idGen: routeDeps.tools.idGen, ports: {},
+    backstop: { coveredTables: [], coveredRoots: [], audit: {
+      ready: async () => true, gaps: readGaps, save: vi.fn(), get: async () => null,
+    } },
+  }));
+  const contributor = tools.contributePublishContentTools({ buildPublishContentDeps });
+  expect(resolveDeps).not.toHaveBeenCalled();
+  const registrations = contributor.build(host, { surfaceExchanges: {} as never });
+  expect(buildPublishContentDeps).not.toHaveBeenCalled();
+  const handler = registrations.find(tool => tool.descriptor.id === PUBLISH_BACKSTOP_GAPS_TOOL_ID)!.handler;
+  const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "agent" }, run: { id: "r" }, input: {}, signal: new AbortController().signal };
+  expect(await handler(ctx)).toEqual({ gaps: [{ label: "Caller-owned gap", count: 1, lastReason: "Uncovered", lastAt: "2026-11-25T00:00:00Z" }] });
+  expect(buildPublishContentDeps).toHaveBeenCalledExactlyOnceWith(host);
+  expect(resolveDeps).toHaveBeenCalledExactlyOnceWith({ routeDeps: { ...host, makePublishContentDeps: expect.any(Function) } });
+  const direct = tools.buildPublishContentRegistrations({ routeDeps: host, surfaces: { surfaceExchanges: {} as never } });
+  expect(direct.map(tool => tool.descriptor.id)).toEqual(registrations.map(tool => tool.descriptor.id));
+});
+
+it("host-bound publish callbacks capture the same content projection as pull hooks", async () => {
+  const f = fixture();
+  const tools = bindPublishContentTools({ resolveDeps: ({ routeDeps }: { routeDeps: PublishContentToolDeps }) => ({
+    ...routeDeps, publishContentFromTool: async () => routeDeps.makePublishContentDeps?.().ports,
+  }) });
+  const buildPublishContentDeps = vi.fn(() => ({ workspaceId: "w", clock: f.deps.clock, idGen: f.deps.idGen, ports: { marker: "HTTP importer" } }));
+  const registrations = tools.contributePublishContentTools({ buildPublishContentDeps }).build(f.deps, { surfaceExchanges: {} as never });
+  expect(buildPublishContentDeps).not.toHaveBeenCalled();
+  const handler = registrations.find(tool => tool.descriptor.id === PUBLISH_CONTENT_PUBLISH_TOOL_ID)!.handler;
+  expect(await handler(ctx({}))).toEqual({ marker: "HTTP importer" });
+  expect(buildPublishContentDeps).toHaveBeenCalledExactlyOnceWith(f.deps);
+});
+
+it.each([false, true])("snapshots host dependencies before binding publish and pull callbacks (projection: %s)", async withProjection => {
+  const f = fixture();
+  const originalPort = { marker: "initial" };
+  const host = { ...f.deps, hostPort: originalPort };
+  const captured: typeof host[] = [];
+  const pullPorts: typeof originalPort[] = [];
+  const tools = bindPublishContentTools({ resolveDeps: ({ routeDeps }: { routeDeps: typeof host }, _optional = {}): PublishContentToolDeps => {
+    captured.push(routeDeps);
+    return {
+      ...routeDeps,
+      publishContentFromTool: async (_required, _options = {}) => routeDeps.hostPort,
+      pullAndStageFromPeer: async (required, _options = {}) => {
+        pullPorts.push(routeDeps.hostPort);
+        return f.pullAndStageFromPeer(required);
+      },
+    };
+  } });
+  const buildPublishContentDeps = vi.fn(() => ({ workspaceId: "w", clock: f.deps.clock, idGen: f.deps.idGen, ports: {} }));
+  const registrations = tools.contributePublishContentTools(withProjection ? { buildPublishContentDeps } : {})
+    .build(host, { surfaceExchanges: {} as never });
+  host.hostPort = { marker: "replacement" };
+  const publish = registrations.find(tool => tool.descriptor.id === PUBLISH_CONTENT_PUBLISH_TOOL_ID)!.handler;
+  const pull = registrations.find(tool => tool.descriptor.id === "publish_content_plan_pull")!.handler;
+  expect(await publish(ctx({}))).toBe(originalPort);
+  await pull(ctx({ peerId: "explicit" }));
+  expect(pullPorts).toEqual([originalPort]);
+  expect(captured[0]).not.toBe(host);
+  expect(captured[0]?.clock).toBe(host.clock);
+  expect(captured[0]?.makePublishContentDeps).toEqual(withProjection ? expect.any(Function) : undefined);
+  expect(host.makePublishContentDeps).toBeUndefined();
+  expect(buildPublishContentDeps).not.toHaveBeenCalled();
 });

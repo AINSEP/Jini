@@ -1,5 +1,5 @@
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPermission, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type ToolExecutionContext, type ToolContributor } from "@jini-ai/core";
-import { withModelFacingErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
+import { forbiddenRule, withModelFacingErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { SiteImportBackend } from "./import-backend.js";
@@ -141,7 +141,19 @@ export const siteBackupDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = n
  * validation (`CustomCredentialValidationError`) names a field and a rule, never a secret.
  * `CustomCredentialSecretStoreUnconfiguredError` is deliberately absent: it is caught and turned into
  * `CREDENTIAL_UNREADABLE` in `backup-service.ts`, and its own text must never be published.
+ * `ToolInputError` specifically is the marker the daemon's `ToolExecutor` reads to classify a
+ * rejection as the caller's to fix instead of redacting it into a message-stripped 500.
  */
+export function createSiteBackupModelFacingErrors(required: {
+  forbiddenError: ModelFacingErrorRule["error"];
+  validationError: ModelFacingErrorRule["error"];
+}, _optional: Record<string, never> = {}): readonly ModelFacingErrorRule[] {
+  return [
+    forbiddenRule({ domainPrefix: "SITE_BACKUP", error: required.forbiddenError }),
+    { error: required.validationError, code: "SITE_BACKUP_INVALID_INPUT" },
+  ];
+}
+
 /** One share tool's effect once authorized: its exact input contract, then the backend call. */
 type ShareAction = (required: { backend: NonNullable<SiteBackupToolDeps["siteShareBackend"]>; raw: Record<string, unknown>; ctx: ToolExecutionContext; parseStaticExportInput: ParseStaticExportInput }) => Promise<unknown>;
 

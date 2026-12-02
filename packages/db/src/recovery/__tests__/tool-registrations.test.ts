@@ -251,3 +251,37 @@ test.each([{ code: "RESTORE_REJECTED" }, { code: "RESTORE_REJECTED", message: "T
     ]]);
   },
 );
+
+/**
+ * RED->GREEN for the 500-redact defect: `recovery_resolve_deep_link`'s envelope validators
+ * (`requireDeepLinkEnvelope` and its per-field helpers) used to reject a malformed envelope with a
+ * bare `Error`, tagged `errorKind: 'internal'` by `@jini-ai/daemon`'s `ToolExecutor` and redacted to
+ * a message-stripped 500 by `@jini-ai/http-kit`'s `delegatedToolExecuteRoute` (SEC-005). All now
+ * throw `ToolInputError`. Asserting `instanceof ToolInputError` directly is the exact fact `ToolExecutor.execute` branches its
+ * classification on.
+ */
+test.each([
+  { input: "not-an-object", message: "'envelope' (object) is required" },
+  { input: { envelope: { v: "not-a-number" } }, message: "'envelope.v' (number) is required" },
+])("deep-link validation retains input-error classification: $message", async ({ input, message }) => {
+  const f = fixture();
+  const rejected = registered(f, "recovery_resolve_deep_link")({ ...ctx, input });
+  await expect(rejected).rejects.toBeInstanceOf(ToolInputError);
+  await expect(rejected).rejects.toThrow(message);
+  expect(f.host.authorize).not.toHaveBeenCalled();
+  expect(f.deps.deepLinkRestorePointLookup.findRestorePointById).not.toHaveBeenCalled();
+});
+
+test.each([
+  { field: "correlationId", value: 42 }, { field: "siteId", value: false },
+  { field: "drift", value: {} }, { field: "intent", value: [] }, { field: "issuedAt", value: null },
+  { field: "ledgerEventId", value: 42 }, { field: "restorePointId", value: undefined },
+])("malformed envelope.$field is an input error before any authorization or lookup", async ({ field, value }) => {
+  const f = fixture();
+  const input = { envelope: { ...envelope, [field]: value } };
+  const rejected = registered(f, "recovery_resolve_deep_link")({ ...ctx, input });
+  await expect(rejected).rejects.toBeInstanceOf(ToolInputError);
+  await expect(rejected).rejects.toThrow(`'envelope.${field}'`);
+  expect(f.host.authorize).not.toHaveBeenCalled();
+  expect(f.deps.deepLinkRestorePointLookup.findRestorePointById).not.toHaveBeenCalled();
+});

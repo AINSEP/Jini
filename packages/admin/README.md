@@ -16,10 +16,14 @@ not in your bundle.
 | Subpath | Contains | Needs |
 |---|---|---|
 | `@jini-ai/admin/core` | contracts, panel registry, route matching, transport, ports | nothing |
+| `@jini-ai/admin/core/settings-tabs` | settings codecs, telemetry-off privacy defaults, empty instructions and injected consent adapter | host ledger, visual/locale defaults, accent validator and browser/event ports |
 | `@jini-ai/admin/browser` | `window`-bound navigation, link interception | a DOM |
 | `@jini-ai/admin/react` | Primitives, hooks, shell screens | React and React DOM (optional peers) |
 | `@jini-ai/admin/react/shell` | Session gate, panel rendering and persistent assistant slot | React and injected session/navigation |
 | `@jini-ai/admin/browser/shell-navigation` | Query-preserving History API adapter for the shell | Injected browser window/document/location |
+| `@jini-ai/admin/screens/settings/settings-ui-bindings` | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` | Injected kit components, version, copy and translator props |
+| `@jini-ai/admin/shell/hooks/use-conversation-deep-link` | `createConversationLinkBuilder`, `createOwnedConversationLookup`, dock deep-link admission | Injected route/query key, authenticated list and dock ports |
+| `@jini-ai/admin/screens/storage/storage-screen-bindings` | `bindStorageScreen`, `createStorageReporter`, `createStorageDocumentTitle` | Injected clients, kit, logger, document and product title suffix |
 
 `/core` is the layer a panel author codes against: no React, no DOM, no I/O. That boundary is
 enforced at runtime — this package's vitest config runs `src/core/**` without a jsdom environment,

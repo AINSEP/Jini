@@ -8,7 +8,9 @@ public subpath and permission boundary.
 
 | subpath | purpose |
 |---|---|
-| `./deploy` | The generic deploy seam: the `DeployTarget` port, the `DeployTargetModule`/`DeployHostKit` contract. Ships no hosting vendor. |
+| `./deploy` | The generic deploy seam: the `DeployTarget` port, the `DeployTargetToken` many-token, the guarded `deploy.publish` tool, and the `DeployTargetModule`/`DeployHostKit` contract. Ships no hosting vendor. |
+| `./deploy/react/StaticSiteTab` | Static-site screen, `createStaticSiteTabProps` controller composition, and `bindStaticSiteTab`; requires host hooks, API ports, translators, timers, redaction policy, UI kit and product copy. Also available from `./deploy/react`. |
+| `./source-control/site/credential-bindings` | `bindSourceControlCredentials` binds host validation, provider construction and secure-card transport for create/update/propose; repositories, keys and caller context remain request-scoped. |
 | `./source-control` | Trusted provider catalogs, repository validation, export preview and commit orchestration. |
 | `./static-export` | Manifest/app/writer-driven static export, path transforms and route/asset failure summaries. |
 | `./static-export/node` | Explicit Node loopback app, artifact writer and theme-file inventory adapters. |

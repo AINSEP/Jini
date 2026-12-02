@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { useApplyConversationDeepLink } from "../use-conversation-deep-link.js";
+import { createConversationLinkBuilder, useApplyConversationDeepLink } from "../use-conversation-deep-link.js";
 
 it("selects an owned conversation once through the injected dock selection", async () => {
   const select = vi.fn();
@@ -74,4 +74,37 @@ it("ignores empty links and a signed-out principal, and fences an older owner's 
   expect(openDock).toHaveBeenCalledOnce();
   expect(notify).not.toHaveBeenCalled();
   expect(replaceQuery).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("applies a builder's custom query key from link through lookup and cleanup (found=%s)", async (found) => {
+  const queryKey = "thread&id";
+  const conversationId = "work/7?x=1&tab=chat";
+  const useLink = createConversationLinkBuilder({ routePath: "/assistant", queryKey });
+  const { result } = renderHook(() => useLink({}, {}));
+  const url = new URL(result.current.hrefFor({ conversationId }, {}), "https://example.test");
+  url.searchParams.set("tab", "threads");
+  url.searchParams.set("conversation", "unrelated");
+  const chats = { select: vi.fn() };
+  const ports = { lookupConversation: vi.fn(async () => found), replaceQuery: vi.fn<({ query }: { query: URLSearchParams }) => void>(), notify: vi.fn(), openDock: vi.fn() };
+  const { rerender } = renderHook(() => useApplyConversationDeepLink({
+    query: url.searchParams, queryKey, chats, principalId: "owner", ...ports,
+  }, {}));
+  await waitFor(() => expect(found ? chats.select : ports.replaceQuery).toHaveBeenCalledOnce());
+  expect(ports.lookupConversation).toHaveBeenCalledExactlyOnceWith({ id: conversationId });
+  rerender();
+  if (found) {
+    expect(chats.select).toHaveBeenCalledExactlyOnceWith({ id: conversationId }, {});
+    expect(ports.openDock).toHaveBeenCalledOnce();
+    expect(ports.notify).not.toHaveBeenCalled();
+    expect(ports.replaceQuery).not.toHaveBeenCalled();
+  } else {
+    const next = ports.replaceQuery.mock.calls[0]![0].query;
+    expect(next.has(queryKey)).toBe(false);
+    expect(next.get("conversation")).toBe("unrelated");
+    expect(next.get("tab")).toBe("threads");
+    expect(ports.notify).toHaveBeenCalledExactlyOnceWith({ key: "This conversation is no longer available." });
+    expect(chats.select).not.toHaveBeenCalled();
+    expect(ports.openDock).not.toHaveBeenCalled();
+  }
+  expect(url.searchParams.get(queryKey)).toBe(conversationId);
 });

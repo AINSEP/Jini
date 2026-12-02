@@ -28,7 +28,7 @@ export interface MailProviderToolDeps {
   /** Absent in hermetic roots: both tools refuse and change nothing. */
   mailProviderControl?: MailProviderControl;
   category: string;
-  loadAgentPluginSearchCandidates?: (required: { workspaceId: string }) => Promise<readonly { pluginId: string; description: string; enabled: boolean; mcpServerIds: readonly string[]; provides: readonly string[] }[]>;
+  loadAgentPluginSearchCandidates?: (required: { workspaceId: string }) => Promise<readonly { pluginId: string; description?: string | null | undefined; enabled: boolean; mcpServerIds: readonly string[]; provides: readonly string[] }[]>;
   loadPluginCredentialCardsSafely: (required: { workspaceId: string }) => Promise<readonly PluginCredentialCard[]>;
   issueCredentialSetup: (required: { setupToolId: string; prefill: Readonly<Record<string, string>> }, optional: Record<string, never>) => ToolFailureDiagnostic;
 }
@@ -101,7 +101,7 @@ export function buildMailProviderRegistrations(deps: MailProviderToolDeps, _opti
       // Discovery must include disabled plugins without loading their executable adapters.
       const candidates = await deps.loadAgentPluginSearchCandidates({ workspaceId: deps.workspaceId });
       const availablePlugins = candidates.filter(plugin => plugin.provides.includes("outbound-mail")).map(plugin => ({
-        pluginId: plugin.pluginId, description: plugin.description, enabled: plugin.enabled, mcpServers: plugin.mcpServerIds,
+        pluginId: plugin.pluginId, description: plugin.description ?? "", enabled: plugin.enabled, mcpServers: plugin.mcpServerIds,
       }));
       return { ...report, availablePlugins };
     },

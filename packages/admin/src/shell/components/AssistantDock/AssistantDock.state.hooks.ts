@@ -41,7 +41,7 @@ type DockProps = {
     useDockAgentPermissions: (required: { t: (key: string) => string; openSettings: () => void }) => KitChatPermissionsPort & { nativeToolPolicy: KitChatPaneProps["nativeToolPolicy"]; onMoreSettings: (() => void) | undefined };
     useExecutionConfig: NonNullable<AssistantDockProps["useExecutionConfig"]>;
     useDockExecutionPolicy: (required: { controller: UseExecutionConfig; locale: string }, optional: { usePolicy: AssistantDockProps["useExecutionPolicy"] }) => UseExecutionConfig & { visibility: string; note: string | null; runtimeAccess: (port: ChatPaneRuntimeAccess) => ChatPaneRuntimeAccess; agents: (required: { agents: readonly ChatPaneAgent[] | undefined }) => readonly ChatPaneAgent[] | undefined; selectionChange: (required: { change: (selection: ChatPaneAgentSelection) => void }) => (selection: ChatPaneAgentSelection) => void };
-    usePrewarm: typeof useLocalCliDaemonPrewarm;
+    usePrewarm: (requiredArgs: Omit<Parameters<typeof useLocalCliDaemonPrewarm>[0], "activate">, optionalArgs?: Record<string, never>) => string | null;
     useByokRuntimeSeam: (required: { override: AssistantDockProps["useByokRuntime"]; input: Parameters<NonNullable<AssistantDockProps["useByokRuntime"]>>[0] }) => ReturnType<NonNullable<AssistantDockProps["useByokRuntime"]>>;
     useLocalCliSelectionSeam: (required: { override: AssistantDockProps["useLocalCliSelection"]; input: Parameters<NonNullable<AssistantDockProps["useLocalCliSelection"]>>[0] }) => ReturnType<NonNullable<AssistantDockProps["useLocalCliSelection"]>>;
     useChatsSeam: (required: { override: AssistantDockProps["useChats"] }, optional: { principalId: string | undefined }) => UseAssistantChats;
@@ -343,7 +343,7 @@ export function useAssistantDockState({ props, hooks, deps, kit }: DockProps, _o
   const ports = props.deepLinkPorts ?? {};
   const { lookupOwnedConversation, replaceBrowserQuery } = deps;
   // Reuses the transport's `chats` (no second controller): the link selects through the same seam the picker uses.
-  props.useConversationDeepLink({ query: props.query, chats: transport.chats, principalId: principalId ?? "", lookupConversation: ports.lookupConversation ?? lookupOwnedConversation,
+  props.useConversationDeepLink({ query: props.query, ...(props.conversationQueryKey === undefined ? {} : { queryKey: props.conversationQueryKey }), chats: transport.chats, principalId: principalId ?? "", lookupConversation: ports.lookupConversation ?? lookupOwnedConversation,
     replaceQuery: ports.replaceQuery ?? replaceBrowserQuery, notify: ports.notify ?? (() => undefined), openDock: ports.openDock ?? (() => undefined) });
   return { ChatPaneView, agentBridge, principalId, ...chrome, ...preferences, ...execution, ...transport, ...agent, ...composer, ...run };
 }

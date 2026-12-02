@@ -197,6 +197,7 @@
       "./shell/hooks/use-content-refresh-subscription.hooks": "browser",
       "./shell/hooks/use-agent-screen-context.hooks": "browser",
       "./shell/lib/stream-activity": "browser",
+      "./shell/lib/durable-run-subscription": "browser",
       "./shell/lib/assistant-prompt-bus": "browser",
       "./shell/lib/browser-stream": "browser",
       "./shell/lib/credential-card-guidance": "browser",
@@ -821,7 +822,16 @@
       "./widgets/react/widgets-i18n/widgets-library-i18n": "universal",
       "./widgets/react/widgets-i18n/widgets-editors-i18n": "universal",
       "./widgets/react/widgets-i18n/widgets-hooks-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-preview-i18n": "universal"
+      "./widgets/react/widgets-i18n/widgets-preview-i18n": "universal",
+      "./screens/settings/settings-ui-bindings": "browser",
+      "./screens/plugins/agent-plugins-binding": "browser",
+      "./screens/plugins/plugins-binding": "browser",
+      "./screens/providers/providers-binding": "browser",
+      "./screens/settings/external-mcp-settings-binding": "browser",
+      "./pages/page-editor-host": "browser",
+      "./pages/hooks/page-editor-host.hooks": "browser",
+      "./security/react/live/security-panel-bindings": "browser",
+      "./shell/components/AssistantDock/AssistantDock.binding": "browser"
     },
     "isolation": {
       "shared": [
@@ -858,6 +868,8 @@
         ]
       },
       "entries": {
+        "./screens/plugins/agent-plugins-binding": "browser",
+        "./screens/plugins/plugins-binding": "browser",
         "./shell/components/AssistantDock/agent-failure-scanners": "browser",
         "./shell/components/AssistantDock/hooks/use-composer-send-stop-guard.hooks": "browser",
         "./shell/components/AssistantDock/hooks/useOverflowDetection.hooks": "browser",
@@ -972,6 +984,7 @@
         "./shell/hooks/use-content-refresh-subscription.hooks": "browser",
         "./shell/hooks/use-agent-screen-context.hooks": "browser",
         "./shell/lib/stream-activity": "browser",
+        "./shell/lib/durable-run-subscription": "browser",
         "./shell/lib/assistant-prompt-bus": "browser",
         "./shell/lib/browser-stream": "browser",
         "./shell/lib/credential-card-guidance": "browser",
@@ -1078,12 +1091,12 @@
         "./pages/hooks/use-pages.hooks": "browser",
         "./pages/hooks/use-interactive-flush.hooks": "browser",
         "./pages/hooks/use-editor-html-jump.hooks": "browser",
-        "./pages/lib/embed-placeholder": "browser",
-        "./pages/lib/page-preview-youtube": "browser",
+        "./pages/lib/embed-placeholder": "pages",
+        "./pages/lib/page-preview-youtube": "pages",
         "./pages/lib/prettify-html": "browser",
         "./pages/pages-i18n": "browser",
         "./pages/pages-list-rules": "browser",
-        "./pages/page-editor-rules": "browser",
+        "./pages/page-editor-rules": "pages",
         "./pages/page-editor-i18n": "browser",
         "./screens/dashboard/Dashboard": "browser",
         "./screens/dashboard/dashboard-i18n": "browser",
@@ -1153,7 +1166,11 @@
         "./browser/settings-events": "browser",
         "./react/shell/Placeholder": "browser",
         "./react/shell/appearance": "browser",
-        "./shell/components/MailStatusBanner/MailStatusBanner": "browser"
+        "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
+        "./screens/settings/settings-ui-bindings": "browser",
+        "./pages/page-editor-host": "pages",
+        "./pages/hooks/page-editor-host.hooks": "pages",
+        "./shell/components/AssistantDock/AssistantDock.binding": "browser"
       }
     },
     "optionalPeers": {
@@ -2068,6 +2085,11 @@
       "types": "./dist/shell/hooks/use-agent-screen-context.hooks.d.ts",
       "import": "./dist/shell/hooks/use-agent-screen-context.hooks.js",
       "default": "./dist/shell/hooks/use-agent-screen-context.hooks.js"
+    },
+    "./shell/lib/durable-run-subscription": {
+      "types": "./dist/shell/lib/durable-run-subscription.d.ts",
+      "import": "./dist/shell/lib/durable-run-subscription.js",
+      "default": "./dist/shell/lib/durable-run-subscription.js"
     },
     "./shell/lib/stream-activity": {
       "types": "./dist/shell/lib/stream-activity.d.ts",
@@ -5133,7 +5155,51 @@
     "./widgets/react/widgets-i18n/widgets-preview-i18n": {
       "types": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.d.ts",
       "import": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js"
+      "default": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js"    },
+    "./screens/settings/settings-ui-bindings": {
+      "types": "./dist/screens/settings/settings-ui-bindings.d.ts",
+      "import": "./dist/screens/settings/settings-ui-bindings.js",
+      "default": "./dist/screens/settings/settings-ui-bindings.js"
+    },
+    "./screens/plugins/agent-plugins-binding": {
+      "types": "./dist/screens/plugins/agent-plugins-binding.d.ts",
+      "import": "./dist/screens/plugins/agent-plugins-binding.js",
+      "default": "./dist/screens/plugins/agent-plugins-binding.js"
+    },
+    "./screens/plugins/plugins-binding": {
+      "types": "./dist/screens/plugins/plugins-binding.d.ts",
+      "import": "./dist/screens/plugins/plugins-binding.js",
+      "default": "./dist/screens/plugins/plugins-binding.js"
+    },
+    "./screens/providers/providers-binding": {
+      "types": "./dist/screens/providers/providers-binding.d.ts",
+      "import": "./dist/screens/providers/providers-binding.js",
+      "default": "./dist/screens/providers/providers-binding.js"
+    },
+    "./screens/settings/external-mcp-settings-binding": {
+      "types": "./dist/screens/settings/external-mcp-settings-binding.d.ts",
+      "import": "./dist/screens/settings/external-mcp-settings-binding.js",
+      "default": "./dist/screens/settings/external-mcp-settings-binding.js"
+    },
+    "./pages/page-editor-host": {
+      "types": "./dist/pages/page-editor-host.d.ts",
+      "import": "./dist/pages/page-editor-host.js",
+      "default": "./dist/pages/page-editor-host.js"
+    },
+    "./pages/hooks/page-editor-host.hooks": {
+      "types": "./dist/pages/hooks/page-editor-host.hooks.d.ts",
+      "import": "./dist/pages/hooks/page-editor-host.hooks.js",
+      "default": "./dist/pages/hooks/page-editor-host.hooks.js"
+    },
+    "./security/react/live/security-panel-bindings": {
+      "types": "./dist/security/react/live/security-panel-bindings.d.ts",
+      "import": "./dist/security/react/live/security-panel-bindings.js",
+      "default": "./dist/security/react/live/security-panel-bindings.js"
+    },
+    "./shell/components/AssistantDock/AssistantDock.binding": {
+      "types": "./dist/shell/components/AssistantDock/AssistantDock.binding.d.ts",
+      "import": "./dist/shell/components/AssistantDock/AssistantDock.binding.js",
+      "default": "./dist/shell/components/AssistantDock/AssistantDock.binding.js"
     }
   },
   "files": [
@@ -5743,7 +5809,36 @@
         "./dist/screens/email/EmailSegments.d.ts"
       ],
       "screens/settings/UserInterfaceSettingsPanel.hooks": [
-        "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts"
+        "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts"      ],
+      "screens/settings/settings-ui-bindings": [
+        "./dist/screens/settings/settings-ui-bindings.d.ts"
+      ],
+      "screens/plugins/agent-plugins-binding": [
+        "./dist/screens/plugins/agent-plugins-binding.d.ts"
+      ],
+      "screens/plugins/plugins-binding": [
+        "./dist/screens/plugins/plugins-binding.d.ts"
+      ],
+      "screens/providers/providers-binding": [
+        "./dist/screens/providers/providers-binding.d.ts"
+      ],
+      "screens/settings/external-mcp-settings-binding": [
+        "./dist/screens/settings/external-mcp-settings-binding.d.ts"
+      ],
+      "pages/page-editor-host": [
+        "./dist/pages/page-editor-host.d.ts"
+      ],
+      "pages/hooks/page-editor-host.hooks": [
+        "./dist/pages/hooks/page-editor-host.hooks.d.ts"
+      ],
+      "posts/Posts": [
+        "./dist/posts/Posts.d.ts"
+      ],
+      "posts/hooks/use-posts.hooks": [
+        "./dist/posts/hooks/use-posts.hooks.d.ts"
+      ],
+      "security/react/live/security-panel-bindings": [
+        "./dist/security/react/live/security-panel-bindings.d.ts"
       ]
     }
   },

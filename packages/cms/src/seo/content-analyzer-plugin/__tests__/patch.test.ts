@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import type { DefinedPlugin } from "@jini-ai/core/contracts/plugin-sdk";
+import type { BeforeSaveFilter, DefinedPlugin } from "@jini-ai/core/contracts/plugin-sdk";
 
 import * as analysis from "../../content-analysis/index.js";
 import { buildContentAnalyzerPatch, createContentAnalyzerPlugin } from "../plugin.js";
@@ -20,6 +20,24 @@ function registerFilter({ beforeSaveHook }: { beforeSaveHook: string }): { hook:
 it("registers its filter on the host-injected before-save hook, never a built-in name", () => {
   expect(registerFilter({ beforeSaveHook: "injected.before-save" }).hook).toBe("injected.before-save");
   expect(registerFilter({ beforeSaveHook: "other.hook" }).hook).toBe("other.hook");
+});
+
+it("accepts a host SDK with a literal hook and smaller metadata without widening its definition", () => {
+  const hook = "host.before-save" as const;
+  type HostSdk = {
+    addFilter(name: typeof hook, filter: BeforeSaveFilter): void;
+    plugins: { getPlugin(): Promise<{ id: string } | null> };
+  };
+  type Definition = { setup(sdk: HostSdk): void };
+  const definePlugin = (definition: Definition): { definition: Definition; hostOwned: true } => ({ definition, hostOwned: true });
+  const plugin = createContentAnalyzerPlugin({ definePlugin, beforeSaveHook: hook });
+  const seen: string[] = [];
+  plugin.definition.setup({
+    addFilter: (name) => { seen.push(name); },
+    plugins: { getPlugin: async () => ({ id: "host-plugin" }) },
+  });
+  expect(plugin.hostOwned).toBe(true);
+  expect(seen).toEqual([hook]);
 });
 
 it("absent description and renderer-style anchors preserve the six-field patch", async () => {

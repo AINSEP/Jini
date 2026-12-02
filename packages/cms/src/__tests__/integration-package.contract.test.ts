@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { SqlFormDeliveryRepo, SqlFormPullLeaseRepo, SqlFormSubmissionReceiptRepo } from '../forms/sql/index.js';
+import { bindPublishContentTools } from '../publish/content/tool-bindings.js';
+import { bindSiteInspectionTools } from '../site-inspection/tool-bindings.js';
 
 const packageRoot = new URL('../../', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8')) as {
@@ -12,16 +14,41 @@ const manifest = JSON.parse(readFileSync(new URL('package.json', packageRoot), '
   peerDependenciesMeta: Record<string, { optional: boolean }>;
 };
 
+it('publishes site operations host binding factories with universal runtime metadata', () => {
+  expect(typeof bindPublishContentTools).toBe('function');
+  expect(typeof bindSiteInspectionTools).toBe('function');
+  for (const entry of ['publish/content/tool-bindings', 'site-inspection/tool-bindings']) {
+    expect(manifest.jini.entries[`./${entry}`]).toBe('universal');
+    expect(manifest.exports[`./${entry}`]).toEqual({
+      types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js`,
+    });
+  }
+});
+
 it('keeps exports and entry runtime metadata synchronized', () => {
   expect(Object.keys(manifest.exports).sort()).toEqual(Object.keys(manifest.jini.entries).sort());
+  expect(manifest.jini.entries['./public-http/routes/members/route-binding']).toBe('universal');
+  expect(manifest.jini.entries['./public-http/routes/site/media-serving-binding']).toBe('node');
   expect(manifest.jini.entries['./presentation/html']).toBe('universal');
   expect(manifest.jini.entries['./presentation/page-head']).toBe('universal');
   expect(manifest.jini.entries['./forms/result-query']).toBe('universal');
   expect(manifest.jini.entries['./forms/result-flash']).toBe('universal');
+  expect(manifest.jini.entries['./public-http/routes/site/pages/response-markup']).toBe('universal');
+  expect(manifest.exports['./public-http/routes/site/pages/response-markup']).toEqual({
+    types: './dist/public-http/routes/site/pages/response-markup.d.ts',
+    import: './dist/public-http/routes/site/pages/response-markup.js',
+    default: './dist/public-http/routes/site/pages/response-markup.js',
+  });
   expect(manifest.jini.entries['./themes/preview/refresh']).toBe('node');
   expect(manifest.exports['./core/tools']).toEqual({ types: './dist/core/tools/index.d.ts', import: './dist/core/tools/index.js', default: './dist/core/tools/index.js' });
   expect(manifest.jini.entries['./core/tools']).toBe('universal');
   expect(manifest.jini.entries['./media/import']).toBe('universal');
+  expect(manifest.jini.entries['./media/site-generation/bindings-contracts']).toBe('universal');
+  expect(manifest.exports['./media/site-generation/bindings-contracts']).toEqual({
+    types: './dist/media/site-generation/bindings-contracts.d.ts',
+    import: './dist/media/site-generation/bindings-contracts.js',
+    default: './dist/media/site-generation/bindings-contracts.js',
+  });
   expect(manifest.jini.entries['./media/cover-image']).toBe('node');
   // REGRESSION: fails if the removed server entry is restored in either manifest map.
   expect(Object.hasOwn(manifest.exports, './server')).toBe(false);

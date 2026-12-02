@@ -100,3 +100,62 @@ export async function verifyMemberOidcEmailProof(required: {
     identity: login.identity, startedAt: login.startedAt, ...(login.connectMemberId === undefined ? {} : { connectMemberId: login.connectMemberId }),
     emailProof: { challengeId: proof.challengeId, code: proof.code }, ...(userAgent === undefined ? {} : { userAgent }), ip } });
 }
+
+/** Request-local ports preserve the order of authentication and host reads. In particular, link
+ * hooks and request metadata are read after protocol verification, never captured at registration.
+ * Resolve the protocol dependency only after the live context and browser-binding reader accept. */
+export interface MemberOidcRequestPorts {
+  readProtocol: () => OidcLoginDeps;
+  readContext: () => Promise<LoginContext>;
+  readBrowserBinding: () => string;
+  readLinks: () => MemberLoginLinkDeps;
+  readUserAgent: () => string | undefined;
+  readIp: () => string;
+  sessionCookie: (required: { rawToken: string; expiresAtIso: string }) => string;
+  announce: (result: MemberSignInResult) => void;
+}
+
+/** Top-level callback clears proof before the returned session/event closures run. A delivery
+ * refusal remains a redirect outcome: the provider's one-time code must never be retried. */
+export async function completeMemberOidcCallbackRequest(required: MemberOidcRequestPorts & {
+  query: Parameters<typeof completeMemberOidcCallback>[0]['query'];
+  cancelled: Parameters<typeof completeMemberOidcCallback>[0]['cancelled'];
+  deliveryAllowed: Parameters<typeof completeMemberOidcCallback>[0]['deliveryAllowed'];
+  continuationLocation: Parameters<typeof completeMemberOidcCallback>[0]['continuationLocation'];
+}, _optional: Record<string, never> = {}) {
+  const context = await required.readContext();
+  const browserBinding = required.readBrowserBinding();
+  const linked = await completeMemberOidcCallback({
+    context, protocol: required.readProtocol(), browserBinding: () => browserBinding,
+    query: required.query, cancelled: required.cancelled,
+    get links() { return required.readLinks(); },
+    get userAgent() { return required.readUserAgent(); }, get ip() { return required.readIp(); },
+    deliveryAllowed: required.deliveryAllowed, continuationLocation: required.continuationLocation,
+  });
+  if (linked.kind === 'email_verification_required') return linked;
+  return signedInRequestOutcome({ required, result: linked.result });
+}
+
+/** A wrong email code retains its challenge budget and proof cookie for a bounded retry;
+ * success exposes lazy cookie/event/member writers, which the HTTP spec invokes in order. */
+export async function verifyMemberOidcEmailRequest(required: MemberOidcRequestPorts & {
+  proof: Parameters<typeof verifyMemberOidcEmailProof>[0]['proof'];
+  member: (result: MemberSignInResult) => unknown;
+}, _optional: Record<string, never> = {}) {
+  const context = await required.readContext();
+  const browserBinding = required.readBrowserBinding();
+  const linked = await verifyMemberOidcEmailProof({
+    context, protocol: required.readProtocol(), browserBinding, proof: required.proof,
+    get links() { return required.readLinks(); },
+    get userAgent() { return required.readUserAgent(); }, get ip() { return required.readIp(); },
+  });
+  if (linked.kind !== 'signed_in') return { kind: linked.kind } as const;
+  return { ...signedInRequestOutcome({ required, result: linked.result }), member: () => required.member(linked.result) };
+}
+
+function signedInRequestOutcome({ required, result }: { required: MemberOidcRequestPorts; result: MemberSignInResult }, _optional = {}) {
+  return { kind: 'signed_in' as const,
+    sessionCookie: () => required.sessionCookie({ rawToken: result.rawSessionToken, expiresAtIso: result.session.expiresAt }),
+    announce: () => required.announce(result),
+  };
+}

@@ -15,7 +15,8 @@
     "entries": {
       "./fs": "node",
       "./process": "node",
-      "./agent-plugins": "node"
+      "./agent-plugins": "node",
+      "./revisions": "node"
     }
   },
   "type": "module",
@@ -35,6 +36,11 @@
       "types": "./dist/process.d.ts",
       "import": "./dist/process.js",
       "default": "./dist/process.js"
+    },
+    "./revisions": {
+      "types": "./dist/revisions.d.ts",
+      "import": "./dist/revisions.js",
+      "default": "./dist/revisions.js"
     }
   },
   "files": [

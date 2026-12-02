@@ -21,7 +21,9 @@
       "./html-response": "node",
       "./range": "universal",
       "./node-bridge": "node",
-      "./dev-proxy": "node"
+      "./dev-proxy": "node",
+      "./admin/request-ports": "universal",
+      "./admin/request-auth": "universal"
     },
     "runtime": "node"
   },
@@ -79,6 +81,16 @@
       "types": "./dist/dev-proxy.d.ts",
       "import": "./dist/dev-proxy.js",
       "default": "./dist/dev-proxy.js"
+    },
+    "./admin/request-ports": {
+      "types": "./dist/admin/request-ports.d.ts",
+      "import": "./dist/admin/request-ports.js",
+      "default": "./dist/admin/request-ports.js"
+    },
+    "./admin/request-auth": {
+      "types": "./dist/admin/request-auth.d.ts",
+      "import": "./dist/admin/request-auth.js",
+      "default": "./dist/admin/request-auth.js"
     }
   },
   "files": [

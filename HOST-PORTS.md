@@ -54,6 +54,7 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `AdminThemePreferenceStorePort` | port | interface | `packages/admin/src/react/shell/theme-ports.ts:4` |
 | `RedirectsTransportPort` | port | interface | `packages/admin/src/redirects/adapters/http.ts:3` |
 | `RedirectsEventsPort` | port | interface | `packages/admin/src/redirects/ports.ts:5` |
+| `SecurityPanelBindings` | bindings | interface | `packages/admin/src/security/react/live/security-panel-bindings.tsx:10` |
 | `CredentialStorePort` | port | interface | `packages/admin/src/security/ports.ts:4` |
 | `SecurityApiPort` | port | interface | `packages/admin/src/security/ports.ts:11` |
 | `OtherCredentialsPort` | port | interface | `packages/admin/src/security/ports.ts:16` |
@@ -1002,6 +1003,9 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `MigrateDeprecatedPermissionGrantsDeps` | deps | interface | `packages/user-management/src/server/permission-migrations.ts:52` |
 | `OwnerRecoveryDeps` | deps | interface | `packages/user-management/src/server/recovery-codes.ts:17` |
 | `SeedIdentityDeps` | deps | interface | `packages/user-management/src/server/seed.ts:167` |
+| `NewsletterDeliveryBindingPorts` | port | interface | `packages/user-management/src/newsletter/delivery/tool-bindings.ts:16` |
+| `NewsletterDeliveryHostBindings` | deps | type | `packages/user-management/src/newsletter/delivery/tool-bindings.ts:10` |
+| `BoundNewsletterDeliveryToolDeps` | deps | type | `packages/user-management/src/newsletter/delivery/tool-bindings.ts:14` |
 
 ## @jini-ai/vibecoding
 

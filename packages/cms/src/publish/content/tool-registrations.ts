@@ -419,17 +419,25 @@ async function selectPullPeer({ deps, supplied }: { deps: PublishContentToolDeps
 
 /** Fresh hooks from the same factory /import/plan and /import/execute use. O(1) projection. */
 function pullHooks({ deps, bundleId, actorId }: { deps: PublishContentToolDeps; bundleId: string; actorId: string }, { forcedEntityKeys }: { forcedEntityKeys?: ReadonlySet<string> } = {}) {
-  const contentDeps = deps.makePublishContentDeps?.() ?? {
-    workspaceId: deps.workspaceId, clock: deps.clock, idGen: deps.idGen,
-    ports: { ...(deps.publishContentPorts ?? {}), hooks: { beforeSave: deps.pluginBeforeSaveHook } },
-    ...(deps.outbox === undefined ? {} : { outbox: deps.outbox }),
-  };
+  let contentDeps: PublishContentDeps<Record<string, unknown>> | undefined;
   return deps.buildPublishContentImportHooks({
     workspaceId: deps.workspaceId, bundleId, actorId,
     // Assistant tool path (P10-H2): every write this import applies is the agent's.
     actor: { id: actorId, kind: "agent" }, clock: deps.clock, idGen: deps.idGen,
     planHashOf: deps.planHashOf, resolveActorClassIdentity: deps.resolveActorClassIdentity, catalog: { build: deps.buildPublishContentCatalog },
-    publishContentDeps: { ...contentDeps, authorize: deps.authorize }, bundleRepo: deps.publishContentBundleRepo,
+    // Resolve the projection only when the hooks consume it, once per hook set. Planning and
+    // execution share that snapshot; merely binding a host callback must not read content ports.
+    get publishContentDeps() {
+      return contentDeps ??= {
+        ...(deps.makePublishContentDeps?.() ?? {
+          workspaceId: deps.workspaceId, clock: deps.clock, idGen: deps.idGen,
+          ports: { ...(deps.publishContentPorts ?? {}), hooks: { beforeSave: deps.pluginBeforeSaveHook } },
+          ...(deps.outbox === undefined ? {} : { outbox: deps.outbox }),
+        }),
+        authorize: deps.authorize,
+      };
+    },
+    bundleRepo: deps.publishContentBundleRepo,
     baselineRepo: deps.publishContentBaselineRepo, blobStore: deps.blobStore, dbOps: deps.dbOps,
     restorePointsRepo: deps.restorePointsRepo, applyPort: deps.publishContentApplyPort,
     ...(deps.publishContentSeedHash === undefined ? {} : { getSeedHash: deps.publishContentSeedHash }),

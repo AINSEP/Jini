@@ -12,6 +12,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 
 | Need | Entry point to reuse | Start with |
 |---|---|---|
+| Public consent lifecycle with injected transport/storage/theme/diagnostics | `@jini-ai/cookie-consent/site/runtime` | `createSiteConsentRuntime` |
 | Human-only secret card | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
 | Approval or confirmation card in chat | `@jini-ai/ui/mcp-ui/surfaces` | `buildConfirmationSurface` |
 | Human answer lifecycle / exchange store | `@jini-ai/daemon/surface-exchanges` | `askThenReport`, `createSurfaceExchangeStore` |
@@ -31,6 +32,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Dirty guard / serialized writes | `@jini-ai/ui/panel-kit` | `useDirtyGuard`, `useSerialWrites` |
 | Theme and color scheme | `@jini-ai/ui/theme` | `applyAdminTheme`, `resolveColorScheme` |
 | Admin modules and required ports | `@jini-ai/admin/core/module` | `defineAdminModule`, `createAdmin` |
+| Posts list screen and controller | `@jini-ai/admin/posts/Posts`, `@jini-ai/admin/posts/hooks/use-posts.hooks` | `bindPosts`, `bindPostsHooks`; browser entries with host-injected ports, hooks, copy, paths, sorting, and component kit |
 | Admin shell and navigation | `@jini-ai/admin/react/shell` | `AdminShell` |
 | Outbox contracts / delivery worker | `@jini-ai/cms/core` | OutboxPort; worker exists in infra/src/events but has no public export: resolve publication with Coordinator |
 | Inbound SSE decoding | `@jini-ai/agent-runtime/providers/sse-decode` | `decodeSseStream`, `decodeSseFrames` |
@@ -40,11 +42,14 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | MCP server federation and reload | `@jini-ai/mcp/federation` | `buildFederatedMcpRegistrations`, `createFederationReloadCoordinator` |
 | Agent Plugin install / activation / uninstall | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Persistent plugin memory and data | `@jini-ai/agent-plugins/persistent-state` | `createPluginMemory`, `pluginStatePaths` |
+| Plugin memory host binding | `@jini-ai/agent-plugins/site/plugin-memory` | `bindAgentPluginMemoryHost`, `AgentPluginMemoryHostPorts` (node; injected file lock, redactor, workspace path and logger) |
+| Trusted plugin export catalog | `@jini-ai/agent-plugins/site/exports/source` | `createPluginExportSource` (universal; injected asset reader and optional host identity policy) |
 | Skills validation / installation | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
 | Users, roles, grants and sessions | `@jini-ai/user-management/server` | `login`, `validateSession`, `buildIdentityRegistrations` |
 | User/member/login screens | `@jini-ai/user-management/react` | `Users`, `Members`, `Login` |
 | Media generation provider gateway | `@jini-ai/integrations/media-providers` | `createMediaProviderRegistry`, `createMediaDispatchEngine` |
 | Media library and renditions | `@jini-ai/cms/media` | `MediaRecord`, `AssetBlobRecord` |
+| Media publish contributor with injected host policy | `@jini-ai/cms/media/site/publish-content` | `createBoundMediaPublishContributor`, `MediaPublishBindings` |
 | Credentialed HTTP and SSRF protection | `@jini-ai/integrations/credentialed-http` | makeCredentialedRequest; pair with platform/http/guarded |
 | Webhooks and delivery retries | `@jini-ai/integrations/webhooks` | `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker` |
 | SQL kernels / migrations / store copy | `@jini-ai/db/kernel` | StorageKernel; use db/migrate and db/kernel/store-copy |
@@ -57,6 +62,7 @@ kernel · [README](packages/core/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/core/contracts/site/site-serving-gate` | Mount recovery gating through host middleware and response ports. | `mountSiteServingGate`, `dispatchSiteServingGate` | universal | Tovu: website |
 | `@jini-ai/core` | Compose typed packs and register tools; shared auth, redaction and tool-registration rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` | universal | Tovu: desktop, website; Jini: agent-runtime, artifacts, capability-providers, cli, cms, commerce, daemon, db, desktop-host, devops, diagnostics, http-kit, integrations, mcp, server, sidecar, ui, user-management, vibecoding |
 | `@jini-ai/core/composition` | Internal authorization gate for daemon/server only; external hosts must use ToolExecutor. | `authorizeToolInvocation`, `RequiredTokenIds`, `MissingTokenIds` | universal | Jini: daemon, server |
 | `@jini-ai/core/gated-mutations` | Plan, confirm and execute mutations with bound, expiring, single-use approvals. | `authorizeForHooks`, `plan`, `confirm` | universal | Tovu: website |
@@ -152,6 +158,7 @@ persistence-adapter · [README](packages/db/README.md)
 | `@jini-ai/db/migrate` | Apply ordered, checksum-checked migrations to the host's ledger. | `assertValidSteps`, `hasLedger`, `runMigrations` | node | Tovu: website |
 | `@jini-ai/db/package.json` | Read published package metadata; static JSON, no callable exports. | `name`, `version`, `exports` metadata | node | none yet |
 | `@jini-ai/db/transfer` | Plan complete snapshots and transactional Postgres COPY using explicit host layouts. | `planTransfer`, `runCopy`, `createPsqlPostgresTarget` | node | Tovu: website |
+| `@jini-ai/db/recovery/tool-registrations` | Bind recovery tools to injected gateway, authorization, lock and confirmation ports. | `bindRecoveryTools`, `buildRecoveryRegistrations`, `contributeRecoveryTools`, `RecoveryToolBindingDeps` | node | Tovu: website |
 | `@jini-ai/db/tools` | Read/restore/transfer tool catalogs and handlers with injected authorization and surfaces. | `createDatabaseReadTools`, `createDatabaseTransferTools`, `createRestorePoint` | node | Tovu: website |
 | `@jini-ai/db/kernel/store-copy` | Copy selected schemas between borrowed Postgres kernels after comparing ledgers. | `readCatalog`, `nonEmptyTables`, `assertLedgersAgree` | node | Tovu: website |
 
@@ -211,6 +218,7 @@ abstraction · [README](packages/platform/README.md)
 | `@jini-ai/platform/fetch-with-timeout` | Fetch with bounded deadlines and a recognizable timeout error. | `fetchWithTimeout` | node | Jini: agent-runtime, integrations, registry |
 | `@jini-ai/platform/secrets` | Seal secrets with AES-GCM and explicit keyrings, storage and key-rotation policy. | `AesGcmSecretSealer`, `EnvOrFileKeyring`, `FixedSiteKeyKeyring` | node | Tovu: website |
 | `@jini-ai/platform/secrets/credential-sets` | Secrets vault service, vault records and workspace-bound vault AAD; vendor credential contracts. | `SecretsVaultService`, `buildVaultAad`, `VendorCredentialSetRepoPort` | node | Tovu: website |
+| `@jini-ai/platform/secrets/root-key/site-keyring-copy` | Site-key rejection diagnostics and recovery advice with injected host wording. | `createSiteKeyringCopy` | node | Tovu: website |
 | `@jini-ai/platform/secrets/testing` | In-memory/fixed keyrings for fixtures. | `InMemoryKeyring`, `FixedRootKeyKeyring` | node | none yet |
 | `@jini-ai/platform/http/guarded` | Guard outbound requests, validate peers/redirects and pin vetted DNS addresses. | `createHttpClient`, `classifyAddress`, `createNodeGuardedHttpPorts` | node | Tovu: website; Jini: integrations |
 | `@jini-ai/platform/mail` | Mail templates, purpose/lane gates, sender identity, provider resolution, domain verification, delivery policy, feedback ingestion, activity and suppression operations. | `wrapMailerWithPurposeGate`, `createMailSenderIdentityResolver`, `createResolvedMailer`, `createSenderDomainVerification`, `createMailPolicyWrapper`, `createMailFeedbackIngest`, `listMailActivity` | node | Tovu: website |
@@ -264,8 +272,14 @@ state · [README](packages/admin/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/admin/shell/lib/durable-run-subscription` | Bind an injected durable follower and host notices to shared run bindings with page activity tracking. | `bindDurableRunSubscription` | browser | Tovu: admin |
+| `@jini-ai/admin/screens/plugins/agent-plugins-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. | `createAgentPluginsBinding`, `AgentPluginsBinding` | browser | Tovu: admin |
+| `@jini-ai/admin/screens/plugins/plugins-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. | `createPluginsBinding`, `PluginsBinding` | browser | Tovu: admin |
+| `@jini-ai/admin/screens/providers/providers-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. | `createProvidersBinding`, `ProvidersBinding` | browser | Tovu: admin |
+| `@jini-ai/admin/screens/settings/external-mcp-settings-binding` | Assemble existing admin screen pieces with host-injected ports, UI and copy. | `createExternalMcpSettingsHooks`, `createExternalMcpSettingsKit`, `createExternalMcpSettingsDeps` | browser | Tovu: admin |
+| `@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding` | Composes the admin dock with package defaults and injected host ports; preserves all hook overrides. | `bindAssistantDockShell`, `AssistantDockBinding`, `AssistantDockBindingOptions` | browser | Tovu: admin |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config-ledger.hooks` | Injected dock execution/discovery behavior. | `EXECUTION_CONFIG_MAX_AGE_MS`, `useExecutionConfigLedger` | browser | none yet |
-| `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks` | Injected dock execution/discovery behavior. | `UseExecutionConfig`, `DockExecutionConfigPort`, `ExecutionWrite`, `useStoredAdminKey`, `useExecutionConfig` | browser | none yet |
+| `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks` | Injected dock execution/discovery behavior. | `UseExecutionConfig`, `DockExecutionConfigPort`, `ExecutionWrite`, `bindExecutionConfig`, `useStoredAdminKey`, `useExecutionConfig` | browser | Tovu: admin |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/byok-runtime.hooks` | Injected dock execution/discovery behavior. | `UseByokRuntime`, `useByokModels`, `useByokRuntime` | browser | none yet |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/local-cli-selection.hooks` | Injected dock execution/discovery behavior. | `UseLocalCliSelection`, `useLocalCliSelection` | browser | none yet |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/composer-discovery.hooks` | Injected dock execution/discovery behavior. | `UseComposerCapabilities`, `useComposerCapabilities`, `useComposerDiscoverySelect` | browser | none yet |
@@ -273,18 +287,32 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/admin` | Framework-free admin panel/route/transport contracts; same owner as core. | `AdminPanel`, `resolvePanels`, `buildNav` | universal | none yet |
 | `@jini-ai/admin/core` | Panel registry, navigation, route matching, permission display rules and HTTP transport. | `AdminPanel`, `resolvePanels`, `buildNav`, `createHttpTransport` | universal | Tovu: admin |
 | `@jini-ai/admin/browser` | Browser navigation, internal-link interception and shell History API wiring. | `installInternalLinkInterceptor`, `navigate`, `readRoutePath` | browser | none yet |
+| `@jini-ai/admin/pages/page-editor-host` | Assemble page editor chrome and rules with injected UI/CMS, theme and host hooks. | `bindPageEditorHost`, `PageEditorHostBinding` | browser | Tovu: admin |
+| `@jini-ai/admin/pages/hooks/page-editor-host.hooks` | Bind page editor shell hooks and rules with injected API, theme, locale, browser and navigation ports. | `bindPageEditorHostHooks`, `PageEditorHostHooksBinding` | browser | Tovu: admin |
 | `@jini-ai/admin/react` | Admin React hooks, primitives and screens; shared controls use ui-kit. | `AdminShell`, `Sidebar`, `ConfirmButton` | browser | Tovu: admin; Jini: user-management |
+| `@jini-ai/admin/react/shell` | Session-gated admin shell with derived panels, navigation and assistant slot. | `AdminShell`, `useAdminShellSession` | browser | none yet |
+| `@jini-ai/admin/react/shell/appearance` | Bind injected settings and theme hooks to a shared appearance draft store and refresh scope. | `bindAdminAppearance`, `createAppearanceDraftStore`, `useAdminAppearance`, `useSettingsAppearance` | browser | Tovu: admin |
+| `@jini-ai/admin/shell/lib/paint-admin-accent` | Paint or clear accent tokens using an injected contrast resolver; bind the appearance hook painter contract. | `paintAdminAccent`, `createAdminAccentPainter` | browser | Tovu: admin |
+| `@jini-ai/admin/react/entities` | Schema-driven entity list/detail/create/edit panels with injected registries. | `EntityList`, `EntityEdit`, `createEntityPanel` | browser | none yet |
 | `@jini-ai/admin/browser/shell-navigation` | Query-preserving browser navigation for the admin shell. | `createAdminShellNavigation` | browser | Tovu: admin |
 | `@jini-ai/admin/core/module` | Declare composable modules, required ports, routes and controller ownership. | `adminPort`, `defineAdminModule`, `createAdmin` | universal | Tovu: admin; Jini: user-management |
+| `@jini-ai/admin/core/settings-tabs` | Injected ledger codecs for instructions, notifications, consent, appearance, locale and interface preferences; consent event adapter with injected browser access. | `createSettingsTabs`, `createPrivacyConsentBrowserAdapter`, `DEFAULT_INSTRUCTIONS`, `DEFAULT_PRIVACY`, `AppearanceConfig`, `InterfaceConfig` | universal | Tovu: admin |
+| `@jini-ai/admin/react/bind-react` | Bind module pages/tab views to a React renderer. | `bindReact` | browser | Tovu: admin |
+| `@jini-ai/admin/react/use-controller` | Subscribe React to a module controller without reimplementing its state. | `useController` | browser | none yet |
 | `@jini-ai/admin/react/overlays` | Owned overlay controller and portal host. | `createOverlayController`, `OverlayHost` | browser | Tovu: admin |
 | `@jini-ai/admin/media` | Media library module, controllers and injected asset/provider ports. | `mediaModule`, `mediaApiToken`, `mediaProvidersToken` | universal | Tovu: admin |
 | `@jini-ai/admin/media/react` | React media library page bound to the media module. | `media`, `useMediaPorts` | browser | Tovu: admin |
 | `@jini-ai/admin/media/adapters/http` | Adapt host HTTP transport to the media API. | `createHttpMediaApi` | universal | Tovu: admin |
 | `@jini-ai/admin/media/adapters/memory` | In-memory media assets/providers for fixtures and previews. | `createMemoryMediaApi`, `createMemoryMediaProviders` | universal | none yet |
 | `@jini-ai/admin/media/conformance` | Media API conformance scenarios; explicit validation helper. | `runMediaApiConformance` | universal | none yet |
+| `@jini-ai/admin/screens/settings/settings-ui-bindings` | Adapt injected settings kit components and render a version-only About panel with host copy. | `createSettingsUiKitAdapters`, `bindSettingsAboutPanel` | browser | Tovu: admin |
+| `@jini-ai/admin/shell/hooks/use-conversation-deep-link` | Build encoded conversation links and admit only owner-visible conversations. | `createConversationLinkBuilder`, `createOwnedConversationLookup`, `useApplyConversationDeepLink` | browser | Tovu: admin |
+| `@jini-ai/admin/screens/storage/storage-screen-bindings` | Bind storage screens, safe error reporting and page-title restoration through ports. | `bindStorageScreen`, `createStorageReporter`, `createStorageDocumentTitle` | browser | Tovu: admin |
 | `@jini-ai/admin/contracts/*` | Focused framework-free editor/menu/domain contracts; wildcard import family. | `credentialManagementToken`, `mediaPickerToken`, `playgroundRenderTargetToken` | universal | Tovu: admin |
 | `@jini-ai/admin/security` | Credential/access-token/root-key module and controllers; host owns secure operations. | `securityModule`, `securityMessagesEn`, `createAccessTokensController` | universal | none yet |
 | `@jini-ai/admin/security/react` | React security panels over injected security ports. | `security`, `useSecurityPorts` | browser | none yet |
+| `@jini-ai/admin/security/react/live/security-panel-bindings` | Assemble injected credential, site-key and owner-auth panels; hosts supply all components, hooks, ports and product copy. | `createSecurityPanelFactory` | browser | Tovu: admin |
+| `@jini-ai/integrations/react/credentials/OtherCredentialsSection` | Credential rows with injected locale, removal dialog and host copy; bind once for stable component identity. | `OtherCredentialEntry`, `bindOtherCredentialEntry` | browser | Tovu: admin |
 | `@jini-ai/admin/security/adapters/http` | HTTP adapters for tokens, other credentials and root keys. | `createHttpSecurityApi`, `createHttpOtherCredentials`, `createHttpRootKey` | universal | none yet |
 | `@jini-ai/admin/security/adapters/memory` | In-memory security APIs for fixtures and previews. | `createMemorySecurityApi`, `createMemoryOtherCredentials`, `createMemoryRootKey` | universal | none yet |
 | `@jini-ai/admin/security/conformance` | Security API conformance scenarios; explicit validation helper. | `runSecurityApiConformance` | universal | none yet |
@@ -367,9 +395,19 @@ content-model · [README](packages/cms/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/cms/react/widgets/WidgetConfigFields/MediaContentEditor` | Structured media and HTML editor with injected preview, media library, components and hooks. | `bindMediaContentEditor`, `MediaContentEditor`, `MediaContentEditorProps` | browser | Tovu: admin |
+| `@jini-ai/cms/admin-http/routes/external-mcp/oauth` | Mount external MCP sign-in, saved selections and device polling through injected admission ports. | `registerExternalMcpOAuthConnectRoutes`, `registerExternalMcpOAuthPollRoute` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/plugins/install` | Authorize folder/ZIP preview and install before consuming upload bytes. | `registerPluginInstallRoutes`, `readZipUpload` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/posts/template-preview-render` | Preview authorized content through injected bare-page and theme renderers. | `createPostPreviewRenderer`, `TemplatePreviewRenderError` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/publish-content/peer-transport` | Resolve per-request peer calls and mount plan, confirm and execute with live-site preflight. | `createPeerCallResolver`, `registerPublishContentPeerPushRoutes`, `respondWithPeerActionError` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/system/publish-site/trigger` | Gate publish config, consent, domain changes and the shared run slot. | `registerPublishTriggerRoute` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/system/publish-site/destinations` | List destinations with request-scoped publishing-trust authorization. | `registerPublishDestinationsRoute` | universal | Tovu: website |
+| `@jini-ai/cms/public-http/routes/members/route-binding` | Bind host registration and request preflight without a server framework dependency. | `memberPreflightApp` | universal | Tovu: website |
+| `@jini-ai/cms/public-http/routes/site/media-serving-binding` | Bind live media repositories, access evidence and hashing to the shared public media handlers. | `createPublicMediaRouteBinding`, `PublicMediaBindingDeps` | node | Tovu: website |
 | `@jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields` | Injected widget/entry editor view. | `WidgetConfigFieldsProps`, `WidgetConfigFields` | browser | none yet |
 | `@jini-ai/cms/react/collections/CollectionEntryEditor` | Injected widget/entry editor view. | `CollectionEntryEditorProps`, `CollectionEntryViewController`, `CollectionEntryEditor` | browser | none yet |
 | `@jini-ai/cms` | Content kernel contracts and services; same framework-free owner as core. | `executeCommand`, `EventBusPort`, `OutboxPort` | universal | none yet |
+| `@jini-ai/cms/public-http/routes/site/pages/response-markup` | Partial placement and ordered link/form-feedback finalization with injected validation, slot defaults, hostname and copy. | `createPublicPageWidgetRenderer`, `finishPublicPageFormResult` | universal | Tovu: website |
 | `@jini-ai/cms/core` | Content events/outbox contracts, audited commands, registries and domain ports. | `executeCommand`, `EventBusPort`, `OutboxPort` | universal | Tovu: website; Jini: cms-forms, commerce |
 | `@jini-ai/cms/forms` | Forms definitions, submissions and delivery planning. | `createFormDefinition`, `planFormDeliveries` | universal | Tovu: website |
 | `@jini-ai/cms/navigation` | Navigation trees, target validation and audited navigation mutations. | `createNavMenuReadModel`, `menuVersionConflictError`, `createMenu` | universal | Tovu: website |
@@ -380,7 +418,16 @@ content-model · [README](packages/cms/README.md)
 | `@jini-ai/cms/taxonomy` | Terms, hierarchies and content associations with cycle/scope checks. | `wouldCreateCycle`, `validateContentJoin`, `validateHierarchyAssignment` | universal | Tovu: website |
 | `@jini-ai/cms/presentation` | Presentation/theme selection through host settings repositories. | `getPresentationSettings`, `setActiveTheme` | universal | Tovu: website |
 | `@jini-ai/cms/media/import` | Bound and validate outbound image downloads and sniffed content. | `parseImportUrl`, `buildImportFilename`, `validateImageBytes` | universal | Tovu: website |
-| `@jini-ai/cms/trash` | Soft delete, restore and leased purge/sweep using host entity adapters. | `computePurgeAfter`, `createTrashService`, `bindForgetRemovedEntity` | universal | Tovu: website |
+| `@jini-ai/cms/media/site-generation/tool-registrations` | Media generation tools over injected vendor, credential, HTTP and storage ports. | `bindMediaGenerationTools`, `buildMediaGenerationRegistrations`, `contributeMediaGenerationTools` | node | Tovu: website |
+| `@jini-ai/cms/media/site-generation/bindings-contracts` | Shared host dependency contract for media generation; contains no vendor implementation. | `MediaGenerationHostToolDeps` | universal | Tovu: website |
+| `@jini-ai/cms/media/site-import/bindings` | Bind guarded remote, local and staged imports with host limits and filesystem policy. | `bindMediaImportTools`, `MediaImportToolDeps` | universal | Tovu: website |
+| `@jini-ai/cms/media/site/import-video-conversion` | Keep originals and bind buffered/staged web copies to injected converter ports and host link copy. | `bindVideoImportUploaders`, `VideoImportHostOptions`, `withVideoConversionOnImport` | node | Tovu: website |
+| `@jini-ai/cms/media/site/publish-content` | Media publish planning, validation, application and undo with injected hash/blob bindings. | `bindMediaPublishContributor`, `contributeMediaPublish` | node | Tovu: website |
+| `@jini-ai/cms/http/settings` | Mount settings routes and resumable change feed with host paths/security. | `resolveTargetWorkspaceId`, `resolveUserLayerReadTarget`, `respondToSettingsError` | node | Tovu: website |
+| `@jini-ai/cms/posts/tool-registrations` | Bind post tool contributors to injected host policy, catalogs and runtime ports. | `bindPostTools`, `buildPostRegistrations` | universal | Tovu: website |
+| `@jini-ai/cms/posts/post-tool-deps` | Shared host/runtime dependency contracts for post tool bindings. | `PostToolHost`, `PostToolRuntimeDeps` | universal | Tovu: website |
+| `@jini-ai/cms/trash` | Soft delete, restore and leased purge/sweep using host entity adapters. | `computePurgeAfter`, `createTrashService`, `bindForgetRemovedEntity`, `bindTrashItemTool`, `TrashItemHostDeps`, `TrashItemHostDelegate` | universal | Tovu: website |
+| `@jini-ai/cms/trash/permanent/tool-registrations` | Bind permanent-delete contributors to injected confirmation, catalog and preparation ports. | `bindPermanentDeleteTools`, `PermanentDeleteToolHost`, `PermanentDeleteRuntimeDeps` | universal | Tovu: website |
 
 ## capability · `@jini-ai/cms-forms`
 
@@ -401,18 +448,31 @@ commerce · [README](packages/commerce/README.md) · [source map](packages/comme
 | `@jini-ai/commerce/react` | Unregistered read-only Payments overview with host-injected locale. | `Payments` | browser | none yet |
 | `@jini-ai/commerce/tools` | Explicit opt-in read-only commerce status tool contributor. | `contributeCommerceGetStatusTools` | universal | none yet |
 
+## capability · `@jini-ai/cookie-consent`
+
+| Entry point | What it does | Key exports / assets | Runtime | Used by |
+|---|---|---|---|---|
+| `@jini-ai/cookie-consent/site/runtime` | Shared publication, document assets, public consent routes, receipts and collectors through injected host ports. | `createSiteConsentRuntime` | universal | Tovu: website |
+
 ## capability · `@jini-ai/devops`
 
 devops · [README](packages/devops/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/devops/deploy/site/static-publish/admin-publish-read` | Bind target/config reads and credential readiness previews to host registry and inspection ports. | `createAdminPublishRead`, `publishTargetsFor`, `credentialChoice` | universal | Tovu: website |
+| `@jini-ai/devops/deploy/site/static-publish/publish-run` | Bind admin publish inputs to an injected run owner; share job snapshots and durable history with tools. | `createAdminPublishStart`, `startPublishRun`, `getPublishRunSnapshot` | node | Tovu: website |
 | `@jini-ai/devops/source-control` | Trusted provider catalog, repository validation, export preview and commit orchestration. | `repositoryTargetError`, `validateCommitTarget`, `createSourceControlProviderKit` | node | none yet |
 | `@jini-ai/devops/static-export` | Export routes/assets through manifest/app/writer ports with bounded failure reports. | `firstExportFailure`, `createExportFetchAdapter` | node | none yet |
 | `@jini-ai/devops/static-export/node` | Native loopback-app, artifact-writer and theme-asset inventory adapters. | `createNodeArtifactWriter`, `createNodeAppFactory`, `createNodeAssetSource` | node | none yet |
 | `@jini-ai/devops/packaging/electron` | Stage/verify desktop dependencies, reachable imports, archive bytes and freshness. | `treeQuietProblems`, `isBundleInput`, `shellStalenessFailure` | node | none yet |
 | `@jini-ai/devops/packaging/electron/typescript` | Parse imports with a host-supplied TypeScript AST module. | `createTypeScriptImportReader` | node | none yet |
+| `@jini-ai/devops/agent-jobs` | Run bounded CLI jobs with resume, stdin prompts, raw logs and streamed completion. | `parseCodexRun`, `buildCodexInvocation`, `runAgentJobs` | node | none yet |
+| `@jini-ai/devops` | Domain marker only; import the implemented capability subpaths. | none (domain marker) | node | none yet |
+| `@jini-ai/devops/backup/site/service-bindings` | Compose standard backup jobs, uploads, scope and size helpers through host-injected credential/archive policy. | `createSiteBackupServiceBindings`, `SiteBackupServiceBindings` | node | Tovu: website |
+| `@jini-ai/devops/backup/site/tool-registrations` | Build the backup/share/import catalog, handlers and injected safe-error allowlist. | `bindSiteBackupTools`, `createSiteBackupModelFacingErrors`, `siteBackupDerivedRisk` | universal | Tovu: website |
 | `@jini-ai/devops/deploy` | DeployTarget seam, guarded publish tool and host-owned hosting modules; no vendor. | `DeployTarget`, `DeployTargetToken`, `publishDeploy`, `createDeployPublishToolRegistration` | node | Tovu: website |
+| `@jini-ai/devops/deploy/react/StaticSiteTab` | Static-site screen and composition of export, publish and credential controllers; the host injects hooks, ports, timers, UI kit and product policy. | `StaticSiteTab`, `StaticSiteTabProps`, `StaticSiteTabBinding`, `bindStaticSiteTab`, `createStaticSiteTabProps` | browser | Tovu: admin |
 | `@jini-ai/devops/checks/published-types` | Check published type surfaces, registry drift, links and captured compiler logs. | `registryDependencies`, `parseDiagnosticBlocks`, `check` | node | none yet |
 | `@jini-ai/devops/checks/coverage` | Parse LCOV and assess floors, diffs, inventory and baseline contamination. | `pct`, `toRepoRelative`, `isIntegrationTestFile` | node | none yet |
 | `@jini-ai/devops/checks/node` | Explicit filesystem/process/environment/installer adapters for checks. | `createNodeFilesystem`, `createNodeEnvLoader`, `createNodeProcessRunner` | node | none yet |
@@ -462,10 +522,24 @@ user-management · [README](packages/user-management/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/user-management/admin-http/owner/passkey-routes` | Bind owner passkey enrollment/login/status to host transport, store, MFA and WebAuthn ports. | `bindOwnerPasskeyRoutes`, `registerOwnerPasskeyRoutes` | universal | Tovu: website |
+| `@jini-ai/user-management/member-login/oidc-request` | Complete callback/email-proof requests with deferred host session cookies and analytics. | `completeMemberOidcCallbackRequest`, `verifyMemberOidcEmailRequest`, `MemberOidcRequestPorts` | node | Tovu: website |
+| `@jini-ai/user-management/member-login/unlink-identity` | Bind live session readers to identity unlink, locked revalidation and session reissue. | `createMemberIdentityUnlinkRequests`, `unlinkMemberIdentity` | node | Tovu: website |
 | `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/delivery/tool-bindings` | Bind newsletter delivery adapters, product copy and an exchange-store factory to the existing delivery registrations. | `bindNewsletterDeliveryTools`, `BoundNewsletterDeliveryToolDeps`, `NewsletterDeliveryHostBindings`, `NewsletterDeliveryBindingPorts` | universal | Tovu: website |
 | `@jini-ai/user-management/server` | Authentication, sessions, authorization, administration, hashing, seeding and tool registrations. | `login`, `validateSession`, `buildIdentityRegistrations`, `Argon2PasswordHasher` | node | Tovu: website |
+| `@jini-ai/user-management/mail/status/tool-registrations` | Mail status and approval-gated test-send tools over host mail and confirmation ports. | `buildMailStatusRegistrations`, `contributeMailStatusTools` | universal | Tovu: website |
+| `@jini-ai/user-management/mail/status/provider-operations` | Plan and save provider credentials without activation, and recheck explicit provider changes. | `planMailProviderCredential`, `saveMailProviderCredential`, `activateMailProvider` | universal | Tovu: website |
+| `@jini-ai/user-management/mail/status/provider-tool-registrations` | Discover provider/plugin metadata and hand credential setup to the host's secure form. | `buildMailProviderRegistrations`, `contributeMailProviderTools` | universal | Tovu: website |
+| `@jini-ai/user-management/mail/status/delivery-tool-registrations` | Mail readiness, activity, suppressions and approval-gated capture removal. | `buildMailDeliveryRegistrations`, `contributeMailDeliveryTools` | universal | Tovu: website |
+| `@jini-ai/user-management/members/tool-registrations` | Members tools using injected host read vocabulary and mail transport. | `buildMembersRegistrations`, `contributeMembersTools` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/tool-registrations` | Newsletter tools with host read vocabulary and service dependency builders. | `buildNewsletterRegistrations`, `contributeNewsletterTools` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/tool-registrations.deps` | Assemble the send pipeline with the bound launch setting, defaulting to disabled. | `toNewsletterSendPipelineDeps` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/delivery/tool-registrations` | Owner test sends and approval-gated campaign delivery with injected confirmation, copy and diagnostics. | `buildNewsletterDeliveryRegistrations`, `contributeNewsletterDeliveryTools` | universal | Tovu: website |
+| `@jini-ai/user-management/identity/sql/kernel-user-trash-adapter` | User trash adapter over an injected kernel, account guard, event serializer and purge port; optional entity namespace. | `createUserTrashAdapter`, `USER_ENTITY_TYPE`, `UserTrashAdapterDeps` | universal | Tovu: website |
 | `@jini-ai/user-management/react` | Login/Users/Members screens and hooks with host session/workspace/API ports. | `Login`, `Users`, `Members`, `useUsers` | browser | Tovu: admin |
 | `@jini-ai/user-management/react/testing` | Fake login/users/roles/members ports for fixtures. | `createFakeLoginPort`, `createFakeUsersPort`, `createFakeRolesPort` | browser | none yet |
+| `@jini-ai/user-management/mail/status/host-bindings` | Bind mail tool contributors and provider credentials to injected host operations, category and stores. | `bindMailStatusTools`, `bindMailDeliveryTools`, `bindMailProviderCredentials` | universal | Tovu: website |
 
 ## capability · `@jini-ai/vibecoding`
 
@@ -531,6 +605,7 @@ langfuse, stripe and ui-ux-design. Provider runtime artifacts belong to
 | `@jini-ai/agent-plugins/ui-ux-design/*` | Bundled installable plugin JSON/Markdown/static skill assets; no callable exports. | `plugin.json`, `mcp.json`, `skills/*/SKILL.md` | universal | none yet |
 | `@jini-ai/agent-plugins/lifecycle` | Install/activate/uninstall plugins with locks, bundles, digests, trust and MCP provisioning ports; plugin-contributed providers for core's provider registry. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders` | node | Tovu: website; Jini: admin |
 | `@jini-ai/node-adapters/agent-plugins` | Native filesystem/process/file-lock/atomic-writer effects for plugin lifecycle (moved from `@jini-ai/agent-plugins/lifecycle/node`, R11a). | `createNodeAgentPluginEffects` | node | Tovu: website |
+| `@jini-ai/node-adapters/revisions` | Host-clock revision runtime with native UUIDs and exact UTF-8 SHA-256 digests; ID and hashing effects can be injected. | `createNodeRevisionRuntime`, `RevisionRuntime` | node | Tovu: website |
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | ZIP archive reader over a host-supplied optional yauzl module. | `createYauzlAgentPluginArchiveReader` | node | Tovu: website |
 | `@jini-ai/agent-plugins/manifest` | Strict plugin/MCP manifest parsing and namespace metadata readers. | `parseAgentPluginManifest`, `parseAgentPluginMcpConfig`, `readAgentPluginExtension` | universal | none yet |
 | `@jini-ai/agent-plugins/persistent-state` | Locked plugin-owned memory/data paths and Layout B migration; state survives uninstall by default. | `pluginStatePaths`, `createPluginMemory`, `migratePluginLayout` | node | Tovu: website |
@@ -558,8 +633,28 @@ plugin-packaging · [README](packages/plugins/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/plugins/glue` | Validate host attachment vocabulary and gate/dispatch contributed capabilities; host loader is not implemented. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` | universal | none yet |
+| `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` | node | Tovu: website |
+
+The worker-only `@jini-ai/cms/seo/content-analyzer-plugin/plugin` factory accepts the host's literal
+before-save hook and minimal SDK through `ContentAnalyzerPluginBinding` / `ContentAnalyzerPluginSdk`;
+its `createContentAnalyzerPlugin` return type preserves the host's plugin wrapper (node runtime).
 
 Legacy owner credentials: `@jini-ai/server/owner-store` reads an old owner store, read-only, for a host to
 import (`countLegacyOwnerStore`, `readLegacyOwnerStore`: file wiring only). `@jini-ai/platform/secrets/legacy-owner`
 decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyring and authorization policy.
 `@jini-ai/db/owner-store` owns the pinned SQL history and its row queries.
+
+## Admin HTTP host policy
+
+| Entry | Runtime | Capability |
+|---|---|---|
+| `@jini-ai/http-kit/admin/request-ports` | universal | `bindAdminRequestPorts`: framework-neutral workspace/auth order, request-local grants, phased failures and forwarding; all host services injected. |
+| `@jini-ai/http-kit/admin/request-auth` | universal | `bindAdminRequestAuth`: authenticated principal and credential-kind readers over injected request storage. |
+
+## Site operations host bindings
+
+| Need | Entry point | Host supplies |
+|---|---|---|
+| Publish-content tools and lazy contributors | `@jini-ai/cms/publish/content/tool-bindings` (`bindPublishContentTools`) | Route projection, gateway, trust protocol, content ports, readiness copy and optional HTTP importer projection. |
+| Inspection tools and lazy contributors | `@jini-ai/cms/site-inspection/tool-bindings` (`bindSiteInspectionTools`) | Inspection projection and optional guarded live-client/origin projection; origins stay fresh for each call. |
+| Source-control credential writes and setup | `@jini-ai/devops/source-control/site/credential-bindings` (`bindSourceControlCredentials`) | Credential validation/scoping, provider builder, secure-card transport, product URI and copy; repository/key/caller dependencies arrive per request. |

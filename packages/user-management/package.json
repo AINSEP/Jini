@@ -151,8 +151,10 @@
       "./project-keys/sql/attachments": "node",
       "./identity/sql/user-trash-adapter": "universal",
       "./identity/sql/kernel-user-trash-store": "universal",
+      "./identity/sql/kernel-user-trash-adapter": "universal",
       "./admin-http/owner/passkey-routes": "universal",
       "./react/auth/RecoveryCodesCard": "browser",
+      "./mail/status/host-bindings": "universal",
       "./mail/status/provider-operations": "universal",
       "./mail/status/provider-tool-registrations": "universal",
       "./mail/status/delivery-tool-registrations": "universal",
@@ -160,6 +162,7 @@
       "./members/tool-registrations": "universal",
       "./newsletter/tool-registrations": "universal",
       "./newsletter/delivery/tool-registrations": "universal",
+      "./newsletter/delivery/tool-bindings": "universal",
       "./identity/sql/kernel-user-purge": "universal",
       "./admin": "universal",
       "./admin/react": "browser",
@@ -894,6 +897,11 @@
       "import": "./dist/project-keys/sql/attachments.js",
       "default": "./dist/project-keys/sql/attachments.js"
     },
+    "./identity/sql/kernel-user-trash-adapter": {
+      "types": "./dist/identity/sql/kernel-user-trash-adapter.d.ts",
+      "import": "./dist/identity/sql/kernel-user-trash-adapter.js",
+      "default": "./dist/identity/sql/kernel-user-trash-adapter.js"
+    },
     "./identity/sql/kernel-user-trash-store": {
       "types": "./dist/identity/sql/kernel-user-trash-store.d.ts",
       "import": "./dist/identity/sql/kernel-user-trash-store.js",
@@ -913,6 +921,11 @@
       "types": "./dist/react/auth/RecoveryCodesCard.d.ts",
       "import": "./dist/react/auth/RecoveryCodesCard.js",
       "default": "./dist/react/auth/RecoveryCodesCard.js"
+    },
+    "./mail/status/host-bindings": {
+      "types": "./dist/mail/status/host-bindings.d.ts",
+      "import": "./dist/mail/status/host-bindings.js",
+      "default": "./dist/mail/status/host-bindings.js"
     },
     "./mail/status/provider-operations": {
       "types": "./dist/mail/status/provider-operations.d.ts",
@@ -948,6 +961,11 @@
       "types": "./dist/newsletter/delivery/tool-registrations.d.ts",
       "import": "./dist/newsletter/delivery/tool-registrations.js",
       "default": "./dist/newsletter/delivery/tool-registrations.js"
+    },
+    "./newsletter/delivery/tool-bindings": {
+      "types": "./dist/newsletter/delivery/tool-bindings.d.ts",
+      "import": "./dist/newsletter/delivery/tool-bindings.js",
+      "default": "./dist/newsletter/delivery/tool-bindings.js"
     },
     "./identity/sql/kernel-user-purge": {
       "types": "./dist/identity/sql/kernel-user-purge.d.ts",

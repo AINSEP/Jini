@@ -8,6 +8,7 @@ exports. Import the capability you need; each entry owns its dependencies and ru
 | `./media-providers` | Node | Image/video/audio gateway and durable task stores |
 | `./media-providers/catalog` | Universal | Browser-safe provider/model catalog |
 | `./api-connections/bundled-client-namespace` | Universal | Client-setting prefix reader over bundled plugin manifests; unselected ids are never read |
+| `./api-connections/shared-oauth-disconnect` | Node | Shared connection review/disconnect and `createNodeSharedOAuthDisconnect`, binding host identity/copy with SHA-256 confirmations |
 | `./credentialed-http` | Node | Credential-origin binding, authentication, redacted responses and audit ports |
 | `./webhooks` | Node | Subscriptions, delivery/retries and signing through host ports |
 | `./webhooks/tools` | Node | Webhook agent tools: catalog, handlers, risk map and views over host repository, origin and confirmation ports |

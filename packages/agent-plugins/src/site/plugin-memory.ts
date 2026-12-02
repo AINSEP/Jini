@@ -1,4 +1,6 @@
 import { createPluginMemory, migratePluginLayout, assertPluginStatePath, withPluginStateLock, withWorkspaceMigrationLock, type PluginStateEffects, type WorkspaceMigrationOwnership } from '@jini-ai/agent-plugins/persistent-state';
+import { parseAgentPluginManifest, type AgentPluginIdentityReadOptions } from '../lifecycle/manifest.js';
+import type { FileLockPort } from '@jini-ai/core/contracts/runtime';
 import type { AgentPluginLayout } from '@jini-ai/core/contracts/headless/plugin-host';
 
 export function bindAgentPluginMemory(effects: Pick<PluginStateEffects, 'filesystem' | 'withLock'> & {
@@ -78,4 +80,27 @@ async function migrateSiblingAgentPluginLayouts(required: Pick<PluginStateEffect
     try { await migrateAgentPluginLayout({ contain: required.contain, layout: required.layout, workspaceId }, {}, effects); }
     catch (error) { effects.siblingFailure({ workspaceId, error }); }
   }
+}
+
+/** Host effects for the standard memory binding; no logger or lock implementation is imported. */
+export interface AgentPluginMemoryHostPorts {
+  filesystem: PluginStateEffects['filesystem'];
+  withFileLock: FileLockPort['withFileLock'];
+  workspaceDirectory: Parameters<typeof bindAgentPluginMemory>[0]['workspaceDirectory'];
+  warn(required: { message: string }): void;
+  formatError(required: { error: unknown }): string;
+}
+
+/** Bind persistence with the host's compatibility policy and redacted diagnostics. */
+export function bindAgentPluginMemoryHost(required: AgentPluginMemoryHostPorts, optional: AgentPluginIdentityReadOptions = {}) {
+  return bindAgentPluginMemory({
+    filesystem: required.filesystem,
+    // Never steal from a living process during a large migration. Dead owners remain recoverable.
+    withLock: ({ lockPath, run }) => required.withFileLock({ lockPath, run }, { staleMs: Infinity, createParent: true }),
+    workspaceDirectory: required.workspaceDirectory,
+    parseManifest: input => parseAgentPluginManifest(input, optional),
+    onEvent: ({ event, message }) => required.warn({ message: `[agent-plugins:${event}] ${message}` }),
+    invalidWorkspace: ({ workspaceId, error }) => required.warn({ message: `[agent-plugins:migration-failed] invalid legacy workspace folder ${workspaceId} ${required.formatError({ error })}` }),
+    siblingFailure: ({ workspaceId, error }) => required.warn({ message: `[agent-plugins:migration-failed] workspace ${workspaceId} ${required.formatError({ error })}` }),
+  });
 }

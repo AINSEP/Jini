@@ -2,7 +2,7 @@
 import { bindPublishCredentials } from "../hooks/use-publish-credentials.hooks.js";
 import { bindStaticPublish } from "../hooks/use-static-publish.hooks.js";
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
-import { StaticSiteTab, bindStaticSiteTab, type StaticSiteTabProps } from "../StaticSiteTab.js";
+import { StaticSiteTab, bindStaticSiteTab, createStaticSiteTabProps, type StaticSiteTabBinding, type StaticSiteTabProps } from "../StaticSiteTab.js";
 import { afterEach, expect, test, vi } from "vitest";
 import { bindStaticExport } from "../hooks/use-static-export.hooks.js";
 import { useEffect, useState } from "react";
@@ -738,4 +738,93 @@ test("a credential load failure is not presented as an empty list of saved keys"
   expect(mounted.result.current.rows).toBeUndefined();
   expect(mounted.result.current.executionMode).toBeUndefined();
   expect(mounted.result.current.t("Connect")).toBe("fr/Connect");
+});
+
+/** All effects stay in the fixture ports: composing a screen must neither read nor publish. */
+function staticSiteBindingFixture(_required = {}, _optional = {}): StaticSiteTabBinding {
+  const { hooks, kit, deps } = viewProps();
+  const translate = ({ locale, key }: { locale: string; key: string }) => `${locale}/${key}`;
+  const describeApiError = ({ fallback }: { e: unknown; fallback: string }) => fallback;
+  const errorMessage = ({ error }: { locale: string; error: string }) => error;
+  const queryHooks = { useFetchQuery: useInitialRead, useLocaleHook: hooks.useAdminLocale };
+  return {
+    hooks, kit, deps,
+    staticExport: {
+      hooks: { ...queryHooks, useContentRefreshSubscription: vi.fn() },
+      deps: {
+        port: { getSiteExportStatus: vi.fn(async () => idle), triggerSiteExport: vi.fn(async () => completed) },
+        translate, describeApiError, setTimeout, clearTimeout,
+        exportLoadErrorMessage: errorMessage, exportPollErrorMessage: errorMessage, exportTriggerErrorMessage: errorMessage,
+      },
+    },
+    staticPublish: {
+      hooks: queryHooks,
+      deps: {
+        port: {
+          listPublishTargets: vi.fn(async () => [docsTarget]), getPublishStatus: vi.fn(async () => ({ ...idle, target: null })),
+          triggerPublish: vi.fn(async () => ({ ...completed, target: "docs" })), getPublishPreview: vi.fn(),
+        },
+        translate, describeApiError, setTimeout, clearTimeout, localizePublishTargets: ({ targets }) => targets,
+        publishLoadErrorMessage: errorMessage, publishPollErrorMessage: errorMessage,
+        publishPreviewErrorMessage: errorMessage, publishTriggerErrorMessage: errorMessage, errorRedactionOptions: {},
+      },
+    },
+    publishCredentials: {
+      hooks: queryHooks,
+      deps: {
+        port: {
+          listCredentials: vi.fn(async () => ({ credentials: [connection], executionMode: "self-hosted-cli" as const })),
+          createCredential: vi.fn(), updateCredential: vi.fn(), deleteCredential: vi.fn(), verifyCredential: vi.fn(),
+        },
+        translate, describeApiError, classifyCredentialSubmitError: () => ({ kind: "generic" }),
+        credentialDraftError: () => null, translateCredentialMessage: ({ message }) => message,
+        publishCredentialSaveErrorMessage: errorMessage, publishCredentialsLoadErrorMessage: errorMessage,
+        publishCredentialSelectErrorMessage: errorMessage, publishCredentialVerifyErrorMessage: errorMessage,
+      },
+    },
+  };
+}
+
+test("static-site composition keeps the host kit and policy and defers every controller effect until render", () => {
+  const binding = staticSiteBindingFixture();
+  const props = createStaticSiteTabProps(binding);
+  expect(props.kit).toBe(binding.kit);
+  expect(props.deps).toBe(binding.deps);
+  expect(props.hooks.useAdminLocale).toBe(binding.hooks.useAdminLocale);
+  expect(props.hooks.useWiredCopyToClipboard).toBe(binding.hooks.useWiredCopyToClipboard);
+  expect(binding.staticExport.deps.port.getSiteExportStatus).not.toHaveBeenCalled();
+  expect(binding.staticPublish.deps.port.listPublishTargets).not.toHaveBeenCalled();
+  expect(binding.publishCredentials.deps.port.listCredentials).not.toHaveBeenCalled();
+});
+
+test("composed controllers load through host ports, share discovered targets and resolve the current locale", async () => {
+  let locale = "en";
+  const binding = staticSiteBindingFixture();
+  const useLocaleHook = () => locale;
+  binding.hooks.useAdminLocale = useLocaleHook;
+  binding.staticExport.hooks.useLocaleHook = useLocaleHook;
+  binding.staticPublish.hooks.useLocaleHook = useLocaleHook;
+  binding.publishCredentials.hooks.useLocaleHook = useLocaleHook;
+  const { hooks } = createStaticSiteTabProps(binding);
+  const mounted = renderHook(() => {
+    const exported = hooks.useStaticExportHook();
+    const published = hooks.useStaticPublishHook();
+    const credentials = hooks.usePublishCredentialsHook({ targets: published.targets });
+    return { exported, published, credentials };
+  });
+  await act(async () => {});
+  expect(mounted.result.current.exported.run).toEqual(idle);
+  expect(mounted.result.current.published.targets).toEqual([docsTarget]);
+  expect(mounted.result.current.credentials.rows?.[0]?.saved).toEqual(connection);
+  expect(binding.staticExport.deps.port.getSiteExportStatus).toHaveBeenCalledExactlyOnceWith();
+  expect(binding.staticPublish.deps.port.listPublishTargets).toHaveBeenCalledExactlyOnceWith();
+  expect(binding.publishCredentials.deps.port.listCredentials).toHaveBeenCalledExactlyOnceWith();
+  await act(() => mounted.result.current.exported.trigger());
+  expect(binding.staticExport.deps.port.triggerSiteExport).toHaveBeenCalledExactlyOnceWith({}, { options: { clean: false } });
+  expect(mounted.result.current.exported.run).toEqual(completed);
+  locale = "fr";
+  mounted.rerender();
+  expect(mounted.result.current.exported.t("Build")).toBe("fr/Build");
+  expect(mounted.result.current.published.t("Publish")).toBe("fr/Publish");
+  expect(mounted.result.current.credentials.t("Save")).toBe("fr/Save");
 });

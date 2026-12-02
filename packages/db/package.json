@@ -63,6 +63,7 @@
       "./tools": "node",
       "./kernel/store-copy": "node",
       "./recovery/*": "node",
+      "./recovery/tool-registrations": "node",
       "./recovery": "node",
       "./owner-store": "node",
       "./secrets-vault": "node",
@@ -148,6 +149,11 @@
       "types": "./dist/kernel/store-copy.d.ts",
       "import": "./dist/kernel/store-copy.js",
       "default": "./dist/kernel/store-copy.js"
+    },
+    "./recovery/tool-registrations": {
+      "types": "./dist/recovery/tool-registrations.d.ts",
+      "import": "./dist/recovery/tool-registrations.js",
+      "default": "./dist/recovery/tool-registrations.js"
     },
     "./recovery/*": {
       "types": "./dist/recovery/*.d.ts",
@@ -265,6 +271,9 @@
       ],
       "kernel/store-copy": [
         "./dist/kernel/store-copy.d.ts"
+      ],
+      "recovery/tool-registrations": [
+        "./dist/recovery/tool-registrations.d.ts"
       ],
       "recovery/*": [
         "./dist/recovery/*.d.ts"

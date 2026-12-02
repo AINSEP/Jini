@@ -1,7 +1,8 @@
+import { bindSiteInspectionTools } from "../tool-bindings.js";
 import { expect, it, vi } from "vitest";
-import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
+import { ToolInputError, createContributionRegistry, type ToolContributor, type ToolExecutionContext } from "@jini-ai/core";
 import { createSiteInspectionAgentToolCatalog } from "../agent-tools.js";
-import { buildSiteInspectionRegistrations } from "../tool-registrations.js";
+import { buildSiteInspectionRegistrations, siteInspectionDerivedRisk } from "../tool-registrations.js";
 
 it("refuses caller context and denied live URLs before rendering or fetch", async () => {
   const fetchPublishedPage = vi.fn();
@@ -135,4 +136,52 @@ it("published fetch binds the host render and ports, and only decorates recogniz
   const outage = new Error("local render is down");
   f.fetchPublishedPage.mockRejectedValueOnce(outage);
   await expect(f.run("fetch_published_page", { path: "/feed" })).rejects.toBe(outage);
+});
+
+// Moved from Tovu's tool-registrations.unit.test.ts with the contributor assembly.
+it("site inspection: the contributor registers under its own domain key", () => {
+  const contributions = createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor<InspectionDeps, unknown> }) => contribution.domain });
+  const tools = bindSiteInspectionTools({ resolveDeps: ({ routeDeps }: { routeDeps: InspectionDeps }) => routeDeps,
+    resolveLiveDeps: () => { throw new Error("No live client was bound"); },
+  });
+  contributions.register({ contribution: tools.contributeSiteInspectionTools() });
+  const contributors = contributions.list({});
+  expect(contributors).toHaveLength(1);
+  expect(contributors[0]?.domain).toBe("site-inspection");
+  expect(contributors[0]?.risk).toBe(siteInspectionDerivedRisk);
+  // Idempotent: a double install replaces rather than duplicating, like every other domain.
+  contributions.register({ contribution: tools.contributeSiteInspectionTools() });
+  expect(contributions.list({})).toHaveLength(1);
+});
+
+it("binds each inspection caller and keeps live origin reads fresh", async () => {
+  const f = fixture();
+  const host = { inspection: f.deps, origins: ["https://first.example"] };
+  const live = { httpClient: { send: vi.fn() } };
+  type LiveBinding = typeof live;
+  const resolveLiveDeps = vi.fn(({ routeDeps, live }: { routeDeps: typeof host; live: LiveBinding }) => ({
+    httpClient: live.httpClient, listKnownOrigins: async () => routeDeps.origins,
+  }));
+  const tools = bindSiteInspectionTools({ resolveDeps: ({ routeDeps }: { routeDeps: typeof host }) => routeDeps.inspection, resolveLiveDeps });
+  const contributor = tools.contributeSiteInspectionTools(live);
+  expect(resolveLiveDeps).not.toHaveBeenCalled();
+  const registration = contributor.build(host, undefined).find(tool => tool.descriptor.id === "fetch_live_url")!;
+  f.fetchLiveUrl.mockImplementation(async deps => ({ origins: await deps.listKnownOrigins() }));
+  const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: { path: "/" }, signal: new AbortController().signal };
+  expect(await registration.handler(ctx)).toEqual({ origins: ["https://first.example"] });
+  host.origins = ["https://updated.example"];
+  expect(await registration.handler(ctx)).toEqual({ origins: ["https://updated.example"] });
+  expect(f.fetchLiveUrl.mock.calls[0]![0].httpClient).toBe(live.httpClient);
+  expect(resolveLiveDeps).toHaveBeenCalledExactlyOnceWith({ routeDeps: host, live });
+});
+
+it("an inspection contributor with no live client refuses before fetching", async () => {
+  const f = fixture();
+  const resolveLiveDeps = vi.fn(() => { throw new Error("No live binding should be requested"); });
+  const tools = bindSiteInspectionTools({ resolveDeps: ({ routeDeps }: { routeDeps: InspectionDeps }) => routeDeps, resolveLiveDeps });
+  const registration = tools.contributeSiteInspectionTools().build(f.deps, undefined).find(tool => tool.descriptor.id === "fetch_live_url")!;
+  await expect(registration.handler({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: { path: "/" }, signal: new AbortController().signal }))
+    .rejects.toThrow("the guarded live HTTP client is not wired on this host");
+  expect(resolveLiveDeps).not.toHaveBeenCalled();
+  expect(f.fetchLiveUrl).not.toHaveBeenCalled();
 });

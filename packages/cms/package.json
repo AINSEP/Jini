@@ -740,6 +740,7 @@
       "./public-http/routes/site/products": "universal",
       "./public-http/routes/site/member-pages": "universal",
       "./public-http/routes/site/pages/response": "universal",
+      "./public-http/routes/site/pages/response-markup": "universal",
       "./public-http/http/site/render/page-body": "node",
       "./public-http/http/site/render/content-html": "universal",
       "./react/widgets/WidgetConfigFields/WidgetConfigFields": "browser",
@@ -773,6 +774,7 @@
       "./asset-transfer/copy-tool": "node",
       "./media/site-transform/tool": "node",
       "./media/site-generation/tool-registrations": "node",
+      "./media/site-generation/bindings-contracts": "universal",
       "./react/posts/editor/header/PostEditorActions": "browser",
       "./react/posts/editor/header/PostEditorHeader": "browser",
       "./react/posts/editor/view-bar/PostEditorViewBar": "browser",
@@ -876,7 +878,11 @@
       "./public-http/http/site/render/widgets/media": "universal",
       "./publish/trust/provisioning-status": "universal",
       "./settings": "universal",
-      "./react/widgets/WidgetConfigFields/media-content-rules": "universal"
+      "./react/widgets/WidgetConfigFields/media-content-rules": "universal",
+      "./publish/content/tool-bindings": "universal",
+      "./site-inspection/tool-bindings": "universal",
+      "./public-http/routes/members/route-binding": "universal",
+      "./public-http/routes/site/media-serving-binding": "node"
     },
     "isolation": {
       "domains": {
@@ -1390,6 +1396,7 @@
         "./react/widgets/EmbedInsertControl/EmbedInsertControl.hooks": "widgets",
         "./media/site/rendition-access": "media",
         "./public-http/routes/site/pages/response": "presentation",
+        "./public-http/routes/site/pages/response-markup": "$aggregate",
         "./public-http/http/site/render/page-body": "public-http",
         "./public-http/http/site/render/content-html": "public-http",
         "./public-http/http/site/render/components/marketing": "public-http",
@@ -1410,6 +1417,7 @@
         "./public-http/routes/site/pages/handlers/slug-routes": "presentation",
         "./html/site/safe-url": "media",
         "./admin-http/routes/media/provider-catalog": "media",
+        "./media/site/publish-content": "media",
         "./admin-http/routes/system/publish-credentials/list": "admin-http",
         "./public-http/http/site/render-site": "presentation",
         "./admin-http/routes/external-mcp/route-helpers": "admin-http",
@@ -1426,7 +1434,8 @@
         "./react/publish-content/hooks/publish-content-confirm.rules": "publish",
         "./react/publish-content/hooks/use-publish-content-confirm.hooks": "publish",
         "./react/media": "media",
-        "./admin-http/http/forms-write-error": "forms"
+        "./admin-http/http/forms-write-error": "forms",
+        "./public-http/routes/site/media-serving-binding": "media"
       }
     },
     "optionalPeers": {
@@ -5095,6 +5104,11 @@
       "import": "./dist/public-http/routes/site/pages/response.js",
       "default": "./dist/public-http/routes/site/pages/response.js"
     },
+    "./public-http/routes/site/pages/response-markup": {
+      "types": "./dist/public-http/routes/site/pages/response-markup.d.ts",
+      "import": "./dist/public-http/routes/site/pages/response-markup.js",
+      "default": "./dist/public-http/routes/site/pages/response-markup.js"
+    },
     "./public-http/http/site/render/page-body": {
       "types": "./dist/public-http/http/site/render/page-body.d.ts",
       "import": "./dist/public-http/http/site/render/page-body.js",
@@ -5254,6 +5268,11 @@
       "types": "./dist/media/site-transform/tool.d.ts",
       "import": "./dist/media/site-transform/tool.js",
       "default": "./dist/media/site-transform/tool.js"
+    },
+    "./media/site-generation/bindings-contracts": {
+      "types": "./dist/media/site-generation/bindings-contracts.d.ts",
+      "import": "./dist/media/site-generation/bindings-contracts.js",
+      "default": "./dist/media/site-generation/bindings-contracts.js"
     },
     "./media/site-generation/tool-registrations": {
       "types": "./dist/media/site-generation/tool-registrations.d.ts",
@@ -5763,7 +5782,26 @@
     "./react/widgets/WidgetConfigFields/media-content-rules": {
       "types": "./dist/react/widgets/WidgetConfigFields/media-content-rules.d.ts",
       "import": "./dist/react/widgets/WidgetConfigFields/media-content-rules.js",
-      "default": "./dist/react/widgets/WidgetConfigFields/media-content-rules.js"
+      "default": "./dist/react/widgets/WidgetConfigFields/media-content-rules.js"    },
+    "./publish/content/tool-bindings": {
+      "types": "./dist/publish/content/tool-bindings.d.ts",
+      "import": "./dist/publish/content/tool-bindings.js",
+      "default": "./dist/publish/content/tool-bindings.js"
+    },
+    "./site-inspection/tool-bindings": {
+      "types": "./dist/site-inspection/tool-bindings.d.ts",
+      "import": "./dist/site-inspection/tool-bindings.js",
+      "default": "./dist/site-inspection/tool-bindings.js"
+    },
+    "./public-http/routes/members/route-binding": {
+      "types": "./dist/public-http/routes/members/route-binding.d.ts",
+      "import": "./dist/public-http/routes/members/route-binding.js",
+      "default": "./dist/public-http/routes/members/route-binding.js"
+    },
+    "./public-http/routes/site/media-serving-binding": {
+      "types": "./dist/public-http/routes/site/media-serving-binding.d.ts",
+      "import": "./dist/public-http/routes/site/media-serving-binding.js",
+      "default": "./dist/public-http/routes/site/media-serving-binding.js"
     }
   },
   "files": [

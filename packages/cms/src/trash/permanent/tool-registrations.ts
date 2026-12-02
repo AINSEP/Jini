@@ -1,4 +1,4 @@
-import type { AgentToolSideEffect } from "@jini-ai/core";
+import type { AgentToolSideEffect, ToolContributor } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/permanent-delete';
 import { adaptLegacyAuthorize } from "@jini-ai/core";
@@ -99,4 +99,32 @@ export function buildPermanentDeleteRegistrations(deps: PermanentDeleteToolDeps,
     } }, { flag: "removed", batch: spec.key !== null });
   }
   return buildDomainRegistrations({ metadata: toolMetadata, domain: "permanent-delete", catalogModule: "@jini-ai/cms/trash/permanent/agent-tools.ts", catalog: indexCatalogById({ catalog: deps.catalog }), handlers, derivedRisk: permanentDeleteDerivedRisk });
+}
+
+/** Compose with host adapters without importing server/assistant implementations into the feature. */
+export function contributePermanentDeleteTools<TDeps>(spec: { buildDeps: (routeDeps: TDeps) => PermanentDeleteToolDeps }): ToolContributor<TDeps, ChatDeleteSurfaceDeps> {
+  return { domain: "permanent-delete", build: (routeDeps, surfaces) => buildPermanentDeleteRegistrations(spec.buildDeps(routeDeps), surfaces), risk: permanentDeleteDerivedRisk };
+}
+
+/** Host policy and confirmation adapters are fixed once; preparation remains request-specific. */
+export type PermanentDeleteToolHost = Pick<PermanentDeleteToolDeps,
+  "specs" | "catalog" | "refuseUnexpectedKeys" | "notConfirmedResult" | "approvalToolHandler"
+>;
+export type PermanentDeleteRuntimeDeps = Omit<PermanentDeleteToolDeps, keyof PermanentDeleteToolHost>;
+
+/** Keep host confirmation ports authoritative even when a caller supplies a larger dependency bag. */
+export function bindPermanentDeleteTools(
+  { host }: { host: PermanentDeleteToolHost },
+  _optional: Record<string, never> = {},
+) {
+  const build = (deps: PermanentDeleteRuntimeDeps, surfaces: ChatDeleteSurfaceDeps) =>
+    buildPermanentDeleteRegistrations({ ...deps, ...host }, surfaces);
+  return {
+    buildPermanentDeleteRegistrations: build,
+    contributePermanentDeleteTools: <D>(
+      { buildDeps }: { buildDeps: (routeDeps: D) => PermanentDeleteRuntimeDeps },
+      _optional: Record<string, never> = {},
+    ): ToolContributor<D, ChatDeleteSurfaceDeps> =>
+      ({ domain: "permanent-delete", build: (routeDeps, surfaces) => build(buildDeps(routeDeps), surfaces), risk: permanentDeleteDerivedRisk }),
+  };
 }

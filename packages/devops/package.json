@@ -171,11 +171,13 @@
       "./source-control/site/tool-registrations": "universal",
       "./backup/site/share-database/projection": "node",
       "./backup/site/backup-service": "universal",
+      "./backup/site/service-bindings": "node",
       "./backup/site/tool-registrations": "universal",
       "./deploy/react/hooks/use-publish-credentials.hooks": "browser",
       "./deploy/react/hooks/use-static-publish.hooks": "browser",
       ".": "node",
-      "./agent-jobs": "node"
+      "./agent-jobs": "node",
+      "./source-control/site/credential-bindings": "universal"
     },
     "isolation": {
       "shared": [
@@ -973,6 +975,11 @@
       "types": "./dist/backup/site/share-database/projection.d.ts",
       "import": "./dist/backup/site/share-database/projection.js"
     },
+    "./backup/site/service-bindings": {
+      "types": "./dist/backup/site/service-bindings.d.ts",
+      "import": "./dist/backup/site/service-bindings.js",
+      "default": "./dist/backup/site/service-bindings.js"
+    },
     "./backup/site/backup-service": {
       "types": "./dist/backup/site/backup-service.d.ts",
       "import": "./dist/backup/site/backup-service.js"
@@ -1000,6 +1007,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./source-control/site/credential-bindings": {
+      "types": "./dist/source-control/site/credential-bindings.d.ts",
+      "import": "./dist/source-control/site/credential-bindings.js",
+      "default": "./dist/source-control/site/credential-bindings.js"
     }
   },
   "typesVersions": {

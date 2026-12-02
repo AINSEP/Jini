@@ -47,8 +47,8 @@ export type AgentPluginsInstallToolDeps<Layout extends AgentPluginLayout = Agent
   readonly prepareCustomizedAgentPluginArchive: (input: { deps: AgentPluginsInstallToolDeps; ctx: ToolExecutionContext }) => ReturnType<typeof prepareCustomizedAgentPluginArchive>;
 } & Partial<UpdateMcpDeps>;
 
-export const AGENT_PLUGINS_UPDATE_TOOL_ID = "agent_plugins_update";
-export const AGENT_PLUGINS_INSTALL_TOOL_ID = "agent_plugins_install";
+import { AGENT_PLUGINS_INSTALL_TOOL_ID, AGENT_PLUGINS_UPDATE_TOOL_ID } from "./tool-catalog.js";
+export { AGENT_PLUGINS_INSTALL_TOOL_ID, AGENT_PLUGINS_UPDATE_TOOL_ID } from "./tool-catalog.js";
 export const derivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map([[AGENT_PLUGINS_INSTALL_TOOL_ID, "mutates-durable-state"], [AGENT_PLUGINS_UPDATE_TOOL_ID, "mutates-durable-state"], [CUSTOMIZE_AGENT_PLUGIN_TOOL, "mutates-durable-state"]]);
 
 /** Gate all three entry points before any source read or package publication. */

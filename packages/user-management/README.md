@@ -7,8 +7,11 @@ All current entries are included in the unchanged 0.1.0 package version:
 |---|---|---|
 | `@jini-ai/user-management` | Universal | Records, errors, repository/runtime ports, permission catalog |
 | `@jini-ai/user-management/session-bootstrap` | Universal | Initial identity read with one admitted bootstrap, probe-then-redeem decision, plain-HTTP loopback URL guard |
+| `@jini-ai/user-management/mail/status/host-bindings` | Universal | Mail status/delivery contributors and provider credential bindings with injected host operations |
 | `@jini-ai/user-management/server` | Node | Auth, sessions, grants, administration, hashing, memory repos, seeding, migrations, tool metadata/parser and registration composition |
 | `@jini-ai/user-management/server/sql` | Node | Kysely SQL stores for the owner recovery-code, passkey and MFA ports and the role/principal assignment repos; the host injects the kernel, `IdentityTransactionPort` and table names (`kysely` is an optional peer, used type-only) |
+| `@jini-ai/user-management/members/tool-registrations` | Universal | `createMembersToolContributor({ catalog, hostReads, mailTransport }, {})` binds host policy; `MembersToolHostBindings` and `MembersToolRuntimeDeps` separate that policy from per-workspace execution ports. Existing builders and risk metadata remain available. |
+| `@jini-ai/user-management/identity/sql/kernel-user-trash-adapter` | Universal | `createUserTrashAdapter`, `USER_ENTITY_TYPE`, `UserTrashAdapterDeps`; supply the kernel, account guard, event serializer, purge, IDs and clock. Optional `{ entityType }` changes the entity and lock namespace. Kernel access stays lazy; no CMS implementation dependency. |
 | `@jini-ai/user-management/react` | Browser | Login, Users, Members, hooks, browser DTOs and typed host ports |
 | `@jini-ai/user-management/react/testing` | Browser | Generalized fake login/users/roles/members ports |
 | `@jini-ai/user-management/react/kit` | Browser | The UI contract the screens render through: four components and five hooks, provided once by the host via `UserManagementKitProvider` |
@@ -17,6 +20,15 @@ Every public function/factory takes a required argument object and, where needed
 a second optional argument object. Repository `save` accepts a complete record.
 React props, event handlers, state setters and translation callbacks retain their
 framework contracts. See [invocation and migration examples](./args-convention.md).
+
+`@jini-ai/user-management/newsletter/delivery/tool-bindings` exports
+`bindNewsletterDeliveryTools({ bindings, createSurfaces }, {})`. Supply the host's
+newsletter catalog/read vocabulary, service builders, approval handler, product
+messages and redacted diagnostic reporter through `bindings`. The result exposes
+`buildNewsletterDeliveryRegistrations` and `contributeNewsletterDeliveryTools`.
+Pass the shared `AssistantSurfaceDeps` as the builder's second argument in production;
+omitting it calls the injected `createSurfaces({})` for a fresh isolated store.
+
 Hosts provide repositories, `clock.nowMs()`, `idGen.newId()`, hashing and
 session-token ports. The Node token adapter preserves the original bearer/digest
 formats. Native Argon2 is optional; construct its adapter with

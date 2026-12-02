@@ -13,7 +13,8 @@ function fixture() {
     uploadCaps: { maxUploadBytes: 1024 }, credentialBindings: {} as never,
     getMediaProviderCredentials: vi.fn(async () => ({})), resolveMediaProviderCredential: saved,
     resolveProviderCredentialsFromEnv: env, readEnvironment: () => ({ KEY: "env" }), envVars: {}, aliases: {},
-    buildNoCredentialError: () => ({ message: "configure credential" }), issueCredentialSetup: () => ({}) as never,
+    missingCredential: vi.fn(() => ({ generated: false as const, message: "Host credential setup required",
+      credentialSetup: { setupToolId: "host_connect", remedyToolId: "host_connect", prefill: { provider: "provider", flow: "host" }, hint: "Connect through the host." } })),
   };
   const binding = bindMediaGenerationTools(input);
   const deps = { workspaceId: "site", authorize: async () => ({ allowed: true, reason: "grant" }), mediaProviderRegistry: {},
@@ -48,10 +49,31 @@ test("missing keys refuse generation unless the caller opts into a placeholder",
   f.saved.mockResolvedValue(null as never);
   f.env.mockReturnValue({} as never);
   const [tool] = f.binding.buildMediaGenerationRegistrations(f.deps, f);
-  expect(await tool!.handler(f.ctx)).toMatchObject({ generated: false, message: "configure credential Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind media-provider with credential_save." });
+  const missingCredential = vi.mocked(f.input.missingCredential);
+  const unavailable = { generated: false as const, message: "Host says connect", credentialSetup: { setupToolId: "host_connect", prefill: { provider: "provider" }, hint: "Use host setup." } };
+  missingCredential.mockReturnValue(unavailable);
+  expect(await tool!.handler(f.ctx)).toBe(unavailable);
+  expect(missingCredential.mock.calls).toEqual([[{ providerId: "provider", registry: f.deps.mediaProviderRegistry }, {}]]);
   expect(f.generate).not.toHaveBeenCalled();
+  expect(f.input.uploadMedia).not.toHaveBeenCalled();
   await tool!.handler({ ...f.ctx, input: { ...f.ctx.input as object, allowStubFallback: true } });
   expect(f.generate).toHaveBeenCalledWith(expect.objectContaining({ credentials: {}, options: expect.objectContaining({ allowStubFallback: true }) }), { signal: f.ctx.signal });
+  expect(missingCredential).toHaveBeenCalledTimes(1);
+});
+
+test("contributor builds preserve the complete host credential response", async () => {
+  const f = fixture();
+  f.saved.mockResolvedValue(null);
+  f.env.mockReturnValue({} as never);
+  const missingCredential = vi.mocked(f.input.missingCredential);
+  const unavailable = { generated: false as const, message: "Use the host connection flow",
+    credentialSetup: { setupToolId: "host_connect", remedyToolId: "host_connect", prefill: { vendor: "provider", action: "connect" }, hint: "Connect in the host." } };
+  missingCredential.mockReturnValue(unavailable);
+  const [tool] = f.binding.contributeMediaGenerationTools(f).build(f.deps, {});
+  expect(await tool!.handler(f.ctx)).toBe(unavailable);
+  expect(missingCredential.mock.calls).toEqual([[{ providerId: "provider", registry: f.deps.mediaProviderRegistry }, {}]]);
+  expect(f.generate).not.toHaveBeenCalled();
+  expect(f.input.uploadMedia).not.toHaveBeenCalled();
 });
 
 test("an omitted model reads saved selections through the bound credential repo, and env keys come from the host env or the process environment", async () => {
