@@ -19,6 +19,7 @@
  * The inverse is enforced too: explicitly enabling a feature whose capability is denied is a boot
  * error, never a silent win for either side.
  */
+import type { RouteHostContext } from '@jini-ai/core/contracts/server';
 import type { AnyPack } from '@jini-ai/core/composition';
 export type { AnyPack } from '@jini-ai/core/composition';
 import type { DaemonRouteHost } from '@jini-ai/daemon/http';
@@ -106,8 +107,9 @@ export interface FeatureBuildContext {
   readonly env: Readonly<Record<string, string | undefined>>;
   /** Kernel-owned infrastructure. Features **borrow** from here; they never own or close it. */
   readonly kernel: JiniKernelBase;
+  readonly adapter: RouteHostContext;
   /**
-   * What a daemon route group that returns its routes as data is given: the adapter plus the timers,
+   * What a daemon route group that returns its routes as data is given: `adapter` plus the timers,
    * the constant-time compare, the internal-error reporter and the JSON body limit. Built once per
    * composition, so every group of one kernel shares the same policy.
    */

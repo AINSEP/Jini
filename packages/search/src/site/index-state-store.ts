@@ -186,7 +186,7 @@ function createIndexState({ kernel, t }: { kernel: IndexKernel; t: TypedTables }
 
 /**
  * ONE compare-and-swap statement: the building pointer must still be `expected` AND the active
- * pointer still `active` (as just read), so the retired target is exactly what this switch
+ * pointer still `active` (as just read), so the caller's `replaced` is exactly what this switch
  * displaced. A concurrent promote, rebuild or clear changes one of them first and no row updates.
  * @complexity O(1), one primary-key UPDATE.
  */
@@ -242,7 +242,7 @@ function createTargets({ kernel, t, now }: { kernel: IndexKernel; t: TypedTables
       if (active !== null) {
         await retainRetired({ siteId, active });
       }
-      return true;
+      return { replaced: active };
     }),
     async listRetired({ siteId }) {
       const rows = await kernel.run(db => db.selectFrom(t.retired).select(["provider_id", "generation"])
@@ -252,6 +252,11 @@ function createTargets({ kernel, t, now }: { kernel: IndexKernel; t: TypedTables
     async forgetRetired({ target }) {
       await kernel.run(db => db.deleteFrom(t.retired).where("site_id", "=", target.siteId)
         .where("provider_id", "=", target.providerId).where("generation", "=", target.generation).execute());
+    },
+    async clearBuilding({ siteId }) {
+      await kernel.run(db => db.updateTable(t.targets)
+        .set({ building_provider_id: null, building_generation: null, updated_at_ms: now() })
+        .where("site_id", "=", siteId).execute());
     },
   };
 }

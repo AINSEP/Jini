@@ -65,6 +65,9 @@ import { resolveFeatureActivation, type FeatureActivationPlan } from './feature-
 import { createJiniKernelBase, type JiniKernelBase, type JiniKernelStorage } from './kernel-base.js';
 import { PRESET_JSON_PARSER_LIMIT_BYTES, presetRouteHost } from './route-host.js';
 
+/** Replaceable server validation wording shared by every composition entry. */
+export const defaultServerMessages = { invalidSecurityMode: 'an explicit supported security mode is required' };
+
 /** The token ids every composition binds before any caller customization runs. */
 export type KernelBoundIds = 'jini.eventLog' | 'jini.runLifecycle' | 'jini.agentExecutor';
 
@@ -210,7 +213,7 @@ function prepareComposition(
 ) {
   const security = config.security;
   if (!security || !['host', 'jini-local', 'sidecar-strict'].includes(security.mode)) {
-    throw new Error('an explicit supported security mode is required');
+    throw new Error(defaultServerMessages.invalidSecurityMode);
   }
   const env = config.env ?? process.env;
 
@@ -245,8 +248,9 @@ function prepareComposition(
 }
 
 function composeFeatures(
-  { base, routeHost, resolvedPortRef, catalog, activation, composed, env }: {
+  { base, adapter, routeHost, resolvedPortRef, catalog, activation, composed, env }: {
     base: JiniKernelBase;
+    adapter: RouteHostContext;
     env: Readonly<Record<string, string | undefined>>;
     routeHost: DaemonRouteHost;
     resolvedPortRef: { readonly current: number };
@@ -256,7 +260,7 @@ function composeFeatures(
   },
   _optional: Record<string, never> = {},
 ): void {
-  const featureContext: FeatureBuildContext = { kernel: base, routeHost, resolvedPortRef, env };
+  const featureContext: FeatureBuildContext = { kernel: base, adapter, routeHost, resolvedPortRef, env };
   const byId = new Map(catalog.map((feature) => [feature.id, feature]));
   for (const record of activation.active) {
     const feature = byId.get(record.id)!;
@@ -405,7 +409,7 @@ export async function composeJiniKernel(config: ComposeJiniKernelConfig): Promis
     callerDaemon = createDaemon({ packs: callerPacks, bindings: boundBindings });
 
     const routeHost = presetRouteHost({ context: config.adapter, parserLimitBytes: config.jsonBodyParserLimitBytes ?? PRESET_JSON_PARSER_LIMIT_BYTES });
-    composeFeatures({ base, routeHost, resolvedPortRef: config.resolvedPortRef, catalog, activation, composed, env });
+    composeFeatures({ base, adapter: config.adapter, routeHost, resolvedPortRef: config.resolvedPortRef, catalog, activation, composed, env });
 
     const featurePacks = composed.map((entry) => entry.pack);
     featureDaemon = createDaemon({ packs: featurePacks, bindings: bindings({}) });

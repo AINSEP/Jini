@@ -1,7 +1,7 @@
 import type { ToastProps } from '../types.js';
 import { useNativeToast } from './Controls.hooks.js';
 import { forwardRef } from 'react';
-import type { ButtonProps, IconButtonProps, TextFieldProps, TextAreaProps, SelectProps, SwitchProps, NoticeProps, SpinnerProps, BadgeProps } from '../types.js';
+import type { ButtonProps, IconButtonProps, TextFieldProps, TextAreaProps, SelectProps, CheckboxProps, SwitchProps, NoticeProps, SpinnerProps, BadgeProps } from '../types.js';
 import { useNativeButton, useNativeIconButton, useNativeTextField, useNativeTextArea, useNativeSelect, useNativeCheckbox, useNativeNotice, useNativeSpinner, useNativeBadge } from './Controls.hooks.js';
 // React's forwardRef callback is the framework-mandated positional exception; exported factories use two objects.
 export const NativeButton = forwardRef<HTMLButtonElement, ButtonProps & { useNativeButtonHook?: typeof useNativeButton }>(function NativeButton({ useNativeButtonHook = useNativeButton, ...props }, ref) {
@@ -26,6 +26,10 @@ export const NativeTextArea = forwardRef<HTMLTextAreaElement, TextAreaProps & { 
 export const NativeSelect = forwardRef<HTMLSelectElement, SelectProps & { useNativeSelectHook?: typeof useNativeSelect }>(function NativeSelect({ useNativeSelectHook = useNativeSelect, ...props }, ref) {
   const vm = useNativeSelectHook({ ...props, ref });
   return <label htmlFor={vm.id} {...vm.labelAttrs}><span className="jini-field-label">{vm.label}</span><select {...vm.props}>{vm.options}</select></label>;
+});
+export const NativeCheckbox = forwardRef<HTMLInputElement, CheckboxProps & { useNativeCheckboxHook?: typeof useNativeCheckbox }>(function NativeCheckbox({ useNativeCheckboxHook = useNativeCheckbox, ...props }, ref) {
+  const vm = useNativeCheckboxHook({ ...props, ref });
+  return <label className="jini-checkbox-field" htmlFor={vm.id}><input {...vm.props} />{vm.label}</label>;
 });
 export const NativeSwitch = forwardRef<HTMLInputElement, SwitchProps & { useNativeCheckboxHook?: typeof useNativeCheckbox }>(function NativeSwitch({ useNativeCheckboxHook = useNativeCheckbox, ...props }, ref) {
   const vm = useNativeCheckboxHook({ ...props, ref }, { role: 'switch' });

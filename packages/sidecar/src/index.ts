@@ -7,7 +7,7 @@
 
 export type { PortAllocation, PortRequest } from "./types.js";
 export { allocatePort } from "./port.js";
-export { readJsonFile, removeFile, writeJsonFile, type JsonFileWriter } from "./json-file.js";
+export { readJsonFile, removeFile, removePointerIfCurrent, writeJsonFile, type JsonFileWriter } from "./json-file.js";
 export type { LocalDaemonRegistryRecord } from "./daemon-registry.js";
 export {
   isProcessAlive,

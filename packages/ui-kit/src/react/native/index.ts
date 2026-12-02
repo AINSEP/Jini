@@ -1,10 +1,10 @@
-import { NativeToast, NativeButton, NativeIconButton, NativeTextField, NativeTextArea, NativeSelect, NativeSwitch, NativeNotice, NativeSpinner, NativeBadge } from './Controls.js';
+import { NativeToast, NativeButton, NativeIconButton, NativeTextField, NativeTextArea, NativeSelect, NativeCheckbox, NativeSwitch, NativeNotice, NativeSpinner, NativeBadge } from './Controls.js';
 import { NativeDialog, NativeConfirmDialog } from './Dialog.js';
 import { NativeTabs, NativeMenu, NativeTooltip } from './Navigation.js';
 import type { ReactKit } from '../types.js';
 export const nativeKit: ReactKit = Object.freeze({ Button: NativeButton, IconButton: NativeIconButton,
   TextField: NativeTextField, TextArea: NativeTextArea, Select: NativeSelect,
-  Switch: NativeSwitch, Dialog: NativeDialog, ConfirmDialog: NativeConfirmDialog, Tabs: NativeTabs,
+  Checkbox: NativeCheckbox, Switch: NativeSwitch, Dialog: NativeDialog, ConfirmDialog: NativeConfirmDialog, Tabs: NativeTabs,
   Menu: NativeMenu, Tooltip: NativeTooltip, Toast: NativeToast, Notice: NativeNotice, Spinner: NativeSpinner, Badge: NativeBadge });
 // This is a concrete kit, rather than a forwarding subpath to another package's implementation.
 

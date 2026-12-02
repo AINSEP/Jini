@@ -58,6 +58,10 @@ export function useOverlayContainer(_required: Record<string, never> = {}, _opti
 export function renderOverlay(required: { children: ReactNode; container: HTMLElement | null }, _optional: Record<string, never> = {}) {
   return required.container ? createPortal(required.children, required.container) : required.children;
 }
+export function useKitComponent<K extends ImplementedComponentName>(required: { name: K }, _optional: Record<string, never> = {}) {
+  const context = useKit({});
+  return context.kit.components[required.name];
+}
 const facadeRoles: ReadonlyMap<string, 'button' | 'field' | 'select'> = new Map([
   ['Button', 'button'], ['IconButton', 'button'], ['TextField', 'field'], ['TextArea', 'field'],
   ['Select', 'field'],
@@ -68,7 +72,7 @@ export function useFacade<K extends Exclude<ImplementedComponentName, 'ConfirmDi
   const part = required.name === 'Tabs' ? 'kit.tab' : kitSpec[required.name].parts[0];
   const role = facadeRoles.get(required.name);
   const attrs = { 'data-jini-part': part, ...useControlAttrs(required.props, { part: required.name.toLowerCase(), role,
-    enabled: role !== undefined || ['Menu', 'Switch'].includes(required.name),
+    enabled: role !== undefined || ['Menu', 'Checkbox', 'Switch'].includes(required.name),
     secret: required.name === 'TextField' && 'type' in required.props && required.props.type === 'password',
     label: 'label' in required.props ? required.props.label : undefined }) };
   return { Component, props: { ...required.props, attrs },

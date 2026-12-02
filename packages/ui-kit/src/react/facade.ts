@@ -4,7 +4,7 @@ import { useFacade, renderOverlay } from './Kit.hooks.js';
 import type { ReactKitProps } from './types.js';
 import type { ImplementedComponentName } from '../kit-contract.js';
 type RefTargets = { Button: HTMLButtonElement; IconButton: HTMLButtonElement; TextField: HTMLInputElement;
-  TextArea: HTMLTextAreaElement; Select: HTMLSelectElement; Switch: HTMLInputElement; Dialog: HTMLDialogElement };
+  TextArea: HTMLTextAreaElement; Select: HTMLSelectElement; Checkbox: HTMLInputElement; Switch: HTMLInputElement; Dialog: HTMLDialogElement };
 function control<K extends keyof RefTargets>(required: { name: K }, _optional: Record<string, never> = {}) {
   const Facade = forwardRef<RefTargets[K], ReactKitProps[K]>(function KitFacade(props, ref) {
     const vm = useFacade({ name: required.name, props: { ...props, ref } as ReactKitProps[K] });
@@ -27,6 +27,7 @@ export const IconButton = control({ name: 'IconButton' });
 export const TextField = control({ name: 'TextField' });
 export const TextArea = control({ name: 'TextArea' });
 export const Select = control({ name: 'Select' });
+export const Checkbox = control({ name: 'Checkbox' });
 export const Switch = control({ name: 'Switch' });
 export const Dialog = control({ name: 'Dialog' });
 export const Tabs = view({ name: 'Tabs' });

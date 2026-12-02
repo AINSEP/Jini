@@ -90,7 +90,7 @@ test('watermarks are per (target, collection) and deleted with their target', as
   expect(await indexState.getWatermark({ target: other, collection: 'post' })).toEqual({ done: true });
 });
 
-test('targets: building, compare-and-swap promote', async () => {
+test('targets: building, compare-and-swap promote, clear', async () => {
   const { targets } = createInMemorySearchState({}, { active: [target] });
   expect(await targets.get({ siteId: 's1' })).toEqual({ active: target, building: null });
   expect(await targets.get({ siteId: 'nobody' })).toEqual({ active: null, building: null });
@@ -99,13 +99,15 @@ test('targets: building, compare-and-swap promote', async () => {
   expect(await targets.get({ siteId: 's1' })).toEqual({ active: target, building: other });
   const third = { ...other, generation: 3 };
   expect(await targets.promote({ siteId: 's1', expected: third })).toBe(false);
-  expect(await targets.promote({ siteId: 's1', expected: { ...other } })).toBe(true);
+  expect(await targets.promote({ siteId: 's1', expected: { ...other } })).toEqual({ replaced: target });
   expect(await targets.listRetired({ siteId: 's1' })).toEqual([target]);
+  expect(await targets.get({ siteId: 's1' })).toEqual({ active: other, building: null });
+  await targets.setBuilding({ target: third });
+  await targets.clearBuilding({ siteId: 's1' });
   expect(await targets.get({ siteId: 's1' })).toEqual({ active: other, building: null });
   const fresh = createInMemorySearchState().targets;
   await fresh.setBuilding({ target });
-  expect(await fresh.promote({ siteId: 's1', expected: target })).toBe(true);
-  expect(await fresh.listRetired({ siteId: 's1' })).toEqual([]);
+  expect(await fresh.promote({ siteId: 's1', expected: target })).toEqual({ replaced: null });
   expect(await fresh.listRetired({ siteId: 's1' })).toEqual([]);
 });
 
@@ -123,7 +125,7 @@ test('a second promote of the same building loses (the pointer already moved)', 
   const { targets } = createInMemorySearchState();
   await targets.setBuilding({ target });
   const [first, second] = await Promise.all([targets.promote({ siteId: 's1', expected: target }), targets.promote({ siteId: 's1', expected: target })]);
-  expect([first, second]).toEqual([true, false]);
+  expect([first, second]).toEqual([{ replaced: null }, false]);
 });
 
 test('access ports answer with encoded keys of the visible subset', async () => {

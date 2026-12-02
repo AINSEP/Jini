@@ -24,6 +24,8 @@
  *   this adapter carries its own parent span in its own AsyncLocalStorage.
  * - `enableRuntimeChannelInjection: false`: the NodeClient constructor otherwise registers
  *   diagnostics-channel hooks for auto-instrumentation, process-wide.
+ * - A host that already initialized Sentry passes its own client (`options.client`): it is reused,
+ *   never re-configured, and `dispose` leaves it open (the host owns it).
  *
  * Independent operations start a FRESH trace (review #4): a root operation runs inside
  * `startNewTrace`, so two unrelated tool calls never share the ambient scope's trace id; a nested
@@ -47,11 +49,16 @@ export interface SentryConfigEnabled {
   tags?: Readonly<Record<string, string>>;
 }
 
+/** The client slice this adapter uses; a host's own `NodeClient` satisfies it. */
+type SentryClient = Pick<NodeClient, "close" | "getOptions">;
+
 export interface SentryAdapterOptions extends ProviderTelemetryOptions {
   /** Host policy, separate from configuration and consent. Missing permission denies export. */
   exportEnabled?: boolean;
   /** Test seam: a transport that records envelopes instead of sending them. */
   transport?: NodeOptions["transport"];
+  /** A client the host already initialized: reused as-is, never closed by `dispose`. */
+  client?: SentryClient;
 }
 
 // Sentry span status codes: 1 ok, 2 error (`@sentry/core` SPAN_STATUS_*).
@@ -105,9 +112,10 @@ function minidumpEndpoint({ dsn }: { dsn: string }, _options = {}): string | und
  */
 export function createSentryObservabilityAdapter({ config, context: helpers }: { config: SentryConfigEnabled; context: SentryProviderContext }, options: SentryAdapterOptions = {}): ObservabilityAdapter {
   const exportEnabled = options.exportEnabled === true;
+  const owned = options.client === undefined;
   const reporter = createProviderTelemetryReporter({ endpoint: config.dsn, describeTelemetryFailure: helpers.describeTelemetryFailure }, options);
   const transport: NonNullable<NodeOptions["transport"]> = createSentryTransport(options, reporter);
-  const client = privateClient({ config, transport, exportEnabled });
+  const client = (options.client ?? privateClient({ config, transport, exportEnabled })) as NodeClient;
   const submitURL = exportEnabled ? minidumpEndpoint({ dsn: config.dsn }) : undefined;
   const active = new AsyncLocalStorage<Span>();
   // A span keeps the scope it started in, so tags set here reach its transaction as well as exceptions.
@@ -121,7 +129,8 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
     trackOperation: createSentryOperationTracker({ exportEnabled, active, helpers, inClient }),
     reportError({ error, context }) {
       // Denied export is still an admitted local handoff, preserving request deduplication.
-      // The private client's SDK enabled flag gates delivery.
+      // The private client's SDK enabled flag also gates delivery; borrowed clients stay untouched.
+      if (!exportEnabled && !owned) return undefined;
       try {
         const span = active.getStore();
         const capture = () => {
@@ -145,6 +154,7 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
   return {
     port,
     dispose: async () => {
+      if (!owned) return;
       try { await client.close(2_000); } catch { /* best-effort */ }
     },
   };
@@ -152,7 +162,7 @@ export function createSentryObservabilityAdapter({ config, context: helpers }: {
 
 function createSentryOperationTracker({ exportEnabled, active, helpers, inClient }: { exportEnabled: boolean; active: AsyncLocalStorage<Span>; helpers: SentryProviderContext; inClient: <T>(fn: () => T) => T }): ObservabilityAdapter['port']['trackOperation'] {
   return ({ name, attributes = {} }) => {
-    // Denied export still runs work locally without sending spans.
+    // A host-owned enabled client must never receive denied spans. Work still runs locally.
     if (!exportEnabled) return createNoopObservabilityPort({}).trackOperation({ name, attributes });
     const parentSpan = active.getStore();
     const safe = helpers.redactOperationAttributes({ attributes });

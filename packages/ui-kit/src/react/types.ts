@@ -28,7 +28,8 @@ export interface TextFieldProps extends BaseProps {
 export interface TextAreaProps extends Omit<TextFieldProps, 'type' | 'ref' | 'secretToggleLabels'> { readonly rows?: number; readonly ref?: Ref<HTMLTextAreaElement> }
 export interface SelectOption { readonly value: string; readonly label: string; readonly disabled?: boolean }
 export interface SelectProps extends Omit<TextFieldProps, 'type' | 'placeholder' | 'ref' | 'secretToggleLabels'> { readonly options: readonly SelectOption[]; readonly ref?: Ref<HTMLSelectElement> }
-export interface SwitchProps extends BaseProps { readonly label: string; readonly checked: boolean; readonly onCheckedChange: (required: { checked: boolean }, optional?: Record<string, never>) => void; readonly disabled?: boolean; readonly ref?: Ref<HTMLInputElement> }
+export interface CheckboxProps extends BaseProps { readonly label: string; readonly checked: boolean; readonly onCheckedChange: (required: { checked: boolean }, optional?: Record<string, never>) => void; readonly disabled?: boolean; readonly ref?: Ref<HTMLInputElement> }
+export interface SwitchProps extends CheckboxProps {}
 export interface DialogProps extends BaseProps { readonly open: boolean; readonly title: string; readonly children?: ReactNode; readonly onClose: ActionPort; readonly pending?: boolean; readonly closeLabel?: string; readonly ref?: Ref<HTMLDialogElement> }
 export interface ConfirmDialogProps extends ConfirmInput, BaseProps {
   readonly body?: ReactNode; readonly onConfirm: (required: Record<string, never>, optional?: Record<string, never>) => void | Promise<void>; readonly onCancel: ActionPort; readonly errorLabel?: string;
@@ -61,9 +62,9 @@ export interface SpinnerProps extends BaseProps { readonly label?: string }
 export interface BadgeProps extends BaseProps { readonly children: ReactNode; readonly tone?: 'info' | 'success' | 'warning' | 'danger' }
 export interface ReactKitProps {
   Button: ButtonProps; IconButton: IconButtonProps; TextField: TextFieldProps; TextArea: TextAreaProps;
-  Select: SelectProps; Switch: SwitchProps; Dialog: DialogProps;
-  ConfirmDialog: ConfirmViewProps; Tabs: TabsProps; Menu: MenuProps;
-  Toast: ToastProps; Tooltip: TooltipProps; Notice: NoticeProps; Spinner: SpinnerProps; Badge: BadgeProps;
+  Select: SelectProps; Checkbox: CheckboxProps; Switch: SwitchProps; Dialog: DialogProps;
+  ConfirmDialog: ConfirmViewProps; Tabs: TabsProps; Menu: MenuProps; Toast: ToastProps;
+  Tooltip: TooltipProps; Notice: NoticeProps; Spinner: SpinnerProps; Badge: BadgeProps;
 }
 export type ReactKit = { readonly [K in ImplementedComponentName]: ComponentType<ReactKitProps[K]> };
 export type GuardMode = 'fallback' | 'warn' | 'off';

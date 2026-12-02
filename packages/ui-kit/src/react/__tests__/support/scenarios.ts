@@ -12,7 +12,7 @@ export interface KitScenario {
 const CONFIRM_CANCEL = '[data-jini-part="confirm.cancel"]';
 /** Serializable cases can drive another framework or a real-browser fixture without importing React. */
 export const kitConformanceScenarios: readonly KitScenario[] = Object.freeze([
-  ...(['Button', 'IconButton', 'TextField', 'TextArea', 'Select', 'Switch', 'Dialog', 'Tabs', 'Menu', 'Notice', 'Spinner', 'Badge'] as const).map(component => ({
+  ...(['Button', 'IconButton', 'TextField', 'TextArea', 'Select', 'Checkbox', 'Switch', 'Dialog', 'Tabs', 'Menu', 'Toast', 'Tooltip', 'Notice', 'Spinner', 'Badge'] as const).map(component => ({
     id: `${component}:opaque-attrs`, component, props: { attrs: { 'data-agent-element': 'probe', 'data-jini-part': 'x.host.part', 'aria-description': 'opaque' } }, actions: [],
     expectations: [{ type: 'focusable' as const, selector: '[data-agent-element="probe"]' },
       { type: 'attribute' as const, selector: '[data-agent-element="probe"]', name: 'data-jini-part', value: 'x.host.part' },

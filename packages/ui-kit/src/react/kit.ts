@@ -21,6 +21,16 @@ export function createKit(required: { components?: Partial<ReactKit> }, optional
   return Object.freeze({ id: optional.id ?? 'native', contract, components: Object.freeze(components),
     overrides: Object.freeze(overrides), violations: [], failed: new Set<ImplementedComponentName>(), guard: optional.guard ?? 'fallback' });
 }
+export function createStrictKit(required: { components: ReactKit }, optional: KitOptions = {}): ResolvedKit {
+  const missing = implementedComponents.filter(name => required.components[name] === undefined);
+  if (missing.length) throw new KitConfigError({ issues: missing.map(name => `missing ${name}`) });
+  return createKit(required, optional);
+}
+export function extendKit(required: { base: ResolvedKit; components: Partial<ReactKit> }, optional: KitOptions = {}): ResolvedKit {
+  const inherited = Object.fromEntries(required.base.overrides.map(name => [name, required.base.components[name]]));
+  return createKit({ components: { ...inherited, ...required.components } },
+    { id: optional.id ?? required.base.id, contract: optional.contract ?? required.base.contract, guard: optional.guard ?? required.base.guard });
+}
 export function describeKit(required: { kit: ResolvedKit }, _optional: Record<string, never> = {}) {
   const { kit } = required;
   const coverage = implementedComponents.map(name => {

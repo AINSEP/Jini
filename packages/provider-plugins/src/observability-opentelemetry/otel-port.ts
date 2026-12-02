@@ -37,13 +37,13 @@ function withoutQueryOrFragment(target: string): string {
  const cut = target.search(/[?#]/);
  return cut === -1 ? target : target.slice(0, cut);
 }
-function redactRequestTarget({ path }: { path: string }, { routePattern }: { routePattern?: string } = {}): string {
+export function redactRequestTarget({ path }: { path: string }, { routePattern }: { routePattern?: string } = {}): string {
  if (routePattern && routePattern !== 'unmatched') return withoutQueryOrFragment(routePattern).slice(0, 1024);
  return withoutQueryOrFragment(path).split('/').map(segment => safePathSegment({ segment })).join('/').slice(0, 1024);
 }
 
 /** Scheme, host and explicit port only. Paths carry bot tokens and signed-URL keys; userinfo carries passwords. */
-function outboundTargetAttributes({ url }: { url: string }, _optional: Record<string, never> = {}): Attributes {
+export function outboundTargetAttributes({ url }: { url: string }, _optional: Record<string, never> = {}): Attributes {
  let parsed: URL;
  try { parsed = new URL(url); } catch { return { 'server.address': 'invalid-url' }; }
  return {

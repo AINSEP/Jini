@@ -3,7 +3,8 @@
  *
  * Small JSON file helpers for sidecar runtime state: a forgiving reader (null on
  * any failure), an atomic pretty-printed writer via temp-file rename, a
- * best-effort remove. Depends on `node:fs/promises`; the atomic
+ * best-effort remove, and a guarded pointer removal that only deletes when the
+ * pointer still names the given run. Depends on `node:fs/promises`; the atomic
  * writer (replacement and durability) is the host's, passed as `writer`.
  */
 
@@ -43,4 +44,12 @@ export async function writeJsonFile({ filePath, payload, writer }: { filePath: s
  */
 export async function removeFile({ filePath }: { filePath: string }, _optional: Record<string, never> = {}): Promise<void> {
   await rm(filePath, { force: true });
+}
+
+/**
+ * Remove a pointer file only if it still points at `runId`.
+ */
+export async function removePointerIfCurrent({ pointerPath, runId }: { pointerPath: string; runId: string }, _optional: Record<string, never> = {}): Promise<void> {
+  const pointer = await readJsonFile<{ runId?: string }>({ filePath: pointerPath });
+  if (pointer?.runId === runId) await removeFile({ filePath: pointerPath });
 }

@@ -4,7 +4,7 @@ import { createElement, useId, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { secretControlAttrs } from '@jini-ai/core/agent-handles';
 import { useControlAttrs } from '../agent-attrs.hooks.js';
-import type { BaseProps, ButtonProps, IconButtonProps, TextFieldProps, TextAreaProps, SelectProps, SwitchProps, NoticeProps, SpinnerProps, BadgeProps } from '../types.js';
+import type { BaseProps, ButtonProps, IconButtonProps, TextFieldProps, TextAreaProps, SelectProps, CheckboxProps, NoticeProps, SpinnerProps, BadgeProps } from '../types.js';
 export function useNativeButton(required: ButtonProps, _optional: Record<string, never> = {}) {
   const readyState = required.disabled ? 'disabled' : 'ready';
   const attrs = useControlAttrs(required, { part: 'button', role: 'button' });
@@ -78,7 +78,7 @@ export function useNativeSelect(required: SelectProps, _optional: Record<string,
   const options = required.options.map(option => createElement('option', { className: 'jini-select-option', key: option.value, value: option.value, disabled: option.disabled }, option.label));
   return { ...vm, options, props: { ...vm.props, className: `jini-select ${required.className ?? ''}`.trim(), id: vm.id, ref: required.ref, value: required.value } };
 }
-export function useNativeCheckbox(required: SwitchProps, optional: { role?: 'switch' } = {}) {
+export function useNativeCheckbox(required: CheckboxProps, optional: { role?: 'switch' } = {}) {
   const generated = useId();
   const attrs = useControlAttrs(required, { part: optional.role ?? 'checkbox', label: required.label });
   return { label: required.label, id: required.attrs?.id ?? generated,
