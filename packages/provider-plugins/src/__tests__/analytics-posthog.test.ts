@@ -11,6 +11,50 @@ import { describeTelemetryFailure, withHost } from "./observability-host.js";
 const createPostHogProductAnalyticsAdapter = (required: { config: Parameters<typeof rawPostHogAdapter>[0]["config"] }, options?: Parameters<typeof rawPostHogAdapter>[1]) => rawPostHogAdapter({ ...required, describeTelemetryFailure }, options);
 import plugin, { createPostHogProvider } from "../analytics-posthog/index.js";
 
+test('a retired PostHog fetch supplies empty response readers without contacting the collector', async () => {
+  const retirement = new AbortController();
+  const fetch = vi.fn(async () => ({ status: 200, text: async () => 'remote', json: async () => ({ remote: true }) }));
+  const clients: PostHog[] = [];
+  const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(function (this: PostHog) { clients.push(this); });
+  const resource = createPostHogProductAnalyticsAdapter({ config: { apiKey: 'phc_fixture', host: 'https://collector.invalid' } },
+    { fetch, signal: retirement.signal });
+  try {
+    resource.port.capture({ name: 'fixture', userId: 'installation' });
+    const client = clients[0];
+    if (!client) throw new Error('capture must receive the private SDK client');
+    retirement.abort();
+    const response = await client.fetch('https://collector.invalid/batch/', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('');
+    expect(await response.json()).toEqual({});
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { await resource.dispose(); capture.mockRestore(); }
+});
+
+test.each([
+  { error: new Error('without cause'), expected: undefined },
+  { error: 'non-Error SDK failure', expected: undefined },
+  { error: new Error('wrapper', { cause: { status: 429 } }), expected: { status: 429 } },
+])('PostHog error reporting preserves the classification input for $error', async ({ error, expected }) => {
+  const registrations = vi.spyOn(PostHog.prototype, 'on');
+  const classify = vi.fn(() => ({ errorClass: 'Error' }));
+  const reportTelemetry = vi.fn();
+  const resource = rawPostHogAdapter({ config: { apiKey: 'phc_fixture', host: 'https://collector.invalid' },
+    describeTelemetryFailure: classify }, { reportTelemetry });
+  try {
+    const listener = registrations.mock.calls.find(([event]) => event === 'error')?.[1];
+    if (!listener) throw new Error('SDK error reporting must be registered');
+    (listener as (error: unknown) => void)(error);
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(classify).toHaveBeenCalledWith({ error: expected ?? error });
+    expect(reportTelemetry).toHaveBeenCalledTimes(1);
+    expect(reportTelemetry).toHaveBeenCalledWith({ phase: 'export', outcome: 'failed',
+      host: 'collector.invalid', errorClass: 'Error' });
+  } finally { await resource.dispose(); registrations.mockRestore(); }
+});
+
 /** A fetch that keeps every batch PostHog sends, decoded. */
 function recordingFetch() {
   const batches: { url: string; body: { api_key: string; batch: Array<Record<string, any>> } }[] = [];
