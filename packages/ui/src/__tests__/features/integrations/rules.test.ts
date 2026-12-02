@@ -182,3 +182,33 @@ describe('methodLabelForClient', () => {
     expect(() => methodLabelForClient({ clientId: 'bogus' as McpClientId })).toThrow('Unknown MCP client id: bogus');
   });
 });
+
+it.each([
+  ['cursor', 'darwin', 'Paste this into {path}, or use one-click install below.', { path: '~/.cursor/mcp.json' }],
+  ['cursor', 'win32', 'Paste this into {path}, or use one-click install below.', { path: '%USERPROFILE%\\.cursor\\mcp.json' }],
+  ['antigravity', 'linux', 'Add this to your MCP server configuration.', {}],
+  ['windsurf', 'linux', 'Paste this into {path}.', { path: '~/.codeium/windsurf/mcp_config.json' }],
+  ['windsurf', 'win32', 'Paste this into {path}.', { path: '%USERPROFILE%\\.codeium\\windsurf\\mcp_config.json' }],
+] as const)('provides %s install configuration on %s', (clientId, platform, instructionTemplate, instructionVars) => {
+  const result = snippetForClient({ clientId, serverName: 'host', info: { ...infoWithEnv, platform } });
+  expect(result.language).toBe('json');
+  expect(result.instructionTemplate).toBe(instructionTemplate);
+  expect(result.instructionVars).toEqual(instructionVars);
+  expect(JSON.parse(result.snippet)).toEqual({ mcpServers: { host: { command: 'node', args: ['/abs/path/cli.js', 'mcp'], env: { API_KEY: 'shh' } } } });
+  if (clientId === 'cursor') {
+    const link = new URL(result.deeplink!);
+    expect(link.protocol).toBe('cursor:');
+    expect(link.hostname).toBe('anysphere.cursor-deeplink');
+    expect(link.pathname).toBe('/mcp/install');
+    expect(link.searchParams.get('name')).toBe('host');
+    expect(JSON.parse(atob(link.searchParams.get('config')!))).toEqual({ command: 'node', args: ['/abs/path/cli.js', 'mcp'], env: { API_KEY: 'shh' } });
+  } else {
+    expect(result).not.toHaveProperty('deeplink');
+  }
+});
+
+it.each([['darwin', '⌘,'], ['win32', 'Ctrl+,']] as const)('provides the Zed context-server config on %s', (platform, shortcut) => {
+  const result = snippetForClient({ clientId: 'zed', serverName: 'host', info: { ...infoWithEnv, platform } });
+  expect(result).toMatchObject({ language: 'json', instructionTemplate: 'Open settings ({shortcut}) and paste this into your context servers.', instructionVars: { shortcut } });
+  expect(JSON.parse(result.snippet)).toEqual({ context_servers: { host: { source: 'custom', command: 'node', args: ['/abs/path/cli.js', 'mcp'], env: { API_KEY: 'shh' } } } });
+});

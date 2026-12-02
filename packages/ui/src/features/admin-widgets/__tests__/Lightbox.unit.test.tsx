@@ -187,3 +187,12 @@ describe("useLightbox without a mounted dialog", () => {
     outside.remove();
   });
 });
+
+it('keeps caller actions usable when there is no gallery navigation', () => {
+  render(<Lightbox open title="Document" onClose={vi.fn()} count={1} actions={<a href="/download/document.pdf">Download document</a>} />);
+  const link = screen.getByRole('link', { name: 'Download document' });
+  expect(link).toHaveAttribute('href', '/download/document.pdf');
+  expect(link.closest('.jini-lightbox-footer')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+});
