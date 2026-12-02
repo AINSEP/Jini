@@ -288,6 +288,9 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/admin/react/entities` | Schema-driven entity list/detail/create/edit panels with injected registries. | `EntityList`, `EntityEdit`, `createEntityPanel` | browser | none yet |
 | `@jini-ai/admin/browser/shell-navigation` | Query-preserving browser navigation for the admin shell. | `createAdminShellNavigation` | browser | Tovu: admin |
 | `@jini-ai/admin/core/module` | Declare composable modules, required ports, routes and controller ownership. | `adminPort`, `defineAdminModule`, `createAdmin` | universal | Tovu: admin; Jini: user-management |
+| `@jini-ai/admin/core/settings-tabs` | Injected ledger codecs for instructions, notifications, consent, appearance, locale and interface preferences; consent event adapter with injected browser access. | `createSettingsTabs`, `createPrivacyConsentBrowserAdapter`, `DEFAULT_INSTRUCTIONS`, `DEFAULT_PRIVACY`, `AppearanceConfig`, `InterfaceConfig` | universal | Tovu: admin |
+| `@jini-ai/admin/react/bind-react` | Bind module pages/tab views to a React renderer. | `bindReact` | browser | Tovu: admin |
+| `@jini-ai/admin/react/use-controller` | Subscribe React to a module controller without reimplementing its state. | `useController` | browser | none yet |
 | `@jini-ai/admin/react/overlays` | Owned overlay controller and portal host. | `createOverlayController`, `OverlayHost` | browser | Tovu: admin |
 | `@jini-ai/admin/media` | Media library module, controllers and injected asset/provider ports. | `mediaModule`, `mediaApiToken`, `mediaProvidersToken` | universal | Tovu: admin |
 | `@jini-ai/admin/media/react` | React media library page bound to the media module. | `media`, `useMediaPorts` | browser | Tovu: admin |
