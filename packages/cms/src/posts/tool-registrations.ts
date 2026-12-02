@@ -7,7 +7,7 @@ import { createPost } from "./post-create.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/post';
 import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, optionalBoolean, optionalNumber, optionalString, requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { type JsonObject } from "@jini-ai/core/primitives";
-import { type AgentToolDefinition as PostAgentToolDefinition } from "@jini-ai/core";
+import { type AgentToolDefinition as PostAgentToolDefinition, type ToolContributor } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
@@ -238,4 +238,12 @@ export function buildPostRegistrations(routeDeps: PostToolDeps, surfaces: Assist
     handlers: withModelFacingErrors({ handlers: routeDeps.withPluginHookRefusals({ handlers }), rules: POST_MODEL_FACING_ERRORS }),
     derivedRisk: postDerivedRisk,
   });
+}
+
+// The composition root installs this contributor. Assistant site tools receive listPublishedPosts
+// through structural, type-only ports: a feature-to-assistant registration value import would close
+// a cycle against the site's post reader. Keep the published-post predicate with its domain owner;
+// moving it into PostRepoPort would trade a correctness boundary for a dependency-graph shortcut.
+export function contributePostTools(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<PostToolDeps, AssistantSurfaceDeps> {
+  return { domain: "post", build: buildPostRegistrations, risk: postDerivedRisk };
 }

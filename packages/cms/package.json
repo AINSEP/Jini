@@ -868,7 +868,13 @@
       "./admin-http/routes/external-mcp/provider-refusal": "universal",
       "./core/tools": "universal",
       "./public-http/http/site/render/value-readers": "universal",
-      "./forms/destinations/select": "universal"
+      "./forms/destinations/select": "universal",
+      "./public-http/http/shared/post": "universal",
+      "./public-http/http/site/render/doc/media-ref": "universal",
+      "./public-http/http/site/render/doc/nodes-media": "universal",
+      "./public-http/http/site/render/media-playback-copy": "universal",
+      "./public-http/http/site/render/widgets/media": "universal",
+      "./publish/trust/provisioning-status": "universal"
     },
     "isolation": {
       "domains": {
@@ -5716,6 +5722,36 @@
       "types": "./dist/forms/destinations/select.d.ts",
       "import": "./dist/forms/destinations/select.js",
       "default": "./dist/forms/destinations/select.js"
+    },
+    "./public-http/http/shared/post": {
+      "types": "./dist/public-http/http/shared/post.d.ts",
+      "import": "./dist/public-http/http/shared/post.js",
+      "default": "./dist/public-http/http/shared/post.js"
+    },
+    "./public-http/http/site/render/doc/media-ref": {
+      "types": "./dist/public-http/http/site/render/doc/media-ref.d.ts",
+      "import": "./dist/public-http/http/site/render/doc/media-ref.js",
+      "default": "./dist/public-http/http/site/render/doc/media-ref.js"
+    },
+    "./public-http/http/site/render/doc/nodes-media": {
+      "types": "./dist/public-http/http/site/render/doc/nodes-media.d.ts",
+      "import": "./dist/public-http/http/site/render/doc/nodes-media.js",
+      "default": "./dist/public-http/http/site/render/doc/nodes-media.js"
+    },
+    "./public-http/http/site/render/media-playback-copy": {
+      "types": "./dist/public-http/http/site/render/media-playback-copy.d.ts",
+      "import": "./dist/public-http/http/site/render/media-playback-copy.js",
+      "default": "./dist/public-http/http/site/render/media-playback-copy.js"
+    },
+    "./public-http/http/site/render/widgets/media": {
+      "types": "./dist/public-http/http/site/render/widgets/media.d.ts",
+      "import": "./dist/public-http/http/site/render/widgets/media.js",
+      "default": "./dist/public-http/http/site/render/widgets/media.js"
+    },
+    "./publish/trust/provisioning-status": {
+      "types": "./dist/publish/trust/provisioning-status.d.ts",
+      "import": "./dist/publish/trust/provisioning-status.js",
+      "default": "./dist/publish/trust/provisioning-status.js"
     }
   },
   "files": [

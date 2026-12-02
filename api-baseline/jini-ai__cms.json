@@ -5898,7 +5898,9 @@
   "types": "./dist/public-http/routes/site/products.d.ts",
   "symbols": {
    "resolveStorefrontProduct": "function:f05ad57f53",
-   "resolveStorefrontProducts": "function:7fb4c55206"
+   "resolveStorefrontProducts": "function:7fb4c55206",
+   "storefrontProductRoute": "variable:452abbe3a9",
+   "storefrontProductsRoute": "variable:77d721a1f3"
   }
  },
  "./public-http/routes/site/robots": {
@@ -6114,12 +6116,14 @@
  "./publish/content/file-tree-policy": {
   "types": "./dist/publish/content/file-tree-policy.d.ts",
   "symbols": {
+   "FILE_TREE_KINDS": "variable:c299227069",
    "FILE_TREE_LIMITS": "variable:a32480a51e",
    "FileTreeFileInput": "interface:57d2f404a8",
-   "FileTreeKind": "type:407486e8bf",
+   "FileTreeKind": "type:8d75f89f82",
    "MAX_SECRET_SCAN_BYTES": "variable:826de76636",
    "THEME_FILE_TREE_ALLOWED_EXTENSIONS": "variable:d7d4798c96",
    "TextSecretScanner": "type:77a699ee9f",
+   "checkMcpJsonSecretPlaceholders": "function:ddb2338f43",
    "checkTreeFiles": "function:8c6e208a55",
    "checkTreePath": "function:f61f588ec8",
    "credentialBaseName": "function:7d0652c553",
@@ -6613,6 +6617,7 @@
    "PublishingCapability": "type:5555877d5a",
    "backstopGrantAllows": "function:530750acc6",
    "grantAllowsCapability": "function:a85219ba19",
+   "grantAllowsEntityType": "function:269a6cdb43",
    "isBackstopEntityType": "function:e886f4d175",
    "isGrantActive": "function:d6006599a0",
    "isPublishTrustRoute": "function:10cb24879f",
@@ -6666,6 +6671,7 @@
    "PublishTrustProvisioningPort": "interface:e177df6593",
    "PublishTrustResolution": "interface:981009d88c",
    "PublishTrustState": "type:ed1fead7d5",
+   "RENEWAL_WARNING_DAYS": "variable:f052845cbf",
    "createFileProvisioning": "function:e60071396f",
    "findGrantForSource": "function:f76743803c",
    "grantNotAfterFrom": "function:8e3d0fae64",
@@ -6674,6 +6680,13 @@
    "removeGrant": "function:042acf0e5a",
    "resolvePublishTrust": "function:6b3d4bdb67",
    "serializeGrantDocument": "function:27bee0429e"
+  }
+ },
+ "./publish/trust/provisioning-status": {
+  "types": "./dist/publish/trust/provisioning-status.d.ts",
+  "symbols": {
+   "describeConnection": "function:930fe4dafb",
+   "describePublishTrustState": "function:c80f2bed77"
   }
  },
  "./publish/trust/provisioning.node-io": {
@@ -6694,7 +6707,8 @@
    "RevocationWrite": "type:3cfd6f51bd",
    "admitPublish": "function:19b57f8269",
    "createInMemoryRevocations": "function:21ddb82f3c",
-   "isRevoked": "function:4951c590d8"
+   "isRevoked": "function:4951c590d8",
+   "parseRevocationDocument": "function:0b9d2ce5fb"
   }
  },
  "./publish/trust/revocations.sql": {
@@ -6765,6 +6779,7 @@
   "symbols": {
    "PageBodyWriteError": "class:7165fb5207",
    "PageSavePlan": "interface:ce2a382eaa",
+   "applyPartialSave": "function:7f61f5257d",
    "applySaveFailure": "function:037e0915f6",
    "applySavedPage": "function:99a9f76ec0",
    "writePage": "function:6457b7f4aa"

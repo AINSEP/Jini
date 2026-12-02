@@ -13,8 +13,16 @@ import { nowIso, type Clock } from "@jini-ai/core/primitives";
  * from the caller. A client-controlled expiry would let a peer stage a bundle that never expires
  * (plan §5 risk #13: "a staged bundle accumulating unbounded").
  *
- * Source labels stay on the wire and run audit rows; staged storage keeps only the fields
- * needed to re-plan and apply the bundle.
+ * **Deviation from the plan's draft schema (disclosed):** plan §2's `publish_content_bundles`
+ * draft included a `sourceLabel`/label-style column; the migration Task 3 actually landed
+ * (`platform/db/schema.sqlite.ts`'s `publishContentBundles`, migration `0066`) has NO such column — only
+ * `id`/`workspaceId`/`sourcePrincipalId`/`hashVersion`/`entitiesJson`/`blobManifestJson`/`sizeBytes`/
+ * `receivedAt`/`expiresAt`. This module accepts an optional `sourceLabel` on {@link StageBundleInput}
+ * (the export envelope carries one) but does NOT persist it — it is display-only and, per
+ * `publishContentRuns.peerLabel`'s own doc, "never used in any comparison or trust decision", so
+ * dropping it here costs nothing safety-relevant. Task 7's `planImport` already treats
+ * `PublishContentBundle.sourceLabel` as optional. Not fixed by editing the migration: out of this task's
+ * scope (already-landed schema/migration files) — flagged in this task's handoff instead.
  *
  * ## Why "past `expiresAt`" is a REPO-level concept, not just an HTTP one
  *
@@ -28,7 +36,10 @@ import { nowIso, type Clock } from "@jini-ai/core/primitives";
  */
 
 /** One staged bundle row — the in-process shape `PublishContentBundleRepoPort` reads/writes.
- *  Mirrors the stored `publishContentBundles` fields. */
+ *  Mirrors `publishContentBundles` (`platform/db/schema.sqlite.ts`) field-for-field; `sourceLabel` is
+ *  `string | null` here (not `string | undefined`) to match Drizzle's own nullable-column convention
+ *  used throughout this codebase's other repo record shapes (e.g. `PublishHistoryEntry`'s optional
+ *  fields via `row.x !== null`). */
 export interface StagedBundleRecord {
   readonly id: string;
   readonly workspaceId: string;
@@ -107,6 +118,10 @@ export interface StageBundleInput {
   readonly sourcePrincipalId: string;
   readonly artifactFormatVersion: number;
   readonly hashVersion: number;
+  /** Display-only; carried on the export envelope but NOT persisted — see this file's header
+   *  "Deviation from the plan's draft schema". Accepted here so a route need not special-case
+   *  stripping it before calling this function. */
+  readonly sourceLabel?: string;
   readonly entities: readonly unknown[];
   readonly blobManifest: readonly string[];
 }

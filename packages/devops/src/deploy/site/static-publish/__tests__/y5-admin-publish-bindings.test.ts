@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { publishTargetsFor } from "../admin-publish-read.js";
 import { createAdminPublishStart } from "../publish-run.js";
+import { publishTargetsFor } from "../admin-publish-read.js";
 
 describe("admin publish bindings", () => {
   it("keeps registry refusal logging and public target projection in the read owner", async () => {

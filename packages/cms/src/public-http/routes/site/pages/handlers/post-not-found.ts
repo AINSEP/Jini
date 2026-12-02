@@ -23,6 +23,16 @@ export async function postNotFoundPage<TTheme extends { manifest: { tier: string
   return { kind: 'page', status: 404, html };
 }
 
+/** `GET /:slug`'s catch: a see-more miss falls through to the 404, a missing post renders the
+ *  themed 404, and anything else is a reported 500. */
+export function classifySlugFailure({ err }: { err: unknown }, _optional = {}): 'listing' | 'missing' | 'fault' {
+  if (err instanceof ListingBatchNotFoundError) return 'listing';
+  // A `PostNotFoundError` is ordinary control flow on this route (no post at this slug), not a
+  // fault — reporting it would bury every real fault under one line per 404 a crawler produces.
+  if (err instanceof PostNotFoundError) return 'missing';
+  return 'fault';
+}
+
 export async function handlePostNotFoundOnSlugRoute<TTheme extends { manifest: { tier: string }; pages: Readonly<Record<string, string>> }, TMenus>(required: Parameters<typeof postNotFoundPage<TTheme, TMenus>>[0] & {
   send: (required: { status: 404; html: string }) => void;
 }, _optional = {}): Promise<void> {
@@ -33,11 +43,11 @@ export async function handlePostNotFoundOnSlugRoute<TTheme extends { manifest: {
 export async function handleSlugRouteError(required: {
   err: unknown; listing: () => void; missing: () => Promise<void>; report: (err: unknown) => void; sendFault: () => void;
 }, _optional = {}): Promise<void> {
-  const err = required.err;
-  if (err instanceof ListingBatchNotFoundError) return required.listing();
+  const classification = classifySlugFailure({ err: required.err });
+  if (classification === 'listing') return required.listing();
   // A `PostNotFoundError` is ordinary control flow on this route (no post at this slug), not a
   // fault — reporting it would bury every real fault under one line per 404 a crawler produces.
-  if (err instanceof PostNotFoundError) {
+  if (classification === 'missing') {
     try { await required.missing(); }
     catch (err) { required.report(err); required.sendFault(); }
     return undefined;

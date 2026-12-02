@@ -17,6 +17,43 @@ export async function resolveStorefrontProduct({ id, find }: {
   return await find?.({ idOrSlug: id }, optional) ?? null;
 }
 
+export const storefrontProductsRoute = {
+  method: 'get' as const, path: '/products',
+  async handle({ raw, deps }: {
+    raw: unknown;
+    deps: {
+      readCatalog(required: Record<string, never>): Promise<SiteProduct[]>;
+      renderPage(required: { products: SiteProduct[] }): Promise<string | null>;
+    };
+  }, _optional = {}): Promise<{ kind: 'page'; html: string } | { kind: 'missing' } | { kind: 'handled' }> {
+    const products = await deps.readCatalog({});
+    const html = await deps.renderPage({ products });
+    if (html === null) return { kind: 'handled' };
+    return { kind: 'page', html };
+  },
+};
+
+export const storefrontProductRoute = {
+  method: 'get' as const, path: '/products/:id',
+  async handle({ raw, deps }: {
+    raw: { params: Readonly<Record<string, string | undefined>> };
+    deps: {
+      findProduct(required: { id: string }): Promise<SiteProduct | null>;
+      renderPage(required: { products: SiteProduct[]; product: SiteProduct }): Promise<string | null>;
+      decorateCheckout(required: { html: string; product: SiteProduct }): Promise<string>;
+    };
+  }, _optional = {}): Promise<{ kind: 'page'; html: string } | { kind: 'missing' } | { kind: 'handled' }> {
+    const id = String(raw.params.id ?? '');
+    // The database point lookup reaches products beyond the bounded grid; id wins over slug.
+    const product = await deps.findProduct({ id });
+    if (!product) return { kind: 'missing' };
+    const page = await deps.renderPage({ products: [product], product });
+    if (page === null) return { kind: 'handled' };
+    const html = await deps.decorateCheckout({ html: page, product });
+    return { kind: 'page', html };
+  },
+};
+
 async function resolveStorefrontPage<TTheme extends object>(required: {
   resolveRenderThemeId: () => Promise<string>;
   resolveSiteAssistantWidgetForRequest: () => Promise<boolean | 'react' | 'vanilla'>;
@@ -40,11 +77,15 @@ export async function serveStorefrontProducts<TTheme extends object, TVisitor>(r
   faultHtml: (required: { errorId: string }) => string; sendFault: (html: string) => void;
 }, _optional = {}): Promise<void> {
   try {
-    const products = await resolveStorefrontProducts({ list: required.list }, { readiness: required.readiness() });
-    const page = await resolveStorefrontPage(required.context);
-    if (page === null) return;
-    const html = await required.renderSite({ ...page, route: 'products', posts: [], products });
-    await required.send({ html, perVisitor: required.perVisitor() });
+    const reply = await storefrontProductsRoute.handle({ raw: undefined, deps: {
+      readCatalog: () => resolveStorefrontProducts({ list: required.list }, { readiness: required.readiness() }),
+      renderPage: async ({ products }) => {
+        const page = await resolveStorefrontPage(required.context);
+        if (page === null) return null;
+        return required.renderSite({ ...page, route: 'products', posts: [], products });
+      },
+    } });
+    if (reply.kind === 'page') await required.send({ html: reply.html, perVisitor: required.perVisitor() });
   } catch (error) {
     const { errorId } = required.reportFault({ error, operation: required.operation });
     required.sendFault(required.faultHtml({ errorId }));
@@ -56,14 +97,17 @@ export async function serveStorefrontProduct<TTheme extends object, TVisitor>(re
   decorateCheckout: (required: { html: string; product: SiteProduct }) => Promise<string>; missing: () => void;
 }, _optional = {}): Promise<void> {
   try {
-    // The point lookup reaches products beyond the bounded catalog grid; id wins over slug.
-    const product = await resolveStorefrontProduct({ id: String(required.id ?? ''), find: required.find }, { readiness: required.readiness() });
-    if (!product) { required.missing(); return; }
-    const page = await resolveStorefrontPage(required.context);
-    if (page === null) return;
-    const rendered = await required.renderSite({ ...page, route: 'product', posts: [], products: [product], product });
-    const html = await required.decorateCheckout({ html: rendered, product });
-    await required.send({ html, perVisitor: required.perVisitor() });
+    const reply = await storefrontProductRoute.handle({ raw: { params: { id: required.id } }, deps: {
+      findProduct: ({ id }) => resolveStorefrontProduct({ id, find: required.find }, { readiness: required.readiness() }),
+      renderPage: async ({ products, product }) => {
+        const page = await resolveStorefrontPage(required.context);
+        if (page === null) return null;
+        return required.renderSite({ ...page, route: 'product', posts: [], products, product });
+      },
+      decorateCheckout: required.decorateCheckout,
+    } });
+    if (reply.kind === 'missing') { required.missing(); return; }
+    if (reply.kind === 'page') await required.send({ html: reply.html, perVisitor: required.perVisitor() });
   } catch (error) {
     const { errorId } = required.reportFault({ error, operation: required.operation });
     required.sendFault(required.faultHtml({ errorId }));

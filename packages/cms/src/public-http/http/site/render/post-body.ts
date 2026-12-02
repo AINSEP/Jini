@@ -9,6 +9,12 @@ import { postAuthorForDisplay } from "@jini-ai/core/contracts/site/post-author";
 import { postDisplayDateIso } from "@jini-ai/core/scheduled-publish";
 import type { BodyRenderPorts } from "./body-render-ports.js";
 
+/** `YYYY-MM-DD` — the calendar day of `iso` in the site's `timeZone` (UTC when absent), so a post
+ *  published at 11pm in Los Angeles is not shown as the next day. Bug D follow-up. */
+export function shortDate({ iso, timeZone }: { iso: string; timeZone: string | undefined }, _optional = {}): string {
+  return formatIsoDate({ iso }, timeZone === undefined ? {} : { timeZone });
+}
+
 /**
  * Renders {@link SiteRenderContext.assignedTerms} as a labelled, PLAIN-TEXT block — never a link.
  * There is still no term-archive route anywhere in this codebase: `urlFor`/`isActive` resolve every
@@ -90,7 +96,7 @@ export function entryContent({ ctx, renderers, bylinePrefix }: { ctx: SiteRender
   // The byline is the date line's next item, a `span` inside `.entry-meta` (2026-10-11): as its own
   // `<p>` after that line it took the theme's body-text size instead of the date's small muted type.
   // `.entry-meta` is a plain text line (no flex gap), so the items need a written separator.
-  const date = formatIsoDate({ iso: postDisplayDateIso(ctx.post) }, ctx.timeZone === undefined ? {} : { timeZone: ctx.timeZone });
+  const date = shortDate({ iso: postDisplayDateIso(ctx.post), timeZone: ctx.timeZone });
   const bylineSeparator = date ? " · " : "";
   const byline = author ? `${bylineSeparator}<span class="post-author">${escapeHtml({ text: bylinePrefix })}${escapeHtml({ text: author })}</span>` : "";
   return `<div class="wrap"><a class="back" href="/">← ${escapeHtml({ text: ctx.siteTitle })}</a><article class="entry"><h1 class="entry-title">${escapeHtml({ text: ctx.post.title })}</h1><p class="entry-meta">${escapeHtml({ text: date })}${byline}</p><div class="prose">${renderPostBody({ ctx, post: ctx.post, renderers })}</div></article></div>`;

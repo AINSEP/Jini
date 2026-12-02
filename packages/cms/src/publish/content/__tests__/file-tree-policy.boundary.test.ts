@@ -6,8 +6,10 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import {
+  checkMcpJsonSecretPlaceholders,
   checkTreeFiles,
   checkTreePath,
+  FILE_TREE_KINDS,
   FILE_TREE_LIMITS,
   isIgnoredTreeFileName,
   normalizeMode,
@@ -19,18 +21,29 @@ import {
 import { fakeScanTextForSecrets, TEST_MAX_FILE_BYTES } from "./file-tree-policy.fixtures.js";
 
 // (a) The kind set is exactly these 4, and never silently gains/loses one.
-test("theme tree policy rejects unknown kinds at untyped boundaries", () => {
-  const kind = "agent-plugin" as unknown as import("../file-tree-policy.js").FileTreeKind;
-  assert.equal(resolveTreeRelativePath({ kind, idSegments: ["seg0", "seg1"] }), null);
-  assert.equal(checkTreeFiles({ kind, files: [], scanTextForSecrets: fakeScanTextForSecrets, maxFileBytes: TEST_MAX_FILE_BYTES }), "this tree kind is not supported");
+test("FILE_TREE_KINDS is exactly the 4 kinds from §1's inventory table", () => {
+  assert.deepEqual(
+    Object.keys(FILE_TREE_KINDS).sort(),
+    ["agent-plugin", "agent-skill", "site-plugin", "theme-files"].sort()
+  );
 });
 
-// The fixed theme prefix keeps every valid tree address away from site-root files.
-test("a theme's resolved root can never equal a site-root file name", () => {
+// (b) No kind's resolved root can ever land on a site-root file, for any valid id segments.
+test("no kind's resolved root can ever equal a site-root file name", () => {
   const siteRootFiles = ["config.json", ".site-meta.json", ".fs-custom-root.json", ".mcp.x.json", "content.db", "chat.db"];
-  const resolved = resolveTreeRelativePath({ kind: "theme-files", idSegments: ["seg0", "seg1"] });
-  assert.equal(resolved, "themes/seg0/seg1");
-  for (const siteRootFile of siteRootFiles) assert.notEqual(resolved, siteRootFile);
+  for (const kind of Object.keys(FILE_TREE_KINDS) as (keyof typeof FILE_TREE_KINDS)[]) {
+    const spec = FILE_TREE_KINDS[kind];
+    // Every spec's baseDir is a fixed, non-empty literal — the structural guarantee itself.
+    assert.ok(spec.baseDir.length > 0, `${kind} must have a non-empty baseDir`);
+    assert.ok(!spec.baseDir.includes("/"), `${kind}'s baseDir must be one segment`);
+    const idSegments = Array.from({ length: spec.idSegmentCount }, (_, i) => `seg${i}`);
+    const resolved = resolveTreeRelativePath({ kind, idSegments });
+    assert.ok(resolved !== null, `${kind} should resolve valid id segments`);
+    assert.ok(resolved!.startsWith(`${spec.baseDir}/`), `${kind}'s resolved path must be nested under its baseDir`);
+    for (const siteRootFile of siteRootFiles) {
+      assert.notEqual(resolved, siteRootFile);
+    }
+  }
 });
 
 // (c) Each deny name/extension blocks a tree.
@@ -190,6 +203,11 @@ test("checkTreeFiles names a video extension specifically", () => {
   assert.equal(reason, "Can't publish: contains a video file (x.mp4)");
 });
 
+test("checkTreeFiles allows every extension for a code-class kind (agent-skill)", () => {
+  const files: FileTreeFileInput[] = [{ path: "scripts/run.py", size: 10, mode: 0o644, textSample: "print(1)" }];
+  assert.equal(checkTreeFiles({ scanTextForSecrets: fakeScanTextForSecrets, maxFileBytes: TEST_MAX_FILE_BYTES, kind: "agent-skill", files }), null);
+});
+
 test("checkTreeFiles blocks a tree over the per-file byte cap", () => {
   const files: FileTreeFileInput[] = [{ path: "big.png", size: TEST_MAX_FILE_BYTES + 1, mode: 0o644 }];
   assert.match(checkTreeFiles({ scanTextForSecrets: fakeScanTextForSecrets, maxFileBytes: TEST_MAX_FILE_BYTES, kind: "theme-files", files }) ?? "", /per-file limit/);
@@ -229,6 +247,21 @@ test("resolveTreeRelativePath rejects a wrong segment count and an invalid segme
   assert.equal(resolveTreeRelativePath({ kind: "theme-files", idSegments: ["static", ""] }), null);
   assert.equal(resolveTreeRelativePath({ kind: "theme-files", idSegments: ["static", "a".repeat(65)] }), null);
   assert.equal(resolveTreeRelativePath({ kind: "theme-files", idSegments: ["static", "basic"] }), "themes/static/basic");
+});
+
+test("checkMcpJsonSecretPlaceholders allows empty/placeholder env values and blocks a literal token", () => {
+  assert.equal(checkMcpJsonSecretPlaceholders({ jsonText: JSON.stringify({ env: { API_KEY: "${API_KEY}", OTHER: "" } }) }), null);
+  const blocked = checkMcpJsonSecretPlaceholders({ jsonText: JSON.stringify({ env: { API_KEY: "sk-live-abc123" } }) });
+  assert.match(blocked ?? "", /move it to live's settings/);
+  assert.equal(checkMcpJsonSecretPlaceholders({ jsonText: "not json" }), null);
+});
+
+test("MCP headers must be empty or placeholders, never literal credentials", () => {
+  assert.equal(checkMcpJsonSecretPlaceholders({ jsonText: JSON.stringify({ headers: { Authorization: "${TOKEN}", Empty: "" } }) }), null);
+  assert.equal(
+    checkMcpJsonSecretPlaceholders({ jsonText: JSON.stringify({ headers: { Authorization: "Bearer literal-token" } }) }),
+    "has a key written into mcp.json (headers.Authorization); move it to live's settings"
+  );
 });
 
 test("NUL paths and sealed storage-secret filenames are refused", () => {

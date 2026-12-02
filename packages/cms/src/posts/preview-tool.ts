@@ -78,6 +78,11 @@ export function buildPostPreviewRegistrations({ deps, renderer }: { deps: PostPr
     },
   } });
 }
+/** Contributes under its own domain, preserving all of post's existing tools. */
+export function contributePostPreviewTools(renderer: PostPreviewRenderer, _optional: Record<string, never> = {}): ToolContributor<PostPreviewToolDeps, unknown> {
+  return { domain: "post-preview", build: deps => buildPostPreviewRegistrations({ deps, renderer }), risk: postPreviewDerivedRisk };
+}
+
 export function createPostPreviewAgentToolCatalog({ fetchPublishedPageToolId, fetchLiveUrlToolId }: { fetchPublishedPageToolId: string; fetchLiveUrlToolId: string }, _optional: Record<string, never> = {}): AgentToolDefinition[] {
   return [{
   name: "content_post_preview",

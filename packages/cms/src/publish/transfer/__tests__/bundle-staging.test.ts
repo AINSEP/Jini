@@ -58,6 +58,7 @@ test("stageBundle serializes entities/blobManifest and records sourcePrincipalId
         sourcePrincipalId: "principal-1",
         artifactFormatVersion: 1,
         hashVersion: 1,
+        sourceLabel: "peer A",
         entities,
         blobManifest,
       },

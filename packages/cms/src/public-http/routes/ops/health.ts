@@ -14,10 +14,10 @@ interface LivenessBody { ok: true }
 /** One liveness probe at `path`. Shared so the two probes cannot drift apart.
  * @complexity O(1) time/space.
  */
-function livenessRoute(
+export function livenessRoute<Deps = Empty>(
   required: { path: string },
   _optional: Record<string, never> = {},
-): JsonRouteSpec<Empty, LivenessBody, Empty> {
+): JsonRouteSpec<Empty, LivenessBody, Deps> {
   return {
     method: "get",
     path: required.path,
