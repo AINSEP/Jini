@@ -38,13 +38,37 @@ const hostDeps = { workspaceId: "ws", mailer, authorize: async () => ({ allowed:
   listCustomCredentials: async () => [], mailWebhookSecretLabels: () => ["current", "previous"] as const } satisfies MailDeliveryToolDeps;
 
 it("the status contributor registers the diagnostic under its own domain and binds host copy", async () => {
-  const bound = bindMailStatusTools({ collaborators: statusOperations });
+  const receivedSurfaces: AssistantSurfaceDeps[] = [];
+  const bound = bindMailStatusTools({ collaborators: { ...statusOperations, approvalToolHandler: (required, optional) => {
+    receivedSurfaces.push(required.surfaces);
+    return approvalToolHandler(required, optional);
+  } } });
   const contributor = bound.contributeMailStatusTools();
   expect(contributor.domain).toBe("system-mail");
-  expect(contributor.build).toBe(bound.buildMailStatusRegistrations);
   expect(contributor.risk).toBe(mailStatusDerivedRisk);
   const registration = contributor.build(hostDeps, surfaces).find(r => r.descriptor.id === "system_get_mail_status")!;
+  expect(receivedSurfaces).toHaveLength(2);
+  for (const received of receivedSurfaces) expect(received).toBe(surfaces);
   expect(await registration.handler(ctx, {})).toEqual({ mailDeliveryAvailable: false, driver: "capture", note: "Host mail is unavailable." });
+});
+
+it.each([false, true])("the direct status builder accepts deps and live surfaces in one object (explicit options: %s)", async explicitOptions => {
+  const receivedSurfaces: AssistantSurfaceDeps[] = [];
+  const bound = bindMailStatusTools({ collaborators: { ...statusOperations, approvalToolHandler: (required, optional) => {
+    receivedSurfaces.push(required.surfaces);
+    return approvalToolHandler(required, optional);
+  } } });
+  const liveSurfaces = { surfaceExchanges: {} } as AssistantSurfaceDeps;
+  const authorize = vi.fn(async () => ({ allowed: true, reason: "grant" }));
+  const deps = { ...hostDeps, workspaceId: "live-workspace", authorize };
+  const required = { deps, surfaces: liveSurfaces };
+  const registrations = explicitOptions ? bound.buildMailStatusRegistrations(required, {}) : bound.buildMailStatusRegistrations(required);
+  expect(registrations.map(r => r.descriptor.id)).toEqual(["system_get_mail_status", "mail_set_provider", "mail_send_test"]);
+  expect(receivedSurfaces).toHaveLength(2);
+  for (const received of receivedSurfaces) expect(received).toBe(liveSurfaces);
+  const registration = registrations.find(r => r.descriptor.id === "system_get_mail_status")!;
+  expect(await registration.handler(ctx, {})).toEqual({ mailDeliveryAvailable: false, driver: "capture", note: "Host mail is unavailable." });
+  expect(authorize).toHaveBeenCalledWith({ principalId: "owner", permission: "admin.forms.manage", workspaceId: "live-workspace", entityType: "mail" });
 });
 
 it("delivery contributors preserve host-only capture deps through both plans and clear only the approved revision", async () => {

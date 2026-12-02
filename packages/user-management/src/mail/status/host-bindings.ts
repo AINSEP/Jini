@@ -16,11 +16,14 @@ export function bindMailStatusTools(
   { collaborators }: { collaborators: MailStatusToolCollaborators },
   _optional: Record<string, never> = {},
 ) {
-  // ToolContributor owns the positional build port; keep the same callable for direct host builds.
-  const build = (deps: MailStatusHostDeps, surfaces: AssistantSurfaceDeps) =>
+  const build = (
+    { deps, surfaces }: { deps: MailStatusHostDeps; surfaces: AssistantSurfaceDeps },
+    _optional: Record<string, never> = {},
+  ) =>
     buildMailStatusRegistrations({ ...deps, ...collaborators }, surfaces);
   const contribute = (_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<MailStatusHostDeps, AssistantSurfaceDeps> =>
-    ({ domain: "system-mail", build, risk: mailStatusDerivedRisk });
+    // ToolContributor owns the positional build port; adapt it to the direct host builder.
+    ({ domain: "system-mail", build: (deps, surfaces) => build({ deps, surfaces }), risk: mailStatusDerivedRisk });
   return { buildMailStatusRegistrations: build, contributeMailStatusTools: contribute };
 }
 
