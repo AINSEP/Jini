@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import { sql } from "kysely";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildKernel, type KernelDriver } from "../kernel-core.js";
 import { withIdleTurn } from "../idle-turn.js";
+import { ownedTransactionOf } from "../owned-transaction.js";
 import type { KyselyKernel } from "../port.js";
 import { openMemorySqliteKernel, openSqliteFileKernel, sqliteConnectionOf } from "../sqlite/index.js";
 
@@ -126,6 +128,86 @@ describe.each(flavours)("withIdleTurn on a %s kernel", (_name, make) => {
     await expect(kernel.transaction(async () => "next")).resolves.toBe("next");
     await expect(withIdleTurn({ kernel, body: async () => "again" })).resolves.toEqual({ ran: true, value: "again" });
   });
+
+  it("run joins a host transaction without preventing a nested transaction from joining it", async () => {
+    const kernel = track(make());
+    await kernel.execute(sql`CREATE TABLE t (id TEXT)`);
+    const client = sqliteConnectionOf({ kernel })!;
+    client.exec("BEGIN IMMEDIATE");
+    try {
+      await kernel.run(() => kernel.transaction(async () => {
+        await kernel.execute(sql`INSERT INTO t VALUES ('uncommitted')`);
+        await kernel.lockKey("host-write");
+      }));
+      expect(client.inTransaction).toBe(true);
+      expect(await kernel.query(sql`SELECT id FROM t`)).toEqual([{ id: "uncommitted" }]);
+    } finally { client.exec("ROLLBACK"); }
+    expect(await kernel.query(sql`SELECT id FROM t`)).toEqual([]);
+  });
+
+  it.each([false, true])("owned settlement runs before queued readers after rollback=%s", async rollback => {
+    const kernel = track(make());
+    await kernel.execute(sql`CREATE TABLE t (id TEXT)`);
+    const entered = gate(), finish = gate();
+    const order: string[] = [];
+    const fault = new Error("roll back owned write");
+    const tx = ownedTransactionOf({ kernel: kernel as KyselyKernel<unknown> }).transaction(async () => {
+      await kernel.execute(sql`INSERT INTO t VALUES ('owned')`);
+      entered.release();
+      await finish.promise;
+      if (rollback) throw fault;
+      return "committed";
+    }, { onSettled: () => { order.push("settled"); } });
+    // Observe the rejection immediately, before the controlled body is allowed to fail.
+    const settled = rollback ? expect(tx).rejects.toBe(fault) : expect(tx).resolves.toBe("committed");
+    await entered.promise;
+    const reader = kernel.run(async db => {
+      order.push("reader");
+      return sql<{ id: string }>`SELECT id FROM t`.execute(db);
+    });
+    try { expect(order).toEqual([]); }
+    finally { finish.release(); }
+    await settled;
+    expect((await reader).rows).toEqual(rollback ? [] : [{ id: "owned" }]);
+    expect(order).toEqual(["settled", "reader"]);
+    expect(kernel.inTransaction()).toBe(false);
+  });
+});
+
+it("an owned transaction without a settlement hook still commits and releases its turn", async () => {
+  const kernel = track(openMemorySqliteKernel<Schema>({ open }));
+  await kernel.execute(sql`CREATE TABLE t (id TEXT)`);
+  expect(await ownedTransactionOf({ kernel: kernel as KyselyKernel<unknown> }).transaction(async () => {
+    await kernel.execute(sql`INSERT INTO t VALUES ('without-hook')`);
+    return "saved";
+  })).toBe("saved");
+  expect(await kernel.query(sql`SELECT id FROM t`)).toEqual([{ id: "without-hook" }]);
+  expect(await withIdleTurn({ kernel, body: async () => "released" })).toEqual({ ran: true, value: "released" });
+});
+
+it("idle turns on different files retain every held lock in the nested call chain", async () => {
+  const first = track(openMemorySqliteKernel<Schema>({ open }));
+  const second = track(openMemorySqliteKernel<Schema>({ open }));
+  const body = vi.fn(async () => "must not run");
+  expect(await withIdleTurn({ kernel: first, body: () => withIdleTurn({ kernel: second,
+    body: () => withIdleTurn({ kernel: first, body }),
+  }) })).toEqual({ ran: true, value: { ran: true, value: { ran: false, reason: "in-scope" } } });
+  expect(body).not.toHaveBeenCalled();
+  expect(await withIdleTurn({ kernel: first, body: async () => "first released" })).toEqual({ ran: true, value: "first released" });
+  expect(await withIdleTurn({ kernel: second, body: async () => "second released" })).toEqual({ ran: true, value: "second released" });
+});
+
+it("another kernel for the same file refuses an idle turn as in-scope and is available afterwards", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "idle-turn-shared-"));
+  dirs.push(dir);
+  const filePath = path.join(dir, "site.db");
+  const first = track(openSqliteFileKernel<Schema>({ open, filePath }));
+  const second = track(openSqliteFileKernel<Schema>({ open, filePath }));
+  const body = vi.fn(async () => "must not run");
+  expect(await withIdleTurn({ kernel: first, body: () => withIdleTurn({ kernel: second, body }) }))
+    .toEqual({ ran: true, value: { ran: false, reason: "in-scope" } });
+  expect(body).not.toHaveBeenCalled();
+  expect(await withIdleTurn({ kernel: second, body: async () => "released" })).toEqual({ ran: true, value: "released" });
 });
 
 it("postgres-shaped kernel without a turn lock returns unsupported", async () => {

@@ -19,6 +19,20 @@ async function journal() {
 
 const at = (day: string) => `2026-09-${day}T12:00:00.000Z`;
 
+test.each([undefined, null])("ledger entries without a restore point (%s) persist a SQL null", async restorePointId => {
+  const db = await journal();
+  const repo = new SqliteDatabaseLedgerRepo({ db, siteId: "site-a" });
+  await repo.append({ id: "no-copy", kind: "migration.failed", outcome: "failed", createdAt: at("24"),
+    ...(restorePointId === undefined ? {} : { restorePointId }),
+  });
+  expect(await db.query(sql`SELECT id, site_id, restore_point_id FROM database_ledger`)).toEqual([
+    { id: "no-copy", site_id: "site-a", restore_point_id: null },
+  ]);
+  expect(await repo.query({ limit: 10 })).toEqual({ items: [
+    { id: "no-copy", kind: "migration.failed", outcome: "failed", createdAt: "2026-09-24T12:00:00.000Z", restorePointId: null },
+  ], nextCursor: null });
+});
+
 test("the ledger applies each filter and paginates tied dates without skipping under insertion", async () => {
   const db = await journal();
   const repo = new SqliteDatabaseLedgerRepo({ db, siteId: "site-a" });
