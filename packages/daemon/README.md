@@ -377,3 +377,53 @@ hosts return `null`. Metadata describes delivery/discovery support, not a CLI
 connection-health receipt. For a host that already owns a scoped descriptor snapshot,
 the pure `describeEngineCapabilities({ def }, { toolIds, visibleToolIds })` helper
 provides the same projection without creating a run or another catalog.
+
+## Conversation references and one-chat grants
+
+`@jini-ai/daemon/conversation-references` supplies framework-neutral references to existing
+Library files (`library-file`), source notes (`source-note`) and generated drafts
+(`generated-draft`). Each reference has an opaque host ID and a revision. A saved
+`ReferenceCitation` contains that reference plus its `grantId`; a review card resolves it through
+`references.resolve({ scope, citation })` using the viewer's authenticated conversation scope.
+Render the returned `source` only for `status: 'resolved'`. `unavailable` covers missing, revoked,
+foreign, deleted and revision-changed references without returning source metadata or content.
+
+Construct `createConversationReferences` with a `ReferenceGrantStore`, `verifySelection`, `read`,
+`mintId` and `now`. All host hooks are injected. The host's picker calls
+`issue({ scope: { principalId, conversationId }, selectionId })` only after user selection;
+`verifySelection` must verify the selection receipt against that exact owner/chat and current
+source access. Notes created by the current chat also require a verified selection. Creating a
+note, knowing its ID, or holding another chat's citation does not grant access.
+
+Register the read tools through the existing host composition, with `Scope = ReferenceScope`
+(or adapt the host's richer scope to these two fields):
+
+```ts
+import { buildConversationReferenceTools } from '@jini-ai/daemon/conversation-references';
+
+// Inside createAssistantHost's tools configuration:
+build: ({ scopeOf }) => [
+  ...buildConversationReferenceTools({ references, scopeOfRun: scopeOf }),
+  ...otherLocalTools,
+],
+```
+
+Admit `chat_references_list` and `chat_reference_resolve` through the host's existing
+`tools.catalogFor` policy. The normal run view, ToolExecutor, delegated tool bridge and per-engine
+MCP delivery remain the only discovery/execution path. Tool input contains neither principal nor
+conversation claims. Grant issuance and revocation are host APIs and are never model tools.
+
+Use `revoke({ scope, grantId })` for Stop sharing; it removes the grant from subsequent listings
+and resolution, including already prepared run views. Resolution checks the grant again after an
+asynchronous source read. The host reader must recheck source access/revision and return bounded
+text plus safe, authenticated display links. Keep file bytes and CLI directory permissions on the
+existing attachment delivery path: copying content into a model or granting filesystem access
+cannot be undone by revoking a reference.
+
+Grants survive turns because they belong to a conversation, not a run. For persistence across
+host restarts, inject a durable `ReferenceGrantStore`. The included
+`createInMemoryReferenceGrantStore({})` is a reference adapter, not durable storage. Durable
+adapters must preserve unique immutable grant IDs and revoked tombstones, and atomically scope
+reads/revocation by both principal and conversation. A changed revision requires a new user
+selection and grant. Host UI/routes, authenticated Library readers, storage adapters and review
+card rendering remain host wiring.

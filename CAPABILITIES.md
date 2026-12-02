@@ -53,6 +53,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | SQL kernels / migrations / store copy | `@jini-ai/db/kernel` | StorageKernel; use db/migrate and db/kernel/store-copy |
 | Owner-scoped chat persistence | `@jini-ai/chat/store` | ChatStore; use store/sqlite, store/pglite or store/postgres |
 | Run lifecycle / tool authorization gate | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
+| Selected Library files, notes and draft citations in one chat | `@jini-ai/daemon/conversation-references` | `createConversationReferences`, `buildConversationReferenceTools`; injected host selection verification, source reader and revocable grant storage |
 | Boards / asset grids / tree browsers | `@jini-ai/ui` | ResourceBoard, AssetGrid, AssetTreeBrowser; retained families below |
 | Versions / revisions / iframe reuse | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard, IframeKeepAliveProvider; retained families below |
 
