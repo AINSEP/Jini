@@ -1381,6 +1381,7 @@
         "./react/widgets/EmbedInsertControl/EmbedInsertControl.hooks": "widgets",
         "./media/site/rendition-access": "media",
         "./public-http/routes/site/pages/response": "presentation",
+        "./public-http/routes/site/pages/response-markup": "$aggregate",
         "./public-http/http/site/render/page-body": "public-http",
         "./public-http/http/site/render/content-html": "public-http",
         "./public-http/http/site/render/components/marketing": "public-http",

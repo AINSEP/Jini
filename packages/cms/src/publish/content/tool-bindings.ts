@@ -20,11 +20,12 @@ export function bindPublishContentTools<TDeps extends object>({ resolveDeps }: {
     buildPublishContentDeps?: (deps: TContext) => PublishContentDeps<Record<string, unknown>>;
   } = {}, _options: Record<string, never> = {}): ToolContributor<TContext, AssistantSurfaceDeps> {
     return { domain: "publish-content", risk: publishContentDerivedRisk, build: (routeDeps, surfaces) => {
-      const makePublishContentDeps = buildPublishContentDeps && (() => buildPublishContentDeps(routeDeps));
+      const snapshot = { ...routeDeps };
+      const makePublishContentDeps = buildPublishContentDeps && (() => buildPublishContentDeps(snapshot));
       // Host-bound publishing callbacks close over this bag too; give them the same HTTP projection
       // as pull hooks, rather than adding it only after the host has captured its dependencies.
       // Always snapshot the bag so captured callbacks ignore later host dependency replacements.
-      const deps = resolveDeps({ routeDeps: { ...routeDeps, ...(makePublishContentDeps ? { makePublishContentDeps } : {}) } });
+      const deps = resolveDeps({ routeDeps: { ...snapshot, ...(makePublishContentDeps ? { makePublishContentDeps } : {}) } });
       return buildPublishContentRegistrations({ surfaces, routeDeps: makePublishContentDeps ? { ...deps, makePublishContentDeps } : deps });
     } };
   }

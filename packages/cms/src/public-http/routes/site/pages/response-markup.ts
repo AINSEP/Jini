@@ -2,6 +2,9 @@ import { injectFormSubmissionResultIntoHtml } from '../../../../forms/result-htm
 import { markOffSiteLinksOpenInNewTab } from '../../../../presentation/html.js';
 import { expandPartials, markersOfType, PARTIAL_MARKER_TYPE, type PartialSlotDescriptor } from '../../../../widgets/markers/index.js';
 
+// This host composition entry aggregates forms, presentation and widgets. Its manifest declares
+// that closure explicitly; the individual domain entries remain independently isolated.
+
 /** Plugin admission belongs to the injected plugin host; placement uses the CMS's shared
  * partial marker parser/expander. No CMS widget registry or resolver is replaced.
  * The validator is injected so this universal leaf never loads a server HTML parser. */
