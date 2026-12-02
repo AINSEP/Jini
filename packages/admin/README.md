@@ -16,6 +16,7 @@ not in your bundle.
 | Subpath | Contains | Needs |
 |---|---|---|
 | `@jini-ai/admin/core` | contracts, panel registry, route matching, transport, ports | nothing |
+| `@jini-ai/admin/core/settings-tabs` | settings codecs, telemetry-off privacy defaults, empty instructions and injected consent adapter | host ledger, visual/locale defaults, accent validator and browser/event ports |
 | `@jini-ai/admin/browser` | `window`-bound navigation, link interception | a DOM |
 | `@jini-ai/admin/react` | Primitives, hooks, shell and entity screens | React and React DOM (optional peers) |
 | `@jini-ai/admin/react/shell` | Session gate, panel rendering and persistent assistant slot | React and injected session/navigation |
