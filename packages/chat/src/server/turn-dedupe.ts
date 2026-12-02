@@ -1,6 +1,6 @@
 /**
  * Bounded, process-local admission for repeated delivery of the SAME attempt.
- * Extracted from Tovu's visitor-turn-dedupe.ts; validation and scope policy belong to hosts.
+ * Validation and scope policy belong to hosts.
  * Explicit Retry supplies a fresh attemptId even when turnId (the user message) is unchanged.
  * Entries expire, can be evicted at capacity, and do not survive restart or span processes.
  * This guard neither provides permanent exactly-once execution nor stores/replays lost replies.

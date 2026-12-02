@@ -11,7 +11,15 @@ export type RunToolCatalogFor<Scope> = (
 function descriptorEntry(
   { tool, original }: { tool: ToolDescriptor; original: ToolCatalogEntry | null }, _optional: Pad = {},
 ): ToolCatalogEntry {
-  return Object.freeze({ ...original, ...tool, description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run' });
+  // Existing catalog entries choose whether to publish effect hints. Pin their values to the
+  // captured descriptor without adding fields to legacy responses; synthesized entries publish
+  // the full descriptor. Approval metadata still comes from the captured host review.
+  const { readOnly, sideEffects, ...descriptor } = tool;
+  return Object.freeze({ ...original, ...descriptor,
+    ...((!original || original.readOnly !== undefined) && readOnly !== undefined ? { readOnly } : {}),
+    ...((!original || original.sideEffects !== undefined) && sideEffects !== undefined ? { sideEffects } : {}),
+    description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run',
+  });
 }
 
 /** Fill gaps in the adapter's ranked search using only descriptors admitted to this run. */

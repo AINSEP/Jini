@@ -3,7 +3,7 @@ import type { ToolCatalogQuery } from '../http/tool-catalog.js';
 import {
   withToolAttemptAudit, withToolCatalogAudit,
   type ToolAuditDependencies, type ToolCatalogAuditIdentity,
-} from '../tool-audit.js';
+} from '../core/tool-audit.js';
 
 /** Hosts own storage, IDs, timestamps, error-ID extraction and failure reporting.
  * Audit is diagnostic evidence, never an effect receipt or an authorization gate. */

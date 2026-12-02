@@ -300,6 +300,10 @@ export const CHAT_PANE_STYLES = `
   font-weight: 400;
   cursor: pointer;
 }
+.jini-chat-pane .jini-message-queue-action--text {
+  padding: 6px 12px;
+  font-size: 13px;
+}
 @media (pointer: coarse) {
   .jini-chat-pane .jini-message-queue-action { min-height: 44px; min-width: 44px; }
 }

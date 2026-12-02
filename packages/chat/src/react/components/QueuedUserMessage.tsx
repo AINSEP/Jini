@@ -21,13 +21,15 @@ export interface PendingPrompt {
 
 export interface QueuedUserMessageProps {
   prompt: PendingPrompt;
+  /** The singular MessageList pendingPrompt API retains its status receipt and Cancel action. */
+  legacyReceipt?: boolean | undefined;
   renderAttachment?: MessageRowProps['renderAttachment'];
   useTHook?: typeof useT | undefined;
   useAttachmentGalleryHook?: typeof useAttachmentGallery | undefined;
 }
 
 /** A local queue entry uses the sent user bubble without inventing a persisted message identity. */
-export function QueuedUserMessage({ prompt, renderAttachment, useTHook = useT,
+export function QueuedUserMessage({ prompt, legacyReceipt = false, renderAttachment, useTHook = useT,
   useAttachmentGalleryHook = useAttachmentGallery,
 }: QueuedUserMessageProps, _options = {}) {
   const t = useTHook();
@@ -38,18 +40,20 @@ export function QueuedUserMessage({ prompt, renderAttachment, useTHook = useT,
       data-testid="chat-pane-queued" data-agent-element="chat-message-pending" data-agent-role="region"
       data-agent-label="A message queued to send once the current run finishes">
       <QueuedAttachments prompt={prompt} gallery={gallery} renderAttachment={renderAttachment} />
-      <div className="jini-message-content">
-        <span className="jini-message-queue-tag" role="status">{t('Queued')}</span>
+      <div className="jini-message-content" role={legacyReceipt ? 'status' : undefined}>
+        <span className="jini-message-queue-tag" role={legacyReceipt ? undefined : 'status'}>{t('Queued')}</span>
         <span>{prompt.text}</span>
       </div>
       <div className="jini-message-queue-actions">
+        {legacyReceipt && <button type="button" className="jini-message-queue-action jini-message-queue-action--text"
+          title={t('Cancel queued message')} onClick={() => prompt.onCancel()}>{t('Cancel')}</button>}
         <button type="button" className="jini-message-queue-action" aria-label={t('Send now')} title={t('Send now')}
           disabled={prompt.disabled || prompt.busy || !prompt.onSendNow} onClick={prompt.onSendNow}>
           <span aria-hidden="true">↑</span>
         </button>
         {/* Removal stays available during cancellation; the queue coordinator owns that race. */}
         <button type="button" className="jini-message-queue-action" aria-label={t('Remove queued message')}
-          title={t('Remove queued message')} onClick={prompt.onCancel}>
+          title={t('Remove queued message')} onClick={() => prompt.onCancel()}>
           <span aria-hidden="true">×</span>
         </button>
       </div>
