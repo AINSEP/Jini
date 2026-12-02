@@ -28,3 +28,21 @@ The full reactive form/removal/tools rationale moved from Tovu's MCP panel bindi
 `packages/mcp/src/react/external-mcp/ExternalMcpSettingsPanel.tsx`, beside the implementation it describes.
 All new entries declare browser runtime metadata and explicit exports, including typesVersions.
 Existing generic behavior suites remain in Jini; product bindings and integration tests stay in Tovu.
+
+## Posts list host-wrapper retirement (adm-posts)
+
+The reusable Posts screen and controller were already present at
+`src/posts/Posts.tsx` (`bindPosts`, `Posts`, `postsListNotice`) and
+`src/posts/hooks/use-posts.hooks.ts` (`bindPostsHooks`, `usePosts`, `usePostRowMenuHandleMap`).
+This pass reuses those implementations and their existing browser exports instead of duplicating them.
+The host deletes `apps/admin/src/features/posts/Posts.tsx` and
+`apps/admin/src/features/posts/hooks/use-posts.hooks.ts`; only composition remains in its
+feature entry point and existing host dependency module.
+
+Four portable notice cases move from the host's `Posts.unit.test.tsx` into
+`src/posts/__tests__/posts-list-notice.unit.test.tsx`. Two direct row-handle hook cases move
+from the host's `use-posts.unit.test.ts` into
+`src/posts/__tests__/post-row-menu-handle-map.unit.test.ts`, with handle policy supplied
+through the existing injection seam. Host route, locale, transport/ApiError, and full-kit
+integration cases remain with the host. No new runtime entry or production export is introduced.
+The two reused subpaths gain missing exact `typesVersions` mappings to match their existing exports.

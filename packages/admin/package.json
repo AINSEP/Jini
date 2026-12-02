@@ -5546,6 +5546,12 @@
       ],
       "pages/hooks/page-editor-host.hooks": [
         "./dist/pages/hooks/page-editor-host.hooks.d.ts"
+      ],
+      "posts/Posts": [
+        "./dist/posts/Posts.d.ts"
+      ],
+      "posts/hooks/use-posts.hooks": [
+        "./dist/posts/hooks/use-posts.hooks.d.ts"
       ]
     }
   },
