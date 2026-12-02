@@ -388,6 +388,12 @@ content-model · [README](packages/cms/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/cms/react/widgets/WidgetConfigFields/MediaContentEditor` | Structured media and HTML editor with injected preview, media library, components and hooks. | `bindMediaContentEditor`, `MediaContentEditor`, `MediaContentEditorProps` | browser | Tovu: admin |
+| `@jini-ai/cms/admin-http/routes/external-mcp/oauth` | Mount external MCP sign-in, saved selections and device polling through injected admission ports. | `registerExternalMcpOAuthConnectRoutes`, `registerExternalMcpOAuthPollRoute` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/plugins/install` | Authorize folder/ZIP preview and install before consuming upload bytes. | `registerPluginInstallRoutes`, `readZipUpload` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/posts/template-preview-render` | Preview authorized content through injected bare-page and theme renderers. | `createPostPreviewRenderer`, `TemplatePreviewRenderError` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/publish-content/peer-transport` | Resolve per-request peer calls and mount plan, confirm and execute with live-site preflight. | `createPeerCallResolver`, `registerPublishContentPeerPushRoutes`, `respondWithPeerActionError` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/system/publish-site/trigger` | Gate publish config, consent, domain changes and the shared run slot. | `registerPublishTriggerRoute` | universal | Tovu: website |
+| `@jini-ai/cms/admin-http/routes/system/publish-site/destinations` | List destinations with request-scoped publishing-trust authorization. | `registerPublishDestinationsRoute` | universal | Tovu: website |
 | `@jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields` | Injected widget/entry editor view. | `WidgetConfigFieldsProps`, `WidgetConfigFields` | browser | none yet |
 | `@jini-ai/cms/react/collections/CollectionEntryEditor` | Injected widget/entry editor view. | `CollectionEntryEditorProps`, `CollectionEntryViewController`, `CollectionEntryEditor` | browser | none yet |
 | `@jini-ai/cms` | Content kernel contracts and services; same framework-free owner as core. | `executeCommand`, `EventBusPort`, `OutboxPort` | universal | none yet |
@@ -438,6 +444,8 @@ devops · [README](packages/devops/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/devops/deploy/site/static-publish/admin-publish-read` | Bind target/config reads and credential readiness previews to host registry and inspection ports. | `createAdminPublishRead`, `publishTargetsFor`, `credentialChoice` | universal | Tovu: website |
+| `@jini-ai/devops/deploy/site/static-publish/publish-run` | Bind admin publish inputs to an injected run owner; share job snapshots and durable history with tools. | `createAdminPublishStart`, `startPublishRun`, `getPublishRunSnapshot` | node | Tovu: website |
 | `@jini-ai/devops/source-control` | Trusted provider catalog, repository validation, export preview and commit orchestration. | `repositoryTargetError`, `validateCommitTarget`, `createSourceControlProviderKit` | node | none yet |
 | `@jini-ai/devops/static-export` | Export routes/assets through manifest/app/writer ports with bounded failure reports. | `firstExportFailure`, `createExportFetchAdapter` | node | none yet |
 | `@jini-ai/devops/static-export/node` | Native loopback-app, artifact-writer and theme-asset inventory adapters. | `createNodeArtifactWriter`, `createNodeAppFactory`, `createNodeAssetSource` | node | none yet |
@@ -494,6 +502,7 @@ user-management · [README](packages/user-management/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/user-management/admin-http/owner/passkey-routes` | Bind owner passkey enrollment/login/status to host transport, store, MFA and WebAuthn ports. | `bindOwnerPasskeyRoutes`, `registerOwnerPasskeyRoutes` | universal | Tovu: website |
 | `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` | universal | Tovu: website |
 | `@jini-ai/user-management/server` | Authentication, sessions, authorization, administration, hashing, seeding and tool registrations. | `login`, `validateSession`, `buildIdentityRegistrations`, `Argon2PasswordHasher` | node | Tovu: website |
 | `@jini-ai/user-management/mail/status/tool-registrations` | Mail status and approval-gated test-send tools over host mail and confirmation ports. | `buildMailStatusRegistrations`, `contributeMailStatusTools` | universal | Tovu: website |
