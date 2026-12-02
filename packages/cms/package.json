@@ -861,7 +861,9 @@
       "./redirects/express": "node",
       "./redirects/spa": "universal",
       "./redirects/host-config": "universal",
-      "./seo/dom": "browser"
+      "./seo/dom": "browser",
+      "./public-http/http/site/render/value-readers": "universal",
+      "./forms/destinations/select": "universal"
     },
     "isolation": {
       "domains": {
@@ -5673,6 +5675,16 @@
       "types": "./dist/seo/dom/index.d.ts",
       "import": "./dist/seo/dom/index.js",
       "default": "./dist/seo/dom/index.js"
+    },
+    "./public-http/http/site/render/value-readers": {
+      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
+      "import": "./dist/public-http/http/site/render/value-readers.js",
+      "default": "./dist/public-http/http/site/render/value-readers.js"
+    },
+    "./forms/destinations/select": {
+      "types": "./dist/forms/destinations/select.d.ts",
+      "import": "./dist/forms/destinations/select.js",
+      "default": "./dist/forms/destinations/select.js"
     }
   },
   "files": [

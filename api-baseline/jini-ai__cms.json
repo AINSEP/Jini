@@ -611,8 +611,7 @@
  },
  "./admin-http/routes/external-mcp/oauth": {
   "types": "./dist/admin-http/routes/external-mcp/oauth.d.ts",
-  "symbols": {
-  }
+  "symbols": {}
  },
  "./admin-http/routes/external-mcp/oauth-disconnect": {
   "types": "./dist/admin-http/routes/external-mcp/oauth-disconnect.d.ts",
@@ -625,8 +624,7 @@
  },
  "./admin-http/routes/external-mcp/probe": {
   "types": "./dist/admin-http/routes/external-mcp/probe.d.ts",
-  "symbols": {
-  }
+  "symbols": {}
  },
  "./admin-http/routes/external-mcp/put": {
   "types": "./dist/admin-http/routes/external-mcp/put.d.ts",
@@ -4051,6 +4049,7 @@
    "blobStoreFromObjectStore": "function:b0b3b11d10",
    "buildConvertVideoRegistrations": "function:67ab56322b",
    "buildMediaRegistrations": "function:bb2264bb23",
+   "classifyJournalEntry": "function:7950629067",
    "computeBlobStorageKey": "function:8947237945",
    "convertMediaVideo": "function:6f8efa5c43",
    "convertVideoToolDefinition": "variable:cc882812fb",
@@ -4116,6 +4115,7 @@
    "updateMediaMetadata": "function:d15ad6548b",
    "uploadMedia": "function:03c42fa220",
    "validateDocumentIngress": "function:0efba3917f",
+   "withChatPreview": "function:fa8d62fb2e",
    "withRenditionLock": "variable:6dc5cc8f75",
    "withSha256Lock": "function:89efad6fe9",
    "withTransformRegistryLock": "variable:53b32c6350"
@@ -4270,10 +4270,13 @@
  "./media/site-transform/image-ops": {
   "types": "./dist/media/site-transform/image-ops.d.ts",
   "symbols": {
+   "IMAGE_CONTENT_TYPES": "variable:b1ef349782",
+   "IMAGE_FORMATS": "variable:825f8a53e3",
    "IMAGE_LIMITS": "variable:5b0d2b461b",
    "ImageTransformError": "class:d020f25c32",
    "OUTPUT_SCHEMA": "variable:5bd8b8647e",
    "RenderedImage": "interface:8f3705e88c",
+   "encodeIco": "function:aa666558ae",
    "inspectImage": "function:626a544315",
    "normalizeOutputs": "function:8b9c28aae0",
    "renderOutputs": "function:8ac8f72d40"
@@ -4537,7 +4540,8 @@
    "VideoAttachmentReader": "type:28c2da3f5e",
    "buildMediaViewVideoRegistrations": "function:b3603f7212",
    "contributeMediaViewVideoTools": "function:6ee35c4eca",
-   "createMediaViewVideoCatalog": "function:45e09b51c4"
+   "createMediaViewVideoCatalog": "function:45e09b51c4",
+   "mediaViewVideoDerivedRisk": "variable:eb569bcfde"
   }
  },
  "./media/site/where-used": {
@@ -5460,7 +5464,10 @@
  "./public-http/http/site/render/value-readers": {
   "types": "./dist/public-http/http/site/render/value-readers.d.ts",
   "symbols": {
-   "isObject": "function:654e395519"
+   "arr": "function:015b3f9738",
+   "isObject": "function:654e395519",
+   "obj": "function:2960a14d59",
+   "str": "function:c90112bb62"
   }
  },
  "./public-http/http/site/render/widgets/media": {

@@ -1,4 +1,4 @@
-import type { ImageCodecPort } from "../index.js";
+import type { ImageCodecPort } from "../image-codec.js";
 
 /** Long edge of the chat preview. Small on purpose: the model sees the block too, so it is a
  *  glance (a few KB), not a second copy; the full file is one click away through `href`. */

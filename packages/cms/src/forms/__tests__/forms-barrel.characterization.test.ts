@@ -1,7 +1,7 @@
 /**
  * @file Characterization pin for the `@jini-ai/cms/forms` barrel (`../index.ts`).
  * Why: delivery additions extend this barrel; every runtime export that existed before them must
- * stay exported except the explicitly retired duplicate-slug internals (cut log w2-063).
+ * stay exported except unused named limits retained as cuts under owner rule 11-30.
  */
 import { expect, test } from "vitest";
 import * as forms from "../index.js";
@@ -16,7 +16,7 @@ const EXPORTS_BEFORE_DELIVERY = [
   "MAX_LABEL_LENGTH", "MAX_MAX_LENGTH", "MAX_NAME_LENGTH", "MAX_NOTIFY_RECIPIENTS", "MIN_MAX_LENGTH",
   "SAFE_FORM_FILE_TYPES", "SLUG_PATTERN", "SUBMISSION_IP_RETENTION_DAYS", "assertSubmissionEmails",
   "buildFormsRateLimitKey", "createFormDefinition", "createSubmissionAttempts", "decodeFormFields",
-  "deleteFormSubmission", "encodeFormFields", "escapeFormHtml", "isBrowserSafeFieldPattern",
+  "deleteFormSubmission", "deriveAvailableFormSlug", "encodeFormFields", "escapeFormHtml", "isBrowserSafeFieldPattern",
   "isHoneypotTripped", "isSafeFieldPattern", "registerFormNotifySubscriber", "renderHtmlForm", "renderHtmlFormBody",
   "resolveFormField", "setFormDefinitionStatus", "slugifyFormName", "submissionAttemptKey", "submitForm",
   "sweepExpiredSubmissionIps", "updateFormDefinition", "validateFieldDescriptors", "validateSubmissionPayload",

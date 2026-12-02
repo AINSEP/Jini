@@ -1,6 +1,6 @@
 export * from "./tables.js";
 export * from "./repo.js";
-export { toSubmissionRecord } from "./repo.rows.js";
+export { toDefinitionRecord, toDefinitionRow, toSubmissionRecord, toSubmissionRow } from "./repo.rows.js";
 export * from "./submission-ip-retention-repo.js";
 export { createFormsTables } from "./create-tables.js";
 export { SqlFormDeliveryRepo } from "./form-delivery-repo.js";

@@ -32,7 +32,7 @@ import { normalizePageInput } from "./tool-registrations.shared.js";
  * too would cost `editor` a capability REQ-9 never asked to take, for no security gain.
  */
 
-const pagesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
+export const pagesDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   // -> PagesHtmlDocumentStore.read(): one indexed SELECT, no writes.
   ["pages_read_html", "none"],
   // -> ensureHtmlFormat() + write(): converts the row's format on first call, then a

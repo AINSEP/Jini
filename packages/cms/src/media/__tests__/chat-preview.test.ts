@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ImageCodecPort } from "../image-codec.js";
-import { withChatPreview } from "../site/chat-preview.js";
+import { withChatPreview } from "../index.js";
 
 test("preview skips unsanitized SVG and non-images, and preserves successful writes on codec failure", async () => {
   let encodeCalls = 0;

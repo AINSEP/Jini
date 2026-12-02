@@ -17,7 +17,8 @@ type ImageLimits = { -readonly [K in keyof typeof IMAGE_LIMITS]: number };
 
 const FORMATS = { png: ["png"], jpeg: ["jpg", "jpeg"], webp: ["webp"], avif: ["avif"], ico: ["ico"] } as const;
 type ImageFormat = keyof typeof FORMATS;
-const IMAGE_FORMATS = Object.keys(FORMATS) as ImageFormat[];
+export const IMAGE_FORMATS = Object.keys(FORMATS) as ImageFormat[];
+export const IMAGE_CONTENT_TYPES: Record<ImageFormat, string> = { png: "image/png", jpeg: "image/jpeg", webp: "image/webp", avif: "image/avif", ico: "image/x-icon" };
 const SOURCE_FORMATS: ReadonlySet<string> = new Set(["png", "jpeg", "webp", "gif", "heif", "avif", "tiff", "svg"]);
 const DEFAULT_ICO_SIZES = [16, 32, 48];
 
@@ -101,7 +102,7 @@ async function encode({ source, output: o, limits, imageCodec }: { source: Buffe
 }
 
 /** ICONDIR + one 16-byte entry per PNG; a 256px side is stored as 0. @complexity O(total bytes). */
-function encodeIco({ entries }: { entries: readonly RenderedImage[] }, _options = {}): Buffer {
+export function encodeIco({ entries }: { entries: readonly RenderedImage[] }, _options = {}): Buffer {
   const head = Buffer.alloc(6 + 16 * entries.length);
   head.writeUInt16LE(1, 2);
   head.writeUInt16LE(entries.length, 4);

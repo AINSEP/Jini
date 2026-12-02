@@ -143,7 +143,7 @@ interface RepointPorts {
 
 interface RepointMenuInput extends RepointPorts {
   menuId: string;
-  replacementByOldId: ReadonlyMap<string, string>;
+  replacementByOldId: Parameters<typeof repointMenuItems>[0]["replacements"];
   principalId: string;
   runId: string;
 }
@@ -219,8 +219,8 @@ function notUpdatedOutcome({ err, menu }: { err: unknown; menu: NavMenuEntry }):
     runId: string;
   } }): Promise<RepointResult> {
     const ports = requireRepointPorts(deps, required);
-    const replacementByOldId = new Map<string, string>(
-      input.replacements.map((replacement) => [replacement.oldId, replacement.newId] as const)
+    const replacementByOldId = new Map<string, { newId: string; entityType: string }>(
+      input.replacements.map((replacement) => [replacement.oldId, { newId: replacement.newId, entityType: replacement.entityType }] as const)
     );
 
     const menus = await ports.menuRepo.list({ workspaceId: deps.workspaceId });
