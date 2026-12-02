@@ -3,9 +3,9 @@
  * the Users/Roles/Members screen ports and the owner TOTP/passkey ports. Moved from
  * `@jini-ai/user-management` (`react/models.ts`, `react/ports.ts`, `react/auth/*`, `core/types.ts`),
  * which re-exports them. Types only (XP4): the screen controllers stay in the package because they
- * carry React state setters.
+ * carry React state setters. Keep these DTO declarations self-contained so universal passkey
+ * consumers need no other module.
  */
-import type { PolicyPermissionRecord, PolicyRecord, RoleRecord } from "./user-management.js";
 
 /** WebAuthn ceremony JSON shared by server issuance and browser execution. */
 export type PasskeyOptions = { challenge: string; [key: string]: unknown };
@@ -33,18 +33,35 @@ export interface AdminIdentityUser {
   policyIds: string[];
 }
 
-/** Explicit wire fields retain the row's compare-and-set version without admitting future fields. */
-export interface AdminRole extends Pick<RoleRecord, "id" | "workspaceId" | "name" | "isBuiltin" | "version"> {}
+export interface AdminRole {
+  id: string;
+  workspaceId: string;
+  name: string;
+  isBuiltin: boolean;
+  /** The row's compare-and-set version; an editor sends the one it loaded back as `expectedVersion`. */
+  version: number;
+}
 
-export interface AdminPolicy extends Pick<PolicyRecord,
-  "id" | "workspaceId" | "name" | "description" | "isBuiltin" | "isFrozen" | "version"
-> {}
+export interface AdminPolicy {
+  id: string;
+  workspaceId: string;
+  name: string;
+  description?: string | undefined;
+  isBuiltin: boolean;
+  isFrozen: boolean;
+  /** The row's compare-and-set version; an editor sends the one it loaded back as `expectedVersion`. */
+  version: number;
+}
 
 /** One permission row written onto a policy (OQ-10). Mirrors `identity`'s `PolicyPermissionRecord`
  *  — the shape `GET policies/:policyId/permissions` returns. `id` is what
  *  {@link RolesPort.removePolicyPermission} deletes by; nothing else in the admin exposed it, which
  *  is why a policy's permission set used to be append-only from this UI. */
-export interface AdminPolicyPermission extends Pick<PolicyPermissionRecord, "id" | "workspaceId" | "policyId" | "permission"> {
+export interface AdminPolicyPermission {
+  id: string;
+  workspaceId: string;
+  policyId: string;
+  permission: string;
   resourceType?: string | null | undefined;
   constraintJson?: string | null | undefined;
 }
