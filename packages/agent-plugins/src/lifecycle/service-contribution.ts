@@ -18,7 +18,9 @@ export function definePluginServiceContribution<D extends ProviderContributionDe
 }, _optional: Record<string, never> = {}) {
   // Capture host identity once so later caller mutation cannot retarget a loaded adapter.
   const scope = Object.freeze({ workspaceId: required.scope.workspaceId });
-  return defineProviderContribution<D, T>({
+  // Services consume the standard provider descriptor, even when an empty parser result
+  // infers D as never. Loading one descriptor must still accept id/module/label.
+  return defineProviderContribution<ProviderContributionDescriptor, T>({
     contract: required.kind, filename: required.filename, parse: required.parse,
     validate: ({ exported }) => {
       if (typeof exported !== 'object' || exported === null || !('create' in exported) || typeof exported.create !== 'function') {

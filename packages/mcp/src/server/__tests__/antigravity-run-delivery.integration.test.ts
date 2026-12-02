@@ -17,7 +17,7 @@ async function scopes() {
   const localRegistry = createToolRegistry({});
   for (const id of ['weather.get', 'ui.render']) localRegistry.register({
     descriptor: { id, description: id, readOnly: true, inputSchema: { type: 'object' } },
-    policy: { authorize: () => 'allow' }, handler: () => ({
+    policy: { authorize: () => 'allow' }, handler: async () => ({
       content: [{ type: 'text', text: JSON.stringify({ tool: id, delivered: true }) }],
     }),
   });

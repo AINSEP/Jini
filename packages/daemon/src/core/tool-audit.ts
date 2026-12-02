@@ -164,7 +164,7 @@ export function withToolCatalogAudit<Hit extends { id: string }, Entry>(
   options: ToolAuditOptions = {},
 ) {
   return {
-    search({ query }: { query: string }, { limit }: { limit?: number } = {}): readonly Hit[] {
+    search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}): readonly Hit[] {
       const hits = deps.catalog.search({ query }, limit === undefined ? {} : { limit });
       appendToolCatalogAttempt({ ...deps, event: { ...deps.identity, toolId: deps.searchToolId, detail: searchToolsAuditDetail({ query, limit: limit ?? null, hits }) } }, options);
       return hits;

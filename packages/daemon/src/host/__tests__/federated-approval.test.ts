@@ -22,7 +22,7 @@ function executor() {
 function setup(reviewFederatedApproval?: ReviewFederatedToolApproval<string>) {
   const localRegistry = createToolRegistry({});
   localRegistry.register({ descriptor: { id: 'local', readOnly: false },
-    policy: { authorize: () => 'allow' }, handler: () => 'local' });
+    policy: { authorize: () => 'allow' }, handler: async () => 'local' });
   const local = executor();
   const remote = executor();
   const release = vi.fn();

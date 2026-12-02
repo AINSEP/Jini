@@ -16,7 +16,7 @@ function remote() {
 }
 function setup() {
   const localRegistry = createToolRegistry({});
-  localRegistry.register({ descriptor: descriptor('desktop'), policy: { authorize: () => 'allow' }, handler: () => 'desktop' });
+  localRegistry.register({ descriptor: descriptor('desktop'), policy: { authorize: () => 'allow' }, handler: async () => 'desktop' });
   const localExecutor = createToolExecutor({ registry: localRegistry });
   const a = remote();
   const b = remote();
@@ -47,7 +47,7 @@ describe('run tool snapshots', () => {
     await f.views.prepare({ runId: 'a', scope: 'a', principal });
     (f.descriptors[0]!.inputSchema as { type: string }).type = 'array';
     f.descriptors.push(descriptor('late'));
-    f.localRegistry.register({ descriptor: descriptor('new-local'), policy: { authorize: () => 'allow' }, handler: () => 1 });
+    f.localRegistry.register({ descriptor: descriptor('new-local'), policy: { authorize: () => 'allow' }, handler: async () => 1 });
     const view = f.views.get({ runId: 'a' })!;
     expect(view.registry.list({}).map(t => t.id)).toEqual(['desktop', 'site.a']);
     expect(view.registry.list({})[1]!.inputSchema).toEqual({ type: 'object' });

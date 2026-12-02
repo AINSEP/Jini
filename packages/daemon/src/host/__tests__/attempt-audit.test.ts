@@ -90,7 +90,7 @@ it('wires the host sink to delegated local attempts exactly once and omits input
 function viewsFixture() {
   const a = auditFixture();
   const registry = createToolRegistry({});
-  const handler = vi.fn(() => 'private-output');
+  const handler = vi.fn(async () => 'private-output');
   registry.register({ descriptor: { id: 'local', readOnly: true }, policy: { authorize: () => 'deny' }, handler });
   const remote: ToolExecutor = { execute: vi.fn<ToolExecutor['execute']>(async () => ({ executionId: 'remote-exec', status: 'completed', output: 'private-output' })),
     resumeConfirmation: vi.fn(), cancel: vi.fn(), getAuditRecord: () => null };

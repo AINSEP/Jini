@@ -1,10 +1,11 @@
 import { expect, it, vi } from 'vitest';
+import { fakeFileLock } from '@jini-ai/core/contracts/runtime/testing';
 import { createInheritedMcpPreparation } from '../inherited-preparation.js';
 import type { OwnedJsonInstallFiles } from '../owned-json-install.js';
 
 function fixture() {
   const files: OwnedJsonInstallFiles = {
-    fileLock: { withFileLock: async ({ run }) => run() },
+    fileLock: fakeFileLock(),
     writer: { backupOriginalOnce: async () => {}, writeText: async () => {} },
   };
   const install = vi.fn(async () => {});
