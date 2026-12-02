@@ -66,11 +66,87 @@ describe("createAdminFailureReporter", () => {
     expect(last(channel)).toMatchObject({ message: "The page failed.", action: "Reload pages." });
   });
 
+  it("preserves capitalization, plurals and word boundaries when adapting approved page wording", () => {
+    const { channel, reporter } = build();
+    const failure = {
+      message: "Post and posts failed beside a postscript.", action: "Retry Posts, then post.",
+      step: "Saving Post", cause: "Post storage refused.",
+      errorId: "server-page", time: "2026-11-22T12:00:00.000Z", appVersion: "Server 2.0", jiniVersion: "0.7.2",
+    };
+    reporter.publishAdminFailure({ body: { details: { failure } }, path: "/posts/ID", method: "PUT", status: 500, generation: 4, entry: "page" });
+    expect(channel.published).toHaveLength(1);
+    expect(channel.published[0]).toMatchObject({ generation: 4, failure: {
+      message: "Page and pages failed beside a postscript.", action: "Retry Pages, then page.",
+      step: "Saving Page", cause: "Post storage refused.",
+      errorId: "server-page", time: "2026-11-22T12:00:00.000Z", appVersion: "Server 2.0", jiniVersion: "0.7.2",
+    } });
+  });
+
+  it("preserves approved post wording when the caller does not identify a page", () => {
+    const { channel, reporter } = build();
+    const failure = {
+      message: "Post and posts failed.", action: "Reload Posts.", step: "Saving post", cause: "Post storage refused.",
+      errorId: "server-post", time: "2026-11-22T12:00:00.000Z", appVersion: "Server 2.0", jiniVersion: "0.7.2",
+    };
+    reporter.publishAdminFailure({ body: { details: { failure } }, path: "/posts/ID", method: "PUT", status: 500, generation: 4 });
+    expect(channel.published).toHaveLength(1);
+    expect(channel.published[0]).toMatchObject({ generation: 4, failure: {
+      message: "Post and posts failed.", action: "Reload Posts.", step: "Saving post", cause: "Post storage refused.",
+      errorId: "server-post", time: "2026-11-22T12:00:00.000Z", appVersion: "Server 2.0", jiniVersion: "0.7.2",
+    } });
+  });
+
   it("names method and redacted path plus the small server reply for an unlisted route after sign-in", () => {
     const { channel, reporter } = build();
     reporter.publishAdminFailure({ body: { error: "Nope", code: "BAD_THING" }, path: "/widgets/ID123?token=x", method: "post", status: 502, generation: 1 }, { basePath: "/api/v1" });
     expect(last(channel)?.step).toBe("POST /api/v1/widgets/:id (HTTP 502)");
     expect(last(channel)?.cause).toContain("The server answered BAD_THING: Nope.");
+  });
+
+  it.each([
+    { length: 299, error: "Queue full. ".repeat(25).slice(0, 299), accepted: true },
+    { length: 300, error: "Queue full. ".repeat(25), accepted: true },
+    { length: 301, error: "Queue full. ".repeat(25) + "!", accepted: false },
+  ])("discloses a $length-character server error only when it fits the 300-character limit", ({ error, accepted }) => {
+    const { channel, reporter } = build();
+    reporter.publishAdminFailure({ body: { error, code: "BUSY" }, path: "/widgets/ID", method: "POST", status: 502, generation: 5 });
+    const incident = "The server did not provide an incident ID for this response.";
+    expect(channel.published).toHaveLength(1);
+    expect(last(channel)?.step).toBe("POST /widgets/:id (HTTP 502)");
+    expect(last(channel)?.cause).toBe(accepted ? `${incident} The server answered BUSY: ${error}.` : incident);
+  });
+
+  it.each([
+    { label: "one-letter", code: "A" },
+    { label: "two-letter", code: "AB" },
+    { label: "mixed-character", code: "A0_" },
+    { label: "64-character", code: "A".repeat(64) },
+  ])("discloses a valid $label server code on an authenticated unlisted route", ({ code }) => {
+    const { channel, reporter } = build();
+    reporter.publishAdminFailure({ body: { error: "Try later", code }, path: "/widgets/ID", method: "POST", status: 502, generation: 5 });
+    expect(channel.published).toHaveLength(1);
+    expect(last(channel)?.cause).toBe(`The server did not provide an incident ID for this response. The server answered ${code}: Try later.`);
+  });
+
+  it.each([
+    { label: "empty", code: "" },
+    { label: "leading digit", code: "1BAD" },
+    { label: "leading underscore", code: "_BAD" },
+    { label: "lowercase", code: "bad" },
+    { label: "leading space", code: " BAD" },
+    { label: "trailing space", code: "BAD " },
+    { label: "hyphen", code: "BAD-CODE" },
+    { label: "embedded newline", code: "BAD\nCODE" },
+    { label: "trailing punctuation", code: "BAD!" },
+    { label: "65-character", code: "A".repeat(65) },
+    { label: "final newline", code: "BAD\n" },
+  ])("withholds a server reply with a $label code", ({ code }) => {
+    const { channel, reporter } = build();
+    reporter.publishAdminFailure({ body: { error: "Try later", code }, path: "/widgets/ID", method: "POST", status: 502, generation: 5 });
+    expect(channel.published).toHaveLength(1);
+    expect(last(channel)?.step).toBe("POST /widgets/:id (HTTP 502)");
+    expect(last(channel)?.cause).toBe("The server did not provide an incident ID for this response.");
+    expect(last(channel)?.copyText).not.toContain("Try later");
   });
 
   it("ignores approved server wording and server text when signed out", () => {
