@@ -3,7 +3,7 @@
  * conversation the signed-in owner can already list. Why: a link must never create a conversation,
  * send a message or start a run, so admission is the owner-scoped list read (not `select`, which
  * returns void), a transient fetch error is not proof the conversation is gone, and a missing one
- * clears only `conversation` from the URL (keeping `tab`) with a plain notice.
+ * clears only the configured conversation query key from the URL (keeping `tab`) with a plain notice.
  */
 import { useEffect, useRef } from "react";
 
@@ -47,11 +47,11 @@ export function createOwnedConversationLookup({ listConversations }: {
     (await listConversations({}, {})).some((conversation) => conversation.id === id);
 }
 
-export function useApplyConversationDeepLink({ query, chats, lookupConversation, replaceQuery, notify, openDock, principalId }: DeepLinkPorts & {
-  query: URLSearchParams | null; chats: DeepLinkChats; principalId: string;
+export function useApplyConversationDeepLink({ query, chats, lookupConversation, replaceQuery, notify, openDock, principalId, queryKey = "conversation" }: DeepLinkPorts & {
+  query: URLSearchParams | null; chats: DeepLinkChats; principalId: string; queryKey?: string;
 }, _optional: Record<string, never> = {}): void {
-  const conversationId = query?.get("conversation") ?? null;
-  // Latest ports without re-running the effect on every render: only the id or principal restarts a lookup.
+  const conversationId = query?.get(queryKey) ?? null;
+  // Latest ports without re-running the effect on every render: only the id, query key or principal restarts a lookup.
   const latest = useRef({ query, chats, lookupConversation, replaceQuery, notify, openDock });
   latest.current = { query, chats, lookupConversation, replaceQuery, notify, openDock };
   useEffect(() => {
@@ -66,12 +66,12 @@ export function useApplyConversationDeepLink({ query, chats, lookupConversation,
       if (!current) return;
       if (found) { ports.openDock(); latest.current.chats.select({ id: conversationId }, {}); return; }
       const next = new URLSearchParams(lookupQuery);
-      next.delete("conversation");
+      next.delete(queryKey);
       ports.notify({ key: CONVERSATION_GONE_KEY });
       ports.replaceQuery({ query: next });
     })();
     return () => { current = false; };
-  }, [conversationId, principalId]);
+  }, [conversationId, principalId, queryKey]);
 }
 
 /**

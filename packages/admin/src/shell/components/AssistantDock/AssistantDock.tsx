@@ -60,8 +60,10 @@ export interface AssistantDockProps {
   kit: { DockChatPane: ComponentType<{ dock: AssistantDockState }> };
   /** The route query when the AI Assistant panel is showing, else null: `?conversation=` is applied only from there. */
   query: URLSearchParams | null;
+  /** Query key shared with the host's conversation link builder. Defaults to `conversation`. */
+  conversationQueryKey?: string;
   /** Applies an authorized `?conversation=` link; required so no live hook is a hidden default. */
-  useConversationDeepLink: (required: Required<NonNullable<AssistantDockProps["deepLinkPorts"]>> & { query: URLSearchParams | null; chats: Pick<UseAssistantChats, "select">; principalId: string }) => void;
+  useConversationDeepLink: (required: Required<NonNullable<AssistantDockProps["deepLinkPorts"]>> & { query: URLSearchParams | null; chats: Pick<UseAssistantChats, "select">; principalId: string; queryKey?: string }) => void;
   /** Overrides for the link's lookup/URL/notice/dock-open ports; production defaults live in the state hook. */
   deepLinkPorts?: Partial<{ lookupConversation: (required: { id: string }) => Promise<boolean>; replaceQuery: (required: { query: URLSearchParams }) => void; notify: (required: { key: "This conversation is no longer available." }) => void; openDock: () => void }>;
   /** The dock's state hook seam (`useAssistantDockState`); a test passes a fake. */

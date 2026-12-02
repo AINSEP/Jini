@@ -349,7 +349,7 @@ export function useAssistantDockState({ props, hooks, deps, kit }: DockProps, _o
   const ports = props.deepLinkPorts ?? {};
   const { lookupOwnedConversation, replaceBrowserQuery } = deps;
   // Reuses the transport's `chats` (no second controller): the link selects through the same seam the picker uses.
-  props.useConversationDeepLink({ query: props.query, chats: transport.chats, principalId: principalId ?? "", lookupConversation: ports.lookupConversation ?? lookupOwnedConversation,
+  props.useConversationDeepLink({ query: props.query, queryKey: props.conversationQueryKey, chats: transport.chats, principalId: principalId ?? "", lookupConversation: ports.lookupConversation ?? lookupOwnedConversation,
     replaceQuery: ports.replaceQuery ?? replaceBrowserQuery, notify: ports.notify ?? (() => undefined), openDock: ports.openDock ?? (() => undefined) });
   return { ChatPaneView, agentBridge, principalId, ...chrome, ...preferences, ...execution, ...transport, ...agent, ...composer, ...run };
 }
