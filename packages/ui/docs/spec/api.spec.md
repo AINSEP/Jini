@@ -1152,7 +1152,7 @@ These names are also reachable through the current export map. Parameter declara
 | `DEFAULT_CONFIRMATION_TTL_MS` | const; [confirmation-store.ts](../../src/features/mcp-ui/confirmation-store.ts) |
 | `DEFAULT_EXPORT_LABELS`, `STATUS_CLEAR_MS` | const; [ExportDiagnosticsButton.tsx](../../src/react/components/ExportDiagnosticsButton.tsx) |
 | `DEFAULT_FAILURE_SOUND_ID`, `DEFAULT_SUCCESS_SOUND_ID`, `FAILURE_SOUNDS`, `SUCCESS_SOUNDS` | const; [notifications-catalog.ts](../../src/features/notifications/notifications-catalog.ts) |
-| `DEFAULT_INITIALIZED_TIMEOUT_MS`, `DEFAULT_TEARDOWN_TIMEOUT_MS` | const; [useMcpUiHost.ts](../../src/react/mcp-ui/useMcpUiHost.ts) |
+| `DEFAULT_INITIALIZED_TIMEOUT_MS` | const; [useMcpUiHost.ts](../../src/react/mcp-ui/useMcpUiHost.ts) |
 | `DEFAULT_LOCATION_ID` | const; [rules.ts](../../src/features/project-locations/rules.ts) |
 | `DEFAULT_MEDIA_PROVIDER_CATALOG` | const; [constants.ts](../../src/features/media-providers/constants.ts) |
 | `DEFAULT_NOTIFICATIONS_PREFERENCES` | const; [constants.ts](../../src/features/notifications/constants.ts) |

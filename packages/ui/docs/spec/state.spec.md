@@ -59,7 +59,7 @@ The hook starts awaiting-ready with null size and null teardownAcknowledged. Ses
 | requestTeardown outside ready | No-op |
 | Late size after settlement | Updates size; does not change settled state |
 
-Default ready deadline is 4000ms. DEFAULT_TEARDOWN_TIMEOUT_MS is exported compatibility data, not an enforced acknowledgment deadline. Teardown acknowledgment always remains null. Session effects clear watchdog timers on cleanup; there is no persisted handshake or tool transaction ledger.
+Default ready deadline is 4000ms. Teardown acknowledgment always remains null. Session effects clear watchdog timers on cleanup; there is no persisted handshake or tool transaction ledger.
 
 Evidence: `src/react/mcp-ui/{useMcpUiHost.ts,McpUiHost.tsx}` and tests.
 

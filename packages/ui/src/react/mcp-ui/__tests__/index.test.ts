@@ -11,7 +11,6 @@ describe('@jini-ai/ui/mcp-ui barrel', () => {
     expect(reactMcpUi.McpUiHost).toBeTypeOf('function');
     expect(reactMcpUi.useMcpUiHost).toBeTypeOf('function');
     expect(reactMcpUi.subscribeToViewMessages).toBeTypeOf('function');
-    expect(reactMcpUi.DEFAULT_TEARDOWN_TIMEOUT_MS).toBeGreaterThan(0);
     expect(reactMcpUi.DEFAULT_INITIALIZED_TIMEOUT_MS).toBeGreaterThan(0);
   });
 

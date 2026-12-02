@@ -2337,7 +2337,6 @@
    "DEFAULT_INITIALIZED_TIMEOUT_MS": "variable:214d0ce39d",
    "DEFAULT_SECRET_INPUT_TEXT": "variable:1b4d947d78",
    "DEFAULT_SURFACE_STATUS_TEXT": "variable:f5db5ea604",
-   "DEFAULT_TEARDOWN_TIMEOUT_MS": "variable:0e2b8d9eb6",
    "EnumField": "interface:bad52ef3e4",
    "FORCE_LIGHT_SURFACE_THEME": "variable:f793e342c2",
    "FieldReadSpec": "interface:8dc9d78f75",
