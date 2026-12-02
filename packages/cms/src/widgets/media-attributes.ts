@@ -99,9 +99,30 @@ export function mergeMediaClassAttr({ assetClass, markerAttributes, extraClass }
   const parts = [
     assetClass ? attributeValueHtml({ value: assetClass, source: "asset" }) : null,
     markerClass ? attributeValueHtml({ value: markerClass, source: "marker" }) : null,
-    extraClass ? attributeValueHtml({ value: extraClass, source: "asset" }) : null,
   ].filter((part): part is string => part !== null);
-  return parts.length > 0 ? ` class="${parts.join(" ")}"` : "";
+  return foldHtmlAttributesClass({ classAttr: parts.length > 0 ? ` class="${parts.join(" ")}"` : "", extraClass });
+}
+
+/**
+ * Folds a free-text `htmlAttributes`' own `class` token — now allowlisted, unlike the old
+ * `data-*`/`aria-*`-only boundary — into an already-built
+ * ` class="..."` fragment from {@link mergeMediaClassAttr}, appended LAST so it layers on top of
+ * both the asset's own `cssClass` and a marker's own `class` (the existing precedence between
+ * those two is untouched; this is strictly an addition after it). Kept as its own step, rather than
+ * folded into {@link mergeMediaClassAttr} itself, so that function's own asset/marker precedence
+ * rule stays exactly as documented there — this is a third, independent source, not a change to how
+ * the first two combine.
+ *
+ * @param classAttr - {@link mergeMediaClassAttr}'s own return value: either `""` or a full
+ *   ` class="..."` fragment.
+ * @param extraClass - `resolveEmbedHtmlAttributes(...).class`, already allowlist-validated,
+ *   value-untouched — `undefined` when `htmlAttributes` carried no `class` token.
+ * @complexity O(1).
+ */
+export function foldHtmlAttributesClass({ classAttr, extraClass }: { classAttr: string; extraClass: string | undefined }, _optional = {}): string {
+  if (!extraClass) return classAttr;
+  const escaped = attributeValueHtml({ value: extraClass, source: "asset" });
+  return classAttr === "" ? ` class="${escaped}"` : `${classAttr.slice(0, -1)} ${escaped}"`;
 }
 
 /**

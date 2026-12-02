@@ -43,6 +43,7 @@ export interface RenderedBanner { head: string; body: string; htmlAttrs: string;
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 const EMPTY: RenderedBanner = Object.freeze({ head: '', body: '', htmlAttrs: '', problems: [] }) as RenderedBanner;
 
+// MOVED-FROM: @jini-ai/cms consent/html/render.ts consentPolicyHref. Follow-up (P4): delete the cms copy.
 /** Refuse executable/data/protocol-relative links; local pages are the common case. @complexity O(url length). */
 export function safeHref({ url }: { url: string | undefined }, _optional: Record<string, never> = {}): string | null {
   if (!url) return null;

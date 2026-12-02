@@ -31,6 +31,11 @@ export interface ApiTokenAuthArgs {
   env: Readonly<Record<string, string | undefined>>;
 }
 
+/** Whether the API auth gate has been explicitly force-disabled. */
+export function isApiAuthDisabled({ config, env }: ApiTokenAuthArgs, _optional = {}): boolean {
+  return isTruthyEnvFlag({ value: env[config.disableEnvVar] });
+}
+
 /** The configured expected token value, trimmed; `''` when unset. */
 export function apiTokenFromEnv({ config, env }: ApiTokenAuthArgs): string {
   return (env[config.tokenEnvVar] ?? '').trim();
@@ -40,5 +45,5 @@ export function apiTokenFromEnv({ config, env }: ApiTokenAuthArgs): string {
 export function isApiTokenMiddlewareEnabled(
   { config, env }: ApiTokenAuthArgs,
 ): boolean {
-  return apiTokenFromEnv({ config, env }).length > 0 && !isTruthyEnvFlag({ value: env[config.disableEnvVar] });
+  return apiTokenFromEnv({ config, env }).length > 0 && !isApiAuthDisabled({ config, env });
 }

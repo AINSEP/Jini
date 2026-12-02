@@ -44,6 +44,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
 import { randomUUID } from 'node:crypto';
+import { isValidUpsertInput } from './note-upsert.js';
 import { assertSafeSubdir } from './note-subdir.js';
 import { isValidUpsertInput } from './note-upsert.js';
 

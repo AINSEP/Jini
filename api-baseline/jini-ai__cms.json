@@ -8548,7 +8548,8 @@
  "./widgets/site/declared-content-type-owners": {
   "types": "./dist/widgets/site/declared-content-type-owners.d.ts",
   "symbols": {
-   "DECLARED_CONTENT_TYPE_OWNERS": "variable:413e924240"
+   "DECLARED_CONTENT_TYPE_OWNERS": "variable:413e924240",
+   "declaredOwnerFor": "function:2cce297a7a"
   }
  },
  "./widgets/site/preview-render": {
@@ -8567,7 +8568,8 @@
    "WidgetRegionBindingsTable": "interface:2dfea5ade9",
    "WidgetsDatabase": "type:f882353fa5",
    "WidgetsTables": "interface:8521a57382",
-   "widgetRegionBindingRepoFor": "function:6abd12bdfa"
+   "widgetRegionBindingRepoFor": "function:6abd12bdfa",
+   "entryRefsRepoFor": "function:8875c6c8f6"
   }
  },
  "./workspace": {

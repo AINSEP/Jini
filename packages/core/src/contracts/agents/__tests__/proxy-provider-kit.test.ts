@@ -1,4 +1,3 @@
-import { isNonArrayRecord } from '../../../records.js';
 import { describe, expect, it } from 'vitest';
 import {
   extendParsed,
@@ -8,7 +7,9 @@ import {
   SYSTEM_CHECK,
   toolsOption,
   TOOLS_CHECK,
+  isArray,
   isNumber,
+  isRecord,
   isString,
   nonEmptyString,
   pickDefined,
@@ -17,9 +18,9 @@ import {
 } from '../proxy-provider-kit.js';
 
 describe('model-proxy-fields — primitive tests', () => {
-  it('isNonArrayRecord accepts plain objects only', () => {
-    expect([{}, { a: 1 }].map((value) => isNonArrayRecord({ value }))).toEqual([true, true]);
-    expect([null, [], 'x', 1, undefined].map((value) => isNonArrayRecord({ value }))).toEqual([false, false, false, false, false]);
+  it('isRecord accepts plain objects only', () => {
+    expect([{}, { a: 1 }].map((value) => isRecord({ value }))).toEqual([true, true]);
+    expect([null, [], 'x', 1, undefined].map((value) => isRecord({ value }))).toEqual([false, false, false, false, false]);
   });
 
   it('nonEmptyString returns the original (untrimmed) string, or null for blank/non-strings', () => {
@@ -27,9 +28,10 @@ describe('model-proxy-fields — primitive tests', () => {
     expect([' ', '', 5, null].map((value) => nonEmptyString({ value }))).toEqual([null, null, null, null]);
   });
 
-  it('primitive checks and the canonical tools check preserve typeof/array semantics (including NaN)', () => {
+  it('isString/isNumber/isArray are plain typeof/Array.isArray tests (NaN counts as a number)', () => {
     expect([isString({ value: 's' }), isString({ value: 1 })]).toEqual([true, false]);
     expect([isNumber({ value: Number.NaN }), isNumber({ value: '1' })]).toEqual([true, false]);
+    expect([isArray({ value: [] }), isArray({ value: {} })]).toEqual([true, false]);
     expect([TOOLS_CHECK[1]([]), TOOLS_CHECK[1]({})]).toEqual([true, false]);
   });
 });

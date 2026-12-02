@@ -52,6 +52,19 @@ function runSuite(adapterName: string, makeRepo: () => WidgetRegionBindingRepoPo
     assert.deepEqual(rows.map((r) => r.regionKey).sort(), ["footer", "sidebar"]);
   });
 
+  test(`[${adapterName}] markInactive (REQ-14) removes only the targeted region's binding, leaves the widget_area entry untouched (out of this port's scope) and other regions/workspaces intact`, async () => {
+    const repo = makeRepo();
+    await repo.upsert({ workspaceId: WS, regionKey: "footer", areaEntryId: "a1", updatedAt: "2026-07-21T00:00:00.000Z" });
+    await repo.upsert({ workspaceId: WS, regionKey: "sidebar", areaEntryId: "a2", updatedAt: "2026-07-21T00:00:00.000Z" });
+    await repo.upsert({ workspaceId: WS2, regionKey: "footer", areaEntryId: "a3", updatedAt: "2026-07-21T00:00:00.000Z" });
+
+    await repo.markInactive({ workspaceId: WS, regionKey: "footer" });
+
+    assert.equal(await repo.findByRegion({ workspaceId: WS, regionKey: "footer" }), null);
+    assert.equal((await repo.findByRegion({ workspaceId: WS, regionKey: "sidebar" }))?.areaEntryId, "a2");
+    assert.equal((await repo.findByRegion({ workspaceId: WS2, regionKey: "footer" }))?.areaEntryId, "a3", "markInactive must not leak across workspaces");
+  });
+
   test(`[${adapterName}] rebuildForWorkspace (INV-02: the index is always derivable, in full, from live widget_area entries alone) fully replaces the workspace's rows and leaves other workspaces untouched`, async () => {
     const repo = makeRepo();
     await repo.upsert({ workspaceId: WS, regionKey: "footer", areaEntryId: "stale", updatedAt: "2026-07-21T00:00:00.000Z" });

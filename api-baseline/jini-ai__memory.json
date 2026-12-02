@@ -35,7 +35,8 @@
    "enforceVerify": "function:1f407fe2ab",
    "isValidUpsertInput": "function:a08bf4465e",
    "parseEntryFrontmatter": "function:871d235651",
-   "renderEntryFrontmatter": "function:19b3463faf"
+   "renderEntryFrontmatter": "function:19b3463faf",
+   "isValidUpsertInput": "function:a08bf4465e"
   }
  }
 }

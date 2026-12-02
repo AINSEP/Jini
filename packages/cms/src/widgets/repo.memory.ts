@@ -47,6 +47,12 @@ export class InMemoryWidgetRegionBindingRepo implements WidgetRegionBindingRepoP
     return row;
   }
 
+  async markInactive(required: { workspaceId: UUID; regionKey: WidgetRegionKey }): Promise<void> {
+    this.rows = this.rows.filter(
+      (row) => !(row.workspaceId === required.workspaceId && row.regionKey === required.regionKey)
+    );
+  }
+
   async rebuildForWorkspace(required: { workspaceId: UUID; bindings: readonly WidgetRegionBindingRow[] }): Promise<void> {
     const others = this.rows.filter((row) => row.workspaceId !== required.workspaceId);
     this.rows = [...others, ...required.bindings];

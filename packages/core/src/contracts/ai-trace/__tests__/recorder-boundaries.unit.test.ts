@@ -89,15 +89,22 @@ it('attributes delayed tools and merged usage to their HTTP request and starts f
   });
 });
 
-it('keeps missing price null without losing usage', () => {
+it('reports a pricing failure without inventing cost or losing usage', () => {
   const sink = createRecordingAiTraceSink();
+  const failure = new Error('price unavailable');
+  const priceUsage = vi.fn(() => { throw failure; });
+  const onSinkError = vi.fn();
   const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, {
-    now: () => 0, model: 'local-model',
+    now: () => 0, model: 'local-model', priceUsage, onSinkError,
   });
   recorder.start({});
   recorder.observe({ type: 'usage', usage: { input_tokens: 17 } });
   recorder.finish({ outcome: 'succeeded' });
 
+  expect(priceUsage).toHaveBeenCalledExactlyOnceWith({ model: 'local-model', usage: {
+    inputTokens: 17, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null,
+  } });
+  expect(onSinkError).toHaveBeenCalledExactlyOnceWith(failure);
   expect(sink.events.find(event => event.kind === 'model_turn')).toMatchObject({ usage: { inputTokens: 17 }, costUsd: null, costSource: null });
   expect(sink.events.find(event => event.kind === 'run_finished')).toMatchObject({ outcome: 'succeeded', totals: { inputTokens: 17, costUsd: null } });
 });
@@ -117,4 +124,17 @@ it('counts reasoning without exporting it as text in metadata mode and ignores b
   expect(turns).toHaveLength(1);
   expect(turns[0]).toMatchObject({ reasoning: { chars: 7 }, stopReason: 'length' });
   expect(turns[0]?.reasoning).toStrictEqual({ chars: 7 });
+});
+
+it('keeps missing price null without losing usage', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, {
+    now: () => 0, model: 'local-model',
+  });
+  recorder.start({});
+  recorder.observe({ type: 'usage', usage: { input_tokens: 17 } });
+  recorder.finish({ outcome: 'succeeded' });
+
+  expect(sink.events.find(event => event.kind === 'model_turn')).toMatchObject({ usage: { inputTokens: 17 }, costUsd: null, costSource: null });
+  expect(sink.events.find(event => event.kind === 'run_finished')).toMatchObject({ outcome: 'succeeded', totals: { inputTokens: 17, costUsd: null } });
 });

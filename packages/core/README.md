@@ -132,7 +132,7 @@ See the archived provenance ledger for per-file provenance and scope decisions. 
 
 ## Additional entry points
 
-`./contracts/server` also holds the route vocabulary (`Result`, `jsonRoute`, `readJsonBody`, `readQuery`, `createSseStream`, origin checks). `./contracts/server/testing` is an in-memory `Server`; the server conformance suite lives under `src/contracts/server/__tests__/`; `./contracts/server/verified-origin` is the canonical-origin registry.
+`./contracts/server` also holds the route vocabulary (`Result`, `jsonRoute`, `readJsonBody`, `readQuery`, `createSseStream`, origin checks). `./contracts/server/testing` is an in-memory `Server`; `./contracts/server/conformance` supplies the reusable server conformance suite with an injected test runner; `./contracts/server/verified-origin` is the canonical-origin registry.
 
 `./contracts/server` exports `DeclaredPageHosts`, `SecurityHeaderSet`, `CSP_REPORT_ONLY_HEADER`, `isDeclaredOrigin`, `addDeclaredHostsToPolicy`, `withDeclaredHosts`, and `isSameOriginBrowserWrite`: pure report-only CSP declared-host helpers and a host-only browser-write predicate with Fetch Metadata checks.
 

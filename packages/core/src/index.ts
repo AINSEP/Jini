@@ -73,6 +73,7 @@ export type { AgentToolSideEffect, AgentToolActorClassRule, AgentToolDefinition 
 
 export * from "./registration-kit.js";
 export {
+  createApprovalProposalStore, createPreparedBatchHandler, type ApprovalSchedulerPort,
   APPROVAL_WAIT_TIMEOUT_MS, snapshotAccessApproval, resolveApproval, createApprovalHandler,
   expandBatchContexts, createBatchApprovalHandler, applyApprovalPolicy,
   type AccessApprovalResource, type AccessApprovalDescription, type ApprovalPlan, type ApprovalAnswer,

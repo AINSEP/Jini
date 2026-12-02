@@ -47,7 +47,12 @@ export interface TerminalSessionState {
   readonly signal: string | null;
 }
 
+export interface TerminalSession extends TerminalSessionState {
+  readonly projectId: string | null;
+}
+
 export interface CreateTerminalOptions {
+  projectId?: string | null;
   cwd: string;
   cols?: number;
   rows?: number;
@@ -74,9 +79,9 @@ export interface CreateTerminalServiceOptions {
 }
 
 export interface TerminalService {
-  create(options: CreateTerminalOptions): Promise<TerminalSessionState>;
-  get(id: string): TerminalSessionState | null;
-  list(): TerminalSessionState[];
+  create(options: CreateTerminalOptions): Promise<TerminalSession>;
+  get(id: string): TerminalSession | null;
+  list(filter?: { projectId?: string | null }): TerminalSession[];
   write(id: string, input: string): boolean;
   resize(id: string, cols: number, rows: number): boolean;
   kill(id: string, signal?: string): boolean;
@@ -84,4 +89,5 @@ export interface TerminalService {
   attach(id: string, lastEventId: number, sink: TerminalSseSink): 'attached' | 'ended' | 'not-found';
   detach(id: string, sink: TerminalSseSink): void;
   shutdownActive(options?: { graceMs?: number }): Promise<void>;
+  isTerminal(status: string): boolean;
 }

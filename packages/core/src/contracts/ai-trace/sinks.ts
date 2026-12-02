@@ -1,6 +1,7 @@
 /**
  * @module ai-trace/sinks
- * Fan-out with destination capture policies, plus the in-memory recording sink.
+ * The two backend-free sinks: `noop` (tracing off costs one no-op call per event) and
+ * `recording` (in-memory; tests, local debugging, and the swap-proof reference).
  */
 import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceSink } from './types.js';
 
@@ -20,6 +21,17 @@ function eventForCapture({ event, mode }: { event: AiTraceEvent; mode: AiContent
       const unhandled: never = event;
       throw new TypeError(`Unknown AI trace event kind: ${String((unhandled as { kind?: unknown }).kind)}`);
     }
+  }
+}
+
+export const noopAiTraceSink: AiTraceSink = { record: () => {} };
+
+/** Calls `load` right away and settles with its result; a synchronous throw becomes a rejection. */
+function settleSync<T>({ load }: { load: () => T | PromiseLike<T> }, _optional = {}): Promise<T> {
+  try {
+    return Promise.resolve(load());
+  } catch (error) {
+    return Promise.reject(error);
   }
 }
 
@@ -61,7 +73,65 @@ export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink
   };
 }
 
+const DEFAULT_LAZY_SINK_QUEUE = 1_000;
+
 /** Reporting is best effort too: a host logger must never turn a tracing failure into a run failure. */
 export function reportError({ error, onError }: { error: unknown; onError: ((error: unknown) => void) | undefined }, _options: Record<string, never> = {}): void {
   try { onError?.(error); } catch { /* Tracing error reporting has no effect on application work. */ }
+}
+
+/**
+ * A sink usable synchronously while its backend loads asynchronously (hosts build their run
+ * lifecycle at module load; a vendor SDK is a dynamic import). Events queue until `load` settles,
+ * bounded so a backend that never loads cannot grow memory; overflow drops the oldest event and
+ * is counted in `dropped`. A rejected load degrades to noop and is reported once.
+ * @param required - Backend factory; synchronous throws and rejected initialization are contained.
+ * @param options - Queue bound, load-error reporter, and delivery/cleanup error reporter.
+ * @returns A guarded sink whose `ready` fulfills after initialization and isolated queued replay.
+ * @complexity O(q) replay and overflow eviction for a queue bounded to q events; O(1) live delivery.
+ */
+export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSink> }, { maxQueued = DEFAULT_LAZY_SINK_QUEUE, onLoadError, onSinkError }: { maxQueued?: number; onLoadError?: (error: unknown) => void; onSinkError?: (error: unknown) => void } = {}): AiTraceSink & { readonly ready: Promise<void>; readonly dropped: () => number } {
+  let target: AiTraceSink | null = null;
+  let queue: AiTraceEvent[] = [];
+  let dropped = 0;
+  function deliver(event: AiTraceEvent): void {
+    try { target?.record(event); } catch (error) { reportError({ error, onError: onSinkError }); }
+  }
+  // Invoke load synchronously for existing hosts, but contain a synchronous throw as well as rejection.
+  const loading = settleSync({ load });
+  const ready = loading.then(
+    (sink) => {
+      target = sink;
+      for (const event of queue) deliver(event);
+    },
+    (error: unknown) => {
+      target = noopAiTraceSink;
+      reportError({ error, onError: onLoadError });
+    },
+  ).finally(() => {
+    queue = [];
+  });
+  return {
+    ready,
+    dropped: () => dropped,
+    record(event) {
+      if (target) {
+        deliver(event);
+        return;
+      }
+      if (queue.length >= maxQueued) {
+        queue.shift();
+        dropped += 1;
+      }
+      queue.push(event);
+    },
+    flush: async () => {
+      await ready;
+      try { await target?.flush?.(); } catch (error) { reportError({ error, onError: onSinkError }); }
+    },
+    shutdown: async () => {
+      await ready;
+      try { await target?.shutdown?.(); } catch (error) { reportError({ error, onError: onSinkError }); }
+    },
+  };
 }

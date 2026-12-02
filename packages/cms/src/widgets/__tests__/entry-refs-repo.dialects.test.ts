@@ -4,7 +4,7 @@ import { sql } from "kysely";
 
 import { describeEachDialect, type ContentKernel } from "../../core/__tests__/support/dialect-matrix.js";
 import type { EntryRefRow } from "../ports.js";
-import { SqlEntryRefsRepo } from "../sql/index.js";
+import { entryRefsRepoFor } from "../sql/index.js";
 
 /**
  * @file The entry-refs repo's one Kysely body on every dialect (`describeEachDialect` + ONE
@@ -28,7 +28,7 @@ function ref(sourceEntryId: string, targetId: string, overrides: Partial<EntryRe
 }
 
 function repos(kernel: ContentKernel) {
-  return { kernel, repo: new SqlEntryRefsRepo({ kernel, tables: { entryRefs: "fixture_refs" } }) };
+  return { kernel, repo: entryRefsRepoFor({ kernel, tables: { entryRefs: "fixture_refs" } }) };
 }
 
 describeEachDialect({ title: "entry refs repo", options: {

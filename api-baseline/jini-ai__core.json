@@ -323,7 +323,11 @@
    "withNormalizationNotes": "function:04d3c0af48",
    "withSchemaOnRejection": "function:4157f5fc86",
    "withToolMetadata": "function:e15548ad4c",
-   "withoutBatchGuidance": "function:29c49bf698"
+   "withoutBatchGuidance": "function:29c49bf698",
+   "createApprovalProposalStore": "function:7928fc209a",
+   "createPreparedBatchHandler": "function:ac2ec74c68",
+   "ApprovalSchedulerPort": "interface:6940eaa78b",
+   "isApiAuthDisabled": "function:a91ec793c8"
   }
  },
  "./admin-runtime": {
@@ -483,7 +487,11 @@
    "RuntimeReasoningOption": "interface:3f0fb9e694",
    "RuntimeSelectionError": "class:a47f9d0728",
    "RuntimeStdoutPolicy": "type:5db926d6f7",
-   "WorkspaceContextItem": "interface:95f545c991"
+   "WorkspaceContextItem": "interface:95f545c991",
+   "RuntimeLock": "type:6b73a4f22e",
+   "RuntimeLockHold": "type:6766a6f9ad",
+   "RuntimeLockAcquireContext": "type:69d9f93ea5",
+   "RuntimeLockHandoffContext": "type:3e2ff8742b"
   }
  },
  "./contracts/agents/inventory": {
@@ -520,7 +528,9 @@
    "parseToolsProxyRequest": "function:b1bc6d2851",
    "pickDefined": "function:e3da6cbcad",
    "requiredFieldError": "function:bba34e4d8b",
-   "toolsOption": "function:96386bda4a"
+   "toolsOption": "function:96386bda4a",
+   "isArray": "variable:d9f576830c",
+   "isRecord": "function:cc9d7a8718"
   }
  },
  "./contracts/ai-trace": {
@@ -545,7 +555,11 @@
    "createAiTraceRecorder": "function:ee759b2278",
    "createFanOutAiTraceSink": "function:a66a619395",
    "createRecordingAiTraceSink": "function:421d77e2b0",
-   "normalizeAiUsage": "function:dede2b2e8f"
+   "normalizeAiUsage": "function:dede2b2e8f",
+   "noopAiTraceSink": "variable:2dcccde323",
+   "createLazyAiTraceSink": "function:242bd2d5a5",
+   "captureText": "function:97893930be",
+   "classifyToolError": "function:b03090deea"
   }
  },
  "./contracts/blob": {
@@ -576,7 +590,9 @@
    "CapabilityInputSchema": "interface:6f68b2373f",
    "CapabilityRisk": "type:114187996c",
    "CapabilitySurface": "type:b1769dbc33",
-   "findCapabilityInputError": "function:b9f572b62a"
+   "findCapabilityInputError": "function:b9f572b62a",
+   "findCapability": "function:4828f3e91e",
+   "availableCapabilities": "function:6bd5ac720a"
   }
  },
  "./contracts/cards": {
@@ -1161,7 +1177,8 @@
    "collectProcessTreePids": "function:98af1fbfb4",
    "omitEnvironmentKeys": "function:6cd109c7af",
    "planCmdShimInvocation": "function:c979a89fb2",
-   "planCommandInvocation": "function:332b35b2f9"
+   "planCommandInvocation": "function:332b35b2f9",
+   "TerminalSession": "interface:8945cd8764"
   }
  },
  "./contracts/runtime/testing": {
@@ -1261,7 +1278,8 @@
    "withDeclaredHosts": "function:5c5f2958e5",
    "withHostReporter": "function:6299d78270",
    "withRouteMiddleware": "function:0dfab2b00b",
-   "withServerMiddleware": "function:a2d6ffd1ce"
+   "withServerMiddleware": "function:a2d6ffd1ce",
+   "matchServerPath": "function:c24a3af40a"
   }
  },
  "./contracts/server/security-headers": {
@@ -3738,6 +3756,14 @@
   "types": "./dist/tool-metadata/workspace.d.ts",
   "symbols": {
    "toolMetadata": "variable:cc8e563c69"
+  }
+ },
+ "./contracts/server/conformance": {
+  "types": "./dist/contracts/server/conformance.d.ts",
+  "symbols": {
+   "ConformanceRunner": "interface:fcf38022fa",
+   "ConformanceTarget": "interface:b511b1f326",
+   "serverConformance": "function:8808ec27f5"
   }
  }
 }
