@@ -23,7 +23,8 @@ export function bindPublishContentTools<TDeps extends object>({ resolveDeps }: {
       const makePublishContentDeps = buildPublishContentDeps && (() => buildPublishContentDeps(routeDeps));
       // Host-bound publishing callbacks close over this bag too; give them the same HTTP projection
       // as pull hooks, rather than adding it only after the host has captured its dependencies.
-      const deps = resolveDeps({ routeDeps: makePublishContentDeps ? { ...routeDeps, makePublishContentDeps } : routeDeps });
+      // Always snapshot the bag so captured callbacks ignore later host dependency replacements.
+      const deps = resolveDeps({ routeDeps: { ...routeDeps, ...(makePublishContentDeps ? { makePublishContentDeps } : {}) } });
       return buildPublishContentRegistrations({ surfaces, routeDeps: makePublishContentDeps ? { ...deps, makePublishContentDeps } : deps });
     } };
   }

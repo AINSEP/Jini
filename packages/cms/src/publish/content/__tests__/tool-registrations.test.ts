@@ -346,3 +346,36 @@ it("host-bound publish callbacks capture the same content projection as pull hoo
   expect(await handler(ctx({}))).toEqual({ marker: "HTTP importer" });
   expect(buildPublishContentDeps).toHaveBeenCalledExactlyOnceWith(f.deps);
 });
+
+it.each([false, true])("snapshots host dependencies before binding publish and pull callbacks (projection: %s)", async withProjection => {
+  const f = fixture();
+  const originalPort = { marker: "initial" };
+  const host = { ...f.deps, hostPort: originalPort };
+  const captured: typeof host[] = [];
+  const pullPorts: typeof originalPort[] = [];
+  const tools = bindPublishContentTools({ resolveDeps: ({ routeDeps }: { routeDeps: typeof host }, _optional = {}): PublishContentToolDeps => {
+    captured.push(routeDeps);
+    return {
+      ...routeDeps,
+      publishContentFromTool: async (_required, _options = {}) => routeDeps.hostPort,
+      pullAndStageFromPeer: async (required, _options = {}) => {
+        pullPorts.push(routeDeps.hostPort);
+        return f.pullAndStageFromPeer(required);
+      },
+    };
+  } });
+  const buildPublishContentDeps = vi.fn(() => ({ workspaceId: "w", clock: f.deps.clock, idGen: f.deps.idGen, ports: {} }));
+  const registrations = tools.contributePublishContentTools(withProjection ? { buildPublishContentDeps } : {})
+    .build(host, { surfaceExchanges: {} as never });
+  host.hostPort = { marker: "replacement" };
+  const publish = registrations.find(tool => tool.descriptor.id === PUBLISH_CONTENT_PUBLISH_TOOL_ID)!.handler;
+  const pull = registrations.find(tool => tool.descriptor.id === "publish_content_plan_pull")!.handler;
+  expect(await publish(ctx({}))).toBe(originalPort);
+  await pull(ctx({ peerId: "explicit" }));
+  expect(pullPorts).toEqual([originalPort]);
+  expect(captured[0]).not.toBe(host);
+  expect(captured[0]?.clock).toBe(host.clock);
+  expect(captured[0]?.makePublishContentDeps).toEqual(withProjection ? expect.any(Function) : undefined);
+  expect(host.makePublishContentDeps).toBeUndefined();
+  expect(buildPublishContentDeps).not.toHaveBeenCalled();
+});
