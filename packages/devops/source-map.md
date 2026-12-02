@@ -1,5 +1,16 @@
 # Deployment tool extraction provenance
 
+## adm-deployment composition (2026-12-01)
+
+The Tovu `apps/admin/src/features/deployment/StaticSiteTab.tsx` composition now lives in
+`src/deploy/react/StaticSiteTab.tsx` as `createStaticSiteTabProps`. It reuses this package's
+`bindStaticExport`, `bindStaticPublish` and `bindPublishCredentials`; no controller logic is copied.
+The three Tovu `hooks/use-{static-export,static-publish,publish-credentials}.hooks.ts` wrappers are
+deleted. Their host collaborators are injected through Tovu's existing API dependency adapters.
+Tovu retains the tab binding, explicit host controller inputs, product copy and capability policy. Generic composition tests
+live alongside the existing controller and screen suites in `y5-static-site.test.tsx`; Tovu suites
+using its HTTP errors, credential copy, query provider and product routes remain host integration tests.
+
 EXTRACT-S9 C4 original host source: the original host repository commit `67ae377e9200503d767aa7c3a0e65d9ea2e6ba78`, `apps/website/src/features/deployments/deploy-ops/{run-ops,secrets,typed-secret-card,tool-registrations,registry}.ts`.
 
 The C4 seam keeps runtime in that host's `portable/ops-*.ts`, introduces consumer-only types in `src/deploy/ops-tool-contracts.ts`, and binds existing host policy. The subsequent mechanical move copies those exact runtime bodies into this package's `src/deploy/ops-*.ts`; source/provenance SHAs and the exact inventory are in the paired report. Core shapes are imported, host-specific implementations stay with the host, and source why-comments are preserved except any exact real guard rejections listed in the report.

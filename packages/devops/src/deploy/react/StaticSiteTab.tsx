@@ -1,9 +1,9 @@
 import type { ChangeEvent, ComponentType } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
-import type { StaticExportController } from "./hooks/use-static-export.hooks.js";
-import type { StaticPublishController } from "./hooks/use-static-publish.hooks.js";
-import type { PublishCredentialRowState, PublishCredentialsController } from "./hooks/use-publish-credentials.hooks.js";
+import { bindStaticExport, type StaticExportController } from "./hooks/use-static-export.hooks.js";
+import { bindStaticPublish, type StaticPublishController } from "./hooks/use-static-publish.hooks.js";
+import { bindPublishCredentials, type PublishCredentialRowState, type PublishCredentialsController } from "./hooks/use-publish-credentials.hooks.js";
 import { credentialFieldHandleId } from "./rules.js";
 import type { DeploymentCapability } from "./rules.js";
 import { CapabilityList, StaticSiteIcon, StepDoneIcon } from "./deployment-visuals.js";
@@ -297,5 +297,33 @@ function chosenCredentialIdForTarget(controller: PublishCredentialsController, t
 export function bindStaticSiteTab(required: StaticSiteTabProps, _optional = {}) {
   return function BoundStaticSiteTab(_required: Record<string, never>, _optional = {}) {
     return <StaticSiteTab {...required} />;
+  };
+}
+
+export interface StaticSiteTabBinding {
+  staticExport: Parameters<typeof bindStaticExport>[0];
+  staticPublish: Parameters<typeof bindStaticPublish>[0];
+  publishCredentials: Parameters<typeof bindPublishCredentials>[0];
+  hooks: Pick<StaticSiteTabProps["hooks"], "useAdminLocale" | "useWiredCopyToClipboard">;
+  kit: StaticSiteTabProps["kit"];
+  deps: StaticSiteTabProps["deps"];
+}
+
+/** Compose the export, publish and credential controllers once, outside render. Hosts supply
+ * every hook, port, translator, timer, visual and product policy; no browser or provider is chosen
+ * here. Keep the injected hook props so tests and other hosts can replace each controller. */
+export function createStaticSiteTabProps(required: StaticSiteTabBinding, _optional = {}): StaticSiteTabProps {
+  const useStaticExport = bindStaticExport(required.staticExport);
+  const useStaticPublish = bindStaticPublish(required.staticPublish);
+  const usePublishCredentials = bindPublishCredentials(required.publishCredentials);
+  return {
+    kit: required.kit,
+    deps: required.deps,
+    hooks: {
+      ...required.hooks,
+      useStaticExportHook: () => useStaticExport({}),
+      useStaticPublishHook: () => useStaticPublish({}),
+      usePublishCredentialsHook: usePublishCredentials,
+    },
   };
 }

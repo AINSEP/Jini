@@ -48,6 +48,19 @@ test('public entry points expose orchestration', () => {
   expect(typeof electron.verifyAsarAgainstSource).toBe('function');
 });
 
+test('static-site screen and controller subpaths retain browser runtime metadata and declarations', () => {
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  for (const entry of ['StaticSiteTab', 'hooks/use-static-export.hooks', 'hooks/use-static-publish.hooks', 'hooks/use-publish-credentials.hooks']) {
+    const subpath = `./deploy/react/${entry}`;
+    expect(manifest.exports[subpath]).toEqual({
+      types: `./dist/deploy/react/${entry}.d.ts`,
+      import: `./dist/deploy/react/${entry}.js`,
+      default: `./dist/deploy/react/${entry}.js`,
+    });
+    expect(manifest.jini.entries[subpath]).toBe('browser');
+  }
+});
+
 
 
 
