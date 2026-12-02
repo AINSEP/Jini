@@ -32,5 +32,5 @@ export function useMediaCardMetadata(
 ) {
   const byteSize = item.byteSize == null ? null : formatters.formatByteSize({ bytes: item.byteSize }, { locale });
   const uploadDate = formatters.formatUploadDate?.({ createdAt: item.createdAt }, viewerTimeZone === undefined ? { locale } : { locale, viewerTimeZone }) ?? null;
-  return { byteSize, uploadDate, uploadDateTime: uploadDate ? item.createdAt : undefined };
+  return { byteSize, uploadDate, uploadDateTime: uploadDate ? item.createdAt : undefined, metadataSeparator: byteSize && uploadDate ? " · " : "", hasMetadata: byteSize !== null || uploadDate !== null };
 }

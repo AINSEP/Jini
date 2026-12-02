@@ -29,7 +29,7 @@ export const LIBRARY_MAX_BYTES = MEDIA_MAX_UPLOAD_BYTES;
 export const LIBRARY_ACCEPT = LIBRARY_EXTENSIONS.map((ext) => `.${ext}`).join(",");
 
 /** Lower-case extension after the last dot, or `""` when the name has none. */
-function libraryExtension({ filename }: { filename: string }, _optional = {}): string {
+export function libraryExtension({ filename }: { filename: string }, _optional = {}): string {
   const dot = filename.lastIndexOf(".");
   return dot > 0 ? filename.slice(dot + 1).toLowerCase() : "";
 }

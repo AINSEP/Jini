@@ -1,3 +1,4 @@
+import { addPluginTabSoonTag, marketplaceTabSoonTag } from "./add-plugin-tab-soon.js";
 import type { AgentPluginInstallPort } from "../integrations/agent-plugin-ports.js";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
 import { type SettingsDialogTab } from "../../react/kit.js";
@@ -77,6 +78,7 @@ function addAgentPluginsTab(required: Parameters<typeof agentPluginsTabs>[0], _o
   const { t } = controller;
   return {
       id: "add",
+      ...optionalNavHint({ value: addPluginTabSoonTag({ locale: controller.locale, translateAdminNavLabel: props.deps.translateAdminNavLabel }) }),
       label: t("Add a plugin"),
       icon: <UploadIcon />,
       title: t("Agent Plugins"),
@@ -93,10 +95,15 @@ function marketplaceAgentPluginsTab(required: Parameters<typeof agentPluginsTabs
   return {
       id: "marketplace",
       label: t("Marketplace"),
-      navHint: translateAdminNavLabel({ locale, key: "Soon" }),
+      ...optionalNavHint({ value: marketplaceTabSoonTag({ locale, translateAdminNavLabel }) }),
       icon: <MarketplaceIcon />,
       title: t("Agent Plugin Marketplace"),
       subtitle: t("A future place to discover portable Agent Plugins."),
       panel: <MarketplacePanel t={t} deps={deps} />,
     };
+}
+
+/** Omit the hint when a flag disables it, preserving exact optional props. */
+function optionalNavHint({ value }: { value: string | undefined }, _options = {}): { navHint?: string } {
+  return value === undefined ? {} : { navHint: value };
 }

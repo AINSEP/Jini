@@ -219,7 +219,7 @@ function RenameField({ item, controller }: { item: AdminMedia; controller: Libra
   );
 }
 
-function DocumentsTab({ controller }: { controller: LibraryController }) {
+export function DocumentsTab({ controller }: { controller: LibraryController }) {
   const { t, documents, listError, userNames, trashingId } = controller;
   if (listError) return <div className="jini-notice jini-notice-error">{listError}</div>;
   if (!documents) return <div className="jini-notice">{t("Loading documents…")}</div>;

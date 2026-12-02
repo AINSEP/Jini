@@ -17,10 +17,10 @@ export type LoadView<T> =
 /** The server's caller-safe message for a failed request, or a generic line. Pure. */
 export function errorMessage(
   { error, ApiError }: { error: unknown; ApiError: EmailLoadApiError },
-  _options: Record<string, never> = {},
+  { fallback = "Something went wrong. Try again." }: { fallback?: string } = {},
 ): string {
   if (error instanceof ApiError && error.message) return error.message;
-  return "Something went wrong. Try again.";
+  return fallback;
 }
 
 /** Whether a failure is a permission refusal (403). Pure. */

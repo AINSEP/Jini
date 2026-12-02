@@ -11,6 +11,13 @@ import type { EmailLoadApiError } from "./email-load.hooks.js";
  * "Status unavailable", never "Not set up": an outage must not read as a fact about the site.
  */
 
+/**
+ * @file All of the Email screen's state (phase 1: configuration diagnostics only). `Email.tsx` is
+ * markup only. Design: `ADS-memory/reports/2026-10-22-email-page-design-codex.md`.
+ *
+ * One read, `GET …/system/mail-status` — the same call `MailStatusBanner` makes. A failed read is
+ * "Status unavailable", never "Not set up": an outage must not read as a fact about the site.
+ */
 /** Where the status read stands. `forbidden` is a 403 (`admin.forms.manage` missing). */
 export type EmailStatusView =
   | { kind: "loading" }
@@ -68,4 +75,3 @@ export function useEmail(required: { port: EmailPort; locale: string; ApiError: 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { view, locale, retry };
 }
-

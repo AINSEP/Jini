@@ -17,14 +17,50 @@ interface IntegrationsApiDeps {
 
 /** The daemon sends admission arrays under a required report; keep malformed reports fail-fast.
  * Older daemons omit isPreset, so its absence must survive normalization. */
+  /**
+ * The wire shape `GET .../mcp-servers/admissions` (C-008) actually sends, BEFORE
+ * `getExternalMcpAdmissions` normalizes it into {@link AdminFederatedAdmissionEntry} — one
+ * entry per connection, exactly `federation-admissions-route.ts`'s own
+ * `FederationAdmissionsRouteDeps.reports` shape, serialized untouched: that daemon route "is a pure
+ * serializer, never a reshape point" by its own header, and `admin-http/routes/external-mcp/
+ * admissions.ts` (C-008's own proxy) deliberately treats the body as `unknown` and relays it
+ * VERBATIM too — proven by `admin-external-mcp-admissions-routes.test.ts`'s "a live daemon's real
+ * report is relayed verbatim" test, which this type must keep matching rather than the other way
+ * around.
+ *
+ * So every admission field arrives nested one level deeper than {@link AdminFederatedAdmissionEntry}
+ * declares — under `report`, not on the entry itself. Before `getExternalMcpAdmissions` normalized
+ * this (ADM-003, 2026-09-08), `entry.admitted` (and every sibling field) was `undefined` for EVERY
+ * connection the daemon ever reported, which is what crashed `<ExternalMcpSettingsPanel>`:
+ * `external-mcp-admissions-rules.ts`'s several reads of it (`connectionLevelEntry`,
+ * `liveOnlyEntries`, `describeConnectionDrift`, `removedButStillRunningEntry`) all assumed the flat
+ * shape and none of them were guarded, because that file's contract — matching what
+ * `AdminFederatedAdmissionEntry` has always declared — was never wrong; only this one wire hop
+ * silently violated it. This type documents the wire's REAL shape so that hop can close the gap
+ * itself, instead of every downstream reader growing a defensive `?.` that would collapse a real
+ * empty admitted set and a missing one into the same silent zero (see that function's own doc on
+ * why `savedAllowedToolNames === undefined` is load-bearing, not a default).
+ */
 interface RawAdmissionConnection {
   readonly connectionId: string;
+  /** Absent for an older daemon build that predates this field — see
+   *  {@link AdminFederatedAdmissionEntry.isPreset}'s own doc on why that must NOT default to `false`. */
   readonly isPreset?: boolean;
   readonly report: Pick<AdminFederatedAdmissionEntry,
     "admitted" | "refused" | "allowlistedButAbsent" | "writeAllowedButNotAllowlisted">;
 }
 
 /** Flatten the nested wire report without inventing defaults or copying its arrays. */
+/** Un-nests one {@link RawAdmissionConnection} into the flat {@link AdminFederatedAdmissionEntry}
+ *  contract every other reader in this app is written against. `isPreset` is copied only when the
+ *  wire actually sent it, never defaulted, for the same reason the type doc above states.
+ *  `raw.report.*` below is read unguarded on purpose: the host's federation-admissions route types
+ *  `report` non-optional and `:61` (`res.status(200).json({ connections: deps.reports })`) is a pure
+ *  pass-through of that same typed value, in the same process — the producer's type IS the
+ *  serializer's input, not a second, independently-authored type the wire could drift out of sync
+ *  with (that drift, across a boundary, is what `admitted`/`refused`/etc. being nested under `report`
+ *  in the first place actually was — see {@link RawAdmissionConnection}'s own doc). No guard needed.
+ *  @complexity O(1) — copies four already-computed arrays, does not iterate them. */
 function flattenAdmissionConnection(raw: RawAdmissionConnection): AdminFederatedAdmissionEntry {
   return {
     connectionId: raw.connectionId,

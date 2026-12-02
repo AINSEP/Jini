@@ -35,6 +35,12 @@ export interface ConsentSettingsSnapshot {
   editor: ConsentEditorLimits;
 }
 
+export interface ConsentDetectedItem {
+  tag: string;
+  category: string;
+  source: string | null;
+}
+
 export interface ConsentReadiness {
   ready: boolean;
   enabled: boolean;

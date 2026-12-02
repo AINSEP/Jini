@@ -129,3 +129,18 @@ export const MEDIA_ADDONS_I18N: Record<string, Record<string, string>> = {
     "That media item wasn't found.": "সেই মিডিয়া আইটেমটি পাওয়া যায়নি।", "Extra large": "অতি বড়", "Size": "আকার", "Small": "ছোট", "Medium": "মাঝারি", "Large": "বড়", "Upload video": "ভিডিও আপলোড করুন", "Upload image or video": "ছবি বা ভিডিও আপলোড করুন",
   },
 };
+
+/** Original area slices share the consolidated translations. */
+function addonSlice({ keys }: { keys: readonly string[] }, _options = {}): Record<string, Record<string, string>> {
+  return Object.fromEntries(Object.entries(MEDIA_ADDONS_I18N).map(([locale, dictionary]) => [
+    locale, Object.fromEntries(keys.flatMap(key => dictionary[key] === undefined ? [] : [[key, dictionary[key]]])),
+  ]));
+}
+export const MEDIA_AUDIT_STRINGS = addonSlice({ keys: ["Close", "Previous asset", "Next asset", "Media", "Loading media…"] });
+export const MEDIA_IMPORT_STRINGS = addonSlice({ keys: ["Remote image URL", "Import from URL", "Importing…", "Imported image alt text (optional)", "Could not import media."] });
+export const MEDIA_DIALOG_STRINGS = addonSlice({ keys: ["Upload image", "Import", "Enter an https:// image URL.", "https"] });
+export const MEDIA_PROVENANCE_STRINGS = addonSlice({ keys: ["Created by", "Unknown", "Provider", "Model"] });
+export const MEDIA_TRASH_STRINGS = addonSlice({ keys: ["Items moved to Trash now are permanently deleted after {days} days. Items trashed earlier keep the date shown on their row.", "{days} days left", "Trash is empty.", "Media you trash appears here.", "Restore", "failed to restore"] });
+export const MEDIA_SHAPE_STRINGS = addonSlice({ keys: ["Long image"] });
+export const MEDIA_LINK_STRINGS = addonSlice({ keys: ["That media item wasn't found."] });
+export const MEDIA_TOOLBAR_STRINGS = addonSlice({ keys: ["Extra large", "Size", "Small", "Medium", "Large", "Upload video", "Upload image or video"] });

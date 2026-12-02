@@ -114,3 +114,27 @@ export function siteKeyBanner({ state, t }: { state: DashboardSiteKeyState | und
   const key = state === undefined ? null : SITE_KEY_WARNINGS.get(state) ?? null;
   return { showSiteKeyBanner: key !== null, siteKeyBannerMessage: key === null ? "" : t(key) };
 }
+
+/**
+ * Site-key plan (2026-09-24) §A.6. Whether the dashboard should show the site-key warning banner.
+ * Only 3 of the 5 {@link AdminSiteKeyState} values are urgent enough to interrupt the landing
+ * screen: `"missing-with-data"` (saved credentials exist but nothing can open them),
+ * `"mismatch"` (the active key doesn't match what the data was sealed under), and `"invalid"` (a
+ * source was found but fails hex validation). Plain `"missing"` is the ordinary state of a brand
+ * new site before its first key is minted at boot (`ensureSiteKey`) — not an error, so no banner.
+ * `"active"` is the normal case. `undefined` (status still loading, or the fetch failed and was
+ * swallowed — see `use-dashboard.hooks.ts`) also renders nothing, the same fail-closed default
+ * {@link shouldShowDefaultPasswordBanner} uses for its own advisory nag: a transient fetch error
+ * must never be read as "something is wrong with your site key" any more than as "it's fine".
+ *
+ * @complexity O(1).
+ * Now: the state type here is {@link DashboardSiteKeyState}.
+ */
+export function shouldShowSiteKeyBanner({ state }: { state: DashboardSiteKeyState | undefined }, _options = {}): boolean {
+  return state !== undefined && SITE_KEY_WARNINGS.has(state);
+}
+
+/** The warning's translated copy; unknown states deliberately have no message. */
+export function siteKeyBannerCopy(required: { state: DashboardSiteKeyState | undefined; t: Translate }, _options = {}): string {
+  return siteKeyBanner(required).siteKeyBannerMessage;
+}

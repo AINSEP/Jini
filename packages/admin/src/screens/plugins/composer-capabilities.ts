@@ -35,6 +35,19 @@ export type ComposerHostBinding =
     };
 
 /**
+ * A previewable capability's content, carried through the projection ahead of any UI that renders
+ * it. Added reconciling the Agent Plugins adapter's candidate descriptor shape
+ * (`src/features/agent-plugins/capability-projection.ts`'s `AgentPluginCapabilityPreview`) — a
+ * Skill's real markdown is genuinely previewable data today, even though `AssistantDock` has no
+ * preview surface yet to show it in (debate 3's "previewable but structurally inert" applies to
+ * execution, not to whether the data exists to preview).
+ */
+export interface ComposerCapabilityPreview {
+  readonly kind: "markdown";
+  readonly content: string;
+}
+
+/**
  * One capability the composer can discover, paired with how to resolve a selection of it into an
  * effect. `resolve` is omitted for an item with no execution beyond its own `insertText`/`label`
  * macro, an existing client-local route (e.g. `/mcp`), or a source-level decision that the item is
@@ -52,6 +65,14 @@ export interface ComposerCapability {
   readonly groupLabel: string;
   readonly item: ComposerDiscoveryItem;
   readonly resolve?: (required: { argument: string | null | undefined }, optional?: Record<string, never>) => ComposerHostBinding;
+  /** See {@link ComposerCapabilityPreview}. Absent for a capability with nothing to preview. */
+  readonly preview?: ComposerCapabilityPreview;
+  /**
+   * A source-specific cache/invalidation key — e.g. an installed package's content digest. Unused
+   * by `projectComposerCapabilities` and set by no source today; carried through so a future source
+   * doesn't need a second contract change to add one.
+   */
+  readonly revision?: string;
   /**
    * When set, selecting this capability pins a removable chip to the composer instead of doing
    * anything to the draft — added 2026-08-21 so the "UI/UX Design (Agent Plugin)" row actually

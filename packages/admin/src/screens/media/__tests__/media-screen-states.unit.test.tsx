@@ -22,7 +22,7 @@ const props = {
     deps: { MEDIA_GRID_SIZE_STORAGE_KEY: "grid", mediaTranslate: ({ key }: { key: string }) => key, mediaFileName },
     hooks: {
         useMediaGridSizeHook: () => ["medium", vi.fn()],
-        useMediaCardDetailsHook: () => ({ isPhone: false }),
+        useMediaCardDetailsHook: ({ onToggleEdit }) => ({ isPhone: false, openDetails: onToggleEdit }),
         useMediaPreviewHook: () => ({ shape: null }), useMediaCardMetadataHook: () => ({}),
     },
     kit: {
@@ -41,7 +41,7 @@ it("uses the host filename in the card title and phone details label", () => {
   expect(screen.getByText("host-file.png")).toBeTruthy();
   expect(mediaFileName).toHaveBeenCalledWith({ title: "Original", contentType: "image/png" });
   rerender(<MediaLibraryPanel {...props} visibleMedia={[item]} deps={{ ...props.deps, mediaFileName }}
-    hooks={{ ...props.hooks, useMediaCardDetailsHook: () => ({ isPhone: true }) }} />);
+    hooks={{ ...props.hooks, useMediaCardDetailsHook: ({ onToggleEdit }) => ({ isPhone: true, openDetails: onToggleEdit }) }} />);
   expect(screen.getByRole("button", { name: "Edit metadata: host-file.png" })).toBeTruthy();
 });
 

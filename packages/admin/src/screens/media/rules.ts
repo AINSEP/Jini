@@ -1,3 +1,4 @@
+import { parseOptionalPixelSize as parsePixelSize } from "../../media/rules.js";
 import type { MediaMetadataPatch as CanonicalMediaMetadataPatch } from "../../media/models.js";
 import type { MediaGridOrder } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
@@ -467,4 +468,13 @@ export function mediaRowMenuItems(
  *  `activeIndex` is `null` (closed). */
 export function resolveLightboxItem({ items, activeIndex }: { items: AdminMedia[]; activeIndex: number | null }, _optional: Record<string, never> = {}): AdminMedia | null {
   return activeIndex !== null ? items[activeIndex] ?? null : null;
+}
+
+/** Parses a `<input type="number">`'s string value into the `number | null` shape
+ *  `MediaMetadataPatch.width`/`height` need: blank -> `null` (native size), otherwise `Number(...)`.
+ *  Not guarded against `NaN` here — the input's own `type="number"` keeps free-text out in
+ *  practice, and a stray `NaN` would fail `updateMediaMetadata`'s positive-integer check server-side
+ *  rather than silently save, matching this fix's "quick and dirty, not silently wrong" bar. */
+export function parseOptionalPixelSize({ value }: { value: string }, _optional: Record<string, never> = {}): number | null {
+  return parsePixelSize({ value });
 }
