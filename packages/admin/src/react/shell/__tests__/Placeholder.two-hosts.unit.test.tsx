@@ -1,6 +1,6 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { Placeholder, findNavGroupLabel } from "../Placeholder.js";
+import { ComingSoonNotice, Placeholder, findNavGroupLabel } from "../Placeholder.js";
 
 afterEach(cleanup);
 
@@ -40,4 +40,18 @@ test("looks past unrelated groups and labels an ungrouped section for the host l
   expect(view.getByText("es missing: typo")).toHaveAttribute("data-agent-label", "Unknown section");
   view.rerender(<Placeholder {...props} sectionId="typo" />);
   expect(view.getByText("es missing: typo")).not.toHaveAttribute("data-agent-label");
+});
+
+test("a standalone coming-soon notice uses the host fallback locale when none is supplied", () => {
+  const copy = {
+    fallbackLocale: "fr", defaultGroupLabel: "Home", unknownSectionPrefix: () => "Unknown", unknownSectionLabel: "Unknown section",
+    comingSoonDescription: ({ locale, label }: { locale: string; label: string }) => `${locale}: ${label} pending`,
+    comingSoonLabel: ({ label }: { label: string }) => `${label} status`,
+  };
+  const view = render(<ComingSoonNotice copy={copy} kicker="Studio" label="Library" />);
+  expect(view.getByRole("heading", { name: "Library" })).toBeVisible();
+  expect(view.getByText("fr: Library pending")).toBeVisible();
+  view.rerender(<ComingSoonNotice copy={copy} kicker="Studio" label="Library" locale="es" />);
+  expect(view.getByText("es: Library pending")).toBeVisible();
+  expect(view.queryByText("fr: Library pending")).toBeNull();
 });

@@ -126,3 +126,18 @@ it("never shows a failure from a restore point the operator already left", async
   expect(result.current.error).toBeNull();
   expect(result.current.disclosure).toEqual(currentDisclosure);
 });
+
+it("binds the public translator to the host's current locale", async () => {
+  const port: RestoreFlowPort = {
+    computeRecoveryDisclosure: async () => disclosure,
+    planRestore: vi.fn(), confirmRestore: vi.fn(), executeRestore: vi.fn(),
+  };
+  const { result, rerender } = renderHook(({ locale }) => useRestoreFlow({ point: original, port,
+    host: { ...host, useLocale: () => locale },
+  }), { initialProps: { locale: "es" } });
+  await waitFor(() => expect(result.current.disclosure).toEqual(disclosure));
+  expect(result.current.t("Failed to plan the restore")).toBe("No se pudo planificar la restauración");
+  rerender({ locale: "en" });
+  expect(result.current.locale).toBe("en");
+  expect(result.current.t("Failed to plan the restore")).toBe("Failed to plan the restore");
+});
