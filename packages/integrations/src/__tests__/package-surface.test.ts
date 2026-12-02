@@ -16,6 +16,7 @@ it('declares each independent subpath with a runtime, source entry and legacy ty
     './credentialed-http': 'node',
     './webhooks': 'node',
     './api-connections': 'node',
+    './api-connections/shared-oauth-disconnect': 'node',
     './webhooks/tools': 'node',
     './webhooks/sql': 'node',
     './secrets': 'node',

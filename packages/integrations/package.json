@@ -444,6 +444,9 @@
   },
   "typesVersions": {
     "*": {
+      "api-connections/shared-oauth-disconnect": [
+        "./dist/api-connections/shared-oauth-disconnect.d.ts"
+      ],
       "media-providers": [
         "./dist/media-providers/index.d.ts"
       ],
