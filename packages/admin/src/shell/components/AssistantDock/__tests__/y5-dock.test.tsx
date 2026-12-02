@@ -173,7 +173,7 @@ test.each([false, true])("the injected transport seam preserves override=%s and 
 });
 
 test("the dock uses the injected runtime visibility and skill availability rules", () => {
-  const visible = vi.fn(visibleAssistantRuntimePreferences).mockReturnValue({ preferSubagents: true, useClaudeInChrome: true });
+  const visible = vi.fn(visibleAssistantRuntimePreferences).mockReturnValue({ preferSubagents: true, useClaudeInChrome: true, replyLength: false });
   const available = vi.fn(resolveSkillsAvailable).mockReturnValue(false);
   const useDiscoverySelect = vi.fn(input.hooks.useDiscoverySelect);
   const { result } = renderHook(() => useAssistantDockState({ ...input,
@@ -181,7 +181,7 @@ test("the dock uses the injected runtime visibility and skill availability rules
     deps: { ...input.deps, visibleAssistantRuntimePreferences: visible, resolveSkillsAvailable: available },
   }));
   expect(visible).toHaveBeenCalledExactlyOnceWith({ agent: undefined });
-  expect(result.current.runtime.visible).toEqual({ preferSubagents: true, useClaudeInChrome: true });
+  expect(result.current.runtime.visible).toEqual({ preferSubagents: true, useClaudeInChrome: true, replyLength: false });
   expect(available).toHaveBeenCalledExactlyOnceWith({ executionMode: "byok", agents: undefined, selectedAgentId: "agent" });
   expect(useDiscoverySelect).toHaveBeenCalledWith(expect.objectContaining({ skillsAvailable: false }));
 });
@@ -293,7 +293,7 @@ test("in Local CLI mode the runtime switches follow the selected agent in the pi
     deps: { ...input.deps, visibleAssistantRuntimePreferences: visible },
   }));
   expect(visible).toHaveBeenCalledWith({ agent: selected });
-  expect(result.current.runtime.visible).toEqual({ preferSubagents: true, useClaudeInChrome: false });
+  expect(result.current.runtime.visible).toEqual({ preferSubagents: true, useClaudeInChrome: false, replyLength: true });
 });
 
 test("in Local CLI mode, before the placeholder list exists, no agent-specific switch is shown", () => {
@@ -303,7 +303,7 @@ test("in Local CLI mode, before the placeholder list exists, no agent-specific s
     deps: { ...input.deps, visibleAssistantRuntimePreferences: visible },
   }));
   expect(visible).toHaveBeenCalledWith({ agent: undefined });
-  expect(result.current.runtime.visible).toEqual({ preferSubagents: false, useClaudeInChrome: false });
+  expect(result.current.runtime.visible).toEqual({ preferSubagents: false, useClaudeInChrome: false, replyLength: true });
 });
 
 test("agent permissions translate through the dock's chrome translator and open the chat settings dialog", () => {

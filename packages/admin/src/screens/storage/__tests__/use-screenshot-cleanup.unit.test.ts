@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ScreenshotCleanupClient } from "../api/screenshot-cleanup-api.js";
+import type { ScreenshotCleanupClient, ScreenshotCleanupResult } from "../api/screenshot-cleanup-api.js";
 import { useScreenshotCleanup } from "../hooks/use-screenshot-cleanup.hooks.js";
 
 const PREVIEW = { previewToken: "t1", deadline: 1, count: 1, bytes: 3, items: ["2026-01-01/old.jpg"] };
@@ -49,10 +49,10 @@ it("reports a refused apply, discards its grant and retries with a fresh preview
 });
 
 it("retains the accepted preview during deletion and lets the caller return to idle", async () => {
-  let finish!: (result: { deleted: string[]; kept: string[] }) => void;
+  let finish!: (result: ScreenshotCleanupResult) => void;
   const client: ScreenshotCleanupClient = {
     preview: async () => PREVIEW,
-    apply: vi.fn(() => new Promise<{ deleted: string[]; kept: string[] }>(resolve => { finish = resolve; })),
+    apply: vi.fn(() => new Promise<ScreenshotCleanupResult>(resolve => { finish = resolve; })),
   };
   const { result } = renderHook(() => useScreenshotCleanup({ client, describeError: () => "failure" }));
   await act(async () => { await result.current.preview({ before: 5 }); });

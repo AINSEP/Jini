@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ADMIN_COMMON_I18N as COMMON_I18N } from "../../../core/i18n-common.js";
+import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { createDashboardTranslator, DASHBOARD_DICT, t } from "../dashboard-i18n.js";
 
 /**

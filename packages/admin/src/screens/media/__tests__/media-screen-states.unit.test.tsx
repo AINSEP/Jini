@@ -22,7 +22,8 @@ const props = {
     deps: { MEDIA_GRID_SIZE_STORAGE_KEY: "grid", mediaTranslate: ({ key }: { key: string }) => key, mediaFileName },
     hooks: {
         useMediaGridSizeHook: () => ["medium", vi.fn()],
-        useMediaCardDetailsHook: ({ onToggleEdit }) => ({ isPhone: false, openDetails: onToggleEdit }),
+        // Annotated: `props` is cast as a whole, so this literal gets no contextual parameter type.
+        useMediaCardDetailsHook: ({ onToggleEdit }: { onToggleEdit: () => void }) => ({ isPhone: false, openDetails: onToggleEdit }),
         useMediaPreviewHook: () => ({ shape: null }), useMediaCardMetadataHook: () => ({}),
     },
     kit: {

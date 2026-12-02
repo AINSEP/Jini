@@ -24,7 +24,7 @@ function setup({ copy, readerError }: { copy: typeof copies[number]; readerError
   const list: ReturnType<MediaDependencies["hooks"]["useGridPages"]> = {
     items: [], exactItem: null, counts: { all: 0, images: 0, videos: 0, trash: 0 }, retentionDays: 30,
     hasUntypedActive: false, error: null, hasMore: false, loadingMore: false, loadMoreError: null,
-    loadMore: async () => {},
+    loadMore: async () => {}, retryLoadMore: async () => {},
   };
   const read = vi.fn(({ file }: { file: File }) => readFileAsBase64({ file }, { createReader: () => failingReader({ error: readerError }) }));
   const useBoundMedia = bindMedia({
