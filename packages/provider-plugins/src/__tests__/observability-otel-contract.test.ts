@@ -77,9 +77,9 @@ for (const adapter of ADAPTERS) {
   });
 }
 
-test("the adapter entry exposes its factory and keeps target redaction internal", async () => {
+test("the adapter entry exports its factory and the request/outbound target redaction helpers", async () => {
   const entry = await import("../observability-opentelemetry/otel-port.js");
-  assert.equal(typeof entry.createOtelObservabilityPort, "function");
-  assert.equal("redactRequestTarget" in entry, false);
-  assert.equal("outboundTargetAttributes" in entry, false);
+  for (const name of ["createOtelObservabilityPort", "redactRequestTarget", "outboundTargetAttributes"]) {
+    assert.equal(typeof (entry as Record<string, unknown>)[name], "function", name);
+  }
 });

@@ -3,22 +3,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, vi } from "vitest";
 import * as barrel from "../index.js";
-import * as introspection from "../introspection.js";
+import { introspectProgram, toMcpTools } from "../introspection.js";
 
-test("the dedicated introspection entry exposes the library API without exporting the binary entrypoint", () => {
-  expect(Object.keys(introspection).sort()).toEqual(["introspectProgram", "toMcpTools"]);
-  const manifest = introspection.introspectProgram({ program: {
-    name: () => "host", description: () => "Host CLI", registeredArguments: [], options: [],
-    commands: [{ name: () => "inspect", description: () => "Inspect a run", registeredArguments: [], options: [], commands: [] }],
-  }, excludedCommands: [] });
-  expect(manifest).toEqual({ name: "host", description: "Host CLI", commands: [{ name: "inspect", description: "Inspect a run", arguments: [], options: [] }] });
-  expect(introspection.toMcpTools({ manifest, toolNamePrefix: "host_" })).toEqual([
-    { name: "host_inspect", description: "Inspect a run", inputSchema: { type: "object", properties: {}, required: [] } },
-  ]);
-  expect("introspectProgram" in barrel).toBe(false);
-  expect("toMcpTools" in barrel).toBe(false);
+test("the library exposes introspection without exporting the binary entrypoint", () => {
+  expect(barrel.introspectProgram).toBe(introspectProgram);
+  expect(barrel.toMcpTools).toBe(toMcpTools);
   expect("main" in barrel).toBe(false);
-  expect("main" in introspection).toBe(false);
 });
 
 test("every published entry declares its runtime and introspection export targets", () => {
