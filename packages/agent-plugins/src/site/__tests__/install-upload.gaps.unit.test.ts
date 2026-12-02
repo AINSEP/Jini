@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { statSync, type BigIntStats, type PathLike, type StatOptions, type Stats } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
 import type { PluginHostPort } from '@jini-ai/core/contracts/headless/plugin-host';
@@ -166,9 +166,13 @@ it('rollback does not remove a non-directory at the failed publication destinati
   const f = uploadFixture({ initial: [previous] });
   const failure = new Error('publication failed');
   f.publish.mockRejectedValueOnce(failure);
-  // Use a real regular-file Stats instance; Node does not expose its constructor.
-  const stats = statSync(new URL(import.meta.url));
-  const lstat = vi.fn<typeof f.options.lstat>().mockResolvedValue(stats);
+  // Preserve lstat's overloads using real regular-file Stats for either bigint mode.
+  function lstat(target: PathLike, opts?: StatOptions & { bigint?: false | undefined }): Promise<Stats>;
+  function lstat(target: PathLike, opts: StatOptions & { bigint: true }): Promise<BigIntStats>;
+  function lstat(target: PathLike, opts?: StatOptions): Promise<Stats | BigIntStats>;
+  async function lstat(_target: PathLike, opts?: StatOptions): Promise<Stats | BigIntStats> {
+    return statSync(new URL(import.meta.url), opts);
+  }
   await expect(installUploadedAgentPlugin({ ...f.input, replace: true }, { ...f.options, lstat })).rejects.toBe(failure);
   expect(f.lifecycle.removeFrozenPackageTree).not.toHaveBeenCalled();
   expect(f.lifecycle.restoreStagedTrees).toHaveBeenCalledExactlyOnceWith({
