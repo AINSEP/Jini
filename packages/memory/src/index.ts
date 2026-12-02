@@ -28,6 +28,7 @@ export type {
   NoteTreePatch,
 } from './note-store.js';
 export { createNoteStore, NoteStoreConfigError } from './note-store.js';
+export { isValidUpsertInput } from './note-upsert.js';
 export type { ExtractionLog, ExtractionPhase, ExtractionProvider, ExtractionRecord } from './extraction-log.js';
 export { createExtractionLog } from './extraction-log.js';
 

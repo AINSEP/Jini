@@ -1,13 +1,94 @@
-// Framework-free rules and contracts used by hosts. Feature entries own the wider APIs.
-export { ACCENT_SWATCH_PRESETS } from './features/appearance/constants.js';
+// `@jini-ai/ui/core` — the framework-free half of this package: types, decision rules,
+// catalogs, and host port contracts for settings and other UI surfaces. No React, no DOM.
+//
+// This is the former `@jini-ai/ui-core` package, folded in here (2026-08-01) once it became
+// clear it was never a standalone package — it was always the framework-free half of THIS
+// package's features, split out only because nothing else made that pairing discoverable. See
+// this package's README for the full feature map and the `ui-core`/`ui`/`admin` boundary table.
+//
+// Every export below is a relative re-export of the exact same file the old `@jini-ai/ui-core`
+// package's own `src/index.ts` pointed at (now living under `features/<domain>/` alongside — but
+// never importing — that feature's `react/` half). Deliberately NOT `export * from
+// './features/<domain>/index.js'`: each feature's own barrel also re-exports its React
+// components, which would break the "importable without React" guarantee this subpath exists to
+// provide. List the framework-free files by name instead.
+
+export type { TabbedDialogChromeLabels, TabbedDialogTabMeta } from './features/tabbed-dialog/types.js';
+export { findActiveTab, resolveInitialActiveTabId } from './features/tabbed-dialog/rules.js';
 export {
+  isAllowedEndpointUrl,
+  isBlockedEndpointHost,
+  isLoopbackEndpointHost,
+} from './utils/endpoint-policy.js';
+export type { SoundId, SoundOption } from './features/notifications/notifications-catalog.js';
+export {
+  DEFAULT_FAILURE_SOUND_ID,
+  DEFAULT_SUCCESS_SOUND_ID,
+  FAILURE_SOUNDS,
+  SUCCESS_SOUNDS,
+} from './features/notifications/notifications-catalog.js';
+
+// --- execution ---
+export {
+  CUSTOM_MODEL_SENTINEL,
+  CUSTOM_PRESET_ID,
+  DEFAULT_AGENT_CLI_ENV_FIELDS,
+  DEFAULT_AGENT_DESCRIPTIONS,
+  DEFAULT_BASE_URL_BY_PROTOCOL,
+  DEFAULT_PROVIDER_PRESETS,
+  PROTOCOL_OPTIONS,
+} from './features/execution/constants.js';
+export {
+  agentCliEnvValue,
+  agentDiagnosticTooltip,
+  agentExecutableRepairState,
+  agentMetaLabel,
+  agentModelSummary,
+  binPathEnvField,
+  cleanAgentVersionLabel,
+  cliEnvFieldsForAgent,
+  credentialsForPreset,
+  customPreset,
+  filterAgentModelOptions,
   groupPresets,
+  isBaseUrlInvalid,
   isProviderConfigured,
+  isValidApiBaseUrl,
+  missingRequiredFields,
+  nextConfigForAgentCliEnvChange,
+  nextConfigForAgentModel,
+  nextConfigForAgentReasoning,
+  nextConfigForAgentSelect,
+  nextConfigForModeChange,
   nextConfigForPresetSelect,
+  nextConfigForProtocolSelect,
+  parseMaxTokens,
+  presetRequiresApiKey,
+  presetsForProtocol,
   resolveSelectedPreset,
+  selectedAgentModel,
+  selectedAgentReasoning,
+  shouldShowCustomModelInput,
+  showsBaseUrlField,
+  sortDetectedAgents,
 } from './features/execution/rules.js';
+export type { AgentMetaLabels } from './features/execution/rules.js';
+export { createFakeExecutionPort } from './features/execution/dependencies.js';
+
+// --- folder-path-drop ---
 export type { FolderPathDropPort } from './features/folder-path-drop/ports.js';
-export { folderPathsFromDataTransfer } from './features/folder-path-drop/rules.js';
+export type {
+  CaptureFolderPathDropInput,
+  FolderPathDropEvent,
+  FolderPathDropInsertTarget,
+  FolderPathDropInsertTargetRef,
+} from './features/folder-path-drop/types.js';
+export {
+  captureFolderPathDrop,
+  folderPathsFromDataTransfer,
+  formatDroppedFolderPaths,
+} from './features/folder-path-drop/rules.js';
+
 export { resolveSystemLocale } from './features/i18n/locale.js';
 export type { MediaProviderFields, MediaProviderRowsPort } from './features/media-providers/ports.js';
 export { createFindQueryScheduler, FIND_QUERY_SETTLE_MS, type FindQueryClock } from './features/find/find-query-scheduler.js';
@@ -38,11 +119,18 @@ export {
   resolveSilentUpdatesWriteSuccess,
 } from './features/about/rules.js';
 
+// --- appearance ---
 export type { SettingsThemeChoice } from './features/appearance/types.js';
+export { THEME_OPTIONS, DEFAULT_ACCENT_COLOR, ACCENT_SWATCHES, ACCENT_SWATCH_PRESETS } from './features/appearance/constants.js';
+export type { ThemeOption } from './features/appearance/constants.js';
+export { normalizeAccentColor, resolveAccentColor, accentVars } from './features/appearance/rules.js';
+export type { AccentCssVars } from './features/appearance/rules.js';
 
 export * from './features/connectors/constants.js';
 
 export * from './features/connectors/ports.js';
+export * from './features/connectors/rules.js';
+export * from './features/connectors/types.js';
 
 export type {
   ProjectLocation,
@@ -100,3 +188,9 @@ export {
 export type { SkillWritePayload, SkillsPort } from './features/skills/ports.js';
 
 export { createFakeSkillsPort } from './features/skills/dependencies.js';
+
+// --- notifications ---
+export type { NotificationsPreferences } from './features/notifications/types.js';
+export { DEFAULT_NOTIFICATIONS_PREFERENCES } from './features/notifications/constants.js';
+export type { TestStatus } from './features/notifications/rules.js';
+export { testStatusLabel } from './features/notifications/rules.js';

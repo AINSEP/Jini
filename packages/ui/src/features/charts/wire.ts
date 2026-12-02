@@ -15,6 +15,7 @@ export const rechartsBarChartPropsSchema = z.object({
   /** The legend/tooltip name for `valueKey` ("Sign-ups"); omitted, the key is humanized. */
   valueLabel: z.string().min(1).optional().describe('Human name for valueKey shown in the legend and tooltip, e.g. "Sign-ups". Defaults to the humanized key.'), color: z.string().optional(),
 }).passthrough();
+export const rechartsLineChartPropsSchema = rechartsBarChartPropsSchema;
 export const rechartsPieChartPropsSchema = z.object({
   data: z.array(z.object({ name: z.string(), value: z.number() }).passthrough()).min(1), color: z.string().optional(),
 }).passthrough();

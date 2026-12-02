@@ -2311,9 +2311,9 @@
       "default": "./dist/public-http/http/site/render/media-placeholder.js"
     },
     "./public-http/http/site/render/value-readers": {
-      "types": "./dist/core/value-readers.d.ts",
-      "import": "./dist/core/value-readers.js",
-      "default": "./dist/core/value-readers.js"
+      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
+      "import": "./dist/public-http/http/site/render/value-readers.js",
+      "default": "./dist/public-http/http/site/render/value-readers.js"
     },
     "./core/value-readers": {
       "types": "./dist/core/value-readers.d.ts",

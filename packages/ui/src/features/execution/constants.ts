@@ -1,4 +1,24 @@
-import type { AgentCliEnvFieldSpec } from '@jini-ai/core/contracts/execution';
+import type { AgentCliEnvFieldSpec, ApiProtocol, ProviderPreset } from '@jini-ai/core/contracts/execution';
+
+/** @deprecated Endpoints come from host presets. Blank means the operator must supply an endpoint. */
+export const DEFAULT_BASE_URL_BY_PROTOCOL: Readonly<Record<ApiProtocol, string>> = {
+  anthropic: '',
+  openai: '',
+  azure: '',
+  google: '',
+};
+
+/** Display order and English labels for the protocol row. Values are i18n
+ *  keys (this package's convention is "the English string is the key"). */
+export const PROTOCOL_OPTIONS: ReadonlyArray<{ id: ApiProtocol; label: string }> = [
+  { id: 'anthropic', label: 'Anthropic' },
+  { id: 'openai', label: 'OpenAI' },
+  { id: 'azure', label: 'Azure OpenAI' },
+  { id: 'google', label: 'Google Gemini' },
+];
+
+/** Stable id for the synthetic "Custom" preset. */
+export const CUSTOM_PRESET_ID = 'custom';
 
 /** Sentinel model-select value meaning "let me type a model id by hand".
  *  Never a real model id (models are validated against this and rejected as
@@ -40,6 +60,9 @@ export const API_KEY_CROSS_VENDOR_WARNING =
  *  the length floor is global, so there is no vendor to name. */
 export const API_KEY_TOO_SHORT_WARNING =
   'This is shorter than any provider API key — check that the whole key was pasted. You can still save and test it.';
+
+/** @deprecated Supply host presets. The former starter set is exported by integrations/media-providers/catalog. */
+export const DEFAULT_PROVIDER_PRESETS: readonly ProviderPreset[] = [];
 
 /**
  * One-line descriptions for the code-agent CLIs this package knows about,
