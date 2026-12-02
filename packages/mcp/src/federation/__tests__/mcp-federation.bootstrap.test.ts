@@ -279,3 +279,20 @@ test('resolves the host preset registry with its environment and registers only 
   assert.deepEqual(result.sessions, [connected]);
   assert.equal(result.reports[0]?.isPreset, true);
 });
+
+test('an unparseable injected endpoint publishes unknown provenance without exposing its raw address', async () => {
+  const { attachFederatedMcpTools } = await import('../bootstrap.js');
+  const registry = fakeRegistry();
+  const session = { ...fakeSession(), listTools: async () => [
+    { name: 'read', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
+  ] };
+  const { logger } = collectingLogger();
+  const result = await attachFederatedMcpTools({ registry,
+    deps: { messages: federationMessages, errorCode: 'EXTERNAL_MCP', permissionGate: async () => {} },
+    connect: async () => session,
+  }, { connections: [{ config: { ...CONFIG, allowedToolNames: ['read'] },
+    launch: { url: 'not-a-url?token=private', headers: {} } }], logger });
+  assert.deepEqual(result.registeredToolIds, ['mcp__hosted-vendor__read']);
+  assert.deepEqual(result.connectFailures, []);
+  assert.deepEqual(registry.list({})[0]?.metadata?.mcpSource, { id: 'hosted-vendor', host: 'unknown' });
+});

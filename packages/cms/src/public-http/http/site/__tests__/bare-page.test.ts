@@ -40,3 +40,16 @@ it("treats a missing HTML body as an empty fragment and uses the supplied head t
   expect(html).toBe('<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Editorial title</title></head><body></body></html>');
   expect(renderDocNode).not.toHaveBeenCalled();
 });
+
+it("gives a document renderer empty resolution maps when optional data is omitted", () => {
+  const post: PostRecord = { id: "p", workspaceId: "ws", title: "Empty <page>", slug: "post", kind: "page", bodyFormat: "doc", bodyHtml: null, bodyJson: { type: "doc" }, status: "published", updatedAt: "now", version: 1 };
+  const renderDocNode = vi.fn(() => "<p>Body</p>");
+  const renderHtmlPageBody = vi.fn(() => "wrong");
+  expect(renderBareEntryDocument({ post, siteTitle: "Atlas", renderers: { renderDocNode, renderHtmlPageBody } })).toBe(
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Empty &lt;page&gt; — Atlas</title></head><body><p>Body</p></body></html>',
+  );
+  expect(renderDocNode.mock.calls).toEqual([[{ node: { type: "doc" } }, {
+    inlineResolved: new Map(), mediaTransformVersions: new Map(), mediaAssetMetadata: new Map(),
+  }]]);
+  expect(renderHtmlPageBody).not.toHaveBeenCalled();
+});

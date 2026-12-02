@@ -79,6 +79,19 @@ async function forkManifest(extensions: Record<string, unknown> | undefined, ide
 
 const HISTORY = { renamedFrom: ['jini/old-stock'], supersedes: { plugins: ['jini/older'] } };
 
+test('forking preserves opaque extension values while sanitizing every identity object', async () => {
+  const { manifest } = await forkManifest({
+    host: { id: 'publisher/stock', ...HISTORY },
+    nullValue: null, arrayValue: ['keep', { id: 'opaque/data' }], textValue: 'settings-v2', flagValue: false,
+    otherHost: { id: 'other/stock', ...HISTORY, color: 'blue' },
+  }, 'host');
+  expect(manifest.extensions).toEqual({
+    host: { id: 'local/custom' },
+    nullValue: null, arrayValue: ['keep', { id: 'opaque/data' }], textValue: 'settings-v2', flagValue: false,
+    otherHost: { id: 'local/custom', color: 'blue' },
+  });
+});
+
 test('a portable fork preserves capabilities and presentation from an installed legacy manifest', async () => {
   const metadata = { id: 'jini/stock', provides: ['stock-data'], displayName: 'Stock', summary: 'Useful data', ...HISTORY };
   const { manifest } = await forkManifest({ tovu: metadata }, 'jini');

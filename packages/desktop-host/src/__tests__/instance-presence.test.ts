@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createFileInstancePresence, isPidAlive as probePid, presenceDirPath as resolvePresenceDir } from "../electron/updates/instance-presence.js";
+import { createFileInstancePresence, isPidAlive as probePid, isPresenceRecord, presenceDirPath as resolvePresenceDir } from "../electron/updates/instance-presence.js";
 
 function tempDir(): string {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), "sample-presence-")), "instances");
@@ -83,4 +83,17 @@ test('a record with a mismatched filename is ignored without deleting another in
   fs.writeFileSync(path.join(dir, '11.json'), JSON.stringify({ pid: 12, startedAt: 1, heartbeatAt: 2 }));
   assert.deepEqual(readLiveInstances(dir, () => false), []);
   assert.deepEqual(fs.readdirSync(dir), ['11.json']);
+});
+
+test.each([
+  { label: 'undefined', value: undefined },
+  { label: 'null', value: null },
+  { label: 'false', value: false },
+  { label: 'zero', value: 0 },
+  { label: 'empty string', value: '' },
+  { label: 'true', value: true },
+  { label: 'nonzero number', value: 37 },
+  { label: 'nonempty string', value: 'instance' },
+])('rejects $label as a presence record', ({ value }) => {
+  assert.equal(isPresenceRecord({ value, name: '37.json' }), false);
 });

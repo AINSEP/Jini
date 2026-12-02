@@ -319,6 +319,35 @@ describe('PreviewModalShell — primary action', () => {
 });
 
 describe('PreviewModalShell — content stage states', () => {
+  it.each([
+    { name: 'no views', views: [] },
+    { name: 'omitted custom content', views: [{ id: 'a', label: 'A' }] },
+    { name: 'null custom content', views: [{ id: 'a', label: 'A', custom: null }] },
+  ])('keeps the shell usable without a custom stage: $name', async ({ views }) => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const { container } = render(<PreviewModalShell title="Empty" views={views} onClose={onClose} />);
+    expect(screen.getByRole('dialog', { name: 'Empty preview' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument();
+    expect(container.querySelector('[data-preview-modal-stage-custom]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledWith();
+  });
+
+  it.each([
+    { name: 'zero', custom: 0, expected: '0' },
+    { name: 'empty string', custom: '', expected: '' },
+  ])('preserves non-null custom content even when falsy: $name', ({ custom, expected }) => {
+    const { container } = render(
+      <PreviewModalShell title="Falsy content" views={[{ id: 'a', label: 'A', custom }]} onClose={vi.fn()} />,
+    );
+    const stage = container.querySelector('[data-preview-modal-stage-custom]');
+    expect(stage).not.toBeNull();
+    expect(stage?.textContent).toBe(expected);
+    expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument();
+  });
+
   it('renders a custom stage as-is, alongside the fullscreen toggle', () => {
     render(
       <PreviewModalShell

@@ -260,3 +260,48 @@ it('delivers the run-bound MCP launch to the existing real ACP subprocess fixtur
     await host.close({});
   }
 });
+
+it('propagates a durable start failure, admits a retry and closes without retaining the failed start', async () => {
+  const f = fixture();
+  const failure = new Error('start append unavailable');
+  const append = f.eventLog.append;
+  const appendSpy = vi.spyOn(f.eventLog, 'append').mockImplementationOnce(async () => { throw failure; });
+  const run = vi.fn<NonNullable<Parameters<typeof stubExecutor>[0]>>(async (input, _options, lifecycle) => {
+    await finish(lifecycle, input.runId);
+  });
+  const host = await boot(f.required, { makeAgentExecutor: stubExecutor(run) });
+  try {
+    await expect(host.startTurn(turn)).rejects.toBe(failure);
+    expect(await f.eventLog.listRunIds({})).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+    // Restore the real durable append before the next admission.
+    appendSpy.mockImplementation(append);
+    const { runId } = await host.startTurn(turn);
+    expect((await host.lifecycle.waitForTerminal({ runId })).state).toBe('succeeded');
+    expect(await f.eventLog.listRunIds({})).toEqual([runId]);
+    await host.close({});
+    expect(f.diagnostics.entries).toEqual([]);
+    expect(f.app.close).toHaveBeenCalledExactlyOnceWith({}, { signal: f.controller.signal });
+  } finally { await host.close({}); appendSpy.mockRestore(); }
+});
+
+it('records lifecycle event-drop failures through the host reporter after terminal eviction', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-11-29T12:00:00.000Z'));
+  const f = fixture();
+  const failure = new Error(`event drop failed: ${PRIVATE}`);
+  const drop = vi.spyOn(f.eventLog, 'drop').mockRejectedValueOnce(failure);
+  f.required.run.lifecycleOptions = { slowRunThresholdMs: null, maxTerminalRuns: 0, dropEventsOnEviction: true };
+  let host: Awaited<ReturnType<typeof boot>> | undefined;
+  try {
+    host = await boot(f.required, { makeAgentExecutor: stubExecutor(async ({ runId }, _, lifecycle) => { await finish(lifecycle, runId); }) });
+    const { runId } = await host.startTurn(turn);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(drop).toHaveBeenCalledExactlyOnceWith({ runId });
+    expect(await host.lifecycle.get({ runId })).toBeUndefined();
+    expect(f.diagnostics.entries).toHaveLength(1);
+    expect(f.diagnostics.entries[0]).toMatchObject({ meta: { step: 'event-log-drop', diagnostic: expect.stringContaining('event drop failed') } });
+    expect(f.diagnostics.reports[0]).toMatchObject({ error: failure, context: { operation: 'assistant-host.lifecycle' } });
+    expect(JSON.stringify(f.diagnostics.entries)).not.toContain(PRIVATE);
+  } finally { await host?.close({}); drop.mockRestore(); vi.useRealTimers(); }
+});

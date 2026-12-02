@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import {
-  resolveTargetWorkspaceId, resolveUserLayerReadTarget,
-  type Authorize,
+  resolveTargetWorkspaceId, resolveUserLayerReadTarget, settingsWritePermission,
+  type Authorize, type SettingsPermissions,
 } from '../route-policy.js';
 
 it('pins writes to the authorized workspace and rejects contradictory targets even on global writes', () => {
@@ -14,6 +14,22 @@ it('pins writes to the authorized workspace and rejects contradictory targets ev
 
   expect(resolveTargetWorkspaceId({ workspaceId: 'workspace-2', input: { bodyWorkspaceId: 'workspace-3', scope: 'global' } }))
     .toEqual({ ok: false, error: "workspaceId 'workspace-3' does not match this route's workspace; a settings write cannot target another workspace" });
+});
+
+it.each([
+  ['global', 'bea', 'host.global'],
+  ['workspace', 'bea', 'host.workspace'],
+  ['user', undefined, 'host.self'],
+  ['user', 'ana', 'host.self'],
+  ['user', 'bea', 'host.other'],
+] as const)('selects the %s write grant for target %s', (scope, targetPrincipalId, expected) => {
+  const permissions: SettingsPermissions = {
+    read: 'host.read', readRaw: 'host.raw', readDefinitions: 'host.definitions', readOtherUser: 'host.read.other',
+    manageDefinitions: 'host.manage', writeGlobal: 'host.global', writeWorkspace: 'host.workspace',
+    writeUserSelf: 'host.self', writeUserOther: 'host.other',
+    reset: { global: 'host.reset.global', workspace: 'host.reset.workspace', user: 'host.reset.user' },
+  };
+  expect(settingsWritePermission({ permissions, scope, callerPrincipalId: 'ana', targetPrincipalId })).toBe(expected);
 });
 
 it('reads own settings without a cross-user grant and checks the caller’s grant before reading another user', async () => {

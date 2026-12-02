@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderMediaRawHtml, sanitizePageHtml, type MediaHtmlEvent } from '../html/media-html.js';
 
 const renderPhoto = ({ props }: { props: Record<string, unknown> }): string => props.slug === 'photo' ? '<img src="/photo" alt="Library">' : '';
@@ -80,5 +80,63 @@ describe('media-html diagnostics reach the injected report, never a console', ()
     const events: MediaHtmlEvent[] = [];
     expect(sanitizePageHtml({ html }, { report: event => events.push(event) })).toBe('<svg viewBox="0 0 8 8"><path d="M 0 0 L 8 8"></path></svg>');
     expect(events).toEqual([{ code: 'raw-html-dropped', detail: '{"path@xlink:href":1}' }]);
+  });
+
+  it('resolves repeated media tokens once and chooses a canonical media element after text and unrelated markup', () => {
+    const renderMedia = vi.fn(() => 'prefix<div>not media</div><img src="/canonical-photo" alt="Library">');
+    const output = renderMediaRawHtml({ html: '<p>{{media:photo}} {{media:photo}}</p><a href="{{media:photo}}">Photo</a>', media, renderMedia });
+    expect(output).toBe('<p>/canonical-photo /canonical-photo</p><a href="/canonical-photo">Photo</a>');
+    expect(renderMedia.mock.calls).toEqual([[{ props: { slug: 'photo', galleryResponsive: true } }]]);
+    expect(media).toEqual({ photo: { slug: 'photo' } });
+  });
+
+  it('drops tokens whose canonical media has no src, including a top-level text token', () => {
+    const renderMedia = vi.fn(() => '<img alt="No source">');
+    const issues: { slug: string }[] = [];
+    const output = renderMediaRawHtml({ html: '<p>{{media:photo}}</p>{{media:photo}}<b>kept</b>', media, renderMedia }, {
+      reportIssue: required => issues.push(required),
+    });
+    expect(output).toBe('<b>kept</b>');
+    expect(renderMedia.mock.calls).toEqual([[{ props: { slug: 'photo', galleryResponsive: true } }]]);
+    expect(issues).toEqual([]);
+  });
+
+  it('reports an unresolved rendered asset once and drops every attribute and source that names it', () => {
+    const renderMedia = vi.fn(() => '<span>not a playable asset</span>');
+    const issues: { slug: string }[] = [];
+    const events: MediaHtmlEvent[] = [];
+    const output = renderMediaRawHtml({
+      html: '<a href="{{media:photo}}">broken link</a><img data-media-slug="photo"><i>kept</i>', media, renderMedia,
+    }, { reportIssue: required => issues.push(required), report: event => events.push(event) });
+    expect(output).toBe('<i>kept</i>');
+    expect(issues).toEqual([{ slug: 'photo' }]);
+    expect(events).toEqual([]);
+    expect(renderMedia.mock.calls).toEqual([[{ props: { slug: 'photo', galleryResponsive: true } }]]);
+  });
+
+  it('rejects source ownership on a non-media element while allowing a source to use image metadata', () => {
+    const events: MediaHtmlEvent[] = [];
+    const output = renderMediaRawHtml({
+      html: '<div data-media-slug="photo">not an image</div><picture><source data-media-slug="photo"></picture>', media, renderMedia: renderPhoto,
+    }, { report: event => events.push(event) });
+    expect(output).toBe('<picture><source data-media-slug="photo" src="/photo" alt="Library"></picture>');
+    expect(events).toEqual([]);
+  });
+
+  it.each([
+    ['picture', '<picture><source data-media-slug="ghost"></picture>', ''],
+    ['video', '<video><source data-media-slug="ghost"></video>', ''],
+    ['audio', '<audio><source data-media-slug="ghost"></audio>', ''],
+    ['video with its own src', '<video src="/movie"><source data-media-slug="ghost"></video>', '<video src="/movie"></video>'],
+    ['video with fallback content', '<video><b>Fallback</b><source data-media-slug="ghost"></video>', '<video><b>Fallback</b></video>'],
+  ])('prunes rejected sources from %s without discarding usable fallbacks', (_name, html, expected) => {
+    const events: MediaHtmlEvent[] = [];
+    expect(renderMediaRawHtml({ html, media, renderMedia: renderPhoto }, { report: event => events.push(event) })).toBe(expected);
+    expect(events).toEqual([{ code: 'unknown-media-slug', detail: '{"slug":"ghost"}' }]);
+  });
+
+  it('preserves empty media containers that had no rejected children', () => {
+    expect(renderMediaRawHtml({ html: '<audio></audio><video></video><picture></picture>', media, renderMedia: renderPhoto }))
+      .toBe('<audio></audio><video></video><picture></picture>');
   });
 });

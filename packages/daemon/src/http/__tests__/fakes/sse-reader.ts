@@ -70,7 +70,7 @@ export function readFrames({ response }: { readonly response: Response }, { sepa
       }
     },
     async stillSilent() {
-      if (pending.includes('\n\n') || ended) return false;
+      if (pending.includes(separator) || ended) return false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const quiet = new Promise<'quiet'>((resolve) => { timer = setTimeout(() => resolve('quiet'), SILENCE_MS); });
       const outcome = await Promise.race([readOnce().then(() => 'read' as const), quiet]);

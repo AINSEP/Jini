@@ -112,3 +112,28 @@ test("the contributor’s settings writer uses the host ledger and requests work
   assert.equal(invalidation.deps.idGen, deps.idGen);
   assert.equal(invalidation.deps.dispatch, deps.seoDeps.dispatch);
 });
+
+test("sitemap regeneration reads the current host service even when replaced after registration", async () => {
+  const base = await makeRouteDeps();
+  const calls: unknown[] = [];
+  const deps = { ...base };
+  deps.sitemapService = {
+    ...base.sitemapService,
+    regenerateSitemapCache: async () => { throw new Error("stale service must not run"); },
+  };
+  const registrations = buildSeoRegistrations({ deps, ...policy([]) });
+  deps.sitemapService = {
+    ...base.sitemapService,
+    regenerateSitemapCache: async (...args) => { calls.push(["regenerate", ...args]); },
+    requestSitemapInvalidation: async (...args) => { calls.push(["invalidate", ...args]); },
+  };
+  const tool = registrations.find(item => item.descriptor.id === "seo_regenerate_sitemap");
+  assert.ok(tool);
+  const context: ToolExecutionContext = { executionId: "exec", principal: { id: "editor" }, run: { id: "run" },
+    input: {}, signal: new AbortController().signal };
+  assert.deepEqual(await tool.handler(context), { accepted: true });
+  assert.deepEqual(calls, [
+    ["regenerate", { workspaceId: WORKSPACE }, {}],
+    ["invalidate", { deps: { outbox: deps.outbox, bus: deps.bus, clock: deps.clock, idGen: deps.idGen, dispatch: deps.seoDeps.dispatch }, input: { workspaceId: WORKSPACE } }, {}],
+  ]);
+});

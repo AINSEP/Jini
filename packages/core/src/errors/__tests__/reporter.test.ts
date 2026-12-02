@@ -7,7 +7,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { ClientFacingError } from '../../contracts/server/client-facing-error.js';
 import { approveCause, type ApprovedCause } from '../approved-cause.js';
 import { defineErrorScope } from '../bindings.js';
-import { createErrorCatalog } from '../catalog.js';
+import { createErrorCatalog, type ErrorMatch } from '../catalog.js';
 import { describeThrownValue } from '../incident-text.js';
 import { INCIDENT_CAUSE_SENTENCE, type ErrorAudience } from '../disclosure.js';
 import { createErrorReporter, UNAVAILABLE_ERROR_ID, type ErrorReporterPorts } from '../reporter.js';
@@ -54,6 +54,23 @@ const describeIncident = (error: unknown, optional: { audience?: ErrorAudience; 
 };
 
 describe('incident', () => {
+  test('blank and absent exact secrets are omitted while standing and call secrets still reach the tracker adapter', () => {
+    const built = build({ redaction: { exactSecrets: [undefined, '', 'standing-secret', null] } });
+    const error = new Error('upstream refused standing-secret and call-secret');
+    built.reporter.record({ error, step: STEP, operation: OPERATION, tracker }, {
+      exactSecrets: ['call-secret', ''], attributes: { 'operation.kind': 'site.export' },
+    });
+    expect(built.reports).toEqual([{
+      error,
+      context: { operation: OPERATION, level: 'error', incidentId: ID, label: 'Error', trace,
+        attributes: { 'operation.kind': 'site.export' }, exactSecrets: ['standing-secret', 'call-secret'] },
+    }]);
+    expect(built.entries).toHaveLength(1);
+    expect(built.entries[0]!.meta!.attributes).toEqual({ 'operation.kind': 'site.export' });
+    expect(String(built.entries[0]!.meta!.diagnostic)).not.toContain('standing-secret');
+    expect(String(built.entries[0]!.meta!.diagnostic)).not.toContain('call-secret');
+  });
+
   test('an unknown error gets one ID from the ID port, the time from the clock, one host record and one tracker report', () => {
     const original = Object.assign(new Error('disk is full', { cause: Object.assign(new Error('write failed'), { code: 'ENOSPC' }) }), { code: 'SQLITE_FULL' });
     const { described, entries, reports } = describeIncident(original);
@@ -259,6 +276,30 @@ describe('disclosure: redaction is not permission', () => {
 });
 
 describe('refusal', () => {
+  test.each(['fixed', 'sentence'] as const)('an injected %s match without copy uses the boundary fallback without recording an incident', (mode) => {
+    const error = new Error('private upstream text');
+    const built = build({ catalog: { ...catalog, match: input => input.error === error && input.scope === 'members'
+      ? { scope: 'members', code: 'MEMBERS_NOT_FOUND', mode } : undefined } });
+    expect(built.reporter.describe({ error, step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }))
+      .toEqual({ kind: 'refusal', status: 500, error: { code: 'MEMBERS_NOT_FOUND', message: fallback.message } });
+    expect(built.entries).toEqual([]);
+    expect(built.reports).toEqual([]);
+  });
+
+  test.each([undefined, {}])('a sentence with no parameters omits details rather than sending an empty object (%j)', (params) => {
+    const match: ErrorMatch = {
+      scope: 'members', code: 'MEMBERS_NOT_FOUND', mode: 'sentence',
+      sentence: { status: 404, retryable: false, message: 'That member does not exist.', action: 'Check the member list.', audience: 'anyone' },
+      ...(params === undefined ? {} : { params }),
+    };
+    const error = new Error('private text');
+    const built = build({ catalog: { ...catalog, match: input => input.error === error && input.scope === 'members' ? match : undefined } });
+    expect(built.reporter.describe({ error, step: STEP, operation: OPERATION, tracker, scope: 'members', fallback }))
+      .toEqual({ kind: 'refusal', status: 404, error: { code: 'MEMBERS_NOT_FOUND', retryable: false, message: 'That member does not exist.' } });
+    expect(built.entries).toEqual([]);
+    expect(built.reports).toEqual([]);
+  });
+
   test('an own-message match carrying a canary message answers the fallback words', () => {
     const error = new MemberNotFoundError(CANARIES[0]!);
     const built = build({ catalog: { ...catalog, match: () => ({

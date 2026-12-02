@@ -51,6 +51,19 @@ describe("createMenusPort (live binding)", () => {
 });
 
 describe("in-memory menus port", () => {
+  it("keeps omitted mode and HTML absent and preserves the slug through a title-only update", async () => {
+    const port = createFakeMenusPort();
+    await port.createMenu({ input: { title: "Footer", slug: "footer-links" }, options: {} });
+    const original = {
+      id: "fake-1", workspaceId: "fake-ws", title: "Footer", slug: "footer-links", status: "draft",
+      items: [], locations: [], updatedAt: "1970-01-01T00:00:00.000Z", version: 1,
+    };
+    expect((await port.getMenu({ id: "footer-links" })).menu).toStrictEqual(original);
+    await port.updateMenuTree({ target: { id: "fake-1", expectedVersion: 1, items: [] }, options: { title: "Footer revised" } });
+    expect((await port.getMenu({ id: "footer-links" })).menu).toStrictEqual({ ...original, title: "Footer revised", version: 2 });
+    expect((await port.listMenus()).menus).toStrictEqual([{ ...original, title: "Footer revised", version: 2 }]);
+  });
+
   it("persists authored menus under both their generated ID and their requested slug", async () => {
     const port = createFakeMenusPort();
     const items = [{ id: "about", label: "About", target: { kind: "url" as const, href: "/about" } }];

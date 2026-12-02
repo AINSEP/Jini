@@ -162,3 +162,30 @@ describe('R14: every CLI argument reaches spawn', () => {
     await rig.lifecycle.waitForTerminal({ runId });
   });
 });
+
+it('the default rig stopper permits cancellation and cleans staged files after close', async () => {
+  const child = createFakeChild(6300);
+  const spawn = (() => { queueMicrotask(() => child.emit('spawn')); return child as unknown as ChildProcess; }) as SpawnPort;
+  const rig = createRig({ def: createDef(), spawn });
+  const runId = await rig.start();
+  await rig.executor.run({ runId, agentId: 'r8a-agent', prompt: 'cancel me', cwd: '/work' });
+  await rig.lifecycle.cancel({ runId });
+  await flush();
+  expect(rig.onCleanupFailure).not.toHaveBeenCalled();
+  expect(child.kill).not.toHaveBeenCalled();
+  expect(rig.events).toEqual([]);
+  child.emit('close', null, 'SIGTERM');
+  expect((await rig.lifecycle.waitForTerminal({ runId })).state).toBe('cancelled');
+  expect(rig.events).toEqual(['cleanup']);
+});
+
+it('the rig refuses an unknown agent before spawn or staging', async () => {
+  const spawn = vi.fn<SpawnPort>();
+  const rig = createRig({ def: createDef(), spawn });
+  const runId = await rig.start();
+  await expect(rig.executor.run({ runId, agentId: 'not-the-rig-agent', prompt: 'hello', cwd: '/work' }))
+    .rejects.toMatchObject({ code: 'AGENT_NOT_FOUND', message: 'AgentExecutor: unknown agentId "not-the-rig-agent"' });
+  expect((await rig.lifecycle.get({ runId }))?.state).toBe('failed');
+  expect(spawn).not.toHaveBeenCalled();
+  expect(rig.events).toEqual([]);
+});

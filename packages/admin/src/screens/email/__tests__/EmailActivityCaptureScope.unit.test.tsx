@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from "react";
+import userEvent from "@testing-library/user-event";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AdminKitProvider } from "../../../react/kit.js";
@@ -82,4 +83,32 @@ it("uses the locale's own singular sentence when exactly one message was cleared
   cleanup();
   mount(2, { kind: "cleared", deleted: 2 }, "fr");
   expect((await screen.findByRole("status")).textContent).toBe("2 messages de test capturés effacés.");
+});
+
+it("disables capture clearing while the preview is being checked", async () => {
+  const { preview, confirm } = mount(3, { kind: "checking" });
+  const button = screen.getByRole("button", { name: "Checking…" });
+  expect(button).toBeDisabled();
+  await userEvent.setup().click(button);
+  expect(preview.mock.calls).toEqual([]);
+  expect(confirm.mock.calls).toEqual([]);
+});
+
+it("shows a failed capture preview as an alert without opening a confirmation", () => {
+  const { confirm } = mount(3, { kind: "error", message: "Only the site owner can clear test emails." });
+  expect(screen.getByRole("alert").textContent).toBe("Only the site owner can clear test emails.");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(confirm.mock.calls).toEqual([]);
+});
+
+it("shows a capture confirmation error and delegates a deliberate retry to the clear flow", async () => {
+  const { confirm, preview } = mount(3, {
+    kind: "confirm", plan: { count: 3, newestAt: null }, revision: "capture-7", pending: false, error: "Capture storage is busy. Try again.",
+  });
+  const dialog = screen.getByRole("dialog", { name: "Clear all captured test messages?" });
+  expect(dialog.textContent).toContain("Captured test messages: 3.");
+  expect(screen.getByRole("alert").textContent).toBe("Capture storage is busy. Try again.");
+  await userEvent.setup().click(screen.getByRole("button", { name: "Clear" }));
+  expect(confirm.mock.calls).toEqual([[]]);
+  expect(preview.mock.calls).toEqual([]);
 });

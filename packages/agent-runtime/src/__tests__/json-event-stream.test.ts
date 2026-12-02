@@ -1071,6 +1071,28 @@ describe('createJsonEventStreamHandler (dispatch/plumbing)', () => {
 });
 
 describe('extractConnectorApiError / connectorToolSelectionErrorMessage (via codex connector errors)', () => {
+  it('keeps a connector code outside an error envelope as ordinary command output', () => {
+    const output = JSON.stringify({
+      code: 'CONNECTOR_TOOL_NOT_FOUND',
+      details: { connectorId: 'catalog_example', toolName: 'example_tool' },
+    });
+    const events = feed('codex', [{
+      type: 'item.completed',
+      item: {
+        id: 'cmd_catalog_example',
+        type: 'command_execution',
+        command: 'show-catalog-example',
+        aggregated_output: output,
+        exit_code: 0,
+      },
+    }]);
+
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'cmd_catalog_example', name: 'Bash', input: { command: 'show-catalog-example' } },
+      { type: 'tool_result', toolUseId: 'cmd_catalog_example', content: output, isError: false },
+    ]);
+  });
+
   it('finds the connector error nested under error.data.error when the top-level error has no code', () => {
     const events = feed('codex', [
       {

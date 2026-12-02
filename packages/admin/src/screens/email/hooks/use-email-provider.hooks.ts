@@ -50,13 +50,17 @@ export function useProviderChoices(required: { pluginApi: EmailProviderPluginApi
   const [attempt, setAttempt] = useState(0);
   const locked = useRef(false);
   const lastPlugin = useRef<string | null>(null);
+  const pluginApiRef = useRef(pluginApi);
+  pluginApiRef.current = pluginApi;
+  // Hosts may recreate a wrapper while retaining the same list operation. That is not a reload.
+  const listAgentPlugins = pluginApi.listAgentPlugins;
   useEffect(() => {
     let live = true;
-    pluginApi.listAgentPlugins().then(({ agentPlugins }) => {
+    pluginApiRef.current.listAgentPlugins().then(({ agentPlugins }) => {
       if (live) setChoices(agentPlugins.filter((p) => !p.enabled && p.provides?.includes("outbound-mail")));
     }, (error: unknown) => { if (live) setAddError(errorMessage({ error, ApiError })); });
     return () => { live = false; };
-  }, [pluginApi, attempt, ApiError]);
+  }, [listAgentPlugins, attempt, ApiError]);
   const addProvider = useCallback(async ({ pluginId }: { pluginId: string }, _optional = {}) => {
     if (locked.current) return undefined;
     locked.current = true;

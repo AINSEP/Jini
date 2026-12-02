@@ -5,6 +5,7 @@ import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-pl
 import { createAgentPluginLayout } from '../../lifecycle/layout.js';
 import type { resolveAgentPluginMcpServers } from '../federate-mcp.js';
 import { createPluginHost, type PluginHostDeps } from '../plugin-host/index.js';
+import { endpoint, memoryMcp, row, sealed } from './mcp-fixture.js';
 
 // Each message is a distinct, recognisable sentence so a test can tell WHICH one reached the owner.
 const MESSAGES = {
@@ -219,4 +220,107 @@ test('discovery honors fresh activation and revision selection, but identity adm
   expect(preferInstalled).toHaveBeenCalledTimes(2);
   expect(getActivation).toHaveBeenCalledTimes(4);
   expect(isEnabled).toHaveBeenCalledTimes(2);
+});
+
+type UninstallRequest = { pluginId: string; deleteMemory: boolean };
+function boundHostFixture({ installed = true }: { installed?: boolean }) {
+  const { mcp, rows } = memoryMcp(row());
+  const plugin: InstalledAgentPlugin = { pluginId: 'sync', archiveDigest: 'bundled', packageRoot: '/installed/sync', files: [], skills: [] };
+  const servers = { main: { type: 'streamable-http', url: endpoint, authMode: 'oauth', defaultTools: { allow: ['read'], write: [] } } } as const;
+  type Deps = PluginHostDeps<UninstallRequest>;
+  const lifecycle = {
+    listInstalled: vi.fn<Deps['lifecycle']['listInstalled']>(async () => [plugin]),
+    preferInstalled: vi.fn<Deps['lifecycle']['preferInstalled']>(async ({ installed }) => installed),
+    readIdentity: vi.fn<Deps['lifecycle']['readIdentity']>(async () => ({ id: 'publisher/sync', provides: [], keywords: [], warnings: [] })),
+    isEnabled: vi.fn<Deps['lifecycle']['isEnabled']>(async () => true),
+    inactivePluginIds: vi.fn<Deps['lifecycle']['inactivePluginIds']>(async () => new Set(['disabled-plugin'])),
+    assertWritable: vi.fn<Deps['lifecycle']['assertWritable']>(async () => {}),
+    setEnabled: vi.fn<Deps['lifecycle']['setEnabled']>(async ({ pluginId, enabled }) => ({ pluginId, enabled, warnings: ['owner warning'] })),
+    uninstall: vi.fn<Deps['lifecycle']['uninstall']>(async ({ pluginId }) => ({ pluginId, removedDigests: ['bundled'] })),
+  };
+  const installedMcp = {
+    listInstalledPlugins: vi.fn<Deps['installedMcp']['listInstalledPlugins']>(async () => installed ? [plugin] : []),
+    readBundledAgentPluginDigests: vi.fn<Deps['installedMcp']['readBundledAgentPluginDigests']>(async () => new Map([['sync', 'bundled']])),
+    preferBundledAgentPluginDigests: <T extends { readonly pluginId: string; readonly archiveDigest: string }>({ installed }: { installed: readonly T[] }) => installed,
+    readInstalledMcpServers: vi.fn<Deps['installedMcp']['readInstalledMcpServers']>(async () => servers),
+  };
+  const grantSignedInDefaults = vi.fn<Deps['grantSignedInDefaults']>(async () => []);
+  const deps: Deps = { workspaceId: 'studio', namespace: 'jini', agentPluginLayout: createAgentPluginLayout({ root: '/plugin-host' }),
+    clock: { nowMs: () => 0 }, discoverPlugins: async () => [], getActivation: async () => null, lifecycle, installedMcp,
+    classifyTrust: () => 'auto-admit', declinedAccessActor: 'host:declined', withLock: ({ run }) => run(),
+    mcp, mcpPorts: mcp, grantSignedInDefaults, warn: vi.fn(), messages: MESSAGES,
+  };
+  const host = createPluginHost({ deps });
+  const capability = host.getHostCapability({ capability: 'agent-plugin-lifecycle' });
+  if (!capability) throw new Error('lifecycle capability missing');
+  return { host, capability, deps, lifecycle, installedMcp, grantSignedInDefaults, mcp, rows, plugin, servers };
+}
+
+test('lifecycle capabilities forward the caller’s exact requests and preserve owner results and failures', async () => {
+  const f = boundHostFixture({});
+  expect(await f.capability.inactivePluginIds()).toEqual(new Set(['disabled-plugin']));
+  expect(await f.capability.listInstalled()).toEqual([f.plugin]);
+  const selection = { installed: [f.plugin] };
+  expect(await f.capability.preferInstalled(selection)).toBe(selection.installed);
+  await f.capability.assertWritable();
+  const activation = { workspaceId: 'studio', pluginId: 'sync', enabled: false, actor: 'operator' };
+  expect(await f.capability.setEnabled(activation)).toEqual({ pluginId: 'sync', enabled: false, warnings: ['owner warning'] });
+  const uninstall = { pluginId: 'sync', deleteMemory: true };
+  expect(await f.capability.uninstall(uninstall)).toEqual({ pluginId: 'sync', removedDigests: ['bundled'] });
+  expect(f.lifecycle.inactivePluginIds.mock.calls).toEqual([[]]);
+  expect(f.lifecycle.listInstalled.mock.calls).toEqual([[]]);
+  expect(f.lifecycle.preferInstalled.mock.calls).toEqual([[selection]]);
+  expect(f.lifecycle.assertWritable.mock.calls).toEqual([[]]);
+  expect(f.lifecycle.setEnabled.mock.calls).toEqual([[activation]]);
+  expect(f.lifecycle.uninstall.mock.calls).toEqual([[uninstall]]);
+  const fault = new Error('activation owner is read-only');
+  f.lifecycle.assertWritable.mockRejectedValueOnce(fault);
+  await expect(f.capability.assertWritable()).rejects.toBe(fault);
+});
+
+test('declining a host preview records the marker against that snapshot without losing sign-in', async () => {
+  const f = boundHostFixture({});
+  const preview = await f.capability.previewEnableAccess({ pluginId: 'sync' });
+  expect(preview.resources).toEqual([{
+    id: 'main', label: 'External MCP source: https://api.example.test/mcp',
+    previous: { enabled: false, allow: [], write: [] }, proposed: { enabled: true, allow: ['read'], write: [] },
+    revision: 'source:https://api.example.test/mcp:oauth',
+  }]);
+  await f.capability.recordDeclinedAccess({ accessKey: preview.key });
+  expect(await f.mcp.repo.findByServerId({ workspaceId: 'studio', serverId: 'main' })).toMatchObject({
+    enabled: false, allowedToolNames: '[]', writeAllowedToolNames: '[]', writeGrantsUpdatedByPrincipalId: 'host:declined', sealedOAuth: sealed,
+  });
+  expect(f.mcp.applyAccess.mock.calls.map(([input]) => [input.serverId, input.principalId])).toEqual([['main', 'host:declined']]);
+  expect(f.lifecycle.setEnabled.mock.calls).toEqual([]);
+  expect(f.installedMcp.readInstalledMcpServers.mock.calls).toEqual([[{ packageRoot: '/installed/sync' }]]);
+});
+
+test('default provisioning binds grant notifications and redacts advisory warnings', async () => {
+  const f = boundHostFixture({});
+  const secret = 'ghp_' + 'x'.repeat(36);
+  f.grantSignedInDefaults.mockImplementationOnce(async ({ deps, pluginId, servers }, options) => {
+    expect(pluginId).toBe('sync');
+    expect(servers).toEqual(f.servers);
+    expect(options).toEqual({ skipServerKeys: [] });
+    expect(deps.repo).toBe(f.mcp.repo);
+    expect(deps.applyAccess).toBe(f.mcp.applyAccess);
+    expect(deps.projections).toBe(f.mcp.projections);
+    await deps.notifyRosterChanged();
+    deps.warn('grant advisory: ' + secret);
+    return [];
+  });
+  await f.capability.provisionMcp({ pluginId: 'sync', principalId: 'operator' });
+  expect(f.grantSignedInDefaults.mock.calls).toHaveLength(1);
+  expect(f.mcp.notifyRosterChanged.mock.calls).toEqual([[{}, {}], [{}, {}]]);
+  expect(vi.mocked(f.deps.warn).mock.calls).toEqual([['grant advisory: [REDACTED:github_token]']]);
+  expect(f.mcp.saveServer.mock.calls).toEqual([]);
+  expect(f.rows.get('main')?.sealedOAuth).toBe(sealed);
+});
+
+test('default host resolution for an uninstalled plugin produces no resources or row writes', async () => {
+  const f = boundHostFixture({ installed: false });
+  expect(await f.capability.previewEnableAccess({ pluginId: 'sync' })).toEqual({ key: '[]', snapshots: [], resources: [] });
+  expect(f.installedMcp.readInstalledMcpServers.mock.calls).toEqual([]);
+  expect(f.mcp.repo.findByServerId.mock.calls).toEqual([]);
+  expect(f.mcp.saveServer.mock.calls).toEqual([]);
 });

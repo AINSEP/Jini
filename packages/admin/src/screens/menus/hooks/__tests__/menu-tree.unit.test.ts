@@ -101,3 +101,11 @@ it("does not redirect edits in a nonexistent descendant to the nearest existing 
   expect(createItem.mock.calls).toEqual([]);
   expect(items).toEqual(tree());
 });
+
+it("removes a nonexistent child from a leaf without deleting that leaf or its siblings", () => {
+  const items = [item("leaf"), item("sibling")];
+  expect(removeAtPath({ items, path: [0, 0] })).toEqual([
+    { ...item("leaf"), children: [] }, item("sibling"),
+  ]);
+  expect(items).toEqual([item("leaf"), item("sibling")]);
+});

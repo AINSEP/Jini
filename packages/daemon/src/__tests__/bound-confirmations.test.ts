@@ -295,3 +295,75 @@ test('gate: forgetting one approval does not consume another execution’s appro
   assert.equal(await f.gate.isApproved({ executionId: 'a', input: { q: 'x' } }), false);
   assert.equal(await f.gate.isApproved({ executionId: 'b', input: { q: 'x' } }), true);
 });
+
+test('a pre-aborted confirmation emits nothing and reserves no capacity', async () => {
+  const f = fixture();
+  const controller = new AbortController();
+  controller.abort();
+  assert.equal(await f.confirmations.request(f.request({ signal: controller.signal })), false);
+  assert.deepEqual(f.payloads, []);
+  assert.equal(f.exchanges.size(), 0);
+  assert.equal(f.jobs.size, 0);
+  const retry = f.confirmations.request(f.request());
+  assert.equal(await f.confirmations.confirm({ challengeId: await f.challenge(), allow: true }), true);
+  assert.equal(await retry, true);
+});
+
+test('aborting a held confirmation denies it, removes the listener and permits the same run to retry', async () => {
+  const f = fixture();
+  const controller = new AbortController();
+  const add = vi.spyOn(controller.signal, 'addEventListener');
+  const remove = vi.spyOn(controller.signal, 'removeEventListener');
+  try {
+    const waiting = f.confirmations.request(f.request({ signal: controller.signal }));
+    const challengeId = await f.challenge();
+    controller.abort();
+    assert.equal(await waiting, false);
+    assert.equal(await f.confirmations.confirm({ challengeId, allow: true }), false);
+    assert.equal(f.exchanges.size(), 0);
+    assert.equal(f.jobs.size, 0);
+    assert.deepEqual(remove.mock.calls, [['abort', add.mock.calls[0]![1]]]);
+    const retry = f.confirmations.request(f.request());
+    assert.equal(await f.confirmations.confirm({ challengeId: await f.challenge(1), allow: true }), true);
+    assert.equal(await retry, true);
+  } finally { add.mockRestore(); remove.mockRestore(); }
+});
+
+test('an expired unclaimed prompt skips validation and cannot approve the execution', async () => {
+  const f = fixture();
+  const validate = vi.fn(async () => true);
+  const waiting = f.confirmations.request(f.request({ validate }));
+  const challengeId = await f.challenge();
+  f.advance(60_000);
+  // Expiry resolves receive(), but its request continuation has not yet released the held route.
+  assert.equal(await f.confirmations.confirm({ challengeId, allow: true }), false);
+  assert.equal(await waiting, false);
+  assert.equal(validate.mock.calls.length, 0);
+  assert.equal(f.exchanges.size(), 0);
+  assert.equal(f.jobs.size, 0);
+});
+
+test('gate: a rejected approval request reports its cause and resumes denied', async () => {
+  const failure = new Error('approval channel disconnected');
+  const f = gateFixture({ requestApproval: async () => { throw failure; } });
+  f.gate.delegate.onConfirm!(f.request('failed-request'));
+  await vi.waitFor(() => assert.deepEqual(f.resumed, ['deny']));
+  assert.deepEqual(f.errors, [failure]);
+  assert.equal(await f.gate.isApproved({ executionId: 'failed-request', input: { q: 'x' } }), false);
+});
+
+test('gate: a failed resume is reported without rejecting or repeating the resume', async () => {
+  const failure = new Error('confirmation already settled');
+  const resume = vi.fn(() => { throw failure; });
+  const reportError = vi.fn();
+  const gate = createBoundConfirmationGate({ resume, crypto: fakeDigestCrypto(), ports: {
+    readSnapshot: async () => ({ revision: 1 }), decide: () => 'deny', isCurrent: () => true,
+    requestApproval: async () => true, reportError,
+  } });
+  const request: ToolConfirmationRequest = { executionId: 'late-resume', principal: { id: 'owner' },
+    run: { id: 'run' }, tool: { id: 'tool' }, input: { q: 'x' } };
+  gate.delegate.onConfirm!(request);
+  await vi.waitFor(() => assert.deepEqual(reportError.mock.calls, [[{ error: failure }]]));
+  assert.deepEqual(resume.mock.calls, [[{ executionId: 'late-resume', decision: 'deny' }]]);
+  assert.equal(await gate.isApproved({ executionId: 'late-resume', input: { q: 'x' } }), false);
+});

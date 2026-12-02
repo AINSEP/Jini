@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { bootWithContext, type ClientPorts } from '../client/index.js';
+import { bootWithContext as bootCoreWithContext } from '../client/runtime.js';
 
 const config = { contract: 1, policy: 'snapshot', regionMode: 'opt-in', banner: 'headless', context: '/_consent/context', scripts: [{ src: '/stats.js', consent: ['analytics'] }] };
 const ports = () => ({ doc: document, fetch: vi.fn(), now: Date.now, gpc: () => false, reload: vi.fn(), importModule: vi.fn() }) as ClientPorts & { fetch: ReturnType<typeof vi.fn> };
@@ -89,4 +90,78 @@ test('an HTTP refusal ignores even a valid-looking context and leaves the consen
   expect(window.jiniConsent).toBeUndefined();
   expect(cookie).not.toHaveBeenCalled();
   expect(supplied.reload).not.toHaveBeenCalled();
+});
+
+test('core context boot returns an installed API without reading config, cookies or context again', async () => {
+  const supplied = ports();
+  supplied.fetch.mockResolvedValue(Response.json({ enabled: true, policy: 'snapshot', regionMode: 'opt-in' }));
+  const api = (await bootCoreWithContext({ win: window }, { ports: supplied }))!;
+  expect(api.get().policy).toBe('snapshot');
+  expect(window.jiniConsent).toBe(api);
+
+  document.body.innerHTML = '';
+  const cookie = vi.spyOn(document, 'cookie', 'get');
+  const second = ports();
+  expect(await bootCoreWithContext({ win: window }, { ports: second })).toBe(api);
+  expect(cookie).not.toHaveBeenCalled();
+  expect(second.fetch).not.toHaveBeenCalled();
+  expect(second.importModule).not.toHaveBeenCalled();
+  expect(supplied.fetch.mock.calls).toEqual([['/_consent/context', { credentials: 'same-origin', cache: 'no-store' }]]);
+});
+
+test('core boot without a context URL installs the page and passes its API to the banner binding', async () => {
+  document.getElementById('jini-consent-config')!.textContent = JSON.stringify({ ...config, context: undefined, banner: 'jini' });
+  document.documentElement.removeAttribute('data-consent');
+  const supplied = ports();
+  const bindBanner = vi.fn();
+  const api = (await bootCoreWithContext({ win: window }, { ports: supplied, bindBanner }))!;
+  expect(window.jiniConsent).toBe(api);
+  expect(api.get()).toMatchObject({ policy: 'snapshot', region: 'opt-in', status: 'pending', analyticsLevel: 'none' });
+  expect(document.documentElement.dataset.consent).toBe('pending');
+  expect(bindBanner.mock.calls).toEqual([[{ api, doc: document }]]);
+  expect(supplied.fetch).not.toHaveBeenCalled();
+  expect(supplied.importModule).not.toHaveBeenCalled();
+});
+
+test('core context boot uses window fetch when ports are omitted and accepts an unbound Jini banner', async () => {
+  document.getElementById('jini-consent-config')!.textContent = JSON.stringify({ ...config, banner: 'jini' });
+  document.documentElement.removeAttribute('data-consent');
+  const fetchContext = vi.fn<typeof fetch>(async () => Response.json({ enabled: true, policy: 'snapshot', regionMode: 'opt-in' }));
+  vi.stubGlobal('fetch', fetchContext);
+  vi.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    const api = (await bootCoreWithContext({ win: window }))!;
+    expect(window.jiniConsent).toBe(api);
+    expect(api.get()).toMatchObject({ policy: 'snapshot', region: 'opt-in', status: 'pending', analyticsLevel: 'none' });
+    expect(fetchContext.mock.calls).toEqual([['/_consent/context', { credentials: 'same-origin', cache: 'no-store' }]]);
+    expect(fetchContext.mock.contexts).toEqual([window]);
+    expect(document.documentElement.dataset.consent).toBe('pending');
+  } finally { vi.unstubAllGlobals(); }
+});
+
+test.each(['getItem', 'setItem'] as const)('blocked sessionStorage.%s withholds a stale page and permits a guarded reload after recovery', async operation => {
+  const supplied = ports();
+  // Each fetch returns a fresh body, including the retry after storage recovers.
+  supplied.fetch.mockImplementation(async () => Response.json({ enabled: true, policy: 'published', regionMode: 'auto' }));
+  const cookie = vi.spyOn(document, 'cookie', 'get');
+  const blocked = vi.spyOn(Storage.prototype, operation).mockImplementation(() => { throw new DOMException('Storage blocked', 'SecurityError'); });
+
+  expect(await bootCoreWithContext({ win: window }, { ports: supplied })).toBeUndefined();
+  expect(blocked).toHaveBeenCalledWith('jini-consent-reload:snapshot', ...(operation === 'setItem' ? ['1'] : []));
+  expect(window.jiniConsent).toBeUndefined();
+  expect(supplied.reload).not.toHaveBeenCalled();
+  expect(cookie).not.toHaveBeenCalled();
+  expect(supplied.importModule).not.toHaveBeenCalled();
+
+  blocked.mockRestore();
+  expect(await bootCoreWithContext({ win: window }, { ports: supplied })).toBeUndefined();
+  expect(sessionStorage.getItem('jini-consent-reload:snapshot')).toBe('1');
+  expect(supplied.reload).toHaveBeenCalledTimes(1);
+  expect(supplied.reload).toHaveBeenCalledWith();
+  expect(supplied.fetch.mock.calls).toEqual([
+    ['/_consent/context', { credentials: 'same-origin', cache: 'no-store' }],
+    ['/_consent/context', { credentials: 'same-origin', cache: 'no-store' }],
+  ]);
+  expect(window.jiniConsent).toBeUndefined();
+  expect(cookie).not.toHaveBeenCalled();
 });

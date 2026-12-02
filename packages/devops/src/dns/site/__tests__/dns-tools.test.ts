@@ -126,3 +126,16 @@ test('plan forwards the mail requirements port, and verify reports why no namese
     hostname, delegation: { state: 'delegated' }, nameservers: [], reason: `${hostname} has no authoritative nameservers.`, records: [{ ...aRecord, state: 'unknown' }],
   });
 });
+
+test.each<[unknown, string]>([
+  [{ ...request, hostname: 42 }, 'dns_plan: expected a hostname'],
+  [{ hostname, requirements: [{ purpose: 'site', records: [{ ...aRecord, name: 42 }] }] }, 'dns_plan: expected a DNS owner'],
+  [{ hostname, requirements: [{ purpose: 'site', records: [{ ...aRecord, name: 'https://example.test' }] }] }, 'dns_plan: expected a DNS owner'],
+])('public-name validation refuses %j before authorizing or querying DNS', async (input, message) => {
+  const f = dnsFixture();
+  const regs = buildDnsChangeRegistrations({ ...f.deps, publicNames });
+  await expect(runTool(regs, 'dns_plan', input)).rejects.toMatchObject({ constructor: ToolInputError, message });
+  expect(f.authorize).not.toHaveBeenCalled();
+  expect(f.resolver.queries).toEqual([]);
+  expect(await f.bindings.get({ hostname })).toBeNull();
+});

@@ -98,6 +98,39 @@ test("a malformed internal confirm result must not proceed to execute", async ()
   expect(f.host.operationLock.acquireOperationLock).not.toHaveBeenCalled();
 });
 
+test.each([
+  { value: null }, { value: undefined }, { value: [] }, { value: "token" }, { value: 42 }, { value: { confirmationToken: "" } },
+])(
+  "a confirmation without a usable token ($value) refuses before taking the restore lock",
+  async ({ value }) => {
+    const f = fixture();
+    // The gateway's Result<unknown> permits these values; validation belongs to the registration.
+    f.host.confirm = async () => ({ ok: true, value });
+    const restore = buildRecoveryRegistrations(f).find(row => row.descriptor.id === "backup_execute_restore");
+    if (!restore) throw new Error("restore missing");
+    await expect(restore.handler(ctx, { emitSurface: vi.fn() })).rejects.toThrow(
+      "RESTORE_CONFIRM_MALFORMED: the confirmation step returned no confirmation token, so nothing was restored.",
+    );
+    expect(f.host.operationLock.acquireOperationLock).not.toHaveBeenCalled();
+    expect(f.host.execute).not.toHaveBeenCalled();
+    expect(f.calls).toEqual(["authorize", "plan:human:agent"]);
+  },
+);
+
+test.each([{ input: null }, { input: undefined }, { input: 42 }, { input: "envelope" }, { input: true }])(
+  "a non-object deep-link input ($input) refuses before authorization or lookup",
+  async ({ input }) => {
+    const f = fixture();
+    const resolve = buildRecoveryRegistrations(f).find(row => row.descriptor.id === "recovery_resolve_deep_link");
+    if (!resolve) throw new Error("deep-link resolver missing");
+    const rejected = resolve.handler({ ...ctx, input });
+    await expect(rejected).rejects.toBeInstanceOf(ToolInputError);
+    await expect(rejected).rejects.toThrow("'envelope' (object) is required");
+    expect(f.host.authorize).not.toHaveBeenCalled();
+    expect(f.deps.deepLinkRestorePointLookup.findRestorePointById).not.toHaveBeenCalled();
+  },
+);
+
 test("Recovery never registers restore-point creation", () => {
   expect(buildRecoveryRegistrations(fixture()).map(row => row.descriptor.id)).not.toContain("backup_create_restore_point");
 });

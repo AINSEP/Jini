@@ -12,6 +12,13 @@ const code = (text: string, additionalRules: readonly RedactionRule[] = []) =>
   redactSecretShapes({ text, policy: { codeAware: true, additionalRules } });
 
 describe("redactSecretShapes — header, vendor and query rules", () => {
+  it("redacts every Digest parameter while preserving the header, scheme and following diagnostic", () => {
+    const text = 'Proxy-Authorization: Digest username="fixture-user", realm=example, nonce=\'fixture-nonce\', response="fixture-response"\nconnect ECONNREFUSED 10.0.4.7:443';
+    const expected = 'Proxy-Authorization: Digest [REDACTED:auth_header]\nconnect ECONNREFUSED 10.0.4.7:443';
+    expect(strict(text)).toEqual({ text: expected, redactions: 1 });
+    expect(strict(expected)).toEqual({ text: expected, redactions: 0 });
+  });
+
   it("replaces a whole Cookie header value list, including every following attribute", () => {
     expect(strict(`Cookie: session=${value}; theme=dark`)).toEqual({ text: "Cookie: [REDACTED:auth_header]", redactions: 1 });
     expect(strict(`set-cookie=${value}`)).toEqual({ text: "set-cookie=[REDACTED:auth_header]", redactions: 1 });

@@ -119,3 +119,113 @@ it("binds the saved-selection service receiver lazily and handles classified ver
   expect(json.mock.calls).toEqual([[{ error: "Set up a site key first", code: "SECRET_STORE_UNCONFIGURED" }, 503]]);
   expect(incident.mock.calls).toEqual([[privateFailure, { operation: "external-mcp-oauth", code: "INTERNAL_ERROR" }]]);
 });
+
+type OAuthRegistrar = Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0];
+const OAUTH_BASE = "/api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth";
+class MountConnectionError extends Error { code = "access-denied"; }
+class MountValidationError extends Error { field = "credentialId"; }
+class MountReauthError extends Error { code = "REAUTH"; settingsLink = "/settings"; }
+class MountSecretStoreError extends Error {}
+class MountOAuthError extends Error { code = "INVALID_CLIENT"; retryable = false; operatorAction = "Reconnect"; }
+
+function mountedService(_required: Record<string, never>) {
+  return {
+    beginConnect: vi.fn<OAuthRegistrar["service"]["beginConnect"]>(async () => ({ kind: "redirect_required", authorizationUrl: "https://provider.test", expiresAt: "2031-01-01T00:00:00Z" })),
+    pollDeviceAuthorization: vi.fn<OAuthRegistrar["service"]["pollDeviceAuthorization"]>(async () => ({ status: "pending", retryAfterSeconds: 11 })),
+    completeAuthorizationCallback: async () => {}, disconnect: async () => {},
+    reportAuthFailure: async (_serverId: string, error: Error): Promise<never> => { throw error; },
+    tokenResolver: { resolveAccessToken: async () => { throw new Error("unexpected token lookup"); } },
+    useLocalConnection: vi.fn(async () => {}), useSharedConnection: vi.fn(async () => {}),
+  } satisfies OAuthRegistrar["service"];
+}
+
+function mountedOAuthFixture(_required: Record<string, never>) {
+  type JsonMount = Parameters<OAuthRegistrar["mountJson"]>[0];
+  const before = new Map<string, JsonMount["before"]>();
+  const failures = new Map<string, JsonMount["failure"]>();
+  const handles = new Map<string, () => Promise<unknown>>();
+  const raw: Parameters<OAuthRegistrar["mountRaw"]>[0][] = [];
+  const service = mountedService({});
+  const requireSharedSession = vi.fn();
+  const mountJson: OAuthRegistrar["mountJson"] = binding => {
+    const key = `${binding.spec.method} ${binding.spec.path}`;
+    before.set(key, binding.before);
+    failures.set(key, binding.failure);
+    handles.set(key, async () => {
+      const deps = binding.requestDeps({ callbackUrl: () => "https://host.test/callback", requireSharedSession });
+      const parsed = await binding.spec.parse({ params: { serverId: "calendar" }, query: {}, body: { credentialId: "saved-7" } });
+      if (!parsed.ok) throw new Error("OAuth input must parse");
+      return binding.spec.handle({ input: parsed.value, deps, context: { id: "owner-7" }, authorize: async () => {} });
+    });
+  };
+  const required: OAuthRegistrar = {
+    mountJson, mountRaw: binding => { raw.push(binding); failures.set("get /browser", binding.failure); },
+    service, browserPath: "/browser", sharedPermission: "shared-owner", operation: "oauth-mount",
+    errors: { apiConnection: MountConnectionError, validation: MountValidationError, reauth: MountReauthError,
+      secretStoreUnconfigured: MountSecretStoreError, oauth: MountOAuthError },
+    makeBinding: () => "binding", bindingCookie: () => "cookie", invalidDestination: () => new Error("destination"),
+    invalidCredential: () => new Error("credential"), localUnavailable: () => new Error("local"), sharedUnavailable: () => new Error("shared"),
+    copy: { browserSession: "Browser session required", connectSession: "Connect session required", sharedListSession: "List session required",
+      sharedLocalSession: "Local session required", sharedSelectSession: "Saved session required", deviceSignInRefusal: { error: "Use device sign-in", code: "MCP_DEVICE_SIGN_IN_REQUIRED" } },
+  };
+  registerExternalMcpOAuthConnectRoutes(required);
+  registerExternalMcpOAuthPollRoute(required);
+  return { before, failures, handles, raw, service, requireSharedSession };
+}
+
+it("a denied browser session keeps no-store headers and never starts the sign-in hop", async () => {
+  const f = mountedOAuthFixture({});
+  const binding = f.raw[0]!;
+  const noStore = vi.fn();
+  const requireSession = vi.fn(() => false);
+  const next = vi.fn(async () => {});
+  const check = vi.fn(async () => ({ allowed: true as const }));
+  const json = vi.fn();
+  const retryAfter = vi.fn();
+  await binding.before({ noStore, requireSession, rate: { check, json, retryAfter, message: "Too many attempts" } }, next);
+  expect(noStore.mock.calls).toEqual([[{ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" }]]);
+  expect(check.mock.calls).toEqual([[]]);
+  expect(requireSession.mock.calls).toEqual([[{ message: "Browser session required", permission: "shared-owner" }]]);
+  expect(next).not.toHaveBeenCalled();
+  expect(f.service.beginConnect).not.toHaveBeenCalled();
+  expect(json).not.toHaveBeenCalled();
+  expect(retryAfter).not.toHaveBeenCalled();
+});
+
+it.each([
+  { key: `delete ${OAUTH_BASE}/shared`, port: "useLocalConnection", expected: { selected: "local" }, args: { serverId: "calendar", actorId: "owner-7" }, session: "Local session required" },
+  { key: `post ${OAUTH_BASE}/shared`, port: "useSharedConnection", expected: { connected: true }, args: { serverId: "calendar", actorId: "owner-7", credentialId: "saved-7" }, session: "Saved session required" },
+  { key: `post ${OAUTH_BASE}/device/poll`, port: "pollDeviceAuthorization", expected: { status: "pending", retryAfterSeconds: 11 }, args: { serverId: "calendar" }, session: undefined },
+] as const)("the mounted $port runs behind its limiter and forwards its scoped request", async ({ key, port, expected, args, session }) => {
+  const f = mountedOAuthFixture({});
+  const before = f.before.get(key);
+  const handle = f.handles.get(key);
+  if (!before || !handle) throw new Error(`missing mounted route ${key}`);
+  const check = vi.fn(async () => ({ allowed: true as const }));
+  const json = vi.fn();
+  let result: unknown;
+  await before({ rate: { check, json, retryAfter: () => {}, message: "Too many attempts" } }, async () => { result = await handle(); });
+  expect(result).toStrictEqual({ ok: true, value: expected });
+  expect(check.mock.calls).toEqual([[]]);
+  expect(f.service[port].mock.calls).toEqual([[args]]);
+  expect(f.requireSharedSession.mock.calls).toEqual(session === undefined ? [] : [[{ message: session, permission: "shared-owner" }]]);
+  expect(json).not.toHaveBeenCalled();
+});
+
+it.each(["get /browser", `get ${OAUTH_BASE}/shared`, `delete ${OAUTH_BASE}/shared`, `post ${OAUTH_BASE}/shared`,
+  `post ${OAUTH_BASE}/connect`, `post ${OAUTH_BASE}/device/poll`])(
+  "the mounted failure callback for %s returns classified errors and reports private incidents", key => {
+    const failure = mountedOAuthFixture({}).failures.get(key);
+    if (!failure) throw new Error(`missing failure callback ${key}`);
+    const json = vi.fn();
+    const incident = vi.fn();
+    const denied = new MountConnectionError("Owner access required");
+    const privateError = new Error("private database path");
+    failure({ error: denied, json, incident });
+    expect(json.mock.calls).toEqual([[{ error: "Owner access required", code: "access-denied" }, 403]]);
+    expect(incident.mock.calls).toEqual([]);
+    failure({ error: privateError, json, incident });
+    expect(json.mock.calls).toEqual([[{ error: "Owner access required", code: "access-denied" }, 403]]);
+    expect(incident.mock.calls).toEqual([[privateError, { operation: "oauth-mount", code: "INTERNAL_ERROR" }]]);
+  },
+);

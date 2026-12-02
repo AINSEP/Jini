@@ -353,6 +353,41 @@ describe('destination admission', () => {
 });
 
 describe('publication', () => {
+  it('cancellation after staging leaves no publication, cleans the lock and permits a fresh retry', async () => {
+    const root = await tempRoot();
+    const controller = new AbortController();
+    const cancelled = new Error('owner cancelled before publication');
+    const sourceDir = await writePackage(path.join(root, 'src'), baseManifest('cancelled'), { 'README.md': 'retained bytes' });
+    const base = makeDeps(root);
+    const preview = await previewSitePluginInstall({ sourceDir, deps: base });
+    let destinationChecks = 0;
+    const deps = makeDeps(root, {
+      signal: controller.signal,
+      repo: { listAll: async () => {
+        destinationChecks += 1;
+        // The second admission check runs after writing the retained bytes, under the lock.
+        if (destinationChecks === 2) {
+          const staged = await readdir(base.installDir + '-staging');
+          expect(staged).toHaveLength(1);
+          expect(await readFile(path.join(base.installDir + '-staging', staged[0]!, 'new', '1.0.0', 'README.md'), 'utf8')).toBe('retained bytes');
+          controller.abort(cancelled);
+        }
+        return [];
+      } },
+    });
+
+    await expect(installSitePlugin({ sourceDir, expectedDigest: preview.digest, deps })).rejects.toBe(cancelled);
+    expect(destinationChecks).toBe(2);
+    expect(await readdir(base.installDir + '-staging')).toEqual([]);
+    await expect(filesystem.lstat(path.join(base.installDir, 'cancelled'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(filesystem.lstat(base.installDir + '-install-lock')).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const retry = makeDeps(root, { signal: new AbortController().signal });
+    expect(await installSitePlugin({ sourceDir, expectedDigest: preview.digest, deps: retry })).toEqual(preview);
+    expect(await installedVersions(retry, 'cancelled')).toEqual(['1.0.0']);
+    expect(await readFile(path.join(retry.installDir, 'cancelled', '1.0.0', 'README.md'), 'utf8')).toBe('retained bytes');
+  });
+
   it('refuses a changed digest and non-folder roots', async () => {
     const root = await tempRoot(); const deps = makeDeps(root);
     const source = await writePackage(path.join(root, 'src'), baseManifest('demo'));

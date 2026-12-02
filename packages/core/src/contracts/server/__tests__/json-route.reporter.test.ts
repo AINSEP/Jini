@@ -239,3 +239,27 @@ it('returns the host error response and marks its 503 status as a failed operati
   expect(h.ends).toEqual([verdict('failed', true, 503)]);
   expect(h.recording.reports).toEqual([]);
 });
+
+it.each([new Error('record sink offline'), 'record sink offline'])(
+  'preserves the original incident when recording a host policy failure also throws (%s)', async (sinkFailure) => {
+    const h = harness();
+    const original = new Error('original private database failure');
+    const policyError = new Error('private policy failure');
+    const attempts: Parameters<ErrorReporter['record']>[0][] = [];
+    // Fault injection stays at the host reporter port; describe still uses the real reporter.
+    h.errors.reporter.record = required => { attempts.push(required); throw sinkFailure; };
+    const response = await h.mount({
+      handle: () => { throw original; }, ports: { onError: () => { throw policyError; } },
+    }).fetch(post({}));
+    const wire = await errorOf(response);
+    expect([response.status, wire.code, wire.requestId]).toEqual([500, 'INTERNAL_ERROR', IDS[0]]);
+    expect(wire.message).toBe('The server could not finish this request. Check whether your change was saved, then try again. If it keeps failing, report the error ID. (error ERR-AAAA-AAAA-AAAA-0001)');
+    expect(attempts).toEqual([{ error: policyError, step: 'Answer with host error policy', operation: 'http.route' }]);
+    expect(h.recording.reports.map(report => ({ error: report.error, id: report.context.incidentId }))).toEqual([
+      { error: original, id: IDS[0] },
+    ]);
+    expect(h.recording.entries.map(entry => entry.meta?.errorId)).toEqual([IDS[0]]);
+    expect(h.ends).toEqual([{ outcome: 'failed', failed: true }]);
+    expect([h.calls.describe, h.handledCount(), h.legacyReports.length]).toEqual([1, 1, 0]);
+  },
+);

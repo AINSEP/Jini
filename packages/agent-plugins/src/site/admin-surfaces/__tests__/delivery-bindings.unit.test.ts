@@ -249,3 +249,15 @@ test("a conflict on a create keeps the original generated id and the other write
   assert.deepEqual(requestedIds, ["new-1", "new-1"]);
   assert.deepEqual(bindings.current().map(({ bindingId }) => bindingId), ["b1", "foreign-write", "new-1"]);
 });
+
+test("re-saving a visible form subset removes deselected forms without adding stale visible ids back", async () => {
+  const bindings = store([own("b1", { formIds: ["form-1", "form-2"] }), own("b2")]);
+  const port = portFor(bindings);
+  const saved = await port.save(draft({ bindingId: "b1", formIds: ["signup"], enabled: false }));
+  assert.deepEqual(saved, { bindingId: "b1", adapterId: ADAPTER, connectionId: "account", enabled: false,
+    formIds: ["signup"], config: { table: "Leads" } });
+  assert.deepEqual(bindings.current(), [own("b1", { enabled: false, formIds: ["form-2"], config: { table: "Leads" } }), own("b2")]);
+  assert.deepEqual(await port.list(), [saved, {
+    bindingId: "b2", adapterId: ADAPTER, connectionId: "account", enabled: true, allForms: true, config: { table: "b2" },
+  }]);
+});

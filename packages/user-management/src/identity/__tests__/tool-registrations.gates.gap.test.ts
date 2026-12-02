@@ -42,7 +42,7 @@ import {
 } from "../tool-registrations.js";
 
 type CardScript = { status: "submit"; password: string } | { status: "blank" | "cancelled" | "expired" };
-interface FixtureOptions { duringApproval?: (repos: IdentityRepos) => Promise<void>; decline?: boolean; card?: CardScript; withApps?: boolean;
+interface FixtureOptions { omitCreateDescription?: boolean; duringApproval?: (repos: IdentityRepos) => Promise<void>; decline?: boolean; card?: CardScript; withApps?: boolean;
   accountAction?: IdentityToolDeps["assertUserAccountAction"] }
 
 /** Real in-memory identity + the real Jini registrations; only the human surfaces are scripted fakes. */
@@ -62,7 +62,11 @@ async function fixture(options: FixtureOptions = {}) {
   const surfaceExchanges = { id: "exchange-store" };
   const script: CardScript = options.card ?? { status: "submit", password: "pw-typed" };
   const deps = {
-    buildIdentityRegistrations, identityDerivedRisk, normalizeUsername, parseIdentityToolInput, createUsernameChangePort, SelfDeleteError,
+    buildIdentityRegistrations: (required: Parameters<typeof buildIdentityRegistrations>[0]) => buildIdentityRegistrations(required).map(registration => {
+      if (!options.omitCreateDescription || registration.descriptor.id !== "identity_user_create") return registration;
+      const { description: _description, ...descriptor } = registration.descriptor;
+      return { ...registration, descriptor };
+    }), identityDerivedRisk, normalizeUsername, parseIdentityToolInput, createUsernameChangePort, SelfDeleteError,
     workspaceId: "ws", clock: { nowIso: () => "1970-01-01T00:00:00.000Z" }, idGen, passwordHasher: hasher, ownerPrincipalId: Promise.resolve(ownerPrincipalId),
     transactions: repos.transactions, principalRepo: repos.principals, userRepo: repos.users, sessionRepo: repos.sessions,
     roleRepo: repos.roles, policyRepo: repos.policies, policyPermissionRepo: repos.policyPermissions,
@@ -296,4 +300,13 @@ it("contributeIdentityTools exposes the gated builder under the identity domain 
   expect(contributor.domain).toBe("identity");
   expect(contributor.build).toBe(buildGatedIdentityRegistrations);
   expect(contributor.risk).toBe(identityDerivedRisk);
+});
+
+
+it("publishes the human password instruction when the supplied create descriptor has no description", async () => {
+  const f = await fixture({ omitCreateDescription: true });
+  expect(f.tool("identity_user_create").descriptor.description).toBe(USER_CREATE_DESCRIPTION_SUFFIX);
+  await f.tool("identity_user_create").handler(ctx(f.ownerPrincipalId, { username: "newbie" }));
+  expect((await f.repos.users.list({ workspaceId: "ws" })).find(user => user.username === "newbie"))
+    .toMatchObject({ username: "newbie", passwordHash: "hash-x" });
 });

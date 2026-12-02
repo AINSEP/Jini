@@ -102,6 +102,34 @@ describe('root key controller: start fresh', () => {
 // `describeError` returns, never the raw `error.message`.
 describe('root key controller: SEC-5 generate guard and typed refusals', () => {
   const FIXTURE_KEY = 'a3f9'.repeat(16);
+  it.each([
+    { label: 'Error', thrown: new Error('private describer detail') },
+    { label: 'non-Error', thrown: 'private describer detail' },
+  ])('contains a throwing $label describer and permits a later generate retry', async ({ thrown }) => {
+    const api = createMemoryRootKey({ status: status('missing') });
+    const generate = api.generate;
+    const failure = new Error(FIXTURE_KEY);
+    api.generate = () => Promise.reject(failure);
+    const describeError = vi.fn(() => { throw thrown; });
+    const c = createRootKeyController({ api, permissions: GRANT }, { describeError });
+    await c.load({});
+
+    expect(await c.generate({})).toBe(false);
+    expect(describeError.mock.calls).toEqual([[{ error: failure }]]);
+    expect(c.getSnapshot()).toMatchObject({
+      error: 'Root key could not be created.', generateFailure: { kind: 'generic' }, saving: false,
+    });
+    expect(JSON.stringify(c.getSnapshot())).not.toContain(FIXTURE_KEY);
+    expect(JSON.stringify(c.getSnapshot())).not.toContain('private describer detail');
+
+    api.generate = generate;
+    expect(await c.generate({})).toBe(true);
+    expect(c.getSnapshot()).toMatchObject({
+      error: null, generateFailure: null, result: 'Root key ready', saving: false, status: { active: true },
+    });
+    c.dispose({});
+  });
+
   function refusing(code: string | undefined, detail?: string, over: Partial<RootKeyStatus> = {}) {
     const api = createMemoryRootKey({ status: status('missing', over) });
     api.generate = () => Promise.reject(Object.assign(new Error(FIXTURE_KEY), { code, detail }));

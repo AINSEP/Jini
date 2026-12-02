@@ -193,7 +193,7 @@ function ShellHeader({
     </div>
     <button
       type="button"
-      onClick={onClose}
+      onClick={() => onClose()}
       title={t('Close preview')}
       aria-label={t('Close')}
       data-preview-modal-close=""

@@ -14,6 +14,49 @@ function fixture() {
 }
 
 describe('holder presence', () => {
+  it('treats a JSON null holder as malformed rather than as no holder', async () => {
+    const { fs, registry, read, clock } = fixture();
+    registry.register();
+    fs.writeFileSync({ path: `${directory}/31-abc.json`, data: 'null' });
+    expect(await read()).toEqual({ state: 'unknown', reason: 'holder 31-abc.json malformed' });
+    expect(clock.mono()).toBe(20);
+  });
+
+  it.each([
+    { bootId: 4 }, { hostname: null }, { seq: null },
+    { intents: null }, { intents: [3] }, { held: [false] },
+    { pid: 32 }, { token: 'def' },
+  ])('fails closed for a holder with invalid fields %j', async invalid => {
+    const { fs, registry, read, clock } = fixture();
+    registry.register();
+    const file = `${directory}/31-abc.json`;
+    const valid = JSON.parse(await fs.readFile({ path: file })) as Record<string, unknown>;
+    fs.writeFileSync({ path: file, data: JSON.stringify({ ...valid, ...invalid }) });
+    expect(await read()).toEqual({ state: 'unknown', reason: 'holder 31-abc.json malformed' });
+    expect(clock.mono()).toBe(20);
+  });
+
+  it('keeps foreign-host holders and excludes holders from an earlier local boot', async () => {
+    const { fs, registry, read } = fixture();
+    registry.register();
+    const file = `${directory}/31-abc.json`;
+    const original = JSON.parse(await fs.readFile({ path: file })) as Record<string, unknown>;
+    const foreign = { ...original, hostname: 'other-machine', bootId: 'old-boot' };
+    fs.writeFileSync({ path: file, data: JSON.stringify(foreign) });
+    expect(await read()).toEqual({ state: 'ok', value: [foreign] });
+    fs.writeFileSync({ path: file, data: JSON.stringify({ ...original, bootId: 'old-boot' }) });
+    expect(await read()).toEqual({ state: 'ok', value: [] });
+  });
+
+  it('reports uncoded read and directory errors without pretending holders are absent', async () => {
+    const { fs, registry, read } = fixture();
+    registry.register();
+    fs.gate = async op => { if (op === 'read') throw new Error('disk offline'); };
+    expect(await read()).toEqual({ state: 'unknown', reason: 'holder 31-abc.json unreadable (error)' });
+    fs.gate = async op => { if (op === 'readdir') throw new Error('disk offline'); };
+    expect(await read()).toEqual({ state: 'unknown', reason: 'holders directory unreadable (error)' });
+  });
+
   it('withdraws its own record on unregister without removing a sibling', async () => {
     const { fs, registry, read } = fixture();
     registry.register();

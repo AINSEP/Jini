@@ -233,3 +233,172 @@ it("a failed Off event is reported to the caller without falling back to guidanc
   expect(f.publish.mock.calls).toEqual([[{ conversationId: "chat", state: { decision: null, excluded: [] }, plugins: [] }]]);
   expect(f.list.mock.calls).toEqual([]);
 });
+
+it("a failed preflight can retry on the same run without retaining its rejected promise", async () => {
+  const f = fixture();
+  const failure = new Error('catalog temporarily unavailable');
+  f.list.mockRejectedValueOnce(failure);
+  await expect(f.runs.start({ runId: 'run', context: f.context })).rejects.toBe(failure);
+  expect(f.publish).not.toHaveBeenCalled();
+  const retried = f.runs.start({ runId: 'run', context: f.context });
+  await f.opening;
+  f.answer({ action: 'use', selected: ['synthetic'] });
+  expect(await retried).toBe('Guidance');
+  expect(f.askAgentPluginChoice).toHaveBeenCalledTimes(1);
+  expect(f.runs.guidanceIds({ runId: 'run' })).toEqual(['synthetic']);
+});
+
+it("bounded preflight keeps a load pointer, does not resolve guidance, and truncates ranking queries", async () => {
+  const f = fixture();
+  const rank = vi.fn<AutomaticPluginDeps['rank']>(f.deps.rank);
+  const resolve = vi.fn<AutomaticPluginDeps['resolve']>(f.deps.resolve);
+  const runs = createAutomaticPluginRuns({ deps: { ...f.deps, rank, resolve,
+    preferences: { ...f.deps.preferences, mode: async () => 'auto' } },
+    surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  const query = 'q'.repeat(16001);
+  const note = await runs.start({ runId: 'bounded', context: { ...f.context, query, maxPromptArgBytes: 0 } });
+  expect(note).toBe('Enabled agent plugins (load one before acting on its part):\n- synthetic (synthetic): Provides synthetic\n  Use for: synthetic\n  Load: read guidance');
+  expect(rank.mock.calls.map(([input, options]) => ({ query: input.query, automatic: options.automatic }))).toEqual([
+    { query: 'q'.repeat(16000), automatic: true }, { query: 'q'.repeat(16000), automatic: true },
+  ]);
+  expect(resolve).not.toHaveBeenCalled();
+  expect(runs.guidanceIds({ runId: 'bounded' })).toEqual([]);
+});
+
+it("a preference that leaves Ask before the card opens emits a safe refusal and asks nobody", async () => {
+  const f = fixture();
+  const snapshot = vi.fn<AutomaticPluginDeps['preferences']['snapshot']>(async () => ({ mode: 'off', revisionSeq: 2 }));
+  const runs = createAutomaticPluginRuns({ deps: { ...f.deps, preferences: { ...f.deps.preferences, snapshot } },
+    surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  await expect(runs.start({ runId: 'run', context: f.context })).rejects.toThrow('preference changed before answer');
+  expect(f.context.emitSurface).toHaveBeenCalledExactlyOnceWith({ channel: 'text_delta', payload: { delta: '\n\npreference changed before answer\n\n' } });
+  expect(snapshot).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'workspace', principalId: 'owner' });
+  expect(f.askAgentPluginChoice).not.toHaveBeenCalled();
+  expect(f.publish).not.toHaveBeenCalled();
+  expect(f.saveAuto).not.toHaveBeenCalled();
+});
+
+it("a skipped card keeps its previous selection visible but does not recheck or save preferences", async () => {
+  const f = fixture();
+  const snapshot = vi.fn<AutomaticPluginDeps['preferences']['snapshot']>(async () => ({ mode: 'ask', revisionSeq: 5 }));
+  const ask = vi.fn<AskAgentPluginChoice>(async () => ({ action: 'skip', selected: [] }));
+  const runs = createAutomaticPluginRuns({ deps: { ...f.deps, preferences: { ...f.deps.preferences, snapshot } },
+    surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: ask });
+  const context = { ...f.context, state: { decision: { selected: ['synthetic'], asked: false }, excluded: [] } };
+  expect(await runs.start({ runId: 'run', context })).toBe('');
+  expect(ask.mock.calls[0]?.[0].selected).toEqual(['synthetic']);
+  expect(ask.mock.calls[0]?.[0].preferenceRevisionSeq).toBe(5);
+  expect(snapshot).toHaveBeenCalledTimes(1);
+  expect(f.saveAuto).not.toHaveBeenCalled();
+  expect(f.publish).toHaveBeenCalledExactlyOnceWith({ conversationId: 'chat',
+    state: { decision: { selected: [], asked: true }, excluded: ['synthetic'] }, plugins: [] });
+});
+
+it("private choice failures are not echoed to the transcript and remain retryable", async () => {
+  const f = fixture();
+  const failure = new Error('private exchange /operator/path failed');
+  f.askAgentPluginChoice.mockRejectedValueOnce(failure);
+  await expect(f.runs.start({ runId: 'run', context: f.context })).rejects.toBe(failure);
+  expect(f.context.emitSurface).not.toHaveBeenCalled();
+  expect(f.publish).not.toHaveBeenCalled();
+  const retry = f.runs.start({ runId: 'run', context: f.context });
+  await f.opening;
+  f.answer({ action: 'use', selected: ['synthetic'] });
+  expect(await retry).toBe('Guidance');
+  expect(f.runs.guidanceIds({ runId: 'run' })).toEqual(['synthetic']);
+});
+
+it("explicit disposal aborts an open choice and prevents its eventual answer from publishing", async () => {
+  const f = fixture();
+  let signal!: AbortSignal;
+  const ask: AskAgentPluginChoice = input => { signal = input.signal; return f.askAgentPluginChoice(); };
+  const runs = createAutomaticPluginRuns({ deps: f.deps, surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: ask });
+  const pending = runs.start({ runId: 'run', messageId: 'turn', context: f.context });
+  await f.opening;
+  runs.forget({ runId: 'unknown' });
+  expect(signal.aborted).toBe(false);
+  runs.forget({ runId: 'run' });
+  expect(signal.aborted).toBe(true);
+  f.answer({ action: 'use', selected: ['synthetic'] });
+  await pending;
+  expect(f.publish).not.toHaveBeenCalled();
+  expect(runs.guidanceIds({ runId: 'run' })).toEqual([]);
+});
+
+it("forgetting one alias preserves the turn until its remaining attempt finishes", async () => {
+  const f = fixture();
+  const first = f.runs.start({ runId: 'first', messageId: 'turn', context: f.context });
+  await f.opening;
+  const second = f.runs.start({ runId: 'second', messageId: 'turn', context: f.context });
+  // The second start has setup awaits; finish its bind before detaching the first alias.
+  f.answer({ action: 'use', selected: ['synthetic'] });
+  await Promise.all([first, second]);
+  f.runs.forget({ runId: 'first' });
+  expect(f.runs.guidanceIds({ runId: 'first' })).toEqual([]);
+  expect(f.runs.guidanceIds({ runId: 'second' })).toEqual(['synthetic']);
+  expect(await f.runs.start({ runId: 'third', messageId: 'turn', context: f.context })).toBe('Guidance');
+  expect(f.askAgentPluginChoice).toHaveBeenCalledTimes(1);
+});
+
+it.each(['conversation', 'turn'] as const)("an existing run cannot be rebound to another %s", async mismatch => {
+  const f = fixture();
+  const first = f.runs.start({ runId: 'run', messageId: 'turn', context: f.context });
+  await f.opening;
+  const bad = mismatch === 'conversation' ? { ...f.context, conversationId: 'other-chat' } : f.context;
+  await expect(f.runs.start({ runId: 'run', messageId: mismatch === 'turn' ? 'other-turn' : 'turn', context: bad }))
+    .rejects.toThrow('Agent Plugin run is unavailable');
+  f.answer({ action: 'use', selected: ['synthetic'] });
+  await first;
+  expect(f.runs.guidanceIds({ runId: 'run' })).toEqual(['synthetic']);
+  expect(f.askAgentPluginChoice).toHaveBeenCalledTimes(1);
+});
+
+it("a pre-aborted start publishes no usage and creates no live alias", async () => {
+  const f = fixture();
+  const abort = new AbortController();
+  abort.abort();
+  expect(await f.runs.start({ runId: 'cancelled', context: { ...f.context, signal: abort.signal } })).toBe('');
+  expect(f.runs.guidanceIds({ runId: 'cancelled' })).toEqual([]);
+  expect(f.list).not.toHaveBeenCalled();
+  expect(f.publish).not.toHaveBeenCalled();
+});
+
+it("an offered choice rejects another principal's commit and accepts its owner's commit without a signal override", async () => {
+  const f = fixture();
+  const runs = createAutomaticPluginRuns({ deps: { ...f.deps, preferences: { ...f.deps.preferences, mode: async () => 'auto' } },
+    surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  const scope = { runId: 'run', principalId: 'owner', attempt: 1 };
+  const offer = await runs.offer({ runId: 'run', context: f.context, scope, offerId: 'offer', isAttemptLive: async () => true });
+  await expect(runs.commit({ scope: { ...scope, principalId: 'other' }, offerId: offer.offerId, deliveredIds: ['synthetic'] }))
+    .rejects.toThrow('Agent Plugin run is unavailable');
+  expect(f.publish).not.toHaveBeenCalled();
+  expect(await runs.commit({ scope, offerId: offer.offerId, deliveredIds: ['synthetic'] })).toEqual({ guidanceIds: ['synthetic'] });
+  expect(runs.guidanceIds({ runId: 'run' })).toEqual(['synthetic']);
+});
+
+it("tool capability guidance selects its provider and explicit loads expose only enabled maturity metadata", async () => {
+  const f = fixture();
+  const base = { keywords: [], skills: [], mcpServerIds: [] };
+  const list: AutomaticPluginDeps['list'] = async () => [
+    { ...base, pluginId: 'off', enabled: false, maturity: 'soon', provides: ['mail.send'] },
+    { ...base, pluginId: 'other', enabled: true, provides: ['storage.read'] },
+    { ...base, pluginId: 'mail', enabled: true, maturity: 'untested', provides: ['mail.send'] },
+  ];
+  const resolve = vi.fn<AutomaticPluginDeps['resolve']>(async ({ pluginId }) => ({ ok: true, promptPrefix: 'Instructions for ' + pluginId }));
+  const runs = createAutomaticPluginRuns({ deps: { ...f.deps, list, resolve,
+    preferences: { ...f.deps.preferences, mode: async () => 'auto' } },
+    surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  await runs.start({ runId: 'run', context: { ...f.context, maxPromptArgBytes: 0 } });
+  expect(await runs.prepareGuidance({ run: { id: 'run' }, principal: f.context.principal, signal: f.context.signal,
+    tool: { id: 'send', metadata: { guidanceCapabilities: ['mail.send'] } } })).toBe('Instructions for mail');
+  expect(resolve.mock.calls).toEqual([[{ pluginId: 'mail' }, {}]]);
+  expect(await runs.loadRegistration.handler({ executionId: 'load', run: { id: 'run' }, principal: f.context.principal,
+    signal: f.context.signal, input: { pluginId: 'mail', file: 'reference.md' } })).toEqual({
+    pluginId: 'mail', status: 'loaded', guidance: 'Instructions for mail', maturity: 'untested',
+  });
+  expect(await runs.loadRegistration.handler({ executionId: 'load-off', run: { id: 'run' }, principal: f.context.principal,
+    signal: f.context.signal, input: { pluginId: 'off' } })).toEqual({
+    pluginId: 'off', status: 'installed-but-inactive', guidance: "Plugin 'off' is off; its tools are unavailable.\n\nInstructions for off", note: undefined,
+  });
+  expect(runs.guidanceIds({ runId: 'run' })).toEqual(['mail']);
+});

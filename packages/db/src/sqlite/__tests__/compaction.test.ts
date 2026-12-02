@@ -352,9 +352,104 @@ describe('incrementalVacuumStep', () => {
     expect(db.inTransaction).toBe(true);
     db.exec('ROLLBACK');
   });
+
+  it('zero free pages skips vacuum even when both reclaim thresholds are zero', async () => {
+    const marker = memoryMarker();
+    await convert(marker);
+    const db = keep(new Database(file));
+    expect(db.pragma('freelist_count', { simple: true })).toBe(0);
+    const pragma = db.pragma.bind(db);
+    const vacuumCalls: string[] = [];
+    db.pragma = ((name: string, options?: Database.PragmaOptions) => {
+      if (name.startsWith('incremental_vacuum(')) vacuumCalls.push(name);
+      return pragma(name, options);
+    }) as typeof db.pragma;
+    expect(await step(db, marker, {}, { minFreeBytes: 0, minFreeRatio: 0 })).toMatchObject({
+      status: 'skipped', reason: 'nothing-to-reclaim', before: { freePages: 0 },
+      message: "This website's database has little free space to reclaim.",
+    });
+    expect(vacuumCalls).toEqual([]);
+    expect(rows(file)).toEqual({ n: 200 });
+  });
+
+  it.each([
+    Object.assign(new Error('vacuum disk I/O failed'), { code: 'SQLITE_IOERR' }),
+    'native adapter failed',
+    null,
+  ])('a non-busy vacuum failure (%s) propagates, restores timeout, and permits a later step', async fault => {
+    const { db, marker } = await converted();
+    db.pragma('busy_timeout = 4321');
+    const freeBefore = db.pragma('freelist_count', { simple: true });
+    const pragma = db.pragma.bind(db);
+    const vacuumCalls: string[] = [];
+    db.pragma = ((name: string, options?: Database.PragmaOptions) => {
+      if (name.startsWith('incremental_vacuum(')) { vacuumCalls.push(name); throw fault; }
+      return pragma(name, options);
+    }) as typeof db.pragma;
+    try {
+      await expect(step(db, marker, {}, { minFreeBytes: 0, maxPages: 3, busyTimeoutMs: 17 })).rejects.toBe(fault);
+      expect(vacuumCalls).toEqual(['incremental_vacuum(3)']);
+      expect(db.pragma('busy_timeout', { simple: true })).toBe(4321);
+      expect(db.pragma('freelist_count', { simple: true })).toBe(freeBefore);
+      expect(rows(file)).toEqual({ n: 25 });
+    } finally { db.pragma = pragma; }
+    expect(await step(db, marker, {}, { minFreeBytes: 0, maxPages: 3 })).toMatchObject({ status: 'reclaimed' });
+    expect(db.pragma('busy_timeout', { simple: true })).toBe(4321);
+  });
 });
 
 describe('compaction storage failures', () => {
+  it('closes an opened recovery-copy reader when its integrity query fails', async () => {
+    const marker = memoryMarker();
+    const fault = Object.assign(new Error('integrity read I/O failed'), { code: 'SQLITE_IOERR' });
+    const readers: Database.Database[] = [];
+    const openProbe: StoppedSqliteOpener = (f, options) => {
+      const db = new Database(f, options);
+      if (options.readonly) {
+        readers.push(db);
+        extra.push(db);
+        const pragma = db.pragma.bind(db);
+        db.pragma = ((name: string, opts?: Database.PragmaOptions) => {
+          if (name === 'integrity_check') throw fault;
+          return pragma(name, opts);
+        }) as typeof db.pragma;
+      }
+      return db;
+    };
+    const before = digest(file);
+    const target = join(dir, 'pre-compact-content-1000.db');
+    await expect(convert(marker, { open: openProbe })).rejects.toBe(fault);
+    expect(readers.map(db => db.open)).toEqual([false]);
+    expect(marker.written).toEqual([{ state: 'copying', recoveryCopyPath: target, at: 1000 }]);
+    expect(existsSync(target)).toBe(false);
+    expect(existsSync(target + '.partial')).toBe(false);
+    expect(digest(file)).toBe(before);
+  });
+
+  it('keeps a usable recovery copy when the rewrite does not persist incremental mode', async () => {
+    const marker = memoryMarker();
+    const openProbe: StoppedSqliteOpener = (f, options) => {
+      const db = new Database(f, options);
+      if (!options.readonly) {
+        const exec = db.exec.bind(db);
+        // Simulate a driver accepting the rewrite but failing to apply the requested mode.
+        db.exec = statement => exec(statement === 'PRAGMA journal_mode = DELETE; PRAGMA auto_vacuum = INCREMENTAL; VACUUM;'
+          ? 'PRAGMA journal_mode = DELETE; VACUUM;' : statement);
+      }
+      return db;
+    };
+    const recoveryCopyPath = join(dir, 'pre-compact-content-1000.db');
+    expect(await convert(marker, { open: openProbe })).toEqual({
+      status: 'deferred', reason: 'needs-attention', recoveryCopyPath,
+      message: "This website's database did not pass its check after compaction. The copy made before compaction was kept; nothing was deleted.",
+    });
+    expect(marker.written.map(row => row.state)).toEqual(['copying', 'copied', 'rewriting', 'needs-attention']);
+    expect(marker.written.at(-1)).toEqual({ state: 'needs-attention', recoveryCopyPath, at: 1000, reason: 'auto_vacuum reads 0 after the rewrite' });
+    expect(autoVacuum(file)).toBe(0);
+    expect(rows(file)).toEqual({ n: 200 });
+    expect(rows(recoveryCopyPath)).toEqual({ n: 200 });
+  });
+
   it.each(['SQLITE_CORRUPT', 'SQLITE_IOERR'])('never publishes a partial recovery copy after %s', async code => {
     const before = digest(file);
     const marker = memoryMarker();

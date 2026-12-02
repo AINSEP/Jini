@@ -36,6 +36,15 @@ function cardTitles(): string[] {
 }
 
 describe('MessageRow toolCallDisplay', () => {
+  it('hidden preserves legacy saved text when the message has no event history', () => {
+    const message: ChatMessage = { id: 'legacy', role: 'assistant', content: 'Saved **answer**.', runStatus: 'succeeded' };
+    const { container } = render(<MessageRow message={message} runSucceeded toolCallDisplay="hidden" />);
+    expect(container.querySelector('.jini-message-content')?.textContent).toBe('Saved answer.');
+    expect(screen.getByText('answer', { selector: 'strong' })).toBeInTheDocument();
+    expect(cardTitles()).toEqual([]);
+    expect(screen.queryByText('A step failed')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
+  });
   it('separates the failure suffix from the tool count for independent styling', () => {
     const { container } = render(<MessageRow message={turn} runSucceeded toolCallDisplay="collapsed" />);
     expect(container.querySelector('.jini-tool-group__label')).toHaveTextContent(/^Used 3 tools$/);
@@ -276,6 +285,23 @@ describe('MessageRow retried tool calls (f2: a failure the turn retried successf
 });
 
 describe('MessageRow showUsageLine', () => {
+  it('hides usage at earlier reply boundaries as well as the final footer', () => {
+    const replies = assistant('split-usage', [
+      { kind: 'text', text: 'First answer.' },
+      { kind: 'usage', costUsd: 0.25, durationMs: 2_000 },
+      { kind: 'ext', name: 'user_message', data: { id: 'follow-up', text: 'Continue please.' } },
+      { kind: 'text', text: 'Second answer.' },
+      { kind: 'usage', costUsd: 0.5, durationMs: 3_000 },
+    ]);
+    const view = render(<MessageRow message={replies} runSucceeded />);
+    expect([...view.container.querySelectorAll('.jini-message-usage')].map(line => line.textContent?.replace('●', '').trim()))
+      .toEqual(['Done · 2s · $0.25 · total $0.25', 'Done · 3s · $0.50 · total $0.75']);
+    view.rerender(<MessageRow message={replies} runSucceeded showUsageLine={false} />);
+    expect(view.container.querySelectorAll('.jini-message-usage')).toHaveLength(0);
+    expect(screen.getByText('First answer.')).toBeInTheDocument();
+    expect(screen.getByText('Continue please.')).toBeInTheDocument();
+    expect(screen.getByText('Second answer.')).toBeInTheDocument();
+  });
   it('shows the Done line by default and hides it when off', () => {
     const view = render(<MessageRow message={turn} runSucceeded />);
     expect(document.querySelector('.jini-message-usage')).not.toBeNull();

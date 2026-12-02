@@ -1,7 +1,29 @@
 import { POSTHOG_BROWSER_VERSION } from '../analytics-posthog/consent.js';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import * as fs from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { postHogBrowserContribution } from '../analytics-posthog/browser.js';
+
+// Native ESM namespace exports are immutable. Keep the real filesystem behind a
+// configurable module copy so the SDK loader spy observes the actual read seam.
+vi.mock('node:fs/promises', async importOriginal => {
+  const filesystem = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...filesystem };
+});
+
+it('the default asset loader serves UTF-8 SDK bytes from the plugin directory', async () => {
+  const read = vi.spyOn(fs, 'readFile').mockResolvedValue('export default "SDK fixture — UTF-8";');
+  try {
+    const contribution = postHogBrowserContribution({ apiKey: 'phc_fixture', host: 'https://collector.example',
+      sessionReplay: false, surface: 'site', attributes: {} });
+    expect(await contribution.http!.handle({ method: 'GET', path: `/sdk-${POSTHOG_BROWSER_VERSION}.js`,
+      body: new Uint8Array(), contentType: '' })).toEqual({ status: 200,
+      body: 'export default "SDK fixture — UTF-8";', contentType: 'text/javascript; charset=utf-8',
+      cacheControl: 'public, max-age=31536000, immutable' });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledWith(new URL('../analytics-posthog/posthog-browser.js', import.meta.url), 'utf8');
+  } finally { read.mockRestore(); }
+});
 
 function fixture({ replay = false, surface = 'site', returningId = 'opaque-returning-visitor', path = '/account' }: { replay?: boolean; surface?: 'site' | 'admin'; returningId?: string; path?: string } = {}) {
   const configs: Record<string, any>[] = [], retired: Record<string, any>[] = [], identified: string[] = [];

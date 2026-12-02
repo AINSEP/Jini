@@ -39,6 +39,8 @@ function setup(options: { siteId?: string; scopes?: string[]; listed?: DeclaredA
   const service = { getAccessToken: vi.fn(async () => 'owner-token'), start: vi.fn(async () => 'started') } as unknown as ApiConnectionService & { getAccessToken: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn> };
   const createService = vi.fn((_: unknown) => service);
   const saveContext = vi.fn(async (_: unknown) => { log.push('saveContext'); });
+  const readBinding = vi.fn(async ({ consumerId }: { consumerId: string }) =>
+    state.bindings.has(consumerId) ? { credentialId: state.bindings.get(consumerId)! } : null);
   const deps = {
     workspaceId: WORKSPACE,
     listConnections: async ({ pluginId }: { pluginId: string }) => (options.listed ?? [declared()]).filter((item) => item.pluginId === pluginId),
@@ -52,7 +54,7 @@ function setup(options: { siteId?: string; scopes?: string[]; listed?: DeclaredA
       tokensFor: () => { throw new Error('unused'); },
     },
     bindings: {
-      read: async ({ consumerId }: { consumerId: string }) => (state.bindings.has(consumerId) ? { credentialId: state.bindings.get(consumerId)! } : null),
+      read: readBinding,
       set: async ({ consumerId, credentialId }: { consumerId: string; credentialId: string }) => { log.push(`bind:${consumerId}->${credentialId}`); state.bindings.set(consumerId, credentialId); },
       remove: async ({ consumerId }: { consumerId: string }) => { log.push('unbind'); state.bindings.delete(consumerId); },
     },
@@ -66,7 +68,7 @@ function setup(options: { siteId?: string; scopes?: string[]; listed?: DeclaredA
     siteName: 'Example Site',
     ownerPrincipalId: Promise.resolve('owner-1'),
   } as unknown as SharedApiConnectionDeps & Parameters<typeof createSharedApiConnections>[0];
-  return { api: createSharedApiConnections(deps), state, log, service, createService, saveContext };
+  return { api: createSharedApiConnections(deps), state, log, service, createService, saveContext, readBinding };
 }
 
 const connection = declared();
@@ -79,6 +81,19 @@ describe('reading and using the shared connection', () => {
     expect(service.getAccessToken).toHaveBeenCalledWith({ connectionRef: CREDENTIAL, workspaceId: 'project' }, { expectedAccountId: 'alice' });
     expect(createService).toHaveBeenCalledTimes(1);
     expect(createService.mock.calls[0]![0]).toMatchObject({ connection: expect.objectContaining({ pluginId: 'calendar' }), context: issuingContext });
+  });
+
+  it('rejects a token request carrying another site id before reading this site binding or opening the owner service', async () => {
+    const { api, readBinding, service, createService } = setup();
+    // A JavaScript caller can pass a wider options object; its site id must not borrow this site's binding.
+    const options = { expectedAccountId: 'alice', siteId: 'site-b-uuid' };
+    await expect(api.getAccessToken(connection, options)).rejects.toMatchObject({
+      name: 'ApiConnectionError', code: 'access-denied',
+      message: 'Permission to use the selected shared connection was removed. Choose it again in the connection settings to request access.',
+    });
+    expect(readBinding.mock.calls).toEqual([]);
+    expect(createService.mock.calls).toEqual([]);
+    expect(service.getAccessToken.mock.calls).toEqual([]);
   });
 
   it('asks the owner service for no frozen account when the shared connection has no account', async () => {

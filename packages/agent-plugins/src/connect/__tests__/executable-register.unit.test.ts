@@ -1,4 +1,4 @@
-import { createToolRegistry, type ToolRegistration } from '@jini-ai/core';
+import { createToolRegistry, type LegacyToolAuthorizeFn, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { buildPluginContributionToolRegistrations, createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
 import { expect, it, vi } from 'vitest';
 import { createIssuedTokenMemories } from '../../lifecycle/tools/capabilities.js';
@@ -38,7 +38,7 @@ function fixture() {
   }));
   const options = {
     registry, workspaceId: 'studio', host, isActive: async () => true, toolPermission: 'studio.invoke',
-    authorize: async () => ({ allowed: true, reason: 'fixture grant' }),
+    authorize: vi.fn<LegacyToolAuthorizeFn>(async () => ({ allowed: true, reason: 'fixture grant' })),
     applyApproval, withExtensionApprovalPolicy,
     contributions: { definition, createRegistry: createPluginContributionRegistry, toolIdFor: pluginToolIdFor,
       buildRegistrations: buildPluginContributionToolRegistrations },
@@ -87,4 +87,107 @@ it('a failed reload does not poison the next refresh or allow a disposed scope t
   } finally { runtime.dispose(); }
   await expect(runtime.refresh()).rejects.toThrow('Plugin tool registration was disposed.');
   expect(f.registry.list({})).toEqual([]);
+});
+
+it('a projected executable handler resolves workspace and plugin authorization on each invocation', async () => {
+  const f = fixture();
+  const runtime = await registerAgentPluginExecutableTools(f.options);
+  try {
+    const registration = f.withExtensionApprovalPolicy.mock.calls.find(([{ registration }]) => registration.descriptor.id === statusId)?.[0].registration;
+    if (!registration) throw new Error('status registration missing');
+    const ctx: ToolExecutionContext = { executionId: 'exec', principal: { id: 'operator' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal };
+    expect(await registration.handler(ctx)).toEqual({ effect: 'read' });
+    expect(f.options.authorize.mock.calls).toEqual([[{ workspaceId: 'studio', principalId: 'operator', permission: 'studio.invoke', entityType: 'plugin', entityId: 'sync' }]]);
+    f.options.authorize.mockResolvedValueOnce({ allowed: false, reason: 'membership withdrawn' });
+    await expect(registration.handler(ctx)).rejects.toMatchObject({ permission: 'studio.invoke', reason: 'membership withdrawn', message: "principal 'operator' is not authorized for 'studio.invoke' (membership withdrawn)" });
+  } finally { runtime.dispose(); }
+});
+
+it('admin action authorization requires both plugin execution and the host admin permission on every call', async () => {
+  const f = fixture();
+  let active = true;
+  f.options.isActive = async () => active;
+  const handler = vi.fn(async () => ({ saved: true }));
+  const loadActionTools = vi.fn<NonNullable<AgentPluginExecutableRuntimeHost['adminSurfaces']>['loadActionTools']>(async () => [{
+    pluginId: 'sync', tool: { name: 'settings', effect: 'write', description: 'Change settings', inputSchema, handler },
+    describeAffectedResources: () => ['Sync settings'], connections: ['unconnected'],
+  }]);
+  f.options.host = { ...f.options.host, adminSurfaces: { permission: 'studio.admin', loadActionTools } };
+  const runtime = await registerAgentPluginExecutableTools(f.options);
+  try {
+    const registration = f.withExtensionApprovalPolicy.mock.calls.find(([{ registration }]) => registration.descriptor.id === 'p_sync__settings')?.[0].registration;
+    if (!registration) throw new Error('admin registration missing');
+    const ctx: ToolExecutionContext = { executionId: 'exec', principal: { id: 'operator' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal };
+    const authorization = { principal: ctx.principal, run: ctx.run, input: ctx.input, tool: registration.descriptor };
+    expect(await registration.policy.authorize(authorization)).toBe('allow');
+    expect(f.options.authorize.mock.calls).toEqual([
+      [{ workspaceId: 'studio', principalId: 'operator', permission: 'studio.invoke', entityType: 'plugin', entityId: 'sync' }],
+      [{ workspaceId: 'studio', principalId: 'operator', permission: 'studio.admin' }],
+    ]);
+    f.options.authorize.mockImplementation(async ({ permission }) => ({ allowed: permission !== 'studio.admin', reason: 'admin access withdrawn' }));
+    expect(await registration.policy.authorize(authorization)).toBe('deny');
+    active = false;
+    f.options.authorize.mockClear();
+    expect(await registration.policy.authorize(authorization)).toBe('deny');
+    expect(f.options.authorize.mock.calls).toEqual([]);
+    expect(handler.mock.calls).toEqual([]);
+    const disclosure = f.applyApproval.mock.calls.find(([{ registration }]) => registration.descriptor.id === 'p_sync__settings')?.[1].disclose;
+    if (!disclosure) throw new Error('admin disclosure missing');
+    expect(await disclosure({ ctx })).toEqual([{ label: 'Affects', value: 'Sync settings' }]);
+    expect(registration.descriptor).toMatchObject({ readOnly: false, sideEffects: 'mutates-durable-state' });
+    expect(registration.descriptor).not.toHaveProperty('timeoutMs');
+    expect(loadActionTools.mock.calls[0]?.[0]).toMatchObject({ workspaceId: 'studio', connectionKey: f.options.connectionKey });
+  } finally { runtime.dispose(); }
+});
+
+it('an additional admin tool with no declared effect receives destructive approval and no executor timeout', async () => {
+  const f = fixture();
+  f.options.host = { ...f.options.host, adminSurfaces: { permission: 'studio.admin', loadActionTools: async () => [{
+    pluginId: 'sync', tool: { name: 'legacy', description: 'Legacy admin action', inputSchema, handler: async () => ({ saved: true }) },
+    describeAffectedResources: () => ['Legacy records'],
+  }] } };
+  const runtime = await registerAgentPluginExecutableTools(f.options);
+  try {
+    const classified = f.withExtensionApprovalPolicy.mock.calls.find(([{ registration }]) => registration.descriptor.id === 'p_sync__legacy')?.[0];
+    if (!classified) throw new Error('legacy action registration missing');
+    expect(classified.family).toBe('agent-plugin-destructive');
+    expect(classified.registration.descriptor).toMatchObject({ readOnly: false, sideEffects: 'deletes-durable-state' });
+    expect(classified.registration.descriptor).not.toHaveProperty('timeoutMs');
+    expect(f.applyApproval.mock.calls.map(([{ registration }]) => registration.descriptor.id)).toEqual([purgeId, 'p_sync__legacy']);
+  } finally { runtime.dispose(); }
+});
+
+it('a contribution adapter that returns a tool with no owning snapshot fails before publication', async () => {
+  const f = fixture();
+  const build = f.options.contributions.buildRegistrations;
+  f.options.contributions.buildRegistrations = ports => build(ports).map(registration => ({
+    ...registration, descriptor: { ...registration.descriptor, id: 'p_unknown__orphan' },
+  }));
+  await expect(registerAgentPluginExecutableTools(f.options)).rejects.toThrow("agent plugin tool 'p_unknown__orphan' has no owning plugin, so its approval could not be classified");
+  expect(f.registry.list({})).toEqual([]);
+  expect(f.applyApproval.mock.calls).toEqual([]);
+});
+
+it('executable tools receive the host artifact writer scoped to their plugin and workspace', async () => {
+  const f = fixture();
+  const stored = new Map<string, string | Uint8Array>();
+  const write = vi.fn<NonNullable<AgentPluginExecutableRuntimeHost['artifacts']>['write']>(async ({ workspaceId, pluginId, name, content }) => {
+    const artifactRef = `${workspaceId}/${pluginId}/${name}`;
+    stored.set(artifactRef, content);
+    return { artifactRef };
+  });
+  f.options.host = { ...f.options.host, artifacts: { write } };
+  f.loadContributions.mockResolvedValueOnce({ items: [{ ...tool('export', 'read'), module: { invoke: async ({ capabilities }) => {
+    if (!capabilities.artifacts) throw new Error('artifact capability missing');
+    return capabilities.artifacts.write({ name: 'report.txt', mediaType: 'text/plain', content: 'Report for ledger 7' });
+  } } }], refusals: [] });
+  const runtime = await registerAgentPluginExecutableTools(f.options);
+  try {
+    const registration = f.withExtensionApprovalPolicy.mock.calls.find(([{ registration }]) => registration.descriptor.id === 'p_sync__export')?.[0].registration;
+    if (!registration) throw new Error('export registration missing');
+    expect(await registration.handler({ executionId: 'exec', principal: { id: 'operator' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal }))
+      .toEqual({ artifactRef: 'studio/sync/report.txt' });
+    expect(write.mock.calls).toEqual([[{ workspaceId: 'studio', pluginId: 'sync', name: 'report.txt', mediaType: 'text/plain', content: 'Report for ledger 7' }]]);
+    expect(stored.get('studio/sync/report.txt')).toBe('Report for ledger 7');
+  } finally { runtime.dispose(); }
 });

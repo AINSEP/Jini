@@ -55,6 +55,21 @@ function mountedScroller() {
 describe('useMessageListAutoScroll', () => {
   const messages: ChatMessage[] = [];
 
+  it('jumping to top without a mounted container preserves following the latest output', () => {
+    const reducedMotion = vi.fn(() => false);
+    const { result } = renderHook(() => useMessageListAutoScroll({ messages, scrollIntent: false }, { reducedMotion }));
+    act(() => result.current.jumpToTop());
+    expect(result.current.awayFromLatest).toBe(false);
+    expect(result.current.containerRef.current).toBeNull();
+    expect(reducedMotion).not.toHaveBeenCalled();
+    // The same command works once a container is available.
+    const { el } = mountedScroller();
+    result.current.containerRef.current = el;
+    act(() => result.current.jumpToTop());
+    expect(result.current.awayFromLatest).toBe(true);
+    expect(el.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'smooth' });
+  });
+
   it('jumping to latest without a mounted container is a no-op', () => {
     const { result } = renderHook(() => useMessageListAutoScroll({ messages, scrollIntent: false }));
     expect(() => result.current.jumpToLatest()).not.toThrow();

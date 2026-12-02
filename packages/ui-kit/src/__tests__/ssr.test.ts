@@ -5,8 +5,18 @@ import { createElement as h } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Menu } from '../react/index.js';
+import { renderOverlay, useOverlayContainer } from '../react/Kit.hooks.js';
 
 describe('server rendering without a document', () => {
+  it('returns no overlay container and renders overlay children inline without a document', () => {
+    function Overlay(_required: Record<string, never>) {
+      const container = useOverlayContainer({});
+      expect(container).toBeNull();
+      return renderOverlay({ container, children: h('p', null, 'Report details') });
+    }
+    expect(renderToString(h(Overlay, {}))).toBe('<p>Report details</p>');
+  });
+
   it('renders a closed menu trigger without needing a browser portal target', () => {
     const html = renderToString(h(Menu, {
       label: 'Report actions', items: [{ id: 'archive', label: 'Archive report', onPress: () => {} }],

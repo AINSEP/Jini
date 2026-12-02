@@ -5,6 +5,7 @@ import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo } 
 import { InMemoryBlobStore } from "../blob-store.memory.js";
 import type { MediaRecord } from "../types.js";
 import type { AutomaticImageDescriptionPort } from "../automatic-description.js";
+import { captureUploadedImageDescription } from "../automatic-description.js";
 
 const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64"));
 
@@ -308,4 +309,70 @@ test("deduplicated image bytes retain separate creator identity and editorial me
   expect(await f.deps.mediaRepo.list({ workspaceId: "site" })).toStrictEqual([first.media, second.media]);
   expect(await f.deps.blobRepo.list({ workspaceId: "site" })).toHaveLength(1);
   expect(f.describe.mock.calls).toHaveLength(2);
+});
+
+test.each([
+  { change: "inactive", patch: { status: "trashed" as const }, reason: "inactive" },
+  { change: "document", patch: { kind: "document" as const }, reason: "not-image" },
+  { change: "known audio", patch: { source: { contentType: "audio/mpeg" } }, reason: "not-image" },
+])("capture skips $change media before requesting permissions or bytes", async ({ patch, reason }) => {
+  const f = fixture();
+  const { imageDescription: _port, ...uploadDeps } = f.deps;
+  const uploaded = await uploadMedia({ deps: uploadDeps, input: f.input });
+  const media = { ...uploaded.media, ...patch, source: { ...uploaded.media.source, ...("source" in patch ? patch.source : {}) } };
+  // Seed the observed row: normal updates intentionally preserve its original kind.
+  f.deps.mediaRepo = new InMemoryMediaRepo({}, { initialRows: [media] });
+  expect(await onlyMedia(f)).toStrictEqual(media);
+  expect(await captureUploadedImageDescription({ deps: f.deps, media, principalId: "owner" })).toStrictEqual({
+    media, descriptionCapture: { status: "skipped", reason },
+  });
+  expect(f.authorize.mock.calls).toEqual([]);
+  expect(f.describe.mock.calls).toEqual([]);
+  expect(await onlyMedia(f)).toStrictEqual(media);
+});
+
+test.each(["missing", "hash", "description", "private"] as const)(
+  "a %s change before inspection refuses stale image capture even without a version increment", async change => {
+    const f = fixture();
+    const { imageDescription: _port, ...uploadDeps } = f.deps;
+    const { media } = await uploadMedia({ deps: uploadDeps, input: f.input });
+    const current = { ...media, ...(change === "description" ? { description: "Human text" } : {}),
+      source: { ...media.source, ...(change === "hash" ? { sha256: "replacement-hash" } : {}), ...(change === "private" ? { private: true as const } : {}) } };
+    if (change === "missing") await f.deps.mediaRepo.remove({ workspaceId: "site", id: media.id });
+    else await f.deps.mediaRepo.save(current);
+    expect(await captureUploadedImageDescription({ deps: f.deps, media, principalId: "owner" })).toStrictEqual({
+      media, descriptionCapture: { status: "failed", reason: "version-conflict" },
+    });
+    expect(f.describe.mock.calls).toEqual([]);
+    expect(await f.deps.mediaRepo.findById({ workspaceId: "site", id: media.id })).toStrictEqual(change === "missing" ? null : current);
+  },
+);
+
+test.each([0, 1.5, Number.MAX_SAFE_INTEGER + 1])("capture refuses invalid observed version %j without a provider call", async version => {
+  const f = fixture();
+  const { imageDescription: _port, ...uploadDeps } = f.deps;
+  const uploaded = await uploadMedia({ deps: uploadDeps, input: f.input });
+  const media = { ...uploaded.media, version };
+  // Match the stored version so the stale-row guard cannot hide a missing numeric-version check.
+  await f.deps.mediaRepo.save(media);
+  expect(await captureUploadedImageDescription({ deps: f.deps, media, principalId: "owner" })).toStrictEqual({
+    media, descriptionCapture: { status: "failed", reason: "version-conflict" },
+  });
+  expect(f.describe.mock.calls).toEqual([]);
+  expect(await onlyMedia(f)).toStrictEqual(media);
+});
+
+test("legacy images without a recorded MIME type are sniffed and described with the caller's live signal", async () => {
+  const f = fixture();
+  const { imageDescription: _port, ...uploadDeps } = f.deps;
+  const uploaded = await uploadMedia({ deps: uploadDeps, input: f.input });
+  const { contentType: _type, ...source } = uploaded.media.source;
+  const media = { ...uploaded.media, source };
+  await f.deps.mediaRepo.save(media);
+  const controller = new AbortController();
+  const result = await captureUploadedImageDescription({ deps: f.deps, media, principalId: "owner" }, { signal: controller.signal });
+  expect(result).toStrictEqual({ media: { ...media, description: "A white square.", version: 2, updatedAt: "1970-01-01T00:00:00.000Z" },
+    descriptionCapture: { status: "saved" } });
+  expect(f.describe.mock.calls).toEqual([[{ bytes: PNG, contentType: "image/png" }, { signal: controller.signal }]]);
+  expect(await onlyMedia(f)).toStrictEqual(result.media);
 });

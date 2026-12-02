@@ -73,3 +73,44 @@ test('package resolution walks upward to the first node_modules that has the pac
   assert.equal(resolver.resolve({ fromDirectory: deep, packageName: '@scope/lib' }), path.join(root, 'node_modules', '@scope', 'lib'));
   assert.equal(resolver.resolve({ fromDirectory: deep, packageName: 'not-installed-anywhere-xyz' }), undefined);
 }));
+
+test('remove deletes a populated tree and a symlink without touching their siblings or link target', () => fixture(root => {
+  const filesystem = createNodePackagingFilesystem({});
+  const target = path.join(root, 'target.js');
+  const tree = path.join(root, 'pkg');
+  const link = path.join(root, 'link');
+  write(path.join(tree, 'dist', 'index.js'), 'remove');
+  write(path.join(root, 'pkg-copy', 'index.js'), 'keep');
+  write(target, 'target');
+  fs.symlinkSync(target, link);
+  assert.equal(fs.existsSync(tree), true);
+  filesystem.remove({ path: tree });
+  filesystem.remove({ path: link });
+  filesystem.remove({ path: tree });
+  assert.equal(fs.existsSync(tree), false);
+  assert.equal(fs.existsSync(link), false);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'target');
+  assert.equal(fs.readFileSync(path.join(root, 'pkg-copy', 'index.js'), 'utf8'), 'keep');
+}));
+
+test.each([false, true])('copy dropNestedModules=%s retains the entry and honors file and directory exclusions', dropNestedModules => fixture(root => {
+  const filesystem = createNodePackagingFilesystem({});
+  const source = path.join(root, 'pkg');
+  const to = path.join(root, 'staged');
+  write(path.join(source, 'index.js'), 'entry');
+  write(path.join(source, 'node_modules', 'peer', 'index.js'), 'peer');
+  write(path.join(source, 'secret', 'token'), 'secret');
+  write(path.join(source, 'drop.js'), 'drop');
+  const inspected: { path: string; directory: boolean }[] = [];
+  filesystem.copy({ from: source, to }, { dropNestedModules, exclude: entry => {
+    inspected.push(entry);
+    return entry.path === path.join(source, 'secret') || entry.path === path.join(source, 'drop.js');
+  } });
+  assert.equal(fs.readFileSync(path.join(to, 'index.js'), 'utf8'), 'entry');
+  assert.equal(fs.existsSync(path.join(to, 'secret')), false);
+  assert.equal(fs.existsSync(path.join(to, 'drop.js')), false);
+  assert.equal(fs.existsSync(path.join(to, 'node_modules', 'peer', 'index.js')), !dropNestedModules);
+  assert.deepEqual(inspected.filter(entry => entry.path === path.join(source, 'secret')), [{ path: path.join(source, 'secret'), directory: true }]);
+  assert.deepEqual(inspected.filter(entry => entry.path === path.join(source, 'drop.js')), [{ path: path.join(source, 'drop.js'), directory: false }]);
+  assert.equal(fs.readFileSync(path.join(source, 'secret', 'token'), 'utf8'), 'secret');
+}));

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { buildAgentPluginSearchRegistrations, loadAgentPluginSearchCandidates } from "../search-tool.js";
 import type { AgentPluginHostToolPorts } from "../ports.js";
 
@@ -143,4 +143,55 @@ test("ranks the complete catalog before applying the requested page limit", asyn
     });
     expect(reads).toEqual([{ query: "Quarterly", limit: 3, ids: ["gamma", "alpha", "beta"] }]);
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('search registration retains the host discovery metadata and still enforces permission', async () => {
+  const metadata = { search: { keywords: 'installed workspace integrations' } };
+  const requirePermission = vi.fn(async () => { throw new Error('search refused'); });
+  const [registration] = buildAgentPluginSearchRegistrations({
+    workspaceId: 'workspace-a', ports: { ...ports, metadata: { search_agent_plugin_local: metadata } }, requirePermission,
+  });
+  expect(registration!.descriptor.metadata).toEqual(metadata);
+  expect(registration!.descriptor.readOnly).toBe(true);
+  await expect(registration!.handler({ executionId: 'metadata-search', run: { id: 'run' }, principal: { id: 'reader' }, input: {}, signal: new AbortController().signal }))
+    .rejects.toThrow('search refused');
+  expect(requirePermission.mock.calls).toEqual([[{ workspaceId: 'workspace-a', principalId: 'reader', permission: 'workspace.plugins.use' }, { entityType: 'workspace', entityId: 'workspace-a' }]]);
+});
+
+test('search keeps the first digest, skips broken content with safe default diagnostics, and preserves provider ownership', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'search-isolation-'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await writeFile(path.join(root, 'plugin.json'), JSON.stringify({ name: 'fixture', extensions: { jini: { id: 'publisher/docs', providerPlugin: 'provider-docs' } } }));
+    const base = { packageRoot: root, archiveDigest: 'first-digest', files: [], skills: [] };
+    const readInstalledMcpServerIds = vi.fn<AgentPluginHostToolPorts['lifecycle']['readInstalledMcpServerIds']>(async ({ packageRoot }) => {
+      if (packageRoot === path.join(root, 'broken')) throw new Error('private MCP failure');
+      if (packageRoot !== root) throw new Error('wrong package');
+      return ['docs'];
+    });
+    const candidates = await loadAgentPluginSearchCandidates({ workspaceId: 'workspace-a', ports: {
+      ...ports, lifecycle: { ...ports.lifecycle, readInstalledMcpServerIds,
+        listInstalledPlugins: async () => [
+          { ...base, pluginId: 'first', skills: [{ name: 'bad', skillPath: 'bad.md' }, { name: 'good', skillPath: 'good.md' }] },
+          { ...base, pluginId: 'first', archiveDigest: 'later-digest' },
+          { ...base, pluginId: 'broken', packageRoot: path.join(root, 'broken') },
+          { ...base, pluginId: 'last' },
+        ],
+        readInstalledSkillMarkdown: async ({ skillPath }) => {
+          if (skillPath === 'bad.md') throw new Error('private skill failure');
+          if (skillPath !== 'good.md') throw new Error('wrong skill');
+          return '# Docs\n\nWrite a brief.';
+        },
+      }, activations: { ...ports.activations, isAgentPluginActive: () => true }, readFrontmatterField: () => undefined,
+    } });
+    expect(candidates.map(({ pluginId, archiveDigest, skills, providerPlugin }) => ({ pluginId, archiveDigest, skills, providerPlugin }))).toEqual([
+      { pluginId: 'first', archiveDigest: 'first-digest', skills: [{ name: 'good', summary: 'Write a brief.' }], providerPlugin: 'provider-docs' },
+      { pluginId: 'last', archiveDigest: 'first-digest', skills: [], providerPlugin: 'provider-docs' },
+    ]);
+    expect(readInstalledMcpServerIds.mock.calls).toEqual([[{ packageRoot: root }], [{ packageRoot: path.join(root, 'broken') }], [{ packageRoot: root }]]);
+    expect(warn.mock.calls).toEqual([
+      ['[agent-plugins] Plugin skill could not be read; skipped from search.', 'Error'],
+      ['[agent-plugins] Plugin excluded from search.', 'Error'],
+    ]);
+  } finally { warn.mockRestore(); await rm(root, { recursive: true, force: true }); }
 });

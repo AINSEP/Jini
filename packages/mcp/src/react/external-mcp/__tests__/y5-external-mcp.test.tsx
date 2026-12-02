@@ -563,3 +563,75 @@ test("updating a row this screen never listed saves the patch and, with no token
   expect(ports.saveExternalMcpServer.mock.calls[0]?.[0].body).not.toHaveProperty("expectedVersion");
   expect(ports.probeExternalMcpServer).not.toHaveBeenCalled();
 });
+
+test("a pristine open add form omits absent error and probe result and tolerates a removed confirmation target", () => {
+  const { collaborators, dependencies, list } = panelFixture();
+  const add = collaborators.hooks.useExternalMcpAddFormHook({ dependencies, list });
+  collaborators.hooks.useExternalMcpAddFormHook = () => ({ ...add, formOpen: true });
+  collaborators.kit.SourceConfigAddForm = props => <section aria-label="New server">
+    <p role="status">{Object.hasOwn(props, "submitError") ? "error supplied" : "no error"};{Object.hasOwn(props, "testResult") ? "probe supplied" : "no probe"}</p>
+  </section>;
+  collaborators.kit.SourceConfigItemCard = ({ onRemove }) => <button onClick={onRemove}>Remove saved server</button>;
+  collaborators.kit.ExternalMcpRemoveConfirmDialog = ({ name }) => <div role="dialog" aria-label={name} />;
+  const props = { ...collaborators, dependencies };
+  const view = render(<ExternalMcpSettingsPanel {...props} />);
+  expect(within(screen.getByRole("region", { name: "New server" })).getByRole("status").textContent).toBe("no error;no probe");
+  act(() => screen.getByRole("button", { name: "Remove saved server" }).click());
+  expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Saved server");
+  list.sources = [];
+  view.rerender(<ExternalMcpSettingsPanel {...props} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(list.remove).not.toHaveBeenCalled();
+});
+
+test("saved connection actions forward their source id, patch and latest test result", () => {
+  const { collaborators, dependencies, list } = panelFixture();
+  collaborators.kit.SourceConfigItemCard = ({ source, onTest, onUpdate, testResult }) => <section aria-label={source.label}>
+    <p role="status">{testResult?.message ?? "Untested"}</p>
+    <button onClick={onTest}>Test saved connection</button>
+    <button onClick={() => onUpdate({ label: "Renamed server", enabled: false })}>Disable saved connection</button>
+  </section>;
+  const props = { ...collaborators, dependencies };
+  const view = render(<ExternalMcpSettingsPanel {...props} />);
+  expect(screen.getByRole("status").textContent).toBe("Untested");
+  act(() => screen.getByRole("button", { name: "Test saved connection" }).click());
+  expect(list.test).toHaveBeenCalledExactlyOnceWith("saved");
+  act(() => screen.getByRole("button", { name: "Disable saved connection" }).click());
+  expect(list.update).toHaveBeenCalledExactlyOnceWith("saved", { label: "Renamed server", enabled: false });
+  list.testResults.saved = { ok: false, message: "Server is offline" };
+  view.rerender(<ExternalMcpSettingsPanel {...props} />);
+  expect(screen.getByRole("status").textContent).toBe("Server is offline");
+});
+
+test.each([undefined, false, true])("the tools modal preserves connection enabled=%s and saves only its grant fields", enabled => {
+  const { collaborators, dependencies, list, source } = panelFixture();
+  const { enabled: _enabled, ...legacy } = source;
+  list.sources = [enabled === undefined ? legacy : { ...source, enabled }];
+  const fields = { allowedToolNames: "read,inspect", writeAllowedToolNames: "inspect" };
+  collaborators.kit.ExternalMcpToolsModal = ({ connectionEnabled, onSave }) => <div role="dialog" aria-label="Permissions">
+    <p role="status">{connectionEnabled ? "Connection enabled" : "Connection disabled"}</p>
+    <button onClick={() => onSave(fields)}>Save permissions</button>
+  </div>;
+  render(<ExternalMcpSettingsPanel {...collaborators} dependencies={dependencies} />);
+  act(() => screen.getByRole("button", { name: "Open tool permissions for Saved server — 2 enabled" }).click());
+  expect(within(screen.getByRole("dialog", { name: "Permissions" })).getByRole("status").textContent)
+    .toBe(enabled === false ? "Connection disabled" : "Connection enabled");
+  act(() => screen.getByRole("button", { name: "Save permissions" }).click());
+  expect(list.update).toHaveBeenCalledExactlyOnceWith("saved", { fields });
+});
+
+test("a device sign-in URI that cannot be parsed stays readable and cancel still targets the active sign-in", () => {
+  const { collaborators, dependencies } = panelFixture();
+  const cancel = vi.fn();
+  // React supplies a click event to the returned handler. Observe the cancellation
+  // command behind that boundary so the spy never retains the event's DOM/React graph.
+  collaborators.hooks.useConnect = () => ({ state: { phase: "device", userCode: "ZXCV-5678", verificationUri: "login portal" },
+    connect: vi.fn(async () => {}), cancel: () => cancel() });
+  render(<ExternalMcpSettingsPanel {...collaborators} dependencies={dependencies} />);
+  const status = within(screen.getByRole("status"));
+  expect(status.getByRole("link", { name: "login portal" }).getAttribute("href")).toBe("login portal");
+  expect(status.getByText("ZXCV-5678").textContent).toBe("ZXCV-5678");
+  expect(cancel).not.toHaveBeenCalled();
+  act(() => status.getByRole("button", { name: "Cancel" }).click());
+  expect(cancel).toHaveBeenCalledExactlyOnceWith();
+});

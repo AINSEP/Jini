@@ -6,6 +6,42 @@ import { AgentPluginDetailsModal, type AgentPluginDetailsModalProps } from "../A
 
 afterEach(cleanup);
 
+it("keeps Files and Memory usable when neither the row nor the listing supplies surfaces", () => {
+  const onClose = vi.fn();
+  const onView = vi.fn();
+  const PackageFilesModal: AgentPluginDetailsModalProps["kit"]["PackageFilesModal"] = props => {
+    const [view, setView] = useState(props.initialViewId ?? "files");
+    return <section aria-label={props.title}>
+      {view === "files" ? <pre>{props.selectedFile?.content}</pre> : props.additionalViews.find(item => item.id === view)?.custom}
+      {props.additionalViews.map(item => <button key={item.id} onClick={() => { setView(item.id); props.onView(item.id); }}>{item.label}</button>)}
+      <button onClick={props.onClose}>Close</button>
+    </section>;
+  };
+  render(<AgentPluginDetailsModal
+    plugin={{ id: "writer", displayName: "Writer" }} t={key => key} onClose={onClose}
+    useDetails={() => ({ files: [{ relativePath: "plugin.json", content: "Writer manifest" }],
+      selectedFile: { relativePath: "plugin.json", content: "Writer manifest" }, selectFile: vi.fn() })}
+    useAgentPluginMemoryHook={() => ({ t: key => key, listing: null, entryPath: "project.md", text: "Saved project notes",
+      renamePath: vi.fn(), openNote: vi.fn(), setText: vi.fn(), save: vi.fn(), saving: false, status: null,
+      editorDisabled: false, pathInputId: "path", notesInputId: "notes", noteFilesHeadingId: "files",
+      learnedHeadingId: "learned", notesEmptyMessage: null, learnedEmptyMessage: null })}
+    useAgentPluginDetailsViewHook={() => ({ title: "Writer inspector", onView })}
+    useAgentPluginSurfacesHook={() => []}
+    useHostAdminSurfaceFrame={() => { throw new Error("no surface should open"); }}
+    surfacesPort={{ list: vi.fn(), bootstrap: vi.fn(), action: vi.fn() }}
+    kit={{ PackageFilesModal, AgentPluginMaturity: () => null,
+      AgentPluginMemoryPanel: ({ controller }) => <output>{controller.text}</output>,
+      AgentPluginSurfaceFrame: () => { throw new Error("no surface should render"); } }}
+  />);
+  expect(screen.getByRole("region", { name: "Writer inspector" }).textContent).toContain("Writer manifest");
+  expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["Memory", "Close"]);
+  fireEvent.click(screen.getByRole("button", { name: "Memory" }));
+  expect(screen.getByText("Saved project notes").tagName).toBe("OUTPUT");
+  expect(onView.mock.calls).toEqual([["plugin-memory"]]);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(onClose).toHaveBeenCalledExactlyOnceWith();
+});
+
 it("selects package files without opening a listed Admin surface", () => {
   const opened = vi.fn();
   const selectFile = vi.fn();

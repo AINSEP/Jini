@@ -9,6 +9,18 @@ import {
 } from '../kit.js';
 import { fakeAdminKit, fixtureQuery } from '../testing-kit.js';
 import { renderWithAdminKit } from './render-with-admin-kit.js';
+import { useAgentHandle } from '../kit.js';
+
+it('delegates agent handle resolution to the host with both argument objects', () => {
+  const resolve = vi.fn<AdminKitHooks['useAgentHandle']>(() => 'host-owned-handle');
+  const kit = fakeAdminKit({ hooks: { useAgentHandle: resolve } });
+  const required = { agentHandle: 'requested-handle' };
+  const optional = {};
+  const wrapper = ({ children }: { children: ReactNode }) => <AdminKitProvider kit={kit}>{children}</AdminKitProvider>;
+  const { result } = renderHook(() => useAgentHandle(required, optional), { wrapper });
+  expect(result.current).toBe('host-owned-handle');
+  expect(resolve.mock.calls).toEqual([[required, optional]]);
+});
 
 describe('admin kit contract', () => {
   it('throws a plain-words error when a facade renders outside a provider', () => {

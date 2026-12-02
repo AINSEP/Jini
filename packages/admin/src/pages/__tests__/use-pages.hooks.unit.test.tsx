@@ -140,3 +140,84 @@ it("keeps rows intact and clears busy state on publish, trash, and create errors
   expect(result.current.pages?.map(p => [p.id, p.status])).toEqual([["pg1", "published"], ["draft", "draft"]]);
   expect(navigate.mock.calls).toEqual([]);
 });
+
+function pendingResult<T>(_required: Record<string, never>) {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+it.each(["publish", "delete"] as const)("settling %s keeps the other row's in-flight action busy", async first => {
+  const other = { ...PAGE, id: "other", title: "Other page", slug: "other" };
+  const updated = { ...PAGE, status: "draft" as const, version: 2 };
+  const publish = pendingResult<{ post: PageListRow }>({});
+  const deletion = pendingResult<{ post: PageListRow }>({});
+  let rows = [PAGE, other];
+  const port: PagesPort = {
+    ...fakePort([]), listPages: async () => ({ posts: rows.map(post => ({ post })) }),
+    updatePost: vi.fn(async () => { const value = await publish.promise; rows = rows.map(row => row.id === value.post.id ? value.post : row); return value; }),
+    deletePage: vi.fn(async () => { const value = await deletion.promise; rows = rows.filter(row => row.id !== value.post.id); return value; }),
+  };
+  const deps = { port, events: fakeEvents(), navigate: vi.fn(), locale: "en", t: (key: string) => key, pageAdminPath: ({ slug }: { slug: string }) => `/pages/${slug}` };
+  const { result } = renderHook(() => usePages(deps), { wrapper });
+  await waitFor(() => expect(result.current.pages).toEqual([PAGE, other]));
+  act(() => result.current.setPendingDelete(other));
+  let publishTask!: Promise<void>;
+  let deleteTask!: Promise<void>;
+  act(() => {
+    if (first === "publish") {
+      publishTask = result.current.togglePagePublish(PAGE);
+      deleteTask = result.current.removePage();
+    } else {
+      deleteTask = result.current.removePage();
+      publishTask = result.current.togglePagePublish(PAGE);
+    }
+  });
+  expect(result.current.rowSavingId).toBe(first === "publish" ? "other" : "pg1");
+  await act(async () => {
+    if (first === "publish") { publish.resolve({ post: updated }); await publishTask; }
+    else { deletion.resolve({ post: other }); await deleteTask; }
+  });
+  expect(result.current.rowSavingId).toBe(first === "publish" ? "other" : "pg1");
+  await act(async () => {
+    if (first === "publish") { deletion.resolve({ post: other }); await deleteTask; }
+    else { publish.resolve({ post: updated }); await publishTask; }
+  });
+  expect(result.current).toMatchObject({ pages: [updated], pendingDelete: null, rowSavingId: null, error: null });
+  expect(port.updatePost).toHaveBeenCalledExactlyOnceWith({ target: { id: "pg1" }, patch: {
+    title: "About", slug: "about", bodyJson: {}, status: "draft", expectedVersion: 1,
+  } });
+  expect(port.deletePage).toHaveBeenCalledExactlyOnceWith({ id: "other" });
+});
+
+it.each(["publish", "delete"] as const)("a %s response before the first list read does not invent cached rows", async action => {
+  const initialRead = pendingResult<Awaited<ReturnType<PagesPort["listPages"]>>>({});
+  const port = { ...fakePort([PAGE]), listPages: () => initialRead.promise };
+  const updated = { ...PAGE, status: "draft" as const, version: 2 };
+  vi.mocked(port.updatePost).mockResolvedValue({ post: updated });
+  const deps = { port, events: fakeEvents(), navigate: vi.fn(), locale: "en", t: (key: string) => key, pageAdminPath: ({ slug }: { slug: string }) => `/pages/${slug}` };
+  const { result } = renderHook(() => usePages(deps), { wrapper });
+  expect(result.current.pages).toBeNull();
+  if (action === "publish") await act(() => result.current.togglePagePublish(PAGE));
+  else {
+    act(() => result.current.setPendingDelete(PAGE));
+    await act(() => result.current.removePage());
+  }
+  expect(result.current).toMatchObject({ pages: null, error: null, rowSavingId: null, pendingDelete: null });
+  await act(async () => { initialRead.resolve({ posts: [{ post: updated }] }); await initialRead.promise; });
+  await waitFor(() => expect(result.current.pages).toEqual([updated]));
+});
+
+it("retains an Error's list-load detail and clears it after a successful refresh", async () => {
+  const port = fakePort([PAGE]);
+  vi.mocked(port.listPages).mockRejectedValueOnce(new Error('Pages access was refused'));
+  const events = fakeEvents();
+  const deps = { port, events, navigate: vi.fn(), locale: 'en', t: (key: string) => `translated:${key}`, pageAdminPath: ({ slug }: { slug: string }) => `/pages/${slug}` };
+  const { result } = renderHook(() => usePages(deps), { wrapper });
+  await waitFor(() => expect(result.current.error).toBe('Pages access was refused'));
+  expect(result.current.pages).toBeNull();
+  act(() => events.fire());
+  await waitFor(() => expect(result.current.pages).toEqual([PAGE]));
+  expect(result.current.error).toBeNull();
+  expect(port.listPages).toHaveBeenCalledTimes(2);
+});

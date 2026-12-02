@@ -232,6 +232,21 @@ describe('remove', () => {
 });
 
 describe('rename', () => {
+  it('persists the renamed title while preserving the titles of the other conversations', async () => {
+    const { port } = createFakePort({ conversations: [conv('a', 'Alpha'), conv('b', 'Beta'), conv('c', 'Gamma')] });
+    const { result } = await mount(port);
+    await act(async () => { await result.current.rename({ id: 'b', title: 'Renamed beta' }); });
+    await settle();
+    expect(port.renameConversation.mock.calls).toEqual([[{ id: 'b', title: 'Renamed beta' }, {}]]);
+    const persisted = await port.listConversations({}, {});
+    expect(persisted.map(({ id, title, titleSource }) => ({ id, title, titleSource }))).toEqual([
+      { id: 'a', title: 'Alpha', titleSource: 'fallback' },
+      { id: 'b', title: 'Renamed beta', titleSource: 'manual' },
+      { id: 'c', title: 'Gamma', titleSource: 'fallback' },
+    ]);
+    expect(result.current.conversations).toEqual(persisted);
+  });
+
   it('shows the new title at once, writes it, and re-reads the list; other rows are untouched', async () => {
     const { port } = createFakePort({ conversations: [conv('a', 'old'), conv('b', 'other')] });
     const { result } = await mount(port);

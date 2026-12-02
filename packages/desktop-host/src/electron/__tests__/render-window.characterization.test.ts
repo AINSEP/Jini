@@ -55,4 +55,54 @@ describe('hidden-window allocation and lifetime before extraction', () => {
     });
     expect(destroys).toBe(1);
   });
+
+  it('does not load or render when the signal aborts as preparation completes', async () => {
+    const fake = createFakeBrowserWindowFactory({});
+    const controller = new AbortController();
+    const loads: Array<{ url: string }> = [];
+    const renders: unknown[] = [];
+    const destroyedBeforeAbort: boolean[] = [];
+    const factory: ElectronBrowserWindowFactory = (required, options) => {
+      const win = fake.factory(required, options);
+      win.loadURL = async input => { loads.push(input); };
+      return win;
+    };
+    const pending = withRenderWindow({
+      createBrowserWindow: factory, url: 'https://example.test/cancelled', options: { signal: controller.signal },
+      prepare: async win => {
+        // Yield so the deadline wrapper has attached its abort listener before cancellation.
+        await Promise.resolve();
+        destroyedBeforeAbort.push(win.isDestroyed());
+        controller.abort();
+      },
+      run: async win => { renders.push(win); return 'unused'; },
+    });
+
+    await expect(pending).rejects.toMatchObject({ name: 'RenderServiceError', code: 'aborted', message: 'render aborted' });
+    expect(destroyedBeforeAbort).toEqual([false]);
+    expect(loads).toEqual([]);
+    expect(renders).toEqual([]);
+    expect(fake.windows[0]!.isDestroyed()).toBe(true);
+  });
+
+  it('loads and renders after preparation with a live signal, then destroys the window', async () => {
+    const fake = createFakeBrowserWindowFactory({});
+    const controller = new AbortController();
+    const steps: unknown[] = [];
+    const factory: ElectronBrowserWindowFactory = (required, options) => {
+      const win = fake.factory(required, options);
+      win.loadURL = async input => { steps.push(['load', input, win.isDestroyed()]); };
+      return win;
+    };
+
+    expect(await withRenderWindow({
+      createBrowserWindow: factory, url: 'https://example.test/live', options: { signal: controller.signal },
+      prepare: async win => { steps.push(['prepare', win]); },
+      run: async win => { steps.push(['render', win, win.isDestroyed()]); return 'rendered'; },
+    })).toBe('rendered');
+    expect(steps).toEqual([
+      ['prepare', fake.windows[0]], ['load', { url: 'https://example.test/live' }, false], ['render', fake.windows[0], false],
+    ]);
+    expect(fake.windows[0]!.isDestroyed()).toBe(true);
+  });
 });

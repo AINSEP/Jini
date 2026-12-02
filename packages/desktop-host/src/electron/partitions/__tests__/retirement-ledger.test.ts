@@ -149,3 +149,44 @@ it('honors the host terminal retention interval', () => {
   now += 1;
   expect(ledger.pruneTerminal({ unresolvedAsideIds: [] })).toEqual({ pruned: 1 });
 });
+
+it.each([
+  { label: 'missing state', fields: { state: undefined } },
+  { label: 'null state', fields: { state: null } },
+  { label: 'numeric state', fields: { state: 1 } },
+  { label: 'unrecognized state', fields: { state: 'retired' } },
+  { label: 'fractional attempts', fields: { attempts: 1.5 } },
+  { label: 'non-numeric attempts', fields: { attempts: '1' } },
+  { label: 'unsafe attempts', fields: { attempts: Number.MAX_SAFE_INTEGER + 1 } },
+])('refuses a persisted record with $label without rewriting it', ({ fields }) => {
+  const { ledger: l, store } = ledger();
+  const original = l.append({ candidate: candidate() });
+  const damaged = { v: 1, profile: PROFILE, records: [{ ...original, ...fields }] };
+  store.value = structuredClone(damaged);
+
+  expect(l.readStrict()).toEqual({ state: 'unknown', reason: 'ledger record malformed' });
+  expect(l.transition({ id: original.id, from: 'pending', to: 'invalidated', reason: 'reacquired' }))
+    .toEqual({ state: 'unknown', reason: 'ledger record malformed' });
+  expect(store.value).toEqual(damaged);
+  expect(store.quarantined).toBe(0);
+});
+
+it.each([
+  { label: 'null document', value: null },
+  { label: 'array document', value: [] },
+  { label: 'primitive document', value: 'ledger' },
+  { label: 'missing version', value: { profile: PROFILE, records: [] } },
+  { label: 'unsupported version', value: { v: 2, profile: PROFILE, records: [] } },
+  { label: 'missing records', value: { v: 1, profile: PROFILE } },
+  { label: 'null records', value: { v: 1, profile: PROFILE, records: null } },
+  { label: 'object records', value: { v: 1, profile: PROFILE, records: {} } },
+])('refuses malformed ledger input: $label', ({ value }) => {
+  const { ledger: l, store } = ledger();
+  store.value = structuredClone(value);
+
+  expect(l.readStrict()).toEqual({ state: 'unknown', reason: 'ledger malformed' });
+  expect(l.transition({ id: 'r1', from: 'pending', to: 'invalidated', reason: 'reacquired' }))
+    .toEqual({ state: 'unknown', reason: 'ledger malformed' });
+  expect(store.value).toEqual(value);
+  expect(store.quarantined).toBe(0);
+});

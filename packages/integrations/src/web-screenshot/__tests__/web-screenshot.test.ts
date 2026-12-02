@@ -75,6 +75,14 @@ test("names saved captures by UTC date, time, page slug, viewport, theme and til
   expect(captureRelativePaths({ capturedAtMs: AT_MS, input: readWebScreenshotInput({ input: { url: "https://Example.com/a/b" } }), count: 1 })).toEqual(["2026-10-08/130405-067-example-com-a-b-desktop.jpg"]);
 });
 
+test("capture paths use a page fallback when a valid IPv6 URL has no ASCII slug", () => {
+  const input = readWebScreenshotInput({ input: { url: "http://[::]/", viewport: "tablet" } });
+  expect(captureRelativePaths({ capturedAtMs: AT_MS, input, count: 2 })).toEqual([
+    "2026-10-08/130405-067-page-tablet-1.jpg",
+    "2026-10-08/130405-067-page-tablet-2.jpg",
+  ]);
+});
+
 test("pins the host capture limits", () => {
   expect(CAPTURE_LIMITS).toEqual({ baseMs: 20_000, fullPageMs: 10_000, capMs: 45_000, reserveMs: 4_000 });
 });

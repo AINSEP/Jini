@@ -239,3 +239,27 @@ it('replaces the cached catalog after a background probe and stops polling when 
   expect(calls).toBe(2);
   unmount();
 });
+
+it('retains newer successful probes when older connection and discovery requests reject', async () => {
+  const connectionRejects: Array<(error: Error) => void> = [];
+  const modelRejects: Array<(error: Error) => void> = [];
+  let connections = 0;
+  let discoveries = 0;
+  const port: ExecutionPort = {
+    detectLocalAgents: async () => [],
+    testConnection: () => ++connections === 1
+      ? new Promise<{ ok: boolean; message?: string }>((_resolve, reject) => connectionRejects.push(reject))
+      : Promise.resolve({ ok: true, message: 'new connection' }),
+    listModels: () => ++discoveries === 1
+      ? new Promise<readonly string[]>((_resolve, reject) => modelRejects.push(reject))
+      : Promise.resolve(['new-model']),
+  };
+  const { result } = renderHook(() => useExecutionTab({ port, autoDetect: false }));
+  act(() => { result.current.testConnection(byok); result.current.loadModels(byok); });
+  await act(async () => { result.current.testConnection(byok); result.current.loadModels(byok); });
+  expect(result.current.connectionTest).toEqual({ status: 'ok', message: 'new connection' });
+  expect(result.current.modelDiscovery).toEqual({ status: 'ok', models: ['new-model'] });
+  await act(async () => { connectionRejects[0]!(new Error('old connection')); modelRejects[0]!(new Error('old discovery')); });
+  expect(result.current.connectionTest).toEqual({ status: 'ok', message: 'new connection' });
+  expect(result.current.modelDiscovery).toEqual({ status: 'ok', models: ['new-model'] });
+});

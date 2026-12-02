@@ -498,6 +498,24 @@ describe('resolveAgentLaunch characterization', () => {
     expect(launchCodex({ wrapperPath: wrapper }).childPathPrepend).toEqual([dir]);
   });
 
+  it('keeps the native launch but excludes a regular file at the vendor path directory location', () => {
+    const pkg = path.join(dir, 'node_modules', '@openai', `codex-${suffix}`);
+    const native = nativeAt({ filePath: path.join(pkg, 'codex') });
+    const vendorDir = path.join(pkg, 'vendor', targetTripleForCurrentHost());
+    mkdirSync(vendorDir, { recursive: true });
+    writeFileSync(path.join(vendorDir, 'path'), 'not a directory', 'utf8');
+    const wrapper = codexWrapper({ at: path.join(dir, 'codex.exe') });
+
+    const result = launchCodex({ wrapperPath: wrapper });
+
+    expect(result).toMatchObject({
+      launchKind: 'codex-native',
+      launchPath: native,
+      childPathPrepend: [dir],
+      diagnostic: null,
+    });
+  });
+
   it('never upgrades a non-codex agent even when a native codex tree is present', () => {
     nativeAt({ filePath: path.join(dir, 'node_modules', '@openai', `codex-${suffix}`, 'codex') });
     const wrapper = codexWrapper({ at: path.join(dir, 'claude.exe') });

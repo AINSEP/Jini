@@ -496,6 +496,50 @@ describe('TAG-A: inactive or disabled controls never receive effects', () => {
     }
   });
 
+  it('blocks background writes for a native modal and permits them again after it closes', async () => {
+    mount('<input data-agent-element="background" value="original">'
+      + '<dialog open id="native-modal"><input data-agent-element="modal" value="pending"></dialog>'
+      + '<dialog open><p>A modeless dialog remains open</p></dialog>');
+    const background = root.querySelector<HTMLInputElement>('[data-agent-element="background"]')!;
+    const modal = root.querySelector<HTMLInputElement>('[data-agent-element="modal"]')!;
+    const dialog = root.querySelector<HTMLDialogElement>('#native-modal')!;
+    const view = document.defaultView!;
+    const originalCss = Object.getOwnPropertyDescriptor(view, 'CSS');
+    const supports = vi.fn((condition: string) => condition === 'selector(:modal)');
+    Object.defineProperty(view, 'CSS', { configurable: true, value: { supports } });
+    const query = document.querySelectorAll.bind(document);
+    const modalSelector = ':modal,[role="dialog"][aria-modal="true"],[role="alertdialog"][aria-modal="true"]';
+    // jsdom has no top layer or :modal selector. Only this exact platform request gets
+    // a stand-in; the driver, visibility rules, field writes and input events stay real.
+    const queries = vi.spyOn(document, 'querySelectorAll').mockImplementation(selector => query(
+      selector === modalSelector
+        ? '#native-modal[open],[role="dialog"][aria-modal="true"],[role="alertdialog"][aria-modal="true"]'
+        : selector,
+    ));
+    const inputs: string[] = [];
+    background.addEventListener('input', () => inputs.push(background.value));
+    try {
+      const driver = makeDriver();
+      await expect(driver.fill({ handle: 'background', text: 'blocked' }))
+        .rejects.toThrow(new Error('"background" is behind the active modal'));
+      expect(background.value).toBe('original');
+      expect(inputs).toEqual([]);
+      await driver.fill({ handle: 'modal', text: 'confirmed' });
+      expect(modal.value).toBe('confirmed');
+      expect(background.value).toBe('original');
+      dialog.removeAttribute('open');
+      await driver.fill({ handle: 'background', text: 'released' });
+      expect(background.value).toBe('released');
+      expect(inputs).toEqual(['released']);
+      expect(supports).toHaveBeenCalledWith('selector(:modal)');
+      expect(queries).toHaveBeenCalledWith(modalSelector);
+    } finally {
+      queries.mockRestore();
+      if (originalCss) Object.defineProperty(view, 'CSS', originalCss);
+      else Reflect.deleteProperty(view, 'CSS');
+    }
+  });
+
   it('rechecks eligibility immediately before an effect when a target becomes inactive', async () => {
     mount('<input data-agent-element="target" value="original">');
     const driver = makeDriver(); expect(await driver.describeField({ handle: 'target' })).toMatchObject({ type: 'text' });

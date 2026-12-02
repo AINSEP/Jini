@@ -193,6 +193,39 @@ test("media changes report the committed kind, version and timestamp, and a fail
   } finally { await kernel.close(); }
 });
 
+test("media hide and restore commit without an optional changes sink and leave foreign rows intact", async () => {
+  const kernel = await makeMediaKernel();
+  try {
+    await kernel.execute(sql`INSERT INTO media VALUES ('member','foreign',7,'active','video','foreign-time')`);
+    const adapter = createMediaTrashAdapter({ db: kernel, purgeAsset: async () => {}, isReferencedError: () => false });
+    expect(await adapter.hide(input)).toEqual({ ok: true, version: 2 });
+    expect(await kernel.query(sql`SELECT workspace_id,status,version,updated_at FROM media ORDER BY workspace_id`)).toEqual([
+      { workspace_id: "foreign", status: "active", version: 7, updated_at: "foreign-time" },
+      { workspace_id: "site", status: "trashed", version: 2, updated_at: input.at },
+    ]);
+    expect(await adapter.unhide({ ...input, at: "restored", expectedVersion: 2 })).toEqual({ ok: true, version: 3 });
+    expect(await kernel.query(sql`SELECT workspace_id,status,version,updated_at FROM media ORDER BY workspace_id`)).toEqual([
+      { workspace_id: "foreign", status: "active", version: 7, updated_at: "foreign-time" },
+      { workspace_id: "site", status: "active", version: 3, updated_at: "restored" },
+    ]);
+  } finally { await kernel.close(); }
+});
+
+test("media missing and stale marker transitions never report changes or modify stored rows", async () => {
+  const kernel = await makeMediaKernel();
+  try {
+    const changed = vi.fn(async () => {});
+    const adapter = createMediaTrashAdapter({ db: kernel, changes: { changed }, purgeAsset: async () => {}, isReferencedError: () => false });
+    expect(await adapter.hide({ ...input, entityId: "missing" })).toEqual({ ok: false, reason: "not-found" });
+    expect(await adapter.hide({ ...input, expectedVersion: 9 })).toEqual({ ok: false, reason: "version-changed" });
+    expect(await adapter.unhide({ ...input, expectedVersion: 9 })).toEqual({ ok: false, reason: "version-changed" });
+    expect(await kernel.query(sql`SELECT id,workspace_id,status,kind,version,updated_at FROM media`)).toEqual([
+      { id: "member", workspace_id: "site", status: "active", kind: "image", version: 1, updated_at: "old" },
+    ]);
+    expect(changed.mock.calls).toEqual([]);
+  } finally { await kernel.close(); }
+});
+
 test("retrying a media hide in the same clock tick does not publish a duplicate change", async () => {
   const kernel = await makeMediaKernel();
   try {

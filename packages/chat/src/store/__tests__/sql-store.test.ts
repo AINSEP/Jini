@@ -203,3 +203,33 @@ it('treats corrupted stored events as absent without dropping valid raw JSON or 
     expect(validatedEventsJson({ row: { events_json: '[ {"kind":"text","text":"ready"} ]', events_json_valid: null } })).toBe('[ {"kind":"text","text":"ready"} ]');
   } finally { await fixture.close(); }
 });
+
+it('omits absent event JSON before PostgreSQL parsing and preserves a valid opaque payload', () => {
+  expect(validatedEventsJson({ row: { events_json: null, events_json_valid: null } })).toBeUndefined();
+  expect(validatedEventsJson({ row: { events_json: '', events_json_valid: null } })).toBeUndefined();
+  expect(validatedEventsJson({ row: { events_json: null, events_json_valid: 1 } })).toBeUndefined();
+  expect(validatedEventsJson({ row: { events_json: '[  ]', events_json_valid: null } })).toBe('[  ]');
+});
+
+it('a title-only update preserves a pin and records manual provenance by default', async () => {
+  const fixture = await sqliteFixture();
+  try {
+    let now = 10;
+    const store = createSqliteChatStore({ clock: { nowMs: () => now }, kernel: fixture.kernel, scope });
+    await store.create({ id: 'c', title: 'Generated', titleSource: 'generated' });
+    await store.updateConversation({ id: 'c', pinned: true });
+    now = 20;
+    expect(await store.updateConversation({ id: 'c', title: 'Owner title' })).toMatchObject({
+      id: 'c', title: 'Owner title', titleSource: 'manual', pinned: true, updatedAt: 20,
+    });
+    expect(await store.get({ id: 'c' })).toMatchObject({
+      id: 'c', title: 'Owner title', titleSource: 'manual', pinned: true, updatedAt: 20,
+    });
+    const rows = await fixture.kernel.query<{ title: string; title_source: string; pinned_at: number }>(
+      sql`SELECT title, title_source, pinned_at FROM ai_chats WHERE id = 'c'`,
+    );
+    expect(rows).toEqual([{ title: 'Owner title', title_source: 'manual', pinned_at: 10 }]);
+    await store.updateConversation({ id: 'c', title: 'Automatic replacement' }, { source: 'generated' });
+    expect(await store.get({ id: 'c' })).toMatchObject({ id: 'c', title: 'Owner title', titleSource: 'manual', pinned: true });
+  } finally { await fixture.close(); }
+});

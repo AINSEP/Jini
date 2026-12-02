@@ -214,3 +214,81 @@ test('a second domain publish is refused while another job is running', async ()
   expect(getPublishJobSnapshot({ deps: f.deps, workspaceId: 'workspace-7' })).toMatchObject({ jobId: 'first', status: 'running' });
   expect(f.publish).not.toHaveBeenCalled();
 });
+
+test('the execute tool routes a custom domain and selected key through authenticated domain review', async () => {
+  const { executeStaticPublish } = await import('../../publish-tool-execution.js');
+  const f = domainFixture();
+  const target: LoadedDeployTarget = { ...f.target,
+    descriptor: { ...f.target.descriptor, configFields: [...f.target.descriptor.configFields, { name: 'customDomain', label: 'Domain', required: false }] },
+    module: { ...f.target.module, preview: f.preview },
+  };
+  f.loadDeployTargets.mockResolvedValue({ ...f.registry, get: id => id === 'host' ? target : undefined, list: () => [target] });
+  f.preview.mockResolvedValueOnce({ ...f.inspection, domains: { ...f.domains, inventoryStatus: 'unknown', message: 'Zone permission missing' } });
+  await expect(executeStaticPublish({ ...f.required, inputCtx: { ...f.ctx, input: { ...f.required.config, projectName: 'Studio', credentialId: 'studio-row' } }, optional: {} }))
+    .rejects.toThrow('DOMAIN_INVENTORY_UNKNOWN: Zone permission missing');
+  expect(f.resolve).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'workspace-7', target: 'host', credentialId: 'studio-row' });
+  expect(f.preview).toHaveBeenCalledExactlyOnceWith({ kit: f.kit, config: f.required.config, projectName: 'Studio', credential: { token: 'studio-key' } });
+  expect(f.isConfigured).not.toHaveBeenCalled();
+  expect(f.cards).toEqual([]);
+  expect(f.publish).not.toHaveBeenCalled();
+});
+
+test('a target without domain inspection cannot ask for approval', async () => {
+  const f = domainFixture();
+  const { domains: _domains, ...inspection } = f.inspection;
+  f.preview.mockResolvedValueOnce(inspection);
+  await expect(domainPublishTool(f.required)(f.ctx)).rejects.toMatchObject({ constructor: ToolInputError,
+    message: 'DOMAIN_INVENTORY_UNKNOWN: Complete authenticated domain inspection is required. Preview again.',
+  });
+  expect(f.cards).toEqual([]);
+  expect(f.tokens.size).toBe(0);
+  expect(f.publish).not.toHaveBeenCalled();
+});
+
+test('a target without authenticated preview cannot mint domain consent', async () => {
+  const f = domainFixture();
+  f.loadDeployTargets.mockResolvedValue(f.registry);
+  await expect(domainPublishTool(f.required)(f.ctx)).rejects.toMatchObject({ constructor: ToolInputError,
+    message: 'DOMAIN_INVENTORY_UNKNOWN: Complete authenticated domain inspection is required. Preview again.',
+  });
+  expect(f.cards).toEqual([]);
+  expect(f.resolve).not.toHaveBeenCalled();
+  expect(f.tokens.size).toBe(0);
+});
+
+test('unexpected gateway failures preserve their identity and do not start a publish', async () => {
+  const f = domainFixture();
+  const error = new Error('gateway storage offline');
+  await expect(domainPublishTool({ ...f.required, deps: { ...f.required.deps,
+    gatewayExecute: async () => { throw error; },
+  } })(f.ctx)).rejects.toBe(error);
+  expect(f.tokens.get('confirmation-token')?.status).toBe('minted');
+  expect(f.publish).not.toHaveBeenCalled();
+});
+
+test('an environment-backed domain publish omits saved connection identity and completes without a settlement hook', async () => {
+  const f = domainFixture();
+  const { credentialId: _credentialId, ...required } = f.required;
+  f.resolve.mockResolvedValue({ ok: true, token: 'studio-key', basis: { kind: 'env' } });
+  let finish!: () => void;
+  const done = new Promise<void>(resolve => { finish = resolve; });
+  vi.mocked(f.tracker.capture).mockImplementation(event => { if (event.name === 'deploy_finished') finish(); });
+  expect(await domainPublishTool(required)(f.ctx)).toMatchObject({ accepted: true, jobId: 'run-8', status: 'running' });
+  await done;
+  expect(f.resolve.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ workspaceId: 'workspace-7', target: 'host' }]));
+  expect(getPublishJobSnapshot({ deps: f.deps, workspaceId: 'workspace-7', jobId: 'run-8' })).toMatchObject({ status: 'completed', result: { ok: true, url: f.url } });
+  expect(await f.historyStore.getLast({ workspaceId: 'workspace-7', target: 'host' })).toMatchObject({
+    target: 'host', url: f.url, triggeredBy: 'agent_tool', projectName: 'Studio',
+  });
+  expect(await f.historyStore.getLast({ workspaceId: 'workspace-7', target: 'host' })).not.toHaveProperty('credentialId');
+});
+
+test('a consent refusal remains caller-safe when telemetry is not configured', async () => {
+  const f = domainFixture();
+  const { tracker: _tracker, ...deps } = f.required.deps;
+  f.checkToolPublishConsent.mockResolvedValueOnce({ code: 'SITE_CONSENT_REQUIRED' });
+  expect(await domainPublishTool({ ...f.required, deps })(f.ctx)).toEqual({ published: false, cancelled: false, code: 'SITE_CONSENT_REQUIRED' });
+  expect(f.tokens.size).toBe(0);
+  expect(f.publish).not.toHaveBeenCalled();
+  expect(f.tracker.capture).not.toHaveBeenCalled();
+});

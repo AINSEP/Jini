@@ -1,15 +1,17 @@
 import { BackstopRefusal } from "../backstop-refusal.js";
 import { createHash } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryChangeSetRepo } from "../../../core/commands/repo.memory.js";
 import { createFileBlobIndex, PublishContentApplyRowError } from "../../transfer/index.js";
 import type { PackedEntity, RawFileInverse, RawFilePort } from "../../transfer/index.js";
 import { normalizeMode } from "../file-tree-policy.js";
 import { createRawFileContributor } from "../raw-file-contributor.js";
+import { contentHash } from "../content-hash.js";
 import type { RawFileContributorConfig } from "../raw-file-contributor.js";
 import type { PublishContentDeps } from "../type-registry.js";
 
 type Ports = { media?: { repo: unknown; assetBlobRepo: unknown } };
+afterEach(() => vi.restoreAllMocks());
 const allow: RawFileContributorConfig<Ports> = {
   policy: { checkRawFilePath: () => null, checkRawValues: () => null },
   limits: { files: 2, bytes: 10, scanBytes: 4 },
@@ -176,5 +178,189 @@ it("executes registered compensation but refuses to undo a newer edit", async ()
   expect(f.files.store.get("note.txt")?.toString()).toBe("edited");
   f.files.store.set("note.txt", bytes);
   await rollback!();
+  expect(f.files.store.get("note.txt")?.toString()).toBe("old");
+});
+
+/** A real packed source and a separate destination with addressed staged bytes. */
+async function stagedFile({ initial = { "note.txt": "old" } }: { initial?: Record<string, string> }) {
+  const source = setup(allow, { "note.txt": "new" }, ["note.txt"]);
+  const [entity] = await source.pack();
+  if (!entity) throw new Error("source file was not packed");
+  const bytes = Buffer.from("new");
+  const blobs = new Map<string, Uint8Array>([[allow.blobStorageKey({ workspaceId: "ws", sha256: sha(bytes) }), bytes]]);
+  const f = setup(allow, initial, [], { blobs });
+  const deps = { ...f.deps, backstop: { ...f.deps.backstop! } };
+  const handler = f.bound.contributeRawFilePublish().build(deps);
+  return { ...f, deps, handler, entity, blobs };
+}
+
+it.each([
+  { name: "non-string path", patch: { path: 1 }, reason: "Choose a regular file inside the site folder." },
+  { name: "different address", patch: { path: "other.txt" }, reason: "The raw file has an invalid address, size, mode or checksum." },
+  { name: "non-string checksum", patch: { sha256: null }, reason: "The raw file has an invalid address, size, mode or checksum." },
+  { name: "malformed checksum", patch: { sha256: "a".repeat(63) }, reason: "The raw file has an invalid address, size, mode or checksum." },
+  { name: "non-number size", patch: { size: "3" }, reason: "The raw file has an invalid address, size, mode or checksum." },
+  { name: "fractional size", patch: { size: 1.5 }, reason: "The raw file has an invalid address, size, mode or checksum." },
+  { name: "negative size", patch: { size: -1 }, reason: "The raw file has an invalid address, size, mode or checksum." },
+  { name: "oversized file", patch: { size: 11 }, reason: "The raw file has an invalid address, size, mode or checksum." },
+  { name: "unapproved mode", patch: { mode: 0o600 }, reason: "The raw file has an invalid address, size, mode or checksum." },
+])("refuses $name before accessing staged bytes", async ({ patch, reason }) => {
+  const f = await stagedFile({});
+  const get = vi.spyOn(f.deps.backstop!.blobs!, "get");
+  expect(await f.handler.precheck({ entity: { ...f.entity, state: { ...f.entity.state, ...patch } } })).toBe(reason);
+  expect(get).not.toHaveBeenCalled();
+  expect(f.files.store.get("note.txt")?.toString()).toBe("old");
+});
+
+it.each([
+  { requiredBlobs: [] },
+  { requiredBlobs: ["wrong"] },
+  { requiredBlobs: ["extra", "blob"] },
+])("requires exactly the advertised checksum blob $requiredBlobs", async ({ requiredBlobs }) => {
+  const f = await stagedFile({});
+  expect(await f.handler.precheck({ entity: { ...f.entity, requiredBlobs } }))
+    .toBe("The raw file has an invalid address, size, mode or checksum.");
+});
+
+it.each(["no blob port", "missing blob", "wrong length", "wrong checksum"] as const)("refuses %s without replacing the destination", async scenario => {
+  const f = await stagedFile({});
+  if (scenario === "no blob port") delete f.deps.backstop!.blobs;
+  else if (scenario === "missing blob") f.blobs.clear();
+  else for (const key of f.blobs.keys()) f.blobs.set(key, Buffer.from(scenario === "wrong length" ? "longer" : "bad"));
+  await expect(f.handler.apply({ entity: f.entity, expectedVersion: undefined, principalId: "u", idempotencyKey: "bad-bytes" }))
+    .rejects.toThrow(new PublishContentApplyRowError({ rowOutcome: "blocked", message: "The file's verified bytes are missing on live; send it again." }));
+  expect(f.files.store.get("note.txt")?.toString()).toBe("old");
+  expect(f.deps.backstop!.inverses).toEqual([]);
+});
+
+it("checks content hash after verifying staged bytes and preserves an executable file mode", async () => {
+  const f = await stagedFile({ initial: {} });
+  expect(await f.handler.precheck({ entity: { ...f.entity, contentHash: "changed" } }))
+    .toBe("The raw file does not match its checked content hash.");
+  const state = { ...f.entity.state, mode: 0o755 };
+  const entity = { ...f.entity, state, contentHash: contentHash({ entityType: "raw-file", state }) };
+  const replace = vi.spyOn(f.files.port, "replace");
+  await f.handler.apply({ entity, expectedVersion: undefined, principalId: "u", idempotencyKey: "executable" });
+  expect(replace).toHaveBeenCalledExactlyOnceWith({ relPath: "note.txt", bytes: Buffer.from("new"), mode: 0o755 });
+  expect(f.files.store.get("note.txt")?.toString()).toBe("new");
+});
+
+it.each(["missing file port", "missing index", "missing selection"] as const)("packs nothing for %s", async missing => {
+  const f = setup(allow, { "note.txt": "old" }, ["note.txt"]);
+  const backstop = { ...f.deps.backstop! };
+  if (missing === "missing file port") delete backstop.files;
+  else if (missing === "missing index") delete backstop.fileBlobIndex;
+  else delete backstop.selection;
+  const handler = f.bound.contributeRawFilePublish().build({ ...f.deps, backstop });
+  const packed: PackedEntity[] = [];
+  for await (const entity of handler.pack()) packed.push(entity);
+  expect(packed).toEqual([]);
+  expect(await handler.listSkipped!()).toEqual([]);
+  expect(f.files.store.get("note.txt")?.toString()).toBe("old");
+});
+
+it("reports a missing selected file and clears old skipped rows on the next pack", async () => {
+  const f = setup(allow, {}, ["note.txt"]);
+  expect(await f.pack()).toEqual([]);
+  expect(await f.handler.listSkipped!()).toEqual([{ entityType: "raw-file", id: "note.txt", label: "note.txt", reason: "The selected file no longer exists." }]);
+  f.files.store.set("note.txt", Buffer.from("now"));
+  expect((await f.pack()).map(entity => entity.id)).toEqual(["note.txt"]);
+  expect(await f.handler.listSkipped!()).toEqual([]);
+});
+
+it("refuses an unwired file handler and a host-denied path during inspect and precheck", async () => {
+  const f = await stagedFile({});
+  const { backstop: _backstop, ...deps } = f.deps;
+  const unwired = f.bound.contributeRawFilePublish().build(deps);
+  expect(await unwired.inspect({ id: "note.txt" })).toBeNull();
+  expect(await unwired.precheck({ entity: f.entity })).toBe("Send by hand is not available on this destination.");
+  expect(await f.handler.inspect({ id: "Themes" })).toBeNull();
+  expect(await f.handler.inspect({ id: "missing.txt" })).toBeNull();
+  f.files.port.check = async ({ relPath }) => relPath === "note.txt" ? "File is locked by host policy." : null;
+  expect(await f.handler.precheck({ entity: f.entity })).toBe("File is locked by host policy.");
+});
+
+it.each(["changeSets", "outbox", "authorize"] as const)("refuses a missing raw-file gateway %s before writing", async missing => {
+  const f = await stagedFile({ initial: {} });
+  delete f.deps[missing];
+  await expect(f.handler.apply({ entity: f.entity, expectedVersion: undefined, principalId: "u", idempotencyKey: "unwired" }))
+    .rejects.toThrow("The raw file command gateway is not wired.");
+  expect([...f.files.store]).toEqual([]);
+});
+
+it.each(["captured version", "current version"] as const)("preserves live edits when the %s changes", async scenario => {
+  const f = await stagedFile({});
+  const live = await f.handler.inspect({ id: "note.txt" });
+  if (scenario === "captured version") f.files.store.set("note.txt", Buffer.from("edit"));
+  else {
+    const capture = f.files.port.capture;
+    f.files.port.capture = async required => { const inverse = await capture(required); f.files.store.set("note.txt", Buffer.from("edit")); return inverse; };
+  }
+  await expect(f.handler.apply({ entity: f.entity, expectedVersion: live!.version, principalId: "u", idempotencyKey: "stale" }))
+    .rejects.toThrow(new PublishContentApplyRowError({ rowOutcome: "conflict", message: "This file changed on live after it was checked." }));
+  expect(f.files.store.get("note.txt")?.toString()).toBe("edit");
+  expect(f.deps.backstop!.inverses).toEqual([]);
+});
+
+it.each(["missing", "replaced"] as const)("re-verifies a blob that is %s between precheck and apply", async scenario => {
+  const f = await stagedFile({ initial: {} });
+  const authorize = f.deps.authorize!;
+  f.deps.authorize = async required => {
+    if (scenario === "missing") f.blobs.clear();
+    else for (const key of f.blobs.keys()) f.blobs.set(key, Buffer.from("bad"));
+    return authorize(required);
+  };
+  await expect(f.handler.apply({ entity: f.entity, expectedVersion: undefined, principalId: "u", idempotencyKey: "blob-race" }))
+    .rejects.toThrow("The raw file bytes changed before apply.");
+  expect([...f.files.store]).toEqual([]);
+  expect(f.deps.backstop!.inverses).toEqual([]);
+});
+
+it.each(["existing", "created"] as const)("rolls back an %s file when its change-set cannot be saved", async scenario => {
+  const f = await stagedFile({ initial: scenario === "existing" ? { "note.txt": "old" } : {} });
+  const expectedVersion = (await f.handler.inspect({ id: "note.txt" }))?.version;
+  const fault = new Error("audit storage full");
+  const insert = vi.spyOn(f.deps.changeSets!, "insert").mockImplementation(async () => {
+    expect(f.files.store.get("note.txt")?.toString()).toBe("new");
+    throw fault;
+  });
+  try {
+    await expect(f.handler.apply({ entity: f.entity, expectedVersion, principalId: "u", idempotencyKey: "audit-failure" })).rejects.toBe(fault);
+    expect(f.files.store.get("note.txt")?.toString()).toBe(scenario === "existing" ? "old" : undefined);
+    expect(f.deps.backstop!.inverses).toEqual([]);
+    expect(f.deps.backstop!.fileRollbacks).toEqual([]);
+  } finally { insert.mockRestore(); }
+});
+
+it.each(["missing port", "different address", "host refusal", "covered root", "missing current file"] as const)("leaves files alone on undo with %s", async scenario => {
+  const f = await stagedFile({});
+  const before = await f.files.port.capture({ relPath: "note.txt" });
+  let entity = f.entity;
+  let reason: string;
+  if (scenario === "missing port") { delete f.deps.backstop!.files; reason = "Send by hand is not available on this destination."; }
+  else if (scenario === "different address") { entity = { ...entity, id: "other.txt" }; reason = "The saved undo file does not match this item."; }
+  else if (scenario === "host refusal") { f.files.port.check = async () => "Host refuses undo."; reason = "Host refuses undo."; }
+  else if (scenario === "covered root") { f.deps.backstop!.coveredRoots = ["NOTE.TXT/"]; reason = "File 'note.txt' already publishes normally; it was left alone."; }
+  else { f.files.store.clear(); reason = "File 'note.txt' changed on live after this send; it was left alone."; }
+  expect(await f.bound.undoRawFile({ deps: f.deps, entity, before, afterHash: entity.contentHash })).toBe(reason);
+  expect(f.files.store.get("note.txt")?.toString()).toBe(scenario === "missing current file" ? undefined : "old");
+});
+
+it("applies files when optional undo collectors are absent", async () => {
+  const f = await stagedFile({ initial: {} });
+  delete f.deps.backstop.inverses;
+  delete f.deps.backstop.fileRollbacks;
+  await f.handler.apply({ entity: f.entity, expectedVersion: undefined, principalId: "u", idempotencyKey: "no-collectors" });
+  expect(f.files.store.get("note.txt")?.toString()).toBe("new");
+  expect(await f.handler.precheck({ entity: f.entity })).toBeNull();
+});
+
+it("honors the injected path policy before consulting the file port during undo", async () => {
+  const f = await stagedFile({});
+  const before = await f.files.port.capture({ relPath: "note.txt" });
+  const check = vi.spyOn(f.files.port, "check");
+  const bound = createRawFileContributor({ ...allow, policy: { ...allow.policy, checkRawFilePath: () => "Undo path is restricted." } });
+  expect(await bound.undoRawFile({ deps: f.deps, entity: f.entity, before, afterHash: f.entity.contentHash })).toBe("Undo path is restricted.");
+  expect(check).not.toHaveBeenCalled();
   expect(f.files.store.get("note.txt")?.toString()).toBe("old");
 });

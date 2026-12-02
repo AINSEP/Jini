@@ -86,3 +86,38 @@ describe('fakeRuntimePorts', () => {
     expect(fakeRuntimePorts({}, { commandShell: shell }).commandShell).toBe(shell);
   });
 });
+
+it('a fake child accepts writes and killing it changes only that child, including repeated kills', () => {
+  const child = createFakeChild({ pid: 12 });
+  const other = createFakeChild({ pid: undefined });
+  expect(child.stdin.write()).toBe(true);
+  expect(child.killed).toBe(false);
+  expect(child.kill('SIGTERM')).toBe(true);
+  expect(child.killed).toBe(true);
+  expect(child.kill('SIGKILL')).toBe(true);
+  expect(child.killed).toBe(true);
+  expect(other.killed).toBe(false);
+});
+
+it('process control returns the scripted stop result and records waits without an optional deadline', async () => {
+  const stopResult = { alreadyStopped: false, forcedPids: [17], matchedPids: [17, 19], remainingPids: [19], stoppedPids: [17] };
+  const { port, calls } = fakeProcessControl({ snapshots: [] }, { stopResult });
+  expect(await port.stopProcesses({ pids: [19, 17] })).toBe(stopResult);
+  expect(await port.waitForProcessExit({ pid: 19 })).toBe(true);
+  expect(calls).toEqual({ listed: 0, stopped: [[19, 17]], waited: [{ pid: 19, timeoutMs: undefined }] });
+});
+
+it.each([new Error('cannot stop'), 'stop refused'])('process control records the attempted pids before propagating %s', async failure => {
+  const { port, calls } = fakeProcessControl({ snapshots: [] }, { stopFails: failure });
+  await expect(port.stopProcesses({ pids: [31, 29] })).rejects.toBe(failure);
+  expect(calls.stopped).toEqual([[31, 29]]);
+});
+
+it('the JSON writer records success and supplies a useful default failure when none is scripted', async () => {
+  const log: EffectLog = [];
+  await fakeAtomicWriter({ log }).writeJson({ filePath: '/settings.json', data: { enabled: true } });
+  expect(log).toEqual(['json:/settings.json']);
+  const failureLog: EffectLog = [];
+  await expect(fakeAtomicWriter({ log: failureLog }, { failOn: 'writeJson' }).writeJson({ filePath: '/bad.json', data: {} })).rejects.toThrow('writeJson failed');
+  expect(failureLog).toEqual(['json:/bad.json']);
+});

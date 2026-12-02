@@ -4,6 +4,7 @@ import { createNodeDispatcher } from '@jini-ai/http-kit/node-bridge';
 import { expect, it } from 'vitest';
 import { fakeDaemonRouteHost } from '../../http/__tests__/fakes/route-host.js';
 import type { AssistantBridgeAppPort } from '../ports.js';
+import { validateBridgeUrl } from '../bridge.js';
 import { boot, credential, finish, fixture, gate, stubExecutor } from './fixture.js';
 
 function bind(listener: Server, host: '127.0.0.1', port: 0): Promise<number> {
@@ -58,6 +59,16 @@ function nodeApp(): AssistantBridgeAppPort {
 // The existing search route requires a non-empty `q`; the fixture catalog ignores it.
 const search = '/api/tools/search?q=scope';
 const delegated = '/API/Delegated-Tool-Calls/';
+
+it.each([1, 65_535])('normalizes a loopback origin with boundary port %i and one trailing slash', port => {
+  expect(validateBridgeUrl({ url: `http://127.0.0.1:${port}/` })).toBe(`http://127.0.0.1:${port}`);
+  expect(validateBridgeUrl({ url: `http://127.0.0.1:${port}` })).toBe(`http://127.0.0.1:${port}`);
+});
+
+it.each(['http://127.0.0.1:65536', 'http://127.0.0.1:4321\n'])('refuses a syntactically matching but invalid loopback origin %j', url => {
+  expect(() => validateBridgeUrl({ url })).toThrow(expect.objectContaining({ name: 'AssistantHostError',
+    message: 'Assistant bridge must return an HTTP IPv4 loopback origin with a nonzero port.' }));
+});
 
 function post(base: string, authorization: string, runId: string, toolId: string) {
   return fetch(`${base}${delegated}`, { method: 'POST',

@@ -1,6 +1,8 @@
 import { set, type SetValueRequired } from "../write-values.js";
 import { expect, test, vi } from "vitest";
 import { InMemorySettingsPrincipalLookup } from "./principal.fixture.js";
+import { createCmsSettingsChangeFeed } from "../cms-adapter.js";
+import type { SettingRevisionRecord } from "../types.js";
 import { InMemorySettingsRepo, applyDefinitions, createCmsSettingsService,
   type AuthorizeFn, type SettingDefinitionRecord, type SettingsPermissions } from "../index.js";
 
@@ -25,6 +27,56 @@ function setup(definitions: SettingDefinitionRecord[] = [definition()]) {
   return { repo, authorize, deps, set: (input: SetValueRequired["input"]) => set({ deps, input }), service: createCmsSettingsService({ deps, permissions }) };
 }
 const ctx = { callerPrincipalId: "me", authWorkspaceId: "workspace-a" };
+
+function revision({ overrides = {} }: { overrides?: Partial<Omit<SettingRevisionRecord, 'seq'>> }): Omit<SettingRevisionRecord, 'seq'> {
+  return {
+    entityKind: 'value', settingId: 'color-setting', scope: 'global', workspaceId: null, principalId: null,
+    op: 'set', beforeJson: null, afterJson: 'blue', defVersion: 1, actor: 'me', originPluginId: null,
+    changeSetId: null, createdAt: NOW, ...overrides,
+  };
+}
+
+test('CMS definition listing combines platform and caller workspace rows without disclosing another tenant', async () => {
+  const platform = definition();
+  const own = definition({ settingId: 'own', ownerKind: 'site', workspaceId: 'workspace-a', namespace: 'site.preferences' });
+  const foreign = definition({ settingId: 'foreign', ownerKind: 'site', workspaceId: 'workspace-b', namespace: 'site.private' });
+  const f = setup([platform, own, foreign]);
+  expect(await f.service.listDefinitions({ workspaceId: 'workspace-a' })).toEqual([platform, own]);
+});
+
+test('CMS feed pages deduplicate visible namespaces and advance past missing definitions and other users', async () => {
+  const f = setup();
+  await f.repo.appendRevision(revision({}));
+  await f.repo.appendRevision(revision({ overrides: { scope: 'workspace', workspaceId: 'workspace-a' } }));
+  await f.repo.appendRevision(revision({ overrides: { settingId: 'deleted' } }));
+  await f.repo.appendRevision(revision({ overrides: { scope: 'user', workspaceId: 'workspace-a', principalId: 'them' } }));
+  await f.repo.appendRevision(revision({ overrides: { scope: 'workspace', workspaceId: 'workspace-b' } }));
+  const feed = createCmsSettingsChangeFeed({ repo: f.repo });
+  const viewer = { workspaceId: 'workspace-a', principalId: 'me' };
+  expect(await feed.head({})).toBe(5);
+  expect(await feed.collect({ sinceSeq: 0, limit: 2, viewer }))
+    .toEqual({ namespaces: ['core.preferences'], cursor: 2, examinedCount: 2 });
+  expect(await feed.collect({ sinceSeq: 2, limit: 2, viewer }))
+    .toEqual({ namespaces: [], cursor: 4, examinedCount: 2 });
+  expect(await feed.collect({ sinceSeq: 4, limit: 10, viewer }))
+    .toEqual({ namespaces: [], cursor: 0, examinedCount: 0 });
+});
+
+test('CMS feed resolves renamed namespaces afresh on every batch', async () => {
+  const f = setup();
+  const feed = createCmsSettingsChangeFeed({ repo: f.repo });
+  const viewer = { workspaceId: 'workspace-a', principalId: 'me' };
+  expect(await feed.head({})).toBe(0);
+  await f.repo.appendRevision(revision({}));
+  expect(await feed.collect({ sinceSeq: 0, limit: 10, viewer }))
+    .toEqual({ namespaces: ['core.preferences'], cursor: 1, examinedCount: 1 });
+  await f.service.definitions({ ...ctx, items: [
+    { op: 'rename', namespace: 'core.preferences', key: 'color', ownerKind: 'core', newNamespace: 'core.theme', newKey: 'tint' },
+  ] });
+  expect(await feed.head({})).toBe(2);
+  expect(await feed.collect({ sinceSeq: 0, limit: 10, viewer }))
+    .toEqual({ namespaces: ['core.theme'], cursor: 2, examinedCount: 2 });
+});
 
 test.each([
   ["settings.global.write", "global", "prefs.global"],

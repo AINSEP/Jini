@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ADAPTER_SLOT } from '@jini-ai/cookie-consent/plugins';
 import { purgeStorage } from '@jini-ai/cookie-consent/client';
 import type { ConsentState, RawContribution } from '@jini-ai/cookie-consent';
@@ -37,6 +37,36 @@ function adapterWith({ fail = false } = {}) {
 
 const config = (overrides: Partial<PostHogConsentConfig> = {}): PostHogConsentConfig =>
   ({ ...postHogConsentContribution(base).adapter.config, ...overrides });
+
+it('anonymous grants use browser fetch when no request port is supplied and remain revocable after delivery fails', async () => {
+  const request = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'));
+  const loadSdk = vi.fn();
+  const purge = vi.fn();
+  const signal = new AbortController().signal;
+  vi.stubGlobal('fetch', request);
+  try {
+    const adapter = createPostHogConsentAdapter({ ports: { location, loadSdk } });
+    const anonymousState: ConsentState = {
+      contract: 1, policy: 'fixture-policy', status: 'set', region: 'opt-out', gpc: false,
+      analyticsLevel: 'anonymous', action: 'reject', at: 0, receipt: 'local',
+      choices: { necessary: true, functional: false, analytics: false, marketing: false },
+      allowed: { necessary: true, functional: false, analytics: false, marketing: false },
+    };
+    const revoker = await adapter.grant({ config: config(), state: anonymousState, signal, purge });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith('/_consent/posthog/e/', {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { 'content-type': 'application/json' }, signal,
+      body: JSON.stringify({ api_key: key, event: '$pageview', properties: {
+        distinct_id: 'visitor:ephemeral', $process_person_profile: false, $geoip_disable: true,
+        surface: 'site', site_id: 'site-1',
+      } }),
+    });
+    expect(await revoker?.revoke?.()).toBe(true);
+    expect(loadSdk).not.toHaveBeenCalled();
+    expect(purge).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
 
 it('revocation works when an SDK client does not provide the optional replay stopper', async () => {
   const configs: Settings[] = [];

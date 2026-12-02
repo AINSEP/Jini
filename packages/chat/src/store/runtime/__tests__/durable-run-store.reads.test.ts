@@ -221,3 +221,21 @@ it('returns poll metadata without corrupt historical events and resumes event de
   expect(repaired?.cursor).not.toBe(corrupt.cursor);
   expect(JSON.parse(repaired?.messageJson ?? 'null')).toMatchObject({ id: 'a1', events: [{ kind: 'text', text: 'answer so far' }] });
 });
+
+it('head returns null for an unknown message binding', async () => {
+  const store = await conversation({ turns: 0 });
+  expect(await store.head!({ messageId: 'missing' }, {})).toBeNull();
+  expect((await store.head!({ messageId: 'a1' }, {}))?.runId).toBe('daemon-1');
+});
+
+it('head returns null when deletion wins between the binding probe and the locked read', async () => {
+  const store = await conversation({ turns: 0 });
+  const lockKey = f.kernel.lockKey.bind(f.kernel);
+  vi.spyOn(f.kernel, 'lockKey').mockImplementation(async key => {
+    if (key.startsWith('chat-run:')) f.sql('DELETE FROM ai_chat_messages WHERE id = ?', 'a1');
+    return lockKey(key);
+  });
+  expect(await store.head!({ messageId: 'a1' }, {})).toBeNull();
+  expect(f.rows('SELECT id FROM ai_chat_messages WHERE id = ?', 'a1')).toEqual([]);
+  expect(f.rows('SELECT message_id FROM assistant_run_attempts WHERE message_id = ?', 'a1')).toEqual([]);
+});
