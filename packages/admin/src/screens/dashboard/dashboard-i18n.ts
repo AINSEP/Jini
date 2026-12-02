@@ -1,5 +1,5 @@
 import { ADMIN_COMMON_I18N } from "../../core/i18n-common.js";
-import { createDictionaryTranslator } from '@jini-ai/core/text';
+import { createDictionaryTranslator, type DictionaryTranslator, type LocaleDictionary } from '@jini-ai/core/text';
 import { DASHBOARD_LOCALES_A } from "./dashboard-i18n.locales-a.js";
 import { DASHBOARD_LOCALES_B } from "./dashboard-i18n.locales-b.js";
 import { DASHBOARD_LOCALES_C } from "./dashboard-i18n.locales-c.js";
@@ -19,7 +19,7 @@ import { DASHBOARD_LOCALES_F } from "./dashboard-i18n.locales-f.js";
  * Now: the dictionary also carries the Publish Content dialog's copy (the Dashboard's dialog
  * wherever the host mounts it), the fallback is a common dictionary, and product copy stays the
  * host's: a host whose common dictionary carries product-named entries builds its own translator
- * with `createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary })`.
+ * with {@link createDashboardTranslator} instead of using `t` below.
  */
 
 /** All 21 locales, in the original order; locale keys are disjoint, so the spread order is the old literal order. */
@@ -28,5 +28,21 @@ export const DASHBOARD_DICT: Record<string, Record<string, string>> = {
   ...DASHBOARD_LOCALES_D, ...DASHBOARD_LOCALES_E, ...DASHBOARD_LOCALES_F,
 };
 
-/** Product-neutral default; hosts compose the same feature dictionary with their own common copy. */
-export const t = createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary: ADMIN_COMMON_I18N });
+/**
+ * `DASHBOARD_DICT[locale]?.[key] ?? commonDictionary[locale]?.[key] ?? key` — a shared word this
+ * dict doesn't carry for a locale still renders translated instead of falling straight to English.
+ * @example const translateDashboard = createDashboardTranslator({ commonDictionary: HOST_COMMON_I18N });
+ */
+export function createDashboardTranslator({ commonDictionary }: { commonDictionary: LocaleDictionary }, _optional = {}): DictionaryTranslator {
+  return createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary });
+}
+
+/** `DASHBOARD_DICT[locale]?.[key] ?? COMMON_I18N[locale]?.[key] ?? key` via
+ *  `createDictionaryTranslator` (same fallback `trash-i18n.ts` uses) — a shared word this dict
+ *  doesn't carry for a locale still renders translated instead of falling straight to English.
+ *  Exported so `use-dashboard.hooks.ts` (which has no JSX and builds its own `t` closure the way
+ *  `Dashboard.tsx` does) can call it directly instead of duplicating the lookup.
+ * Now: `t` is the product-neutral translator over the admin's common dictionary
+ * (`ADMIN_COMMON_I18N`); the fallback chain itself is {@link createDashboardTranslator}'s.
+ */
+export const t = createDashboardTranslator({ commonDictionary: ADMIN_COMMON_I18N });
