@@ -20,28 +20,66 @@ import { isRecord } from './is-record.js';
  * - `ui/notifications/initialized` and `ui/notifications/size-changed` are **View→Host** (the
  *   sequence diagram is unambiguous: `UI ->> H: ui/notifications/initialized`, and the "Host
  *   Behavior" prose for size reads "hosts MUST **listen for** ... notifications **from the
- *   View**"). They were previously bucketed as Host-to-View notifications, i.e. backwards —
+ *   View**"). They were previously bucketed under `MCP_UI_HOST_NOTIFICATIONS`, i.e. backwards —
  *   now under {@link MCP_UI_VIEW_NOTIFICATIONS}.
  * - `ui/resource-teardown` (Host→View) carries an `id` and has success/error response shapes in
  *   the spec's own wire examples, and the prose is explicit: "Host SHOULD wait for a response
  *   before tearing down the resource (to prevent data loss)." That is a request, not a
  *   notification — moved to {@link MCP_UI_HOST_REQUESTS}.
  *
- * The View-to-Host request-teardown notification is also represented below. SDK consumers
- * own the remaining method names; this module keeps the host demo's lifecycle constants.
+ * The draft spec (not yet Stable, but already fixing the above and adding surface this module
+ * now also models) adds: `ui/notifications/request-teardown` (View→Host, the View asking to be
+ * torn down), `ui/download-file` and `sampling/createMessage` (View→Host requests), and the
+ * Host→App direction of `tools/call`/`tools/list` for Apps that register their own tools (the
+ * "App-Provided Tools" section, declared via `appCapabilities.tools` in `ui/initialize`).
  *
- * **Sandbox.** The spec mandates `sandbox="allow-scripts allow-same-origin"`, which is safe
+ * Two deliberate divergences from the spec, both load-bearing:
+ *
+ * 1. **Direction.** MCP Apps is primarily View→Host: the embedded UI calls tools. Host→View is a
+ *    *fixed* lifecycle set with no generic "host asks the View to do something" (the App-tools
+ *    addition above is the one exception, and it is opt-in and capability-gated). Jini's page
+ *    verbs therefore ride as an explicitly-namespaced extension ({@link JINI_PAGE_ACTION_METHOD})
+ *    — ours, not the spec's, and named so no one mistakes it.
+ * 2. **Sandbox.** The spec mandates `sandbox="allow-scripts allow-same-origin"`, which is safe
  *    *there* because the View is served from a separate origin behind a sandbox proxy. A host
  *    serving preview content from its own origin must NOT copy that line: `allow-same-origin`
- *    would hand the embedded document access to the host's origin. The host must enforce this at its iframe boundary.
+ *    would hand the embedded document access to the host's origin. See
+ *    {@link MCP_UI_SANDBOX_NOTE}.
  *
  * No transport here — this package touches no browser globals. These are pure builders and
  * parsers; the binding that owns the iframe does the posting.
  */
 
-/** The View-to-Host initialization request used by the host lifecycle. */
+/** Requests the View may send the Host. From the 2026-01-26 [Stable] spec plus the draft's additions (marked below). */
 export const MCP_UI_VIEW_METHODS = {
   initialize: 'ui/initialize',
+  /** View→Host: call a server tool via the Host's proxy (distinct from {@link MCP_UI_HOST_REQUESTS.callAppTool}, the reverse direction). */
+  callTool: 'tools/call',
+  readResource: 'resources/read',
+  log: 'notifications/message',
+  openLink: 'ui/open-link',
+  sendMessage: 'ui/message',
+  requestDisplayMode: 'ui/request-display-mode',
+  updateModelContext: 'ui/update-model-context',
+  /** Draft addition. Host-mediated file download from a sandboxed iframe that cannot use `allow-downloads`. */
+  downloadFile: 'ui/download-file',
+  /** Draft addition. Request an LLM completion from the Host; gated behind `hostCapabilities.sampling`. */
+  createMessage: 'sampling/createMessage',
+  ping: 'ping',
+} as const;
+
+/**
+ * Notifications the Host may send the View — fire-and-forget, no response expected or allowed.
+ * `initialized`/`size-changed` are NOT here: both are sent BY the View (see
+ * {@link MCP_UI_VIEW_NOTIFICATIONS}), and `teardown` is NOT here either: it is a request the Host
+ * sends TO the View expecting a response (see {@link MCP_UI_HOST_REQUESTS}).
+ */
+export const MCP_UI_HOST_NOTIFICATIONS = {
+  toolInputPartial: 'ui/notifications/tool-input-partial',
+  toolInput: 'ui/notifications/tool-input',
+  toolResult: 'ui/notifications/tool-result',
+  toolCancelled: 'ui/notifications/tool-cancelled',
+  hostContextChanged: 'ui/notifications/host-context-changed',
 } as const;
 
 /**
@@ -60,8 +98,11 @@ export const MCP_UI_VIEW_NOTIFICATIONS = {
 } as const;
 
 /**
- * Requests the Host may send the View, needing a response. Each request must attach an `id`
- * and correlate the reply so the Host can wait for acknowledgement before removing the View.
+ * Requests the Host may send the View, needing a response. Distinct from
+ * {@link MCP_UI_HOST_NOTIFICATIONS} because a caller building a JSON-RPC envelope for one of
+ * these must attach an `id` and correlate the reply — using {@link createJsonRpcNotification}
+ * here would silently produce a message the View has no `id` to answer, and a Host that then
+ * "waits for a response" (the spec's own words) would wait forever.
  */
 export const MCP_UI_HOST_REQUESTS = {
   /**
@@ -71,7 +112,28 @@ export const MCP_UI_HOST_REQUESTS = {
    * Host never learns whether the View acknowledged before disappearing.
    */
   teardown: 'ui/resource-teardown',
+  /** Draft addition ("App-Provided Tools"). Host→App: execute a tool the App registered via `appCapabilities.tools`. */
+  callAppTool: 'tools/call',
+  /** Draft addition. Host→App: list the App's registered tools. */
+  listAppTools: 'tools/list',
 } as const;
+
+/**
+ * Jini's page-action extension. **Not part of MCP Apps** — the namespace is explicit so it can
+ * never be mistaken for a spec method, and so a compliant host that does not understand it
+ * rejects it as unknown rather than silently mis-handling it.
+ */
+export const JINI_PAGE_ACTION_METHOD = 'x-jini/page-action';
+
+/**
+ * Why a host serving preview content from its own origin must not copy the spec's sandbox line.
+ * Kept as an exported string so the reason travels with the code that would otherwise be
+ * cargo-culted.
+ */
+export const MCP_UI_SANDBOX_NOTE =
+  'MCP Apps requires sandbox="allow-scripts allow-same-origin" because its Views are served from '
+  + 'a separate origin behind a sandbox proxy. When the embedded document is served from the '
+  + "host's own origin, allow-same-origin grants it access to the host — use allow-scripts alone.";
 
 export interface JsonRpcRequest {
   readonly jsonrpc: '2.0';
@@ -103,8 +165,11 @@ export type JsonRpcMessage = JsonRpcRequest | JsonRpcNotification | JsonRpcRespo
 
 /** JSON-RPC 2.0 reserved codes, used so a View's failures read the same as any other client's. */
 export const JSON_RPC_ERROR_CODES = {
+  parseError: -32700,
   invalidRequest: -32600,
   methodNotFound: -32601,
+  invalidParams: -32602,
+  internalError: -32603,
 } as const;
 
 /** `params`, per §4.2, is "Array or Object" — a primitive there is not an under-specified call, it is a malformed one. */
@@ -214,15 +279,33 @@ export function createJsonRpcRequest({ id, method }: { id: number | string; meth
   return { jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) };
 }
 
+/** Builds a notification — no `id`, so no response is expected or allowed. */
+export function createJsonRpcNotification({ method }: { method: string }, { params }: { params?: Record<string, unknown> | undefined } = {}
+): JsonRpcNotification {
+  return { jsonrpc: '2.0', method, ...(params === undefined ? {} : { params }) };
+}
+
 /** Builds a success response for `id`. */
 export function createJsonRpcResult({ id, result }: { id: number | string; result: unknown }, _optional: Record<string, never> = {}): JsonRpcResponse {
   return { jsonrpc: '2.0', id, result };
 }
 
 /** Builds an error response for `id`. */
-export function createJsonRpcError({ id, code, message }: { id: number | string; code: number; message: string }, _optional: Record<string, never> = {}
+export function createJsonRpcError({ id, code, message }: { id: number | string; code: number; message: string }, { data }: { data?: unknown } = {}
 ): JsonRpcResponse {
-  return { jsonrpc: '2.0', id, error: { code, message } };
+  return { jsonrpc: '2.0', id, error: { code, message, ...(data === undefined ? {} : { data }) } };
 }
 
+/**
+ * Builds a Jini page-action request.
+ *
+ * @param id - Correlation/idempotency id.
+ * @param capabilityId - A `page.*` capability id.
+ * @param input - Capability arguments.
+ * @returns The namespaced extension request.
+ */
+export function createPageActionRequest({ id, capabilityId, input }: { id: number | string; capabilityId: string; input: Record<string, unknown> }, _optional: Record<string, never> = {}
+): JsonRpcRequest {
+  return createJsonRpcRequest({ id, method: JINI_PAGE_ACTION_METHOD }, { params: { capabilityId, input } });
+}
 export * from './mcp-ui-resource.js';

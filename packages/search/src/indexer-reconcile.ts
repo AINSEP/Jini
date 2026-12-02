@@ -7,7 +7,6 @@ import { type Resolved, type Settle, guarded, chunks, type createProviderContext
 import type { createIndexerDropRetired } from './indexer-backfill.js';
 
 const RECONCILE_STATUSES: readonly SearchIndexStatus[] = ['pending', 'unknown', 'failed'];
-const MAX_ATTEMPTS = 5;
 /** Compare-and-swap a settled row against the identity the caller observed (see `settle`). */
 function createIndexerSettleObserved({ state }: { state: SearchIndexStatePort }, _optional: Record<string, never> = {}) {
   return (row: SearchIndexStateRow, settled: SearchIndexStateRow) =>
@@ -140,8 +139,9 @@ function createIndexerRewriteRow(
 }
 
 function createIndexerReconcileTarget(
-  { state, resolve, settleInFlight, rewriteRow }: {
+  { state, resolve, settleInFlight, rewriteRow, maxAttempts }: {
     state: SearchIndexStatePort;
+    maxAttempts: number;
     resolve: ReturnType<typeof createProviderContextResolver>;
     settleInFlight: ReturnType<typeof createIndexerSettleInFlight>;
     rewriteRow: ReturnType<typeof createIndexerRewriteRow>;
@@ -150,8 +150,8 @@ function createIndexerReconcileTarget(
 ) {
   return async (target: SearchTarget, workspaceId: string, limit: number): Promise<number> => {
     // Exhausted failures are excluded before the limit, or the oldest of them would fill every sweep.
-    const rows = await state.listByStatus({ target, statuses: RECONCILE_STATUSES, limit }, { failedBelowAttempts: MAX_ATTEMPTS });
-    const retry = rows.filter(row => row.status === 'failed' && row.attempts < MAX_ATTEMPTS);
+    const rows = await state.listByStatus({ target, statuses: RECONCILE_STATUSES, limit }, { failedBelowAttempts: maxAttempts });
+    const retry = rows.filter(row => row.status === 'failed' && row.attempts < maxAttempts);
     const inFlight = rows.filter(row => row.status !== 'failed');
     const resolved = inFlight.length === 0 ? null : await resolve({ target, workspaceId });
     // Without a provider nothing in flight can be checked; those rows wait for configuration.
@@ -162,9 +162,10 @@ function createIndexerReconcileTarget(
   };
 }
 export function createIndexerReconcile(
-  { state, now, sources, resolve, writeToTarget, currentTargets, dropRetired }: {
+  { state, now, sources, resolve, writeToTarget, currentTargets, dropRetired, maxAttempts }: {
     state: SearchIndexStatePort;
     now: SearchIndexerRequired['now'];
+    maxAttempts: number;
     sources: SearchIndexerRequired['sources'];
     resolve: ReturnType<typeof createProviderContextResolver>;
     writeToTarget: ReturnType<typeof createIndexerWriteToTarget>;
@@ -180,7 +181,7 @@ export function createIndexerReconcile(
     checkRevisions: createIndexerCheckRevisions({ settleObserved, settledRow }),
   });
   const rewriteRow = createIndexerRewriteRow({ sources, now, settleObserved, writeToTarget, settledRow });
-  const reconcileTarget = createIndexerReconcileTarget({ state, resolve, settleInFlight, rewriteRow });
+  const reconcileTarget = createIndexerReconcileTarget({ state, resolve, settleInFlight, rewriteRow, maxAttempts });
   return async ({ siteId, workspaceId }, { limit = 50 } = {}) => {
     // Retries the index drop of every replaced generation not yet confirmed gone.
     await dropRetired(siteId, workspaceId);

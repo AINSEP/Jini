@@ -2,6 +2,8 @@
  * Exit when the live parent differs from the boot parent, or a supplied dev ancestor is gone.
  * Probe the boot parent before arming; only ESRCH confirms death, permission errors are inconclusive.
  * The host supplies an opt-out for intentional daemonization and an ancestor PID for wrapper launches.
+ * process.exit() from a poll fires the host's existing process.on("exit") listener,
+ * so child teardown uses the same hooks as other termination paths; no second cleanup is needed.
  * Keep the polling timer referenced so watching lasts for the process's lifetime.
  */
 /**

@@ -38,6 +38,7 @@ describe('@jini-ai/server barrel', () => {
       'createBuiltInFeatures',
       'createJiniKernelBase',
       'createLocalNodeDaemon',
+      'defaultServerMessages',
       'defineJiniFeature',
       'installGracefulShutdown',
       'isCapabilityId',

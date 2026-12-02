@@ -4,11 +4,11 @@ import type { SearchIndexerRequired } from './indexer.js';
 import { guarded, type createProviderContextResolver, type createIndexerWriteToTarget } from './indexer-write.js';
 
 type Watermark = Awaited<ReturnType<SearchIndexStatePort['getWatermark']>>;
-const SCAN_PAGE_SIZE = 100;
 /** Scan one source from its watermark, writing each page; the watermark moves after EVERY page. */
 function createIndexerScanSource(
-  { state, writeToTarget }: {
+  { state, writeToTarget, scanPageSize }: {
     state: SearchIndexStatePort;
+    scanPageSize: number;
     writeToTarget: ReturnType<typeof createIndexerWriteToTarget>;
   },
   _optional: Record<string, never> = {},
@@ -18,7 +18,7 @@ function createIndexerScanSource(
     let { cursor, pages } = input;
     let written = 0;
     while (pages > 0) {
-      const page = await source.scan({ siteId: input.siteId, workspaceId: input.workspaceId, limit: SCAN_PAGE_SIZE }, cursor === undefined ? {} : { cursor });
+      const page = await source.scan({ siteId: input.siteId, workspaceId: input.workspaceId, limit: scanPageSize }, cursor === undefined ? {} : { cursor });
       pages -= 1;
       written += (await writeToTarget({ target, workspaceId: input.workspaceId, records: page.records, retry: false })).written;
       cursor = page.nextCursor;
@@ -104,9 +104,10 @@ function createIndexerBackfillTarget(
 }
 
 export function createIndexerBackfill(
-  { targets, sources, state, resolve, dropRetired, writeToTarget }: {
+  { targets, sources, state, resolve, dropRetired, writeToTarget, scanPageSize }: {
     targets: SearchTargetPort;
     sources: SearchIndexerRequired['sources'];
+    scanPageSize: number;
     state: SearchIndexStatePort;
     resolve: ReturnType<typeof createProviderContextResolver>;
     dropRetired: ReturnType<typeof createIndexerDropRetired>;
@@ -115,7 +116,7 @@ export function createIndexerBackfill(
   _optional: Record<string, never> = {},
 ): SearchIndexer['backfill'] {
   const promote = createIndexerPromote({ targets, state, dropRetired });
-  const backfillTarget = createIndexerBackfillTarget({ sources, scanSource: createIndexerScanSource({ state, writeToTarget }) });
+  const backfillTarget = createIndexerBackfillTarget({ sources, scanSource: createIndexerScanSource({ state, writeToTarget, scanPageSize }) });
   return async ({ siteId, workspaceId }, { pageBudget = 10 } = {}) => {
     const current = await targets.get({ siteId });
     const target = current.building ?? current.active;

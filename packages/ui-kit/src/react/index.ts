@@ -1,7 +1,7 @@
-export { KitProvider } from './KitProvider.js';
-export { createKit, describeKit } from './kit.js';
-export { useOverlayContainer } from './Kit.hooks.js';
-export { Button, IconButton, TextField, TextArea, Select, Switch, Dialog, Tabs, Menu, Notice, Spinner, Badge } from './facade.js';
+export { KitProvider, Overlay } from './KitProvider.js';
+export { createKit, createStrictKit, extendKit, describeKit } from './kit.js';
+export { useKit, useKitComponent, useOverlayContainer } from './Kit.hooks.js';
+export { Button, IconButton, TextField, TextArea, Select, Checkbox, Switch, Dialog, Tabs, Menu, Notice, Spinner, Badge } from './facade.js';
 export { ConfirmDialog } from './confirm/ConfirmDialog.js';
 export { useConfirmController } from './confirm/ConfirmDialog.hooks.js';
 export type * from './types.js';

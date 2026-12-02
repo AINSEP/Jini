@@ -53,11 +53,13 @@ test('registry: search contract, built-in default, seed and plugin policies', ()
     .toThrow(new ProviderRegistryError({ code: 'invalid_provider', message: "search provider 'broken' is invalid: capabilities.maxBatch must be a positive integer" }));
 });
 
-test('registry: empty by default; a vendor registration does not replace the built-in default', () => {
-  const registry = createSearchProviderRegistry();
-  expect(registry.list()).toEqual([]);
+test('registry: empty by default; a custom default id', () => {
+  expect(createSearchProviderRegistry().list()).toEqual([]);
+  expect(createSearchProviderRegistry().getDefault()).toBeUndefined();
+  const registry = createSearchProviderRegistry({}, { defaultProviderId: 'memory' });
   registry.register({ definition: { id: 'memory', provider: valid } });
-  expect(registry.getDefault()).toBeUndefined();
+  expect(registry.getDefault()?.id).toBe('memory');
+  expect(() => createSearchProviderRegistry({}, { defaultProviderId: 'Not Valid' })).toThrow(ProviderRegistryError);
 });
 
 // Stryker L5 (2026-10-25): `maxBatch < 1` → `<= 1` survived (1 was never accepted in a test), and
@@ -79,4 +81,11 @@ test.each([
   ['_a', false], ['', false], ['a\n', false], ['xa-b', false], ['A', false],
 ])('provider id %j valid=%s', (id, ok) => {
   expect(validateSearchProvider({ provider: withChange({ id }) })).toBe(ok ? undefined : 'id must be a string matching ^[a-z][a-z0-9_]{0,63}$');
+});
+
+test('registry: empty by default; a vendor registration does not replace the built-in default', () => {
+  const registry = createSearchProviderRegistry();
+  expect(registry.list()).toEqual([]);
+  registry.register({ definition: { id: 'memory', provider: valid } });
+  expect(registry.getDefault()).toBeUndefined();
 });

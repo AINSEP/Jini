@@ -20,10 +20,10 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Tab bar and scrolling | `@jini-ai/ui/tab-strip` | `TabBar`, `useScrollableTabStrip` |
 | Simple select control | `@jini-ai/ui-kit/react` | `Select` |
 | Searchable / custom rich select | `@jini-ai/ui/admin-widgets` | `Select` |
-| Buttons, inputs and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Switch` |
+| Buttons, inputs, checkbox and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Checkbox`, `Switch` |
 | Menus and overlays | `@jini-ai/ui-kit/react` | `Menu`, `Dialog` |
 | Notices | `@jini-ai/ui-kit/react` | `Notice` |
-| Custom host component kit | `@jini-ai/ui-kit/react` | `KitProvider`, `createKit` |
+| Custom host component kit | `@jini-ai/ui-kit/react` | `KitProvider`, `createKit`, `createStrictKit`, `extendKit` |
 | Forms and anonymous submissions | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload` |
 | Scoped settings store and revisions | `@jini-ai/cms/settings` | `getEffective`, `SettingsRepoPort` |
 | Settings HTTP / resumable feed | CMS admin HTTP settings routes | `settingsRegisterDefinitionsRoute`, `registerSettingsEventsRoute` |
@@ -334,7 +334,7 @@ state · [README](packages/ui-kit/README.md)
 |---|---|---|---|---|
 | `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` | universal | Jini: user-management |
 | `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` | browser | Tovu: admin; Jini: admin, user-management |
-| `@jini-ai/ui-kit/react/native` | Native default implementations of the 13 implemented kit controls. | `nativeKit` | browser | none yet |
+| `@jini-ai/ui-kit/react/native` | Native default implementations of the 16 implemented kit controls. | `nativeKit` | browser | none yet |
 | `@jini-ai/ui-kit/react/native/styles.css` | Optional native kit stylesheet in jini.kit layer; no JavaScript exports. | stylesheet | browser | none yet |
 
 ## capability · `@jini-ai/analytics`

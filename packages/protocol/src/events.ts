@@ -112,7 +112,7 @@ export type RunAgentPayload =
    * Deliberately NOT routed through the `mcp-ui` withheld-surface mechanism above: that path exists
    * for a security property (a UI-only resource must never reach the model — see `mcp-ui`'s doc),
    * and forcing an image through it would mean building the general MCP-UI host (iframe rendering,
-   * extension renderer registration) this field is deliberately scoped to avoid needing yet. `media`
+   * `registerMcpUiSurfaceRenderer`) this field is deliberately scoped to avoid needing yet. `media`
    * blocks stay on the ordinary `tool_result` event, visible to whatever reads the run stream — the
    * model still only ever sees `content`, since no driver forwards `media` into a prompt.
    */
@@ -137,9 +137,36 @@ export type RunAgentPayload =
     }
   | { type: 'raw'; line: string }
   /**
+   * Announces a named sub-stage of a multi-step agent run beginning/ending — generic scaffolding
+   * for any driver that structures its work into stages (a build pipeline, a multi-pass review,
+   * a plan/execute/verify loop), not tied to any one product's own pipeline concept. Added for
+   * `@jini-ai/agui`'s generalization of OD's `pipeline_stage_started`/`pipeline_stage_completed`
+   * events — see `070311a07^:packages/agentic/source-map.md` for the full reasoning and two-consumer
+   * justification. Flows through the existing `RunLifecycle.emit('agent', ...)` channel exactly
+   * like `tool_use`/`tool_result` already do; no driver in this codebase produces these yet.
+   */
+  | { type: 'stage_start'; stageId: string; label?: string; iteration?: number }
+  | { type: 'stage_end'; stageId: string; iteration?: number }
+  /**
+   * A human-in-the-loop request/response pair: the agent asks a structured question (with an
+   * opaque, caller-defined `payload`) and gets an arbitrary `value` back. Generic scaffolding for
+   * "the agent needs the user to answer something mid-run" — not a UI component/data-binding
+   * protocol (see the real, much larger A2UI spec at a2ui.org for that different, out-of-scope
+   * problem). Added for `@jini-ai/agui`'s generalization of OD's `genui_surface_request`/
+   * `genui_surface_response`/`genui_surface_timeout` events — see `070311a07^:packages/agentic/source-map.md`.
+   * A timeout is represented as a `surface_response` with `respondedBy: 'auto'`, mirroring OD's
+   * own collapsing of its two response-shaped event kinds into one. No driver in this codebase
+   * produces these yet.
+   */
+  | { type: 'surface_request'; surfaceId: string; surfaceKind: 'form' | 'choice' | 'confirmation' | 'oauth-prompt'; payload: unknown }
+  | { type: 'surface_response'; surfaceId: string; value: unknown; respondedBy: 'user' | 'agent' | 'auto' | 'cache' }
+  /**
    * Carries one real A2UI (a2ui.org v1.0) agent→renderer envelope message verbatim — `createSurface`
    * / `updateComponents` / `updateDataModel` / `deleteSurface` / `callFunction` / `actionResponse`,
-   * `message` is typed `unknown` rather than importing `@jini-ai/agentic`'s own message
+   * unlike `surface_request`/`surface_response` above (which are a narrower, unrelated "ask a
+   * structured question, get a value back" primitive with no component tree or data binding — see
+   * that variant's own doc, written before A2UI was implemented in this codebase, for the
+   * distinction). `message` is typed `unknown` rather than importing `@jini-ai/agentic`'s own message
    * union deliberately: `@jini-ai/protocol` sits below every other package in the dependency graph and
    * must not depend sideways on a feature package for this one variant's shape — the real,
    * structural validation happens where the type IS known, in `@jini-ai/agentic/a2ui`'s own
@@ -172,7 +199,8 @@ export type RunAgentPayload =
    * known — `@jini-ai/ui`'s `parseUIResource` on the consuming side. `toolUseId` correlates the
    * surface with the `tool_use`/`tool_result` pair it was split out of.
    *
-   * A chat host registers a renderer for `MCP_UI_EXT_EVENT_NAME` to display these events.
+   * A chat host renders these by calling `@jini-ai/chat`'s `registerMcpUiSurfaceRenderer()` once;
+   * this `type` deliberately matches that renderer's `MCP_UI_EXT_EVENT_NAME`.
    */
   | { type: 'mcp-ui'; toolUseId: string; resource: unknown }
   /**

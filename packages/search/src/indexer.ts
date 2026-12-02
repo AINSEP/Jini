@@ -29,15 +29,24 @@ export interface SearchIndexerRequired {
   now(): number;
 }
 
+interface SearchIndexerOptional {
+  /** Write attempts per key and revision before `reconcile` stops retrying a `failed` row. */
+  readonly maxAttempts?: number;
+  /** Records requested per `scan` page during backfill. */
+  readonly scanPageSize?: number;
+}
 /**
  * Build the single-writer indexer.
  * @param required - Sources, provider registry and the host's target/state/site/context ports.
+ * @param optional.maxAttempts - Retry bound for failed rows (default 5).
+ * @param optional.scanPageSize - Backfill page size (default 100).
  * @returns The {@link SearchIndexer} the composition root wires to its bus and background job.
  * @complexity handleEvent O(targets · state lookups); reconcile O(limit) per target; backfill
- *   scans at most pageBudget pages of 100 records.
+ *   scans at most pageBudget pages of scanPageSize records.
  */
-export function createSearchIndexer(required: SearchIndexerRequired, _optional: Record<string, never> = {}): SearchIndexer {
+export function createSearchIndexer(required: SearchIndexerRequired, optional: SearchIndexerOptional = {}): SearchIndexer {
   const { sources, registry, targets, state, now } = required;
+  const { maxAttempts = 5, scanPageSize = 100 } = optional;
   const resolve = createProviderContextResolver({ registry, contextFor: input => required.contextFor(input) });
   const writeToTarget = createIndexerWriteToTarget({ resolve, state, now });
   const currentTargets = createIndexerCurrentTargets({ targets });
@@ -48,9 +57,9 @@ export function createSearchIndexer(required: SearchIndexerRequired, _optional: 
 
     handleEvent: createIndexerHandleEvent({ required, sources, writeToTarget, currentTargets }),
 
-    reconcile: createIndexerReconcile({ state, now, sources, resolve, writeToTarget, currentTargets, dropRetired }),
+    reconcile: createIndexerReconcile({ state, now, sources, resolve, writeToTarget, currentTargets, dropRetired, maxAttempts }),
 
-    backfill: createIndexerBackfill({ targets, sources, state, resolve, dropRetired, writeToTarget }),
+    backfill: createIndexerBackfill({ targets, sources, state, resolve, dropRetired, writeToTarget, scanPageSize }),
 
     startRebuild: createIndexerStartRebuild({ targets }),
   };

@@ -18,6 +18,7 @@ interface SetupOptions {
   targets?: Partial<SearchSiteTargets>;
   sources?: SearchDocumentSource[];
   noContextFor?: string[];
+  optional?: Parameters<typeof createSearchIndexer>[1];
 }
 
 export function setup(options: SetupOptions = {}) {
@@ -40,7 +41,7 @@ export function setup(options: SetupOptions = {}) {
       return options.noContextFor?.includes(r.target.providerId) ? null : contextFor(r);
     },
     now: () => clock.now,
-  });
+  }, options.optional);
   const indexer = fresh();
   return { indexer, fresh, vendor, state, targets, source, registry, clock, contextCalls, siteLookups, providers };
 }
