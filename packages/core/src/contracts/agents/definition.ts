@@ -385,7 +385,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   listModels?: RuntimeListModels;
   fetchModels?: (
     requiredArgs: { resolvedBin: string; env: RuntimeEnv },
-    optionalArgs?: Record<string, never>,
+    optionalArgs?: { acpModelProbe?: AcpModelProbe },
   ) => Promise<RuntimeModelOption[] | null>;
   reasoningOptions?: RuntimeReasoningOption[];
   /**
@@ -459,6 +459,8 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    * `undefined` means the prompt's argv position is not promised, so no variant is ever substituted.
    */
   readonly argvPromptPosition?: 'last';
+  // RESTORED (merge-fix 1202): the restored ACP MCP assembly (`agent-runtime/src/mcp.ts`) reads this.
+  mcpDiscovery?: string;
   // How the caller forwards the user's external MCP servers to this
   // runtime at spawn time. The shape of the injection is one of a small
   // set of strategies, each of which the spawn pipeline knows how to apply:
@@ -690,7 +692,6 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // the full contract and the concrete race it exists to close. Left unset
   // by every adapter whose `buildArgs` is pure.
   runtimeLock?: RuntimeLock;
-
 };
 
 export interface AcpModelProbeRequest {
@@ -700,6 +701,8 @@ export interface AcpModelProbeRequest {
   env?: RuntimeEnv;
   timeoutMs?: number;
   signal?: AbortSignal;
+  clientName?: string;
+  clientVersion?: string;
   defaultModelOption?: RuntimeModelOption;
 }
 
