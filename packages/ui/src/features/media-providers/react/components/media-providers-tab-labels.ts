@@ -1,6 +1,7 @@
+import type { MediaProvidersTabLabels } from './MediaProvidersTab.js';
 import type { I18nContextValue } from '../../../i18n/index.js';
 
-/** English dictionary keys in render order. */
+/** English defaults, keyed like MediaProvidersTabLabels; only absent host labels pass through t. */
 const DEFAULT_LABELS = {
   title: 'Media providers',
   description: 'Credentials this host uses to generate images and video.',
@@ -29,9 +30,10 @@ const DEFAULT_LABELS = {
 
 export type ResolvedMediaProvidersTabLabels = { [Key in keyof typeof DEFAULT_LABELS]: string };
 
-/** Translate each default once, in its declaration order. */
+/** Host-supplied label where given, else the translated English default, in declaration order. */
 export function resolveMediaProvidersTabLabels(
   { t }: { t: I18nContextValue['t'] },
+  { labels }: { labels?: MediaProvidersTabLabels | undefined } = {},
 ): ResolvedMediaProvidersTabLabels {
-  return Object.fromEntries(Object.entries(DEFAULT_LABELS).map(([key, value]) => [key, t(value)])) as ResolvedMediaProvidersTabLabels;
+  return Object.fromEntries(Object.entries(DEFAULT_LABELS).map(([key, value]) => [key, labels?.[key as keyof MediaProvidersTabLabels] ?? t(value)])) as ResolvedMediaProvidersTabLabels;
 }

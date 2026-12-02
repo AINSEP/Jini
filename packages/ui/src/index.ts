@@ -37,7 +37,7 @@ export * from './features/notifications/index.js';
 export { LanguageTab, type LanguageTabProps } from './features/language/react/components/LanguageTab.js';
 export { InstructionsTab, type InstructionsTabProps } from './features/instructions/react/components/InstructionsTab.js';
 export * from './features/privacy/index.js';
-export { IntegrationsTab } from './features/integrations/react/components/IntegrationsTab.js';
+export * from './features/integrations/index.js';
 export * from './features/execution/index.js';
 export * from './features/skills/index.js';
 export * from './features/project-locations/index.js';

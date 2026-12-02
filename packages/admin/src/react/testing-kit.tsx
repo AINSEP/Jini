@@ -261,13 +261,13 @@ const fakeValuesDraft: AdminKitValues = {
       clear: ({ entryId }) => { rows.delete(entryId); },
     };
   },
-  createFailureChannel: (_r: Record<string, never>, _optional: Record<string, never> = {}): FailureChannel => {
+  createFailureChannel: (_r: Record<string, never>, o: { onPublish?: (input: { failure: UserFacingError }) => void } = {}): FailureChannel => {
     let snapshot: UserFacingError | null = null;
     let generation = 0;
     const listeners = new Set<() => void>();
     const notify = () => listeners.forEach((l) => l());
     return {
-      publish: ({ failure, generation: g = generation }) => { if (g !== generation) return; snapshot = failure; notify(); },
+      publish: ({ failure, generation: g = generation }) => { if (g !== generation) return; snapshot = failure; notify(); o.onPublish?.({ failure }); },
       subscribe: (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
       getSnapshot: () => snapshot, getGeneration: () => generation,
       reset: () => { generation += 1; snapshot = null; notify(); },

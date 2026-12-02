@@ -7,7 +7,7 @@
 import { useEffect, useRef } from 'react';
 
 /** The preload bridge slice this hook drives: the hand-off push from main. */
-interface ImportHandoffBridge {
+export interface ImportHandoffBridge {
   onOpenImport(required: { listener: (request: unknown) => void }): () => void;
 }
 

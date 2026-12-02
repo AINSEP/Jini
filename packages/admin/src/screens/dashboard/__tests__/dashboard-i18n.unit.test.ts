@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ADMIN_COMMON_I18N as COMMON_I18N } from "../../../core/i18n-common.js";
-import { createDictionaryTranslator } from "@jini-ai/core/text";
-import { DASHBOARD_DICT, t } from "../dashboard-i18n.js";
+import { createDashboardTranslator, DASHBOARD_DICT, t } from "../dashboard-i18n.js";
 
 /**
  * @file `DASHBOARD_DICT` cross-locale coverage — same idiom as
@@ -97,7 +96,7 @@ describe("the Publish dialog's column names are translated in every locale", () 
 describe("shared translator: the host's common dictionary", () => {
   it("falls back to the injected common dictionary, so a host's product-named entry translates", () => {
     const hostKey = "is on an older build of the product.";
-    const translate = createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary: { es: { ...COMMON_I18N.es, [hostKey]: "host-es" } } });
+    const translate = createDashboardTranslator({ commonDictionary: { es: { ...COMMON_I18N.es, [hostKey]: "host-es" } } });
     expect(t({ locale: "es", key: hostKey })).toBe(hostKey);
     expect(translate({ locale: "es", key: hostKey })).toBe("host-es");
     expect(translate({ locale: "es", key: "Dashboard" })).toBe(DASHBOARD_DICT.es?.Dashboard);

@@ -11,6 +11,7 @@
  * separate near-duplicate — see the source-map note on the
  * connector-reconciliation-reducer decision.
  */
+import type { IconName } from '../../icon-name.js';
 
 // ─── Memory entries / tree ──────────────────────────────────────────────────
 
@@ -58,6 +59,15 @@ export interface MemoryListResponse {
 
 export interface MemoryTreeListResponse {
   tree: MemoryTreeNode[];
+}
+
+/** Body for both create (`POST`) and update (`PUT`) — `id` present selects update. */
+export interface UpsertMemoryRequest {
+  id?: string | undefined;
+  name: string;
+  description: string;
+  type: MemoryType;
+  body: string;
 }
 
 export interface UpdateMemoryConfigRequest {
@@ -167,3 +177,18 @@ export type FlashKind = 'created' | 'saved' | 'deleted' | 'indexSaved' | 'pathCo
 
 /** The source sub-tabs inside the memories view. */
 export type MemoryTab = 'profile' | 'manual' | 'chat' | 'connected';
+
+/** One entry in the add-modal source-tab bar (label + caption + glyph). */
+export interface MemorySourceTab {
+  id: MemoryTab;
+  label: string;
+  caption: string;
+  icon: IconName;
+}
+
+/** Props a host's own orchestrator wraps this slice's pieces with. */
+export interface MemorySectionProps {
+  onOpenConnectors?: (() => void) | undefined;
+  chatAgentId?: string | null | undefined;
+  chatModel?: string | null | undefined;
+}

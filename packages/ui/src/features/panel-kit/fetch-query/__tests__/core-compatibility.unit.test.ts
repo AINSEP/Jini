@@ -4,8 +4,9 @@ import * as core from '@jini-ai/core/fetch';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type * as legacy from '../index.js';
+import type * as tanstack from '../tanstack.js';
 
-it('loads through the canonical core cache without private UI shims', async () => {
+it('routes deprecated public contracts directly to core without private shims', async () => {
   // Package entries must resolve the canonical owner without passing through dead shims.
   const directory = path.resolve(__dirname, '..');
   expect(existsSync(path.join(directory, 'cache.ts'))).toBe(false);
@@ -21,6 +22,19 @@ it('loads through the canonical core cache without private UI shims', async () =
   }
 });
 
-it('retains the default entry environment alias for existing hosts', () => {
+it('preserves neutral contract types at both existing UI entry points', () => {
+  expectTypeOf<legacy.QueryKey>().toEqualTypeOf<core.QueryKey>();
+  expectTypeOf<legacy.QueryStatus>().toEqualTypeOf<core.QueryStatus>();
+  expectTypeOf<legacy.QueryResult<string>>().toEqualTypeOf<core.QueryResult<string>>();
+  expectTypeOf<legacy.FetchQueryOptions<string>>().toEqualTypeOf<core.FetchQueryOptions<string>>();
+  expectTypeOf<legacy.MutationStatus>().toEqualTypeOf<core.MutationStatus>();
+  expectTypeOf<legacy.MutationResult<string, number>>().toEqualTypeOf<core.MutationResult<string, number>>();
+  expectTypeOf<legacy.FetchMutationOptions<string, number>>().toEqualTypeOf<core.FetchMutationOptions<string, number>>();
+  expectTypeOf<legacy.CachedLoaderOptions<string>>().toEqualTypeOf<core.CachedLoaderOptions<string>>();
+  expectTypeOf<legacy.CachedLoader<string>>().toEqualTypeOf<core.CachedLoader<string>>();
+  expectTypeOf<legacy.FetchQueryAdapter>().toEqualTypeOf<core.FetchQueryAdapter>();
   expectTypeOf<legacy.FetchQueryEnvironmentPort>().toEqualTypeOf<core.FetchQueryEnvironmentPort>();
+  expectTypeOf<tanstack.QueryKey>().toEqualTypeOf<core.QueryKey>();
+  expectTypeOf<tanstack.FetchQueryAdapter>().toEqualTypeOf<core.FetchQueryAdapter>();
+  expectTypeOf<tanstack.FetchQueryEnvironmentPort>().toEqualTypeOf<core.FetchQueryEnvironmentPort>();
 });

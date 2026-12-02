@@ -133,7 +133,7 @@ function buildSharedJsonClientSnippet(
     info: McpInstallInfo;
   },
 ): McpClientSnippet {
-  const shared = { snippet: buildSharedMcpJson({ serverName, info }), language: 'json' as const };
+  const shared = { snippet: buildSharedMcpJson({ serverName, info }), language: 'json' as const, method: methodLabelForClient({ clientId }) };
   switch (clientId) {
     case 'cursor':
       return {
@@ -164,18 +164,20 @@ function buildSharedJsonClientSnippet(
 }
 
 /**
- * Resolves the full install snippet + language + (templated)
+ * Resolves the full install snippet + language + method label + (templated)
  * instruction copy + optional deeplink for one client. The instruction is
  * returned as an i18n template (`{path}`/`{shortcut}` placeholders) + its
  * resolved vars, not a final string — the component wraps it with `t()` so a
  * host can localize it, same convention as every other tab's copy.
  */
 export function snippetForClient({ clientId, serverName, info }: { clientId: McpClientId; serverName: string; info: McpInstallInfo }, _optional: Record<string, never> = {}): McpClientSnippet {
+  const method = methodLabelForClient({ clientId });
   switch (clientId) {
     case 'claude':
       return {
         snippet: buildClaudeCliSnippet({ serverName, info }),
         language: 'bash',
+        method,
         instructionTemplate: 'Run this command in your terminal.',
         instructionVars: {},
       };
@@ -183,6 +185,7 @@ export function snippetForClient({ clientId, serverName, info }: { clientId: Mcp
       return {
         snippet: buildCodexTomlSnippet({ serverName, info }),
         language: 'toml',
+        method,
         instructionTemplate: 'Paste this into {path}.',
         instructionVars: { path: homeConfigPath({ platform: info.platform, posix: '~/.codex/config.toml', windows: '%USERPROFILE%\\.codex\\config.toml' }) },
       };
@@ -190,6 +193,7 @@ export function snippetForClient({ clientId, serverName, info }: { clientId: Mcp
       return {
         snippet: buildVsCodeSnippet({ serverName, info }),
         language: 'json',
+        method,
         instructionTemplate: 'Open the command palette ({shortcut}), run "MCP: Add Server", and paste this.',
         instructionVars: { shortcut: commandPaletteShortcut({ platform: info.platform }) },
       };
@@ -197,6 +201,7 @@ export function snippetForClient({ clientId, serverName, info }: { clientId: Mcp
       return {
         snippet: buildZedSnippet({ serverName, info }),
         language: 'json',
+        method,
         instructionTemplate: 'Open settings ({shortcut}) and paste this into your context servers.',
         instructionVars: { shortcut: settingsShortcut({ platform: info.platform }) },
       };
@@ -204,9 +209,5 @@ export function snippetForClient({ clientId, serverName, info }: { clientId: Mcp
     case 'antigravity':
     case 'windsurf':
       return buildSharedJsonClientSnippet({ clientId, serverName, info });
-    default: {
-      const exhaustive: never = clientId;
-      throw new Error(`Unknown MCP client id: ${String(exhaustive)}`);
-    }
   }
 }

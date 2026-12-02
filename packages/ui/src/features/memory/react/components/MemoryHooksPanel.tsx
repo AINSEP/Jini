@@ -17,6 +17,7 @@ import { Icon, type IconName } from '../../../../react/components/Icon.js';
 import { useT } from '../../../i18n/index.js';
 
 import type { MemoryConfigFlagKey } from '../../rules.js';
+export type { MemoryConfigFlagKey as MemoryHookKey } from '../../rules.js';
 
 interface HookDef {
   key: MemoryConfigFlagKey;

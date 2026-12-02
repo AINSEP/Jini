@@ -69,6 +69,10 @@ describe('settings-dialog dictionaries: cross-locale key parity', () => {
     }
   });
 
+  it('has at least 230 real dictionary entries (guards against an accidental near-empty dictionary)', () => {
+    expect(Object.keys(SETTINGS_DIALOG_EN).length).toBeGreaterThanOrEqual(230);
+  });
+
   it('bundles every locale under SETTINGS_DIALOG_DICTIONARIES for direct I18nProvider use', () => {
     expect(SETTINGS_DIALOG_DICTIONARIES.en).toBe(SETTINGS_DIALOG_EN);
     expect(SETTINGS_DIALOG_DICTIONARIES.es).toBe(SETTINGS_DIALOG_ES);
