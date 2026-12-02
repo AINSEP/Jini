@@ -133,7 +133,7 @@ it('completes the request before exposing lazy session and analytics writers', a
   vi.mocked(completeOidcLogin).mockImplementation(async () => { calls.push('protocol'); return login; });
   vi.mocked(resolveFederatedIdentity).mockImplementation(async () => { calls.push('link'); return { kind: 'signed_in', result }; });
   const sessionCookie = vi.fn(() => 'host-cookie'); const announce = vi.fn();
-  const outcome = await completeMemberOidcCallbackRequest({ protocol: {} as OidcLoginDeps,
+  const outcome = await completeMemberOidcCallbackRequest({ readProtocol: () => { calls.push('readProtocol'); return {} as OidcLoginDeps; },
     readContext: async () => { calls.push('context'); return { workspaceId: 'w', providerId: 'p' }; },
     readBrowserBinding: () => { calls.push('binding'); return 'browser'; },
     readLinks: () => { calls.push('links'); return {} as MemberLoginLinkDeps; },
@@ -141,7 +141,7 @@ it('completes the request before exposing lazy session and analytics writers', a
     query: () => { calls.push('query'); return { code: 'c', state: 's' }; }, cancelled: () => new Error('cancelled'),
     deliveryAllowed: async () => {}, continuationLocation: () => 'unused', sessionCookie, announce,
   });
-  expect(calls).toEqual(['context', 'binding', 'query', 'protocol', 'links', 'agent', 'ip', 'link']);
+  expect(calls).toEqual(['context', 'binding', 'readProtocol', 'query', 'protocol', 'links', 'agent', 'ip', 'link']);
   expect(sessionCookie).not.toHaveBeenCalled(); expect(announce).not.toHaveBeenCalled();
   if (outcome.kind !== 'signed_in') throw new Error('expected signed-in outcome');
   expect(outcome.sessionCookie()).toBe('host-cookie');
@@ -153,7 +153,7 @@ it('does not parse browser proof or contact the protocol when the live context r
   const failure = new Error('context refused');
   const readBrowserBinding = vi.fn(); const readLinks = vi.fn();
   vi.mocked(completeOidcLogin).mockClear();
-  await expect(completeMemberOidcCallbackRequest({ protocol: {} as OidcLoginDeps,
+  await expect(completeMemberOidcCallbackRequest({ readProtocol: vi.fn(),
     readContext: async () => { throw failure; }, readBrowserBinding, readLinks, readUserAgent: vi.fn(), readIp: vi.fn(),
     query: vi.fn(), cancelled: vi.fn(), deliveryAllowed: vi.fn(), continuationLocation: vi.fn(), sessionCookie: vi.fn(), announce: vi.fn(),
   })).rejects.toBe(failure);
@@ -167,7 +167,7 @@ it('keeps email proof retries free of session, member and analytics writes until
   vi.mocked(openLoginEmailContinuation).mockReset().mockRejectedValueOnce(new Error('wrong proof')).mockResolvedValue(login);
   vi.mocked(resolveFederatedIdentity).mockReset().mockResolvedValue({ kind: 'signed_in', result });
   const sessionCookie = vi.fn(() => 'cookie'); const announce = vi.fn(); const member = vi.fn(() => ({ id: 'public' }));
-  const required = { protocol: {} as OidcLoginDeps, readContext: async () => ({ workspaceId: 'w', providerId: 'p' }),
+  const required = { readProtocol: () => ({} as OidcLoginDeps), readContext: async () => ({ workspaceId: 'w', providerId: 'p' }),
     readBrowserBinding: () => 'browser', readLinks: () => ({} as MemberLoginLinkDeps), readUserAgent: () => undefined, readIp: () => 'ip',
     proof: { continuation: 'sealed', challengeId: 'challenge', code: '123456' }, sessionCookie, announce, member };
   await expect(verifyMemberOidcEmailRequest(required)).rejects.toThrow('wrong proof');
@@ -181,4 +181,40 @@ it('keeps email proof retries free of session, member and analytics writes until
   vi.mocked(resolveFederatedIdentity).mockResolvedValueOnce({ kind: 'email_verification_required', email: 'a@example.com', providerId: 'p' });
   expect(await verifyMemberOidcEmailRequest(required)).toEqual({ kind: 'email_verification_required' });
   expect(sessionCookie).toHaveBeenCalledTimes(1); expect(announce).toHaveBeenCalledTimes(1); expect(member).toHaveBeenCalledTimes(1);
+});
+
+for (const flow of ['callback', 'email'] as const) {
+  it.each(['context', 'binding'] as const)(`${flow} refuses at %s before reading the protocol or link ports`, async refusal => {
+    const failure = new Error(refusal);
+    const calls: string[] = [];
+    const readProtocol = vi.fn(() => { throw new Error('protocol read too early'); });
+    const readLinks = vi.fn();
+    const required = { readProtocol, readLinks,
+      readContext: async () => { calls.push('context'); if (refusal === 'context') throw failure; return { workspaceId: 'w', providerId: 'p' }; },
+      readBrowserBinding: () => { calls.push('binding'); throw failure; },
+      readUserAgent: vi.fn(), readIp: vi.fn(), sessionCookie: vi.fn(), announce: vi.fn(),
+    };
+    const pending = flow === 'callback' ? completeMemberOidcCallbackRequest({ ...required,
+      query: vi.fn(), cancelled: vi.fn(), deliveryAllowed: vi.fn(), continuationLocation: vi.fn(),
+    }) : verifyMemberOidcEmailRequest({ ...required, proof: { continuation: 'sealed', challengeId: 'id', code: '123456' }, member: vi.fn() });
+    await expect(pending).rejects.toBe(failure);
+    expect(calls).toEqual(refusal === 'context' ? ['context'] : ['context', 'binding']);
+    expect(readProtocol).not.toHaveBeenCalled(); expect(readLinks).not.toHaveBeenCalled();
+  });
+}
+
+it('reads the email protocol after live context and browser binding and before opening the proof', async () => {
+  const calls: string[] = [];
+  const protocol = {} as OidcLoginDeps;
+  vi.mocked(openLoginEmailContinuation).mockImplementationOnce(async ({ deps }) => {
+    expect(deps).toBe(protocol); calls.push('open'); throw new Error('proof refused');
+  });
+  await expect(verifyMemberOidcEmailRequest({
+    readContext: async () => { calls.push('context'); return { workspaceId: 'w', providerId: 'p' }; },
+    readBrowserBinding: () => { calls.push('binding'); return 'browser'; },
+    readProtocol: () => { calls.push('readProtocol'); return protocol; },
+    readLinks: vi.fn(), readUserAgent: vi.fn(), readIp: vi.fn(), sessionCookie: vi.fn(), announce: vi.fn(), member: vi.fn(),
+    proof: { continuation: 'sealed', challengeId: 'id', code: '123456' },
+  })).rejects.toThrow('proof refused');
+  expect(calls).toEqual(['context', 'binding', 'readProtocol', 'open']);
 });

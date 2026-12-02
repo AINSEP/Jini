@@ -7,13 +7,14 @@ import type { MediaAccessEvidence } from "../../../media/site/access-evidence.js
 
 type AccessPorts = Parameters<typeof createRenditionAccess>[0];
 type WidgetRows = NonNullable<AccessPorts['readWidgetRows']>;
+/** A fresh host reader and its write-owner identity; query shapes belong to the host. */
+type ReadWidgets = (required: Record<string, never>) => { repository: object; read: WidgetRows } | undefined;
 export type PublicMediaBindingDeps = Omit<ResolveMediaRenditionDeps, 'createHash' | 'blobRepo' | 'renditionRepo' | 'transformRepo'> & {
   workspaceId: string;
   assetBlobRepo: ResolveMediaRenditionDeps['blobRepo'];
   assetRenditionRepo: ResolveMediaRenditionDeps['renditionRepo'];
   transformDefinitionRepo: ResolveMediaRenditionDeps['transformRepo'];
   postRepo: { list: AccessPorts['readEntries'] };
-  entryRepo?: { listByWorkspace: (required: Parameters<WidgetRows>[0], optional: { type: string }) => ReturnType<WidgetRows> };
   mediaAccessEvidence: MediaAccessEvidence;
 };
 
@@ -39,6 +40,7 @@ export type PublicMediaBindingDeps = Omit<ResolveMediaRenditionDeps, 'createHash
 
 export function createPublicMediaRouteBinding<TContext, TAccess extends { visibility: string }, TRequest, TResponse>(required: {
   deps: PublicMediaBindingDeps;
+  readWidgets: ReadWidgets;
   createHash: ResolveMediaRenditionDeps['createHash'];
   parseRangeHeader: Parameters<typeof createPublicMediaHandlers>[0]['deps']['parseRangeHeader'];
   errors: Pick<Parameters<typeof createPublicMediaHandlers>[0]['deps'], 'ImageSourceCorruptError' | 'ImageTransformUnavailableError'>;
@@ -55,7 +57,7 @@ _optional: Record<string, never> = {}) {
         return (bytes === undefined ? hash : hash.update(bytes)).digest('hex');
       },
     },
-    accessDeps: accessDependencies({ deps: required.deps, resolveAccess: required.resolvePostMemberAccess }),
+    accessDeps: accessDependencies({ deps: required.deps, readWidgets: required.readWidgets, resolveAccess: required.resolvePostMemberAccess }),
     createRenditionAccess,
   });
 }
@@ -71,14 +73,14 @@ function renditionDependencies({ deps, createHash }: { deps: PublicMediaBindingD
   };
 }
 
-function accessDependencies({ deps, resolveAccess }: {
-  deps: PublicMediaBindingDeps; resolveAccess: (input: { raw: string | null | undefined }) => { visibility: string };
+function accessDependencies({ deps, readWidgets, resolveAccess }: {
+  deps: PublicMediaBindingDeps; readWidgets: ReadWidgets; resolveAccess: (input: { raw: string | null | undefined }) => { visibility: string };
 }, _optional = {}): AccessPorts {
   return {
     get workspaceId() { return deps.workspaceId; },
-    get cache() { return deps.mediaAccessEvidence.getCache({ postRepo: deps.postRepo, entryRepo: deps.entryRepo }); },
+    get cache() { return deps.mediaAccessEvidence.getCache({ postRepo: deps.postRepo, entryRepo: readWidgets({})?.repository }); },
     nowMs: () => deps.clock.nowMs(), readEntries: input => deps.postRepo.list(input),
-    get readWidgetRows() { return deps.entryRepo ? (input: Parameters<WidgetRows>[0]) => deps.entryRepo!.listByWorkspace(input, { type: 'widget' }) : undefined; },
+    get readWidgetRows() { return readWidgets({})?.read; },
     findMedia: input => findMediaByIdOrSlug({ deps: { mediaRepo: deps.mediaRepo }, input }),
     readRetiredSlugs: input => deps.mediaRepo.listRetiredSlugs(input),
     isGated: ({ entry }) => resolveAccess({ raw: entry.memberAccessJson }).visibility !== 'public',

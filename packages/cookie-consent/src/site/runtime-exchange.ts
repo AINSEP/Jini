@@ -2,8 +2,8 @@ import type { ConsentDocumentDeps } from './runtime-ports.js';
 import type { ConsentRuntimeMount } from './runtime-mount.js';
 
 /** Each public failure uses the host's reporter once, then returns only visitor copy and its reference. */
-export function consentFailure<App, Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(required: {
-  mount: ConsentRuntimeMount<App, Deps, Request, Response, DocDeps>; response: Response; operation: 'consent:public-context' | 'consent:static-loader' | 'consent:save';
+export function consentFailure<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(required: {
+  mount: ConsentRuntimeMount<Deps, Request, Response, DocDeps>; response: Response; operation: 'consent:public-context' | 'consent:static-loader' | 'consent:save';
 }, _optional = {}) {
   const { mount: { context: { host } }, response, operation } = required;
   return {
@@ -24,11 +24,11 @@ export function consentFailure<App, Deps extends DocDeps, Request, Response, Doc
 }
 
 /** Public context shares the site's publication retry window and keeps visitor state out of HTML caches. */
-export function mountConsentContext<App, Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
-  mount: ConsentRuntimeMount<App, Deps, Request, Response, DocDeps>, _optional = {},
+export function mountConsentContext<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
+  mount: ConsentRuntimeMount<Deps, Request, Response, DocDeps>, _optional = {},
 ): void {
-  const { app, consent, context: { host, config, http, owner } } = mount;
-  host.mountGet({ app, path: `${config.endpoint}/context`, handle: ({ request, response }) => {
+  const { registration, consent, context: { host, config, http, owner } } = mount;
+  registration.mountGet({ path: `${config.endpoint}/context`, handle: ({ request, response }) => {
     const facts = host.request({ request }); const reply = host.reply({ response });
     return http.context({ readPolicy: () => owner.documentPolicy({ consent }), resolvers: () => consent.regionResolvers(),
       request: { header: name => facts.header({ name }) ?? null, get ip() { return facts.ip; } },
@@ -45,11 +45,11 @@ export function mountConsentContext<App, Deps extends DocDeps, Request, Response
 
 /** Authored static documents load the same construction assets as managed shells. No page bytes
  * are inspected or changed; the browser installs only this server-owned contribution. */
-export function mountConsentLoader<App, Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
-  mount: ConsentRuntimeMount<App, Deps, Request, Response, DocDeps>, _optional = {},
+export function mountConsentLoader<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
+  mount: ConsentRuntimeMount<Deps, Request, Response, DocDeps>, _optional = {},
 ): void {
-  const { app, deps, reads, context: { host, config, http } } = mount;
-  host.mountGet({ app, path: config.loaderSrc, handle: ({ request, response }) => http.staticThemeLoader({
+  const { registration, deps, reads, context: { host, config, http } } = mount;
+  registration.mountGet({ path: config.loaderSrc, handle: ({ request, response }) => http.staticThemeLoader({
     get readThemeId() { return host.theme({ deps }).readThemeId; }, resolveTheme: input => host.theme({ deps }).resolveTheme(input),
     get noThemeId() { return host.theme({ deps }).noThemeId; }, assets: scripts => reads.siteConsentDocumentAssets({ deps, request, scripts }), exporting: () => host.request({ request }).exporting,
     write: body => {
@@ -61,10 +61,10 @@ export function mountConsentLoader<App, Deps extends DocDeps, Request, Response,
 }
 
 /** The same server-owned script policy gates diagnostics and all other document contributions. */
-export function mountConsentDiagnostics<App, Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
-  { app, deps, context: { host, config, http } }: ConsentRuntimeMount<App, Deps, Request, Response, DocDeps>, _optional = {},
+export function mountConsentDiagnostics<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
+  { registration, deps, context: { host, config, http } }: ConsentRuntimeMount<Deps, Request, Response, DocDeps>, _optional = {},
 ): void {
-  host.mountGet({ app, path: config.diagnosticsPath, handle: ({ response }) => {
+  registration.mountGet({ path: config.diagnosticsPath, handle: ({ response }) => {
     const reply = host.reply({ response });
     return http.diagnostics({ enabled: () => host.diagnosticsEnabled({ deps }), setCache: value => reply.set({ name: 'Cache-Control', value }),
       missing: () => { reply.status({ code: 404 }); reply.end({}); },

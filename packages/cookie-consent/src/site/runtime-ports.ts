@@ -43,8 +43,17 @@ export interface SiteConsentRuntimeConfig {
   staticExportHeader: string; diagnosticsPath: string; receiptBodyLimit: string; pluginBodyLimit: string;
 }
 
+/** Bound to a host transport before mounting. Collectors receive relative paths beneath their
+ * prefix; the host chooses middleware and parsing without exposing its app or registration verbs. */
+export interface SiteConsentRegistrationPorts<Request, Response> {
+  mountGet: (required: { path: string; handle: ConsentHandler<Request, Response> }) => void;
+  mountReceiptPost: (required: { path: string; bodyLimit: string; handle: ConsentHandler<Request, Response> }) => void;
+  mountCollector: (required: { path: string; bodyLimit: string; handle: ConsentHandler<Request, Response> }) => void;
+  mountReadiness: (required: { handle: ConsentHandler<Request, Response> }) => void;
+}
+
 /** All filesystem, framework, theme, diagnostics and scheduling choices belong to the host. */
-export interface SiteConsentRuntimeHost<App, Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps = ConsentDocumentDeps> {
+export interface SiteConsentRuntimeHost<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps = ConsentDocumentDeps> {
   schedule: (required: { run: () => void; delayMs: number }, optional?: Record<string, never>) => () => void;
   readPolicy: (required: { deps: Deps }) => Promise<ConsentConfig>;
   nowMs: (required: { deps: Deps }) => number;
@@ -66,9 +75,6 @@ export interface SiteConsentRuntimeHost<App, Deps extends DocDeps, Request, Resp
   diagnosticsContribution: (required: Record<string, never>) => RawContribution;
   diagnosticsModule: (required: Record<string, never>) => string;
   attachAssets: (required: { response: Response; assets: (required: ConsentAssetInput) => Promise<ConsentDocumentAssets> }) => void;
-  mountGet: (required: { app: App; path: string; handle: ConsentHandler<Request, Response> }) => void;
-  mountRaw: (required: { app: App; path: string; method: 'post' | 'use'; bodyLimit: string; handle: ConsentHandler<Request, Response> }) => void;
-  mountReadiness: (required: { app: App; handle: ConsentHandler<Request, Response> }) => void;
   reportFailure: (required: { response: Response; error: unknown; operation: string }) => { errorId?: string };
   diagnosticFailure: (required: { operation: string }) => void;
   formatError: (required: { error: unknown }) => string;
@@ -77,8 +83,8 @@ export interface SiteConsentRuntimeHost<App, Deps extends DocDeps, Request, Resp
   declarationFailure: (required: Record<string, never>) => void;
 }
 
-export interface ConsentRuntimeContext<App, Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps> {
-  host: SiteConsentRuntimeHost<App, Deps, Request, Response, DocDeps>;
+export interface ConsentRuntimeContext<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps> {
+  host: SiteConsentRuntimeHost<Deps, Request, Response, DocDeps>;
   config: SiteConsentRuntimeConfig;
   http: ReturnType<typeof import('./http.js').createSiteConsentHttp>;
   owner: ReturnType<typeof import('./document-state.js').createSiteConsentDocumentOwner>;

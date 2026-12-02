@@ -102,9 +102,10 @@ export async function verifyMemberOidcEmailProof(required: {
 }
 
 /** Request-local ports preserve the order of authentication and host reads. In particular, link
- * hooks and request metadata are read after protocol verification, never captured at registration. */
+ * hooks and request metadata are read after protocol verification, never captured at registration.
+ * Resolve the protocol dependency only after the live context and browser-binding reader accept. */
 export interface MemberOidcRequestPorts {
-  protocol: OidcLoginDeps;
+  readProtocol: () => OidcLoginDeps;
   readContext: () => Promise<LoginContext>;
   readBrowserBinding: () => string;
   readLinks: () => MemberLoginLinkDeps;
@@ -125,7 +126,7 @@ export async function completeMemberOidcCallbackRequest(required: MemberOidcRequ
   const context = await required.readContext();
   const browserBinding = required.readBrowserBinding();
   const linked = await completeMemberOidcCallback({
-    context, protocol: required.protocol, browserBinding: () => browserBinding,
+    context, protocol: required.readProtocol(), browserBinding: () => browserBinding,
     query: required.query, cancelled: required.cancelled,
     get links() { return required.readLinks(); },
     get userAgent() { return required.readUserAgent(); }, get ip() { return required.readIp(); },
@@ -144,7 +145,7 @@ export async function verifyMemberOidcEmailRequest(required: MemberOidcRequestPo
   const context = await required.readContext();
   const browserBinding = required.readBrowserBinding();
   const linked = await verifyMemberOidcEmailProof({
-    context, protocol: required.protocol, browserBinding, proof: required.proof,
+    context, protocol: required.readProtocol(), browserBinding, proof: required.proof,
     get links() { return required.readLinks(); },
     get userAgent() { return required.readUserAgent(); }, get ip() { return required.readIp(); },
   });

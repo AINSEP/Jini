@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import type { SiteCookieConsentDeps } from '@jini-ai/core/contracts/headless/site-cookie-consent';
 import type { ConsentConfig } from '@jini-ai/core/contracts/site/cookie-consent';
 import type { ConsentRecord } from '../../server/receipt.js';
-import { createSiteConsentRuntime, type ConsentRequestFacts, type SiteConsentRuntimeHost } from '../runtime.js';
+import { createSiteConsentRuntime, type ConsentRequestFacts, type SiteConsentRuntimeHost, type SiteConsentRegistrationPorts } from '../runtime.js';
 import type { ConsentDocumentDeps, ConsentHandler, ConsentReply } from '../runtime-ports.js';
 
 export const policy: ConsentConfig = { enabled: true, regionMode: 'opt-in', policyVersion: 'p42', privacyPolicyUrl: '/privacy',
@@ -22,22 +22,30 @@ const writer = ({ response }: { response: Reply }, _optional = {}): ConsentReply
   end: ({ body }) => { response.body = body; }, cookie: vi.fn(), clearCookie: vi.fn(),
 });
 
+/** Test transport binding: the runtime sees operations, never the target container. */
+export function registration({ app }: { app: App }, _optional = {}): SiteConsentRegistrationPorts<ConsentRequestFacts, Reply> {
+  return {
+    mountGet: ({ path, handle }) => { app.routes.set(`GET ${path}`, handle); },
+    mountReceiptPost: ({ path, handle }) => { app.routes.set(`POST ${path}`, handle); },
+    mountCollector: ({ path, handle }) => { app.routes.set(`COLLECTOR ${path}`, handle); },
+    mountReadiness: ({ handle }) => { app.readiness.push(handle); },
+  };
+}
+
 export function fixture(_required: Record<string, never>, _optional = {}) {
   const records = new Map<string, ConsentRecord>();
   const store = { read: vi.fn(async ({ id }: { id: string }) => records.get(id) ?? null), save: vi.fn(async ({ record }: { record: ConsentRecord }) => { records.set(record.id, record); }) };
   const readPolicy = vi.fn(({ deps }: { deps: Deps }) => deps.policy());
   const diagnosticsEnabled = vi.fn(async () => false); const reportFailure = vi.fn(() => ({ errorId: 'incident-1' }));
   const createLimiter = vi.fn(() => ({ check: vi.fn(async () => ({ allowed: true })) })); const openReceiptStore = vi.fn(() => store);
-  const host: SiteConsentRuntimeHost<App, Deps, ConsentRequestFacts, Reply> = {
+  const host: SiteConsentRuntimeHost<Deps, ConsentRequestFacts, Reply> = {
     schedule: () => () => {}, readPolicy, nowMs: () => Date.parse('2026-11-24T00:00:00Z'), openReceiptStore, createLimiter,
     rateLimitKey: ({ request }) => request.ip ?? '', receiptId: () => 'receipt_created_123', loadClient: () => new Uint8Array([1, 2]),
     hashClient: () => '0123456789abcdef', loadExtension: () => new Uint8Array([3, 4]), request: ({ request }) => request, reply: writer,
     theme: () => ({ readThemeId: undefined, resolveTheme: () => null, noThemeId: 'none' }), diagnosticsEnabled,
     diagnosticsContribution: () => ({ id: 'diagnostics', kind: 'consent-adapter', src: '/diagnostics.js' }), diagnosticsModule: () => '/* diagnostics */',
     attachAssets: ({ response, assets }) => { response.assets = assets; },
-    mountGet: ({ app, path, handle }) => { app.routes.set(`GET ${path}`, handle); },
-    mountRaw: ({ app, path, method, handle }) => { app.routes.set(`${method.toUpperCase()} ${path}`, handle); },
-    mountReadiness: ({ app, handle }) => { app.readiness.push(handle); }, reportFailure,
+    reportFailure,
     diagnosticFailure: vi.fn(), formatError: () => '[redacted]', warn: vi.fn(), policyFailure: vi.fn(), declarationFailure: vi.fn(),
   };
   const runtime = createSiteConsentRuntime({ host, config: { endpoint: '/consent', pluginBase: '/consent/p', extensionSrc: '/consent/extensions.js',

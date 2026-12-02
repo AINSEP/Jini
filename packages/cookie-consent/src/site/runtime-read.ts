@@ -6,8 +6,8 @@ import type { ConsentAssetInput, ConsentDocumentDeps } from './runtime-ports.js'
 
 /** Adapters of the analytics plugins attached to this site, mounted under one path each.
  * A plugin that throws or is not configured contributes nothing. @complexity O(plugins). */
-export function createConsentReadBindings<App, Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
-  context: ConsentRuntimeContext<App, Deps, Request, Response, DocDeps>, _optional = {},
+export function createConsentReadBindings<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
+  context: ConsentRuntimeContext<Deps, Request, Response, DocDeps>, _optional = {},
 ) {
   const { host, http, owner, config } = context;
   const plugins = ({ deps }: { deps: ConsentDocumentDeps }, _optional = {}) => deps.consentAdapters?.({ base: config.pluginBase }) ?? [];
@@ -33,8 +33,8 @@ export function createConsentReadBindings<App, Deps extends DocDeps, Request, Re
 
 /** The server gate: what this visitor may run right now (GPC/DNT applied, durable rule: an
  * unconfirmed grant is not allowed). A failed policy read allows nothing. @complexity O(cookie header). */
-function createVisitorConsentReader<App, Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
-  { host, http, owner }: ConsentRuntimeContext<App, Deps, Request, Response, DocDeps>, _optional = {},
+function createVisitorConsentReader<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
+  { host, http, owner }: ConsentRuntimeContext<Deps, Request, Response, DocDeps>, _optional = {},
 ) {
   return ({ deps, req }: { deps: Deps; req: Request }, _optional = {}) => http.readVisitorConsent({
     readSnapshot: () => owner.documentPolicy({ consent: deps.cookieConsent }),
@@ -48,8 +48,8 @@ function createVisitorConsentReader<App, Deps extends DocDeps, Request, Response
 }
 
 /** Document construction consumes data, never a completed response body. */
-function createConsentDocumentBindings<App, Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
-  { host, config, owner }: ConsentRuntimeContext<App, Deps, Request, Response, DocDeps>, _optional = {},
+function createConsentDocumentBindings<Deps extends DocDeps, Request, Response, DocDeps extends ConsentDocumentDeps>(
+  { host, config, owner }: ConsentRuntimeContext<Deps, Request, Response, DocDeps>, _optional = {},
 ) {
   return {
     siteConsentDocumentAssets: ({ deps, request, ...input }: { deps: DocDeps; request: Request } & ConsentAssetInput, _optional = {}) => siteConsentDocumentAssets({
