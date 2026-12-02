@@ -5066,12 +5066,6 @@
   "types": null,
   "symbols": {}
  },
- "./screens/voice-input/voice-input-config": {
-  "types": "./dist/screens/voice-input/voice-input-config.d.ts",
-  "symbols": {
-   "VOICE_INPUT_ENABLED": "variable:46cb80f976"
-  }
- },
  "./screens/voice-input/voice-unavailability": {
   "types": "./dist/screens/voice-input/voice-unavailability.d.ts",
   "symbols": {
