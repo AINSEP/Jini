@@ -454,12 +454,10 @@ export async function startTransportRun(
     return startByokRun({ transport, input: transport.ports.projectInput({ input }, {}), handlers: capturePluginUsage({ handlers }), byok: executionConfig.byok }, {});
   }
 
-  // AG-UI canary path (ADR-059) — a host-supplied toggle, independent of `executionConfig.mode`
-  // (Jini's own closed union, never extended for this). Checked AFTER the byok branch above:
-  // BYOK's single-request shape never touches the daemon at all, so there is nothing for this
-  // path (which wraps the daemon specifically) to intercept there — the toggle only ever
-  // diverts the Local CLI branch below.
-  if (options.getAgUiEnabled?.({}, {})) return startAgUiTurn({ transport, input, handlers, userMessage, conversationId }, { options });
+  const protocol = options.transport ?? (options.getAgUiEnabled?.({}, {}) === false ? 'gen-ui' : 'ag-ui');
+  if (protocol === 'ag-ui') return startAgUiTurn({ transport, input, handlers, userMessage, conversationId }, { options });
+
+  // @deprecated Keep gen-ui for one release so hosts can migrate their stream endpoints to AG-UI.
 
   return startLocalCliRun({ transport, input, handlers, userMessage, conversationId }, { options });
   }

@@ -1,4 +1,5 @@
-import { concreteModelOptions, modelIdentityKind } from '@jini-ai/agent-runtime/model-selection';
+import { concreteModelOptions, modelIdentityKind, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
+export { modelReasoningOptions, concreteModelOptions as pickerModelOptions };
 import type { I18nAdapter } from '../../slots.js';
 import type { ChatPaneAgent } from './types.js';
 

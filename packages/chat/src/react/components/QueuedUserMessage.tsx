@@ -23,29 +23,31 @@ export interface QueuedUserMessageProps {
   prompt: PendingPrompt;
   /** The singular MessageList pendingPrompt API retains its status receipt and Cancel action. */
   legacyReceipt?: boolean | undefined;
+  /** The singular MessageList pendingPrompt API announces the entire receipt and keeps Cancel. */
+  legacyStatus?: boolean;
   renderAttachment?: MessageRowProps['renderAttachment'];
   useTHook?: typeof useT | undefined;
   useAttachmentGalleryHook?: typeof useAttachmentGallery | undefined;
 }
 
 /** A local queue entry uses the sent user bubble without inventing a persisted message identity. */
-export function QueuedUserMessage({ prompt, legacyReceipt = false, renderAttachment, useTHook = useT,
+export function QueuedUserMessage({ prompt, legacyReceipt = false, legacyStatus = false, renderAttachment, useTHook = useT,
   useAttachmentGalleryHook = useAttachmentGallery,
 }: QueuedUserMessageProps, _options = {}) {
   const t = useTHook();
   const gallery = useAttachmentGalleryHook({ attachments: prompt.attachments ?? [] });
   return (
     <div className="jini-message jini-message-user jini-message-user--queued"
-      role="group" aria-label={t('Queued user message')} aria-busy={prompt.busy === true}
+      role={legacyStatus ? 'status' : 'group'} aria-label={t('Queued user message')} aria-busy={prompt.busy === true}
       data-testid="chat-pane-queued" data-agent-element="chat-message-pending" data-agent-role="region"
       data-agent-label="A message queued to send once the current run finishes">
       <QueuedAttachments prompt={prompt} gallery={gallery} renderAttachment={renderAttachment} />
-      <div className="jini-message-content" role={legacyReceipt ? 'status' : undefined}>
-        <span className="jini-message-queue-tag" role={legacyReceipt ? undefined : 'status'}>{t('Queued')}</span>
+      <div className="jini-message-content" role={legacyReceipt && !legacyStatus ? 'status' : undefined}>
+        <span className="jini-message-queue-tag" role={legacyReceipt || legacyStatus ? undefined : 'status'}>{t('Queued')}</span>
         <span>{prompt.text}</span>
       </div>
       <div className="jini-message-queue-actions">
-        {legacyReceipt && <button type="button" className="jini-message-queue-action jini-message-queue-action--text"
+        {(legacyReceipt || legacyStatus) && <button type="button" className="jini-message-queue-action jini-message-queue-action--text"
           title={t('Cancel queued message')} onClick={() => prompt.onCancel()}>{t('Cancel')}</button>}
         <button type="button" className="jini-message-queue-action" aria-label={t('Send now')} title={t('Send now')}
           disabled={prompt.disabled || prompt.busy || !prompt.onSendNow} onClick={prompt.onSendNow}>

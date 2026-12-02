@@ -21,6 +21,7 @@
       "./ports/runtime": "node",
       "./routines/sqlite": "node",
       "./host": "node",
+      "./conversation-references": "universal",
       "./host/store/json": "node",
       "./store/event-log/sqlite": "node",
       "./store/agent-sessions": "universal",
@@ -119,6 +120,11 @@
       "types": "./dist/host/index.d.ts",
       "import": "./dist/host/index.js",
       "default": "./dist/host/index.js"
+    },
+    "./conversation-references": {
+      "types": "./dist/conversation-references/index.d.ts",
+      "import": "./dist/conversation-references/index.js",
+      "default": "./dist/conversation-references/index.js"
     },
     "./host/store/json": {
       "types": "./dist/host/store/json.d.ts",

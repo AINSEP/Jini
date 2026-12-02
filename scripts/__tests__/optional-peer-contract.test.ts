@@ -88,7 +88,7 @@ it.each([
   expect(manifest.dependencies?.[dependency]).toBeUndefined();
 });
 // smol-toml moved with the codex defs from daemon to agent-runtime (688e593bb9).
-it.each([['agent-runtime', 'smol-toml'], ['cms', 'mammoth'], ['cms', 'unpdf'],
+it.each([['chat', '@ag-ui/core'], ['agent-runtime', 'smol-toml'], ['cms', 'mammoth'], ['cms', 'unpdf'],
   ['agent-runtime', '@jini-ai/integrations'],
   ['agent-runtime', '@jini-ai/platform'],
   ['mcp', '@modelcontextprotocol/sdk'], ['mcp', '@cfworker/json-schema'],

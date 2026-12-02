@@ -11,6 +11,7 @@ import type { ChatPaneComposerHandle } from '../../types.js';
 import { useChatPaneSurface } from '../../hooks/useChatPaneSurface.hooks.js';
 import { useChatPaneComposerPlaceholder } from '../../hooks/useChatPaneComposerPlaceholder.hooks.js';
 import { useChatPaneRuntimeInventory } from '../../hooks/useChatPaneRuntimeInventory.hooks.js';
+import { useChatPaneTransport } from '../../hooks/useChatPaneTransport.hooks.js';
 import { useChatPane } from '../../hooks/useChatPane.hooks.js';
 import { useChatPaneAgentControl } from '../../hooks/useChatPaneAgentControl.hooks.js';
 import { useChatPaneFileDrop } from '../../hooks/useChatPaneFileDrop.hooks.js';
@@ -24,6 +25,7 @@ it('calls every injected hook and preserves suggestions, measurement targets and
   const useChatPaneSurfaceHook: typeof useChatPaneSurface = vi.fn(useChatPaneSurface);
   const useChatPaneComposerPlaceholderHook: typeof useChatPaneComposerPlaceholder = vi.fn(useChatPaneComposerPlaceholder);
   const useChatPaneRuntimeInventoryHook: typeof useChatPaneRuntimeInventory = vi.fn(useChatPaneRuntimeInventory);
+  const useChatPaneTransportHook = vi.fn(useChatPaneTransport);
   const useChatPaneHook: typeof useChatPane = vi.fn(useChatPane);
   const useComposerHandlePublisherHook: typeof useComposerHandlePublisher = vi.fn(useComposerHandlePublisher);
   const useChatPaneAgentControlHook: typeof useChatPaneAgentControl = vi.fn(useChatPaneAgentControl);
@@ -46,6 +48,7 @@ it('calls every injected hook and preserves suggestions, measurement targets and
     useChatPaneSurfaceHook={useChatPaneSurfaceHook}
     useChatPaneComposerPlaceholderHook={useChatPaneComposerPlaceholderHook}
     useChatPaneRuntimeInventoryHook={useChatPaneRuntimeInventoryHook}
+    useChatPaneTransportHook={useChatPaneTransportHook}
     useChatPaneHook={useChatPaneHook}
     useComposerHandlePublisherHook={useComposerHandlePublisherHook}
     useChatPaneAgentControlHook={useChatPaneAgentControlHook}
@@ -60,6 +63,7 @@ it('calls every injected hook and preserves suggestions, measurement targets and
   expect(useChatPaneSurfaceHook).toHaveBeenCalled();
   expect(useChatPaneComposerPlaceholderHook).toHaveBeenCalled();
   expect(useChatPaneRuntimeInventoryHook).toHaveBeenCalled();
+  expect(useChatPaneTransportHook).toHaveBeenCalled();
   expect(useChatPaneHook).toHaveBeenCalled();
   expect(useComposerHandlePublisherHook).toHaveBeenCalled();
   expect(useChatPaneAgentControlHook).toHaveBeenCalled();
@@ -76,4 +80,14 @@ it('calls every injected hook and preserves suggestions, measurement targets and
   expect(composerHandle.current).not.toBeNull();
   view.unmount();
   expect(composerHandle.current).toBeNull();
+});
+
+
+it('uses the injected transport hook when no explicit transport is supplied', () => {
+  const transport = createFakeChatTransport();
+  const useChatPaneTransportHook = vi.fn(() => transport);
+  const useChatPaneHook = vi.fn(useChatPane);
+  renderWithChatSurfaces(<ChatPane useChatPaneTransportHook={useChatPaneTransportHook} useChatPaneHook={useChatPaneHook} />);
+  expect(useChatPaneTransportHook).toHaveBeenCalled();
+  expect(useChatPaneHook.mock.calls[0]?.[0].transport).toBe(transport);
 });

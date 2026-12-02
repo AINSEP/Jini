@@ -34,3 +34,19 @@ export { buildResourceIndex, handleResourceRead, resourcesToList } from './serve
 export { activeContextResource, KERNEL_RESOURCES } from './server/resources/active-resource.js';
 export { createSiteGuideResource } from './server/resources/site-guide-resource.js';
 export { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from './server/tools/delegated-tool.js';
+
+export { createInheritedMcpPreparation } from './agent-install/inherited-preparation.js';
+export type { InheritedMcpPreparation } from './agent-install/inherited-preparation.js';
+export type { OwnedJsonInstallFiles } from './agent-install/owned-json-install.js';
+export type { PlanContext, CliInstallPlan, JsonInstallPlan, ManualInstallPlan, InstallPlan } from './agent-install/install.js';
+export type { McpIdleTimerPort } from './client/client.js';
+export type { McpToolServerRequiredArgs, McpToolServerOptions, McpToolServerHandle } from './server/tool-server.js';
+export type { McpServerLike } from './server/adapters/sdk-server.js';
+export type { McpTransportLike } from './server/ports.js';
+export type { McpHttpToolServerRuntime, McpHttpToolServerOptions } from './server/http-tool-server.adapter.js';
+export type { McpToolContext } from './server/tool-protocol.js';
+export type { DaemonRequestOptions } from './server/daemon-client.js';
+export type { McpResourceDef, McpResourceReadResult } from './server/resource-protocol.js';
+export { DEFAULT_DELEGATED_TOOL_TIMEOUT_MS } from './server/tools/delegated-tool.js';
+export type { CreateExecuteDelegatedToolToolRequiredArgs, CreateExecuteDelegatedToolToolOptions } from './server/tools/delegated-tool.js';
+export type { RunToolHostInput, RunToolHostOptions, RunToolHost } from './server/run-tool-host.js';

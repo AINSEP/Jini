@@ -10,6 +10,7 @@ import { createRunAudit, type RunAudit } from './tool-gaps.js';
 
 export interface HostRun<Scope> {
   id: string;
+  agentId: string;
   scope: Scope | null;
   visible: boolean;
   dispatched: boolean;
@@ -68,7 +69,7 @@ function beginRun<Scope>(
   const start = () => state.lifecycle.start({ contextRef }, { agentId });
   const pending: Promise<HostRun<Scope>> = Promise.resolve().then(start).then(({ run: { id } }) => {
     state.starting.delete(pending);
-    const run = { id, scope, visible: false, dispatched: false, retired: false };
+    const run = { id, agentId, scope, visible: false, dispatched: false, retired: false };
     if (state.accepting) state.runs.set(id, run);
     return run;
   }, (error: unknown) => {

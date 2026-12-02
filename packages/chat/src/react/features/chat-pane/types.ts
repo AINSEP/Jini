@@ -1,3 +1,5 @@
+import type { ChatPaneTransportInput, useChatPaneTransport } from './hooks/useChatPaneTransport.hooks.js';
+import type { ChatPaneReadiness } from './readiness.js';
 import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { useAgentHandle } from '@jini-ai/ui';
@@ -239,6 +241,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   useChatPaneComposerPlaceholderHook?: typeof useChatPaneComposerPlaceholder;
   useChatPaneRuntimeInventoryHook?: typeof useChatPaneRuntimeInventory;
   useChatPaneHook?: typeof useChatPane;
+  useChatPaneTransportHook?: typeof useChatPaneTransport;
   useQueuedMessagesHook?: typeof useQueuedMessages;
   useChatPaneAgentControlHook?: typeof useChatPaneAgentControl;
   useChatPaneFileDropHook?: typeof useChatPaneFileDrop;
@@ -250,7 +253,10 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
 
   /** Automation base for the package-owned composer and runtime picker; false opts out. */
   agentHandle?: string | false | undefined;
-  transport: ChatTransport;
+  /** Explicit transport override. Omit to use AG-UI with assistantTransportPorts. */
+  transport?: ChatTransport;
+  assistantTransportPorts?: ChatPaneTransportInput['assistantTransportPorts'];
+  assistantTransportOptions?: ChatPaneTransportInput['assistantTransportOptions'];
   /** Host-localized text shown verbatim while the active run is awaiting acceptance.
    * Omit to use the translated `Sending…` label; ignored once sending ends. */
   sendingLabel?: string;
@@ -272,6 +278,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   /** Opt-in agent-control surface: WebMCP tool registration plus, when `bridgeAccess` is supplied, the daemon-relayed transports. */
   agentControl?: ChatPaneAgentControlOptions;
   onActivityChange?: (activity: ChatPaneActivity) => void;
+  onReadinessChange?: (readiness: ChatPaneReadiness) => void;
+  resolveRetryContext?: import('../../hooks/useConversation.js').UseConversationOptions['resolveRetryContext'];
   /** Fires with the full message list whenever it changes — the read side of an otherwise write-only pane, for a host that needs to inspect or test what the conversation actually contains. */
   onMessagesChange?: (messages: ChatMessage[]) => void;
   /** Host-only request surfaces enter the current transcript through its existing sandbox renderer. */

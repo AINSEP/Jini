@@ -114,3 +114,7 @@ export {
   a2uiSurfaceIdOf,
   displayOnlySurfaceIdOf,
 } from './surface-properties.js';
+
+export { evaluateNumericFormula, numericFormulaFunction, type NumericExpression } from './numeric-formula.js';
+export { snapshotSurface } from './snapshot.js';
+export { writeNumericBinding } from './numeric-binding.js';

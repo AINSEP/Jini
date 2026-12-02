@@ -106,3 +106,17 @@ run-context history. Keeping these two declarations local preserves R3's foundat
 a protocol consumer does not need a kernel package to resolve its declarations. Kernel/domain
 utilities continue to use `@jini-ai/core/primitives`' structurally compatible JSON types.
 Wire payloads and the existing Zod schemas are unchanged.
+
+A2UI includes the local `jini.numericFormula` catalog extension. Its `expression` argument is a
+bounded tree of finite numeric constants, `{ input: 'name' }` leaves, and
+`{ op: 'add' | 'subtract' | 'multiply' | 'divide', left, right }` nodes. Other arguments are named
+inputs, typically data bindings such as `amount: { path: '/amount' }`. Existing binding resolution
+reads the current data model on every render. Invalid input, division by zero, overflow and excess
+work become normal resolution failures. The extension is callable only from the renderer.
+
+`writeNumericBinding` validates local edits to existing numeric fields and applies ordinary
+`updateDataModel` messages. Its optional `onChange` port lets a host append that same message to its
+persisted transcript. Both React A2UI renderers expose this as `onDataModelChange` for numeric
+`TextField` components. `snapshotSurface` returns a detached `createSurface` message for compacted
+persistence, preserving component bindings, current data, surface properties and data-model send
+policy. Replay snapshots in a fresh interpreter; pending actions are not restored.

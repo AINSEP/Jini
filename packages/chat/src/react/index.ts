@@ -21,6 +21,7 @@ export type {
   RunContext,
   RunHandlers,
   StartRunInput,
+  TurnTerminalEvent,
   UserTextRedaction,
 } from '../core/index.js';
 export {
@@ -105,6 +106,7 @@ export {
   defaultChatPaneSelection,
   orderChatPaneAgents,
   resolveChatPaneSelection,
+  resolveChatPaneReadiness,
   useChatPane,
   useChatPaneAgentControl,
   useChatPaneRuntimeInventory,
@@ -123,6 +125,8 @@ export type {
   ChatPaneAttachmentUploadOptions,
   ChatPaneComposerHandle,
   ChatPaneProps,
+  ChatPaneReadiness,
+  ChatPaneReadinessReason,
   ChatPaneRunContext,
   ChatPaneRunContextInput,
   ChatPaneRuntimeAccess,
@@ -413,3 +417,9 @@ export type { ChatPagePort } from '../core/page-port.js';
 
 export type { ConversationListHooks } from './components/ConversationList.js';
 export { ChatCleanupDialog } from './components/ChatCleanupDialog.js';
+
+// Public transport composition used by ChatPane; host I/O remains injected.
+export { createAssistantTransportClient } from '../core/assistant-client/transport.js';
+export type { AssistantTransportOptions, AssistantTransportPorts } from '../core/assistant-client/transport.js';
+export { useChatPaneTransport } from './features/chat-pane/hooks/useChatPaneTransport.hooks.js';
+export type { ChatPaneTransportInput } from './features/chat-pane/hooks/useChatPaneTransport.hooks.js';

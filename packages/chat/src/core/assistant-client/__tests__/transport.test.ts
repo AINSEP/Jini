@@ -56,7 +56,7 @@ function harness(overrides: Partial<AssistantTransportPorts> = {}) {
     ...overrides,
   };
   const client = createAssistantTransportClient({ ports }, {});
-  const transport = (options: AssistantTransportOptions = {}) => client.createAssistantTransport({ options }, {});
+  const transport = (options: AssistantTransportOptions = {}) => client.createAssistantTransport({ options: { getAgUiEnabled: () => false, ...options } }, {});
   const internal: TransportCtx = { ports, byokAbortControllers: new Map() };
   return { client, internal, transport, accepted, followed, bound, fetched, agUiStarted, agUiStopped, agUiReattached };
 }
@@ -737,4 +737,41 @@ it('carries folder paths outside prompt text through the CLI envelope and BYOK b
   const byok = h.transport({ getExecutionConfig: () => ({ mode: 'byok', byok: { protocol: 'openai', apiKey: 'k', model: 'm', baseUrl: '' } }) });
   await byok.startRun(local, recorder().handlers);
   expect(byokBodyOf(h.fetched[0]).folders).toEqual(folders);
+});
+
+
+describe('AG-UI default transport', () => {
+  it('dispatches an unconfigured client through AG-UI without legacy acceptance', async () => {
+    const h = harness();
+    const transport = h.client.createAssistantTransport({});
+    await expect(transport.startRun(input([user('q')]), recorder().handlers)).resolves.toEqual({ runId: 'ag:1' });
+    expect(h.agUiStarted).toHaveLength(1);
+    expect(h.accepted).toEqual([]);
+    expect(h.followed).toEqual([]);
+  });
+
+  it('retains explicit BYOK execution under the AG-UI default', async () => {
+    const h = harness();
+    const transport = h.client.createAssistantTransport({ options: { getExecutionConfig: () => byokConfig() } });
+    await transport.startRun(input([user('q')]), recorder().handlers);
+    expect(h.fetched[0]?.url).toBe('/byok');
+    expect(h.agUiStarted).toEqual([]);
+    expect(h.accepted).toEqual([]);
+  });
+
+  it('keeps gen-ui as an explicit legacy option', async () => {
+    const h = harness();
+    const transport = h.client.createAssistantTransport({ options: { transport: 'gen-ui' } });
+    await transport.startRun(input([user('q')]), recorder().handlers);
+    expect(h.accepted).toHaveLength(1);
+    expect(h.agUiStarted).toEqual([]);
+  });
+
+  it('lets an explicit transport override the deprecated toggle', async () => {
+    const h = harness();
+    await h.transport({ transport: 'ag-ui', getAgUiEnabled: () => false })
+      .startRun(input([user('q')]), recorder().handlers);
+    expect(h.agUiStarted).toHaveLength(1);
+    expect(h.accepted).toEqual([]);
+  });
 });

@@ -76,3 +76,7 @@ export {
 export { ChatPane } from './components/ChatPane.js';
 
 export { useQueuedMessages, type UseQueuedMessagesOptions } from './hooks/useQueuedMessages.hooks.js';
+
+export { resolveChatPaneReadiness, type ChatPaneReadiness, type ChatPaneReadinessReason } from './readiness.js';
+
+export { useChatPaneTransport, type ChatPaneTransportInput } from './hooks/useChatPaneTransport.hooks.js';

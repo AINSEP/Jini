@@ -10,3 +10,4 @@ export * from './publication-guard.js';
 
 export * from './runtime-compat.js';
 export * from './text-suppression.js';
+export * from './document-artifact.js';

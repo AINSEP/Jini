@@ -1,8 +1,11 @@
 # AG-UI adapter
 
-AG-UI is an opt-in wire protocol in `@jini-ai/chat`, not a new chat transport contract or run
-engine. The adapter uses official event schemas. Hosts inject the official encoder or SDK
-agent at composition time. Neutral chat imports do not load AG-UI, React, or an HTTP framework.
+AG-UI 1.0 is the default assistant-client and chat-pane wire protocol. `@ag-ui/core` 1.0.4
+ships as a regular dependency. The adapter uses official event schemas; the default agent uses
+fetch and validates SSE events. Hosts can inject fetch or override `createAgent` for an SDK.
+Hosts still own the HTTP endpoint, authentication and encoder. No HTTP framework is required.
+See [host setup](../../../README.md#default-ag-ui-transport) and Tovu's
+`apps/website/src/server/runtime/composition/modules/assistant-ag-ui.ts` for reference composition.
 
 - `/core/ag-ui` projects and drains daemon events. The optional pause hook sees the card's own
   complete SSE record cursor before writing it. An accepted park writes the card, closes open
@@ -17,7 +20,7 @@ agent at composition time. Neutral chat imports do not load AG-UI, React, or an 
   The host owns page-context validation, authority, and recovery.
 - `/core/ag-ui/reduction` reduces the wire back to chat events. Executable, live-only tool bindings
   can opt into an allowlist and an incremental argument bound. They still validate tool payloads.
-- `/transports/ag-ui` offers the existing SDK-neutral run client and opt-in approval composition.
+- `/transports/ag-ui` offers the SDK-neutral run client with a default fetch agent and opt-in approval composition.
   Request-aware observation happens before durable filtering. The durable follower, when present,
   still owns the transcript. `/core/assistant-client/ag-ui-approval-relay` exposes the standalone
   interrupt reader, resume builder, and one-answer latch.

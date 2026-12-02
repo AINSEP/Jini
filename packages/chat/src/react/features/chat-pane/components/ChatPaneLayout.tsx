@@ -73,7 +73,7 @@ function ChatPaneSuggestionsRow({ suggestions, onSelect, t }: ChatPaneSuggestion
 
 export function useChatPaneTranscriptProps(
   { pane }: { pane: UseChatPaneResult },
-  { projectFileNames }: { projectFileNames?: ChatPaneProps['projectFileNames'] } = {},
+  { projectFileNames }: { projectFileNames?: ChatPaneProps['projectFileNames'] | readonly string[] } = {},
 ) {
   // `MessageList` is memoized so a composer keystroke does not re-render the transcript; these two
   // props would otherwise be fresh objects on every render and defeat it.

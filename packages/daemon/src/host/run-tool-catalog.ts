@@ -15,11 +15,22 @@ function descriptorEntry(
   // captured descriptor without adding fields to legacy responses; synthesized entries publish
   // the full descriptor. Approval metadata still comes from the captured host review.
   const { readOnly, sideEffects, ...descriptor } = tool;
-  return Object.freeze({ ...original, ...descriptor,
+  const { metadata: _adapterMetadata, ...entry } = original ?? {};
+  return Object.freeze({ ...entry, ...descriptor,
     ...((!original || original.readOnly !== undefined) && readOnly !== undefined ? { readOnly } : {}),
     ...((!original || original.sideEffects !== undefined) && sideEffects !== undefined ? { sideEffects } : {}),
     description: tool.description ?? original?.description ?? '', source: original?.source ?? 'run',
   });
+}
+
+/** Only captured host metadata survives a ranked adapter's result. */
+function discoveryMetadata({ entry }: { entry: ToolCatalogEntry }, _optional: Pad = {}) {
+  const metadata = entry.metadata;
+  if (!metadata?.approval && !metadata?.connector) return {};
+  return { metadata: {
+    ...(metadata.approval ? { approval: metadata.approval } : {}),
+    ...(metadata.connector ? { connector: metadata.connector } : {}),
+  } };
 }
 
 /** Fill gaps in the adapter's ranked search using only descriptors admitted to this run. */
@@ -34,7 +45,7 @@ function appendDescriptorMatches(
       found.set(entry.id, { id: entry.id, description: entry.description, source: entry.source, score: 0,
         ...(entry.readOnly === undefined ? {} : { readOnly: entry.readOnly }),
         ...(entry.sideEffects === undefined ? {} : { sideEffects: entry.sideEffects }),
-        ...(entry.metadata?.approval ? { metadata: { approval: entry.metadata.approval } } : {}),
+        ...discoveryMetadata({ entry }),
       });
     }
   }
@@ -71,7 +82,7 @@ export function createRunToolCatalog(
           // Ranked adapters cannot replace the approval class captured by this run's host.
           const { metadata: _adapterMetadata, ...ranked } = hit;
           found.set(hit.id, { ...ranked, description: entry.description,
-            ...(entry.metadata?.approval ? { metadata: { approval: entry.metadata.approval } } : {}),
+            ...discoveryMetadata({ entry }),
           });
         }
       }

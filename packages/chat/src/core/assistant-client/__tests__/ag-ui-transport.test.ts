@@ -707,3 +707,33 @@ it("pre-start failure cleans up the relay without turning P26 into success", asy
   expect(handlers.onDone).not.toHaveBeenCalled();
   expect(handlers.onError).not.toHaveBeenCalled();
 });
+
+
+it('defaults to the fetch agent and validates streamed AG-UI frames', async () => {
+  const fetchPort = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response([
+    { type: EventType.RUN_STARTED, threadId: 'c', runId: 'ag:1' },
+    { type: EventType.TEXT_MESSAGE_START, messageId: 'm', role: 'assistant' },
+    { type: EventType.TEXT_MESSAGE_CONTENT, messageId: 'm', delta: 'hello' },
+    { type: EventType.TEXT_MESSAGE_END, messageId: 'm' },
+    { type: EventType.RUN_FINISHED, threadId: 'c', runId: 'ag:1' },
+  ].map(event => `data: ${JSON.stringify(event)}\n\n`).join('')));
+  const client = createAgUiRunClient({ ports: {
+    endpoint: '/host/ag-ui', runIdPrefix: 'ag:', customEventNames: NAMES,
+    mintId: () => '1', fetch: fetchPort,
+  } });
+  const onDone = vi.fn();
+  const onError = vi.fn();
+  const done = new Promise<void>((resolve, reject) => {
+    onDone.mockImplementation(() => resolve());
+    onError.mockImplementation(reject);
+  });
+  await client.startAgUiRun({ input: { history, conversationId: 'c', signal: new AbortController().signal },
+    handlers: { onEvent: vi.fn(), onDone, onError } });
+  await done;
+  expect(fetchPort).toHaveBeenCalledWith('/host/ag-ui', expect.objectContaining({
+    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+  }));
+  expect(JSON.parse(String(fetchPort.mock.calls[0]?.[1]?.body))).toMatchObject({ threadId: 'c', runId: 'ag:1' });
+  expect(onDone).toHaveBeenCalledExactlyOnceWith([{ kind: 'text', text: 'hello' }]);
+  expect(onError).not.toHaveBeenCalled();
+});

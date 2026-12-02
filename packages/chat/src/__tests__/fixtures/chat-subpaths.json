@@ -108,16 +108,11 @@
       ]
     }
   },
-  "peerDependencies": {
-    "@ag-ui/core": "1.0.4"
-  },
-  "peerDependenciesMeta": {
-    "@ag-ui/core": {
-      "optional": true
-    }
-  },
+  "peerDependencies": {},
+  "peerDependenciesMeta": {},
   "dependencies": {
-    "@jini-ai/agent-runtime": "workspace:*"
+    "@jini-ai/agent-runtime": "workspace:*",
+    "@ag-ui/core": "1.0.4"
   },
   "devDependencies": {
     "@ag-ui/core": "1.0.4"

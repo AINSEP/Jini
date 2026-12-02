@@ -24,6 +24,11 @@ import { useRunStream, type StartRunOptions, type UseRunStreamResult } from './u
 export interface UseConversationOptions extends UserTextRedactionOptions {
   report?: Pick<Logger, 'error'> | undefined;
   useRunStreamHook?: typeof useRunStream;
+  /** Host readiness gate shared with composer sends; defaults to ready for legacy hosts. */
+  turnReady?: boolean;
+  /** Restore opaque grant context after reload, using V1's original user identity.
+   * Return current authorized grants only; this hook never persists context or grants in messages. */
+  resolveRetryContext?: (required: { userMessageId: string }, options?: {}) => RunContext | undefined;
   transport: ChatTransport;
   initialMessages?: ChatMessage[];
   /** Optional host loader and browser ports, e.g. `{ loadMessages, visibility: document, focus: window }`; refresh stays passive. */
@@ -145,6 +150,8 @@ interface ConversationSession {
   messagesRef: { current: ChatMessage[] };
   activeAssistantIdRef: { current: string | null };
   attemptRef: { current: ConversationAttempt | null };
+  requestContexts: Map<string, RunContext>;
+  refusedInputRef: { current: ChatMessage | null };
   setMessagesState: Dispatch<SetStateAction<ChatMessage[]>>;
   setScrollIntent: Dispatch<SetStateAction<boolean>>;
   setSendRefused: Dispatch<SetStateAction<boolean>>;
@@ -159,6 +166,8 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   const [sendRefused, setSendRefused] = useState(false);
   const activeAssistantIdRef = useRef<string | null>(null);
   const attemptRef = useRef<ConversationAttempt | null>(null);
+  const requestContexts = useRef(new Map<string, RunContext>()).current;
+  const refusedInputRef = useRef<ChatMessage | null>(null);
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const onDuplicate = useCallback((settlement: DuplicateRunSettlement) => settleConversationDuplicate({
@@ -166,7 +175,7 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   }), []);
   const run = useRunStreamHook({ transport }, { report: options.report, onDuplicate });
   const session: ConversationSession = { options, run, createMessageId: options.createMessageId ?? defaultMessageId,
-    messagesRef, activeAssistantIdRef, attemptRef, setMessagesState, setScrollIntent, setSendRefused };
+    messagesRef, activeAssistantIdRef, attemptRef, requestContexts, refusedInputRef, setMessagesState, setScrollIntent, setSendRefused };
   useEffect(() => subscribeConversationRefresh({ session }), [options.refreshSignal, run.isStreaming, options.report]);
   // Initial messages are read once. Hosts remount the pane on conversation switch.
   const initialMessagesRef = useRef(options.initialMessages);
@@ -273,7 +282,11 @@ async function sendConversationMessage({ session, content, sendOptions }: {
   session: ConversationSession; content: string; sendOptions: SendMessageOptions;
 }, _options = {}): Promise<void> {
   const { options, run, createMessageId, messagesRef, activeAssistantIdRef, attemptRef, setMessagesState, setScrollIntent, setSendRefused } = session;
-  const userMessage = pendingUserMessage({ content, sendOptions, createMessageId }, options);
+  if (options.turnReady === false) return;
+  const userMessage = reusableRefusedInput({ session, content, sendOptions })
+    ?? pendingUserMessage({ content, sendOptions, createMessageId }, options);
+  sendOptions = correlatedSendOptions({ session, userMessage, sendOptions });
+  session.refusedInputRef.current = null;
   const resolvedAgentId = sendOptions.agentId ?? options.agentId;
   const assistantMessage = pendingAssistantMessage({ id: createMessageId() }, { agentId: resolvedAgentId });
   const attempt: ConversationAttempt = { assistantId: assistantMessage.id, replaced: [], duplicate: false };
@@ -289,6 +302,7 @@ async function sendConversationMessage({ session, content, sendOptions }: {
   if (!accepted && !attempt.duplicate) {
     // Retain the refusal reason beside the composer after its speculative bubbles are removed.
     setMessagesState(previous => previous.filter(message => message.id !== userMessage.id && message.id !== assistantMessage.id));
+    session.refusedInputRef.current = userMessage;
     setSendRefused(true);
     return;
   }
@@ -301,10 +315,12 @@ async function retryConversationMessage({ session, assistantMessageId }: {
   session: ConversationSession; assistantMessageId: string;
 }, _options = {}): Promise<void> {
   const { options, run, createMessageId, messagesRef, activeAssistantIdRef, attemptRef, setMessagesState, setScrollIntent } = session;
+  if (options.turnReady === false || run.isStreaming) return;
   const idx = messagesRef.current.findIndex(message => message.id === assistantMessageId);
   if (idx <= 0) return;
   const priorUser = messagesRef.current[idx - 1];
   if (!priorUser || priorUser.role !== 'user') return;
+  const context = retryRequestContext({ session, userMessageId: priorUser.id });
   const history = redactUserHistory({ history: messagesRef.current.slice(0, idx) }, options);
   // Each explicit Retry is a fresh reply/provider attempt; retain the replaced tail for duplicates.
   const failedAgentId = messagesRef.current[idx]!.agentId;
@@ -319,7 +335,8 @@ async function retryConversationMessage({ session, assistantMessageId }: {
   const resolvedAgentId = resetAssistant.agentId ?? options.agentId;
   // Retry resends attachments and folders with the original user identity, including redaction.
   const sendOptions: SendMessageOptions = { ...(priorUser.folders !== undefined ? { folders: priorUser.folders } : {}),
-    ...(priorUser.attachments !== undefined ? { attachments: priorUser.attachments } : {}) };
+    ...(priorUser.attachments !== undefined ? { attachments: priorUser.attachments } : {}),
+    ...(context === undefined ? {} : { context }) };
   await run.start(runStartInput({ userMessageId: priorUser.id, assistantMessageId: resetAssistant.id,
     history, conversationId: options.conversationId ?? null, sendOptions }, { agentId: resolvedAgentId }));
 }
@@ -328,12 +345,54 @@ async function cancelConversationAndWait({ session }: { session: ConversationSes
   const { run, activeAssistantIdRef, setMessagesState } = session;
   const assistantId = activeAssistantIdRef.current;
   await run.cancelAndWait();
-  // Send now may replace ownership before React commits the terminal update; settle the captured row.
-  setMessagesState(previous => previous.map(message => message.id === assistantId
-    && !isTerminalRunStatus({ status: message.runStatus })
-    ? { ...message, runStatus: 'canceled', endedAt: Date.now() } : message));
+  const terminal = run.getTerminalOutcome?.();
+  // Reservations can settle before React commits the terminal projection. Preserve that receipt.
+  setMessagesState(previous => previous.map(message => {
+    if (message.id !== assistantId || isTerminalRunStatus({ status: message.runStatus })) return message;
+    const events = terminal ? mergeRunEvents({ saved: message.events, incoming: terminal.events }, {}) : message.events;
+    return { ...message, runStatus: terminal?.status ?? 'canceled', endedAt: Date.now(),
+      ...(terminal?.runId ? { runId: terminal.runId } : {}),
+      ...(events ? { events, content: preserveAssistantContent({ saved: message.content,
+        incoming: assistantContentFromEvents({ events }) }, {}) } : {}),
+    };
+  }));
 }
 
 function mergeSavedMessages({ previous, saved }: { previous: ChatMessage[]; saved: ChatMessage[] }): ChatMessage[] {
   return [...new Map([...previous, ...saved].map(message => [message.id, message])).values()];
+}
+
+/** Refused input keeps its V1 identity only when text and staged files still describe that input. */
+function reusableRefusedInput({ session, content, sendOptions }: {
+  session: ConversationSession; content: string; sendOptions: SendMessageOptions;
+}, _options = {}): ChatMessage | null {
+  const prior = session.refusedInputRef.current;
+  if (!prior || sendOptions.acceptedInputs) return null;
+  const redacted = redactUserMessage<ChatMessage>({ message: { ...prior, content } }, session.options).message;
+  if (redacted.content !== prior.content) return null;
+  if (JSON.stringify(prior.attachments ?? []) !== JSON.stringify(sendOptions.attachments ?? [])) return null;
+  if (JSON.stringify(prior.folders ?? []) !== JSON.stringify(sendOptions.folders ?? [])) return null;
+  return prior;
+}
+
+/** Keep host grants opaque and outside persisted rows, keyed by the existing original request ID. */
+function correlatedSendOptions({ session, userMessage, sendOptions }: {
+  session: ConversationSession; userMessage: ChatMessage; sendOptions: SendMessageOptions;
+}, _options = {}): SendMessageOptions {
+  const isRetry = session.refusedInputRef.current?.id === userMessage.id;
+  const context = isRetry ? retryRequestContext({ session, userMessageId: userMessage.id }) : sendOptions.context;
+  if (context !== undefined) session.requestContexts.set(userMessage.id, context);
+  const { context: _previousContext, ...rest } = sendOptions;
+  return { ...rest, ...(context === undefined ? {} : { context }) };
+}
+
+/** A host resolver replaces cached authority, including an explicit absence after revocation. */
+function retryRequestContext({ session, userMessageId }: {
+  session: ConversationSession; userMessageId: string;
+}, _options = {}): RunContext | undefined {
+  if (!session.options.resolveRetryContext) return session.requestContexts.get(userMessageId);
+  const context = session.options.resolveRetryContext({ userMessageId }, {});
+  if (context === undefined) session.requestContexts.delete(userMessageId);
+  else session.requestContexts.set(userMessageId, context);
+  return context;
 }

@@ -28,6 +28,7 @@
  * host renderer draws it is a separate concern this package has no opinion on.
  */
 import { z } from 'zod/v3';
+import { numericFormulaFunction } from './numeric-formula.js';
 import {
   AccessibilityAttributesSchema,
   ActionSchema,
@@ -50,6 +51,9 @@ export interface FunctionSpec {
   readonly callableFrom: CallableFrom;
   /** Pure implementation, only present for functions this port can actually evaluate. A function present in `functions` but with no `impl` is registered (so `callableFrom` checks against it are meaningful and testable) but cannot be evaluated — `resolve.ts` reports that as a distinct, non-crashing "not implemented" resolution failure rather than pretending it doesn't exist. */
   readonly impl?: (args: Record<string, unknown>) => unknown;
+  /** Opt-in for functions that validate absent inputs themselves. Other functions retain
+   * PATH_NOT_FOUND propagation; the data model's null-as-deletion semantics do not change. */
+  readonly missingBindings?: 'null';
 }
 
 /**
@@ -371,6 +375,7 @@ export function createLabCatalog(_required: Record<string, never>, _optional: Re
   ]);
 
   const functions = new Map<string, FunctionSpec>([
+    ['jini.numericFormula', numericFormulaFunction],
     ['and', { returnType: 'boolean', callableFrom: 'rendererOnly', impl: and }],
     ['or', { returnType: 'boolean', callableFrom: 'rendererOnly', impl: or }],
     ['not', { returnType: 'boolean', callableFrom: 'rendererOnly', impl: not }],
