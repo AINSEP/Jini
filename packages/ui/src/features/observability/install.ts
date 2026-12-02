@@ -16,6 +16,7 @@ import { installBootTimingObserver, type BootTimingOptions } from './boot-timing
 import { installVisibilityObserver, type VisibilityObserverOptions } from './visibility.js';
 import { installWhiteScreenDetector, type WhiteScreenDetectorOptions } from './white-screen.js';
 import type { SafetyEventReporter } from './ports.js';
+import { resolveObserverWindow } from './observer-window.js';
 
 export interface WebObservabilityOptions {
   /** Applied to every observer below unless that observer's own nested
@@ -28,7 +29,11 @@ export interface WebObservabilityOptions {
   whiteScreen?: Omit<WhiteScreenDetectorOptions, 'reporter'>;
 }
 
-let installed = false;
+// Every observer below attaches to the global window (the white-screen
+// detector reads only the global document, so the bundle is not offered for an
+// injected window). That window owns the "already installed" fact; a WeakSet
+// keeps it without pinning the window. Individual observers accept a `target`.
+const installedWindows = new WeakSet<Window>();
 
 /**
  * Installs every always-on observer. Idempotent per page load; returns a
@@ -38,9 +43,9 @@ let installed = false;
  * @overallScore 100
  */
 export function installWebObservability(options: WebObservabilityOptions = {}): () => void {
-  if (installed) return () => undefined;
-  if (typeof window === 'undefined') return () => undefined;
-  installed = true;
+  const target = resolveObserverWindow({});
+  if (!target || installedWindows.has(target)) return () => undefined;
+  installedWindows.add(target);
 
   const { reporter } = options;
   const teardowns: Array<() => void> = [
@@ -59,6 +64,6 @@ export function installWebObservability(options: WebObservabilityOptions = {}): 
         // best-effort — a teardown failure must never propagate.
       }
     }
-    installed = false;
+    installedWindows.delete(target);
   };
 }

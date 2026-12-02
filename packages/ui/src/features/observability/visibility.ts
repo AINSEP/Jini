@@ -13,12 +13,18 @@
  *     shells (Electron-style renderers) right before teardown.
  */
 import { noopSafetyEventReporter, type SafetyEventReporter } from './ports.js';
+import { resolveObserverWindow } from './observer-window.js';
 
 export interface VisibilityObserverOptions {
   reporter?: SafetyEventReporter | undefined;
+  /** Window whose session is measured (its document's `visibilitychange`
+   *  and its own `pagehide`). Defaults to the global `window`. */
+  target?: Window | undefined;
 }
 
-let installed = false;
+// One session per page lifetime of a window, so that window owns the
+// "already installed" fact; a WeakSet keeps it without pinning the window.
+const installedWindows = new WeakSet<Window>();
 
 interface SessionTimes {
   pageStart: number;
@@ -34,27 +40,32 @@ interface SessionTimes {
  */
 export function installVisibilityObserver(options: VisibilityObserverOptions = {}): () => void {
   const reporter = options.reporter ?? noopSafetyEventReporter;
-  if (installed) return () => undefined;
-  if (typeof document === 'undefined') return () => undefined;
-  installed = true;
+  const target = resolveObserverWindow({ target: options.target });
+  if (!target || installedWindows.has(target)) return () => undefined;
+  // Mirrors the historical `typeof document` guard: no document, no session.
+  const doc: Document | undefined = target.document;
+  if (typeof doc === 'undefined') return () => undefined;
+  installedWindows.add(target);
 
+  // Read the window's clock on every call, as the global `performance.now()` was.
+  const clock = { now: (): number => target.performance.now() };
   const times: SessionTimes = {
-    pageStart: performance.now(),
-    lastChange: performance.now(),
+    pageStart: clock.now(),
+    lastChange: clock.now(),
     foregroundMs: 0,
-    lastState: document.visibilityState,
+    lastState: doc.visibilityState,
   };
 
   const onVisibilityChange = (): void => {
-    const now = performance.now();
+    const now = clock.now();
     const delta = now - times.lastChange;
     if (times.lastState === 'visible') {
       times.foregroundMs += delta;
     }
     times.lastChange = now;
-    times.lastState = document.visibilityState;
+    times.lastState = doc.visibilityState;
     reporter('client_visibility_change', {
-      to_state: document.visibilityState,
+      to_state: doc.visibilityState,
       // How long the *previous* state lasted — distinguishes "blinked at
       // a notification" (~500 ms hidden) from "left for lunch" (~30 min).
       previous_state_duration_ms: Math.round(delta),
@@ -62,7 +73,7 @@ export function installVisibilityObserver(options: VisibilityObserverOptions = {
   };
 
   const onPageHide = (): void => {
-    const now = performance.now();
+    const now = clock.now();
     if (times.lastState === 'visible') {
       times.foregroundMs += now - times.lastChange;
     }
@@ -72,12 +83,12 @@ export function installVisibilityObserver(options: VisibilityObserverOptions = {
     });
   };
 
-  document.addEventListener('visibilitychange', onVisibilityChange);
-  window.addEventListener('pagehide', onPageHide);
+  doc.addEventListener('visibilitychange', onVisibilityChange);
+  target.addEventListener('pagehide', onPageHide);
 
   return () => {
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    window.removeEventListener('pagehide', onPageHide);
-    installed = false;
+    doc.removeEventListener('visibilitychange', onVisibilityChange);
+    target.removeEventListener('pagehide', onPageHide);
+    installedWindows.delete(target);
   };
 }

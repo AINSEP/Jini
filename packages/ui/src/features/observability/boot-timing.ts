@@ -14,16 +14,21 @@
  * consent gating — that call belongs to whatever host wires the
  * {@link SafetyEventReporter}, not to this module.
  *
- * Fires at most once per page load (per provider instance — see
- * `installBootTimingObserver`'s module-level guard).
+ * Fires at most once per page load of the observed window (see
+ * `capturedWindows` below).
  */
 import { noopSafetyEventReporter, type SafetyEventReporter } from './ports.js';
+import { resolveObserverWindow } from './observer-window.js';
 
 export interface BootTimingOptions {
   reporter?: SafetyEventReporter | undefined;
+  /** Window whose page load is timed. Defaults to the global `window`. */
+  target?: Window | undefined;
 }
 
-let captured = false;
+// "Captured" is a fact about one window's page load, so the window owns it.
+// A WeakSet keeps that per-window without pinning a closed window in memory.
+const capturedWindows = new WeakSet<Window>();
 
 /**
  * Installs the boot-timing observer. Safe to call multiple times — only
@@ -34,40 +39,40 @@ let captured = false;
  */
 export function installBootTimingObserver(options: BootTimingOptions = {}): () => void {
   const reporter = options.reporter ?? noopSafetyEventReporter;
-  if (typeof window === 'undefined') return () => undefined;
-  if (typeof performance === 'undefined') return () => undefined;
-  if (captured) return () => undefined;
+  const target = resolveObserverWindow({ target: options.target });
+  if (!target) return () => undefined;
+  if (typeof target.performance === 'undefined') return () => undefined;
+  if (capturedWindows.has(target)) return () => undefined;
 
   const onReady = (): void => {
-    if (captured) return;
-    captured = true;
+    if (capturedWindows.has(target)) return;
+    capturedWindows.add(target);
     // Defer to the next idle tick so we capture the post-load timings
     // (loadEventEnd is set synchronously inside the `load` handler).
-    schedule(() => emit(reporter));
+    schedule(target, () => emit(target, reporter));
   };
 
   // Three possible states on install: still loading, interactive, or
   // already complete (HMR / dev / fast paths). Cover all three.
-  if (document.readyState === 'complete') {
+  if (target.document.readyState === 'complete') {
     onReady();
   } else {
-    window.addEventListener('load', onReady, { once: true });
+    target.addEventListener('load', onReady, { once: true });
   }
 
   return () => {
-    captured = true;
-    window.removeEventListener('load', onReady);
+    capturedWindows.add(target);
+    target.removeEventListener('load', onReady);
   };
 }
 
 // `schedule`'s only call site (`onReady`, inside `installBootTimingObserver`)
-// only ever runs after that function's own `typeof window === 'undefined'`
-// guard has already passed, so a second check here was dead code for every
-// real call — removed rather than tested around (see
-// archived UI provenance ledger's 2026-07-22 dated entry).
-function schedule(fn: () => void): void {
+// only ever runs with a window that function already resolved, so no
+// `typeof window` re-check is needed here (see archived UI provenance
+// ledger's 2026-07-22 dated entry).
+function schedule(target: Window, fn: () => void): void {
   const rIC = (
-    window as unknown as {
+    target as unknown as {
       requestIdleCallback?: (cb: () => void, options?: { timeout: number }) => number;
     }
   ).requestIdleCallback;
@@ -78,12 +83,12 @@ function schedule(fn: () => void): void {
   setTimeout(fn, 50);
 }
 
-function emit(reporter: SafetyEventReporter): void {
+function emit(target: Window, reporter: SafetyEventReporter): void {
   // PerformanceNavigationTiming is the modern shape; Navigation Timing v1
   // (`performance.timing`) is deprecated but still present in some engines
   // — preferred the typed v2 surface and only fall back when
   // getEntriesByType returns nothing.
-  const nav = readNavigationTiming();
+  const nav = readNavigationTiming(target.performance);
   if (!nav) return;
 
   reporter('client_boot_timing', {
@@ -94,15 +99,12 @@ function emit(reporter: SafetyEventReporter): void {
     load_event_ms: round(nav.loadEventStart),
     transfer_size_bytes:
       typeof nav.transferSize === 'number' && nav.transferSize > 0 ? nav.transferSize : undefined,
-    // `emit` is only ever reached via `onReady`, which itself only ever
-    // runs after `installBootTimingObserver` has already read
-    // `document.readyState` directly (unconditionally, no `typeof` guard)
-    // earlier in the same call — so `document` is provably already
-    // resolvable in global scope by the time this line runs; a `typeof
-    // document !== 'undefined'` re-check here was dead code for every real
-    // call, removed rather than tested around (see
-    // archived UI provenance ledger's 2026-07-22 dated entry).
-    visibility_state: document.visibilityState,
+    // `emit` is only ever reached via `onReady`, which only runs after
+    // `installBootTimingObserver` has already read `target.document.readyState`
+    // unconditionally — so the document is provably present here and a
+    // `typeof` re-check would be dead code (see archived UI provenance
+    // ledger's 2026-07-22 dated entry).
+    visibility_state: target.document.visibilityState,
   });
 }
 
@@ -115,8 +117,8 @@ interface BootTimingsShape {
   transferSize?: number;
 }
 
-function readNavigationTiming(): BootTimingsShape | null {
-  const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+function readNavigationTiming(perf: Performance): BootTimingsShape | null {
+  const [entry] = perf.getEntriesByType('navigation') as PerformanceNavigationTiming[];
   if (entry) {
     return {
       navigationStart: entry.startTime,
@@ -130,7 +132,7 @@ function readNavigationTiming(): BootTimingsShape | null {
   // Legacy fallback — `performance.timing` returns absolute epoch
   // timestamps; normalise against navigationStart to match the v2-style
   // relative shape.
-  const legacy = (performance as unknown as { timing?: PerformanceTiming }).timing;
+  const legacy = (perf as unknown as { timing?: PerformanceTiming }).timing;
   if (!legacy) return null;
   const base = legacy.navigationStart;
   return {

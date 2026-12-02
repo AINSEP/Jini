@@ -10,17 +10,27 @@
  */
 import { telemetryUrl } from './telemetry-url.js';
 import { noopSafetyEventReporter, type SafetyEventReporter } from './ports.js';
+import { resolveObserverWindow } from './observer-window.js';
 
 const RESOURCE_TAGS: ReadonlySet<string> = new Set(['SCRIPT', 'LINK', 'IMG', 'IFRAME', 'AUDIO', 'VIDEO', 'SOURCE', 'TRACK']);
 
 export interface ResourceErrorObserverOptions {
   reporter?: SafetyEventReporter | undefined;
+  /** Window whose resource loads are watched. Defaults to the global `window`. */
+  target?: Window | undefined;
 }
 
-let installed = false;
+/** A window viewed as its own realm, so element checks use that realm's constructors. */
+type WindowRealm = Window & Pick<typeof globalThis, 'Element' | 'HTMLLinkElement' | 'HTMLScriptElement' |
+  'HTMLImageElement' | 'HTMLIFrameElement' | 'HTMLSourceElement' | 'HTMLTrackElement' | 'HTMLMediaElement'>;
+
+// The capturing `error` listener is registered on a window, so that window owns
+// the "already installed" fact; a WeakSet keeps it without pinning the window.
+const installedWindows = new WeakSet<Window>();
 
 /**
- * Installs the resource-error observer. Idempotent per page load.
+ * Installs the resource-error observer. Idempotent per page load of the
+ * observed window.
  *
  * @overallScore 100
  */
@@ -28,15 +38,16 @@ export function installResourceErrorObserver(
   options: ResourceErrorObserverOptions = {},
 ): () => void {
   const reporter = options.reporter ?? noopSafetyEventReporter;
-  if (installed) return () => undefined;
-  if (typeof window === 'undefined') return () => undefined;
-  installed = true;
+  const realm = resolveObserverWindow({ target: options.target }) as WindowRealm | undefined;
+  if (!realm || installedWindows.has(realm)) return () => undefined;
+  installedWindows.add(realm);
 
   const listener = (event: Event): void => {
     const target = event.target;
-    if (!(target instanceof Element)) return;
+    // Elements from an injected window fail a global `instanceof`; check that window's own constructor.
+    if (!(target instanceof realm.Element)) return;
     if (!RESOURCE_TAGS.has(target.tagName)) return;
-    const src = telemetryUrl({ value: readSrc(target) });
+    const src = telemetryUrl({ value: readSrc(target, realm) });
     if (typeof src !== 'string' || src.length === 0) return;
     reporter('client_resource_error', {
       tag: target.tagName.toLowerCase(),
@@ -50,21 +61,21 @@ export function installResourceErrorObserver(
   };
 
   // capture=true is required — resource error events do not bubble.
-  window.addEventListener('error', listener, /* useCapture */ true);
+  realm.addEventListener('error', listener, /* useCapture */ true);
 
   return () => {
-    window.removeEventListener('error', listener, /* useCapture */ true);
-    installed = false;
+    realm.removeEventListener('error', listener, /* useCapture */ true);
+    installedWindows.delete(realm);
   };
 }
 
-function readSrc(el: Element): string | null {
-  if (el instanceof HTMLLinkElement) return el.href;
-  if (el instanceof HTMLScriptElement) return el.src;
-  if (el instanceof HTMLImageElement) return el.src;
-  if (el instanceof HTMLIFrameElement) return el.src;
-  if (el instanceof HTMLSourceElement) return el.src;
-  if (el instanceof HTMLTrackElement) return el.src;
-  if (el instanceof HTMLMediaElement) return el.src;
+function readSrc(el: Element, realm: WindowRealm): string | null {
+  if (el instanceof realm.HTMLLinkElement) return el.href;
+  if (el instanceof realm.HTMLScriptElement) return el.src;
+  if (el instanceof realm.HTMLImageElement) return el.src;
+  if (el instanceof realm.HTMLIFrameElement) return el.src;
+  if (el instanceof realm.HTMLSourceElement) return el.src;
+  if (el instanceof realm.HTMLTrackElement) return el.src;
+  if (el instanceof realm.HTMLMediaElement) return el.src;
   return el.getAttribute('src') ?? el.getAttribute('href');
 }
