@@ -191,6 +191,11 @@ SUBPATHS["recovery/operation-lock"] = {
   dirs: ["recovery"],
   probe: `typeof m.createOperationLock === "function"`,
 };
+// Recovery registration ports are injected; loading this entry needs core, never a driver or host.
+SUBPATHS["recovery/tool-registrations"] = {
+  dirs: ["recovery", "tools", "core"],
+  probe: `typeof m.bindRecoveryTools === "function" && typeof m.buildRecoveryRegistrations === "function" && typeof m.contributeRecoveryTools === "function" && m.recoveryDerivedRisk instanceof Map && m.recoveryDerivedRisk.get("backup_execute_restore") === "mutates-durable-state"`,
+};
 SUBPATHS["recovery/agent-tools"] = {
   dirs: ["recovery"],
   probe: `typeof m.createRecoveryAgentToolCatalog === "function" && m.createRecoveryAgentToolCatalog({ backupWorkflowGuidance: "g", restorePointIdSource: "s" }).length === 7`,
@@ -356,9 +361,9 @@ describe("@jini-ai/db in an install with no database driver present", () => {
 
   it("exports exactly the subpaths under test (no root barrel that would load everything)", () => {
     const manifest = JSON.parse(readFileSync(join(fixtureDir, "node_modules/@jini-ai/db/package.json"), "utf8")) as { exports: Record<string, unknown>; typesVersions: { "*": Record<string, string[]> } };
-    expect(Object.keys(manifest.typesVersions["*"]).sort()).toEqual([...Object.keys(SUBPATHS).filter(s => !s.startsWith("recovery/")), "recovery/*", "package.json"].sort());
+    expect(Object.keys(manifest.typesVersions["*"]).sort()).toEqual([...Object.keys(SUBPATHS).filter(s => !s.startsWith("recovery/")), "recovery/*", "recovery/tool-registrations", "package.json"].sort());
     const exportKeys = Object.keys(manifest.exports);
-    expect(exportKeys.sort()).toEqual([...Object.keys(SUBPATHS).filter(s => !s.startsWith("recovery/")).map((s) => `./${s}`), "./recovery/*", "./package.json"].sort());
+    expect(exportKeys.sort()).toEqual([...Object.keys(SUBPATHS).filter(s => !s.startsWith("recovery/")).map((s) => `./${s}`), "./recovery/*", "./recovery/tool-registrations", "./package.json"].sort());
   });
 
   for (const [subpath, { dirs, probe }] of Object.entries(SUBPATHS)) {
