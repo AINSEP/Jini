@@ -828,7 +828,11 @@
       "./shell/components/AssistantDock/AssistantDock.state.hooks": "browser",
       "./shell/components/AssistantDock/DockChatPane": "browser",
       "./screens/plugins/AgentPlugins": "browser",
-      "./screens/plugins/Plugins": "browser"
+      "./screens/plugins/Plugins": "browser",
+      "./screens/plugins/agent-plugins-binding": "browser",
+      "./screens/plugins/plugins-binding": "browser",
+      "./screens/providers/providers-binding": "browser",
+      "./screens/settings/external-mcp-settings-binding": "browser"
     },
     "isolation": {
       "shared": [
@@ -5180,6 +5184,26 @@
       "types": "./dist/screens/plugins/Plugins.d.ts",
       "import": "./dist/screens/plugins/Plugins.js",
       "default": "./dist/screens/plugins/Plugins.js"
+    },
+    "./screens/plugins/agent-plugins-binding": {
+      "types": "./dist/screens/plugins/agent-plugins-binding.d.ts",
+      "import": "./dist/screens/plugins/agent-plugins-binding.js",
+      "default": "./dist/screens/plugins/agent-plugins-binding.js"
+    },
+    "./screens/plugins/plugins-binding": {
+      "types": "./dist/screens/plugins/plugins-binding.d.ts",
+      "import": "./dist/screens/plugins/plugins-binding.js",
+      "default": "./dist/screens/plugins/plugins-binding.js"
+    },
+    "./screens/providers/providers-binding": {
+      "types": "./dist/screens/providers/providers-binding.d.ts",
+      "import": "./dist/screens/providers/providers-binding.js",
+      "default": "./dist/screens/providers/providers-binding.js"
+    },
+    "./screens/settings/external-mcp-settings-binding": {
+      "types": "./dist/screens/settings/external-mcp-settings-binding.d.ts",
+      "import": "./dist/screens/settings/external-mcp-settings-binding.js",
+      "default": "./dist/screens/settings/external-mcp-settings-binding.js"
     }
   },
   "files": [
@@ -5799,6 +5823,18 @@
       ],
       "shell/components/AssistantDock/assistant-dock-props": [
         "./dist/shell/components/AssistantDock/assistant-dock-props.d.ts"
+      ],
+      "screens/plugins/agent-plugins-binding": [
+        "./dist/screens/plugins/agent-plugins-binding.d.ts"
+      ],
+      "screens/plugins/plugins-binding": [
+        "./dist/screens/plugins/plugins-binding.d.ts"
+      ],
+      "screens/providers/providers-binding": [
+        "./dist/screens/providers/providers-binding.d.ts"
+      ],
+      "screens/settings/external-mcp-settings-binding": [
+        "./dist/screens/settings/external-mcp-settings-binding.d.ts"
       ]
     }
   },
