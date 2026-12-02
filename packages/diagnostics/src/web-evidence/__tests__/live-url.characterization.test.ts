@@ -11,6 +11,20 @@ import { isEgressRefusal, reservedSegments, selectConnectedDestination } from ".
 
 const origin = "https://site.example";
 
+test.each([
+  [[{ baseUrl: "https://undated.example", sealed: null }, { baseUrl: origin, sealed: null, updatedAt: "2026-01-02" }], origin],
+  [[{ baseUrl: origin, sealed: null, updatedAt: "2026-01-02" }, { baseUrl: "https://undated.example", sealed: null }], origin],
+  [[{ baseUrl: origin, sealed: null }, { baseUrl: "https://undated.example", sealed: null }], origin],
+] as const)("connected destination treats missing update times as oldest: %j", async (rows, expected) => {
+  assert.deepEqual(await listKnownLiveOrigins({
+    workspaceId: "w", selectConnectedDestination,
+    publishContentPeerRepo: { listByWorkspace: async input => {
+      assert.deepEqual(input, { workspaceId: "w" });
+      return rows;
+    } },
+  }), [expected]);
+});
+
 function peer(required: { baseUrl: string; updatedAt: string; keyed: boolean }, _optional = {}) {
   return { baseUrl: required.baseUrl, sealed: required.keyed ? { keyId: "test" } : null, updatedAt: required.updatedAt };
 }

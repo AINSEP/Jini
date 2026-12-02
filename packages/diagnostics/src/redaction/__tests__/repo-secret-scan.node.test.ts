@@ -1,6 +1,67 @@
 import { expect, it, vi } from "vitest";
 import { createRepoSecretCheck, scanRepoForSecrets, scanGitHistoryForSecrets } from "../repo-secret-scan.node.js";
 
+it("skips directories and oversized files but scans a regular file exactly at the byte cap", () => {
+  const secret = "ghp_" + "B".repeat(36);
+  const reads: string[] = [];
+  const stats: string[] = [];
+  const runner: Parameters<typeof scanRepoForSecrets>[0]["runner"] = (args, options) => {
+    expect(args).toEqual(["ls-files", "-z"]);
+    expect(options).toEqual({ cwd: "/synthetic", encoding: "utf8" });
+    return "directory.txt\0oversized.txt\0boundary.txt\0";
+  };
+  const violations = scanRepoForSecrets({ repoRoot: "/synthetic", runner,
+    policy: { selectPath: () => true, maxScanBytes: secret.length, isAllowlisted: () => false },
+    fs: {
+      statSync(file) {
+        stats.push(file);
+        if (file === "/synthetic/directory.txt") return { size: 1, isFile: () => false };
+        if (file === "/synthetic/oversized.txt") return { size: secret.length + 1, isFile: () => true };
+        if (file === "/synthetic/boundary.txt") return { size: secret.length, isFile: () => true };
+        throw new Error(`Unexpected stat: ${file}`);
+      },
+      readFileSync(file) {
+        reads.push(file);
+        if (file !== "/synthetic/boundary.txt") throw new Error(`Unexpected read: ${file}`);
+        return Buffer.from(secret);
+      },
+    },
+  });
+  expect(stats).toEqual(["/synthetic/directory.txt", "/synthetic/oversized.txt", "/synthetic/boundary.txt"]);
+  expect(reads).toEqual(["/synthetic/boundary.txt"]);
+  expect(violations).toEqual([
+    { file: "boundary.txt", patternName: "GitHub personal access token (classic, ghp_)", line: 1 },
+  ]);
+});
+
+// A partial duplicate header must not erase the finding from its earlier complete record.
+it.each(["unterminated header", "first blob\n"])(
+  "retains earlier findings when historical batch output ends with %j", brokenRecord => {
+    const secret = "ghp_" + "C".repeat(36);
+    const text = `first\n${secret}`;
+    const calls: unknown[] = [];
+    const runner: Parameters<typeof scanGitHistoryForSecrets>[0]["runner"] = (args, options) => {
+      calls.push({ args, options });
+      if (args[0] === "log") return "first.txt\0second.txt\0";
+      if (args[0] === "rev-list") return "first first.txt\nsecond second.txt\n";
+      if (args[1] === "--batch-check=%(objectname) %(objecttype)") return "first blob\nsecond blob\n";
+      if (args[1] === "--batch") return `first blob ${text.length}\n${text}\n${brokenRecord}`;
+      throw new Error(`Unexpected Git request: ${args.join(" ")}`);
+    };
+    expect(scanGitHistoryForSecrets({ repoRoot: "/synthetic", runner,
+      policy: { selectPath: () => true, maxScanBytes: 1024, isAllowlisted: () => false },
+    })).toEqual([
+      { file: "first.txt", patternName: "GitHub personal access token (classic, ghp_)", line: 2 },
+    ]);
+    expect(calls).toEqual([
+      { args: ["log", "--all", "-m", "--no-renames", "--format=", "--name-only", "-z"], options: { cwd: "/synthetic", encoding: "utf8", maxBuffer: 256 * 1024 * 1024 } },
+      { args: ["rev-list", "--objects", "--all"], options: { cwd: "/synthetic", encoding: "utf8", maxBuffer: 256 * 1024 * 1024 } },
+      { args: ["cat-file", "--batch-check=%(objectname) %(objecttype)"], options: { cwd: "/synthetic", encoding: "utf8", input: "first\nsecond\n", maxBuffer: 256 * 1024 * 1024 } },
+      { args: ["cat-file", "--batch"], options: { cwd: "/synthetic", encoding: "latin1", input: "first\nsecond\n", maxBuffer: 512 * 1024 * 1024 } },
+    ]);
+  },
+);
+
 it("scans synthetic tracked/history bytes with the same findings and redaction", () => {
   const secret = "ghp_" + "A".repeat(36);
   let text = "safe";
