@@ -283,3 +283,38 @@ it('returns an exhausted forward page without inventing a continuation position'
   });
   expect(h.getCalls).toEqual(['c']);
 });
+
+it('refuses a list whose opaque continuation leaves no room for a chat', async () => {
+  const requests: unknown[] = [];
+  const history = reader();
+  history.list = async (required, optional) => {
+    requests.push([required, optional]);
+    if (requests.length > 1) throw new Error('Unexpected retry of an unreturnable page');
+    return { items: [{ id: 'c', title: 'Saved', titleSource: 'manual', createdAt: 1,
+      updatedAt: 2, messageCount: 3, firstUserLine: 'hello' }], nextCursor: 'c'.repeat(40_000) };
+  };
+  const h = harness({ history });
+  await expect(h.call('assistant_chats_list', { limit: 1 })).rejects.toMatchObject({
+    name: 'ToolInputError', message: 'Chat list exceeds its response size limit.',
+  });
+  expect(requests).toEqual([[{}, { limit: 1 }]]);
+  expect(h.callers).toEqual(['authenticated-owner']);
+});
+
+it('refuses an overfull host page when trimming cannot decrease the requested limit', async () => {
+  const requests: unknown[] = [];
+  const history = reader();
+  // Fault injection: a host reader ignores limit=1. Retrying at the same or a larger limit
+  // cannot make progress, so the tool must refuse rather than loop or skip conversations.
+  history.list = async (required, optional) => {
+    requests.push([required, optional]);
+    if (requests.length > 1) throw new Error('Unexpected retry without a smaller limit');
+    return { items: Array.from({ length: 10 }, (_, index) => ({ id: `c${index}`,
+      title: '\u0001'.repeat(300), titleSource: 'manual' as const, createdAt: 1,
+      updatedAt: 2, messageCount: 3, firstUserLine: '\u0001'.repeat(500) })), nextCursor: null };
+  };
+  await expect(harness({ history }).call('assistant_chats_list', { limit: 1 })).rejects.toMatchObject({
+    name: 'ToolInputError', message: 'Chat list exceeds its response size limit.',
+  });
+  expect(requests).toEqual([[{}, { limit: 1 }]]);
+});
