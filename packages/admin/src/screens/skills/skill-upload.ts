@@ -1,23 +1,8 @@
 import type { SkillInstallPayload } from "@jini-ai/core/contracts/site/skill-install";
 import { MAX_SKILL_BYTES, MAX_SKILL_FILES, SKILL_UPLOAD_LIMIT_MESSAGE } from "./skill-upload-limits.js";
 
-/** Only these local validation/read keys may bypass the host's private-error fallback. */
-type SkillUploadMessageKey =
-  | typeof SKILL_UPLOAD_LIMIT_MESSAGE
-  | "Choose a skill folder, ZIP, or SKILL.md."
-  | "Skill upload has no first file."
-  | "Could not read skill files.";
-
-/** Keeps the browser cause for details while selecting fixed, translatable guidance. */
-export class SkillUploadFailure extends Error {
-  readonly messageKey: SkillUploadMessageKey;
-
-  constructor({ messageKey, cause }: { messageKey: SkillUploadMessageKey; cause?: unknown }, _optional = {}) {
-    super(messageKey, { cause });
-    this.name = "SkillUploadFailure";
-    this.messageKey = messageKey;
-  }
-}
+import { SkillUploadFailure } from "../../core/skill-upload-failure.js";
+export { SkillUploadFailure } from "../../core/skill-upload-failure.js";
 
 async function base64({ file }: { file: File }, _optional = {}) {
   const buffer = await file.arrayBuffer().catch((cause: unknown) => {

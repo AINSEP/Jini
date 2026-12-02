@@ -38,6 +38,9 @@
           "./model-discovery-native.js",
           "./model-discovery-sdk.js"
         ]
+      },
+      "entries": {
+        "./model-selection": "core"
       }
     }
   },

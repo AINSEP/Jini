@@ -1,3 +1,5 @@
+import { originOf } from "../core/provider-locations.js";
+export { findReservedPath, originOf } from "../core/provider-locations.js";
 import type { SourceControlProviderOperations, SourceControlProviderRegistry, LoadedSourceControlProvider, ProviderCatalogPort, SourceControlProviderModule, DescriptorExtensionReader, SourceControlProviderDescriptor, SourceControlProviderKit } from './contracts.js';
 import { isNonArrayRecord, parseSchemaV1Document } from '@jini-ai/core/records';
 import { descriptorLabel } from '../core/descriptor-fields.js';
@@ -167,18 +169,9 @@ export async function buildSourceControlProviderForApi<Kit = SourceControlProvid
   if (picked.ok) return picked;
   return { ...picked, refusals: built.refusals };
 }
-/** Find the folder or ancestor that has provider-defined reserved semantics, ignoring case. */
-export function findReservedPath(required: { folder: string }, optional: { reservedPaths?: readonly string[] } = {}): string | undefined {
-  const lower = required.folder.toLowerCase();
-  return optional.reservedPaths?.find(reserved => lower === reserved.toLowerCase() || lower.startsWith(`${reserved.toLowerCase()}/`));
-}
 /** Workflow recognition is case-sensitive and relative to repository root. */
 export function isUnderWorkflowPath(required: { filePath: string }, optional: { workflowPaths?: readonly string[] } = {}): boolean {
   return optional.workflowPaths?.some(folder => required.filePath.startsWith(`${folder}/`)) ?? false;
-}
-/** URL origin or undefined for malformed URLs. */
-export function originOf(required: { url: string }, _optional: Record<string, never> = {}): string | undefined {
-  try { return new URL(required.url).origin; } catch { return undefined; }
 }
 /** Exact API-origin match first; a sole provider may serve a self-hosted origin. */
 export function pickSourceControlProviderForApi<Provider extends { apiOrigin: string }>(required: { providers: readonly Provider[]; baseUrl: string; noProviderMessage: string }, optional: { missingProviderMessage?: (required: { origin: string | undefined; baseUrl: string }) => string } = {}): { ok: true; provider: Provider } | { ok: false; message: string } {

@@ -1,7 +1,7 @@
 import { formatUserFacingError, type UserFacingError, type UserFacingErrorOptions } from "@jini-ai/core";
 
 import { type Translate } from '@jini-ai/core/text';
-import { SkillUploadFailure } from "./skill-upload.js";
+import { SkillUploadFailure } from "../../core/skill-upload-failure.js";
 
 /** The host's transport error class, read only for the server incident ID its JSON body may carry. */
 type SkillFailureApiError = abstract new (...args: never[]) => Error & { readonly body?: Readonly<Record<string, unknown>> | undefined };

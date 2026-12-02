@@ -857,7 +857,18 @@
         "src/screens/skills/skill-drop.ts",
         "src/screens/settings/rules.ts",
         "src/shell/components/AssistantDock/local-cli-selection-echo.ts",
-        "src/screens/plugins/resolve-composer-discovery-outcome.ts"
+        "src/screens/plugins/resolve-composer-discovery-outcome.ts",
+        "src/media/rules.ts",
+        "src/agent-plugins/rules.ts",
+        "src/screens/media/hooks/use-edit-media-modal.hooks.ts",
+        "src/posts/posts-i18n/posts-list-i18n.ts",
+        "src/posts/posts-i18n/posts-trash-dialog-i18n.ts",
+        "src/posts/posts-i18n/posts-list-sort-i18n.ts",
+        "src/shell/components/AssistantDock/chat-display-preferences.ts",
+        "src/shell/components/AssistantDock/assistant-runtime-preferences.ts",
+        "src/screens/skills/SkillInstallConfirmation.tsx",
+        "src/screens/skills/skills-i18n.ts",
+        "src/screens/skills/skill-failure.ts"
       ],
       "forbidden": {
         "universal": [
@@ -1169,7 +1180,18 @@
         "./screens/settings/settings-ui-bindings": "browser",
         "./pages/page-editor-host": "pages",
         "./pages/hooks/page-editor-host.hooks": "pages",
-        "./shell/components/AssistantDock/AssistantDock.binding": "browser"
+        "./shell/components/AssistantDock/AssistantDock.binding": "browser",
+        "./shell/components/AssistantDock/AssistantDock": "browser",
+        "./shell/components/AssistantDock/AssistantDock.state.hooks": "browser",
+        "./shell/components/AssistantDock/DockChatPane": "browser",
+        "./shell/hooks/use-conversation-deep-link": "browser",
+        "./shell/components/AssistantDock/hooks/messages-change.hooks": "browser",
+        "./shell/components/AssistantDock/DockCleanupHeader": "browser",
+        "./shell/components/AssistantDock/assistant-dock-props": "browser",
+        "./shell/components/AssistantDock/hooks/runtime-access.hooks": "browser",
+        "./shell/components/AssistantDock/hooks/execution-config.hooks": "browser",
+        "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser",
+        "./shell/lib/execution-settings-ledger": "core"
       }
     },
     "optionalPeers": {

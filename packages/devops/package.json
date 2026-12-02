@@ -181,7 +181,8 @@
     },
     "isolation": {
       "shared": [
-        "src/core/export-failure-summary.ts"
+        "src/core/export-failure-summary.ts",
+        "src/packaging/electron/package-name.ts"
       ]
     },
     "optionalPeers": {

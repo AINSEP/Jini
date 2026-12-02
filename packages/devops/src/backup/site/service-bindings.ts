@@ -1,4 +1,4 @@
-import { findReservedPath } from "../../source-control/registry.js";
+import { findReservedPath } from "../../core/provider-locations.js";
 import { SiteBackupPushJobs } from "../push-jobs.js";
 import { createSiteBackupService, type PushResult, type SiteBackupRepositoryPlanContent, type SiteBackupRequestDeps } from "./backup-service.js";
 import { commitBackupPlan, initialPushProgress, uploadBackupPlan } from "./push-content.js";

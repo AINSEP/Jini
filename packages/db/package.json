@@ -18,7 +18,8 @@
     "isolation": {
       "entries": {
         "./tools": "transfer",
-        "./react/recovery/Recovery": "react"
+        "./react/recovery/Recovery": "react",
+        "./postgres": "core"
       },
       "shared": [
         "src/shared/ddl.adapter.ts",

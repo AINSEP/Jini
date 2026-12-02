@@ -23,7 +23,8 @@
         "./site/tool-registrations": "render",
         "./site/document-state": "render",
         "./site/document-assets": "render",
-        "./site/runtime": "render"
+        "./site/runtime": "render",
+        "./contract": "core"
       },
       "shared": [
         "src/site/config.ts",

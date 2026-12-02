@@ -23,4 +23,4 @@ export function SourceControlIcon({ size = 20, lineIcon }: { size?: number; line
 export {
   StepDoneIcon as ConnectedMarkIcon,
   DisclosureChevron as DisclosureChevronIcon,
-} from "../../deploy/react/deployment-visuals.js";
+} from "../../core/connection-glyphs.js";

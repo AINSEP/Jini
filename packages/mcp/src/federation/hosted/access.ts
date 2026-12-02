@@ -1,3 +1,5 @@
+import { firstUnlistedWriteIndex } from "../../core/tool-grants.js";
+export { firstUnlistedWriteIndex } from "../../core/tool-grants.js";
 import { REMOTE_TOOL_NAME_PATTERN } from "../remote-tool-name.js";
 /** Shared external-MCP access vocabulary and pure row projections. Persistence remains in the
  * external-MCP service and is supplied to plugin consumers through their MCP port. */
@@ -202,15 +204,6 @@ export function assertWriteAllowlistSubset(writeAllowedToolNames: readonly strin
       "writeAllowedToolNames",
     );
   }
-}
-
-/** The first write grant missing from the tool allowlist, or -1. */
-export function firstUnlistedWriteIndex(
-  { writeAllowedToolNames, allowedToolNames }: { writeAllowedToolNames: readonly string[]; allowedToolNames: readonly string[] },
-  _optional = {},
-): number {
-  const allowed = new Set(allowedToolNames);
-  return writeAllowedToolNames.findIndex(name => !allowed.has(name));
 }
 
 /** Whether two tool-name lists name the same SET of tools, ignoring order — the write list is a set

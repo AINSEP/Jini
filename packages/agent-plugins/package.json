@@ -179,7 +179,12 @@
         "core/persistent-state.js",
         "persistent-state.js",
         "src/lifecycle/contribution-loader.ts",
-        "src/lifecycle/tools/capabilities.ts"
+        "src/lifecycle/tools/capabilities.ts",
+        "src/lifecycle/manifest.ts",
+        "src/lifecycle/metadata.ts",
+        "src/lifecycle/credential-card-metadata.ts",
+        "src/lifecycle/compatibility-metadata.ts",
+        "src/lifecycle/exports.ts"
       ]
     },
     "optionalPeers": {

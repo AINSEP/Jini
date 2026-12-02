@@ -210,7 +210,8 @@
         "src/server/link-policy.ts",
         "src/server/login-types.ts",
         "src/server/password-policy.ts",
-        "src/server/session-tokens.ts"
+        "src/server/session-tokens.ts",
+        "src/server/agent-tool-input.ts"
       ]
     }
   },

@@ -2,7 +2,7 @@ import { requireInputRecord, requireString, redactSecrets, ToolInputError, type 
 import { adaptLegacyAuthorize } from '@jini-ai/core';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import type { ExternalMcpAccessSnapshot, ExternalMcpServerRecord, SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
-import { firstUnlistedWriteIndex } from '../federation/hosted/access.js';
+import { firstUnlistedWriteIndex } from '../core/tool-grants.js';
 import { EXTERNAL_MCP_MANAGE_PERMISSION } from './agent-tools.js';
 import { EXTERNAL_MCP_SAVE_TOOL_ID } from './save-form.js';
 import { optionalStringField } from './save-input.js';

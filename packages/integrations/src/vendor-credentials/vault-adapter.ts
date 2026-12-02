@@ -1,6 +1,6 @@
-import { VaultError, type VaultRepoPort, type VaultRecord, type VaultSummary, type VaultMeta, type VaultMetaParsers, type VaultContext, type VaultIdentity, type VaultQuery, type KeyringPort, type SecretSealerPort, type SealedSecret } from "@jini-ai/core/contracts/vault";
+import { credentialScope, credentialHint } from "../core/credential-vault-identity.js";
+import { VaultError, type VaultRepoPort, type VaultRecord, type VaultMeta, type VaultMetaParsers, type VaultContext, type VaultIdentity, type VaultQuery, type KeyringPort, type SecretSealerPort, type SealedSecret } from "@jini-ai/core/contracts/vault";
 import type { SecretsVaultService } from "@jini-ai/core/contracts/site/secrets-credential-sets";
-import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import type { CredentialVaultBinding, SourceControlCredentialSetRecord } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { VendorCredentialProjectScope, VendorCredentialSetRecord, VendorCredentialSetRepoPort } from "@jini-ai/core/contracts/site/vendor-credentials";
 import type { Clock } from "@jini-ai/core/primitives";
@@ -186,13 +186,7 @@ export function createCredentialVaultBinding({ policy }: { policy: CredentialVau
   return { open, scope: required => credentialScope({ ...required, ownerKey: policy.ownerKey }), hint: credentialHint };
 }
 
-export function credentialScope({ workspaceId, kind, ownerKey, id }: { workspaceId: string; kind: Kind | "custom"; ownerKey: string; id?: string }, _optional: Record<string, never> = {}): VaultContext & { id?: string } {
-  return { workspaceId, kind, ownerKey, principalId: null, binding: null, ...(id === undefined ? {} : { id }) };
-}
-/** Safe read-model hints require no open and never hydrate summaries one credential at a time. */
-export function credentialHint({ record }: { record: Pick<VaultSummary, "tokenLength" | "last4"> }, _optional: Record<string, never> = {}): CredentialTokenHint | null {
-  return record.tokenLength === null ? null : { length: record.tokenLength, last4: record.tokenLength >= 12 ? record.last4 : null };
-}
+export { credentialScope, credentialHint } from "../core/credential-vault-identity.js";
 
 /** Vendor DTO mapping; default selection/promotion and persistence belong to Jini's vault. */
 export class VendorCredentialSetVaultRepo extends CredentialSetVaultAdapter<VendorCredentialSetRecord> implements VendorCredentialSetRepoPort {

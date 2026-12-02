@@ -7,7 +7,7 @@ import type { CredentialSetConnectionInput as CustomProviderConnectionInput } fr
 import type { CredentialedRepositoryTarget, SourceControlProvider } from "../../source-control/site/provider-module.js";
 
 import type { resolveDefaultForSourceControl } from "../../source-control/site/store.js";
-import { originOf } from "../../source-control/registry.js";
+import { originOf } from "../../core/provider-locations.js";
 
 
 import type { SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps } from "./backup-service.js";

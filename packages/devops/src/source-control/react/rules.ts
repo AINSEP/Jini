@@ -1,4 +1,4 @@
-import { credentialsForProvider, defaultCredentialForProvider } from "../../deploy/react/rules.js";
+import { credentialsForProvider, defaultCredentialForProvider } from "../../core/credential-selection.js";
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import type { AdminPublishTargetField, PublishCredentialSubmitFailure } from "../../deploy/react/rules.js";
 

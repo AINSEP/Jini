@@ -2,7 +2,7 @@ import type { CredentialSetConnectionInput, CredentialSetRecord, CredentialSetRe
 import type { KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";
 import type { Clock as ClockPort, UUID } from "@jini-ai/core/primitives";
 import type { CredentialSetScoped, CredentialSetStoreHost } from "./host.js";
-import { credentialHint } from "../../vendor-credentials/vault-adapter.js";
+import { credentialHint } from "../../core/credential-vault-identity.js";
 import { credentialSetVaultRecord, credentialSetVaultScope } from "./vault-repo.js";
 
 /**

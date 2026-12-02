@@ -1,4 +1,4 @@
-import { credentialScope } from "../../vendor-credentials/vault-adapter.js";
+import { credentialScope } from "../../core/credential-vault-identity.js";
 import type { CredentialSetProjectScope, CredentialSetRecord, CredentialSetRepoPort } from "@jini-ai/core/contracts/credentials";
 import type { VaultPutRecord, VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import type { CredentialSetRowByLabel, CredentialSetVaultPolicy } from "./host.js";
