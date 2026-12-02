@@ -58,3 +58,19 @@ test('invalid public evidence is refused and a configured former origin can be r
     renderOrigin: 'http://127.0.0.1:4000', sourceOrigin: 'https://old.example',
   }), '/a / https://[:::] https://external.example/a');
 });
+
+test('a response without a content type keeps its binary bytes and original headers', async () => {
+  const response = new Response(new Uint8Array([0, 128, 255, 13, 10]), {
+    status: 206, statusText: 'Partial Content', headers: { 'content-length': '5', 'x-source': 'opaque' },
+  });
+  assert.equal(response.headers.get('content-type'), null);
+  const rewritten = await rewriteExportOriginResponse({ response, url: 'http://127.0.0.1:4000/opaque',
+    publicOrigin: 'https://public.example.test',
+  });
+  assert.equal(rewritten, response);
+  assert.deepEqual(new Uint8Array(await rewritten.arrayBuffer()), new Uint8Array([0, 128, 255, 13, 10]));
+  assert.equal(rewritten.status, 206);
+  assert.equal(rewritten.statusText, 'Partial Content');
+  assert.equal(rewritten.headers.get('content-length'), '5');
+  assert.equal(rewritten.headers.get('x-source'), 'opaque');
+});
