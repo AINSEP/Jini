@@ -273,7 +273,7 @@ it('a versionless replacement reports prior releases and passes the host identit
     listBundledAgentPluginServers: async () => [], agentPluginActivations: { isAgentPluginRecordedAsBundled: async () => false, resolveAgentPluginActivation: async () => ({ verdict: 'inactive' }) },
     updateMcpEffects: f.updateMcpEffects, prepareCustomizedAgentPluginArchive: f.prepareCustomizedAgentPluginArchive,
   });
-  const registrations = bound.buildRegistrations({ workspaceId: 'tenant-b', authorize: async () => ({ allowed: true }),
+  const registrations = bound.buildRegistrations({ workspaceId: 'tenant-b', authorize: async () => ({ allowed: true, reason: 'owner' }),
     agentPluginLayout: f.layout, bundledAgentPluginsSourceRoot: '/bundled', pluginHost,
     pluginInstallSource: { readRequest: f.readRequest, readArchive: f.readArchive },
   });
@@ -296,7 +296,7 @@ it('a versionless no-op update passes identity admission without adding an unbou
     getPlugin: async () => null, findProviders: async () => [], getHostCapability: () => undefined,
     withInstallIdentity: async ({ run }) => run(),
   };
-  const registrations = f.bind.buildRegistrations({ workspaceId: 'tenant-b', authorize: async () => ({ allowed: true }),
+  const registrations = f.bind.buildRegistrations({ workspaceId: 'tenant-b', authorize: async () => ({ allowed: true, reason: 'owner' }),
     agentPluginLayout: f.layout, bundledAgentPluginsSourceRoot: '/bundled', pluginHost,
     pluginInstallSource: { readRequest: f.readRequest, readArchive: f.readArchive },
   });

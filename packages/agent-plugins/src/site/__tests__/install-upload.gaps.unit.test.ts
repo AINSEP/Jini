@@ -1,4 +1,4 @@
-import { Stats } from 'node:fs';
+import { statSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
 import type { PluginHostPort } from '@jini-ai/core/contracts/headless/plugin-host';
@@ -166,8 +166,8 @@ it('rollback does not remove a non-directory at the failed publication destinati
   const f = uploadFixture({ initial: [previous] });
   const failure = new Error('publication failed');
   f.publish.mockRejectedValueOnce(failure);
-  const stats = new Stats();
-  // Upload calls lstat without bigint options; use Node's normal Stats object for that seam.
+  // Use a real regular-file Stats instance; Node does not expose its constructor.
+  const stats = statSync(new URL(import.meta.url));
   const lstat = (async () => stats) as typeof f.options.lstat;
   await expect(installUploadedAgentPlugin({ ...f.input, replace: true }, { ...f.options, lstat })).rejects.toBe(failure);
   expect(f.lifecycle.removeFrozenPackageTree).not.toHaveBeenCalled();

@@ -170,7 +170,7 @@ describe('createCommentQueueController page one and status', () => {
     const t: CommentsTranslator = key => `x:${key}`;
     const { controller, api } = seeded({ permissions: [] }, { t });
     const notify = vi.fn();
-    const unsubscribe = controller.subscribe(notify);
+    const unsubscribe = controller.subscribe({ listener: notify });
     const before = controller.getSnapshot();
     await controller.onModerate({ comment: C1, action: 'approve' });
     expect(api.moderateComment).not.toHaveBeenCalled();

@@ -8,7 +8,7 @@ import { publishFixture } from '../static-publish/__tests__/publish.fixture.js';
 function triggerFixture(_required: Record<string, never>) {
   const runner = createExportRunner({ describeError: ({ error }) => String(error) });
   const running = { status: 'running' as const, startedAtIso: '2026-11-25T00:00:00Z', finishedAtIso: null, outputDir: '/export/run' };
-  const startExportRun = vi.fn<DeploymentsToolDeps['startExportRun']>(() => running);
+  const startExportRun = vi.fn((..._args: unknown[]) => running);
   const requireToolPermission = vi.fn<DeploymentsToolDeps['requireToolPermission']>().mockResolvedValue(undefined);
   const assertExportNotRunning = vi.fn<DeploymentsToolDeps['assertExportNotRunning']>();
   function unexpected(): never { throw new Error('Unexpected file or export access'); }

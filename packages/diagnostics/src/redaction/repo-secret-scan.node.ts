@@ -157,9 +157,10 @@ function listHistoricalPaths({ repoRoot, runner }: { repoRoot: string; runner: P
 /** History scan: every blob ever committed to any local branch/tag, not just the current tip.
  *  Closes the gap where a secret committed then removed in a later commit is still fully
  *  recoverable from `git log`/`git show` while `scanRepoForSecrets` (tip-only) reports clean.
+ *  Reads historical blobs through the Git runner, without a working-tree filesystem port.
  *  `repoRoot` defaults to this repo but is overridable so tests can point it at a throwaway repo
  *  instead of mutating real history. */
-export function scanGitHistoryForSecrets({ repoRoot, runner, policy }: Parameters<typeof scanRepoForSecrets>[0], _optional: Record<string, never> = {}): SecretScanViolation[] {
+export function scanGitHistoryForSecrets({ repoRoot, runner, policy }: Pick<Parameters<typeof scanRepoForSecrets>[0], 'repoRoot' | 'runner' | 'policy'>, _optional: Record<string, never> = {}): SecretScanViolation[] {
   return scanRepoHistory({
     ports: {
       historicalPaths: () => listHistoricalPaths({ repoRoot, runner }),
@@ -184,7 +185,7 @@ export function createRepoSecretCheck({ repoRoot, runner, fs, skipExtensions, ma
   }
   const policy = { selectPath: ({ file }: { file: string }) => !skipExtensions.has(path.extname(file).toLowerCase()), maxScanBytes, isAllowlisted };
   const scanTip = (_required: Record<string, never> = {}, _optional = {}) => scanRepoForSecrets({ repoRoot, runner, fs, policy });
-  const scanHistory = (_required: Record<string, never> = {}, _optional = {}) => scanGitHistoryForSecrets({ repoRoot, runner, fs, policy });
+  const scanHistory = (_required: Record<string, never> = {}, _optional = {}) => scanGitHistoryForSecrets({ repoRoot, runner, policy });
   function run(_required: Record<string, never>, _optional = {}): 0 | 1 {
     const tipViolations = scanTip();
     const historyViolations = scanHistory();

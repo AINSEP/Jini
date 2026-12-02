@@ -461,8 +461,9 @@ it("creates a role and a policy with no optional description, then clears their 
   await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
   act(() => { result.current.setRoleName("Reviewer"); result.current.setPolicyName("Review access"); });
   const preventDefault = vi.fn();
-  await act(async () => { await result.current.onCreateRole({ preventDefault } as FormEvent); });
-  await act(async () => { await result.current.onCreatePolicy({ preventDefault } as FormEvent); });
+  // These submit handlers only consume preventDefault from the synthetic event.
+  await act(async () => { await result.current.onCreateRole({ preventDefault } as unknown as FormEvent); });
+  await act(async () => { await result.current.onCreatePolicy({ preventDefault } as unknown as FormEvent); });
   expect(port.createRole).toHaveBeenCalledExactlyOnceWith({ name: "Reviewer" });
   expect(port.createPolicy).toHaveBeenCalledExactlyOnceWith({ name: "Review access" }, { description: undefined });
   expect(result.current.roleName).toBe("");

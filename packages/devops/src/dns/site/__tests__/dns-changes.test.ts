@@ -191,7 +191,7 @@ async function managedFixture(required: Pick<DnsProvider, 'findZone' | 'listReco
 
 test.each(['missing', 'unreadable'] as const)('uses the saved zone when provider discovery is %s', async mode => {
   const findZone = vi.fn<DnsProvider['findZone']>().mockResolvedValue(mode === 'missing'
-    ? providerOk({ value: null }) : providerUnknown({ code: 'offline', message: 'Zone API unavailable' }));
+    ? providerOk({ value: null }) : providerUnknown({ code: 'provider_unavailable', message: 'Zone API unavailable' }));
   const listRecords = vi.fn<DnsProvider['listRecords']>();
   const f = await managedFixture({ findZone, listRecords });
   const saved = await f.bindings.get({ hostname });
@@ -214,7 +214,7 @@ test.each(['missing', 'unreadable'] as const)('a %s child lookup does not prove 
   const child = `www.${hostname}`;
   const findZone = vi.fn<DnsProvider['findZone']>(async (_context, input) => input.hostname === hostname
     ? providerOk({ value: { zone: hostname, ref: 'managed-zone' } })
-    : mode === 'missing' ? providerOk({ value: null }) : providerUnknown({ code: 'offline', message: 'Cannot locate child' }));
+    : mode === 'missing' ? providerOk({ value: null }) : providerUnknown({ code: 'provider_unavailable', message: 'Cannot locate child' }));
   const listRecords = vi.fn<DnsProvider['listRecords']>().mockResolvedValue(providerOk({ value: { records: [], inventory: 'complete' } }));
   const f = await managedFixture({ findZone, listRecords });
   const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, records: [{ type: 'A', name: child, value: '192.0.2.19' }] }] }, f.ports);
@@ -240,14 +240,14 @@ test.each(['zone-unknown', 'zone-thrown', 'records-unknown', 'records-thrown', '
     const findZone = vi.fn<DnsProvider['findZone']>(async (_context, input) => {
       if (input.hostname === hostname) return providerOk({ value: { zone: hostname, ref: 'managed-zone' } });
       if (failure === 'zone-thrown') throw new Error('zone transport failed');
-      return failure === 'zone-unknown' ? providerUnknown({ code: 'offline', message: 'Unread zone' })
+      return failure === 'zone-unknown' ? providerUnknown({ code: 'provider_unavailable', message: 'Unread zone' })
         : providerOk({ value: { zone: 'example.test', ref: 'parent-zone' } });
     });
     const listRecords = vi.fn<DnsProvider['listRecords']>(async (_context, input) => {
       if (input.zoneRef === 'managed-zone') return providerOk({ value: { records: [], inventory: 'complete' } });
       if (failure === 'records-thrown') throw new Error('record transport failed');
       return failure === 'records-partial' ? providerOk({ value: { records: [], inventory: 'partial' } })
-        : providerUnknown({ code: 'offline', message: 'Unread records' });
+        : providerUnknown({ code: 'provider_unavailable', message: 'Unread records' });
     });
     const f = await managedFixture({ findZone, listRecords });
     const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, caa: { issuer: 'ca.test' } }] }, f.ports);

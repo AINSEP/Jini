@@ -276,7 +276,7 @@ it("the fixture model select includes extra choices and the HTML editor delivers
 
 it("the fixture locale and agent hooks use stable translators and explicit handle overrides", () => {
   const { hooks, chat } = fakeAdminKit();
-  const { result, rerender } = renderHook(() => ({ locale: hooks.useAdminLocale(), t: hooks.useT(), i18n: hooks.useI18n(), chatT: chat.useT(),
+  const { result, rerender } = renderHook(() => ({ locale: hooks.useAdminLocale({}), t: hooks.useT(), i18n: hooks.useI18n(), chatT: chat.useT(),
     omitted: hooks.useAgentHandle({}), explicit: hooks.useAgentHandle({ agentHandle: 'save-page' }), suppressed: hooks.useAgentHandle({ agentHandle: false }) }));
   expect(result.current.locale).toBe('en');
   expect(result.current.i18n.locale).toBe('en');
@@ -344,7 +344,7 @@ it("the fixture dropdown closes explicitly and identifies missing selections", (
   act(() => result.current.openPanel());
   expect(result.current.open).toBe(true);
   expect(result.current.optionId(3)).toBe('fake-listbox-option-3');
-  act(() => result.current.closePanel());
+  act(() => result.current.closePanel({ refocusTrigger: false }));
   expect(result.current.open).toBe(false);
 });
 
@@ -429,7 +429,10 @@ it("the fixture provider requirement rule only requires an explicit true flag", 
   const { isProviderSettingRequired } = fakeAdminKit().values;
   expect(isProviderSettingRequired({ field: { required: true }, values: {} })).toBe(true);
   expect(isProviderSettingRequired({ field: { required: false }, values: {} })).toBe(false);
-  expect(isProviderSettingRequired({ field: {}, values: {} })).toBe(false);
+  // A malformed host descriptor can omit the required flag at runtime.
+  const field = { required: false };
+  Reflect.deleteProperty(field, 'required');
+  expect(isProviderSettingRequired({ field, values: {} })).toBe(false);
 });
 
 it("the fixture chat title and slot keys handle absent data without inventing identifiers", () => {

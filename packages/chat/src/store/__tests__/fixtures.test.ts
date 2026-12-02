@@ -11,7 +11,10 @@ it('counts a missing single-row read as a read but not as a returned row', async
     f.resetReadRows();
     const db = sqliteConnectionOf({ kernel: f.kernel });
     if (!db) throw new Error('SQLite fixture lost its borrowed connection');
-    const missing = db.prepare('SELECT id FROM ai_chat_messages WHERE id = ?').get('absent');
+    const statement = db.prepare('SELECT id FROM ai_chat_messages WHERE id = ?');
+    // The kernel exposes its minimal port; this real-driver fixture also supports get.
+    if (!('get' in statement) || typeof statement.get !== 'function') throw new Error('SQLite fixture lost its single-row reader');
+    const missing = statement.get('absent');
     expect(missing).toBeUndefined();
     expect(f.readCount()).toBe(reads + 1);
     expect(f.readRows()).toBe(0);

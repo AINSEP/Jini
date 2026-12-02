@@ -75,7 +75,7 @@ test.each([
 });
 
 test("refuses normalized secret keys and bounds echoed names", () => {
-  assert.throws(() => parseFormDeliveryBindings({ value: [{ ...targetBinding, config: { range: { "API-Key": "not-even-a-secret" } } } }] }),
+  assert.throws(() => parseFormDeliveryBindings({ value: [{ ...targetBinding, config: { range: { "API-Key": "not-even-a-secret" } } }] }),
     { message: 'Form delivery bindings (core.forms.deliveryBindings) binding 1: "config.range.API-Key" is named like a secret. Save the secret as a connection and point to it with connectionRef; config holds non-secret settings only.' });
   const longField = "x".repeat(81);
   assert.throws(() => parseFormDeliveryBindings({ value: [{ ...targetBinding, [longField]: true }] }),

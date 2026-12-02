@@ -96,7 +96,7 @@ describe('legacy conversations on the borrowed SQLite handle', () => {
 
   it('bootstraps idempotently and cascades only the deleted project or conversation', () => {
     db.exec(LEGACY_CHAT_DDL);
-    for (const [id, projectId] of [['c', 'p'], ['keep', 'other']]) {
+    for (const [id, projectId] of [['c', 'p'], ['keep', 'other']] as const) {
       insertConversation({ db, c: { id, projectId, createdAt: 1, updatedAt: 1 } });
       upsertMessage({ db, conversationId: id, m: { id: `m-${id}`, role: 'assistant', content: id } });
     }

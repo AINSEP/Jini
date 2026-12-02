@@ -146,7 +146,8 @@ test.each([
 ])(
   'rejects a non-record startup IPC payload $label and removes the receiver', async ({ payload }) => {
     const parent = new Peer(); const child = new Peer(); parent.other = child; child.other = parent;
-    const delivery = createNodeIpcChannel({ peer: parent }, { channel: 'startup-secrets', handle: async () => payload });
+    // Deliberately inject malformed wire data, including null, through the typed handler seam.
+    const delivery = createNodeIpcChannel({ peer: parent }, { channel: 'startup-secrets', handle: async () => payload as Serializable });
     try {
       await expect(receiveNodeStartupSecrets({ peer: child })).rejects.toEqual(new Error('Invalid startup credentials'));
       expect(child.listenerCount('message')).toBe(0);

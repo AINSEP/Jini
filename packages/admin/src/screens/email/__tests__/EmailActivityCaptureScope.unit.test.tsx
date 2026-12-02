@@ -108,7 +108,7 @@ it("shows a capture confirmation error and delegates a deliberate retry to the c
   const dialog = screen.getByRole("dialog", { name: "Clear all captured test messages?" });
   expect(dialog.textContent).toContain("Captured test messages: 3.");
   expect(screen.getByRole("alert").textContent).toBe("Capture storage is busy. Try again.");
-  await userEvent.setup().click(screen.getByRole("button", { name: "Clear", exact: true }));
+  await userEvent.setup().click(screen.getByRole("button", { name: "Clear" }));
   expect(confirm.mock.calls).toEqual([[]]);
   expect(preview.mock.calls).toEqual([]);
 });

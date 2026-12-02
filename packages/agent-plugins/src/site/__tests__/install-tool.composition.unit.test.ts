@@ -9,7 +9,7 @@ import { uploadFixture } from './upload-test-support.js';
 function composition({ overrides = {} }: { overrides?: Partial<AgentPluginsInstallToolDeps> } = {}) {
   const f = uploadFixture();
   const source: AgentPluginsInstallToolDeps['pluginInstallSource'] = {
-    readRequest: vi.fn(() => ({ kind: 'zip', path: '/uploads/demo.zip', replace: false })),
+    readRequest: vi.fn<AgentPluginsInstallToolDeps['pluginInstallSource']['readRequest']>(() => ({ kind: 'zip', path: '/uploads/demo.zip', replace: false })),
     readArchive: vi.fn(async () => f.archive),
   };
   const deps: AgentPluginsInstallToolDeps = {
@@ -23,7 +23,7 @@ function composition({ overrides = {} }: { overrides?: Partial<AgentPluginsInsta
     seedBundledAgentPlugins: async () => ({ sourceRoot: '/bundled', outcomes: [], retirements: [] }),
     listBundledAgentPluginServers: async () => [{ pluginId: 'demo', servers: {} }],
     agentPluginActivations: f.lifecycle, uploadOptions: f.options,
-    resolveServers: async () => [], provisionServers: async () => ({ provisioned: [], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] }),
+    resolveServers: async () => ({}), provisionServers: async () => ({ provisioned: [], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] }),
     prepareCustomizedAgentPluginArchive: async () => f.archive,
     ...overrides,
   };
@@ -114,7 +114,7 @@ it('the exported update composes MCP effects and settings while retaining the li
     repo: { findByServerId: unexpected, updateIfVersion: unexpected, deleteByServerId: unexpected, updateAccessIfCurrent: unexpected },
     saveServer: unexpected,
   };
-  const resolveServers = vi.fn<AgentPluginsInstallToolDeps['resolveServers']>(async () => []);
+  const resolveServers = vi.fn<AgentPluginsInstallToolDeps['resolveServers']>(async () => ({}));
   const provisionServers = vi.fn<AgentPluginsInstallToolDeps['provisionServers']>(async () => ({
     provisioned: [], alreadyProvisioned: [], adopted: [], skipped: [], failed: [],
   }));
@@ -136,7 +136,7 @@ it('the exported update composes MCP effects and settings while retaining the li
     note: 'Updated. Memory is kept. Running chats keep the guidance they already loaded; MCP calls in progress may fail.',
   });
   expect(resolveServers).toHaveBeenCalledExactlyOnceWith({ agentPluginLayout: f.layout, workspaceId: 'ws', pluginId: 'demo' });
-  expect(provisionServers).toHaveBeenCalledExactlyOnceWith(mcp, { workspaceId: 'ws', pluginId: 'demo', servers: [], principalId: 'owner' });
+  expect(provisionServers).toHaveBeenCalledExactlyOnceWith(mcp, { workspaceId: 'ws', pluginId: 'demo', servers: {}, principalId: 'owner' });
   expect(notifyExternalMcpRosterChanged).toHaveBeenCalledExactlyOnceWith();
   expect(f.publish).not.toHaveBeenCalled();
 });

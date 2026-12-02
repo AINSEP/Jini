@@ -1035,7 +1035,7 @@ describe('ToolCard', () => {
       expect(status?.textContent).toBe('');
       await user.click(screen.getByRole('button', { name: 'Copy details' }));
       expect(await navigator.clipboard.readText()).toBe('Choice validation failed');
-      expect(screen.getByRole('button', { name: 'Copied', exact: true })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
       expect(status?.getAttribute('aria-live')).toBe('polite');
       expect(status?.textContent).toBe('Copied to clipboard');
     });

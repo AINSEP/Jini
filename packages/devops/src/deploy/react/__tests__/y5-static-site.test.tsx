@@ -806,9 +806,9 @@ test('editing a field without credential metadata keeps the draft without token 
 test('only secret fields validate edits and a secondary secret keeps the token error localized', () => {
   const credentialDraftError = vi.fn<CredentialBinding['deps']['credentialDraftError']>(({ value }, { locale }) => `${locale}: refused ${value}`);
   const target = { ...docsTarget, credential: { tokenField: 'token', fields: [
-    { name: 'token', label: 'Token', required: true, secret: true },
+    { name: 'token', label: 'Token', required: true, secret: true as const },
     { name: 'account', label: 'Account', required: false },
-    { name: 'secondary', label: 'Secondary secret', required: false, secret: true },
+    { name: 'secondary', label: 'Secondary secret', required: false, secret: true as const },
   ] } };
   const useCredentials = credentialBinding({ listCredentials: vi.fn(), createCredential: vi.fn(), updateCredential: vi.fn(), deleteCredential: vi.fn(), verifyCredential: vi.fn() }, [], { credentialDraftError });
   const { result } = renderHook(() => useCredentials({ targets: [target] }));
