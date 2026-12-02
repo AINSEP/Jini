@@ -14,3 +14,27 @@ describe('@jini-ai/integrations/media-providers barrel completeness', () => {
     expect(barrel.resolveProviderCredentialsFromEnv).toBeTypeOf('function');
   });
 });
+
+  it('re-exports the capability-registry surface', () => {
+    expect(barrel.createCapabilityRegistry).toBeTypeOf('function');
+    expect(barrel.normalizeModelId).toBeTypeOf('function');
+  });
+
+  it('re-exports the reference capability seed', () => {
+    expect(barrel.MEDIA_CAPABILITY_SEED.length).toBeGreaterThan(0);
+  });
+
+  it('re-exports the task store', () => {
+    expect(barrel.createInMemoryMediaTaskStore).toBeTypeOf('function');
+  });
+
+  it('re-exports the policy port', () => {
+    expect(barrel.createAllowlistMediaPolicy).toBeTypeOf('function');
+    expect(barrel.DEFAULT_MEDIA_EXECUTION_POLICY).toEqual({ mode: 'disabled' });
+  });
+
+  it('re-exports the tokens', () => {
+    expect(barrel.CapabilityRegistryToken.id).toBe('jini.media.capabilityRegistry');
+    expect(barrel.MediaTaskStoreToken.id).toBe('jini.media.taskStore');
+    expect(barrel.MediaPolicyToken.id).toBe('jini.media.policy');
+  });

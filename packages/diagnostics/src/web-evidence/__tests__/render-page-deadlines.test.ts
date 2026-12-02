@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { renderPage, type RenderBrowser, type RenderPage, type RenderSession } from "../render-page.js";
 import { PageWorkTimeout } from "../page-work-budget.js";
-import { FakeCaptureClock } from "./fake-clock.js";
+import { FakeCaptureClock } from "../testing/fake-clock.js";
 
 const URL_UNDER_TEST = "https://site.example/";
 const never = (): Promise<never> => new Promise(() => {});
@@ -96,7 +96,7 @@ describe("renderPage deadlines today (no soft deadline)", () => {
   });
 });
 
-const SOFT = { softDeadlineMs: 16_000 } as const;
+const SOFT = { softDeadlineMs: 16_000, onSoftDeadline: "consume-current" } as const;
 
 describe("renderPage with a soft deadline of 16 s inside a 20 s hard limit", () => {
   it("runs the fallback once at 16 s when the requested wait is still running, with 4 s left, and returns its result", async () => {
@@ -106,18 +106,18 @@ describe("renderPage with a soft deadline of 16 s inside a 20 s hard limit", () 
     expect(counts.consumed).toBe(0);
     await clock.advance(1);
     expect(sessions.map(({ at, remainingMs }) => [at, remainingMs])).toEqual([[16_000, 4_000]]);
-    expect(sessions[0]!.session.settlingIncomplete).toBe(true);
+    expect(sessions[0]!.session.phaseTimedOut).toBe("wait");
     expect(outcome).toMatchObject({ state: "resolved", value: "captured", at: 16_000 });
     expect(counts.consumed).toBe(1);
     expect(counts.contextClosed).toBeGreaterThanOrEqual(1);
   });
 
-  it("marks settling incomplete when the load wait hits the work deadline", async () => {
+  it("names the load wait when that is where the work deadline hit", async () => {
     const clock = new FakeCaptureClock();
     const { outcome, sessions } = capture(clock, { commitsAtMs: 3_000, loadStalls: true }, { waitFor: 0, loadWaitMs: 30_000, ...SOFT });
     await clock.advance(16_000);
     expect(sessions.map(({ at }) => at)).toEqual([16_000]);
-    expect(sessions[0]!.session.settlingIncomplete).toBe(true);
+    expect(sessions[0]!.session.phaseTimedOut).toBe("load");
     expect(outcome.state).toBe("resolved");
   });
 
@@ -129,12 +129,12 @@ describe("renderPage with a soft deadline of 16 s inside a 20 s hard limit", () 
     expect(sessions[0]!.session.response?.status()).toBe(200);
   });
 
-  it("does not use the fallback when the work finishes in time: the consumer runs early and settling is complete", async () => {
+  it("does not use the fallback when the work finishes in time: the consumer runs early and no phase is reported", async () => {
     const clock = new FakeCaptureClock();
     const { outcome, sessions } = capture(clock, { commitsAtMs: 3_000 }, { waitFor: 5, ...SOFT });
     await clock.advance(8_000);
     expect(sessions.map(({ at, remainingMs }) => [at, remainingMs])).toEqual([[8_000, 12_000]]);
-    expect(sessions[0]!.session.settlingIncomplete).toBeUndefined();
+    expect(sessions[0]!.session.phaseTimedOut).toBeUndefined();
     expect(outcome).toMatchObject({ state: "resolved", value: "captured" });
   });
 
@@ -200,7 +200,7 @@ describe("renderPage with a soft deadline of 16 s inside a 20 s hard limit", () 
     ["infinite", Number.POSITIVE_INFINITY],
   ])("rejects a softDeadlineMs %s with a RangeError before opening anything", async (_name, softDeadlineMs) => {
     const clock = new FakeCaptureClock();
-    const { outcome, counts } = capture(clock, { commitsAtMs: 3_000 }, { softDeadlineMs });
+    const { outcome, counts } = capture(clock, { commitsAtMs: 3_000 }, { softDeadlineMs, onSoftDeadline: "consume-current" });
     await clock.advance(0);
     expect(outcome.error).toBeInstanceOf(RangeError);
     expect((outcome.error as Error).message).toBe(`softDeadlineMs must be above 0 and below timeoutMs (20000), got ${softDeadlineMs}`);

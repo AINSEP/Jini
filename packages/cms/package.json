@@ -13,6 +13,7 @@
     "kind": "content-model",
     "runtime": "universal",
     "entries": {
+      "./public-http/http/site/render/value-readers": "universal",
       "./posts/sql/repo": "node",
       "./posts/sql/repo.rows": "node",
       "./posts/repo.memory": "universal",
@@ -1445,6 +1446,11 @@
   "main": "./dist/core/index.js",
   "types": "./dist/core/index.d.ts",
   "exports": {
+    "./public-http/http/site/render/value-readers": {
+      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
+      "import": "./dist/public-http/http/site/render/value-readers.js",
+      "default": "./dist/public-http/http/site/render/value-readers.js"
+    },
     "./core/days-remaining": {
       "types": "./dist/core/days-remaining.d.ts",
       "import": "./dist/core/days-remaining.js",

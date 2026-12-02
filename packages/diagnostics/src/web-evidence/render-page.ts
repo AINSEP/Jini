@@ -37,21 +37,26 @@ export interface RenderBrowser {
   newContext(options?: Record<string, unknown>): Promise<RenderContext>;
   close(): Promise<void>;
 }
+/** Where ordinary work was when the soft deadline cut it short (see `RenderPageOptions.softDeadlineMs`). */
+type TimedOutPhase = "dismiss" | "wait" | "load";
 export interface RenderSession {
   page: RenderPage; context: RenderContext; response: RenderResponse | null;
   finalUrl: string; budget: PageWorkBudget;
-  /** Set only when navigation committed but settling exceeded the work deadline. */
-  settlingIncomplete?: true;
+  /** Set only when `consume` runs as the fallback: the page committed navigation but this step did not finish. */
+  phaseTimedOut?: TimedOutPhase;
 }
 export interface RenderPageOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   /** Time source for the budget, its timers and the hard stop; defaults to the real clock. */
   clock?: CaptureClock;
-  /** Ordinary work must end this many ms after the start, above 0 and below `timeoutMs`.
-   * A committed page is consumed with the remaining time; navigation before commit fails.
-   * A caller cancellation never starts fallback work. */
+  /** Ordinary work (navigation, wait, load wait, cookie dismissal) must end this many ms after the start; it is
+   * above 0 and below `timeoutMs`. If the page has committed navigation by then, `onSoftDeadline` decides what
+   * happens; if not, the capture fails with a PageWorkTimeout at this time. A caller cancel never counts as this. */
   softDeadlineMs?: number;
+  /** The only action: run `consume` once on the current page with what is left of `timeoutMs`
+   * (`session.phaseTimedOut` says which step was cut short). It is what applies when `softDeadlineMs` is set. */
+  onSoftDeadline?: "consume-current";
   /** CSS selector, or settle seconds (0–10). DOM content loaded always precedes this. */
   waitFor?: string | number;
   dismissCookieBanners?: boolean;
@@ -245,13 +250,17 @@ async function waitForSelectorOrDelay({ page, budget, waitFor }: { page: RenderP
 
 /** Cookie dismissal, the selector/settle strategy and the best-effort load wait, all within the page budget. */
 async function settlePage(
-  { page, budget, signal }: { page: RenderPage; budget: PageWorkBudget; signal: AbortSignal },
+  { page, budget, signal, progress }: { page: RenderPage; budget: PageWorkBudget; signal: AbortSignal; progress: OpenProgress },
   options: RenderPageOptions,
 ): Promise<void> {
   const { waitFor = 1.2, dismissCookieBanners: dismiss = false } = options;
+  progress.phase = "dismiss";
   const dismissed = dismiss && await dismissCookieBanners({ page, budget });
+  progress.phase = "wait";
   await waitForSelectorOrDelay({ page, budget, waitFor });
+  progress.phase = "load";
   await waitForLoad({ page, budget, signal }, options);
+  progress.phase = "dismiss";
   // Hydrated consent widgets can arrive during the settle/selector wait.
   if (dismiss && !dismissed && await dismissCookieBanners({ page, budget })) {
     await budget.run({ work: () => page.waitForTimeout(200) });
@@ -268,9 +277,10 @@ async function waitForLoad({ page, budget, signal }: { page: RenderPage; budget:
   }
 }
 
-/** The page navigation that committed before settling began. */
+/** How far opening got: what the page committed, and the settle step in progress. */
 interface OpenProgress {
   committed?: { page: RenderPage; response: RenderResponse | null; target: string };
+  phase: TimedOutPhase;
 }
 
 const originPolicyOf = ({ url }: { url: string }, options: RenderPageOptions): OriginPolicy =>
@@ -297,7 +307,7 @@ async function openSession(
   const { target, response } = await navigate({ page, budget, url, refusedOrigin, ...policy }, options);
   const committed = { page, response, target };
   progress.committed = committed;
-  await settlePage({ page, budget, signal }, options);
+  await settlePage({ page, budget, signal, progress }, options);
   signal.throwIfAborted();
   return sessionOf({ context, budget, committed }, policy);
 }
@@ -309,7 +319,7 @@ async function openOrFallBack(
   args: { context: RenderContext; budget: PageWorkBudget; signal: AbortSignal; url: string },
   options: RenderPageOptions,
 ): Promise<RenderSession> {
-  const progress: OpenProgress = {};
+  const progress: OpenProgress = { phase: "dismiss" };
   try {
     return await openSession({ ...args, progress }, options);
   } catch (error) {
@@ -317,7 +327,7 @@ async function openOrFallBack(
     if (!(error instanceof PageWorkDeadline) || !committed) throw error;
     // A cancel that lands right after the deadline cannot start the fallback: budget.run refuses to start `consume` on an aborted signal.
     const session = sessionOf({ context: args.context, budget: args.budget, committed }, originPolicyOf(args, options));
-    return { ...session, settlingIncomplete: true };
+    return { ...session, phaseTimedOut: progress.phase };
   }
 }
 

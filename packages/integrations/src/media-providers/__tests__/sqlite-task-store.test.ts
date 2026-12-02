@@ -1,4 +1,12 @@
-/** Durable task CRUD, lifecycle validation, owner isolation and restart persistence. */
+/**
+ * Conformance suite for `createSqliteMediaTaskStore`. Covers the same shape
+ * as `task-store.test.ts` (create/get/update/listByOwner/delete/
+ * reconcileOnBoot, CR-013 transition/duplicate-id invariants) against the
+ * sqlite adapter instead of the in-memory reference, proving behavioral
+ * parity — plus a durability-across-restart section with no in-memory
+ * equivalent (closes the store, opens a fresh one against the same file,
+ * and confirms an in-flight job's state survived and can be reconciled).
+ */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +23,7 @@ let store: SqliteMediaTaskStore;
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'jini-media-task-store-'));
   dbPath = join(dir, 'media-tasks.db');
-  store = await createSqliteMediaTaskStore({ dbPath });
+  store = await createSqliteMediaTaskStore(dbPath);
 });
 
 afterEach(async () => {
@@ -194,28 +202,89 @@ describe('createSqliteMediaTaskStore — listByOwner', () => {
   });
 });
 
+describe('createSqliteMediaTaskStore — reconcileOnBoot', () => {
+  it('marks in-flight (queued/running) tasks interrupted', async () => {
+    await store.create({ id: 'a', ownerRef: 'run-1', status: 'queued' });
+    await store.create({ id: 'b', ownerRef: 'run-1', status: 'running' });
+
+    const result = await store.reconcileOnBoot({ terminalTtlMs: 1000, now: 5000 });
+    expect(result).toEqual({ interrupted: 2, deleted: 0 });
+    const a = await store.get('a');
+    expect(a?.status).toBe('interrupted');
+    expect(a?.error?.code).toBe('DAEMON_RESTART');
+    expect(a?.endedAt).toBe(5000);
+  });
+
+  it('does not overwrite an already-set endedAt when interrupting', async () => {
+    await store.create({ id: 'a', ownerRef: 'run-1', status: 'running' });
+    await store.update('a', { status: 'running', endedAt: 1234 });
+    const result = await store.reconcileOnBoot({ terminalTtlMs: 1000, now: 9999 });
+    expect(result.interrupted).toBe(1);
+    expect((await store.get('a'))?.endedAt).toBe(1234);
+  });
+
+  it('deletes terminal tasks older than terminalTtlMs and keeps recent ones', async () => {
+    await store.create({ id: 'old', ownerRef: 'run-1' });
+    await store.update('old', { status: 'done', endedAt: 1000 });
+    await store.create({ id: 'recent', ownerRef: 'run-1' });
+    await store.update('recent', { status: 'done', endedAt: 9000 });
+
+    const result = await store.reconcileOnBoot({ terminalTtlMs: 5000, now: 10000 });
+    expect(result).toEqual({ interrupted: 0, deleted: 1 });
+    expect(await store.get('old')).toBeNull();
+    expect(await store.get('recent')).not.toBeNull();
+  });
+
+  it('uses Date.now() when now is not supplied', async () => {
+    await store.create({ id: 'a', ownerRef: 'run-1', status: 'queued' });
+    const result = await store.reconcileOnBoot({ terminalTtlMs: 1000 });
+    expect(result.interrupted).toBe(1);
+  });
+
+  it('falls back to updatedAt for the cutoff comparison when endedAt is null', async () => {
+    const created = await store.create({ id: 'a', ownerRef: 'run-1', status: 'done' });
+    expect(created.endedAt).toBeNull();
+    const result = await store.reconcileOnBoot({ terminalTtlMs: 1, now: created.updatedAt + 1000 });
+    expect(result.deleted).toBe(1);
+  });
+
+  it('rejects a negative or non-finite terminalTtlMs', async () => {
+    await expect(store.reconcileOnBoot({ terminalTtlMs: -1 })).rejects.toThrow(RangeError);
+    await expect(store.reconcileOnBoot({ terminalTtlMs: Number.NaN })).rejects.toThrow(RangeError);
+    await expect(store.reconcileOnBoot({ terminalTtlMs: Number.POSITIVE_INFINITY })).rejects.toThrow(RangeError);
+  });
+});
+
 describe('createSqliteMediaTaskStore — durability across a simulated process restart', () => {
   it('a fresh store instance opened against the same file sees a task created before close()', async () => {
     await store.create({ id: 't1', ownerRef: 'run-1', surface: 'image', model: 'gpt-image-2' });
     await store.close();
 
-    const reopened = await createSqliteMediaTaskStore({ dbPath });
+    const reopened = await createSqliteMediaTaskStore(dbPath);
     const task = await reopened.get('t1');
     expect(task).toMatchObject({ id: 't1', ownerRef: 'run-1', surface: 'image', model: 'gpt-image-2', status: 'queued' });
     await reopened.close();
   });
 
-  it('an in-flight job and its progress survive a restart', async () => {
-    // Reopening must preserve the last committed in-flight state.
+  it('an in-flight (queued/running) job survives a restart and reconcileOnBoot on the fresh instance marks it interrupted', async () => {
+    // Simulates the exact scenario the task brief describes: a long-running
+    // async media job (submit -> poll -> fetch) is mid-flight when the
+    // process dies. State must be readable — and reconcilable — from a
+    // brand new adapter instance, not just "written somewhere."
     await store.create({ id: 'job-1', ownerRef: 'run-42', surface: 'video', model: 'sora-2', status: 'running' });
     await store.update('job-1', { progress: ['submitted', 'polling attempt 3'] });
     await store.close(); // process "dies" here — no graceful shutdown call beyond releasing the file handle.
 
-    const revived = await createSqliteMediaTaskStore({ dbPath });
-    const persisted = await revived.get('job-1');
-    expect(persisted?.status).toBe('running');
-    expect(persisted?.progress).toEqual(['submitted', 'polling attempt 3']);
+    const revived = await createSqliteMediaTaskStore(dbPath);
+    const beforeReconcile = await revived.get('job-1');
+    expect(beforeReconcile?.status).toBe('running');
+    expect(beforeReconcile?.progress).toEqual(['submitted', 'polling attempt 3']);
 
+    const result = await revived.reconcileOnBoot({ terminalTtlMs: 60_000, now: 500_000 });
+    expect(result.interrupted).toBe(1);
+    const after = await revived.get('job-1');
+    expect(after?.status).toBe('interrupted');
+    expect(after?.error?.code).toBe('DAEMON_RESTART');
     await revived.close();
   });
 
@@ -223,7 +292,7 @@ describe('createSqliteMediaTaskStore — durability across a simulated process r
     await store.create({ id: 't1', ownerRef: 'run-1', status: 'done' });
     await store.close();
 
-    const reopened = await createSqliteMediaTaskStore({ dbPath });
+    const reopened = await createSqliteMediaTaskStore(dbPath);
     await expect(reopened.update('t1', { status: 'running' })).rejects.toThrow(/Invalid media task transition/);
     await reopened.close();
   });
@@ -234,7 +303,7 @@ describe('createSqliteMediaTaskStore — durability across a simulated process r
     await store.update('b', { status: 'done', endedAt: 10 });
     await store.close();
 
-    const reopened = await createSqliteMediaTaskStore({ dbPath });
+    const reopened = await createSqliteMediaTaskStore(dbPath);
     expect((await reopened.listByOwner('run-1')).map((t) => t.id)).toEqual(['a']);
     expect((await reopened.listByOwner('run-2', { includeTerminal: true })).map((t) => t.id)).toEqual(['b']);
     await reopened.close();
@@ -258,6 +327,13 @@ describe('createSqliteMediaTaskStore — rows with an unknown stored status', ()
     await store.create({ id: 'a', ownerRef: 'o' });
     await corruptStatus('a', 'bogus');
     await expect(store.update('a', { status: 'done' })).rejects.toThrow(TypeError);
+  });
+
+  it('reconcileOnBoot() neither interrupts nor deletes a row with an unknown stored status (reported, not fixed)', async () => {
+    await store.create({ id: 'a', ownerRef: 'o' });
+    await corruptStatus('a', 'bogus');
+    expect(await store.reconcileOnBoot({ terminalTtlMs: 0, now: Date.now() + 1000 })).toEqual({ interrupted: 0, deleted: 0 });
+    expect((await store.get('a'))?.status).toBe('bogus');
   });
 
   it('listByOwner() treats an unknown stored status as in-flight', async () => {

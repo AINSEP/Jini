@@ -12,6 +12,7 @@
     "domain": "tooling",
     "kind": "diagnostics",
     "entries": {
+      "./web-evidence/testing": "universal",
       "./redaction/repo-secret-scan": "universal",
       ".": "node",
       "./redaction/secrets-only": "universal",
@@ -53,6 +54,11 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./web-evidence/testing": {
+      "types": "./dist/web-evidence/testing/fake-clock.d.ts",
+      "import": "./dist/web-evidence/testing/fake-clock.js",
+      "default": "./dist/web-evidence/testing/fake-clock.js"
+    },
     "./redaction/repo-secret-scan": {
       "types": "./dist/redaction/repo-secret-scan.d.ts",
       "import": "./dist/redaction/repo-secret-scan.js",

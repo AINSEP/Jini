@@ -24,5 +24,5 @@ export function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// Shared defensive JSON readers preserve the public renderer entry; templates are untrusted data.
+// Shared defensive JSON readers preserve the public renderer entry and navigation rules; templates are untrusted data.
 export { str, arr, obj } from "../../../../core/value-readers.js";

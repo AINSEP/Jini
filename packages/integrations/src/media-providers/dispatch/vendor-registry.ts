@@ -1,7 +1,13 @@
 /** Host-owned (provider, route) registration. Builtin registration stays in builtin-vendors. */
 import type { VendorAdapter } from './types.js';
 import { VendorAdapterRegistry } from './vendor-registry-core.js';
+export { VendorAdapterRegistry } from './vendor-registry-core.js';
 import { registerBuiltinVendorAdapters } from './builtin-vendors.js';
+
+/** Creates a fresh, empty registry for host-owned registrations. */
+export function createVendorAdapterRegistry(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): VendorAdapterRegistry {
+  return new VendorAdapterRegistry();
+}
 
 /** Creates a fresh registry populated by the existing builtin-registration owner.
  * @deprecated Adapters only, no catalogue: plugin vendors cannot validate through it. Build one
@@ -12,7 +18,7 @@ export function createBuiltinVendorAdapterRegistry(
   _required: Record<string, never> = {},
   _options: Record<string, never> = {},
 ): VendorAdapterRegistry {
-  const registry = new VendorAdapterRegistry();
+  const registry = createVendorAdapterRegistry();
   registerBuiltinVendorAdapters({ registry });
   return registry;
 }

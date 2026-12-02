@@ -51,3 +51,6 @@ export type {
 } from './host-ports.js';
 export { createApiConnectionHost, type ApiConnectionHost } from './host.js';
 export { startApiConnectionSignIn, runApiConnectionConnect, type ApiConnectionConnectDeps, type ApiConnectionSignInStart } from './connect.js';
+
+// Archive adapters use the same codec as live token reads and writes.
+export { buildTokenPayload, parseTokenPayload } from './token-store/record.js';

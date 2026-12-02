@@ -1,4 +1,10 @@
 {
+ "./web-evidence/testing": {
+  "types": "./dist/web-evidence/testing/fake-clock.d.ts",
+  "symbols": {
+   "FakeCaptureClock": "class:147d19cde2"
+  }
+ },
  ".": {
   "types": "./dist/index.d.ts",
   "symbols": {

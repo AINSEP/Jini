@@ -3,7 +3,7 @@
  *
  * A loopback-only request guard: validates that a request's peer address,
  * `Host` header, and (if present) `Origin` header are all loopback, and sets
- * the CORS headers a same-machine caller needs. Distinct from core's
+ * the CORS headers a same-machine caller needs. Distinct from `./origin.js`'s
  * `guardSameOrigin` (which checks a browser tab's origin against a configured
  * allow-list) — this guard instead restricts an endpoint to same-machine
  * callers only (e.g. a local companion process), regardless of origin
@@ -11,8 +11,13 @@
  */
 import type { NextFunction, Request, Response } from 'express';
 import { isLoopbackHostname, isLoopbackPeerAddress } from '@jini-ai/core/net';
-import { createApiError } from '@jini-ai/protocol';
+import { createCompatApiError } from './compat.js';
 import { sendApiError } from './response.js';
+
+interface LocalAuthority {
+  hostname: string;
+  port: string;
+}
 
 interface LocalDaemonValidation {
   ok: true;
@@ -26,7 +31,7 @@ interface LocalDaemonValidationError {
 }
 
 /** Parses a `Host`-header-shaped authority string, rejecting anything with a path/userinfo/query/fragment. */
-function localAuthorityHostname({ value }: { readonly value: unknown }, _optional: Record<string, never> = {}): string | null {
+export function normalizeLocalAuthority({ value }: { readonly value: unknown }, _optional: Record<string, never> = {}): LocalAuthority | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   if (!trimmed || /[\s/@?\\#]/.test(trimmed) || trimmed.includes(',')) return null;
@@ -41,7 +46,8 @@ function localAuthorityHostname({ value }: { readonly value: unknown }, _optiona
     // dot (e.g. `trimmed === '.'` parses to `parsed.hostname === '.'`), so that check stays.
     const parsed = new URL(`http://${trimmed}`);
     const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
-    return hostname || null;
+    if (!hostname) return null;
+    return { hostname, port: parsed.port };
   } catch {
     return null;
   }
@@ -89,8 +95,8 @@ export function validateLocalDaemonRequest({ req }: { readonly req: Request }, _
     };
   }
 
-  const hostname = localAuthorityHostname({ value: req.get('host') });
-  if (!hostname || !isLoopbackHostname({ hostname })) {
+  const host = normalizeLocalAuthority({ value: req.get('host') });
+  if (!host || !isLoopbackHostname({ hostname: host.hostname })) {
     return {
       ok: false,
       message: 'request host must be a loopback daemon address',
@@ -122,7 +128,7 @@ export function validateLocalDaemonRequest({ req }: { readonly req: Request }, _
 export function requireLocalDaemonRequest({ req, res, next }: { readonly req: Request; readonly res: Response; readonly next: NextFunction }, _optional: Record<string, never> = {}): void | Response {
   const validation = validateLocalDaemonRequest({ req });
   if (!validation.ok) {
-    sendApiError({ res, status: 403, error: createApiError({ code: 'FORBIDDEN', message: validation.message }, { details: validation.details }) });
+    sendApiError({ res, status: 403, error: createCompatApiError({ code: 'FORBIDDEN', message: validation.message }, { details: validation.details }) });
     return;
   }
 

@@ -5,7 +5,8 @@
  * pack-http.ts mounts the same composed app-services supplied to CLI, skipping packs without HTTP.
  * Post-hoc external CLI tool events cannot serve as pre-execution authorization; a controlled
  * agent protocol is required for that gate. Unknown API error codes default conservatively to 500.
- * response.ts owns API error sending. See the capability owners for raw-stream uploads, bodyless cleanup, attachment
+ * Hand-mounted legacy error helpers retain their public surface for patch-sync fidelity; response.ts
+ * owns sending. See the capability owners for raw-stream uploads, bodyless cleanup, attachment
  * rejection mapping and host-owned claim/cleanup lifecycle rather than duplicating those rules here.
  */
 export type { JsonRouteSpec, JsonRoutePorts, RawRouteSpec, RouteMountOptions, RouteRequestOptIns, RouteDepsSource } from './types.js';
@@ -21,6 +22,9 @@ export {
   installRouteRegistrationGuard,
   recordRouteRegistrations,
 } from './route-registration-guard.js';
+export { createSseChannel, requestedAfterCursor, sendRawApiError } from './sse.js';
+export { createCompatApiError, createCompatApiErrorResponse } from './compat.js';
+export { passesSameOriginGuard } from './origin.js';
 export { mountPackHttp } from './pack-http.js';
 export type {
   ApiBearerAuthMiddlewareDeps,
@@ -35,6 +39,7 @@ export {
 } from './api-security-middleware.js';
 export {
   localOriginFromHeader,
+  normalizeLocalAuthority,
   requireLocalDaemonRequest,
   validateLocalDaemonRequest,
 } from './local-daemon-request.js';

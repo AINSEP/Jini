@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VendorAdapterRegistry } from '../vendor-registry-core.js';
-import { mediaVendorRegistry } from '../vendor-registry.js';
+import { createVendorAdapterRegistry, mediaVendorRegistry } from '../vendor-registry.js';
 import type { VendorAdapter } from '../types.js';
 
 function fakeAdapter(): VendorAdapter {
@@ -57,9 +57,9 @@ describe('VendorAdapterRegistry', () => {
     it('list() returns an empty array for a fresh registry', () => {
         expect(new VendorAdapterRegistry().list()).toEqual([]);
     });
-    it('keeps independent registry instances', () => {
-        const a = new VendorAdapterRegistry();
-        const b = new VendorAdapterRegistry();
+    it('keeps independent factory-created registry instances', () => {
+        const a = createVendorAdapterRegistry();
+        const b = createVendorAdapterRegistry();
         a.register({ providerId: 'acme', routeKey: 'image', adapter: fakeAdapter() });
         expect(b.has({ providerId: 'acme', routeKey: 'image' })).toBe(false);
     });
