@@ -21,7 +21,7 @@ test('a changed connection after the card requires a new approval and performs n
     aadVersion: 1, oauthAadVersion: 1, createdAt: 'stamp', updatedAt: 'stamp', version: 1 };
   let writes = 0;
   let reads = 0;
-  const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({ toolId: spec.toolId,
+  const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({ toolId: spec.toolId, secretFieldNames: () => [],
     handler: () => async ctx => {
       const prep = await spec.prepare({ ctx });
       record = { ...record, url: 'https://changed.example/mcp', version: 2 };
@@ -393,7 +393,7 @@ function submittedConfiguration(choice: { status: 'submitted'; values: Readonly<
   const rendered = vi.fn<(form: SurfaceCardSecretForm) => void>();
   const outcome = vi.fn<(card: SurfaceCardOutcome | undefined) => void>();
   const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = (spec, options) => ({
-    toolId: spec.toolId,
+    toolId: spec.toolId, secretFieldNames: () => [],
     handler: () => async ctx => {
       const prep = await spec.prepare({ ctx });
       rendered(spec.form({ prep }));

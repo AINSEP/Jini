@@ -16,7 +16,7 @@ it("an aborted secure-card submission cannot save a credential", async () => {
   const reason = new Error("run ended after the operator submitted");
   const f = cardFixture();
   f.deps.defineSecretCardTool = spec => ({
-    toolId: spec.toolId,
+    toolId: spec.toolId, secretFieldNames: () => [],
     handler: () => async ctx => {
       const prep = await spec.prepare({ ctx });
       spec.form({ prep });
@@ -72,7 +72,7 @@ function cardFixture(action: "submit" | "cancelled" | "expired" | "blank" | "aba
     findDefaultByProvider: async () => null, listByProvider: async () => [], listByWorkspace: async () => [],
   };
   const defineSecretCardTool: SurfaceCardsPort["defineSecretCardTool"] = (spec, options) => ({
-    toolId: spec.toolId,
+    toolId: spec.toolId, secretFieldNames: () => [],
     handler: () => async ctx => {
       const prep = await spec.prepare({ ctx });
       if (ctx.signal.aborted) {
