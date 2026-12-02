@@ -5,18 +5,6 @@ description: Connect the site's error tracking to Sentry. Use when the person sa
 
 # Sentry
 
-## Reuse a key first
-
-<!-- owner decision 2026-11-30: reuse keys first through host-provided capabilities so this plugin stays portable. -->
-
-When a task needs a saved key and no key is saved for this site, call
-the host-provided saved-key reuse picker FIRST. Its picker lists Shared Keys and keys saved on other sites
-and includes **Enter a new key**. Open the secure connection card directly only if
-the host-provided saved-key reuse picker is unavailable. Never tell the person to create a new token before
-they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
-or if the picker tool is unavailable. The new-key card instructions below apply only then.
-Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
-
 The host reports errors through the Sentry provider plugin, `observability-sentry`. This plugin only
 knows how to set it up; it holds no key and runs no code.
 
@@ -40,6 +28,18 @@ It is part of `observability-sentry` and turns on and off with it: there is no s
    `ask` ("Apply this Sentry key to <site>?"). Yes → apply the saved project key to this site with `{keyId, use:true}`;
    it applies now. If the result says `appliesAt: "restart"`, offer restart the site.
    No → it stays saved for later. An already-attached or site-only save applies now.
+
+## Reuse a key first
+
+<!-- owner decision 2026-11-30: reuse keys first through host-provided capabilities so this plugin stays portable. -->
+
+When a task needs a saved key and no key is saved for this site, call
+the host-provided saved-key reuse picker FIRST. Its picker lists Shared Keys and keys saved on other sites
+and includes **Enter a new key**. Open the secure connection card directly only if
+the host-provided saved-key reuse picker is unavailable. Never tell the person to create a new token before
+they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
+or if the picker tool is unavailable. The new-key card instructions below apply only then.
+Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
 
 ## Rules
 
