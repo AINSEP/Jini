@@ -1167,8 +1167,8 @@
         "./browser/settings-events": "browser",
         "./react/shell/Placeholder": "browser",
         "./react/shell/appearance": "browser",
-        "./pages/page-editor-host": "browser",
-        "./pages/hooks/page-editor-host.hooks": "browser"
+        "./pages/page-editor-host": "pages",
+        "./pages/hooks/page-editor-host.hooks": "pages"
       }
     },
     "optionalPeers": {

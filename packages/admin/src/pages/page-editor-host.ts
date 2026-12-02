@@ -1,11 +1,5 @@
 import { bindPageEditor, type PageEditorProps } from "./PageEditor.js";
 import { ConfirmDialog } from "../react/components/ConfirmDialog/ConfirmDialog.js";
-import { DevicePreviewFrame } from "../shell/components/DevicePreview/DevicePreviewFrame.js";
-import { DevicePreviewToggle } from "../shell/components/DevicePreview/DevicePreviewToggle.js";
-import { DEVICE_PREVIEW_WIDTHS } from "../shell/components/DevicePreview/DevicePreview.hooks.js";
-import { ViewTemplateButton } from "../shell/components/TemplateSource/ViewTemplateButton.js";
-import { TermPicker } from "../screens/taxonomy/TermPicker.js";
-import { useTermListReveal } from "../screens/taxonomy/hooks/use-term-list-reveal.hooks.js";
 import {
   pickerValueToChoice, THEME_DEFAULT_SENTINEL, pageAutosaveStaleBasisMessage,
   pageVersionConflictMessage, PAGE_PREVIEW_IFRAME_SANDBOX,
@@ -13,24 +7,25 @@ import {
 import { isProtectedEmbedElement } from "./lib/embed-placeholder.js";
 import { pagePreviewYoutubeIds } from "./lib/page-preview-youtube.js";
 
-const kitDefaults = { ConfirmDialog, DevicePreviewFrame, DevicePreviewToggle, ViewTemplateButton, TermPicker };
+const kitDefaults = { ConfirmDialog };
 const ruleDefaults = {
   pickerValueToChoice, THEME_DEFAULT_SENTINEL, pageAutosaveStaleBasisMessage,
-  pageVersionConflictMessage, devicePreviewWidths: DEVICE_PREVIEW_WIDTHS,
+  pageVersionConflictMessage,
   isProtectedEmbedElement, pagePreviewYoutubeIds, previewIframeSandbox: PAGE_PREVIEW_IFRAME_SANDBOX,
 };
 
 export interface PageEditorHostBinding {
-  hooks: Omit<PageEditorProps["hooks"], "useTermListReveal">;
+  hooks: PageEditorProps["hooks"];
   kit: Omit<PageEditorProps["kit"], keyof typeof kitDefaults>;
   deps: Omit<PageEditorProps["deps"], keyof typeof ruleDefaults>;
 }
 
-/** Assemble package-owned chrome and rules once. UI/CMS implementations and every host hook,
- * URL, theme component and browser flag stay injected, so this preset adds no package coupling. */
+/** Assemble page-owned rules and shared dialog chrome once. Browser chrome and taxonomy
+ * collaborators stay injected alongside host hooks, URLs and theme components so the pages
+ * entry cannot pull browser or screens domains into its runtime closure. */
 export function bindPageEditorHost({ hooks, kit, deps }: PageEditorHostBinding, _optional = {}) {
   return bindPageEditor({
-    hooks: { useTermListReveal, ...hooks },
+    hooks,
     kit: { ...kitDefaults, ...kit },
     deps: { ...ruleDefaults, ...deps },
   });

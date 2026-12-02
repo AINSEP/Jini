@@ -15,10 +15,6 @@ import {
 import { createEmbedPlaceholderDescriber, isProtectedEmbedElement } from "../lib/embed-placeholder.js";
 import { pagePreviewYoutubeIds } from "../lib/page-preview-youtube.js";
 import { prettifyHtml } from "../lib/prettify-html.js";
-import { DEVICE_PREVIEW_WIDTHS } from "../../shell/components/DevicePreview/DevicePreview.hooks.js";
-import { editorTemplateOptions } from "../../shell/lib/editor-template-options.rules.js";
-import { slugRedirectPath } from "../../shell/lib/slug-redirect-path.js";
-import { unchangedSaveHandlers } from "../../shell/lib/unchanged-save-warning.js";
 
 // These assertions moved with the dependency assembly from the host's binding suite. Actual
 // controller and rendering behavior stays covered by y5-page-editor and the host integration tests.
@@ -31,17 +27,19 @@ vi.mock("../hooks/use-page-editor.hooks.js", async (importOriginal) => {
   return { ...actual, bindPageEditorHooks: vi.fn(actual.bindPageEditorHooks) };
 });
 
-function viewHost(): PageEditorHostBinding {
+function viewHost(_required = {}, _optional = {}): PageEditorHostBinding {
   return {
     hooks: {
       usePageEditorHook: vi.fn(), useTabBarKeyboardHook: vi.fn(), useThemePreviewFrameHook: vi.fn(),
-      usePreviewEmbedIds: vi.fn(), useWiredTermPicker: vi.fn(),
+      usePreviewEmbedIds: vi.fn(), useWiredTermPicker: vi.fn(), useTermListReveal: vi.fn(),
     },
     kit: {
+      DevicePreviewFrame: vi.fn(), DevicePreviewToggle: vi.fn(), ViewTemplateButton: vi.fn(), TermPicker: vi.fn(),
       Icon: vi.fn(), InteractiveHtmlEditor: vi.fn(), WiredThemePreviewReloadButton: vi.fn(),
       SuggestInput: vi.fn(), TemplateSourceModal: vi.fn(), PageExternalChangeBanner: vi.fn(),
     },
     deps: {
+      devicePreviewWidths: { desktop: 1440, tablet: 800, mobile: 360 },
       siteUrl: vi.fn(), pagePublicPath: vi.fn(), pagePickerValue: vi.fn(), resolveTabBarTabIndex: vi.fn(),
       standingDraftRecoveryMessage: vi.fn(), pageEditorSurface: vi.fn(), videoLink: vi.fn(), isDevMode: false,
       pageExternalChangeBindings: { agentHandle, copy: {
@@ -51,14 +49,17 @@ function viewHost(): PageEditorHostBinding {
   };
 }
 
-function hooksHost(): PageEditorHostHooksBinding {
+function hooksHost(_required = {}, _optional = {}): PageEditorHostHooksBinding {
   return {
     hooks: {
+      useDevicePreviewDevice: vi.fn(), usePreviewPaneWidth: vi.fn(), useAgentScreenEntry: vi.fn(),
+      useExternalEntryRefresh: vi.fn(), useContentRefreshSubscription: vi.fn(),
       useCachedLoader: vi.fn(), useInvalidate: vi.fn(), useFetchMutation: vi.fn(), useLocaleHook: vi.fn(),
       useDirtyGuard: vi.fn(), useSettlementGeneration: vi.fn(), useStandingDraftAutosave: vi.fn(),
       useWiredInteractiveEditorFlush: vi.fn(), useWiredEditorHtmlJump: vi.fn(), useThemeCanvasStyling: vi.fn(),
     },
     deps: {
+      isUnexpectedServerFailure: vi.fn(), unchangedSaveHandlers: vi.fn(), slugRedirectPath: vi.fn(), editorTemplateOptions: vi.fn(),
       port: {
         getPage: vi.fn(), getPresentation: vi.fn(), updatePageHtml: vi.fn(), updatePost: vi.fn(),
         deletePage: vi.fn(), templatePreviewUrl: vi.fn(), putAutosave: vi.fn(), getAutosave: vi.fn(), discardAutosave: vi.fn(),
@@ -76,28 +77,28 @@ function hooksHost(): PageEditorHostHooksBinding {
 beforeEach(() => vi.clearAllMocks());
 
 describe("page editor dependency assembly", () => {
-  it("preserves injected view hooks and integrations alongside the original view rules", () => {
+  it("preserves injected taxonomy hooks, browser chrome and custom preview widths alongside page rules", () => {
     const host = viewHost();
     expect(bindPageEditorHost(host)).toBeTypeOf("function");
     expect(bindPageEditor).toHaveBeenCalledWith({
-      hooks: expect.objectContaining(host.hooks), kit: expect.objectContaining(host.kit),
+      hooks: host.hooks, kit: expect.objectContaining(host.kit),
       deps: expect.objectContaining({
         ...host.deps, pickerValueToChoice, THEME_DEFAULT_SENTINEL, pageAutosaveStaleBasisMessage,
-        pageVersionConflictMessage, devicePreviewWidths: DEVICE_PREVIEW_WIDTHS,
+        pageVersionConflictMessage,
         isProtectedEmbedElement, pagePreviewYoutubeIds, previewIframeSandbox: PAGE_PREVIEW_IFRAME_SANDBOX,
       }),
     });
   });
 
-  it("preserves injected APIs, hooks and browser ports alongside the original editor rules", () => {
+  it("preserves injected shell hooks, browser rules and APIs alongside the original page rules", () => {
     const host = hooksHost();
     bindPageEditorHostHooks(host);
     expect(bindPageEditorHooks).toHaveBeenCalledWith({
-      hooks: expect.objectContaining(host.hooks),
+      hooks: host.hooks,
       deps: expect.objectContaining({
-        ...host.deps, prettifyHtml, unchangedSaveHandlers, pageDirtyGuardBaseline,
+        ...host.deps, prettifyHtml, pageDirtyGuardBaseline,
         pageRefreshMayHaveUnsavedEdits, pageEditableHtml, pageAcceptsHtmlBody,
-        createEmbedPlaceholderDescriber, slugRedirectPath, editorTemplateOptions,
+        createEmbedPlaceholderDescriber,
         pagePreviewFormTarget, buildPageAutosaveDraft, buildPageSavePlan, pagePartialSaveMessage,
         pageSaveSuccessMessage, pageUnchangedSaveMessage,
       }),
