@@ -3,6 +3,15 @@ import type { TrashEntityType, TrashItem } from "./ports.js";
 import type { TrashRegistry } from "./registry-types.js";
 
 /**
+ * Trash lists unrelated domains together. A single surface permission would let a comment
+ * moderator read deleted post titles or destroy posts. Hosts therefore inject each bespoke
+ * kind's own delete permission; registered kinds supply their permission through the registry.
+ * Both agent tools and HTTP routes must use the same bound lookup so their gates cannot drift.
+ * A kind absent from both sources is neither listable, restorable nor purgeable: new domains
+ * must opt in deliberately rather than inheriting access from the Trash surface.
+ */
+
+/**
  * The permission a kind needs, or `null` when the Trash does not own that kind.
  *
  * Checks the bespoke map first, then `TRASHABLE` — a kind cannot be registered in both, but if it

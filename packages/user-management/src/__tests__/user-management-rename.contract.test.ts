@@ -133,6 +133,7 @@ test('publishes user management from its canonical folder and preserves runtime 
     './identity/repo.authorization': 'node',
     './identity/sql/kernel-user-purge': 'universal',
     './identity/sql/kernel-user-trash-store': 'universal',
+    './identity/sql/kernel-user-trash-adapter': 'universal',
     './identity/tool-registrations': 'node',
     './identity/user-purge': 'universal',
     './mail/site/capture-clear': 'universal',

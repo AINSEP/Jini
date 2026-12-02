@@ -524,6 +524,7 @@ user-management · [README](packages/user-management/README.md)
 |---|---|---|---|---|
 | `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` | universal | Tovu: website |
 | `@jini-ai/user-management/server` | Authentication, sessions, authorization, administration, hashing, seeding and tool registrations. | `login`, `validateSession`, `buildIdentityRegistrations`, `Argon2PasswordHasher` | node | Tovu: website |
+| `@jini-ai/user-management/identity/sql/kernel-user-trash-adapter` | User trash adapter over an injected kernel, account guard, event serializer and purge port; optional entity namespace. | `createUserTrashAdapter`, `USER_ENTITY_TYPE`, `UserTrashAdapterDeps` | universal | Tovu: website |
 | `@jini-ai/user-management/react` | Login/Users/Members screens and hooks with host session/workspace/API ports. | `Login`, `Users`, `Members`, `useUsers` | browser | Tovu: admin |
 | `@jini-ai/user-management/react/testing` | Fake login/users/roles/members ports for fixtures. | `createFakeLoginPort`, `createFakeUsersPort`, `createFakeRolesPort` | browser | none yet |
 | `@jini-ai/user-management/admin` | Composable roles/policies administration module and controller rules. | `rolesModule`, `rolesApiToken`, `createRolesController` | universal | none yet |
