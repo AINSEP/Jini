@@ -1,16 +1,15 @@
-import type { SitesCardTone as SiteCardTone } from "./sites-screen-ports.js";
 import { interpolate, type Translate } from '@jini-ai/core/text';
 import { Icon } from "../../react/kit.js";
 import { RowMenu } from "../../react/components/RowMenu/RowMenu.js";
 import type {
-  AllSitesPolicy, SitesCardControls, SitesCardKit, SitesLifecycleController, SitesListView,
+  AllSitesPolicy, SitesCardControls, SitesCardKit, SitesCardTone, SitesLifecycleController, SitesListView,
   SitesScreenSite, SitesScreenSnapshot, UseSitesCardPreviewHook,
 } from "./sites-screen-ports.js";
 
 /** What one card needs from the tab: the host's policy, card kit, preview hook and address. */
-export interface SiteCardBindings {
+export interface SiteCardBindings<TList extends SitesListView> {
   policy: AllSitesPolicy;
-  cardKit: Pick<SitesCardKit<unknown>, "SiteCard" | "SiteCardPin" | "SiteCardStatus">;
+  cardKit: SitesCardKit<TList>;
   useSiteCardPreviewHook: UseSitesCardPreviewHook;
   previewUrlFor: (args: { name: string; version: number }) => string;
 }
@@ -39,7 +38,7 @@ function SiteCardServingNote({ noteKey, t }: { noteKey?: string | undefined; t: 
 }
 
 /** The status pill's tone class → the shared card's status tone. */
-const STATUS_TONES: Record<string, SiteCardTone> = { "status-ok": "running", "status-warning": "warning", "status-error": "danger", "status-neutral": "neutral" };
+const STATUS_TONES: Record<string, SitesCardTone> = { "status-ok": "running", "status-warning": "warning", "status-error": "danger", "status-neutral": "neutral" };
 
 /** The default star, or nothing. */
 function SiteCardDefaultStar({ site, snapshot, policy, t }: { site: SitesScreenSite; snapshot: SitesScreenSnapshot; policy: AllSitesPolicy; t: Translate }) {
@@ -53,7 +52,7 @@ function SiteCardSubtitle({ site, policy }: { site: SitesScreenSite; policy: All
   return subtitle === null ? null : <p className="jini-site-card-display-name">{subtitle}</p>;
 }
 
-interface SiteCardViewProps {
+interface SiteCardViewProps<TList extends SitesListView> {
   site: SitesScreenSite;
   snapshot: SitesScreenSnapshot;
   handle: string;
@@ -62,7 +61,7 @@ interface SiteCardViewProps {
   onActivate: (name: string) => void;
   localSites?: SitesLifecycleController | undefined;
   list: Pick<SitesListView, "isPinned" | "togglePin" | "isHidden" | "toggleHidden">;
-  bindings: SiteCardBindings;
+  bindings: SiteCardBindings<TList>;
   t: Translate;
 }
 
@@ -72,7 +71,7 @@ interface SiteCardViewProps {
  *  element; the status says whichever card is genuinely live.
  *  The absolute path is a hover tooltip on the card itself rather than a visible line, which is
  *  what the owner asked for and what buys back the vertical space. */
-export function SiteCardView({ site, snapshot, handle, switchingEnabled, activatingName, onActivate, localSites, list, bindings, t }: SiteCardViewProps) {
+export function SiteCardView<TList extends SitesListView>({ site, snapshot, handle, switchingEnabled, activatingName, onActivate, localSites, list, bindings, t }: SiteCardViewProps<TList>) {
   const { policy, cardKit: { SiteCard: SiteCardFrame, SiteCardPin, SiteCardStatus } } = bindings;
   const pill = policy.resolveSiteStatusPill({ site, snapshot, t });
   const preview = bindings.useSiteCardPreviewHook({ site, snapshot, urlFor: bindings.previewUrlFor });

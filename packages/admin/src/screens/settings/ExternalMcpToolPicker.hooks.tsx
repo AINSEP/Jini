@@ -16,6 +16,14 @@ import { type Translate, interpolate } from '@jini-ai/core/text';
  * entry back to English everywhere.
  */
 
+/** The picker's own agent-handle base for one card — `mcp-server-<id>-tools`, derived from the
+ *  card's own base so the two never collide and an agent reading `page.find_elements` sees one
+ *  obvious namespace per server. Mirrors `@jini-ai/ui`'s `sourceConfigActionHandle` scheme
+ *  (`<base>-<action>`) without importing a function that package does not export to hosts. */
+export function toolPickerHandle({ cardHandle }: { cardHandle: string }, _options = {}): string {
+  return `${cardHandle}-tools`;
+}
+
 /**
  * One distinct, stable handle per rendered row, positionally aligned with `rows`.
  *

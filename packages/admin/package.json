@@ -777,7 +777,9 @@
       "./source-control/react": "browser",
       "./source-control/adapters/http": "universal",
       "./source-control/adapters/memory": "universal",
-      "./source-control/conformance": "universal"
+      "./source-control/conformance": "universal",
+      "./screens/settings/UserInterfaceSettingsPanel.hooks": "universal",
+      "./screens/skills/skills-visuals": "browser"
     },
     "isolation": {
       "shared": [
@@ -4870,6 +4872,16 @@
       "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
       "import": "./dist/source-control/conformance/source-control-api.conformance.js",
       "default": "./dist/source-control/conformance/source-control-api.conformance.js"
+    },
+    "./screens/settings/UserInterfaceSettingsPanel.hooks": {
+      "types": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts",
+      "import": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js",
+      "default": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js"
+    },
+    "./screens/skills/skills-visuals": {
+      "types": "./dist/screens/skills/skills-visuals.d.ts",
+      "import": "./dist/screens/skills/skills-visuals.js",
+      "default": "./dist/screens/skills/skills-visuals.js"
     }
   },
   "files": [
@@ -5471,6 +5483,9 @@
       ],
       "react/settings/SettingsPageLayout": [
         "./dist/react/settings/SettingsPageLayout.d.ts"
+      ],
+      "screens/settings/UserInterfaceSettingsPanel.hooks": [
+        "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts"
       ]
     }
   },

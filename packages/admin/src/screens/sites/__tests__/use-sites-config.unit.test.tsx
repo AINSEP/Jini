@@ -22,7 +22,7 @@ it("loads shared settings, saves all fields and dispatches both warning remedies
   const { result } = renderHook(() => useSitesConfig({ port, listKey, useAsyncActionHook: useAsyncAction }));
   await act(async () => {});
   expect(result.current.config?.warning?.message).toBe("Exact warning");
-  act(() => { result.current.setHome("~/new"); result.current.setRootAt({ index: 0, value: " ~/extra " }); result.current.addRoot(); result.current.addRoot(); result.current.setRootAt({ index: 1, value: "~/nested" }); result.current.setDatabases("appData"); });
+  act(() => { result.current.setHome("~/new"); result.current.setRoots({ text: "~/extra\n~/nested\n" }); result.current.setDatabases("appData"); });
   await act(async () => { await result.current.save(); });
   expect(calls[0]).toEqual({ sitesHome: "~/new", siteRoots: ["~/extra", "~/nested"], databases: "appData" });
   await act(async () => { await result.current.useAppData(); });
@@ -53,6 +53,7 @@ it("edits extra folders as rows and drops blank rows on save", async () => {
   act(() => result.current.addRoot());
   act(() => result.current.removeRoot({ index: 0 }));
   expect(result.current.rootList).toEqual([" ~/more ", ""]); expect(result.current.addedIndex).toBeNull();
+  expect(result.current.roots).toBe(" ~/more \n");
   await act(async () => { await result.current.save(); });
   expect(calls[0]?.siteRoots).toEqual(["~/more"]);
 });
@@ -64,7 +65,7 @@ it.each([new Error("Config cannot be read"), "Config cannot be read"])("reports 
   const { result } = renderHook(() => useSitesConfig({ port, listKey, useAsyncActionHook: useAsyncAction }));
   await waitFor(() => expect(result.current.error).toBe("Config cannot be read"));
   expect(result.current.config).toBeNull();
-  act(() => { result.current.setHome("/recovered"); result.current.addRoot(); result.current.addRoot(); result.current.setRootAt({ index: 0, value: " /extra/recovered " }); result.current.setRootAt({ index: 1, value: " " }); });
+  act(() => { result.current.setHome("/recovered"); result.current.setRoots({ text: " /extra/recovered \n " }); });
   await act(async () => { await result.current.save(); });
   expect(calls).toEqual([{ databases: "inSite", sitesHome: "/recovered", siteRoots: ["/extra/recovered"] }]);
   expect(result.current.config?.sitesHome).toBe("/recovered");

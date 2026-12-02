@@ -1,4 +1,3 @@
-import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
 import { describe, expect, it } from "vitest";
 
 import type { AdminTaxonomyWithTerms, AdminTerm } from "../api/taxonomy-api.types.js";
@@ -13,18 +12,18 @@ import {
   termPickerSubject,
   visibleTaxonomyError,
 } from "../rules.js";
-import type { TaxonomyErrorKit } from "../taxonomy-host-kit.js";
+import type { TaxonomyApiErrorLike, TaxonomyErrorKit } from "../taxonomy-host-kit.js";
 
 const term = (id: string, parentId: string | null = null, name = id): AdminTerm => ({ id, taxonomyId: "tx", parentId, name, status: "active", updatedAt: "2026-11-01", version: 1 });
 const group = (id: string, terms: AdminTerm[]): AdminTaxonomyWithTerms => ({ taxonomy: { id, name: id, hierarchical: true, status: "active", updatedAt: "2026-11-01", version: 1 }, terms });
 
-class FakeApiError extends Error implements AdminHttpError {
+class FakeApiError extends Error implements TaxonomyApiErrorLike {
   constructor(readonly status: number, readonly code?: string, readonly body?: Record<string, unknown>) { super(`api ${status}`); }
 }
 
 /** The host's error kit: only `FakeApiError` counts as its request error; everything else goes to the describer. */
 const errors: TaxonomyErrorKit = {
-  isApiError: (e: unknown): e is AdminHttpError => e instanceof FakeApiError,
+  isApiError: (e: unknown): e is TaxonomyApiErrorLike => e instanceof FakeApiError,
   describeApiError: ({ e, fallback }) => `described(${(e as Error).message}, ${fallback})`,
 };
 

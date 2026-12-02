@@ -81,6 +81,9 @@ describe("MCP picker transport and draft lifecycle", () => {
     expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read, write", writeAllowedToolNames: "read, write" });
     act(() => result.current.setEnabled("erase", true));
     expect(result.current.rows.find((row) => row.remoteName === "erase")?.enabled).toBe(false);
+    act(() => result.current.reset());
+    expect(result.current.fieldValues()).toEqual({ allowedToolNames: "read, write", writeAllowedToolNames: "write" });
+    expect(result.current.dirty).toBe(false);
     unmount();
     const reopened = mount(port);
     await waitFor(() => expect(reopened.result.current.advertisedCount).toBe(3));

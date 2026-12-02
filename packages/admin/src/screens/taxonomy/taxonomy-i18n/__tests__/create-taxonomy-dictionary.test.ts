@@ -47,3 +47,12 @@ describe("createTaxonomyDictionary", () => {
     expect(t({ locale: "es", key: "Saving…" })).toBe("Guardando…");
   });
 });
+
+it("applies host phrases last, overriding feature and common copy", () => {
+  const { t, dictionary } = createTaxonomyDictionary({
+    commonDictionary: { es: { "No taxonomies yet": "common" } },
+    productEntries: { es: { "No taxonomies yet": "Host taxonomy phrase", "Host-only phrase": "Host value" } },
+  });
+  expect(t({ locale: "es", key: "No taxonomies yet" })).toBe("Host taxonomy phrase");
+  expect(dictionary.es?.["Host-only phrase"]).toBe("Host value");
+});

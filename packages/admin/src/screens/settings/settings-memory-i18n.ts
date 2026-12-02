@@ -19,7 +19,7 @@ import { SETTINGS_MEMORY_LOCALES_B } from "./settings-memory-i18n.locales-b.js";
 /** All 21 locales, in the original order; locale keys are disjoint, so the spread order is the old literal order. */
 const SETTINGS_MEMORY_DICT: Record<string, Record<string, string>> = { ...SETTINGS_MEMORY_LOCALES_A, ...SETTINGS_MEMORY_LOCALES_B };
 
-const t = createDictionaryTranslator({ featureDictionary: SETTINGS_MEMORY_DICT }, { commonDictionary: ADMIN_COMMON_I18N });
+export const t = createDictionaryTranslator({ featureDictionary: SETTINGS_MEMORY_DICT }, { commonDictionary: ADMIN_COMMON_I18N });
 
 /** Derive the phrase order from the locale blocks; each lookup still uses the translator's fallback. */
 const MEMORY_PANEL_KEYS = [...new Set(Object.values(SETTINGS_MEMORY_DICT).flatMap((block) => Object.keys(block)))];

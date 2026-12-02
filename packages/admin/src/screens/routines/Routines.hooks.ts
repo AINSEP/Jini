@@ -20,11 +20,12 @@ export type RoutinesTimers = Readonly<{ setInterval: (callback: () => void, ms: 
 export type RoutinesFocus = Readonly<{ subscribe: (callback: () => void) => () => void }>;
 
 export type RoutinesController = Readonly<{
-  view: RoutinesView; notice: RoutinesNotice | null;
+  view: RoutinesView; notice: RoutinesNotice | null; busyId: string | null;
   refresh: () => Promise<void>;
   save: (required: { draft: RoutineDraft; row: RoutineRow | null }) => Promise<boolean>;
   setEnabled: (required: { row: RoutineRow; enabled: boolean }) => Promise<boolean>;
   remove: (required: { row: RoutineRow }) => Promise<boolean>;
+  dismissNotice: () => void;
 }>;
 
 /** What went wrong with a write, in the vocabulary the screen translates. */
@@ -36,6 +37,7 @@ function noticeFor({ error, deleting }: { error: unknown; deleting: boolean }): 
 export function useRoutinesController({ api, visible, focus, timers }: { api: RoutinesApi; visible: boolean; focus: RoutinesFocus; timers: RoutinesTimers }, _optional: Record<string, never> = {}): RoutinesController {
   const [view, setView] = useState<RoutinesView>({ kind: "loading" });
   const [notice, setNotice] = useState<RoutinesNotice | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const generation = useRef(0);
 
   const refresh = useCallback(async (): Promise<void> => {
@@ -62,20 +64,23 @@ export function useRoutinesController({ api, visible, focus, timers }: { api: Ro
   }, [visible, refresh, timers, focus]);
 
   // On a stale write the list is reloaded and the write is NOT sent again: the owner must look first.
-  const write = useCallback(async ({ deleting, op }: { deleting: boolean; op: () => Promise<unknown> }): Promise<boolean> => {
+  const write = useCallback(async ({ id, deleting, op }: { id: string; deleting: boolean; op: () => Promise<unknown> }): Promise<boolean> => {
+    setBusyId(id);
     let ok = false;
     try { await op(); setNotice(null); await refresh(); ok = true; }
     catch (error) { setNotice(noticeFor({ error, deleting })); if (error instanceof RoutinesApiError && error.stale) await refresh(); }
+    finally { setBusyId(null); }
     return ok;
   }, [refresh]);
 
   const save = useCallback(({ draft, row }: { draft: RoutineDraft; row: RoutineRow | null }) => (row === null
-    ? write({ deleting: false, op: () => api.create({ draft }) })
-    : write({ deleting: false, op: () => api.update({ id: row.id, patch: draft, expectedRevision: row.revision }) })), [api, write]);
+    ? write({ id: "new", deleting: false, op: () => api.create({ draft }) })
+    : write({ id: row.id, deleting: false, op: () => api.update({ id: row.id, patch: draft, expectedRevision: row.revision }) })), [api, write]);
   const setEnabled = useCallback(({ row, enabled }: { row: RoutineRow; enabled: boolean }) =>
-    write({ deleting: false, op: () => api.update({ id: row.id, patch: { enabled }, expectedRevision: row.revision }) }), [api, write]);
+    write({ id: row.id, deleting: false, op: () => api.update({ id: row.id, patch: { enabled }, expectedRevision: row.revision }) }), [api, write]);
   const remove = useCallback(({ row }: { row: RoutineRow }) =>
-    write({ deleting: true, op: () => api.remove({ id: row.id, revision: row.revision }) }), [api, write]);
+    write({ id: row.id, deleting: true, op: () => api.remove({ id: row.id, revision: row.revision }) }), [api, write]);
+  const dismissNotice = useCallback(() => setNotice(null), []);
 
-  return { view, notice, refresh, save, setEnabled, remove };
+  return { view, notice, busyId, refresh, save, setEnabled, remove, dismissNotice };
 }

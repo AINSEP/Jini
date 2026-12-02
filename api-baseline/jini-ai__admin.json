@@ -4863,7 +4863,8 @@
  "./screens/taxonomy/taxonomy-host-kit": {
   "types": "./dist/screens/taxonomy/taxonomy-host-kit.d.ts",
   "symbols": {
-   "TaxonomyErrorKit": "interface:a704614ba6",
+   "TaxonomyApiErrorLike": "interface:813e6ea924",
+   "TaxonomyErrorKit": "interface:5ab393ea03",
    "TaxonomyFailureReporter": "interface:8bcd825725",
    "TaxonomyHostKit": "interface:78aa8b0cd3",
    "TaxonomyLocalFailure": "interface:6b9527dffa"
@@ -5324,7 +5325,10 @@
    "buildCustomProviderConnectionInput": "function:d146fea645",
    "customCredentialNameTaken": "function:8eb6701cc4",
    "customCredentialReadyToSave": "function:6f7e2cdd34",
-   "customCredentialReplaceReadyToSave": "function:4ee5ae85b7"
+   "customCredentialReplaceReadyToSave": "function:4ee5ae85b7",
+   "invalidAdditionalHostsEntries": "function:1ff282e5ca",
+   "isValidHttpUrl": "function:2a6541da35",
+   "parseAdditionalHostsInput": "function:476e6d3a00"
   }
  },
  "./security/host/copy-keys-dialog.css": {
@@ -6980,6 +6984,12 @@
   "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
   "symbols": {
    "runPlaygroundApiConformance": "function:3ea1431b97"
+  }
+ },
+ "./screens/skills/skills-visuals": {
+  "types": "./dist/screens/skills/skills-visuals.d.ts",
+  "symbols": {
+   "SkillChevronIcon": "function:1b82074763"
   }
  }
 }

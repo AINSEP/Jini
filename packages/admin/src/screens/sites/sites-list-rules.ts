@@ -36,6 +36,11 @@ export function resolveSitesEmpty({ sites }: { sites: readonly unknown[] }, _opt
   return sites.length === 0;
 }
 
+/** Trash rows must opt in to permanent deletion individually; restoration needs no checkbox. */
+export function resolveTrashDeleteDisabled({ id, checked, busyName }: { id: string; checked: Record<string, boolean>; busyName: string | null }, _optional = {}) {
+  return resolveTrashCardActions({ id, checked, busyName }).deleteDisabled;
+}
+
 /** Trash card controls: the permanent-delete button exists only once its row is selected. */
 export function resolveTrashCardActions({ id, checked, busyName }: { id: string; checked: Record<string, boolean>; busyName: string | null }, _optional = {}) {
   const selected = checked[id] === true;

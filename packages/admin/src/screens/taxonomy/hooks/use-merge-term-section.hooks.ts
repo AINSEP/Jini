@@ -126,7 +126,11 @@ function createMergeTermActions({ state, runAction }: {
     if (!confirmationToken) return;
     await runAction({
       request: () => executeMutation.mutate({ input: { fromTermId: term.id, intoTermId, confirmationToken } }),
-      // A stale execute must not deselect the newly selected term. Mutation invalidation is independent.
+      // `onMerged` also guarded — `Taxonomy.tsx`'s own `onMerged` both clears `selectedTermId` AND
+      // reloads; a stale execute must not deselect whatever DIFFERENT term the operator has since
+      // switched to. The list still refreshes regardless (`executeMutation`'s own
+      // `invalidates: [KEYS.list]` is not gated on this), so the merge itself is never lost —
+      // only this callback's forced deselect/reload is skipped for a superseded call.
       onSuccess: () => onMerged(),
       fallback: "Failed to execute the merge",
     });
