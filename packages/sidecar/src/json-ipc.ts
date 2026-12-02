@@ -45,17 +45,26 @@ export interface JsonIpcTracer {
 }
 
 /**
- * Create a tracer owning its own id sequence. `env` is consulted on every `enabled()` call
- * (not snapshotted), so mutating the injected env object toggles tracing at runtime.
+ * @internal The trace gate when no env map is injected. This is the module's one ambient env read,
+ * kept as the named `JINI_JSON_IPC_TRACE` lookup so the existing env-var opt-in still works for hosts
+ * that pass nothing; a host that owns its environment injects `env` instead.
+ */
+function ambientTraceSetting(): string | undefined {
+  return process.env.JINI_JSON_IPC_TRACE;
+}
+
+/**
+ * Create a tracer owning its own id sequence. The gate is read on every `enabled()` call (not
+ * snapshotted) from the injected `env`, or from the process environment when none is given.
  */
 export function createJsonIpcTracer(
   _required: Record<string, never> = {},
-  { env = process.env }: { env?: NodeJS.ProcessEnv } = {},
+  { env }: { env?: Readonly<Record<string, string | undefined>> } = {},
 ): JsonIpcTracer {
   let seq = 0;
   return {
     enabled() {
-      const value = env.JINI_JSON_IPC_TRACE;
+      const value = env === undefined ? ambientTraceSetting() : env.JINI_JSON_IPC_TRACE;
       return value === "1" || value === "true" || value === "yes";
     },
     nextTraceId() {
