@@ -25,7 +25,7 @@ export class DurableScheduler {
   constructor(private readonly input: {
     persistence: RoutineDurablePersistence; holderId: string; now: () => number; monotonicNow: () => number; timers: SchedulerPort;
     graceMs: number; maxArmMs: number; leaseTtlMs: number;
-    policy: { catchUpOnAssistantEnable: boolean };
+    policy: { activeSlotVisibility: 'diagnostic-only'; catchUpOnAssistantEnable: boolean };
     log: (code: string, detail: unknown) => void;
     onInterrupted: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
     fireSlot: (routineId: string, options: { scheduledSlotAt: number; catchUp: boolean; current: () => boolean }) => Promise<unknown>;

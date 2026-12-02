@@ -5711,9 +5711,9 @@
       "default": "./dist/admin-http/routes/posts/revision-thinning.js"
     },
     "./public-http/http/site/render/value-readers": {
-      "types": "./dist/core/value-readers.d.ts",
-      "import": "./dist/core/value-readers.js",
-      "default": "./dist/core/value-readers.js"
+      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
+      "import": "./dist/public-http/http/site/render/value-readers.js",
+      "default": "./dist/public-http/http/site/render/value-readers.js"
     },
     "./core/tools": {
       "types": "./dist/core/tools/index.d.ts",

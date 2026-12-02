@@ -5,7 +5,8 @@
  * ToolExecutor and the AgentExecutor runtime driver. Feature storage is injected;
  * ArtifactStore belongs to @jini-ai/artifacts. Routines own scheduling and their
  * CRUD/run-history port. Terminal sessions own PTY lifecycle, session access and
- * kill/write/resize locking.
+ * kill/write/resize locking. Startup data migration belongs here because it must
+ * precede service startup, rather than run inside the pure core interfaces.
  *
  * Run contracts:
  * - cancel records intent; drivers finish after the real outcome is known.
@@ -47,8 +48,8 @@
  *   fields; error payloads stay minimal. Session handles and turn-end control
  *   are runtime/continuation concerns, distinct from RunLifecycle.resume.
  * - Failure classification belongs to run/core/retry. Signal kills may be
- *   transient (including OOM/eviction); visible-output and tool-call guards
- *   bound duplicate work. Resumability
+ *   transient (including OOM/eviction); the conservative side-effect guards and
+ *   one-retry limit bound duplicate work and wasted attempts. Resumability
  *   metadata does not itself start an automatic retry loop.
  * - Runtime behavior follows def-declared fields, not agent-ID branches, so a
  *   second CLI with the same prompt/output/lock behavior needs no driver fork.
@@ -82,7 +83,17 @@ export * from './close-status.js';
 export * from './idle-monitor.js';
 export * from './run-lifecycle.js';
 export { createDaemonRunServices, type DaemonRunServices } from './run-services.js';
-export { DEFAULT_TERMINAL_RETENTION_MS } from './run-lifecycle-registry.js';
+export {
+  DEFAULT_TERMINAL_RETENTION_MS,
+  DEFAULT_MAX_TERMINAL_RUNS,
+  DEFAULT_SLOW_RUN_THRESHOLD_MS,
+  resolveIdempotentReplayRunId,
+  registerIdempotencyKeyIfPresent,
+  clearIdempotencyIndexEntryIfMatching,
+} from './run-lifecycle-registry.js';
+export { buildStartPayload } from './run-lifecycle-registration.js';
+export { deliverReplayedEvents, deliverUndeliveredEvents, finishStreamSubscription } from './run-lifecycle-events.js';
+export { computeRetentionDelayMs, armWatchdogIfConfigured, armSlowRunWatchdogIfConfigured } from './run-lifecycle-timers.js';
 export * from './ai-trace-lifecycle.js';
 export { type ConfirmationDecision, type ToolAuthorizationRequest, type ToolConfirmationRequest, type ExecutionDelegate, type ToolExecutionPhase, type ToolExecutionAuditEvent, type ToolExecutionAuditRecord, type ToolExecutionStatus, type ToolExecutionErrorKind, type ToolExecutionResult, type ToolExecutor, type PrepareToolGuidance, type CreateToolExecutorOptions } from './tool-executor-types.js';
 export { DEFAULT_MAX_AUDIT_RECORDS } from './tool-executor-audit.js';
@@ -97,7 +108,10 @@ export * from './page-approval-context.js';
 export * from './agent-executor/index.js';
 export * from './terminal-session.js';
 export * from './tokens.js';
-export { resumableFromProcessExit, type RunRetrySideEffectState } from './run/core/retry.js';
+export * from './run/core/result.js';
+export * from './run/core/failure-taxonomy.js';
+export * from './run/core/retry.js';
+export * from './run/diagnostics/diagnostics.js';
 export * from './continuation/index.js';
 export * from './routines/types.js';
 export * from './routines/schedule.js';

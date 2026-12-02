@@ -373,6 +373,10 @@ export class PgliteSocketServer {
     });
   }
 
+  get path(): string {
+    return this.options.path;
+  }
+
   async start(): Promise<void> {
     if (this.server !== null) throw new Error("socket server already started");
     await this.options.db.waitReady;

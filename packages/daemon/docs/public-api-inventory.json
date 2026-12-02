@@ -28,10 +28,12 @@
     "buildStartPayload",
     "cancelRunsOwnedBy",
     "classifyConfirmationAnswer",
+    "classifyProcessExitFailure",
     "classifyRunCloseStatus",
     "clearIdempotencyIndexEntryIfMatching",
     "computeChildEnv",
     "computeRetentionDelayMs",
+    "computeRetryBackoffMs",
     "computeRuntimeContext",
     "confirmChildSpawned",
     "createAgentExecutor",
@@ -55,9 +57,11 @@
     "createTerminalSessionManager",
     "createTerminalToolRegistrations",
     "createToolExecutor",
+    "decideSafeRunRetry",
     "deliverReplayedEvents",
     "deliverUndeliveredEvents",
     "deriveImageAllowedDirs",
+    "deriveRunErrorCode",
     "describeInput",
     "describeToolAuditDetail",
     "ensureAgentDaemonToken",
@@ -101,6 +105,7 @@
     "resumableFromProcessExit",
     "runAcpDispatch",
     "runPiRpcDispatch",
+    "runResultFromStatus",
     "searchToolsAuditDetail",
     "serializeDelegatedToolOutput",
     "shouldClearSessionOnFailedResume",
@@ -751,6 +756,38 @@
       "local": "event",
       "file": "/Users/la/Programming/Jini/packages/daemon/src/w11c/tool-audit.ts",
       "method": true
+    },
+    "decideSafeRunRetry": {
+      "type": "RunRetryPolicyInput",
+      "props": [
+        {
+          "name": "result",
+          "optional": false
+        },
+        {
+          "name": "failure",
+          "optional": true
+        },
+        {
+          "name": "attemptCount",
+          "optional": false
+        },
+        {
+          "name": "maxAttempts",
+          "optional": true
+        },
+        {
+          "name": "sideEffects",
+          "optional": true
+        },
+        {
+          "name": "random",
+          "optional": true
+        }
+      ],
+      "local": "input",
+      "file": "/Users/la/Programming/Jini/packages/daemon/src/run/core/retry.ts",
+      "method": false
     }
   }
 }

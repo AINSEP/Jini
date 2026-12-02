@@ -50,7 +50,7 @@ function clearRoutinePlaceholderId(value: string): string {
 interface RoutineServiceOptions {
   now?: () => number; monotonicNow?: () => number; newId?: () => string; timers?: SchedulerPort; holderId?: string;
   graceMs?: number; maxArmMs?: number; leaseTtlMs?: number;
-  policy?: { catchUpOnAssistantEnable?: boolean };
+  policy?: { activeSlotVisibility?: 'diagnostic-only'; catchUpOnAssistantEnable?: boolean };
   log?: (code: string, detail: unknown) => void;
   onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
@@ -124,7 +124,8 @@ export class RoutineService {
     if (!holderId) throw new Error('Durable routines require holderId');
     return new DurableScheduler({ persistence,
       now, monotonicNow, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted,
-      policy: { catchUpOnAssistantEnable: policy.catchUpOnAssistantEnable ?? false },
+      policy: { activeSlotVisibility: policy.activeSlotVisibility ?? 'diagnostic-only',
+        catchUpOnAssistantEnable: policy.catchUpOnAssistantEnable ?? false },
       fireSlot: (id, options) => this.start_(id, 'scheduled', options),
       pendingRunIds: () => [...this.active.values()],
     });

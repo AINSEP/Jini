@@ -11,7 +11,7 @@ import { closeSqliteConnection, openSqliteFileKernel, sqliteKernel, sqliteOps } 
 import { openPgliteKernel, pgliteOps } from "../kernel/pglite/index.js";
 import { startPgliteOwner } from "../pglite/index.js";
 import { openPgliteSocketKernel, postgresOps } from "../kernel/postgres/index.js";
-import { StorageOpError, StorageOpNotSupportedError } from "../kernel/index.js";
+import { outsideTransactionOf, StorageOpError, StorageOpNotSupportedError } from "../kernel/index.js";
 import type { KyselyKernel } from "../kernel/index.js";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
@@ -188,4 +188,19 @@ test("each driver's ops refuse a kernel of another driver", async () => {
   assert.throws(() => sqliteOps({ kernel: { ...foreign } }), /^Error: sqliteOps: this SQLite kernel was not built by the sqlite driver$/);
   assert.throws(() => postgresOps({ kernel: foreign, ledgerTable: LEDGER }), /^Error: postgresOps: a better-sqlite3 kernel is not a node-postgres connection$/);
   assert.throws(() => pgliteOps({ kernel: foreign, ...PG_OPS }), /^Error: pgliteOps: a better-sqlite3 kernel is not PGlite in this process/);
+});
+
+
+test("the public callable transaction guard checks live state and preserves the operation name", async () => {
+  const kernel = openSqliteFileKernel<unknown>({ filePath: path.join(tmp, "callable-guard.db"), open: openSqlite });
+  const guard = outsideTransactionOf({ kernel });
+  try {
+    assert.doesNotThrow(() => guard("compactAndVerify"));
+    await kernel.transaction(async () => {
+      assert.throws(() => guard("compactAndVerify"), { message: "storage op compactAndVerify must be called outside a transaction" });
+    });
+    assert.doesNotThrow(() => guard("copyTo"));
+  } finally {
+    await kernel.close();
+  }
 });

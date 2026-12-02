@@ -72,6 +72,17 @@ export type SqliteSyncOpener<Connection extends SqliteSyncClient = SqliteSyncCli
  * rule rather than a preference.
  */
 
+/**
+ * A caller-injected hook run against `filePath` BEFORE the connection is opened.
+ *
+ * Dependency inversion on purpose: recovery policy (replaying a half-applied migration,
+ * quarantining a corrupt file) is host knowledge, and a persistence package reaching up into host
+ * feature code to fetch it would be a layer-direction violation. The hook is optional, but when
+ * supplied it runs for every path, including `:memory:`. A host with file-only recovery must make
+ * its hook a no-op for ephemeral connections and hermetic tests, where there is nothing to recover.
+ */
+export type SqliteRecoveryHook = (required: { filePath: string }, options?: Record<string, never>) => void;
+
 export interface OpenSqliteConnectionOptions<Connection extends SqliteClient = SqliteClient> {
   /** The consumer opens with its own driver copy. */
   readonly open: (required: { filePath: string }, options: Record<string, never>) => Connection;
@@ -83,6 +94,7 @@ export interface OpenSqliteConnectionOptions<Connection extends SqliteClient = S
    * default is there.
    */
   readonly pragmas?: readonly string[];
+  readonly recover?: SqliteRecoveryHook;
 }
 
 /**

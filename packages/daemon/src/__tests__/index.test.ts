@@ -24,9 +24,30 @@ describe('package barrel', () => {
       // tokens.ts
       'RunLifecycleToken',
       'EventLogToken',
+      'ToolExecutorToken',
       'AgentExecutorToken',
       // run/core/retry.ts
       'resumableFromProcessExit',
+      'runResultFromStatus',
+      'deriveRunErrorCode',
+      'computeRetryBackoffMs',
+      'decideSafeRunRetry',
+      'classifyProcessExitFailure',
+      'summarizeRunDiagnosticsForAnalytics',
+      'collectStderrTailSummary',
+      'collectStdoutTailSummary',
+      'DEFAULT_MAX_TERMINAL_RUNS',
+      'DEFAULT_SLOW_RUN_THRESHOLD_MS',
+      'resolveIdempotentReplayRunId',
+      'registerIdempotencyKeyIfPresent',
+      'clearIdempotencyIndexEntryIfMatching',
+      'buildStartPayload',
+      'deliverReplayedEvents',
+      'deliverUndeliveredEvents',
+      'finishStreamSubscription',
+      'computeRetentionDelayMs',
+      'armWatchdogIfConfigured',
+      'armSlowRunWatchdogIfConfigured',
     ] as const;
     for (const name of expected) {
       expect(daemon[name as keyof typeof daemon]).toBeDefined();

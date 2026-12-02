@@ -32,6 +32,10 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
     dirs: ["core"],
     probe: `m.restorePointFilename({ scopeId: "a/b", watermarkAtCapture: 3, timestamp: 4 }) === "restore-point-a_b-wm3-4.db" && m.sanitizeForFilename({ value: "a/b" }) === "a_b" && m.PGLITE_SOCKET_FILE === ".s.PGSQL.5432" && m.pgTypesFor({ pg: { types: { getTypeParser: () => x => x } }, parsers: { 20: x => Number(x) } }).getTypeParser(20)("42") === 42`,
   },
+  postgres: {
+    dirs: ["core"],
+    probe: `m.pgTypesFor({ pg: { types: { getTypeParser: () => x => x } }, parsers: { 20: x => Number(x) } }).getTypeParser(20)("42") === 42`,
+  },
   sqlite: {
     dirs: ["sqlite", "core", "kernel"],
     probe: `(() => {
@@ -202,7 +206,7 @@ SUBPATHS["site/repo.memory"] = {
 // Database tool registrations: core-only at runtime (metadata, registration kit); every db port is a type import.
 SUBPATHS["site/tool-registrations"] = {
   dirs: ["site"],
-  probe: `typeof m.buildDatabaseRegistrations === "function" && m.databaseDerivedRisk instanceof Map && m.databaseDerivedRisk.size > 0`,
+  probe: `typeof m.buildDatabaseRegistrations === "function" && typeof m.contributeDatabaseTools === "function" && m.databaseDerivedRisk instanceof Map && m.databaseDerivedRisk.size > 0`,
 };
 SUBPATHS["transfer/confirmation-ui"] = {
   dirs: ["transfer"],
