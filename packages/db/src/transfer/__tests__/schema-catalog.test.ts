@@ -118,6 +118,24 @@ describe("snapshot planning", () => {
     expect(plan.tables.map((t) => t.name)).toEqual(["b", "a", "z"]);
     expect(plan.leftOut.map((l) => l.table).sort()).toEqual(["ledger", "sys_x"]);
   });
+  it("orders non-owned tables by name after owned tables in declared order", () => {
+    // Reverse alphabetical extras share a rank; owned order deliberately differs from name order.
+    const plan = planIntrospectedSnapshotTables({
+      ownedTables: ["z_owned", "a_owned"], migrationLedgers: new Set(), bookkeepingPrefixes: [],
+      source: sourceOf({
+        z_extra: ["z_extra_id"], m_extra: ["m_extra_id"], a_extra: ["a_extra_id"],
+        a_owned: ["a_owned_id"], z_owned: ["z_owned_id"],
+      }),
+    });
+    expect(plan.tables.map((t) => ({ name: t.name, columns: t.columns.map((c) => c.name) }))).toEqual([
+      { name: "z_owned", columns: ["z_owned_id"] },
+      { name: "a_owned", columns: ["a_owned_id"] },
+      { name: "a_extra", columns: ["a_extra_id"] },
+      { name: "m_extra", columns: ["m_extra_id"] },
+      { name: "z_extra", columns: ["z_extra_id"] },
+    ]);
+    expect(plan.leftOut).toEqual([]);
+  });
 });
 
 it("planned tables ignore non-table exports and preserve an explicit foreign-key update action", () => {
