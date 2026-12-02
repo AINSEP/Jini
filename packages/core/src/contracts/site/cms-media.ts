@@ -167,6 +167,17 @@ export interface ImageCodecPort {
   encodeTiles(input: ImageTileInput, options?: { quality?: number }): Promise<(EncodedImage & { top: number })[]>;
 }
 
+/**
+ * The admin `media` wire DTOs (second section of this module) (ADR-029): the JSON bodies the media admin routes answer with and
+ * an admin client reads. Declared here, once, so the server serializer
+ * (`@jini-ai/cms/admin-http/http/media`) and any client mirror read the same shapes without the client
+ * depending on CMS. Serialization rules (document display names, sniffed content types, public URLs)
+ * stay in CMS; only the declarations sit in Core.
+ *
+ * Core cannot import CMS. The wire DTOs use this module's canonical MediaStatus and MediaKind;
+ * CMS's `admin-http/http/__tests__/media.test.ts` pins the server and wire vocabulary together.
+ */
+
 /** Compatibility hint for a stored video, read from its decoded stream metadata. `other` is a
  *  confirmed codec outside the named ones; an unknown codec is an absent hint, never a guess. */
 export type VideoCodec = 'hevc' | 'h264' | 'other';

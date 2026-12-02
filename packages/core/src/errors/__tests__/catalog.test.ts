@@ -5,10 +5,11 @@
  * The classes here stand in for the real ones (a cms package, a host app), which core cannot import.
  */
 import { describe, expect, test } from 'vitest';
-import { createErrorDescriber } from '../../index.js';
-import type { ErrorBinding } from '../bindings.js';
+import { createErrorDescriber, reclassifyToolError, callerSafeErrorMessage, ToolInputError } from '../../index.js';
+import { VERSION_CONFLICT_CODE, VERSION_REQUIRED_CODE } from '../../optimistic-concurrency.js';
+import { defineErrorScope, type ErrorBinding } from '../bindings.js';
 import { createErrorCatalog } from '../catalog.js';
-import { interpolateSentence, type ErrorSentence } from '../sentences.js';
+import { CORE_ERROR_SENTENCES, defineErrorSentences, interpolateSentence, type ErrorSentence } from '../sentences.js';
 
 const LEDGER_CODES = ['authorization-required', 'rate-limited', 'configuration-invalid', 'mapping-invalid', 'resource-not-granted',
   'destination-limit', 'outcome-unknown', 'adapter-unavailable', 'delivery-failed'] as const;
@@ -54,18 +55,18 @@ const postBindings: ErrorBinding[] = [
 function buildCatalog() {
   return createErrorCatalog({
     sentences: [
-      { domain: 'VERSIONS', codes: { VERSION_CONFLICT: words('Changed.', 409), CONCURRENT_EDIT: words('Changed.', 409), VERSION_REQUIRED: words('Required.', 428) } },
-      { domain: 'FORM_DELIVERY', codes: Object.fromEntries(Object.values(CATALOG_CODE).map(code => [code, words(`Delivery failed: ${code}.`, 502)])) },
-      { domain: 'CONTENT_POST', codes: { CONTENT_POST_QUOTA: words('You have {used} of {limit} posts.', 429) } },
-      { domain: 'PAGES', codes: { PAGES_NOT_FOUND: words('That page does not exist.', 404) } },
+      CORE_ERROR_SENTENCES,
+      defineErrorSentences({ domain: 'FORM_DELIVERY', codes: Object.fromEntries(Object.values(CATALOG_CODE).map(code => [code, words(`Delivery failed: ${code}.`, 502)])) }),
+      defineErrorSentences({ domain: 'CONTENT_POST', codes: { CONTENT_POST_QUOTA: words('You have {used} of {limit} posts.', 429) } }),
+      defineErrorSentences({ domain: 'PAGES', codes: { PAGES_NOT_FOUND: words('That page does not exist.', 404) } }),
     ],
     scopes: [
-      { scope: 'forms-delivery', bindings: [deliveryBinding] },
-      { scope: 'members', bindings: [{ error: ForbiddenError, code: 'MEMBERS_FORBIDDEN', text: ownMessage }] },
-      { scope: 'content-post', bindings: postBindings },
-      { scope: 'pages', bindings: [
+      defineErrorScope({ scope: 'forms-delivery', bindings: [deliveryBinding] }),
+      defineErrorScope({ scope: 'members', bindings: [{ error: ForbiddenError, code: 'MEMBERS_FORBIDDEN', text: ownMessage }] }),
+      defineErrorScope({ scope: 'content-post', bindings: postBindings }),
+      defineErrorScope({ scope: 'pages', bindings: [
         { error: PageNotFoundError, code: 'PAGES_NOT_FOUND', text: ownMessage }, { error: PostNotFoundError, code: 'PAGES_NOT_FOUND', text: ownMessage },
-      ] },
+      ] }),
     ],
   });
 }
@@ -84,8 +85,8 @@ describe('the three relationships', () => {
   });
 
   test('a discriminant result outside the binding list, or a throwing discriminant, gives no match', () => {
-    const scoped = (codeOfBinding: () => string) => createErrorCatalog({ sentences: [], scopes: [{ scope: 'forms-delivery', bindings: [
-      { error: DeliveryError, codes: ['FORM_DELIVERY_FAILED'], text: ownMessage, codeOf: codeOfBinding }] }] });
+    const scoped = (codeOfBinding: () => string) => createErrorCatalog({ sentences: [], scopes: [defineErrorScope({ scope: 'forms-delivery', bindings: [
+      { error: DeliveryError, codes: ['FORM_DELIVERY_FAILED'], text: ownMessage, codeOf: codeOfBinding }] })] });
     const error = new DeliveryError({ code: 'rate-limited' });
     expect(scoped(() => 'FORM_DELIVERY_FAILED').match({ error, scope: 'forms-delivery' })?.code).toBe('FORM_DELIVERY_FAILED');
     expect(scoped(() => 'SK_LIVE_SECRET_TOKEN').match({ error, scope: 'forms-delivery' })).toBeUndefined();
@@ -113,9 +114,9 @@ describe('order and trust', () => {
 
   test('a superclass listed before its subclass is rejected, as is the same class twice', () => {
     const [versionConflict, conflict] = postBindings as [ErrorBinding, ErrorBinding];
-    expect(() => createErrorCatalog({ sentences: [], scopes: [{ scope: 'content-post', bindings: [conflict, versionConflict] }] }))
+    expect(() => createErrorCatalog({ sentences: [], scopes: [defineErrorScope({ scope: 'content-post', bindings: [conflict, versionConflict] })] }))
       .toThrow('in scope "content-post", binding 2 can never match because binding 1 lists the same class or its superclass first');
-    expect(() => createErrorCatalog({ sentences: [], scopes: [{ scope: 'content-post', bindings: [conflict, conflict] }] })).toThrow('binding 2 can never match');
+    expect(() => createErrorCatalog({ sentences: [], scopes: [defineErrorScope({ scope: 'content-post', bindings: [conflict, conflict] })] })).toThrow('binding 2 can never match');
   });
 
   test('an error is never matched by its own code property, and a non-Error never matches', () => {
@@ -134,8 +135,8 @@ describe('words', () => {
   });
 
   test('placeholder values keep only strings and numbers (at most 16); a throwing params function gives no match', () => {
-    const withParams = (params: () => Record<string, string | number>) => createErrorCatalog({ sentences: [], scopes: [{ scope: 'content-post', bindings: [
-      { error: QuotaError, code: 'CONTENT_POST_QUOTA', text: { mode: 'sentence', params } }] }] }).match({ error: new QuotaError('over'), scope: 'content-post' });
+    const withParams = (params: () => Record<string, string | number>) => createErrorCatalog({ sentences: [], scopes: [defineErrorScope({ scope: 'content-post', bindings: [
+      { error: QuotaError, code: 'CONTENT_POST_QUOTA', text: { mode: 'sentence', params } }] })] }).match({ error: new QuotaError('over'), scope: 'content-post' });
     const many = Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`k${index}`, index]));
     expect(Object.keys(withParams(() => many)?.params ?? {})).toHaveLength(16);
     expect(withParams(() => ({ used: 1, draft: { body: 'private' }, flag: true } as unknown as Record<string, number>))?.params).toEqual({ used: 1 });
@@ -149,13 +150,53 @@ describe('words', () => {
     expect(interpolateSentence({ text: '{toString}' }, { params: {} })).toBe('{toString}');
   });
 
-  test('statusFor answers for a defined code only', () => {
+  test('statusFor and sentence answer for a defined code only', () => {
     expect(catalog.statusFor({ error: { code: 'PAGES_NOT_FOUND' } })).toBe(404);
     expect(catalog.statusFor({ error: { code: 'MEMBERS_FORBIDDEN' } })).toBeUndefined();
+    expect(catalog.sentence({ code: 'CONTENT_POST_QUOTA' })?.status).toBe(429);
+    expect(catalog.sentence({ code: 'RESOURCE_CONFLICT' })).toBeUndefined();
+  });
+
+  test('sourceSentences lists each message and action once', () => {
+    const source = catalog.sourceSentences();
+    expect(source).toContain('That page does not exist.');
+    expect(source.filter(text => text === 'Fix it and try again.')).toHaveLength(1);
+    expect(source).toContain(CORE_ERROR_SENTENCES.codes.VERSION_REQUIRED!.action);
   });
 });
 
-describe('describer vocabulary', () => {
+describe('the existing consumers keep their exact strings', () => {
+  const rules = catalog.modelFacingRules({ scope: 'content-post' });
+
+  test('model-facing rules are field-for-field the hand-written rule shapes', () => {
+    expect(rules).toEqual([
+      { error: PostVersionConflictError, code: 'VERSION_CONFLICT', guidance: 'Call get_post again.' },
+      { error: PostConflictError, code: 'CONTENT_POST_CONFLICT' },
+      { error: ForbiddenError, code: 'CONTENT_POST_FORBIDDEN' },
+      { error: SealerError, code: 'CONTENT_POST_SEAL_FAILED', message: 'The post could not be sealed.' },
+    ]);
+    expect(catalog.modelFacingRules({ scope: 'forms-delivery' })).toEqual([]);
+    expect(catalog.modelFacingRules({ scope: 'unknown-scope' })).toEqual([]);
+  });
+
+  test('reclassifyToolError over the generated rules publishes the same text as today', () => {
+    const published = (err: unknown): string => (reclassifyToolError({ err, rules }) as ToolInputError).message;
+    expect(published(new PostVersionConflictError('This post was changed by someone else'))).toBe('VERSION_CONFLICT: This post was changed by someone else. Call get_post again.');
+    expect(published(new ForbiddenError('principal p-1 lacks posts:write'))).toBe('CONTENT_POST_FORBIDDEN: principal p-1 lacks posts:write');
+    expect(published(new SealerError('plaintext: hunter2'))).toBe('CONTENT_POST_SEAL_FAILED: The post could not be sealed.');
+    const quota = new QuotaError('over');
+    expect(reclassifyToolError({ err: quota, rules })).toBe(quota);
+  });
+
+  test('caller-safe rules exclude own-message while model rules keep it', () => {
+    const safe = catalog.callerSafeRules({ scope: 'content-post' });
+    expect(callerSafeErrorMessage({ err: new SealerError('plaintext: hunter2'), rules: safe, fallback: 'fallback' })).toBe('The post could not be sealed.');
+    expect(safe.map(rule => rule.error), 'own-message bindings are absent from caller-safe rules').not.toContain(ForbiddenError);
+    expect(callerSafeErrorMessage({ err: new ForbiddenError('no access'), rules: safe, fallback: 'fallback' }), 'caller-safe rules fall back for own-message errors').toBe('fallback');
+    expect(rules.map(rule => rule.error), 'model rules retain own-message bindings').toContain(ForbiddenError);
+    expect(callerSafeErrorMessage({ err: new QuotaError('over'), rules: safe, fallback: 'fallback' })).toBe('fallback');
+  });
+
   test('the describer vocabulary names bound classes by their fixed label, subclass before superclass, and lists every code', () => {
     const vocabulary = catalog.describerVocabulary();
     const describer = createErrorDescriber(vocabulary);
@@ -168,22 +209,65 @@ describe('describer vocabulary', () => {
 });
 
 describe('definitions', () => {
+  test("core's set defines the two version codes and the legacy code with the same sentence", () => {
+    expect(Object.keys(CORE_ERROR_SENTENCES.codes).sort()).toEqual(['CONCURRENT_EDIT', VERSION_CONFLICT_CODE, VERSION_REQUIRED_CODE].sort());
+    expect(CORE_ERROR_SENTENCES.codes.CONCURRENT_EDIT).toEqual(CORE_ERROR_SENTENCES.codes.VERSION_CONFLICT);
+    expect(catalog.statusFor({ error: { code: VERSION_CONFLICT_CODE } })).toBe(409);
+    expect(catalog.statusFor({ error: { code: VERSION_REQUIRED_CODE } })).toBe(428);
+  });
+
+  test('a feature set cannot define an unprefixed or shared generic code, or a code of another shape', () => {
+    const define = (domain: string, code: string, sentence: Partial<ErrorSentence> = {}) => () =>
+      defineErrorSentences({ domain, codes: { [code]: { ...words('It failed.'), ...sentence } as ErrorSentence } });
+    expect(define('MEMBERS', 'RESOURCE_CONFLICT')).toThrow('the code "RESOURCE_CONFLICT" must start with "MEMBERS_". Shared generic codes are defined only by core.');
+    expect(define('MEMBERS', 'CONCURRENT_EDIT')).toThrow('must start with "MEMBERS_"');
+    expect(define('MEMBERS', 'rate-limited')).toThrow('the code "rate-limited" must be a constant token');
+    expect(define('members', 'MEMBERS_X')).toThrow('the domain "members" must be a constant token');
+    expect(define('MEMBERS', 'MEMBERS_X', { status: 200 })).toThrow('"MEMBERS_X" needs an HTTP status from 400 to 599');
+    expect(define('MEMBERS', 'MEMBERS_X', { retryable: 'no' as unknown as boolean })).toThrow('needs retryable to be true or false');
+    expect(define('MEMBERS', 'MEMBERS_X', { message: ' ' })).toThrow('needs a message that says what failed');
+    expect(define('MEMBERS', 'MEMBERS_X', { action: '' })).toThrow('needs an action that says what to do next');
+    expect(define('MEMBERS', 'MEMBERS_X', { audience: 'everyone' as 'anyone' })).toThrow('needs audience "anyone" or "authorized"');
+    expect(define('MEMBERS', 'MEMBERS_X')()).toEqual({ domain: 'MEMBERS', codes: { MEMBERS_X: words('It failed.') } });
+  });
+
   test('two sets defining one code: a conformance build throws; production warns and keeps the first', () => {
-    const first = { domain: 'PAGES', codes: { PAGES_NOT_FOUND: words('First.', 404) } };
-    const second = { domain: 'PAGES', codes: { PAGES_NOT_FOUND: words('Second.', 410) } };
+    const first = defineErrorSentences({ domain: 'PAGES', codes: { PAGES_NOT_FOUND: words('First.', 404) } });
+    const second = defineErrorSentences({ domain: 'PAGES', codes: { PAGES_NOT_FOUND: words('Second.', 410) } });
     expect(() => createErrorCatalog({ sentences: [first, second], scopes: [] })).toThrow('the code "PAGES_NOT_FOUND" has a sentence in both "PAGES" and "PAGES". Remove one definition.');
     const { logger, entries } = createRecordingLogger();
-    const kept = createErrorCatalog({ sentences: [first, second], scopes: [{ scope: 'pages', bindings: [{ error: PageNotFoundError, code: 'PAGES_NOT_FOUND', text: ownMessage }] }] }, { onDuplicate: 'warn', logger });
+    const kept = createErrorCatalog({ sentences: [first, second], scopes: [defineErrorScope({ scope: 'pages', bindings: [{ error: PageNotFoundError, code: 'PAGES_NOT_FOUND', text: ownMessage }] })] }, { onDuplicate: 'warn', logger });
+    expect(kept.sentence({ code: 'PAGES_NOT_FOUND' })?.message).toBe('First.');
     expect(kept.match({ error: new PageNotFoundError('missing'), scope: 'pages' })?.sentence?.message).toBe('First.');
     expect(entries).toEqual([{ level: 'warn', message: '[error-catalog] the code "PAGES_NOT_FOUND" has a sentence in both "PAGES" and "PAGES"; keeping the first definition' }]);
   });
 
   test('a scope defined twice: throws by default; production warns and keeps the first', () => {
-    const scope = (code: string) => ({ scope: 'members', bindings: [{ error: ForbiddenError, code, text: ownMessage }] });
+    const scope = (code: string) => defineErrorScope({ scope: 'members', bindings: [{ error: ForbiddenError, code, text: ownMessage }] });
     expect(() => createErrorCatalog({ sentences: [], scopes: [scope('MEMBERS_FORBIDDEN'), scope('MEMBERS_DENIED')] })).toThrow('the scope "members" is defined twice');
     const { logger, entries } = createRecordingLogger();
     const kept = createErrorCatalog({ sentences: [], scopes: [scope('MEMBERS_FORBIDDEN'), scope('MEMBERS_DENIED')] }, { onDuplicate: 'warn', logger });
     expect(kept.match({ error: new ForbiddenError('x'), scope: 'members' })?.code).toBe('MEMBERS_FORBIDDEN');
     expect(entries.map(entry => entry.message)).toEqual(['[error-catalog] the scope "members" is defined twice; keeping the first definition']);
   });
+
+  test('a scope rejects a binding of the wrong shape, naming it', () => {
+    const scope = (binding: unknown, name = 'members') => () => defineErrorScope({ scope: name, bindings: [binding as ErrorBinding] });
+    expect(scope({ error: ForbiddenError, code: 'MEMBERS_FORBIDDEN', text: ownMessage }, 'Members')).toThrow('the name "Members" must be lower-case words joined by hyphens');
+    expect(scope({ code: 'MEMBERS_FORBIDDEN', text: ownMessage })).toThrow('Error scope "members", binding 1: each binding needs an error class.');
+    expect(scope(null)).toThrow('each binding needs an error class');
+    expect(scope({ error: ForbiddenError, code: 'forbidden', text: ownMessage })).toThrow('the code "forbidden" must be a constant token');
+    expect(scope({ error: ForbiddenError, code: 'MEMBERS_FORBIDDEN', text: ownMessage, label: 'not a label' })).toThrow('a label must be an identifier');
+    expect(scope({ error: ForbiddenError, code: 'MEMBERS_FORBIDDEN', text: { mode: 'raw' } })).toThrow('text.mode must be "own-message", "fixed" or "sentence"');
+    expect(scope({ error: ForbiddenError, code: 'MEMBERS_FORBIDDEN' })).toThrow('text.mode must be');
+    expect(scope({ error: ForbiddenError, code: 'MEMBERS_FORBIDDEN', text: { mode: 'fixed', text: ' ' } })).toThrow('a "fixed" text needs the words to publish');
+    expect(scope({ error: ForbiddenError, code: 'MEMBERS_FORBIDDEN', text: { mode: 'sentence', params: 5 } })).toThrow('text.params must be a function');
+    expect(scope({ error: DeliveryError, codes: ['FORM_DELIVERY_FAILED'], text: ownMessage })).toThrow('a binding with "codes" needs a codeOf function');
+    expect(scope({ error: DeliveryError, codes: [], text: ownMessage, codeOf: () => undefined })).toThrow('needs a non-empty "codes" list');
+    expect(scope({ error: DeliveryError, codes: ['rate-limited'], text: ownMessage, codeOf: () => undefined })).toThrow('the code "rate-limited" must be a constant token');
+  });
+});
+
+test('an unregistered scope does not receive caller-safe rules from a registered scope', () => {
+  expect(catalog.callerSafeRules({ scope: 'other-host' })).toEqual([]);
 });

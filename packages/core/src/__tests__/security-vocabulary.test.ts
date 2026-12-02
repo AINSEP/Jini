@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as core from '../index.js';
-import { AGENT_FAILURE_SECRET_SHAPE_RE } from '../secret-shapes.js';
+import { AGENT_FAILURE_SECRET_SHAPE_RE, CREDENTIAL_FILE_DENY_SEGMENTS, LOCAL_OWNER_PROXY_MARKER_PREFIXES, LOCAL_OWNER_PROXY_MARKER_HEADERS } from '../secret-shapes.js';
 
 describe('baseline security vocabulary', () => {
   it('pins the original agent-failure expression, alternative order and global flag', () => {
@@ -28,7 +28,22 @@ describe('baseline security vocabulary', () => {
     }
   });
 
+  it('pins every credential directory and its order, including the protected site-key directory', () => {
+    expect(CREDENTIAL_FILE_DENY_SEGMENTS).toEqual(['secrets', '.aws', '.docker', '.kube', 'gcloud', 'gh']);
+  });
+
+  it('pins every proxy prefix and exact header in order', () => {
+    expect(LOCAL_OWNER_PROXY_MARKER_PREFIXES).toEqual(['x-forwarded-', 'x-envoy-', 'x-ms-']);
+    expect(LOCAL_OWNER_PROXY_MARKER_HEADERS).toEqual([
+      'forwarded', 'x-real-ip', 'via', 'cf-connecting-ip', 'true-client-ip', 'x-original-host',
+      'x-client-ip', 'x-cluster-client-ip', 'fastly-client-ip', 'tailscale-user-login', 'x-original-forwarded-for',
+    ]);
+  });
+
   it('exports the same vocabulary through the public root', () => {
     expect(core.AGENT_FAILURE_SECRET_SHAPE_RE).toBe(AGENT_FAILURE_SECRET_SHAPE_RE);
+    expect(core.CREDENTIAL_FILE_DENY_SEGMENTS).toBe(CREDENTIAL_FILE_DENY_SEGMENTS);
+    expect(core.LOCAL_OWNER_PROXY_MARKER_PREFIXES).toBe(LOCAL_OWNER_PROXY_MARKER_PREFIXES);
+    expect(core.LOCAL_OWNER_PROXY_MARKER_HEADERS).toBe(LOCAL_OWNER_PROXY_MARKER_HEADERS);
   });
 });

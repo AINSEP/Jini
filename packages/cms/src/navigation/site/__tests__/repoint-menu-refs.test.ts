@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import type { NavItemNode, NavMenuEntry } from "../../index.js";
-import { menuHoldersReferencing, repointMenuItems } from "../repoint-menu-refs.js";
+import { menuHoldersReferencing, repointMenuItems, type MenuRepointReplacement } from "../repoint-menu-refs.js";
 
 /**
  * @file R1 (`plan-publish-repoint-menus-2026-09-24.md` §3) — direct unit tests for the pure tree
@@ -43,7 +43,7 @@ function termRefItem(overrides: Partial<NavItemNode> = {}): NavItemNode {
   };
 }
 
-function replacementMap(entries: Record<string, { newId: string; entityType: string }>) {
+function replacementMap(entries: Record<string, MenuRepointReplacement>): ReadonlyMap<string, MenuRepointReplacement> {
   return new Map(Object.entries(entries));
 }
 

@@ -31,6 +31,7 @@
    "Bindings": "class:c1c70a8620",
    "BooleanField": "interface:a493c66957",
    "BridgeScriptSpec": "interface:703d488077",
+   "CREDENTIAL_FILE_DENY_SEGMENTS": "variable:4c62bc3694",
    "CallerSafeErrorRule": "interface:3cdf207d23",
    "ConfirmationTokenRecord": "interface:9f2ab293c5",
    "ConfirmationToolAction": "interface:f320e6f2e5",
@@ -39,6 +40,7 @@
    "DEFAULT_OBJECT_STORE_PROVIDER_ID": "variable:91ba629422",
    "Daemon": "interface:11989b7bda",
    "DaemonConfig": "interface:95d808d4c2",
+   "DaemonOptions": "interface:d9146155ae",
    "DeliverResult": "type:1fb3186fb5",
    "DerivedRiskByToolId": "type:835f04a5cf",
    "DerivedToolContributor": "interface:813c6ae1c9",
@@ -54,6 +56,7 @@
    "FeatureFlagDecision": "interface:01998b68bf",
    "ForbiddenError": "class:ebe7001e00",
    "FormSurfaceSpec": "interface:6d6cd0e7f4",
+   "GENERATED_MARKER_RE": "variable:9e4c92513e",
    "GatedMutationHooks": "interface:f19b87d85b",
    "GatewayDeps": "interface:06c33ffd73",
    "GatewayPlan": "interface:d3c7352611",
@@ -64,6 +67,8 @@
    "InMemoryTokenStore": "class:ddbef56782",
    "InstanceAuthorizeFn": "type:65b7a92b70",
    "LABELED_SECRET_RE": "variable:8181b87fd2",
+   "LOCAL_OWNER_PROXY_MARKER_HEADERS": "variable:49945d8eec",
+   "LOCAL_OWNER_PROXY_MARKER_PREFIXES": "variable:c45ae4a873",
    "LOGGABLE_ERROR_CODES": "variable:2f3c3f8887",
    "LegacyToolAuthorizeFn": "type:48ddaa8b35",
    "MAX_SUFFIX_ATTEMPTS": "variable:cc456de3aa",
@@ -89,9 +94,9 @@
    "OriginValidationLoggerPort": "type:1eea153602",
    "PEM_PATTERN_NAME": "variable:4fba23fc84",
    "PROVIDER_ID_PATTERN": "variable:140f39705a",
-   "Pack": "interface:9ac8df3222",
+   "Pack": "interface:f9e079d57e",
    "PackContainer": "interface:227e7a3ea7",
-   "PackContributions": "interface:6a3b2bd244",
+   "PackContributions": "interface:9a31f9faea",
    "PackDisposalFailure": "interface:1ef94473bb",
    "ParsedHostHeader": "interface:33642d1649",
    "PlanStaleError": "class:5064180e4e",
@@ -288,12 +293,12 @@
    "providerOk": "function:b361206bf3",
    "providerRejected": "function:5a67a54b2a",
    "providerUnknown": "function:8b403cdd3a",
-   "readToolLimit": "function:16b6a283b3",
+   "readToolLimit": "function:4482bce848",
    "reclassifyToolError": "function:70895b5355",
    "redactSecrets": "function:4b61ecf0f5",
    "redactSecretsWithCounts": "function:6470cec0d4",
    "redeemToken": "function:8caee5de31",
-   "registerPackTools": "function:217a26360b",
+   "registerPackTools": "function:176121aeb9",
    "renameInputSelector": "function:43515da025",
    "renameInputSelectors": "function:a8af8a07f4",
    "renameSchemaSelector": "function:5f1a89bb33",
@@ -1573,7 +1578,8 @@
   "types": "./dist/contracts/site/client-directives.d.ts",
   "symbols": {
    "ClientDirective": "type:1ccc8ab714",
-   "ToolConfirmationDirective": "interface:f634c7b864"
+   "ToolConfirmationDirective": "interface:f634c7b864",
+   "UiSurfaceDirective": "interface:b4efb3bb7a"
   }
  },
  "./contracts/site/cms-admin-media": {
@@ -2267,6 +2273,7 @@
  "./contracts/site/media-provider-contribution": {
   "types": "./dist/contracts/site/media-provider-contribution.d.ts",
   "symbols": {
+   "MEDIA_PROVIDER_CONTRACT_ID": "variable:aac946ec54",
    "MediaContributionModel": "interface:70ceb0f32a",
    "MediaCredentialGuard": "type:a0b3dcc856",
    "MediaProviderContribution": "interface:3b2c356b4d",
@@ -2316,6 +2323,7 @@
  "./contracts/site/oauth-callback-page": {
   "types": "./dist/contracts/site/oauth-callback-page.d.ts",
   "symbols": {
+   "OAUTH_CALLBACK_FAILURE_REASONS": "variable:0c27baa657",
    "OAuthCallbackFailureReason": "type:cb32510fc3",
    "OAuthCallbackPageArgs": "interface:0913c957ec",
    "OAuthCallbackPageRenderer": "type:f5dc08df6d",
@@ -2509,6 +2517,7 @@
   "types": "./dist/contracts/site/secrets-credential-sets.d.ts",
   "symbols": {
    "SecretsVaultService": "interface:c548aa6306",
+   "VaultCopyInput": "interface:734381db36",
    "VaultPutInput": "interface:111d6be46a",
    "VaultRotateOptions": "interface:38bcf0b27a"
   }
@@ -2764,10 +2773,10 @@
    "UnsupportedCapabilityError": "class:9062ea0e74",
    "isUniqueViolation": "function:9c5ffe08c2",
    "parseJsonOrUndef": "function:e4c595f1c2",
+   "row": "function:110b5299f8",
    "rows": "function:26ee0bccea",
    "toBool": "function:7d31541683",
-   "toBytes": "function:8f4c6a3a5f",
-   "row": "function:110b5299f8"
+   "toBytes": "function:8f4c6a3a5f"
   }
  },
  "./contracts/tool-result-block": {
@@ -2824,7 +2833,6 @@
  "./errors/approved-cause": {
   "types": "./dist/errors/approved-cause.d.ts",
   "symbols": {
-   "ApproveCauseOptions": "interface:cc18fbdbeb",
    "ApprovedCause": "interface:1caa9117cd",
    "approveCause": "function:a4408c574c",
    "isApprovedCause": "function:7786751459"
@@ -2838,7 +2846,6 @@
    "ErrorBinding": "type:1b5f5a089b",
    "ErrorClass": "type:9e22b18a44",
    "ErrorScope": "interface:35ec393f11",
-   "ErrorScopeOptions": "interface:3ffdbcd8d7",
    "ErrorText": "type:7f2f1b67d3",
    "defineErrorScope": "function:c93896f551"
   }
@@ -2912,7 +2919,6 @@
   "symbols": {
    "CORE_ERROR_SENTENCES": "variable:086f1cf02c",
    "ErrorSentence": "interface:9b676f000c",
-   "ErrorSentenceOptions": "interface:4c3ecedccc",
    "ErrorSentenceSet": "interface:168e65c639",
    "InterpolateSentenceOptions": "interface:01628ba3ad",
    "SentenceAudience": "type:e7f6cf77dc",
@@ -3115,15 +3121,20 @@
   "symbols": {
    "AssertVersionedWritePort": "type:d2484ce25d",
    "RecordVersionConflictError": "class:6bb098decb",
+   "RecordVersionRequiredError": "class:d98ea97c3b",
    "VERSION_CONFLICT_CODE": "variable:24fa5ccc04",
+   "VERSION_REQUIRED_CODE": "variable:dcd545a058",
+   "VERSION_REQUIRED_MESSAGE": "variable:a9c30fdea0",
    "VersionConflictBody": "interface:0db199e181",
    "applyInternalChange": "function:4b9cf53fb0",
    "assertVersionedWrite": "function:b4dff51752",
    "fromSettingsRevisionConflict": "function:1ccc99cc86",
    "parseExpectedVersion": "function:235796dab9",
+   "requireEditorVersion": "function:187b8f9696",
    "requireExpectedVersion": "function:3928fb854c",
    "versionConflictBody": "function:6e3ad66da8",
-   "versionConflictRule": "function:7f3e7ac42a"
+   "versionConflictRule": "function:7f3e7ac42a",
+   "versionRequiredBody": "function:d19f61ec99"
   }
  },
  "./optional-peer": {
@@ -3186,6 +3197,7 @@
    "pathContains": "function:218c2e1e8a",
    "resolveCreatorKind": "function:5a265f903a",
    "toIsoDateTime": "function:af0e5e7a2d",
+   "toMsClock": "function:4ddbc46f3f",
    "trimChars": "function:baca3b2e99",
    "trimCharsEnd": "function:6d464f88f0",
    "trimCharsStart": "function:f1a8952ee2"

@@ -302,7 +302,8 @@
       "./env/parse-env": "universal",
       "./env/format-env-issue": "universal",
       "./env/describe-env-for-diagnostics": "universal",
-      "./contracts/server/conformance": "universal"
+      "./contracts/server/conformance": "universal",
+      "./errors/approved-cause": "universal"
     },
     "isolation": {
       "entries": {
@@ -349,7 +350,8 @@
         "src/errors/reporter.ts",
         "src/errors/disclosure.ts",
         "src/errors/incident-text.ts",
-        "src/errors/sentences.ts"
+        "src/errors/sentences.ts",
+        "src/errors/approved-cause.ts"
       ],
       "forbidden": {
         "universal": [
@@ -1824,6 +1826,11 @@
       "types": "./dist/contracts/server/conformance.d.ts",
       "import": "./dist/contracts/server/conformance.js",
       "default": "./dist/contracts/server/conformance.js"
+    },
+    "./errors/approved-cause": {
+      "types": "./dist/errors/approved-cause.d.ts",
+      "import": "./dist/errors/approved-cause.js",
+      "default": "./dist/errors/approved-cause.js"
     }
   },
   "files": [

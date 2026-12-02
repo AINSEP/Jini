@@ -23,7 +23,7 @@ import type { NavItemNode, NavMenuEntry } from "../types.js";
  *  `entityType` is carried for the caller's own bookkeeping (e.g. matching a `RetireTarget`'s kind)
  *  — this helper does not read it, per this file's header deviation note. The review's
  *  `entityKind` spelling is accepted too; only `newId` is interpreted. */
-type MenuRepointReplacement =
+export type MenuRepointReplacement =
   | { readonly newId: string; readonly entityType: string; readonly entityKind?: string }
   | { readonly newId: string; readonly entityKind: string; readonly entityType?: string };
 

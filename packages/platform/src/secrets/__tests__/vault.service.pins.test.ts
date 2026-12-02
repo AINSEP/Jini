@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, test, vi } from "vitest";
 import { AesGcmSecretSealer } from "../secret-sealer.aesgcm.js";
 import { InMemoryKeyring } from "../keyring.memory.js";
-import { SecretsVaultService, InMemoryVaultRepo, buildVaultAad, createVaultMetaParsers, type VaultPutInput } from "../credential-sets/index.js";
+import { SecretsVaultService, InMemoryVaultRepo, buildVaultAad, createVaultMetaParsers, type VaultCopyInput, type VaultPutInput } from "../credential-sets/index.js";
 import {
   type VaultContext,
   type VaultIdentity,
@@ -330,5 +330,166 @@ describe("rotate and delete", () => {
     const { service, input, context } = fixture();
     await service.put(input);
     await assert.rejects(service.delete({ ...context, expectedRevision: 2 }), conflict);
+  });
+});
+
+describe("copyToSite", () => {
+  async function pair({ kind = "site-assistant" as VaultContext["kind"], meta = {} as VaultPutInput["meta"] } = {}) {
+    const source = fixture({ site: "source" }), target = fixture({ site: "target" });
+    source.context.kind = target.context.kind = kind;
+    await source.service.put({ ...source.input, kind, meta });
+    const transfer = (patch: Partial<VaultCopyInput> = {}): VaultCopyInput => ({ source: source.service,
+      sourceContext: source.context, targetContext: target.context, ids: ["a"], overwrite: false, ...patch });
+    return { source, target, transfer };
+  }
+  const failed = (reasonCode: string, kind = "site-assistant") => [{ kind, id: "a", status: "failed", reasonCode }];
+
+  const mismatches: [string, (s: VaultContext, t: VaultContext) => void][] = [
+    ["kind", (_s, t) => { t.kind = "media-provider"; }],
+    ["owner", (_s, t) => { t.ownerKey = "other"; }],
+    ["binding", (_s, t) => { t.binding = "https://other"; }],
+    ["source principal", s => { s.principalId = "p"; }],
+    ["target principal", (_s, t) => { t.principalId = "p"; }],
+  ];
+  for (const [name, mutate] of mismatches) {
+    test(`a ${name} mismatch fails with context before authorization`, async () => {
+      const { source, target, transfer } = await pair();
+      const sourceContext = { ...source.context }, targetContext = { ...target.context };
+      mutate(sourceContext, targetContext);
+      source.authorize.mockClear();
+      assert.deepEqual(await target.service.copyToSite(transfer({ sourceContext, targetContext })), failed("context"));
+      assert.equal(source.authorize.mock.calls.length, 0);
+    });
+  }
+
+  test("copying into the same repository and workspace fails with context", async () => {
+    const { source, transfer } = await pair();
+    assert.deepEqual(await source.service.copyToSite(transfer({ targetContext: source.context })), failed("context"));
+  });
+
+  test("copying within one repository to another workspace succeeds", async () => {
+    const { source, transfer } = await pair();
+    const targetContext = { ...source.context, workspaceId: "elsewhere" };
+    assert.deepEqual(await source.service.copyToSite(transfer({ targetContext })), [{ kind: "site-assistant", id: "a", status: "copied", last4: "mnop" }]);
+  });
+
+  test("an MCP env row asks for MCP configuration", async () => {
+    const { target, transfer } = await pair({ kind: "mcp-env" });
+    assert.deepEqual(await target.service.copyToSite(transfer()), [{ kind: "mcp-env", id: "a", status: "skipped", reasonCode: "requires-mcp-configuration" }]);
+  });
+
+  test("a personal row is not copyable", async () => {
+    const { target, source, transfer } = await pair();
+    const personal = { ...source.context, kind: "personal-execution" as const, principalId: "p" };
+    assert.deepEqual(await target.service.copyToSite(transfer({ sourceContext: personal, targetContext: { ...target.context, kind: "personal-execution", principalId: "p" } })),
+      [{ kind: "personal-execution", id: "a", status: "skipped", reasonCode: "kind-not-copyable" }]);
+  });
+
+  test("a missing source row fails as source-missing", async () => {
+    const { target, transfer } = await pair();
+    assert.deepEqual(await target.service.copyToSite(transfer({ ids: ["missing"] })), [{ kind: "site-assistant", id: "missing", status: "failed", reasonCode: "source-missing" }]);
+  });
+
+  test("a source row with substituted ownership fails with context", async () => {
+    const { source, target, transfer } = await pair();
+    const record = (await source.repo.find(source.context))!;
+    vi.spyOn(source.repo, "find").mockResolvedValue({ ...record, ownerKey: "other" });
+    assert.deepEqual(await target.service.copyToSite(transfer()), failed("context"));
+  });
+
+  test("a legacy-AAD source needs an upgrade", async () => {
+    const { source, target, transfer } = await pair();
+    const record = (await source.repo.find(source.context))!;
+    await source.repo.put({ record: { ...record, meta: { legacyAad: true }, revision: 2 }, expectedRevision: 1 });
+    assert.deepEqual(await target.service.copyToSite(transfer()), failed("source-needs-upgrade"));
+  });
+
+  for (const [name, meta] of [["subtype", { worksFor: [] }], ["works-for", { credentialType: "vendor" }]] satisfies [string, VaultRecord["meta"]][]) {
+    test(`a vendor source without ${name} needs an upgrade`, async () => {
+      const { source, target, transfer } = await pair({ kind: "vendor", meta: { credentialType: "vendor", worksFor: [] } });
+      const record = (await source.repo.find(source.context))!;
+      await source.repo.put({ record: { ...record, meta, revision: 2 }, expectedRevision: 1 });
+      assert.deepEqual(await target.service.copyToSite(transfer()), failed("source-needs-upgrade", "vendor"));
+    });
+  }
+
+  test("a stale selected source revision conflicts", async () => {
+    const { target, transfer } = await pair();
+    assert.deepEqual(await target.service.copyToSite(transfer({ sourceRevisions: { a: 2 } })), failed("conflict"));
+  });
+
+  test("a new copy that is not its group's first row is not default", async () => {
+    const { target, transfer } = await pair();
+    await target.service.put({ ...target.input, id: "other", label: "Other" });
+    await target.service.copyToSite(transfer());
+    assert.equal((await target.repo.find(target.context))?.isDefault, false);
+  });
+
+  test("a new copy into an empty group becomes its default", async () => {
+    const { target, transfer } = await pair();
+    assert.equal((await target.service.copyToSite(transfer()))[0]?.status, "copied");
+    assert.equal((await target.repo.find(target.context))?.isDefault, true);
+  });
+
+  test("a matching selected source revision copies", async () => {
+    const { target, transfer } = await pair();
+    assert.equal((await target.service.copyToSite(transfer({ sourceRevisions: { a: 1 } })))[0]?.status, "copied");
+  });
+
+  test("a selection without this ID uses the read revision", async () => {
+    const { target, transfer } = await pair();
+    assert.equal((await target.service.copyToSite(transfer({ sourceRevisions: { other: 9 } })))[0]?.status, "copied");
+  });
+
+  test("an existing target is skipped without overwrite", async () => {
+    const { target, transfer } = await pair();
+    await target.service.put(target.input);
+    assert.deepEqual(await target.service.copyToSite(transfer()), [{ kind: "site-assistant", id: "a", status: "skipped", reasonCode: "target-exists" }]);
+  });
+
+  test("overwrite refuses a provider change", async () => {
+    const { target, transfer } = await pair();
+    await target.service.put({ ...target.input, provider: "other" });
+    assert.deepEqual(await target.service.copyToSite(transfer({ overwrite: true })), failed("context"));
+  });
+
+  test("overwrite keeps the target's revision chain, default and createdAt", async () => {
+    const { target, transfer } = await pair();
+    target.now.mockReturnValueOnce("earlier");
+    await target.service.put(target.input);
+    await target.service.patchMeta({ ...target.context, expectedRevision: 1, patch: { model: "m" } });
+    await target.service.copyToSite(transfer({ overwrite: true }));
+    const after = (await target.repo.find(target.context))!;
+    assert.deepEqual([after.revision, after.isDefault, after.createdAt, after.updatedAt, after.meta], [3, true, "earlier", NOW, {}]);
+  });
+
+  test("a non-vault failure is reported as copy-failed", async () => {
+    const { target, transfer } = await pair();
+    target.authorize.mockRejectedValue(new Error("denied"));
+    assert.deepEqual(await target.service.copyToSite(transfer()), failed("copy-failed"));
+  });
+
+  test("a database destination copy carries no hints", async () => {
+    const { target, transfer } = await pair({ kind: "database-destination" });
+    await target.service.copyToSite(transfer());
+    const after = (await target.repo.find(target.context))!;
+    assert.deepEqual([after.last4, after.tokenLength], [null, null]);
+  });
+
+  test("other kinds carry the source's safe hints", async () => {
+    const { target, transfer } = await pair();
+    await target.service.copyToSite(transfer());
+    const after = (await target.repo.find(target.context))!;
+    assert.deepEqual([after.last4, after.tokenLength], ["mnop", 16]);
+  });
+
+  test("refuses an invalid target scope before any row", async () => {
+    const { target, transfer } = await pair();
+    await assert.rejects(target.service.copyToSite(transfer({ targetContext: { ...target.context, ownerKey: "" } })), contextError);
+  });
+
+  test("refuses an invalid source scope before any row", async () => {
+    const { target, source, transfer } = await pair();
+    await assert.rejects(target.service.copyToSite(transfer({ sourceContext: { ...source.context, workspaceId: "" } })), contextError);
   });
 });

@@ -236,19 +236,21 @@ export function optionalBoolean(requiredArgs: { input: Record<string, unknown>; 
  * @param required.max The schema's documented cap; a larger request is capped to it, not refused,
  *   because the schemas promise "server-capped at <max>".
  * @param required.fallback Returned when the key is absent.
+ * @param _optional.key The field name, `limit` by default; it is also the name the error message uses.
  * @returns An integer in `[1, max]`.
  * @throws {ToolInputError} when the value is present but not an integer >= 1.
  * @complexity O(1).
  */
 export function readToolLimit(
   required: { input: Record<string, unknown>; max: number; fallback: number },
-  _optional: Record<string, never> = {},
+  _optional: { key?: string } = {},
 ): number {
   const { input, max, fallback } = required;
-  const value = input.limit;
+  const key = _optional.key ?? "limit";
+  const value = input[key];
   if (value === undefined) return fallback;
   if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
-    throw new ToolInputError({ message: `'limit' must be an integer between 1 and ${max}` });
+    throw new ToolInputError({ message: `'${key}' must be an integer between 1 and ${max}` });
   }
   return Math.min(value, max);
 }
