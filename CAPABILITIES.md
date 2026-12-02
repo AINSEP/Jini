@@ -279,8 +279,9 @@ state · [README](packages/admin/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/admin/shell/components/AssistantDock/AssistantDock.binding` | Composes the admin dock with package defaults and injected host ports; preserves all hook overrides. | `bindAssistantDockShell`, `AssistantDockBinding`, `AssistantDockBindingOptions` | browser | Tovu: admin |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config-ledger.hooks` | Injected dock execution/discovery behavior. | `EXECUTION_CONFIG_MAX_AGE_MS`, `useExecutionConfigLedger` | browser | none yet |
-| `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks` | Injected dock execution/discovery behavior. | `UseExecutionConfig`, `DockExecutionConfigPort`, `ExecutionWrite`, `useStoredAdminKey`, `useExecutionConfig` | browser | none yet |
+| `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks` | Injected dock execution/discovery behavior. | `UseExecutionConfig`, `DockExecutionConfigPort`, `ExecutionWrite`, `bindExecutionConfig`, `useStoredAdminKey`, `useExecutionConfig` | browser | Tovu: admin |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/byok-runtime.hooks` | Injected dock execution/discovery behavior. | `UseByokRuntime`, `useByokModels`, `useByokRuntime` | browser | none yet |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/local-cli-selection.hooks` | Injected dock execution/discovery behavior. | `UseLocalCliSelection`, `useLocalCliSelection` | browser | none yet |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/composer-discovery.hooks` | Injected dock execution/discovery behavior. | `UseComposerCapabilities`, `useComposerCapabilities`, `useComposerDiscoverySelect` | browser | none yet |
@@ -414,6 +415,7 @@ content-model · [README](packages/cms/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/cms/react/widgets/WidgetConfigFields/MediaContentEditor` | Structured media and HTML editor with injected preview, media library, components and hooks. | `bindMediaContentEditor`, `MediaContentEditor`, `MediaContentEditorProps` | browser | Tovu: admin |
 | `@jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields` | Injected widget/entry editor view. | `WidgetConfigFieldsProps`, `WidgetConfigFields` | browser | none yet |
 | `@jini-ai/cms/react/collections/CollectionEntryEditor` | Injected widget/entry editor view. | `CollectionEntryEditorProps`, `CollectionEntryViewController`, `CollectionEntryEditor` | browser | none yet |
 | `@jini-ai/cms` | Content kernel contracts and services; same framework-free owner as core. | `executeCommand`, `EventBusPort`, `OutboxPort` | universal | none yet |

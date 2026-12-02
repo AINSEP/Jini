@@ -828,7 +828,8 @@
       "./shell/components/AssistantDock/AssistantDock.state.hooks": "browser",
       "./shell/components/AssistantDock/DockChatPane": "browser",
       "./screens/plugins/AgentPlugins": "browser",
-      "./screens/plugins/Plugins": "browser"
+      "./screens/plugins/Plugins": "browser",
+      "./shell/components/AssistantDock/AssistantDock.binding": "browser"
     },
     "isolation": {
       "shared": [
@@ -1164,7 +1165,8 @@
         "./browser/server-reconnect": "browser",
         "./browser/settings-events": "browser",
         "./react/shell/Placeholder": "browser",
-        "./react/shell/appearance": "browser"
+        "./react/shell/appearance": "browser",
+        "./shell/components/AssistantDock/AssistantDock.binding": "browser"
       }
     },
     "optionalPeers": {
@@ -5180,6 +5182,11 @@
       "types": "./dist/screens/plugins/Plugins.d.ts",
       "import": "./dist/screens/plugins/Plugins.js",
       "default": "./dist/screens/plugins/Plugins.js"
+    },
+    "./shell/components/AssistantDock/AssistantDock.binding": {
+      "types": "./dist/shell/components/AssistantDock/AssistantDock.binding.d.ts",
+      "import": "./dist/shell/components/AssistantDock/AssistantDock.binding.js",
+      "default": "./dist/shell/components/AssistantDock/AssistantDock.binding.js"
     }
   },
   "files": [
