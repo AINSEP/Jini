@@ -2,7 +2,7 @@ import { act, renderHook } from '../../../../../__tests__/ui-kit-render-support.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeExecutionPort } from '../../../dependencies.js';
 import type { ByokConfig, ExecutionConfig, ExecutionPort } from '@jini-ai/core/contracts/execution';
-import { useExecutionTabView } from '../../../react/components/ExecutionTab.hooks.js';
+import { useByokPane, useExecutionTabView } from '../../../react/components/ExecutionTab.hooks.js';
 
 const KEY = `sk-test-${'0'.repeat(32)}`;
 const byok = (overrides: Partial<ByokConfig> = {}): ExecutionConfig => ({
@@ -84,4 +84,29 @@ describe('BYOK model discovery waits for an explicitly committed Base URL', () =
     expect(listModels).toHaveBeenCalledTimes(2);
     expect(listModels).toHaveBeenLastCalledWith(expect.objectContaining({ baseUrl: '' }));
   });
+});
+
+it.each([false, true])('approves a picked preset only at its own default endpoint (saved draft: %s)', saved => {
+  const preset = { id: 'gateway', title: 'Gateway', protocol: 'openai' as const, baseUrl: 'https://gateway.example/v1', preferredModels: ['gateway-model'] };
+  const config: ExecutionConfig = {
+    mode: 'byok', localCli: { agentId: null },
+    byok: { protocol: 'openai', providerId: null, apiKey: 'draft-key', baseUrl: 'https://draft.example/v1', model: 'draft-model',
+      ...(saved ? { savedByProviderId: { gateway: { apiKey: 'saved-key', baseUrl: 'https://saved.example/v1', model: 'saved-model' } } } : {}),
+    },
+  };
+  const commitBaseUrl = vi.fn();
+  const onConfigChange = vi.fn();
+  const { result } = renderHook(() => useByokPane({ config, onConfigChange, presets: [preset], selectedPreset: null, commitBaseUrl }));
+  act(() => result.current.selectPreset(preset));
+  expect(onConfigChange).toHaveBeenCalledTimes(1);
+  expect(onConfigChange).toHaveBeenCalledWith({ ...config, byok: {
+    ...config.byok, providerId: 'gateway', apiKey: saved ? 'saved-key' : '',
+    baseUrl: saved ? 'https://saved.example/v1' : 'https://gateway.example/v1',
+    model: saved ? 'saved-model' : 'gateway-model', maxTokens: undefined, savedByProviderId: config.byok.savedByProviderId ?? {},
+  } });
+  if (saved) expect(commitBaseUrl).not.toHaveBeenCalled();
+  else {
+    expect(commitBaseUrl).toHaveBeenCalledTimes(1);
+    expect(commitBaseUrl).toHaveBeenCalledWith({ endpoint: { providerId: 'gateway', protocol: 'openai', baseUrl: 'https://gateway.example/v1' } });
+  }
 });
