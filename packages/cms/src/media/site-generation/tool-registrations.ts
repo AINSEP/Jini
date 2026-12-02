@@ -332,8 +332,7 @@ export function bindMediaGenerationTools<TRegistry extends object = object>(requ
   getMediaProviderCredentials: typeof getMediaProviderCredentials; resolveMediaProviderCredential: typeof resolveMediaProviderCredential;
   resolveProviderCredentialsFromEnv(required: { providerId: string; env: Record<string, string | undefined> }, optional: { envVars: Readonly<Record<string, readonly string[]>>; aliases: Readonly<Record<string, string>> }): ImageGenerationCredential;
   readEnvironment(): Record<string, string | undefined>; envVars: Readonly<Record<string, readonly string[]>>; aliases: Readonly<Record<string, string>>;
-  buildNoCredentialError(required: { providerId: string; registry: TRegistry }): { message: string };
-  issueCredentialSetup(required: { setupToolId: string; prefill: { kind: string; target: string } }, optional: Record<string, never>): ToolFailureDiagnostic;
+  missingCredential(required: { providerId: string; registry: TRegistry }, optional: Record<string, never>): ReturnType<MediaGenerationToolDeps["missingCredential"]>;
   defaultGenerateMedia(required: { request: { surface: "image"; model: string; prompt: string }; credentials: ImageGenerationCredential; options: { providerId: string; allowStubFallback: boolean; httpClient: HttpClientPort; registry: TRegistry } }, optional: { signal: AbortSignal }): Promise<GeneratedImageBytes>;
 }, _optional: Record<string, never> = {}) {
   const bind = ({ deps: routeDeps, resolvePublicUrls }: { deps: MediaGenerationHostToolDeps<TRegistry>; resolvePublicUrls: (required: { deps: MediaPublicUrlDeps & { workspaceId: string }; assets: readonly MediaRecord[] }, optional?: Record<string, never>) => Promise<Map<string, string | null>> }): { deps: MediaGenerationToolDeps; catalogInput: MediaGenerationCatalogInput } => {
@@ -342,8 +341,8 @@ export function bindMediaGenerationTools<TRegistry extends object = object>(requ
       get workspaceId() { return routeDeps.workspaceId; }, get authorize() { return adaptLegacyAuthorize({ authorize: routeDeps.authorize }); },
       get tracker() { return routeDeps.tracker; }, get imageCodec() { return routeDeps.imageCodec; },
       findModel: ({ id }) => required.findModel({ registry: registry!, id }),
-      missingCredential: ({ providerId }) => ({ generated: false, message: `${required.buildNoCredentialError({ providerId, registry: registry! }).message} Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind media-provider with credential_save.`,
-        credentialSetup: required.issueCredentialSetup({ setupToolId: "credential_save", prefill: { kind: "media-provider", target: providerId } }, {}) }),
+      // Credential guidance and recovery payload belong to the host that owns the setup flow.
+      missingCredential: ({ providerId }, optional = {}) => required.missingCredential({ providerId, registry: registry! }, optional),
       storage: { upload: ({ input }, optional = {}) => required.uploadMedia({ deps: { createHash: routeDeps.createHash, clock: routeDeps.clock, idGen: routeDeps.idGen, mediaRepo: routeDeps.mediaRepo, blobRepo: routeDeps.assetBlobRepo, renditionRepo: routeDeps.assetRenditionRepo, blobStore: routeDeps.blobStore, imageDescription: routeDeps.imageDescription }, input }, { ...required.uploadCaps, ...optional }),
         recordContentType: input => routeDeps.mediaContentTypeStore.set(input), resolvePublicUrls: input => resolvePublicUrls({ deps: routeDeps, ...input }) },
       providers: { readSavedSelections: input => required.getMediaProviderCredentials({ deps: { ...required.credentialBindings, repo: routeDeps.mediaProviderCredentialRepo }, ...input }),

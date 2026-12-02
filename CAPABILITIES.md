@@ -44,14 +44,6 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Persistent plugin memory and data | `@jini-ai/agent-plugins/persistent-state` | `createPluginMemory`, `pluginStatePaths` |
 | Skills validation / installation | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
 | Users, roles, grants and sessions | `@jini-ai/user-management/server` | `login`, `validateSession`, `buildIdentityRegistrations` |
-| `@jini-ai/user-management/mail/status/tool-registrations` | Mail status and approval-gated test-send tools over host mail and confirmation ports. | `buildMailStatusRegistrations`, `contributeMailStatusTools` | universal | Tovu: website |
-| `@jini-ai/user-management/mail/status/provider-operations` | Plan and save provider credentials without activation, and recheck explicit provider changes. | `planMailProviderCredential`, `saveMailProviderCredential`, `activateMailProvider` | universal | Tovu: website |
-| `@jini-ai/user-management/mail/status/provider-tool-registrations` | Discover provider/plugin metadata and hand credential setup to the host's secure form. | `buildMailProviderRegistrations`, `contributeMailProviderTools` | universal | Tovu: website |
-| `@jini-ai/user-management/mail/status/delivery-tool-registrations` | Mail readiness, activity, suppressions and approval-gated capture removal. | `buildMailDeliveryRegistrations`, `contributeMailDeliveryTools` | universal | Tovu: website |
-| `@jini-ai/user-management/members/tool-registrations` | Members tools using injected host read vocabulary and mail transport. | `buildMembersRegistrations`, `contributeMembersTools` | universal | Tovu: website |
-| `@jini-ai/user-management/newsletter/tool-registrations` | Newsletter tools with host read vocabulary and service dependency builders. | `buildNewsletterRegistrations`, `contributeNewsletterTools` | universal | Tovu: website |
-| `@jini-ai/user-management/newsletter/tool-registrations.deps` | Assemble the send pipeline with the bound launch setting, defaulting to disabled. | `toNewsletterSendPipelineDeps` | universal | Tovu: website |
-| `@jini-ai/user-management/newsletter/delivery/tool-registrations` | Owner test sends and approval-gated campaign delivery with injected confirmation, copy and diagnostics. | `buildNewsletterDeliveryRegistrations`, `contributeNewsletterDeliveryTools` | universal | Tovu: website |
 | User/member/login screens | `@jini-ai/user-management/react` | `Users`, `Members`, `Login` |
 | Media generation provider gateway | `@jini-ai/integrations/media-providers` | `createCapabilityRegistry`, `renderStub` |
 | Media library and renditions | `@jini-ai/cms/media` | `MediaRecord`, `AssetBlobRecord` |
@@ -537,6 +529,14 @@ user-management · [README](packages/user-management/README.md)
 |---|---|---|---|---|
 | `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` | universal | Tovu: website |
 | `@jini-ai/user-management/server` | Authentication, sessions, authorization, administration, hashing, seeding and tool registrations. | `login`, `validateSession`, `buildIdentityRegistrations`, `Argon2PasswordHasher` | node | Tovu: website |
+| `@jini-ai/user-management/mail/status/tool-registrations` | Mail status and approval-gated test-send tools over host mail and confirmation ports. | `buildMailStatusRegistrations`, `contributeMailStatusTools` | universal | Tovu: website |
+| `@jini-ai/user-management/mail/status/provider-operations` | Plan and save provider credentials without activation, and recheck explicit provider changes. | `planMailProviderCredential`, `saveMailProviderCredential`, `activateMailProvider` | universal | Tovu: website |
+| `@jini-ai/user-management/mail/status/provider-tool-registrations` | Discover provider/plugin metadata and hand credential setup to the host's secure form. | `buildMailProviderRegistrations`, `contributeMailProviderTools` | universal | Tovu: website |
+| `@jini-ai/user-management/mail/status/delivery-tool-registrations` | Mail readiness, activity, suppressions and approval-gated capture removal. | `buildMailDeliveryRegistrations`, `contributeMailDeliveryTools` | universal | Tovu: website |
+| `@jini-ai/user-management/members/tool-registrations` | Members tools using injected host read vocabulary and mail transport. | `buildMembersRegistrations`, `contributeMembersTools` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/tool-registrations` | Newsletter tools with host read vocabulary and service dependency builders. | `buildNewsletterRegistrations`, `contributeNewsletterTools` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/tool-registrations.deps` | Assemble the send pipeline with the bound launch setting, defaulting to disabled. | `toNewsletterSendPipelineDeps` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/delivery/tool-registrations` | Owner test sends and approval-gated campaign delivery with injected confirmation, copy and diagnostics. | `buildNewsletterDeliveryRegistrations`, `contributeNewsletterDeliveryTools` | universal | Tovu: website |
 | `@jini-ai/user-management/react` | Login/Users/Members screens and hooks with host session/workspace/API ports. | `Login`, `Users`, `Members`, `useUsers` | browser | Tovu: admin |
 | `@jini-ai/user-management/react/testing` | Fake login/users/roles/members ports for fixtures. | `createFakeLoginPort`, `createFakeUsersPort`, `createFakeRolesPort` | browser | none yet |
 | `@jini-ai/user-management/admin` | Composable roles/policies administration module and controller rules. | `rolesModule`, `rolesApiToken`, `createRolesController` | universal | none yet |

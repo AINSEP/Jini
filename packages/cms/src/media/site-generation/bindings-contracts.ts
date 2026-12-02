@@ -59,4 +59,3 @@ export interface MediaGenerationHostToolDeps<TRegistry extends object> extends O
    */
   env?: Record<string, string | undefined>;
 }
-
