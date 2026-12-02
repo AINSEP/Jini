@@ -3,7 +3,6 @@
   "compilerOptions": {
     "outDir": "dist",
     "rootDir": "src",
-    "lib": ["ES2023", "DOM"],
     "paths": {
       "@jini-ai/db/core": [
         "../db/dist/core/index.d.ts"

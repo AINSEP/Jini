@@ -31,7 +31,7 @@ export async function componentFixture({ supplied = true }: { supplied?: boolean
   const host = await boot({ ...f.required, ...(supplied ? { componentCatalog: catalog } : {}) }, { makeAgentExecutor: make });
   const { runId } = await host.startTurn({ agentId: 'agent-a', prompt: 'forecast' });
   const headers = { authorization: `Bearer ${await credential(make)({ runId })}` };
-  const get = (path: string, auth: HeadersInit = headers) => server.fetch(new Request(`http://host${path}`, { headers: auth }));
+  const get = (path: string, auth: NonNullable<RequestInit['headers']> = headers) => server.fetch(new Request(`http://host${path}`, { headers: auth }));
   const terminal = () => finish(make.mock.calls[0]![0].lifecycle, runId);
   const close = async () => { await terminal(); await host.close({}); };
   return { host, catalog, make, get, terminal, close, originPolicy };
