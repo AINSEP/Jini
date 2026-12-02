@@ -144,10 +144,12 @@ it("stores flat plan-time content and reuses the caller-bound push job (mutation
   expect(buildSourceControlProviders.mock.calls[0]?.[0].deps).toBe(first); expect(buildSourceControlProviders.mock.calls[1]?.[0].deps).toBe(second);
 });
 
-it("standard bindings reuse one upload across polls and commit the planned bytes only once", async () => {
+it("standard bindings plan and upload the host's database path, reusing one upload across polls", async () => {
   const f = fixture();
   const store = new SiteBackupPlanStore<SiteBackupRepositoryPlanContent>({}, { now: () => 0, newId: () => "bound-plan" });
   const snapshot = Buffer.from("snapshot");
+  const databasePath = "host-data/snapshot.sqlite";
+  const checkSiteBackupLimits = vi.fn(() => ({ ok: true as const, totalBytes: snapshot.length }));
   f.captureDatabaseSnapshot.mockResolvedValue({ ok: true, bytes: snapshot, watermarkAtCapture: 1 });
   f.collectSiteBackupFiles.mockResolvedValue({ files: [], skipped: [], scopeNotes: {} });
   let finishUpload!: () => void;
@@ -160,18 +162,19 @@ it("standard bindings reuse one upload across polls and commit the planned bytes
     return { ok: true, blob: { blobSha: `blob:${input.path}` } };
   });
   f.commitBackupTree.mockResolvedValue({ ok: true, commitSha: "commit", commitUrl: "https://git.example/commit" });
-  const service = createSiteBackupServiceBindings({ ...f.deps, siteBackupPlanStore: store,
+  const service = createSiteBackupServiceBindings({ ...f.deps, siteBackupPlanStore: store, siteBackupDatabasePath: databasePath,
     completePlanContent: ({ content }) => content, siteBackupNow: () => new Date(0),
     readConfigText: async () => '{"name":"Site"}', runtimeSchemaVersion: () => ({ index: 1, tag: "one" }),
     defaultCommitMessage: () => "Backup", manifestName: "backup.json",
     siteBackupSanitize: async ({ snapshot }) => ({ bytes: snapshot, media: [] }),
-    checkSiteBackupLimits: () => ({ ok: true, totalBytes: snapshot.length }),
-    backupPushUploadPolicy: () => ({ databasePath: "database/content.db", readPlannedFile: vi.fn(),
+    checkSiteBackupLimits,
+    backupPushUploadPolicy: () => ({ databasePath, readPlannedFile: vi.fn(),
       cancelled: f.deps.cancelled, buildManifest: () => ({ path: "backup.json", content: Buffer.from("manifest") }) }),
   });
   const deps = f.deps.request;
   const call = { input: { owner: "owner", repo: "repo" }, principal: { id: "owner" }, signal: new AbortController().signal };
-  expect(await service.planSiteBackup({ deps, call })).toMatchObject({ planned: true, planId: "bound-plan", totalSize: "8 B" });
+  expect(await service.planSiteBackup({ deps, call })).toMatchObject({ planned: true, planId: "bound-plan", totalSize: "8 B", files: [{ path: databasePath, bytes: snapshot.length }] });
+  expect(checkSiteBackupLimits).toHaveBeenCalledWith({ files: [{ path: databasePath, bytes: snapshot.length }], host: expect.anything() });
   const pushCall = { ...call, input: { planId: "bound-plan" } };
   expect(await service.pushSiteBackup({ deps, call: pushCall }, { waitMs: 0 })).toMatchObject({ inProgress: true });
   await started;
@@ -181,7 +184,7 @@ it("standard bindings reuse one upload across polls and commit the planned bytes
   finishUpload();
   expect(await service.pushSiteBackup({ deps, call: pushCall }, { waitMs: 1000 })).toMatchObject({ pushed: true, commitSha: "commit" });
   expect(f.uploadBackupBlob.mock.calls.map(([, input]) => input)).toEqual([
-    { path: "database/content.db", content: snapshot }, { path: "backup.json", content: Buffer.from("manifest") },
+    { path: databasePath, content: snapshot }, { path: "backup.json", content: Buffer.from("manifest") },
   ]);
   expect(f.commitBackupTree).toHaveBeenCalledOnce();
   expect(await service.pushSiteBackup({ deps, call: pushCall })).toMatchObject({ code: "PLAN_NOT_FOUND" });
@@ -194,7 +197,7 @@ it("selects each request's sanitizer on one bound service (mutation: sanitizer-f
   f.captureDatabaseSnapshot.mockResolvedValue({ ok: true, bytes: Buffer.from("snapshot"), watermarkAtCapture: 1 });
   f.collectSiteBackupFiles.mockResolvedValue({ files: [], skipped: [], scopeNotes: {} });
   f.save.mockImplementation(({ content }: { content: SiteBackupRepositoryPlanContent }) => ({ ...f.plan, ...content }));
-  const service = createSiteBackupServiceBindings({ ...f.deps, siteBackupSanitize,
+  const service = createSiteBackupServiceBindings({ ...f.deps, siteBackupSanitize, siteBackupDatabasePath: "database/content.db",
     completePlanContent: ({ content }) => content, siteBackupNow: () => new Date(0),
     readConfigText: async () => '{"name":"Site"}', runtimeSchemaVersion: () => ({ index: 1, tag: "one" }),
     defaultCommitMessage: () => "Backup", manifestName: "backup.json",

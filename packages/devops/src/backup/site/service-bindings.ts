@@ -2,10 +2,10 @@ import { findReservedPath } from "../../source-control/registry.js";
 import { SiteBackupPushJobs } from "../push-jobs.js";
 import { createSiteBackupService, type PushResult, type SiteBackupRepositoryPlanContent, type SiteBackupRequestDeps } from "./backup-service.js";
 import { commitBackupPlan, initialPushProgress, uploadBackupPlan } from "./push-content.js";
-import { formatByteSize, SITE_BACKUP_DATABASE_PATH, SITE_BACKUP_SCOPES, skipOversizedFiles, type SiteBackupSources } from "./sources.js";
+import { formatByteSize, SITE_BACKUP_SCOPES, skipOversizedFiles, type SiteBackupSources } from "./sources.js";
 
 type StandardBindings = "createSiteBackupPushJobs" | "initialPushProgress" | "uploadBackupPlan" | "commitBackupPlan"
-  | "formatByteSize" | "skipOversizedFiles" | "siteBackupDatabasePath" | "siteBackupScopes";
+  | "formatByteSize" | "skipOversizedFiles" | "siteBackupScopes";
 
 /** Hosts own credentials, HTTP, key status, filesystem layout, database policy, clocks and copy. */
 export type SiteBackupServiceBindings<
@@ -20,6 +20,7 @@ export type SiteBackupServiceBindings<
  * Bind the standard backup mechanics once, with a job registry per service instance. A large push
  * outlasts one tool call: polling must reuse that registry rather than start a second upload.
  * Host-specific effects remain required ports; no credentials or filesystem layout are inferred.
+ * Hosts must bind the same database path here and in their upload policy so the plan matches the push.
  */
 export function createSiteBackupServiceBindings<
   TSource extends SiteBackupSources,
@@ -31,7 +32,6 @@ export function createSiteBackupServiceBindings<
     deps: { ...required.deps, findReservedPath },
     createSiteBackupPushJobs: () => new SiteBackupPushJobs<PushResult>({}),
     initialPushProgress, uploadBackupPlan, commitBackupPlan, formatByteSize, skipOversizedFiles,
-    siteBackupDatabasePath: SITE_BACKUP_DATABASE_PATH,
     siteBackupScopes: SITE_BACKUP_SCOPES,
   }, {});
 }
