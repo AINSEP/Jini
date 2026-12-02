@@ -247,16 +247,14 @@ export const BubbleScene = ({chatSpec, useCurrentFrameHook = useCurrentFrame, us
   );
   return (
     <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        ...(showContainer ? {
+      style={showContainer ? {
           width: "100%", height: "100%", background: theme.screenBg,
-          fontFamily: FONT_FAMILY, overflow: "hidden" as const,
+          display: "flex", flexDirection: "column",
+          fontFamily: FONT_FAMILY, overflow: "hidden",
         } : {
-          width: 1080, height: 1920, background: "transparent",
-        }),
-      }}
+          width: 1080, height: 1920, display: "flex", flexDirection: "column",
+          background: "transparent",
+        }}
     >
       {inner}
     </div>
