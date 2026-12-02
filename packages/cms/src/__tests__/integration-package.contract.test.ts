@@ -14,6 +14,8 @@ const manifest = JSON.parse(readFileSync(new URL('package.json', packageRoot), '
 
 it('keeps exports and entry runtime metadata synchronized', () => {
   expect(Object.keys(manifest.exports).sort()).toEqual(Object.keys(manifest.jini.entries).sort());
+  expect(manifest.jini.entries['./public-http/routes/members/route-binding']).toBe('universal');
+  expect(manifest.jini.entries['./public-http/routes/site/media-serving-binding']).toBe('node');
   expect(manifest.jini.entries['./presentation/html']).toBe('universal');
   expect(manifest.jini.entries['./presentation/page-head']).toBe('universal');
   expect(manifest.jini.entries['./forms/result-query']).toBe('universal');

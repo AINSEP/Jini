@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { dispatchSiteServingGate, siteServingDecision } from '../site-serving-gate.js';
+import { dispatchSiteServingGate, siteServingDecision, mountSiteServingGate } from '../site-serving-gate.js';
 
 it('exempts admin paths before status reads and blocks an ordinary public slug', async () => {
   const readStatus = vi.fn(async () => 'BLOCKED_PENDING_RECOVERY' as const);
@@ -47,4 +47,25 @@ it('serves public traffic while a migration is only pending', async () => {
   expect(serve.mock.calls).toEqual([[]]);
   expect(blocked.mock.calls).toEqual([]);
   expect(failure.mock.calls).toEqual([]);
+});
+
+it('mounts through host ports, keeps recovery open, and forwards a rejected store read', async () => {
+  type Handler = (request: { path: string }, response: object, next: (error?: unknown) => void) => Promise<void>;
+  let handler: Handler | undefined;
+  const failure = new Error('locked');
+  const readStatus = vi.fn(async () => 'BLOCKED_PENDING_RECOVERY' as const);
+  const blocked = vi.fn(); const next = vi.fn(); const response = {};
+  mountSiteServingGate({ mount: (registered: Handler) => { handler = registered; },
+    requestPath: ({ request }) => request.path, blocked, exactPaths: new Set(['/recovery']), prefixes: ['/recovery/'], readStatus });
+  await handler!({ path: '/recovery/resolve' }, response, next);
+  expect(readStatus).not.toHaveBeenCalled();
+  expect(next).toHaveBeenCalledWith();
+  next.mockClear();
+  await handler!({ path: '/recovery-news' }, response, next);
+  expect(blocked).toHaveBeenCalledWith({ response });
+  expect(next).not.toHaveBeenCalled();
+  readStatus.mockRejectedValueOnce(failure);
+  await handler!({ path: '/public' }, response, next);
+  expect(next).toHaveBeenCalledWith(failure);
+  expect(blocked).toHaveBeenCalledTimes(1);
 });

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { completeMemberOidcCallback, readOidcCallbackParams, readOidcEmailProof, requireOidcContinuationDelivery, verifyMemberOidcEmailProof } from "../oidc-request.js";
+import { completeMemberOidcCallback, completeMemberOidcCallbackRequest, verifyMemberOidcEmailRequest, readOidcCallbackParams, readOidcEmailProof, requireOidcContinuationDelivery, verifyMemberOidcEmailProof } from "../oidc-request.js";
 import { completeOidcLogin, openLoginEmailContinuation, sealLoginEmailContinuation, type OidcLoginDeps } from "../oidc-login.js";
 import { requestLoginEmailProof, resolveFederatedIdentity, type MemberLoginLinkDeps, type MemberLoginLinkResult } from "../link-service.js";
 import type { MemberSignInResult } from "../../members/ports.js";
@@ -124,4 +124,61 @@ it("returns a signed-in link result directly and forwards a connect intent, with
     browserBinding: "binding", proof: { continuation: "c", challengeId: "id", code: "123456" }, userAgent: undefined, ip: "ip" });
   expect(resolveFederatedIdentity).toHaveBeenLastCalledWith({ deps: {}, input: { workspaceId: "w", identity: login.identity, startedAt: "t0",
     connectMemberId: "m2", emailProof: { challengeId: "id", code: "123456" }, ip: "ip" } });
+});
+
+it('completes the request before exposing lazy session and analytics writers', async () => {
+  const calls: string[] = [];
+  const login = { identity: { providerId: 'p', issuer: 'issuer', subject: 'subject', email: 'a@example.com', emailAuthoritative: true }, startedAt: 't0', authenticatedAt: 't1', returnPath: '/account' as const };
+  const result = { rawSessionToken: 'raw-session', session: { expiresAt: 'expiry' } } as MemberSignInResult;
+  vi.mocked(completeOidcLogin).mockImplementation(async () => { calls.push('protocol'); return login; });
+  vi.mocked(resolveFederatedIdentity).mockImplementation(async () => { calls.push('link'); return { kind: 'signed_in', result }; });
+  const sessionCookie = vi.fn(() => 'host-cookie'); const announce = vi.fn();
+  const outcome = await completeMemberOidcCallbackRequest({ protocol: {} as OidcLoginDeps,
+    readContext: async () => { calls.push('context'); return { workspaceId: 'w', providerId: 'p' }; },
+    readBrowserBinding: () => { calls.push('binding'); return 'browser'; },
+    readLinks: () => { calls.push('links'); return {} as MemberLoginLinkDeps; },
+    readUserAgent: () => { calls.push('agent'); return 'agent'; }, readIp: () => { calls.push('ip'); return 'ip'; },
+    query: () => { calls.push('query'); return { code: 'c', state: 's' }; }, cancelled: () => new Error('cancelled'),
+    deliveryAllowed: async () => {}, continuationLocation: () => 'unused', sessionCookie, announce,
+  });
+  expect(calls).toEqual(['context', 'binding', 'query', 'protocol', 'links', 'agent', 'ip', 'link']);
+  expect(sessionCookie).not.toHaveBeenCalled(); expect(announce).not.toHaveBeenCalled();
+  if (outcome.kind !== 'signed_in') throw new Error('expected signed-in outcome');
+  expect(outcome.sessionCookie()).toBe('host-cookie');
+  expect(sessionCookie).toHaveBeenCalledWith({ rawToken: 'raw-session', expiresAtIso: 'expiry' });
+  outcome.announce(); expect(announce).toHaveBeenCalledWith(result);
+});
+
+it('does not parse browser proof or contact the protocol when the live context refuses', async () => {
+  const failure = new Error('context refused');
+  const readBrowserBinding = vi.fn(); const readLinks = vi.fn();
+  vi.mocked(completeOidcLogin).mockClear();
+  await expect(completeMemberOidcCallbackRequest({ protocol: {} as OidcLoginDeps,
+    readContext: async () => { throw failure; }, readBrowserBinding, readLinks, readUserAgent: vi.fn(), readIp: vi.fn(),
+    query: vi.fn(), cancelled: vi.fn(), deliveryAllowed: vi.fn(), continuationLocation: vi.fn(), sessionCookie: vi.fn(), announce: vi.fn(),
+  })).rejects.toBe(failure);
+  expect(readBrowserBinding).not.toHaveBeenCalled(); expect(readLinks).not.toHaveBeenCalled();
+  expect(completeOidcLogin).not.toHaveBeenCalled();
+});
+
+it('keeps email proof retries free of session, member and analytics writes until verified', async () => {
+  const login = { identity: { providerId: 'p', issuer: 'issuer', subject: 'subject', email: 'a@example.com', emailAuthoritative: true }, startedAt: 't0', authenticatedAt: 't1', returnPath: '/account' as const };
+  const result = { rawSessionToken: 'raw', session: { expiresAt: 'expiry' } } as MemberSignInResult;
+  vi.mocked(openLoginEmailContinuation).mockReset().mockRejectedValueOnce(new Error('wrong proof')).mockResolvedValue(login);
+  vi.mocked(resolveFederatedIdentity).mockReset().mockResolvedValue({ kind: 'signed_in', result });
+  const sessionCookie = vi.fn(() => 'cookie'); const announce = vi.fn(); const member = vi.fn(() => ({ id: 'public' }));
+  const required = { protocol: {} as OidcLoginDeps, readContext: async () => ({ workspaceId: 'w', providerId: 'p' }),
+    readBrowserBinding: () => 'browser', readLinks: () => ({} as MemberLoginLinkDeps), readUserAgent: () => undefined, readIp: () => 'ip',
+    proof: { continuation: 'sealed', challengeId: 'challenge', code: '123456' }, sessionCookie, announce, member };
+  await expect(verifyMemberOidcEmailRequest(required)).rejects.toThrow('wrong proof');
+  expect(resolveFederatedIdentity).not.toHaveBeenCalled();
+  const outcome = await verifyMemberOidcEmailRequest(required);
+  expect(sessionCookie).not.toHaveBeenCalled(); expect(announce).not.toHaveBeenCalled(); expect(member).not.toHaveBeenCalled();
+  if (outcome.kind !== 'signed_in') throw new Error('expected signed-in outcome');
+  expect(outcome.sessionCookie()).toBe('cookie'); outcome.announce(); expect(outcome.member()).toEqual({ id: 'public' });
+  expect(member).toHaveBeenCalledWith(result); expect(announce).toHaveBeenCalledWith(result);
+  expect(sessionCookie).toHaveBeenCalledWith({ rawToken: 'raw', expiresAtIso: 'expiry' });
+  vi.mocked(resolveFederatedIdentity).mockResolvedValueOnce({ kind: 'email_verification_required', email: 'a@example.com', providerId: 'p' });
+  expect(await verifyMemberOidcEmailRequest(required)).toEqual({ kind: 'email_verification_required' });
+  expect(sessionCookie).toHaveBeenCalledTimes(1); expect(announce).toHaveBeenCalledTimes(1); expect(member).toHaveBeenCalledTimes(1);
 });

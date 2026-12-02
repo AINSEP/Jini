@@ -876,7 +876,9 @@
       "./core/days-remaining": "universal",
       "./admin-http/routes/external-mcp/provider-refusal": "universal",
       "./publish/content/peer-transport-error": "universal",
-      "./publish/trust/handshake-error": "universal"
+      "./publish/trust/handshake-error": "universal",
+      "./public-http/routes/members/route-binding": "universal",
+      "./public-http/routes/site/media-serving-binding": "node"
     },
     "isolation": {
       "domains": {
@@ -1422,7 +1424,8 @@
         "./routing/public-path": "routing",
         "./react/posts/post-editor-input.rules": "posts",
         "./react/publish-content/hooks/publish-content-confirm.rules": "publish",
-        "./react/publish-content/hooks/use-publish-content-confirm.hooks": "publish"
+        "./react/publish-content/hooks/use-publish-content-confirm.hooks": "publish",
+        "./public-http/routes/site/media-serving-binding": "media"
       }
     },
     "optionalPeers": {
@@ -5760,6 +5763,16 @@
       "types": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.d.ts",
       "import": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.js",
       "default": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.js"
+    },
+    "./public-http/routes/members/route-binding": {
+      "types": "./dist/public-http/routes/members/route-binding.d.ts",
+      "import": "./dist/public-http/routes/members/route-binding.js",
+      "default": "./dist/public-http/routes/members/route-binding.js"
+    },
+    "./public-http/routes/site/media-serving-binding": {
+      "types": "./dist/public-http/routes/site/media-serving-binding.d.ts",
+      "import": "./dist/public-http/routes/site/media-serving-binding.js",
+      "default": "./dist/public-http/routes/site/media-serving-binding.js"
     }
   },
   "files": [
