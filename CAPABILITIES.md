@@ -383,7 +383,11 @@ content-model · [README](packages/cms/README.md)
 | `@jini-ai/cms/taxonomy` | Terms, hierarchies and content associations with cycle/scope checks. | `wouldCreateCycle`, `validateContentJoin`, `validateHierarchyAssignment` | universal | Tovu: website |
 | `@jini-ai/cms/presentation` | Presentation/theme selection through host settings repositories. | `getPresentationSettings`, `setActiveTheme` | universal | Tovu: website |
 | `@jini-ai/cms/media/import` | Bound and validate outbound image downloads and sniffed content. | `parseImportUrl`, `buildImportFilename`, `validateImageBytes` | universal | Tovu: website |
-| `@jini-ai/cms/trash` | Soft delete, restore and leased purge/sweep using host entity adapters. | `computePurgeAfter`, `createTrashService`, `bindForgetRemovedEntity` | universal | Tovu: website |
+| `@jini-ai/cms/http/settings` | Mount settings routes and resumable change feed with host paths/security. | `resolveTargetWorkspaceId`, `resolveUserLayerReadTarget`, `respondToSettingsError` | node | Tovu: website |
+| `@jini-ai/cms/posts/tool-registrations` | Bind post tool contributors to injected host policy, catalogs and runtime ports. | `bindPostTools`, `buildPostRegistrations` | universal | Tovu: website |
+| `@jini-ai/cms/posts/post-tool-deps` | Shared host/runtime dependency contracts for post tool bindings. | `PostToolHost`, `PostToolRuntimeDeps` | universal | Tovu: website |
+| `@jini-ai/cms/trash` | Soft delete, restore and leased purge/sweep using host entity adapters. | `computePurgeAfter`, `createTrashService`, `bindForgetRemovedEntity`, `bindTrashItemTool`, `TrashItemHostDeps`, `TrashItemHostDelegate` | universal | Tovu: website |
+| `@jini-ai/cms/trash/permanent/tool-registrations` | Bind permanent-delete contributors to injected confirmation, catalog and preparation ports. | `bindPermanentDeleteTools`, `PermanentDeleteToolHost`, `PermanentDeleteRuntimeDeps` | universal | Tovu: website |
 
 ## capability · `@jini-ai/cms-forms`
 
