@@ -90,6 +90,11 @@ describe("plugin memory copy", () => {
 });
 
 
-it("translates the Arabic install-plugin action", () => {
-  expect(t({ locale: "ar", key: "Install plugin" })).toBe("تثبيت إضافة");
+// The header "Install plugin" popup was replaced by the Add a plugin tab (owner, 2026-10-06) and every
+// other locale dropped its copy; an Arabic-only leftover made hosts' dictionary-completeness checks report
+// the key missing in 20 locales. The retired key now falls back like any unknown key, and the live
+// install action keeps its Arabic copy.
+it("the retired install-plugin popup leaves no Arabic-only copy; the live install action is translated", () => {
+  expect(t({ locale: "ar", key: "Install plugin" })).toBe(t({ locale: "es", key: "Install plugin" }));
+  expect(t({ locale: "ar", key: "Install (stays off)" })).toBe("تثبيت (تبقى معطلة)");
 });

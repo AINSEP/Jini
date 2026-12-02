@@ -103,7 +103,6 @@ export const PLUGINS_DICT_PART_9: Record<string, Record<string, string>> = {
     "Upload .zip (max 32 MiB)": "رفع .zip (بحد أقصى 32 MiB)",
     "ZIP exceeds the upload or expanded package size limit.": "يتجاوز ZIP حد الرفع أو حجم الحزمة بعد فك الضغط.",
     // Local folder install consent and errors (owner-approved plan, 2026-09-22).
-    "Install plugin": "تثبيت إضافة",
     "Folder on this server": "مجلد على هذا الخادم",
     "Replace existing version": "استبدال الإصدار الحالي",
     "Preview plugin": "مراجعة الإضافة",
