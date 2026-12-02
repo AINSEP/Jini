@@ -49,3 +49,8 @@ export type { LoopbackAuthorizationReceiver, LoopbackReceiverOptions, LoopbackRe
 export { validateOidcIdToken } from './oidc.js';
 export type { OidcIdTokenClaims, OidcSigningAlgorithm } from '@jini-ai/core/contracts/oauth';
 export { oauthFlowOperations } from './flow-operations.js';
+
+export * from './registration-cache.js';
+export * from './file-registration-cache.js';
+export * from './node-file-cache.js';
+export * from './revocation.js';

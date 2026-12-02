@@ -1,7 +1,7 @@
 import { createElement, useId, useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent } from 'react';
-import type { TabItem, TabsProps, MenuProps } from '../types.js';
+import type { TabItem, TabsProps, MenuProps, TooltipProps } from '../types.js';
 import { childControlAttrs, useControlAttrs } from '../agent-attrs.hooks.js';
 import { useKitContext } from '../context.js';
 function navigationIndex(required: { key: string; current: number; count: number; forward: string; backward: string }, _optional: Record<string, never> = {}): number | undefined {
@@ -90,4 +90,14 @@ export function useNativeMenu(required: MenuProps, _optional: Record<string, nev
       onClick: () => { if (!required.disabled) setOpen(!open); }, onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
         if (!required.disabled && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setOpen(true); }
       } } };
+}
+
+export function useNativeTooltip(required: TooltipProps, _optional: Record<string, never> = {}) {
+  const [open, setOpen] = useState(false), id = useId();
+  return { children: required.children, content: required.content,
+    triggerProps: { 'data-jini-part': 'kit.tooltip-trigger', ...required.attrs, className: `jini-tooltip-trigger ${required.className ?? ''}`.trim(), tabIndex: 0,
+      'aria-label': required.label, 'aria-describedby': open ? id : undefined,
+      onFocus: () => setOpen(true), onBlur: () => setOpen(false), onMouseEnter: () => setOpen(true), onMouseLeave: () => setOpen(false),
+      onKeyDown: (event: KeyboardEvent<HTMLSpanElement>) => { if (event.key === 'Escape') { event.preventDefault(); setOpen(false); } } },
+    tooltipProps: { id, role: 'tooltip', hidden: !open, className: 'jini-tooltip', 'data-jini-part': 'kit.tooltip' } };
 }

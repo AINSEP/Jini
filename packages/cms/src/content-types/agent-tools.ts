@@ -30,9 +30,8 @@ const ADMIN_COLLECTIONS_MANAGE = "admin.collections.manage";
 
 /**
    * JSON Schema for this tool's `input`, published to the model via `ToolDescriptor.inputSchema`
-   * (`assistant/tool-registrations.ts`). Optional because the two cleanup entries are not wired to
-   * handlers yet and their input shape is not designed; `tool-registrations.ts` asserts that every
-   * tool it DOES wire has one.
+   * (`assistant/tool-registrations.ts`). Every supported tool has a schema;
+   * `tool-registrations.ts` asserts this when wiring each handler.
    *
    * These schemas are hand-authored, and enforcement lives elsewhere — `field-defs.ts` for
    * structure and `write-service.ts`'s chain for the domain rules. That is a

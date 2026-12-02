@@ -228,3 +228,5 @@ export function parseAgentToRendererMessage({ raw }: { raw: unknown }, _optional
   }
   return { ok: true, message: result.data };
 }
+
+export type WireComponent = z.infer<typeof WireComponentSchema> & Record<string, unknown>;

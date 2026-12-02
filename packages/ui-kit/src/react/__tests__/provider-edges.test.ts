@@ -1,3 +1,6 @@
+import { ToastRegion, useToast } from '../index.js';
+import { useToastRegion } from '../Kit.hooks.js';
+import { createToastService } from '../../toast.js';
 /** Provider configuration, hook preconditions and kit composition edges, through the public React surface. */
 import { createElement as h } from 'react';
 import { render, renderHook, fireEvent, screen, cleanup } from '@testing-library/react';
@@ -65,5 +68,28 @@ describe('public React entry', () => {
     // Facades are ref-forwarding components, so they render through the kit like any element type.
     render(h(publicApi.Notice, { children: 'Facade rendered' }));
     expect(screen.getByText('Facade rendered')).toBeTruthy();
+  });
+});
+
+it('useToast and a service-less ToastRegion require a provider or an injected service', () => {
+    expect(() => renderHook(() => useToast())).toThrow('useToast requires a KitProvider or an injected toast service');
+    expect(() => renderHook(() => useToastRegion({}))).toThrow('ToastRegion requires a KitProvider or a service');
+  });
+it('useToast returns the provider service', () => {
+    const service = createToastService({});
+    const { result } = renderHook(() => useToast(), { wrapper: ({ children }) => h(KitProvider, { toast: service, children }) });
+    expect(result.current).toBe(service);
+    service.dispose({});
+  });
+describe('ToastRegion', () => {
+  it('passes a toast tone through to the rendered notification', () => {
+    const service = createToastService({}, { durationMs: 0 });
+    service.push({ message: 'Disk full', tone: 'danger' });
+    service.push({ message: 'Saved' });
+    const overlay = document.createElement('div'); document.body.append(overlay);
+    render(h(KitProvider, { toast: service, overlayContainer: overlay, children: h(ToastRegion) }));
+    expect(overlay.querySelector('[role="alert"]')?.textContent).toContain('Disk full');
+    expect(overlay.querySelector('[role="status"]')?.textContent).toContain('Saved');
+    cleanup(); overlay.remove(); service.dispose({});
   });
 });

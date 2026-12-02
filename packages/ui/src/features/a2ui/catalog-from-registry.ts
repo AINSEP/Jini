@@ -1,12 +1,12 @@
 import type { Catalog, ComponentKind, ComponentSpec } from '@jini-ai/protocol/a2ui';
 
 /** The fields the builder reads. Chat's ChatSurfaceRegistry and ui's InteractiveUiRegistry both fit structurally. */
-interface A2uiCatalogSourceEntry {
+export interface A2uiCatalogSourceEntry {
   readonly id: string;
   readonly propsSchema: ComponentSpec['propsSchema'];
 }
 
-interface BuildA2uiCatalogFromRegistryOptions {
+export interface BuildA2uiCatalogFromRegistryOptions {
   /**
    * A catalog to merge registry components into — typically `createLabCatalog({})`, so the result
    * has both the 18 basic layout/text primitives (`Row`/`Column`/`Card`/`Text`/`Button`/etc.) AND

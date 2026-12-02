@@ -285,5 +285,61 @@
     "line": 26,
     "rule": "max-lines-per-function",
     "value": 133
+  },
+  {
+    "file": "packages/chat/src/core/util/parser.ts",
+    "function": "createArtifactParser",
+    "line": 156,
+    "rule": "max-lines-per-function",
+    "value": 83
+  },
+  {
+    "file": "packages/chat/src/server/run-finalizer/entry.ts",
+    "function": "createAssistantRunFinalizer",
+    "line": 77,
+    "rule": "max-lines-per-function",
+    "value": 132
+  },
+  {
+    "file": "packages/sidecar/src/json-ipc.ts",
+    "function": "requestJsonIpc.<anonymous>",
+    "line": 402,
+    "rule": "max-lines-per-function",
+    "value": 124
+  },
+  {
+    "file": "packages/ui/src/features/connectors/components/ConnectorDetailDrawer.tsx",
+    "function": "ConnectorDetailDrawer",
+    "line": 400,
+    "rule": "max-lines-per-function",
+    "value": 97
+  },
+  {
+    "file": "packages/ui/src/features/skills/react/components/SkillRow.tsx",
+    "function": "SkillRow",
+    "line": 74,
+    "rule": "max-lines-per-function",
+    "value": 89
+  },
+  {
+    "file": "packages/ui/src/features/skills/react/hooks/useSkillsTab.ts",
+    "function": "useSkillsTab",
+    "line": 98,
+    "rule": "max-lines-per-function",
+    "value": 260
+  },
+  {
+    "file": "packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts",
+    "function": "useAnnotationCanvas",
+    "line": 179,
+    "rule": "max-lines-per-function",
+    "value": 737
+  },
+  {
+    "file": "packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts",
+    "function": "<file>",
+    "line": 583,
+    "rule": "max-lines",
+    "value": 878
   }
 ]

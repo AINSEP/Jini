@@ -94,6 +94,7 @@ export {
   type RequireToolPermissionOptional,
 } from "./tool-permissions.js";
 
+export { evaluateFeatureFlag, type FeatureFlagDecision } from './feature-flags.js';
 export { normalizeToolInput, withNormalizationNotes, ToolInputNormalizationError, type NormalizedToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
 export { decodeToolInputObject, unwrapToolInputEnvelope } from './tool-input-envelope.js';
 export {

@@ -10,6 +10,11 @@
     "path": "plugins/analytics-posthog/0.7.4"
   },
   {
+    "id": "charts-echarts",
+    "version": "0.7.4",
+    "path": "plugins/charts-echarts/0.7.4"
+  },
+  {
     "id": "charts-recharts",
     "version": "0.7.4",
     "path": "plugins/charts-recharts/0.7.4"
@@ -38,5 +43,10 @@
     "id": "payments-stripe",
     "version": "0.7.4",
     "path": "plugins/payments-stripe/0.7.4"
+  },
+  {
+    "id": "xai",
+    "version": "0.7.4",
+    "path": "plugins/xai/0.7.4"
   }
 ]

@@ -6,9 +6,10 @@
  */
 import { hostedJsonRoute, withRouteMiddleware, type JsonRouteSpec, type ServerMiddleware, type ServerRoute } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
+export { withHostReporter } from '@jini-ai/core/contracts/server';
 
 /** The gates a daemon route can sit behind. */
-type DaemonGateName = 'same-origin' | 'tool-exec-caller' | 'frontend-session-owner';
+export type DaemonGateName = 'same-origin' | 'tool-exec-caller' | 'frontend-session-owner' | 'remote-bridge-token';
 
 /** A daemon route plus the names of its gates, in run order. Usable wherever a `ServerRoute` is. */
 export interface DaemonRoute extends ServerRoute {
@@ -19,7 +20,7 @@ export interface DaemonRoute extends ServerRoute {
  * One gate of a route. `middleware` is left out for a gate the route's own handler runs
  * (`same-origin` on a JSON route is checked by the JSON route itself): the name is still recorded.
  */
-interface DaemonGate {
+export interface DaemonGate {
   readonly name: DaemonGateName;
   readonly middleware?: ServerMiddleware;
 }

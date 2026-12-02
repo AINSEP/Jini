@@ -1,3 +1,5 @@
+import type { ParsedRegion } from "@jini-ai/core/contracts/site/html-region-ports";
+import { isValidRegionHandle, type HtmlRegionParser } from "../regions.js";
 /**
  * Scan HTML fragments in a div context and retain every authored handle, including invalid names.
  * parse5 can recover or drop tags without emitting parse errors, so unsafe boundaries stay on the
@@ -223,3 +225,43 @@ export function scanHtmlRegions(
     ...(documentProblem === undefined ? {} : { documentProblem }),
   };
 }
+
+/** Preserve strict rejection precedence: an unsafe discovered region before a dropped-source handle. */
+function locationProblem(scan: HtmlRegionScan): string | undefined {
+  return scan.regions.find((region) => region.problem !== undefined)?.problem ?? scan.documentProblem;
+}
+
+/**
+ * Build the parse5-backed `HtmlRegionParser`. Stateless — a single instance is safe to share as a
+ * module-level singleton across every call, per `packages/vibecoding/src/html/regions.ts`'s injected-port contract.
+ *
+ * @returns a parser ready to hand to `createHtmlRegionTarget`, with `checkWellFormed` always
+ * present even though the generic parser port allows implementations to omit it.
+ * @complexity 1 (delegates to `scanHtmlRegions`)
+ */
+export function createParse5RegionParser(): HtmlRegionParser & Required<Pick<HtmlRegionParser, "checkWellFormed">> {
+  return {
+    findRegions({ html: html_ }: { readonly html: string }): readonly ParsedRegion[] {
+      const scan = scanHtmlRegions({ html: html_ });
+      const problem = locationProblem(scan);
+      if (problem !== undefined) throw new Error(problem);
+      return scan.regions;
+    },
+
+    checkWellFormed({ html: html_ }: { readonly html: string }): { readonly ok: true } | { readonly ok: false; readonly reason: string } {
+      const scan = scanHtmlRegions({ html: html_ });
+      const problem = locationProblem(scan);
+      if (problem !== undefined) return { ok: false, reason: problem };
+      // This concrete scanner always initializes the list, unlike the optional generic port field.
+      const parseErrorReasons = scan.parseErrorReasons;
+      if (parseErrorReasons.length > 0) {
+        return { ok: false, reason: `the document does not parse cleanly: ${parseErrorReasons.join("; ")}` };
+      }
+      return { ok: true };
+    },
+  };
+}
+
+// Re-exported so a caller can reuse the same grammar this parser's handles are checked against
+// without importing `../regions.js` directly for one symbol.
+export { isValidRegionHandle };

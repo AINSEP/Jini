@@ -297,7 +297,11 @@
       "./host-read-vocabulary": "universal",
       "./redaction": "universal",
       "./origin-validation": "universal",
-      "./tool-exposure": "universal"
+      "./tool-exposure": "universal",
+      "./contracts/env": "universal",
+      "./env/parse-env": "universal",
+      "./env/format-env-issue": "universal",
+      "./env/describe-env-for-diagnostics": "universal"
     },
     "isolation": {
       "entries": {
@@ -1794,6 +1798,26 @@
       "types": "./dist/tool-exposure.d.ts",
       "import": "./dist/tool-exposure.js",
       "default": "./dist/tool-exposure.js"
+    },
+    "./contracts/env": {
+      "types": "./dist/contracts/env.d.ts",
+      "import": "./dist/contracts/env.js",
+      "default": "./dist/contracts/env.js"
+    },
+    "./env/parse-env": {
+      "types": "./dist/env/parse-env.d.ts",
+      "import": "./dist/env/parse-env.js",
+      "default": "./dist/env/parse-env.js"
+    },
+    "./env/format-env-issue": {
+      "types": "./dist/env/format-env-issue.d.ts",
+      "import": "./dist/env/format-env-issue.js",
+      "default": "./dist/env/format-env-issue.js"
+    },
+    "./env/describe-env-for-diagnostics": {
+      "types": "./dist/env/describe-env-for-diagnostics.d.ts",
+      "import": "./dist/env/describe-env-for-diagnostics.js",
+      "default": "./dist/env/describe-env-for-diagnostics.js"
     }
   },
   "files": [

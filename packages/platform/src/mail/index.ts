@@ -41,3 +41,5 @@ export { createMailFeedbackRoute, flattenHeaders, MAIL_FEEDBACK_MAX_BODY_BYTES }
 export type { MailFeedbackRequest, MailFeedbackRoute, MailFeedbackRouteDeps } from "./feedback-route.js";
 export { createPluginMailFeedbackSources, createVaultMailWebhookSecrets, mailWebhookSecretLabels } from "./feedback-sources.js";
 export type { MailAdapterSource, MailWebhookSecretResolver } from "./feedback-sources.js";
+
+export * from "./senders.js";

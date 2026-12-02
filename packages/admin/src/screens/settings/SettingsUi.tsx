@@ -1,3 +1,4 @@
+import type { MemoryEntrySummary, MemoryExtractionRecord } from "../../react/kit.js";
 import { useEffect, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { ByokConfig, ExecutionConfig, ExecutionPort, ProviderPreset } from "@jini-ai/core/contracts/execution";
 import { type Translate } from "@jini-ai/core/text";
@@ -58,6 +59,11 @@ export interface SettingsUiProps {
     }>;
     LanguageTab: ComponentType<{ locales: readonly { code: string; label: string; nativeLabel?: string }[]; selectedLocale: string; onSelectLocale: (locale: string) => void; agentHandle: string }>;
     MemorySettingsPanel: ComponentType<{ enabled: boolean; onToggleEnabled: (next: boolean) => void; topTab: "memories" | "how"; onTopTabChange: (tab: "memories" | "how") => void; agentHandle: string;
+      savedMemory: { entries: MemoryEntrySummary[]; filtered: MemoryEntrySummary[]; visibleExtractions: MemoryExtractionRecord[]; filter: "all";
+        onFilterChange: () => void; unifiedMemoryCount: number; onClearExtractions: () => void; onRefreshExtractions: () => void;
+        isRefreshing: boolean; previewId: null; previewBody: null; nowClock: number; onOpenPreview: () => void; onStartEdit: () => void;
+        onDeleteEntry: () => void; onDeleteExtraction: () => void;
+      };
       howItWorks: { enabled: boolean; hookFlags: Record<MemoryConfigFlagKey, boolean>; onToggleHook: () => void };
     }>;
     Workspace: ComponentType<{ showPageHeader: boolean }>;

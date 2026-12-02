@@ -1,3 +1,6 @@
+import { NativeToast } from '../native/Controls.js';
+import { ToastRegion } from '../KitProvider.js';
+import type { useNativeToast } from '../native/Controls.hooks.js';
 import { createElement as h, createRef } from 'react';
 import { render, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
@@ -69,4 +72,22 @@ it('SecretInput reflects the reveal state of the injected hook', () => {
   render(h(SecretInput, { label: 'Key', value: 'abc', onChange: vi.fn(), useSecretRevealHook: useSecretReveal as never }));
   expect(screen.getByRole('button', { name: 'Fake hide' })).toBeTruthy();
   expect(document.querySelector('input')?.getAttribute('type')).toBe('text');
+});
+
+it('NativeBadge, NativeNotice, NativeSpinner and NativeToast render their injected view-models', () => {
+  render(h('div', { 'data-testid': 'row' },
+    h(NativeBadge, { useNativeBadgeHook: fakeHook<typeof useNativeBadge>({ props: { 'data-vm': 'badge' }, children: 'badge text' }) } as never),
+    h(NativeNotice, { useNativeNoticeHook: fakeHook<typeof useNativeNotice>({ props: { 'data-vm': 'notice' }, children: 'notice text' }) } as never),
+    h(NativeSpinner, { useNativeSpinnerHook: fakeHook<typeof useNativeSpinner>({ props: { 'data-vm': 'spinner' } }) } as never),
+    h(NativeToast, { useNativeToastHook: fakeHook<typeof useNativeToast>({ props: { 'data-vm': 'toast' }, message: 'toast text', dismiss: null }) } as never)));
+  for (const vm of ['badge', 'notice', 'spinner', 'toast']) expect(document.querySelector(`[data-vm="${vm}"]`)).not.toBeNull();
+  expect(screen.getByText('badge text')).toBeTruthy();
+  expect(screen.getByText('toast text')).toBeTruthy();
+});
+it('ToastRegion renders the messages of the injected region hook', () => {
+  const dismiss = vi.fn();
+  const useToastRegion = vi.fn(() => ({ container: null, attrs: { 'data-vm': 'region' }, messages: [{ id: 'a', message: 'fake toast' }], service: { dismiss } }));
+  render(h(ToastRegion, { useToastRegionHook: useToastRegion as never } as never));
+  expect(document.querySelector('[data-vm="region"]')).not.toBeNull();
+  expect(screen.getByText('fake toast')).toBeTruthy();
 });

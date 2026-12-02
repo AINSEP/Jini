@@ -1,3 +1,6 @@
+import { useCallback, useId, useState } from 'react';
+import type { ChatMessage } from '../../core/messages.js';
+import type { BrowserSessionStore } from '../browser/session-store.js';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useFocusTrap } from '@jini-ai/ui/panel-kit';
 
@@ -41,4 +44,32 @@ export function useEmbedChatDialog({ open, onClose, panelRef, launcherRef }: {
     view.addEventListener('keydown', onKeyDown);
     return () => view.removeEventListener('keydown', onKeyDown);
   }, [open, onClose, panelRef]);
+}
+
+/** Reusable state/ref wiring for the packaged embed. O(1) besides the shared trap's Tab scan. */
+export function useEmbedChatSurface({ initialOpen }: { initialOpen: boolean }, { resetKey }: { resetKey?: number | undefined } = {}) {
+  const [open, setOpen] = useState(initialOpen);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const launcherRef = useRef<HTMLDivElement>(null);
+  const panelId = useId();
+  const close = useCallback(() => setOpen(false), []);
+  const toggle = useCallback(() => setOpen(current => !current), []);
+  useEmbedChatDialog({ open, onClose: close, panelRef, launcherRef }, { resetKey });
+  return { open, toggle, panelRef, launcherRef, panelId };
+}
+
+/** Persist the embed transcript and remount its pane when the host confirms a reset. */
+export function useEmbedChatWidget({ session }: { session: BrowserSessionStore }, _options = {}) {
+  const [initial] = useState(() => session.load({}));
+  const [paneKey, setPaneKey] = useState(0);
+  const surface = useEmbedChatSurface({ initialOpen: initial.open }, { resetKey: paneKey });
+  const [messages, setMessages] = useState(initial.messages);
+  useEffect(() => { session.save({ state: { open: surface.open, messages } }); }, [session, surface.open, messages]);
+  const reset = useCallback(() => {
+    session.clear({});
+    setMessages([]);
+    setPaneKey(key => key + 1);
+  }, [session]);
+  const onMessagesChange = useCallback((next: ChatMessage[]) => { setMessages(next); }, []);
+  return { ...surface, paneKey, messages, reset, onMessagesChange };
 }

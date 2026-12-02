@@ -17,6 +17,8 @@ export interface UseSourceConfigAddFormParams<TSource extends SourceConfigItem> 
 
 export interface SourceConfigAddFormController {
   values: SourceFieldValues;
+  trust: string | undefined;
+  setTrust: (trust: string | undefined) => void;
   validation: SourceDraftValidation;
   submitting: boolean;
   submitAttempted: boolean;
@@ -41,6 +43,7 @@ export function useSourceConfigAddForm<TSource extends SourceConfigItem>(
 ): SourceConfigAddFormController {
   const { port, fieldSpecs, onAdded } = params;
   const [values, setValues] = useState<SourceFieldValues>(() => emptySourceDraft({ fieldSpecs }));
+  const [trust, setTrust] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -57,10 +60,11 @@ export function useSourceConfigAddForm<TSource extends SourceConfigItem>(
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const result = await port.addSource({ fields: values });
+      const result = await port.addSource({ fields: values, ...(trust === undefined ? {} : { trust }) });
       if (result.ok && result.source) {
         setValues(emptySourceDraft({ fieldSpecs }));
         setSubmitAttempted(false);
+        setTrust(undefined);
         onAdded?.(result.source);
       } else {
         setSubmitError(result.message ?? 'Failed to add source.');
@@ -68,15 +72,16 @@ export function useSourceConfigAddForm<TSource extends SourceConfigItem>(
     } finally {
       setSubmitting(false);
     }
-  }, [fieldSpecs, onAdded, port, validation.ok, values]);
+  }, [fieldSpecs, onAdded, port, validation.ok, values, trust]);
 
   const reset = useCallback(() => {
     setValues(emptySourceDraft({ fieldSpecs }));
     setSubmitAttempted(false);
+    setTrust(undefined);
     setSubmitError(null);
   }, [fieldSpecs]);
 
-  return { values, validation, submitting, submitAttempted, submitError, setField, submit, reset };
+  return { values, trust, setTrust, validation, submitting, submitAttempted, submitError, setField, submit, reset };
 }
 
 export type UseWiredSourceConfigAddFormParams<TSource extends SourceConfigItem> = Omit<

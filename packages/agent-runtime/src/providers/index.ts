@@ -40,3 +40,5 @@ export * from './oauth-callback-server.js';
 export * from './oauth-tokens.js';
 export * from './oauth-credentials.js';
 export * from './tool-turn.js';
+
+export * from './elevenlabs.js';

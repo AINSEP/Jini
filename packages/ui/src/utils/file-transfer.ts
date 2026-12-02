@@ -34,7 +34,7 @@ import { createFileSystemReadError } from './file-system-errors.js';
  * declares `File[]` keeps working unmodified — this only adds a property, it never removes or
  * reshapes one.
  */
-interface FileWithRelativePath extends File {
+export interface FileWithRelativePath extends File {
   relativePath: string;
 }
 

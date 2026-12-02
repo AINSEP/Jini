@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/ui",
   "version": "0.7.4",
-  "description": "Generic, product-neutral React UI primitives and feature domains. Framework-free types, decision rules, catalogs, and host port contracts live behind ./core (no React, no DOM). The GrapesJS-backed inline HTML editor lives behind ./html-editor.",
+  "description": "Generic, product-neutral React UI primitives and feature domains. Framework-free types, decision rules, catalogs, and host port contracts live behind ./core (no React, no DOM). The Excalidraw editor lives behind ./sketch-editor; the GrapesJS-backed inline HTML editor lives behind ./html-editor.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -17,6 +17,7 @@
       "./core": "universal",
       "./browser": "browser",
       "./visible-interval": "universal",
+      "./sketch-editor": "browser",
       "./html-editor": "browser",
       "./mcp-ui": "browser",
       "./mcp-ui/surfaces": "universal",
@@ -76,6 +77,7 @@
     },
     "optionalPeers": {
       "@tanstack/react-query": "opt-in: cached react queries; import @jini-ai/ui/fetch-query/tanstack — Cached React queries could not load @tanstack/react-query. Install @tanstack/react-query to enable this feature, or check its installed version and native binaries.",
+      "@excalidraw/excalidraw": "opt-in: sketch editor; import @jini-ai/ui/sketch-editor — Sketch editor could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this feature, or check its installed version and native binaries.",
       "@mcp-ui/client": "opt-in: mcp ui renderer; import @jini-ai/ui/mcp-ui — MCP UI renderer could not load @mcp-ui/client. Install @mcp-ui/client to enable this feature, or check its installed version and native binaries.",
       "@radix-ui/react-checkbox": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui — Interactive UI controls could not load @radix-ui/react-checkbox. Install @radix-ui/react-checkbox to enable this feature, or check its installed version and native binaries.",
       "@radix-ui/react-label": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui — Interactive UI controls could not load @radix-ui/react-label. Install @radix-ui/react-label to enable this feature, or check its installed version and native binaries.",
@@ -122,6 +124,11 @@
       "types": "./dist/browser/index.d.ts",
       "import": "./dist/browser/index.js",
       "default": "./dist/browser/index.js"
+    },
+    "./sketch-editor": {
+      "types": "./dist/features/sketch-editor/index.d.ts",
+      "import": "./dist/features/sketch-editor/index.js",
+      "default": "./dist/features/sketch-editor/index.js"
     },
     "./html-editor": {
       "types": "./dist/features/html-editor/index.d.ts",
@@ -371,7 +378,8 @@
     "parse5": "^7.3.0 || ^8.0.1",
     "shiki": "^1.24.4",
     "tailwind-merge": "^2.6.0",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "@excalidraw/excalidraw": "0.18.1"
   },
   "peerDependenciesMeta": {
     "@tanstack/react-query": {
@@ -414,6 +422,9 @@
       "optional": true
     },
     "zod": {
+      "optional": true
+    },
+    "@excalidraw/excalidraw": {
       "optional": true
     }
   }

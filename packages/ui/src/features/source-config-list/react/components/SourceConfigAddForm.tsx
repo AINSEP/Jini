@@ -5,13 +5,18 @@ import type {
   SourceFieldSpec,
   SourceFieldValues,
   SourceTestResult,
+  SourceTrustOption,
 } from '../../types.js';
 import { renderSourceConfigDraftFields } from './SourceConfigField.js';
+import { SourceConfigTrustOptions } from './SourceConfigTrustOptions.js';
 import { SourceConfigTestControl } from './SourceConfigTestControl.js';
 
 /** Inputs and actions for the source form. */
 export interface SourceConfigAddFormProps {
   fieldSpecs: readonly SourceFieldSpec[];
+  trust?: string | undefined;
+  trustOptions?: readonly SourceTrustOption[];
+  onTrustChange?: (trust: string) => void;
   values: SourceFieldValues;
   validation: SourceDraftValidation;
   submitAttempted: boolean;
@@ -108,6 +113,7 @@ function AddFormContent({ useTHook = useT, ...props }: SourceConfigAddFormProps 
         { fieldSpecs, values, validation: submitAttempted ? validation : undefined, agentHandle, onFieldChange, t },
         { disabled: submitting },
       )}
+      <AddFormTrustSelect {...props} />
       <AddFormTestControl {...props} />
       {submitErrorText !== undefined ? (
         <div className="jini-source-config-add-form-error" role="alert">
@@ -116,6 +122,29 @@ function AddFormContent({ useTHook = useT, ...props }: SourceConfigAddFormProps 
       ) : null}
       <AddFormActions {...props} t={t} />
     </>
+  );
+}
+
+/** Rendered only when `trustOptions` is non-empty — the origin MCP-server shape has no trust concept at all. */
+function AddFormTrustSelect({ useTHook = useT, ...props }: SourceConfigAddFormProps & { useTHook?: typeof useT }) {
+  const t = useTHook();
+  if (!props.trustOptions?.length || !props.onTrustChange) return null;
+  const { trustOptions, trust, submitting, onTrustChange, agentHandle } = props;
+  const trustLabel = t('Trust level');
+  return (
+    <label className="jini-ui-source-config-field" htmlFor="source-config-add-form-trust">
+      <span className="jini-ui-source-config-field-label">{trustLabel}</span>
+      <select
+        id="source-config-add-form-trust"
+        value={trust ?? ''}
+        disabled={submitting}
+        aria-label={trustLabel}
+        {...agentHandleProps({}, { base: agentHandle, role: 'field', label: trustLabel, action: 'trust' })}
+        onChange={(event) => onTrustChange(event.target.value)}
+      >
+        <SourceConfigTrustOptions trust={trust} trustOptions={trustOptions} />
+      </select>
+    </label>
   );
 }
 

@@ -1,3 +1,4 @@
+import { createParse5RegionParser } from "../parse5-region-parser.js";
 import { describe, expect, test } from "vitest";
 import { AGENT_ELEMENT_ATTRIBUTE } from "@jini-ai/core/agent-handles";
 import { locateRegion, replaceRegionInner } from "../../index.js";
@@ -125,13 +126,25 @@ describe("a tagged element the parser could not reliably locate must never be si
   });
 });
 
-describe("optional closing tags", () => {
-  test("a tagged li with no literal closing tag is unsafe even with zero parse errors", () => {
-    const html = '<ul><li data-agent-element="only">no closing li tag</ul>';
-    const scan = scanHtmlRegions({ html });
-    expect(scan.parseErrorReasons).toEqual([]);
-    expect(scan.regions[0]?.problem).toMatch(/only/);
-    expect(locateRegion({ scan, handle: "only" })).toEqual({ problem: { kind: "not-replaceable", tag: "li" } });
+describe("CIC-2 — a tagged element the parser could not reliably locate must never be silently dropped", () => {
+  test(
+    "REACHABLE (confirmed empirically): a tagged <td> outside a <table> is dropped by the HTML5 " +
+      "table-tag recovery rule — findRegions throws rather than silently omitting it",
+    () => {
+      const parser = createParse5RegionParser();
+      const html = '<div><td data-agent-element="stray-td">no table here</td></div>';
+
+      expect(() => parser.findRegions({ html })).toThrow(/stray-td|could not be located|dropped/i);
+    }
+  );
+
+  test("the same stray-<td> document is also refused by checkWellFormed, never silently passed", () => {
+    const parser = createParse5RegionParser();
+    const html = '<div><td data-agent-element="stray-td">no table here</td></div>';
+
+    const result = parser.checkWellFormed({ html });
+
+    expect(result?.ok).toBe(false);
   });
 
   test("a section wrapper with an explicit close remains safe", () => {

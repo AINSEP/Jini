@@ -81,7 +81,7 @@ export interface SourceConfigItem {
   statusMessage?: string;
 }
 
-export type SourceActionKind = 'remove' | 'test' | 'update';
+export type SourceActionKind = 'remove' | 'test' | 'update' | 'refresh' | 'trust';
 
 /**
  * Patch for an existing, already-persisted source's editable state —
@@ -108,6 +108,7 @@ export interface SourceDraftValidation {
 }
 
 export interface AddSourceInput {
+  trust?: string;
   fields: SourceFieldValues;
 }
 

@@ -20,3 +20,8 @@ export function createSourceControlProviderKit(required: {
     describeTransportError: input => required.describeTransportError(input),
   };
 }
+
+/** Adapt a host-selected native/guarded fetch without choosing a global transport. */
+export function createSourceControlFetchAdapter(required: { fetch: typeof fetch }, _optional: Record<string, never> = {}): SourceControlFetchPort {
+  return ({ url }, optional = {}) => required.fetch(url, optional.init);
+}

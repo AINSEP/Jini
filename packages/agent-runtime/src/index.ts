@@ -77,3 +77,9 @@ export { getRuntimeModelDiscoveryDeps, defaultModelDiscoveryDeps, parseClaudeIni
 export * from './runtime-state.js';
 
 export * from './native-runtime.js';
+
+export * from './opencode-log.js';
+
+export { opencodeAcpAgentDef } from './defs/opencode-acp/index.js';
+
+export * from './providers/elevenlabs.js';

@@ -25,3 +25,11 @@ export interface RuntimeResolverPort {
   resolve(required: { fromFile: string; specifier: string; kind: 'import' | 'require' }): string;
 }
 export interface ImportAliasPort { resolve(required: { specifier: string; fromFile: string; distDir: string }): string | undefined }
+/** Bind to scripts/lib/pack-jini-packages.ts buildAndPackClosure in the host, not inside a package. */
+export interface WorkspacePackagePackerPort {
+  pack(required: { repoRoot: string; packagesDir: string; rootNames: readonly string[]; destDir: string }): {
+    readonly closure: readonly string[]; readonly tarballPathByName: ReadonlyMap<string, string>;
+  };
+}
+export interface SnapshotPort { snapshot(required: { roots: readonly string[] }): ReadonlyMap<string, string> }
+export interface SleepPort { sleep(required: { milliseconds: number }): Promise<void> }

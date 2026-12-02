@@ -163,3 +163,9 @@ export {
   type TaxonomyTrashReadPort, type TrashTermOutcome, type TrashTaxonomyOutcome,
 } from "./trash-term.js";
 export { renderHtmlTaxonomy, type HtmlTaxonomyTerm } from "./render-entry.js";
+
+export {
+  onContentDeleted,
+  type EntryTermsCleanupPort,
+  type OnContentDeletedRequired,
+} from "./content-deletion-cleanup.js";

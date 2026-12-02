@@ -7,6 +7,8 @@ export type {
   AdminMember,
 } from "@jini-ai/core/contracts/site/user-management-react";
 export type * from './ports.js';
+export { Login } from './auth/Login.js';
+export type { LoginProps } from './auth/Login.js';
 export { useLogin } from './auth/hooks/use-login.hooks.js';
 export { Users } from './users/Users.js';
 export { UserManagePanel } from './users/UsersTable.js';

@@ -767,7 +767,17 @@
       "./playground/react": "browser",
       "./playground/adapters/http": "universal",
       "./playground/adapters/memory": "universal",
-      "./playground/conformance": "universal"
+      "./playground/conformance": "universal",
+      "./react/shell": "browser",
+      "./react/entities": "browser",
+      "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
+      "./shell/components/MailStatusBanner/mail-status-banner.css": "browser",
+      "./react/settings/SettingsPageLayout": "browser",
+      "./source-control": "universal",
+      "./source-control/react": "browser",
+      "./source-control/adapters/http": "universal",
+      "./source-control/adapters/memory": "universal",
+      "./source-control/conformance": "universal"
     },
     "isolation": {
       "shared": [
@@ -1098,12 +1108,13 @@
         "./browser/server-reconnect": "browser",
         "./browser/settings-events": "browser",
         "./react/shell/Placeholder": "browser",
-        "./react/shell/appearance": "browser"
+        "./react/shell/appearance": "browser",
+        "./shell/components/MailStatusBanner/MailStatusBanner": "browser"
       }
     },
     "optionalPeers": {
-      "react": "opt-in: react admin bindings; import @jini-ai/admin/react — React admin bindings could not load react. Install react to enable this feature, or check its installed version.",
-      "react-dom": "opt-in: react admin bindings; import @jini-ai/admin/react — React admin bindings could not load react-dom. Install react-dom to enable this feature, or check its installed version."
+      "react": "opt-in: react admin bindings; import @jini-ai/admin/react \u2014 React admin bindings could not load react. Install react to enable this feature, or check its installed version.",
+      "react-dom": "opt-in: react admin bindings; import @jini-ai/admin/react \u2014 React admin bindings could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     }
   },
   "type": "module",
@@ -4813,6 +4824,52 @@
       "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
       "import": "./dist/playground/conformance/playground-api.conformance.js",
       "default": "./dist/playground/conformance/playground-api.conformance.js"
+    },
+    "./react/shell": {
+      "types": "./dist/react/shell/index.d.ts",
+      "import": "./dist/react/shell/index.js",
+      "default": "./dist/react/shell/index.js"
+    },
+    "./react/entities": {
+      "types": "./dist/react/entities/index.d.ts",
+      "import": "./dist/react/entities/index.js",
+      "default": "./dist/react/entities/index.js"
+    },
+    "./shell/components/MailStatusBanner/MailStatusBanner": {
+      "types": "./dist/shell/components/MailStatusBanner/MailStatusBanner.d.ts",
+      "import": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js",
+      "default": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js"
+    },
+    "./shell/components/MailStatusBanner/mail-status-banner.css": "./src/shell/components/MailStatusBanner/mail-status-banner.css",
+    "./react/settings/SettingsPageLayout": {
+      "types": "./dist/react/settings/SettingsPageLayout.d.ts",
+      "import": "./dist/react/settings/SettingsPageLayout.js",
+      "default": "./dist/react/settings/SettingsPageLayout.js"
+    },
+    "./source-control": {
+      "types": "./dist/source-control/index.d.ts",
+      "import": "./dist/source-control/index.js",
+      "default": "./dist/source-control/index.js"
+    },
+    "./source-control/react": {
+      "types": "./dist/source-control/react/index.d.ts",
+      "import": "./dist/source-control/react/index.js",
+      "default": "./dist/source-control/react/index.js"
+    },
+    "./source-control/adapters/http": {
+      "types": "./dist/source-control/adapters/http.d.ts",
+      "import": "./dist/source-control/adapters/http.js",
+      "default": "./dist/source-control/adapters/http.js"
+    },
+    "./source-control/adapters/memory": {
+      "types": "./dist/source-control/adapters/memory.d.ts",
+      "import": "./dist/source-control/adapters/memory.js",
+      "default": "./dist/source-control/adapters/memory.js"
+    },
+    "./source-control/conformance": {
+      "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
+      "import": "./dist/source-control/conformance/source-control-api.conformance.js",
+      "default": "./dist/source-control/conformance/source-control-api.conformance.js"
     }
   },
   "files": [
@@ -5411,6 +5468,9 @@
       ],
       "shell/components/AssistantDock/assistant-dock-props": [
         "./dist/shell/components/AssistantDock/assistant-dock-props.d.ts"
+      ],
+      "react/settings/SettingsPageLayout": [
+        "./dist/react/settings/SettingsPageLayout.d.ts"
       ]
     }
   },

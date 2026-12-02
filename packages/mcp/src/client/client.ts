@@ -1,3 +1,4 @@
+import { cssUrlRefs } from './css-url-refs.js';
 /** Stdio MCP server idle lifecycle with injected timers and no filesystem or network I/O. */
 /** Scheduling boundary for hosts that manage their own timer lifecycle. */
 export interface McpIdleTimerPort {
@@ -115,4 +116,184 @@ function idleControllerOperations(state: {
       state.clear();
     },
   };
+}
+
+// Mimes whose body a stdio MCP server can surface as `text` content.
+const TEXTUAL_MIME_PATTERNS = [
+  /^text\//i,
+  /^application\/json\b/i,
+  /^application\/javascript\b/i,
+  /^application\/typescript\b/i,
+  /^application\/xml\b/i,
+  /^application\/x-(yaml|toml|httpd-php|sh)\b/i,
+  /\+json\b/i,
+  /\+xml\b/i,
+  /^image\/svg\+xml\b/i,
+];
+
+/**
+ * True when `mime` names a textual content type whose body can be surfaced
+ * as MCP `text` content (text/*, JSON, JS/TS, XML, YAML/TOML/PHP/sh, `+json`
+ * / `+xml` suffixes, and SVG). Returns false for an absent/unknown mime.
+ * @param mime The MIME type string to classify (undefined counts as non-textual).
+ * @returns Whether the content should be treated as text.
+ */
+export function isTextualMime({ mime }: { mime: string | undefined }): boolean {
+  if (!mime) return false;
+  return TEXTUAL_MIME_PATTERNS.some((re) => re.test(mime));
+}
+
+// Patterns common to HTML and CSS (also fine to run on plain markdown).
+const HTML_REF_PATTERNS = [
+  /<script\b[^>]*\bsrc=["']([^"']+)["']/gi,
+  /<link\b[^>]*\bhref=["']([^"']+)["']/gi,
+  /<img\b[^>]*\bsrc=["']([^"']+)["']/gi,
+  /<source\b[^>]*\bsrc=["']([^"']+)["']/gi,
+  /<video\b[^>]*\bsrc=["']([^"']+)["']/gi,
+  /<audio\b[^>]*\bsrc=["']([^"']+)["']/gi,
+  /<iframe\b[^>]*\bsrc=["']([^"']+)["']/gi,
+];
+
+/** A reference finder: a pattern whose first group is the reference, or a scanner returning them. */
+type RefPattern = RegExp | ((required: { text: string }) => string[]);
+
+const CSS_REF_PATTERNS: RefPattern[] = [
+  cssUrlRefs,
+  /@import\s+(?:url\(\s*)?["']([^"')]+)["']/gi,
+];
+
+// JS/TS only - running these on prose creates false positives on words
+// like "imported from 'X'".
+const JS_REF_PATTERNS = [
+  /\bimport\s[^'"]*['"]([^'"]+)['"]/g,
+  /\bfrom\s+['"]([^'"]+)['"]/g,
+  /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g,
+  /\brequire\(\s*['"]([^'"]+)['"]\s*\)/g,
+];
+
+// `srcset` can list multiple comma-separated candidates.
+const SRCSET_PATTERN = /\bsrcset=["']([^"']+)["']/gi;
+
+function isJsLike(mime: string | undefined, fromPath: string): boolean {
+  if (mime && /javascript|typescript/i.test(mime)) return true;
+  return /\.(?:m?jsx?|tsx?|cjs)$/i.test(fromPath);
+}
+
+function isCssLike(mime: string | undefined, fromPath: string): boolean {
+  if (mime && /^text\/css\b/i.test(mime)) return true;
+  return /\.css$/i.test(fromPath);
+}
+
+function isHtmlLike(mime: string | undefined, fromPath: string): boolean {
+  if (mime && /^text\/html\b/i.test(mime)) return true;
+  return /\.html?$/i.test(fromPath);
+}
+
+// Order matters: candidates are collected HTML → CSS → JS, so the returned
+// list keeps that first-seen order after dedupe.
+function selectRefPatterns(fromMime: string, fromPath: string, htmlLike: boolean): RefPattern[] {
+  const runPatterns: RefPattern[] = [];
+  if (htmlLike) runPatterns.push(...HTML_REF_PATTERNS, ...CSS_REF_PATTERNS);
+  if (isCssLike(fromMime, fromPath)) runPatterns.push(...CSS_REF_PATTERNS);
+  if (isJsLike(fromMime, fromPath)) runPatterns.push(...JS_REF_PATTERNS);
+  // Fallback for unknown textual files: only the safest pattern,
+  // url() in case it's a CSS-in-something we don't recognize.
+  return runPatterns.length === 0 ? [...CSS_REF_PATTERNS] : runPatterns;
+}
+
+function collectPatternCandidates(text: string, patterns: RefPattern[]): string[] {
+  const candidates: string[] = [];
+  for (const pattern of patterns) {
+    for (const raw of patternRefs(text, pattern)) {
+      const ref = raw.trim();
+      if (ref) candidates.push(ref);
+    }
+  }
+  return candidates;
+}
+
+function patternRefs(text: string, pattern: RefPattern): string[] {
+  if (typeof pattern === 'function') return pattern({ text });
+  // The capture group is required in every pattern, so `m[1]` is always a
+  // matched string here (the `!` only satisfies noUncheckedIndexedAccess).
+  return Array.from(text.matchAll(pattern), (m) => m[1]!);
+}
+
+// Pull every candidate URL out of any srcset attributes in HTML.
+function collectSrcsetCandidates(text: string): string[] {
+  const candidates: string[] = [];
+  for (const m of text.matchAll(SRCSET_PATTERN)) {
+    for (const part of m[1]!.split(',')) {
+      const url = part.trim().split(/\s+/)[0];
+      if (url) candidates.push(url);
+    }
+  }
+  return candidates;
+}
+
+// Collapse `.`/`..`/empty segments. Returns null when a `..` would climb
+// above the root (traversal escape) — such refs are dropped, never clamped.
+function collapseSegments(segs: string[]): string[] | null {
+  const out: string[] = [];
+  for (const s of segs) {
+    if (s === '..' && out.length === 0) return null;
+    if (s === '..') out.pop();
+    // Empty and `.` segments name the current directory and add nothing.
+    if (s !== '..' && s !== '' && s !== '.') out.push(s);
+  }
+  return out;
+}
+
+// Resolve one raw ref against the referencing file's directory. Returns null
+// for external refs (`https?:`, `//`, `data:`, `mailto:`, `tel:`, `#`), for
+// refs that escape the root; a ref that collapses to nothing yields ''.
+const LINE_TERMINATORS = '\n\r\u2028\u2029';
+
+/** `resolved` cut at its first `?` or `#` — the same result as `.replace(/[?#].*$/, '')`, whose
+ *  `.` stops at line terminators: a `?`/`#` with a line break after it is left alone. */
+function withoutQueryOrFragment(resolved: string): string {
+  let tailStart = 0;
+  for (let i = resolved.length - 1; i >= 0; i -= 1) {
+    if (LINE_TERMINATORS.includes(resolved[i]!)) {
+      tailStart = i + 1;
+      break;
+    }
+  }
+  for (let i = tailStart; i < resolved.length; i += 1) {
+    if (resolved[i] === '?' || resolved[i] === '#') return resolved.slice(0, i);
+  }
+  return resolved;
+}
+
+function normalizeRef(raw: string, dir: string): string | null {
+  if (/^(?:https?:|\/\/|data:|mailto:|tel:|#)/i.test(raw)) return null;
+  const resolved = raw.startsWith('/') ? raw.slice(1) : dir + raw;
+  const stripped = withoutQueryOrFragment(resolved);
+  return collapseSegments(stripped.split('/'))?.join('/') ?? null;
+}
+
+/**
+ * Extract all relative (non-absolute, non-CDN, non-data-URI) file references from
+ * the text content of a file, normalized to root-relative paths.
+ * Runs HTML, CSS, and/or JS pattern sets based on the file's MIME type and extension.
+ * Skips `https?:`, `//`, `data:`, `mailto:`, `tel:`, and `#` prefixes; drops any
+ * reference that would escape the root via `..` traversal.
+ * @param text The textual content of the file.
+ * @param fromPath The root-relative path of the file (used for relative-path resolution).
+ * @param fromMime The MIME type of the file (used to select reference-extraction patterns).
+ * @returns Deduplicated root-relative paths of all referenced files found.
+ */
+export function extractRelativeRefs({ text, fromPath, fromMime }: { text: string; fromPath: string; fromMime: string }): string[] {
+  if (!text) return [];
+  const htmlLike = isHtmlLike(fromMime, fromPath);
+  const candidates = collectPatternCandidates(text, selectRefPatterns(fromMime, fromPath, htmlLike));
+  if (htmlLike) candidates.push(...collectSrcsetCandidates(text));
+  // `lastIndexOf('/') + 1` is 0 for a root-level file, giving an empty dir.
+  const dir = fromPath.slice(0, fromPath.lastIndexOf('/') + 1);
+  const refs = new Set<string>();
+  for (const raw of candidates) {
+    const ref = normalizeRef(raw, dir);
+    if (ref) refs.add(ref);
+  }
+  return [...refs];
 }

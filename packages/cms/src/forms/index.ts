@@ -16,28 +16,8 @@ export { slugifyFormName } from "./duplicate-slug.js";
 export * from "./repo.memory.js";
 export * from "./field-registry.js";
 
-export {
-  FORM_DELIVERY_EVENT,
-  type FormDeliveryBinding,
-  type FormDeliveryErrorCode,
-  type FormDeliveryForm,
-  type FormDeliveryJob,
-  type FormDeliveryReferenceJob,
-  type FormDeliveryQueuedJob,
-  type FormDeliveryPlan,
-  type FormDeliveryPlanPort,
-  type FormDeliveryResult,
-  type FormDeliverySnapshot,
-  type FormDeliverySubmission,
-} from "./delivery/types.js";
-export { FormDeliveryError } from "./delivery/errors.js";
-export { planFormDeliveries } from "./delivery/planner.js";
-export { deliverFormJob } from "./delivery/deliver-job.js";
-export { createFormDeliverySubscriptions } from "./delivery/subscriptions.js";
-export { formDeliveryRetryPolicy } from "./delivery/retry-policy.js";
-export { formDeliveryStatusFromOutbox, type FormDeliveryJobStatus } from "./delivery/status.js";
-export { withFormPullLease, type FormPullClaim, type FormPullLeasePort, type FormPullRefusal } from "./delivery/pull-lease.js";
-export { createFormPullTrigger } from "./delivery/pull-trigger.js";
+export * from "./delivery/index.js";
+// The optional platform peer is required only by the dedicated /forms/email-sender entry.
 
 export * from "./attachment-purge.js";
 export * from "./submission-json.js";

@@ -8,6 +8,7 @@ export * from './events.js';
 export type { AgentEvent, ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 export * from './messages.js';
 export * from './conversation-title.js';
+export * from './partial-json.js';
 export * from './tool-events.js';
 export * from './tool-output.js';
 export * from './tool-call-detail.js';

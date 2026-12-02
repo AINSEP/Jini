@@ -33,6 +33,8 @@ import type { JiniKernelBase } from './kernel-base.js';
 const CAPABILITY_ID_SET = Object.freeze({
   /** Create, observe, cancel and stream runs. The contract every consumer of this kernel needs. */
   'run:transport': true,
+  /** Append externally executed tool events; never enabled by shipped profiles. */
+  'run:inject': true,
   /** Enumerate and re-probe the agent CLIs installed on this machine. */
   'agent:discovery': true,
   /** The agent-facing door onto the shared `ToolRegistry`. */
@@ -51,6 +53,8 @@ const CAPABILITY_ID_SET = Object.freeze({
   'daemon:control': true,
   /** Read/write the durable memory note store. */
   'memory:store': true,
+  /** Create and run scheduled routines. */
+  'routines:schedule': true,
   /** Generate media through a dispatch engine. */
   'media:generate': true,
   /** Bridge to an attached frontend surface's own capabilities. */
@@ -98,6 +102,8 @@ export type FeaturePhase = 'probe' | 'api' | 'status';
 
 /** Everything a feature needs to build its pack. Supplied by `composeJiniKernel`. */
 export interface FeatureBuildContext {
+  /** Environment resolved by the host for token-gated restored features. */
+  readonly env: Readonly<Record<string, string | undefined>>;
   /** Kernel-owned infrastructure. Features **borrow** from here; they never own or close it. */
   readonly kernel: JiniKernelBase;
   /**

@@ -69,6 +69,9 @@ const SPECS: Record<string, ServerSpec | BrowserSpec> = {
     factoryOptions: { describeTelemetryFailure }, standaloneOptions: '{ describeTelemetryFailure: () => ({}) }' },
   'formspree': { contract: 'form_collection', id: 'formspree', validate: port => typeof (port as { plan?: unknown })?.plan === 'function', input: () => ({}) },
   'google-forms': { contract: 'form_collection', id: 'google_forms', validate: port => typeof (port as { plan?: unknown })?.plan === 'function', input: () => ({}) },
+  // xAI ships two contributions: its routes and the one Grok `media` factory (the former `xai-grok-imagine` artifact folded in; see xai/__tests__/media-plugin.test.ts).
+  'xai': { contract: 'xai_routes', id: 'xai', validate: port => typeof (port as { routes?: unknown })?.routes === 'function', input: () => ({}),
+    providers: [{ contract: 'xai_routes', id: 'xai', contractVersion: 1 }, { contract: 'media', id: 'grok', contractVersion: 1 }] },
   'payments-stripe': { contract: 'payments', id: 'stripe', validate: port => paymentsProviderContract.validate({ provider: port }) === undefined,
     input: () => ({}), context: paymentsProviderContract.context,
     standaloneOptions: '{ context: { paymentError: required => required, moneyProblem: () => null } }' },
@@ -78,6 +81,7 @@ const SPECS: Record<string, ServerSpec | BrowserSpec> = {
   'observability-sentry': { contract: 'observability', id: 'sentry', validate: port => observabilityProviderContract.validate({ provider: port }) === undefined,
     input: () => ({ dsn: 'https://public@sentry.invalid/1' }), context: observabilityProviderContract.context, standaloneOptions: STANDALONE_OBSERVABILITY_OPTIONS, factoryOptions: { scope: hostScope() } },
   'charts-recharts': { browser: { id: 'plugin.recharts', kinds: ['bar', 'line', 'pie'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
+  'charts-echarts': { browser: { id: 'plugin.echarts', kinds: ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
 };
 const SERVER_IDS = Object.keys(SPECS).filter(id => !isBrowserSpec(SPECS[id]!));
 const BROWSER_IDS = Object.keys(SPECS).filter(id => isBrowserSpec(SPECS[id]!));

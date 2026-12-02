@@ -88,6 +88,7 @@ export { type ConfirmationDecision, type ToolConfirmationRequest, type Execution
 export { DEFAULT_MAX_AUDIT_RECORDS } from './tool-executor-audit.js';
 export { createToolExecutor } from './tool-executor.js';
 export * from './delegated-tool-bridge.js';
+export * from './remote-tool-bridge.js';
 export * from './remote-tool-executor.js';
 export * from './routing-tool-executor.js';
 export * from './frontend-session-registry.js';
@@ -110,3 +111,5 @@ export type { StdoutJournalBlobPort } from './tool-result-diagnostics.js';
 export * from './tool-access-lowering.js';
 
 export * from './run-tool-consent.js';
+
+export * from './legacy-data-migration.js';

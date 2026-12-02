@@ -13,10 +13,17 @@
     "kind": "provider-adapters",
     "runtime": "universal",
     "entries": {
-      "./comments": "universal"
+      "./comments": "universal",
+      ".": "universal",
+      "./visitor-auth": "universal",
+      "./unsafe-reference": "universal",
+      "./adapters/ws": "node",
+      "./adapters/sqlite": "node",
+      "./adapters/blob-storage": "node",
+      "./adapters/jwt-auth": "node"
     },
     "optionalPeers": {
-      "ws": "opt-in: legacy websocket peer retained during adapter retirement — WebSocket realtime adapter could not load ws. Install ws only for a separately owned adapter."
+      "ws": "opt-in: websocket realtime adapter; import @jini-ai/capability-providers/adapters/ws \u2014 WebSocket realtime adapter could not load ws. Install ws to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",
@@ -26,6 +33,41 @@
       "types": "./dist/comments/index.d.ts",
       "import": "./dist/comments/index.js",
       "default": "./dist/comments/index.js"
+    },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./visitor-auth": {
+      "types": "./dist/visitor-auth/index.d.ts",
+      "import": "./dist/visitor-auth/index.js",
+      "default": "./dist/visitor-auth/index.js"
+    },
+    "./unsafe-reference": {
+      "types": "./dist/unsafe-reference/index.d.ts",
+      "import": "./dist/unsafe-reference/index.js",
+      "default": "./dist/unsafe-reference/index.js"
+    },
+    "./adapters/ws": {
+      "types": "./dist/adapters/ws/index.d.ts",
+      "import": "./dist/adapters/ws/index.js",
+      "default": "./dist/adapters/ws/index.js"
+    },
+    "./adapters/sqlite": {
+      "types": "./dist/adapters/sqlite/index.d.ts",
+      "import": "./dist/adapters/sqlite/index.js",
+      "default": "./dist/adapters/sqlite/index.js"
+    },
+    "./adapters/blob-storage": {
+      "types": "./dist/adapters/blob-storage/index.d.ts",
+      "import": "./dist/adapters/blob-storage/index.js",
+      "default": "./dist/adapters/blob-storage/index.js"
+    },
+    "./adapters/jwt-auth": {
+      "types": "./dist/adapters/jwt-auth/index.d.ts",
+      "import": "./dist/adapters/jwt-auth/index.js",
+      "default": "./dist/adapters/jwt-auth/index.js"
     }
   },
   "files": [

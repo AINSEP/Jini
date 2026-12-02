@@ -16,6 +16,7 @@ import type {
   AddSourceResult,
   SourceConfigItem,
   SourceTestResult,
+  SourceFieldValues,
   SourceUpdateInput,
 } from './types.js';
 
@@ -23,6 +24,8 @@ export interface SourceConfigPort<TSource extends SourceConfigItem = SourceConfi
   fetchSources(): Promise<TSource[]>;
   addSource(input: AddSourceInput): Promise<AddSourceResult<TSource>>;
   removeSource(id: string): Promise<boolean>;
+  refreshSource?(id: string): Promise<TSource | null>;
+  setTrust?(id: string, trust: string): Promise<TSource | null>;
   /**
    * Optional: omit for a source shape with nothing editable after creation
    * (e.g. a static BYOK key entry). Ported in spirit from
@@ -39,10 +42,10 @@ export interface SourceConfigPort<TSource extends SourceConfigItem = SourceConfi
   updateSource?(id: string, patch: SourceUpdateInput): Promise<TSource | null>;
   /**
    * Optional: omit for a source shape with no connection-test concept.
-   * Tests a saved source by ID. An undefined ID represents the add form;
-   * adapters can return a save-first result without probing unsaved credentials.
+   * Tests a saved source by ID, or an unsaved draft when the ID is undefined.
+   * Adapters without draft probing can return a save-first result.
    */
-  testSource?(id: string | undefined): Promise<SourceTestResult>;
+  testSource?(id: string | undefined, draft?: SourceFieldValues): Promise<SourceTestResult>;
 }
 
 export interface SourceConfigDependencies<TSource extends SourceConfigItem = SourceConfigItem> {

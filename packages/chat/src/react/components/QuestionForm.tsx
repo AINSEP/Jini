@@ -1,3 +1,4 @@
+import { forwardRef, useEffect, useImperativeHandle } from 'react';
 import { SECRET_REDACTED_NOTICE, type UserTextRedactionOptions } from '../../core/user-text-redaction.js';
 import { useUserTextGuard } from '../hooks/useUserTextGuard.js';
 /**
@@ -26,6 +27,12 @@ export interface QuestionFormFileSubmission {
   files: File[];
 }
 
+export interface QuestionFormHandle {
+  submit: () => void;
+  /** Submit with no answers — every question is optional, so this records each as "(skipped)" and moves on. */
+  skipAll: () => void;
+}
+
 export interface QuestionFormProps extends UserTextRedactionOptions {
   useTHook?: typeof useT;
   useUserTextGuardHook?: typeof useUserTextGuard;
@@ -34,11 +41,15 @@ export interface QuestionFormProps extends UserTextRedactionOptions {
   /** Whether the user can still submit answers — the host disables this once the turn is no longer the most recent one. */
   interactive: boolean;
   submittedAnswers?: Record<string, string | string[]>;
+  /** When a host's own Continue button owns the submit, hide this form's footer button and report ready-state via `onReadyChange`. */
+  hideInternalSubmit?: boolean;
+  onReadyChange?: (ready: boolean) => void;
   onSubmit?: (text: string, answers: Record<string, string | string[]>, files?: QuestionFormFileSubmission[]) => void;
 }
 
-export function QuestionForm(
-  { useTHook = useT, useUserTextGuardHook = useUserTextGuard, useQuestionAnswersHook = useQuestionAnswers, form: incomingForm, interactive, submittedAnswers, onSubmit, redactUserText, onSecretRedacted }: QuestionFormProps,
+export const QuestionForm = forwardRef<QuestionFormHandle, QuestionFormProps>(function QuestionForm(
+  { useTHook = useT, useUserTextGuardHook = useUserTextGuard, useQuestionAnswersHook = useQuestionAnswers, form: incomingForm, interactive, submittedAnswers, hideInternalSubmit = false, onReadyChange, onSubmit, redactUserText, onSecretRedacted },
+  ref,
 ) {
   const t = useTHook();
   const form = useMemo(() => withoutSecretQuestionDefaults({ form: incomingForm }), [incomingForm]);
@@ -58,6 +69,17 @@ export function QuestionForm(
     else onSubmit(formatFormAnswers({ form: form, answers: safe.answers }), safe.answers);
   }
 
+  function handleSkipAll() {
+    if (locked || !onSubmit) return;
+    const empty: Record<string, string | string[]> = {};
+    onSubmit(formatFormAnswers({ form: form, answers: empty }), empty);
+  }
+
+  useImperativeHandle(ref, () => ({ submit: handleSubmit, skipAll: handleSkipAll }));
+  useEffect(() => {
+    onReadyChange?.(!locked && ready);
+  }, [onReadyChange, locked, ready]);
+
   return (
     <div className={`question-form${locked ? ' question-form-locked' : ''}`} data-form-id={form.id}>
       <QuestionFormHead form={form} locked={locked} t={t} />
@@ -67,10 +89,10 @@ export function QuestionForm(
         ))}
       </div>
       {guard.secretRedacted ? <div role="status">{t(SECRET_REDACTED_NOTICE)}</div> : null}
-      <QuestionFormFoot locked={locked} answered={submittedAnswers !== undefined} ready={ready} submitLabel={form.submitLabel} onSubmit={handleSubmit} t={t} />
+      {hideInternalSubmit ? null : <QuestionFormFoot locked={locked} answered={submittedAnswers !== undefined} ready={ready} submitLabel={form.submitLabel} onSubmit={handleSubmit} t={t} />}
     </div>
   );
-}
+});
 
 type Answers = Record<string, string | string[]>;
 

@@ -1,3 +1,5 @@
+import type { ToastProps } from '../types.js';
+import { useNativeToast } from './Controls.hooks.js';
 import { forwardRef } from 'react';
 import type { ButtonProps, IconButtonProps, TextFieldProps, TextAreaProps, SelectProps, SwitchProps, NoticeProps, SpinnerProps, BadgeProps } from '../types.js';
 import { useNativeButton, useNativeIconButton, useNativeTextField, useNativeTextArea, useNativeSelect, useNativeCheckbox, useNativeNotice, useNativeSpinner, useNativeBadge } from './Controls.hooks.js';
@@ -29,6 +31,10 @@ export const NativeSwitch = forwardRef<HTMLInputElement, SwitchProps & { useNati
   const vm = useNativeCheckboxHook({ ...props, ref }, { role: 'switch' });
   return <label className="jini-checkbox-field" htmlFor={vm.id}><input {...vm.props} />{vm.label}</label>;
 });
+export function NativeToast({ useNativeToastHook = useNativeToast, ...props }: ToastProps & { useNativeToastHook?: typeof useNativeToast }) {
+  const vm = useNativeToastHook(props);
+  return <div {...vm.props}>{vm.message}{vm.dismiss}</div>;
+}
 export function NativeNotice({ useNativeNoticeHook = useNativeNotice, ...props }: NoticeProps & { useNativeNoticeHook?: typeof useNativeNotice }) {
   const vm = useNativeNoticeHook(props);
   return <div {...vm.props}>{vm.children}</div>;

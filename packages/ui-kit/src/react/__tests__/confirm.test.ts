@@ -1,3 +1,5 @@
+import { ToastRegion } from '../KitProvider.js';
+import { createToastService } from '../../toast.js';
 import { createElement as h, forwardRef, useLayoutEffect } from 'react';
 import { render, fireEvent, screen, waitFor, cleanup, act } from '@testing-library/react';
 import { beforeAll, afterEach, describe, it, expect, vi } from 'vitest';
@@ -133,3 +135,12 @@ describe('provider composition', () => {
     expect(screen.getByRole('button').dataset.jiniPart).toBe('kit.button');
   });
 });
+
+it('renders and dismisses service toasts in the overlay', () => {
+    const service = createToastService({}, { durationMs: 0 }); service.push({ message: 'Saved' });
+    const overlay = document.createElement('div'); document.body.append(overlay);
+    render(h(KitProvider, { toast: service, overlayContainer: overlay, children: h(ToastRegion) }));
+    expect(overlay.querySelector('[role="status"]')?.textContent).toBe('Saved×');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    expect(service.snapshot({})).toEqual([]); cleanup(); overlay.remove(); service.dispose({});
+  });

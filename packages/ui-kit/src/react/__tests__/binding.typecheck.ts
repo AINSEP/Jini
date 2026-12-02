@@ -13,6 +13,6 @@ type PublicProps<K extends ImplementedComponentName> = K extends 'ConfirmDialog'
 type SpecPropsMatch = { [K in ImplementedComponentName]: Equal<keyof PublicProps<K>, typeof kitSpec[K]['props'][number]> };
 const specsMatch: SpecPropsMatch = {
   Button: true, IconButton: true, TextField: true, TextArea: true, Select: true, Switch: true,
-  Dialog: true, ConfirmDialog: true, Tabs: true, Menu: true, Notice: true, Spinner: true, Badge: true,
+  Dialog: true, ConfirmDialog: true, Tabs: true, Menu: true, Toast: true, Tooltip: true, Notice: true, Spinner: true, Badge: true,
 };
 void specsMatch;

@@ -1,4 +1,23 @@
 import { readOptionalBoolean } from './optional-fields.js';
+import type { DaemonRouteHost } from './route-host.js';
+import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
+async function checkTargetProjectExists(target: RoutineProjectTarget, deps: RoutineHttpDeps): Promise<ApiError | null> {
+  if (target.mode !== 'reuse' || !deps.projectExists) return null;
+  const exists = await deps.projectExists({ projectId: target.projectId });
+  return exists ? null : createApiError({ code: 'NOT_FOUND', message: `target project ${target.projectId} not found` });
+}
+function parseRoutineCreate(input: RouteInputContext): Result<RoutineCreateInput> {
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  for (const [key, parse] of ROUTINE_FIELD_PARSERS) {
+    if (bodyRecord.value[key] !== undefined) continue;
+    const missing = parse(bodyRecord.value);
+    if (!missing.ok) return missing;
+  }
+  const fields = parseRoutineFields({ body: bodyRecord.value });
+  if (!fields.ok) return fields;
+  return ok({ value: fields.value as unknown as RoutineCreateInput });
+}
 /**
  * Host-configurable routine CRUD and run-history route builders.
  * Hosts supply trusted creator identity, localized errors, scheduling, storage and route paths.
@@ -483,4 +502,55 @@ export function createRoutineDeleteRoute({ path, copy }: RoutePathCopy, _optiona
       } catch (error) { return mapRoutineError(error, copy); }
     },
   }, { requireSameOrigin: true });
+}
+
+export interface RoutineHttpDeps {
+  readonly store: RoutineStore;
+  readonly scheduler: RoutineScheduler;
+  /** Validates a `target: {mode: 'reuse', projectId}`'s `projectId` before create/update accept it. Omit to skip existence-checking entirely — see this module's doc comment. */
+  readonly projectExists?: ({ projectId }: { projectId: string }) => boolean | Promise<boolean>;
+}
+
+export const routineCreateRoute = defineJsonRoute<RoutineCreateInput, RoutineResponse, RoutineHttpDeps>({
+  method: 'post', path: '/api/routines', parse: parseRoutineCreate, handle: async ({ input, deps }) => {
+    const targetError = await checkTargetProjectExists(input.target, deps);
+    if (targetError) return err({ error: targetError });
+    const routine = await deps.store.create(input);
+    deps.scheduler.rescheduleOne({ routineId: routine.id });
+    return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
+  }
+}, { requireSameOrigin: true, successStatus: 201 });
+
+export const routineUpdateRoute = defineJsonRoute<RoutineUpdateRequest, RoutineResponse, RoutineHttpDeps>({
+  method: 'patch', path: '/api/routines/:id', parse: parseRoutineUpdate, handle: async ({ input: { id, patch }, deps }) => {
+    if (patch.target !== undefined) {
+      const targetError = await checkTargetProjectExists(patch.target, deps);
+      if (targetError) return err({ error: targetError });
+    }
+    const routine = await deps.store.update({ id, patch });
+    if (routine === null) return err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
+    deps.scheduler.rescheduleOne({ routineId: id });
+    return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
+  }
+}, { requireSameOrigin: true });
+
+export const routineDeleteRoute = defineJsonRoute<string, RoutineDeleteResponse, { store: Pick<RoutineStore, 'delete'>; scheduler: Pick<RoutineScheduler, 'unschedule'> }>({
+  method: 'delete', path: '/api/routines/:id', parse: parseIdParam, handle: async ({ input: id, deps }) => {
+    deps.scheduler.unschedule({ routineId: id });
+    const removed = await deps.store.delete({ id });
+    return removed ? ok({ value: { ok: true } }) : err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
+  }
+}, { requireSameOrigin: true });
+
+/** Every routine route as data; the four writes sit behind the same-origin gate their specs declare. */
+export function routineRoutes({ deps, host }: { readonly deps: RoutineHttpDeps; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {
+  return [
+    gatedJsonRoute({ spec: routineListRoute, deps, host }),
+    gatedJsonRoute({ spec: routineCreateRoute, deps, host }),
+    gatedJsonRoute({ spec: routineGetRoute, deps, host }),
+    gatedJsonRoute({ spec: routineUpdateRoute, deps, host }),
+    gatedJsonRoute({ spec: routineDeleteRoute, deps, host }),
+    gatedJsonRoute({ spec: routineRunNowRoute, deps, host }),
+    gatedJsonRoute({ spec: routineRunsListRoute, deps, host }),
+  ];
 }

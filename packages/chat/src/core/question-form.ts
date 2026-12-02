@@ -32,7 +32,12 @@
  * Only re-exports live here; do not add implementation directly to this file.
  */
 export type { QuestionType, DirectionCard, FormOption, FormQuestion, QuestionForm, FormSegment } from './question-form/types.js';
-export { splitOnQuestionForms } from './question-form/scan.js';
+export {
+  splitOnQuestionForms,
+  findFirstQuestionForm,
+  stripTrailingOpenQuestionForm,
+  parsePartialQuestionForm,
+} from './question-form/scan.js';
 export { formatFormAnswers, formOptionValueForLabel } from './question-form/format.js';
 
 export { isSecretQuestion, redactQuestionAnswers, withoutSecretQuestionDefaults, questionTextInputProps, questionTextareaProps } from './question-form/secret-answers.js';

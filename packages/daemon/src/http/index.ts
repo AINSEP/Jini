@@ -92,6 +92,7 @@ export {
 } from './memory.js';
 export type {
   RoutineDeleteResponse,
+  RoutineHttpDeps,
   RoutineListResponse,
   RoutineResponse,
   RoutineRunNowResponse,
@@ -99,12 +100,16 @@ export type {
   RoutineScheduler,
 } from './routines.js';
 export {
+  routineRoutes,
   createRoutineListRoute, createRoutineCreateRoute, createRoutineGetRoute, createRoutineUpdateRoute,
   createRoutineDeleteRoute, createRoutineRunNowRoute, createRoutineRunsRoute,
+  routineCreateRoute,
+  routineDeleteRoute,
   routineGetRoute,
   routineListRoute,
   routineRunNowRoute,
   routineRunsListRoute,
+  routineUpdateRoute,
 } from './routines.js';
 export type {
   CreateDaemonDbToolRegistrationsOptions,
@@ -167,6 +172,19 @@ export {
 } from './delegated-tools.js';
 export type { FamilySelector, ToolFamilyDescription, ToolFamilyPort } from '../core/tool-family.js';
 export { createPrefixToolFamilyPort } from '../core/tool-family.js';
+export type {
+  RemoteRunEventHttpDeps,
+  RemoteRunEventResponse,
+  RemoteToolBridgeTokenConfig,
+  RemoteToolResultRequest,
+  RemoteToolUseRequest,
+} from './remote-run-events.js';
+export {
+  remoteRunEventRoutes,
+  remoteToolBridgeTokenGate,
+  remoteToolResultRoute,
+  remoteToolUseRoute,
+} from './remote-run-events.js';
 export type {
   FrontendSessionAttachedEvent,
   FrontendSessionErrorEvent,
@@ -340,3 +358,5 @@ export {
 export { readChatAttachmentForOwner, chatAttachmentSidecarFileName, type AttachmentReadPorts } from './attachment-owner-read.js';
 
 export { resolveContainedAttachmentPath, isChatAttachmentSidecarShape } from './attachment-sidecar.js';
+
+export type { RunCancellationService } from './cancel-owned-runs.js';

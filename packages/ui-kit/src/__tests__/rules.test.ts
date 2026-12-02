@@ -1,3 +1,4 @@
+import { createToastService } from '../index.js';
 import { describe, it, expect, vi } from 'vitest';
 import { needs, planConfirm, createConfirmController, kitSpec, KIT_CONTRACT } from '../index.js';
 describe('framework-free contract and confirmation rules', () => {
@@ -37,5 +38,42 @@ describe('framework-free contract and confirmation rules', () => {
     reject(new Error('failed')); await expect(first).rejects.toThrow('failed');
     expect(c.isExecuting({})).toBe(false); expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(c.requestDismiss({ reason: 'close' })).toBe(true); expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('toast service ports', () => {
+  it('publishes stable snapshots, replaces ids, schedules dismissal and disposes timers', () => {
+    const scheduled = new Map<number, () => void>(); let next = 0;
+    const cancel = vi.fn(({ ticket }: { ticket: unknown }) => { scheduled.delete(ticket as number); });
+    const service = createToastService({}, { scheduler: { schedule: ({ run }) => { scheduled.set(++next, () => run({})); return next; }, cancel } });
+    const listener = vi.fn(), unsubscribe = service.subscribe({ listener });
+    expect(service.snapshot({})).toBe(service.snapshot({}));
+    const id = service.push({ message: 'Saved' }); expect(service.snapshot({})).toEqual([{ id, message: 'Saved' }]);
+    service.push({ message: 'Updated', durationMs: 0 }, { id }); expect(cancel).toHaveBeenCalledTimes(1);
+    expect(service.snapshot({})).toEqual([{ id, message: 'Updated', durationMs: 0 }]);
+    service.push({ message: 'Timed' }); scheduled.get(next)!();
+    expect(service.snapshot({})).toHaveLength(1);
+    unsubscribe(); service.dispose({}); expect(service.snapshot({})).toEqual([]);
+    expect(() => service.push({ message: 'Too late' })).toThrow('disposed');
+  });
+  it('disposing cancels every pending auto-dismiss timer, so none fires into a disposed service', () => {
+    const cancelled: unknown[] = [];
+    const service = createToastService({}, { durationMs: 1000, scheduler: { schedule: ({ delayMs }) => `ticket-${delayMs}`, cancel: ({ ticket }) => { cancelled.push(ticket); } } });
+    service.push({ message: 'first' }); service.push({ message: 'second', durationMs: 250 });
+    service.dispose({});
+    expect(cancelled).toEqual(['ticket-1000', 'ticket-250']);
+  });
+  it('without an injected scheduler, a toast dismisses itself on a real timer and dismiss cancels the timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const service = createToastService({});
+      service.push({ message: 'auto', durationMs: 20 });
+      const kept = service.push({ message: 'manual', durationMs: 20 });
+      service.dismiss({ id: kept });
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(20);
+      expect(service.snapshot({})).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 });
