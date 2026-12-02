@@ -1,4 +1,3 @@
-import { firstPresentSiteKey } from "./root-key/material.js";
 import { errorCodeOf } from "../fs/errno.js";
 import { defaultPlatformMessages, type PlatformMessages } from "../messages.js";
 /** Env/file root-key adapter and uncached inspection helpers. Raw keys never enter sealed records.
@@ -276,6 +275,24 @@ interface InspectRootKeyMaterialOptions {
   keyFilePath: string;
 }
 
+type ActiveRootKeyMaterial = { source: "env" | "file" | "none"; hex?: string; invalid?: boolean; reason?: RootKeyRejection };
+
+function readActiveRootKeyMaterial(input: {
+  env: RootKeyEnvironmentPort;
+  envVarName: string;
+  keyFilePath: string;
+}): ActiveRootKeyMaterial {
+  const fromEnv = input.env.read({ name: input.envVarName });
+  if (fromEnv) return toActiveRootKeyMaterial("env", fromEnv);
+  if (existsSync(input.keyFilePath)) return toActiveRootKeyMaterial("file", readFileSync(input.keyFilePath, "utf8"));
+  return { source: "none" };
+}
+
+function toActiveRootKeyMaterial(source: "env" | "file", raw: string): ActiveRootKeyMaterial {
+  const parsed = parseRootKeyHex({ raw });
+  return parsed.ok ? { source, hex: parsed.hex } : { source, invalid: true, reason: parsed.reason };
+}
+
 /** Fresh injected env/file status read, without caching, writes or exposing key material.
  * @complexity O(k) time/space for k key characters; at most one file read.
  * @example inspectRootKeyMaterial({ env, envVarName, keyFilePath })
@@ -283,6 +300,10 @@ interface InspectRootKeyMaterialOptions {
 export function inspectRootKeyMaterial(options: InspectRootKeyMaterialOptions, _optional = {}): RootKeyStatus {
   const { hex: _hex, ...status } = revealRootKeyMaterial(options);
   return status;
+}
+
+function invalidFields(raw: ActiveRootKeyMaterial): { invalid?: true; reason?: RootKeyRejection } {
+  return raw.invalid ? { invalid: true, reason: raw.reason! } : {};
 }
 
 export interface RootKeyReveal extends RootKeyStatus {
@@ -294,22 +315,11 @@ export interface RootKeyReveal extends RootKeyStatus {
  * @example revealRootKeyMaterial({ env, envVarName, keyFilePath })
  */
 export function revealRootKeyMaterial(options: InspectRootKeyMaterialOptions, _optional = {}): RootKeyReveal {
-  const present = firstPresentSiteKey({
-    sources: [{ kind: "env" }, { kind: "file", path: options.keyFilePath }], env: {},
-    readSiteKeySourceMaterial: ({ source }) => {
-      if (source.kind === "env") {
-        const raw = options.env.read({ name: options.envVarName });
-        return raw ? { raw } : undefined;
-      }
-      return existsSync(options.keyFilePath) ? { raw: readFileSync(options.keyFilePath, "utf8") } : undefined;
-    },
-  });
-  const keyFilePath = options.keyFilePath;
-  if (!present) return { active: false, source: "none", keyFilePath };
-  const source = present.source.kind === "env" ? "env" : "file";
-  return present.parsed.ok
-    ? { active: true, source, hex: present.parsed.hex, fingerprint: fingerprintRootKeyHex({ hex: present.parsed.hex }), keyFilePath }
-    : { active: false, source, invalid: true, reason: present.parsed.reason, keyFilePath };
+  const { envVarName, keyFilePath } = options;
+  const raw = readActiveRootKeyMaterial({ env: options.env, envVarName, keyFilePath });
+
+  if (raw.hex) return { active: true, source: raw.source, hex: raw.hex, fingerprint: fingerprintRootKeyHex({ hex: raw.hex }), keyFilePath };
+  return { active: false, source: raw.source, ...invalidFields(raw), keyFilePath };
 }
 
 export class RootKeyFileAlreadyExistsError extends Error {
