@@ -197,3 +197,45 @@ test('trusted principal sign-in refuses an active non-user principal and mints n
     .rejects.toThrow(authenticatorRefusal);
   expect(await repos.sessions.listByPrincipalId({ workspaceId: 'a', principalId: 'agent-1' })).toEqual([]);
 });
+
+
+test('a login proof whose factor has disappeared spends an attempt and creates no session', async () => {
+  const f = await fixture(); await f.enroll();
+  const login = await f.login(); if (!('pendingToken' in login)) throw new Error('missing challenge');
+  const factor = f.deps.store.factor;
+  f.deps.store.factor = async () => null;
+  try {
+    await expect(completeOwnerLogin({ deps: f.deps, input: { workspaceId: 'a', pendingToken: login.pendingToken, code: '123456' } }))
+      .rejects.toThrow(authenticatorRefusal);
+    expect(await f.sessions()).toEqual([]);
+    expect(f.pending().find(proof => proof.purpose === 'login')?.attempts).toBe(1);
+  } finally { f.deps.store.factor = factor; }
+});
+
+test('a login proof with a sealed secret still cannot replace a missing enrolled factor', async () => {
+  const f = await fixture(); await f.enroll();
+  const login = await f.login(); if (!('pendingToken' in login)) throw new Error('missing challenge');
+  const proof = f.pending().find(item => item.purpose === 'login');
+  if (!proof) throw new Error('missing issued proof');
+  const sealedSecret = await f.deps.secrets.seal({ ...f.scope, secret: 'secret' });
+  await f.deps.store.savePending({ ...proof, sealedSecret });
+  const factor = f.deps.store.factor;
+  f.deps.store.factor = async () => null;
+  try {
+    await expect(completeOwnerLogin({ deps: f.deps, input: { workspaceId: 'a', pendingToken: login.pendingToken, code: '123456' } }))
+      .rejects.toThrow(authenticatorRefusal);
+    expect(await f.sessions()).toEqual([]);
+    expect(f.pending().find(item => item.purpose === 'login')?.attempts).toBe(0);
+  } finally { f.deps.store.factor = factor; }
+});
+
+test('an enrollment proof cannot activate a different principal', async () => {
+  const f = await fixture();
+  const started = await beginOwnerEnrollment({ deps: f.deps, input: { ...f.scope, password: 'old', label: 'Owner', issuer: 'Test' } });
+  await expect(confirmOwnerEnrollment({ deps: f.deps,
+    input: { ...f.scope, principalId: 'another-owner', pendingToken: started.pendingToken, code: '123456' } })).rejects.toThrow(authenticatorRefusal);
+  expect(await f.deps.store.factor(f.scope)).toBeNull();
+  expect(await f.deps.store.factor({ ...f.scope, principalId: 'another-owner' })).toBeNull();
+  expect(f.pending().find(proof => proof.purpose === 'enroll')?.attempts).toBe(0);
+  expect(await f.sessions()).toEqual([]);
+});
