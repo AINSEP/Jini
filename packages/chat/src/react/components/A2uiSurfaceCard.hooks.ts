@@ -10,6 +10,7 @@ import type { useT } from '../hooks/context.js';
 import type { A2uiAgentActionOutcome, A2uiSurfaceCardProps } from './A2uiSurfaceCard.js';
 
 export interface RenderComponentProps {
+  onDataModelChange?: (message: import('@jini-ai/protocol/a2ui').UpdateDataModelMessage) => void;
   interpreter: A2uiInterpreter;
   surfaceId: string;
   componentId: string;

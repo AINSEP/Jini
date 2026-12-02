@@ -28,6 +28,7 @@
  * host renderer draws it is a separate concern this package has no opinion on.
  */
 import { z } from 'zod/v3';
+import { numericFormulaFunction } from './numeric-formula.js';
 import {
   AccessibilityAttributesSchema,
   ActionSchema,
@@ -384,6 +385,7 @@ export function createLabCatalog(_required: Record<string, never>, _optional: Re
   ]);
 
   const functions = new Map<string, FunctionSpec>([
+    ['jini.numericFormula', numericFormulaFunction],
     ['and', { returnType: 'boolean', callableFrom: 'rendererOnly', impl: and }],
     ['or', { returnType: 'boolean', callableFrom: 'rendererOnly', impl: or }],
     ['not', { returnType: 'boolean', callableFrom: 'rendererOnly', impl: not }],

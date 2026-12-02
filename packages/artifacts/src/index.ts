@@ -8,3 +8,4 @@ export * from './runtime-compat.js';
 export * from './stub-guard.js';
 export * from './text-suppression.js';
 export * from './tokens.js';
+export * from './document-artifact.js';

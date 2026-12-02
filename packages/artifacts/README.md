@@ -171,3 +171,10 @@ ESM only — ships `"type": "module"` with no CommonJS `require` build.
 
 See the archived provenance ledger for per-file provenance and the design decisions behind each
 generalization. Apache-2.0, inherited from Open Design — see the repo `NOTICE`.
+
+Document-linked sources use `saveDocumentArtifact` / `readDocumentArtifact` with the existing
+`ArtifactStore`. Hosts opt their manifest taxonomy into kinds `chart` and `slides`, renderer
+`document-artifact`, and export `json`. Chart sources pin a document revision, worksheet and A1
+rectangle; slide sources retain stable slide IDs, editable titles, bodies and speaker notes.
+`documentArtifactSurfaceProperties` supplies the link metadata for A2UI `createSurface`; snapshots
+preserve it. Resolving document access, rendering a preview, and native file export use host adapters.
