@@ -112,6 +112,20 @@ function applying(entity: PackedEntity, expectedVersion?: number) {
   return { entity, expectedVersion, principalId: "owner", idempotencyKey: `${entity.id}-${expectedVersion ?? "create"}` };
 }
 
+it("references of an uninstalled widget retain explicit dependencies without guessing media from an unknown schema", () => {
+  const source = publication("source");
+  const entity = incoming("widget", "unknown-widget", {
+    widgetType: "not-installed", config: { formDefinitionId: "contact", body: '<img src="/m/untyped-photo/original">' },
+  });
+  expect(source.widget.references?.({ entity })).toEqual([{ entityType: "form", key: "contact" }]);
+});
+
+it.each([{}, { config: null }])("references tolerate absent or null configuration: %j", configState => {
+  const source = publication("source");
+  const entity = incoming("widget", "unconfigured", { widgetType: "text", ...configState });
+  expect(source.widget.references?.({ entity })).toEqual([]);
+});
+
 it("packs portable form links and scoped media references, excluding trashed widgets", async () => {
   const source = publication("source");
   await source.form("source-form");

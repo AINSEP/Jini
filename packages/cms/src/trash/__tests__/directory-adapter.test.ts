@@ -11,7 +11,7 @@ import { createDirectoryTrashAdapter, unhideIfRemoveThrows } from "../adapters/d
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const native = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...native, mkdir: vi.fn(native.mkdir) };
+  return { ...native, mkdir: vi.fn(native.mkdir), stat: vi.fn(native.stat), rmdir: vi.fn(native.rmdir) };
 });
 
 const WS = "workspace-1";
@@ -382,4 +382,103 @@ test("directory-backed kinds advertise the distinct persisted Trash IDs used by 
     createDirectoryTrashAdapter({ entityType: THEME_ENTITY_TYPE, locate }).entityType,
   ];
   assert.deepEqual(adapterKinds, ["plugin", "theme"]);
+});
+
+test("hide refuses different filesystem devices before reserving or moving any root", async (t) => {
+  const { adapter, liveDir, liveParent, parkedDir } = await harness(t);
+  await makeLive(liveDir);
+  const native = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  t.onTestFinished(() => { vi.mocked(stat).mockReset().mockImplementation(native.stat); });
+  // Device topology is the platform boundary; directory contents and all mutations stay real.
+  vi.mocked(stat).mockResolvedValueOnce(Object.assign(await native.stat(liveParent), { dev: 1 }))
+    .mockResolvedValueOnce(Object.assign(await native.stat(liveParent), { dev: 2 }));
+  await assert.rejects(adapter.hide(markerArgs()), {
+    name: "Error", message: `directory Trash requires atomic rename on one filesystem: '${liveParent}' -> '${parkedDir}'`,
+  });
+  assert.equal(await readFile(join(liveDir, "plugin.json"), "utf8"), "plugin-a");
+  assert.equal(await pathExists(parkedDir), false);
+  assert.deepEqual(await readdir(liveParent), [ID]);
+});
+
+test("a non-collision reservation failure propagates without moving the live directory", async (t) => {
+  const { adapter, liveDir, parkedDir } = await harness(t);
+  await makeLive(liveDir);
+  const failure = Object.assign(new Error("park reservation denied"), { code: "EACCES" });
+  const native = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  t.onTestFinished(() => { vi.mocked(mkdir).mockImplementation(native.mkdir); });
+  vi.mocked(mkdir).mockImplementation(async (path, options) => {
+    if (String(path) === parkedDir) throw failure;
+    return native.mkdir(path, options);
+  });
+  await assert.rejects(adapter.hide(markerArgs()), error => error === failure);
+  assert.equal(await readFile(join(liveDir, "plugin.json"), "utf8"), "plugin-a");
+  assert.equal(await pathExists(parkedDir), false);
+});
+
+test("unexpected parking cleanup errors propagate after the restore has moved the bytes", async (t) => {
+  const { adapter, liveDir, parkedDir } = await harness(t);
+  await makeLive(liveDir);
+  assert.deepEqual(await adapter.hide(markerArgs()), { ok: true, version: null });
+  const failure = new Error("cleanup unavailable without an errno");
+  const native = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  t.onTestFinished(() => { vi.mocked(fsPromises.rmdir).mockReset().mockImplementation(native.rmdir); });
+  vi.mocked(fsPromises.rmdir).mockRejectedValueOnce(failure);
+  await assert.rejects(adapter.unhide(markerArgs()), error => error === failure);
+  assert.equal(await readFile(join(liveDir, "plugin.json"), "utf8"), "plugin-a");
+  assert.deepEqual(await readdir(parkedDir), []);
+});
+
+for (const cleanupState of ["removed", "occupied"] as const) {
+  test(`restore tolerates a parking directory concurrently ${cleanupState} after its last move`, async (t) => {
+    const { liveParent, parkedDir } = await harness(t);
+    await makeLive(join(parkedDir, ID));
+    const adapter = createDirectoryTrashAdapter({
+      entityType: ENTITY, locate: () => ({ liveParent, parkedDir, liveNames: [] }),
+    }, { rename: async (from, to) => {
+      await fsPromises.rename(from, to);
+      if (cleanupState === "removed") await fsPromises.rmdir(parkedDir);
+      else await writeFile(join(parkedDir, "concurrent.txt"), "keep concurrent bytes");
+    } });
+    assert.deepEqual(await adapter.unhide(markerArgs()), { ok: true, version: null });
+    assert.equal(await readFile(join(liveParent, ID, "plugin.json"), "utf8"), "plugin-a");
+    assert.equal(await pathExists(parkedDir), cleanupState === "occupied");
+    if (cleanupState === "occupied") assert.equal(await readFile(join(parkedDir, "concurrent.txt"), "utf8"), "keep concurrent bytes");
+  });
+}
+
+test("purge removes a read-only parked tree without following a symlink to external bytes", async (t) => {
+  const { adapter, liveDir, liveParent, parkedDir } = await harness(t);
+  await makeLive(liveDir);
+  const external = join(liveParent, "external.txt");
+  await writeFile(external, "external content");
+  await chmod(external, 0o444);
+  await symlink(external, join(liveDir, "external-link"));
+  await chmod(join(liveDir, "plugin.json"), 0o444);
+  await chmod(liveDir, 0o555);
+  assert.deepEqual(await adapter.hide(markerArgs()), { ok: true, version: null });
+  assert.equal(await adapter.purge(markerArgs()), "purged");
+  assert.equal(await pathExists(parkedDir), false);
+  assert.equal(await pathExists(liveDir), false);
+  assert.deepEqual(await readdir(dirname(parkedDir)), []);
+  assert.equal(await readFile(external, "utf8"), "external content");
+  assert.equal((await stat(external)).mode & 0o777, 0o444);
+});
+
+test("absent directory locations return not-found for hide and restore without creating a park", async (t) => {
+  const { adapter, liveParent, parkedDir } = await harness(t);
+  assert.deepEqual(await adapter.hide(markerArgs()), { ok: false, reason: "not-found" });
+  assert.deepEqual(await adapter.unhide(markerArgs()), { ok: false, reason: "not-found" });
+  assert.deepEqual(await readdir(liveParent), []);
+  assert.equal(await pathExists(parkedDir), false);
+});
+
+test("a discovered live claim blocks restore even before its folder exists on disk", async (t) => {
+  const { liveDir, liveParent, parkedDir } = await harness(t);
+  await makeLive(join(parkedDir, ID));
+  const adapter = createDirectoryTrashAdapter({
+    entityType: ENTITY, locate: () => ({ liveParent, parkedDir, liveNames: [ID] }),
+  });
+  assert.deepEqual(await adapter.unhide(markerArgs()), { ok: false, reason: "version-changed" });
+  assert.equal(await readFile(join(parkedDir, ID, "plugin.json"), "utf8"), "plugin-a");
+  assert.equal(await pathExists(liveDir), false);
 });

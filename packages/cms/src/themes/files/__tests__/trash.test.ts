@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "vitest";
@@ -143,5 +143,74 @@ test("the locator carries the discovered engine tier into the new parking path",
   const f = fixture();
   assert.deepEqual(locateThemeFolder({ themesDir: f.themesDir, themeId: "plain", ports: f.ports }), {
     liveParent: join(f.themesDir, "static"), liveNames: ["plain"], parkedDir: join(`${f.themesDir}-trash`, "static", "plain"),
+  });
+});
+
+test("an undiscovered parked theme resolves through the adapter's locator with no live claim", () => {
+  const f = fixture();
+  const parkedDir = join(`${f.themesDir}-trash`, "static", "aurora");
+  mkdirSync(parkedDir, { recursive: true });
+  const ports: ThemeTrashPorts = { ...f.ports, findTheme: () => undefined };
+  createThemeTrashAdapter({ themesDir: f.themesDir, ports });
+  assert.deepEqual(f.locations[2]!.locate({ workspaceId: "workspace", entityId: "aurora" }), {
+    liveParent: join(f.themesDir, "static"), liveNames: [], parkedDir,
+  });
+});
+
+test("an unknown theme without a parked folder resolves to an absent root location", () => {
+  const f = fixture();
+  assert.deepEqual(locateThemeFolder({ themesDir: f.themesDir, themeId: "unknown", ports: { ...f.ports, findTheme: () => undefined } }), {
+    liveParent: f.themesDir, liveNames: [], parkedDir: join(`${f.themesDir}-trash`, "unknown"),
+  });
+});
+
+test("a theme directly in the themes root retains that root for restoration", () => {
+  const f = fixture();
+  assert.deepEqual(locateThemeFolder({ themesDir: f.themesDir, themeId: "plain", ports: {
+    ...f.ports, findTheme: () => ({ dir: join(f.themesDir, "plain"), tier: "static" }),
+  } }), { liveParent: f.themesDir, liveNames: ["plain"], parkedDir: join(`${f.themesDir}-trash`, "plain") });
+});
+
+test("an original's parked tier wins over discovery and preserves a live original claim", () => {
+  const f = fixture();
+  const liveParent = join(f.themesDir, "__original-themes__", "templated");
+  const parkedDir = join(`${f.themesDir}-trash`, "__original-themes__", "templated", "plain");
+  mkdirSync(join(liveParent, "plain"), { recursive: true });
+  mkdirSync(parkedDir, { recursive: true });
+  assert.deepEqual(f.locations[1]!.locate({ workspaceId: "workspace", entityId: "plain" }), {
+    liveParent, liveNames: ["plain"], parkedDir,
+  });
+});
+
+test("an undiscovered original is found by its live catalog tier while files and unrelated tiers are ignored", () => {
+  const f = fixture();
+  const catalog = join(f.themesDir, "__original-themes__");
+  mkdirSync(join(catalog, "custom", "plain"), { recursive: true });
+  mkdirSync(join(catalog, "empty"));
+  writeFileSync(join(catalog, "catalog-note"), "not a tier");
+  const ports: ThemeTrashPorts = { ...f.ports, findTheme: () => undefined };
+  createThemeTrashAdapter({ themesDir: f.themesDir, ports });
+  assert.deepEqual(f.locations[3]!.locate({ workspaceId: "workspace", entityId: "plain" }), {
+    liveParent: join(catalog, "custom"), liveNames: ["plain"],
+    parkedDir: join(`${f.themesDir}-trash`, "__original-themes__", "custom", "plain"),
+  });
+});
+
+test("an original with no catalog or discovered tier resolves as absent without creating directories", () => {
+  const f = fixture();
+  const ports: ThemeTrashPorts = { ...f.ports, findTheme: () => undefined };
+  createThemeTrashAdapter({ themesDir: f.themesDir, ports });
+  const liveParent = join(f.themesDir, "__original-themes__");
+  assert.deepEqual(f.locations[3]!.locate({ workspaceId: "workspace", entityId: "plain" }), {
+    liveParent, liveNames: [], parkedDir: join(`${f.themesDir}-trash`, "__original-themes__", "plain"),
+  });
+  assert.equal(existsSync(liveParent), false);
+});
+
+test("a missing original uses the discovered theme tier without claiming a live original", () => {
+  const f = fixture();
+  assert.deepEqual(f.locations[1]!.locate({ workspaceId: "workspace", entityId: "plain" }), {
+    liveParent: join(f.themesDir, "__original-themes__", "static"), liveNames: [],
+    parkedDir: join(`${f.themesDir}-trash`, "__original-themes__", "static", "plain"),
   });
 });
