@@ -15,3 +15,4 @@ export * from "./tool-approvals.js";
 export * from "./approvals/index.js";
 export * from "./messages.js";
 export { readFrozenFederationToolNames } from "./frozen-grants.js";
+export * from './connector-metadata.js';

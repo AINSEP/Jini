@@ -347,3 +347,14 @@ catalog/executor invocation (such as invalid credentials, malformed requests or
 unknown tools rejected by the HTTP route) remain transport diagnostics. Existing
 conversation tool-gap persistence remains independent. Omit the port to preserve
 existing behavior and storage requirements.
+
+### Opt-in pending review contribution
+
+`buildReviewQueueTools` from `@jini-ai/daemon/host` adds a read-only list tool only
+when `enabled: true`. Supply a host-selected tool ID, current authorization and a
+read-only provider scoped by `{ principal, run, signal }`. The provider returns
+pending items with a source link and explicit nullable owner/date; the result adds
+`state: 'pending'`. Register with `tools.build` and let the existing `catalogFor`
+hide it outside the selected review scope. Calls use the usual ToolExecutor,
+run cancellation and attempt audit. The contribution cannot approve or create tasks.
+Authorization is rechecked after the provider returns, before disclosure.

@@ -360,3 +360,29 @@ factory that opens the real instance on first use.
 because two of their search queries name host-owned words: the host calls
 `createDeployOpsToolMetadata({ siteKeyEnvName })` and `createSiteBackupToolMetadata({ archiveLabel })` once in
 its aggregator and its registration files import that bound map.
+
+### Typed page proposals
+
+`createPageProposals` from `@jini-ai/core/gated-mutations` specializes the existing
+plan/confirm/execute ceremony. Inject the existing gateway dependencies, scoped
+sidebar reader, actor resolver, atomic page writer and existing undo port.
+`propose({ principalId, principalKind, proposal })` accepts
+`{ kind: 'page', parentId, slug, title }`, validates the allowed parent and sibling
+slug collision, and returns typed sidebar preview details without writing.
+
+Only the authenticated local user's approval callback may call `approve` with the
+reviewed plan ID/hash and proposal. Agents and API keys cannot approve. Identity and
+principal kind come from the authenticated host session, never tool arguments.
+`apply` uses the gateway's expiring single-use token and fresh authorization, identity
+and plan checks. The receipt contains the confirming user, scope, exact plan fingerprint
+and approval timestamp, with no bearer token. The writer atomically persists page and
+receipt, enforcing the expected sidebar revision and uniqueness at commit time.
+The returned `undoId` is passed to `undo` from an explicit authenticated user action;
+the injected existing undo path checks scope and intervening changes. Permission
+names are `pages.read` and `pages.create` (the host authorizer maps its vocabulary).
+
+Keep approval-token storage private to this ceremony; a host must not expose general
+token minting to an agent. Render `details.preview` in the host's sidebar review UI.
+These are engine contracts: the host supplies navigation groups, rendering and durable
+storage. A write failure consumes the approval as in the underlying gateway; re-plan
+and request a new approval rather than retrying an uncertain write with the spent token.
