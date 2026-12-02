@@ -151,6 +151,7 @@
       "./project-keys/sql/attachments": "node",
       "./identity/sql/user-trash-adapter": "universal",
       "./identity/sql/kernel-user-trash-store": "universal",
+      "./identity/sql/kernel-user-trash-adapter": "universal",
       "./admin-http/owner/passkey-routes": "universal",
       "./react/auth/RecoveryCodesCard": "browser",
       "./mail/status/host-bindings": "universal",
@@ -895,6 +896,11 @@
       "types": "./dist/project-keys/sql/attachments.d.ts",
       "import": "./dist/project-keys/sql/attachments.js",
       "default": "./dist/project-keys/sql/attachments.js"
+    },
+    "./identity/sql/kernel-user-trash-adapter": {
+      "types": "./dist/identity/sql/kernel-user-trash-adapter.d.ts",
+      "import": "./dist/identity/sql/kernel-user-trash-adapter.js",
+      "default": "./dist/identity/sql/kernel-user-trash-adapter.js"
     },
     "./identity/sql/kernel-user-trash-store": {
       "types": "./dist/identity/sql/kernel-user-trash-store.d.ts",

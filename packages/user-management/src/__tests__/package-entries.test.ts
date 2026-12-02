@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { bindKernelUserTrashAdapter } from '../identity/sql/kernel-user-trash-store.js';
+import { createUserTrashAdapter, USER_ENTITY_TYPE } from '../identity/sql/kernel-user-trash-adapter.js';
 
 const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 // Member and newsletter entries that reach node:crypto or the Argon2/session-token server barrel,
@@ -14,6 +15,13 @@ const nodeEntries = new Set(['./server/sql', './identity/repo', './identity/repo
 
 test('every published entry has matching runtime metadata and a source module', () => {
   expect(typeof bindKernelUserTrashAdapter).toBe('function');
+  expect(typeof createUserTrashAdapter).toBe('function');
+  expect(USER_ENTITY_TYPE).toBe('user');
+  expect(manifest.exports['./identity/sql/kernel-user-trash-adapter']).toEqual({
+    types: './dist/identity/sql/kernel-user-trash-adapter.d.ts',
+    import: './dist/identity/sql/kernel-user-trash-adapter.js',
+    default: './dist/identity/sql/kernel-user-trash-adapter.js',
+  });
   expect(manifest.exports['./identity/sql/kernel-user-trash-store']).toEqual({
     types: './dist/identity/sql/kernel-user-trash-store.d.ts',
     import: './dist/identity/sql/kernel-user-trash-store.js',
