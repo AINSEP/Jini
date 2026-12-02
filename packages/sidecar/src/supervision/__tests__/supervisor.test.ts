@@ -601,3 +601,40 @@ test("readiness retries a failed discovery read and reuses the ready child", asy
     assert.equal(h.tasks.size, 0);
   } finally { h.supervisor.shutdown(); }
 });
+
+test("readiness after shutdown refuses demand without probing or scheduling work", async () => {
+  const reads: number[] = [];
+  const h = readyHarness({ probe: async ({ pid }) => { reads.push(pid); return true; } });
+  h.supervisor.shutdown();
+  await assert.rejects(h.supervisor.ensureReady({}), { name: 'Error', message: 'shutting down' });
+  assert.deepEqual(reads, []);
+  assert.equal(h.children.length, 0);
+  assert.equal(h.tasks.size, 0);
+  assert.equal(h.supervisor.getState(), 'shutting-down');
+});
+
+test("readiness demand respects cooldown after a failed on-demand launch", async () => {
+  let launches = 0;
+  let probes = 0;
+  const failures: string[] = [];
+  const tasks = new Set<() => void>();
+  const supervisor = createDaemonSupervisor({
+    now: () => 0,
+    policy: createRespawnPolicy({ now: () => 0 }),
+    scheduler: { schedule: ({ run }) => { tasks.add(run); return () => { tasks.delete(run); }; } },
+    spawnDaemonProcess: () => { launches++; throw new Error('EACCES'); },
+    terminateProcess: () => undefined,
+    classifyExit: () => ({ isPortConflict: false, reason: 'crash' }),
+    failureReporter: { clear() {}, record: ({ reason }) => { failures.push(reason); } },
+    logger: { emit() {} },
+    readiness: { isReady: async () => { probes++; return false; } },
+  });
+  assert.deepEqual(supervisor.ensureStarted(), { ok: true });
+  await assert.rejects(supervisor.ensureReady({}), { name: 'Error', message: 'cooling down before trying again' });
+  assert.equal(launches, 1);
+  assert.equal(probes, 0);
+  assert.equal(tasks.size, 0);
+  assert.deepEqual(failures, ['failed to start daemon: EACCES']);
+  assert.equal(supervisor.getState(), 'stopped');
+  supervisor.shutdown();
+});
