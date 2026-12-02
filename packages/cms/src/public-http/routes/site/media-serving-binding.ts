@@ -1,3 +1,4 @@
+import type { VersionedMediaRepoPort } from "../../../media/versioned-repo.js";
 import { createPublicMediaHandlers } from "./media-rendition.js";
 import { createRenditionAccess } from "../../../media/site/rendition-access.js";
 import { findMediaByIdOrSlug } from "../../../media/media-service.js";
@@ -10,6 +11,7 @@ type WidgetRows = NonNullable<AccessPorts['readWidgetRows']>;
 /** A fresh host reader and its write-owner identity; query shapes belong to the host. */
 type ReadWidgets = (required: Record<string, never>) => { repository: object; read: WidgetRows } | undefined;
 export type PublicMediaBindingDeps = Omit<ResolveMediaRenditionDeps, 'createHash' | 'blobRepo' | 'renditionRepo' | 'transformRepo'> & {
+  mediaRepo: ResolveMediaRenditionDeps["mediaRepo"] & Pick<VersionedMediaRepoPort, "listRetiredSlugs">;
   workspaceId: string;
   assetBlobRepo: ResolveMediaRenditionDeps['blobRepo'];
   assetRenditionRepo: ResolveMediaRenditionDeps['renditionRepo'];
@@ -78,7 +80,10 @@ function accessDependencies({ deps, readWidgets, resolveAccess }: {
 }, _optional = {}): AccessPorts {
   return {
     get workspaceId() { return deps.workspaceId; },
-    get cache() { return deps.mediaAccessEvidence.getCache({ postRepo: deps.postRepo, entryRepo: readWidgets({})?.repository }); },
+    get cache() {
+      const entryRepo = readWidgets({})?.repository;
+      return deps.mediaAccessEvidence.getCache({ postRepo: deps.postRepo, ...(entryRepo === undefined ? {} : { entryRepo }) });
+    },
     nowMs: () => deps.clock.nowMs(), readEntries: input => deps.postRepo.list(input),
     get readWidgetRows() { return readWidgets({})?.read; },
     findMedia: input => findMediaByIdOrSlug({ deps: { mediaRepo: deps.mediaRepo }, input }),

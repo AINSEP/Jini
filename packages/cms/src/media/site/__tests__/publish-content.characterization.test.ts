@@ -114,6 +114,7 @@ test("creation attribution travels in packed state without changing legacy conte
     assert.deepEqual(await handler.inspect({ id: "media-photo" }), { version: 4, hash: PINNED_HASHES["media-photo"] });
     const packed: PackedEntity[] = [];
     for await (const item of handler.pack()) packed.push(item);
+    assert.ok(packed[0]);
     assert.equal(packed[0].contentHash, PINNED_HASHES["media-photo"]);
     assert.equal(packed[0].state.createdBy ?? null, createdBy ?? null);
   }
@@ -129,6 +130,8 @@ test("pack(): pinned contentHash, required blob and packed state per media row",
       ["media-bare", PINNED_HASHES["media-bare"], 1, 1, [OTHER_SHA]],
     ]
   );
+  assert.ok(packed[0]);
+  assert.ok(packed[1]);
   assert.deepEqual(packed[0].state, PHOTO);
   assert.deepEqual(packed[1].state, BARE);
 });

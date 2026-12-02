@@ -53,6 +53,26 @@ function completeContentSkipRanges({ content }: { content: string }): Range[] {
   return unclosedFenceStart !== null ? [...ranges, [unclosedFenceStart, content.length]] : ranges;
 }
 
+/** Positions of a complete real block: its `<artifact`, the open tag's `>`, and its `</artifact>`. */
+type ArtifactBlock = { open: number; openEnd: number; close: number };
+
+/**
+ * The first complete real `<artifact …>…</artifact>` block at or after
+ * `fromIndex`, or `null` when there is no real open, the open tag never
+ * terminates with `>`, or no real close follows it.
+ */
+function findCompleteArtifactBlock(
+  { content, ranges }: { content: string; ranges: ReadonlyArray<Range> },
+  { fromIndex = 0 }: { fromIndex?: number } = {},
+): ArtifactBlock | null {
+  const open = findRealOpen(content, fromIndex, ranges);
+  if (open === -1) return null;
+  const openEnd = content.indexOf('>', open);
+  if (openEnd === -1) return null;
+  const close = findUnskipped(content, CLOSE, openEnd, ranges);
+  return close === -1 ? null : { open, openEnd, close };
+}
+
 /**
  * Remove the first real `<artifact …>…</artifact>` block from `content`.
  *

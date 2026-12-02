@@ -3,14 +3,14 @@ import { parsePartialJson } from '../partial-json.js';
  * @module question-form/scan
  *
  * Markup segmentation for `<question-form>` / `<ask-question>` blocks:
- * locating open/close tags and splitting prose from complete form JSON.
- * Split out of the original single-file
+ * locating open/close tags, splitting prose from complete form JSON, and
+ * recovering partial forms while streaming. Split out of the original single-file
  * `question-form.ts`; see `../question-form.ts` for the public facade, the
  * block format, and the tag-name-alias rule.
  */
 import { parseQuotedAttrs } from '../util/markup-attributes.js';
 import { asRecord, mapRawQuestion, nonEmptyString, omitUndefined, stringOrUndefined } from './normalize.js';
-import type { FormSegment, QuestionForm } from './types.js';
+import type { FormQuestion, FormSegment, QuestionForm } from './types.js';
 
 // `question-form` is the canonical tag; `ask-question` is an alias the model
 // occasionally drifts to. The close tag must match the open tag name, so each
@@ -21,14 +21,15 @@ const OPEN_RE = /<(question-form|ask-question)\b([^>]*)>/i;
 interface Block {
   start: number;
   bodyStart: number;
-  /** Where the close tag starts. */
+  /** Where the close tag starts, or `input.length` while it hasn't streamed in. */
   bodyEnd: number;
-  /** Past the close tag. */
+  /** Past the close tag, or `input.length` while it hasn't streamed in. */
   end: number;
+  closed: boolean;
   rawAttrs: string;
 }
 
-/** The first block at or after `from`, or `null` if absent or still unterminated. */
+/** The first question-form block opening at or after `from`, or `null` when there is none. */
 function locateBlock({ input, from }: { input: string; from: number }): Block | null {
   const m = OPEN_RE.exec(input.slice(from));
   if (!m) return null;
@@ -40,12 +41,13 @@ function locateBlock({ input, from }: { input: string; from: number }): Block | 
   const start = from + m.index;
   const bodyStart = start + m[0].length;
   const closeIdx = findCloseTag(input, bodyStart, closeTag);
-  if (closeIdx === -1) return null;
+  const closed = closeIdx !== -1;
   return {
     start,
     bodyStart,
-    bodyEnd: closeIdx,
-    end: closeIdx + closeTag.length,
+    bodyEnd: closed ? closeIdx : input.length,
+    end: closed ? closeIdx + closeTag.length : input.length,
+    closed,
     rawAttrs: m[2]!,
   };
 }
@@ -64,7 +66,7 @@ export function splitOnQuestionForms({ input }: { input: string }): FormSegment[
   let cursor = 0;
   while (cursor < input.length) {
     const block = locateBlock({ input, from: cursor });
-    if (!block) {
+    if (!block?.closed) {
       // No block, or an unterminated one — leave the rest as prose so we don't swallow it.
       out.push({ kind: 'text', text: input.slice(cursor) });
       break;
@@ -136,13 +138,24 @@ function tryParseForm({ body, attrs }: { body: string; attrs: Record<string, str
   if (!obj || !Array.isArray(obj.questions)) return null;
   const questions = obj.questions.flatMap((q: unknown, index) => mapRawQuestion({ q, index }) ?? []);
   if (questions.length === 0) return null;
-  // Open-tag attrs win over the body's id/title, which win over the defaults.
+  return assembleForm({ attrs, top: obj, bodyId: stringOrUndefined({ raw: obj.id }), bodyTitle: stringOrUndefined({ raw: obj.title }), questions });
+}
+
+// Form-level fields shared by the complete and streaming parsers: the open
+// tag's attrs win over the body's own id/title, which win over the defaults.
+function assembleForm({ attrs, top, bodyId, bodyTitle, questions }: {
+  attrs: Record<string, string>;
+  top: Record<string, unknown>;
+  bodyId: string | undefined;
+  bodyTitle: string | undefined;
+  questions: FormQuestion[];
+}): QuestionForm {
   return omitUndefined({
-    id: attrs.id ?? stringOrUndefined({ raw: obj.id }) ?? 'discovery',
-    title: attrs.title ?? stringOrUndefined({ raw: obj.title }) ?? 'A few quick questions',
+    id: attrs.id ?? bodyId ?? 'discovery',
+    title: attrs.title ?? bodyTitle ?? 'A few quick questions',
     questions,
-    description: nonEmptyString({ raw: obj.description }),
-    submitLabel: nonEmptyString({ raw: obj.submitLabel }),
+    description: nonEmptyString({ raw: top.description }),
+    submitLabel: nonEmptyString({ raw: top.submitLabel }),
   });
 }
 

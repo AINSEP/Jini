@@ -30,7 +30,8 @@ function fixture(observeDialog?: (dialog: HumanConfirmSpec) => void) {
     confirm: vi.fn(async () => { effects.push("confirm"); throw new PlanStaleError({ message: "changed" }); }),
     execute: vi.fn(),
   };
-  const pullAndStageFromPeer = vi.fn(async (_required: { input: { peerId: string } }) => ({ bundleId: "bundle", expiresAt: "later", peerLabel: "Live", blobsUnavailable: [], blobsDeferred: [] }));
+  const pullAndStageFromPeer = vi.fn(async (_required: { input: { peerId: string } }) => ({ peerId: _required.input.peerId, bundleId: "bundle", expiresAt: "later", peerLabel: "Live",
+    entityCount: 0, blobManifest: [], blobsDownloaded: [], blobsAlreadyPresent: [], blobsUnavailable: [], blobsDeferred: [] }));
   const deps = {
     buildPublishContentImportHooks: vi.fn(() => ({})), PublishContentBundleNotFoundError, connectDestination, disconnectDestination, PublishTrustConnectError,
     workspaceId: "w", authorize: async () => ({ allowed: true }), clock: { nowMs: () => Date.parse("2026-11-25T00:00:00Z") }, idGen: { newId: () => "id" },

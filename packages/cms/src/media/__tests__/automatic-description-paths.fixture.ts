@@ -56,8 +56,7 @@ export function generationBinding(): GenerationBindings {
     },
     getMediaProviderCredentials: async () => ({}), resolveMediaProviderCredential: async () => null,
     resolveProviderCredentialsFromEnv: () => ({ apiKey: "test-key" }), readEnvironment: () => ({}), envVars: {}, aliases: {},
-    buildNoCredentialError: () => ({ message: "Configure the image plugin" }),
-    issueCredentialSetup: () => { throw new Error("Unexpected credential setup"); },
+    missingCredential: () => { throw new Error("Unexpected credential setup"); },
     defaultGenerateMedia: async () => ({ bytes: IMAGE_BYTES, providerId: "actual-plugin", usedStubFallback: false }),
   });
 }
