@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { QuestionForm as QuestionFormType } from '../../core/index.js';
+import { redactQuestionAnswers } from '../../core/index.js';
+import type { QuestionFormProps } from './QuestionForm.js';
 import { canonicalizeQuestionValue, emptyQuestionValue, questionValueIsKnown, splitCustomEntries } from './QuestionForm.values.js';
 
 type Question = QuestionFormType['questions'][number];
@@ -7,9 +9,10 @@ type Answers = Record<string, string | string[]>;
 
 /** Owns the editable answers plus the picked files; every edit is a no-op once the form is locked. */
 export function useQuestionAnswers(
-  { form, submittedAnswers, locked }: { form: QuestionFormType; submittedAnswers: Answers | undefined; locked: boolean },
+  { form, submittedAnswers, draftAnswers, locked }: { form: QuestionFormType; submittedAnswers: Answers | undefined; draftAnswers: Answers | undefined; locked: boolean },
+  { onDraftChange, onAnswerChange }: { onDraftChange?: QuestionFormProps['onDraftChange'] | undefined; onAnswerChange?: QuestionFormProps['onAnswerChange'] | undefined } = {},
 ) {
-  const initial = useMemo(() => buildInitialState({ form, submitted: submittedAnswers }), [form, submittedAnswers]);
+  const initial = useMemo(() => buildInitialState(form, submittedAnswers, draftAnswers), [form, submittedAnswers, draftAnswers]);
   const [answers, setAnswers] = useState<Answers>(initial);
   const [fileAnswers, setFileAnswers] = useState<Record<string, File[]>>({});
   useEffect(() => {
@@ -22,6 +25,8 @@ export function useQuestionAnswers(
     if (locked) return;
     const next = { ...answers, [id]: value };
     setAnswers(next);
+    onDraftChange?.(redactQuestionAnswers({ form, answers: draftSafeAnswers(form, next) }).answers);
+    onAnswerChange?.(id, redactQuestionAnswers({ form, answers: { [id]: value } }).answers[id]!);
   }
   function toggleCheckbox(id: string, option: string, maxSelections?: number) {
     if (locked) return;
@@ -31,6 +36,8 @@ export function useQuestionAnswers(
     const next = has ? current.filter((v) => v !== option) : [...current, option];
     const nextAnswers = { ...answers, [id]: next };
     setAnswers(nextAnswers);
+    onDraftChange?.(redactQuestionAnswers({ form, answers: draftSafeAnswers(form, nextAnswers) }).answers);
+    onAnswerChange?.(id, next);
   }
   function updateCheckboxCustom(q: Question, raw: string) {
     if (locked) return;
@@ -46,15 +53,16 @@ export function useQuestionAnswers(
   return { answers, setAnswers, fileAnswers, handlers: { update, toggleCheckbox, updateCheckboxCustom, selectFiles } };
 }
 
-function buildInitialState({ form, submitted }: { form: QuestionFormType; submitted: Answers | undefined }): Answers {
+function buildInitialState(form: QuestionFormType, submitted: Answers | undefined, draft: Answers | undefined): Answers {
   const out: Answers = {};
-  for (const q of form.questions) out[q.id] = initialQuestionValue({ q, submitted });
+  for (const q of form.questions) out[q.id] = initialQuestionValue(q, submitted, draft);
   return out;
 }
 
-/** Submitted answers beat defaults, then the empty value. */
-function initialQuestionValue({ q, submitted }: { q: Question; submitted: Answers | undefined }): string | string[] {
+/** Submitted beats draft beats default beats empty; file drafts are never restored (the File objects are gone). */
+function initialQuestionValue(q: Question, submitted: Answers | undefined, draft: Answers | undefined): string | string[] {
   if (submitted?.[q.id] !== undefined) return canonicalizeQuestionValue({ q, value: submitted[q.id]! });
+  if (draft?.[q.id] !== undefined && q.type !== 'file') return canonicalizeQuestionValue({ q, value: draft[q.id]! });
   if (q.defaultValue !== undefined) return canonicalizeQuestionValue({ q, value: q.defaultValue });
   return emptyQuestionValue(q);
 }
@@ -66,8 +74,18 @@ function backfillAnswers(prev: Answers, form: QuestionFormType, submitted: Answe
   for (const q of form.questions) {
     if (next[q.id] !== undefined) continue;
     changed = true;
-    next[q.id] = initialQuestionValue({ q, submitted });
+    next[q.id] = initialQuestionValue(q, submitted, undefined);
   }
   return changed ? next : prev;
+}
+
+function draftSafeAnswers(form: QuestionFormType, answers: Record<string, string | string[]>): Record<string, string | string[]> {
+  const fileQuestionIds = new Set(form.questions.filter((q) => q.type === 'file').map((q) => q.id));
+  if (fileQuestionIds.size === 0) return answers;
+  const out: Record<string, string | string[]> = {};
+  for (const [id, value] of Object.entries(answers)) {
+    if (!fileQuestionIds.has(id)) out[id] = value;
+  }
+  return out;
 }
 

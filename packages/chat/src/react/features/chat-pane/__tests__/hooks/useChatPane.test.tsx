@@ -36,10 +36,11 @@ describe('useChatPane', () => {
     expect(result.current.selection).toEqual({ agentId: 'claude', model: 'claude-opus-5-5[1m]' });
     const normalizedSelection = result.current.selection;
     // The controlled request still omits its model after normalization; ordinary renders must
-    // neither normalize it again nor emit a fresh selection notification indefinitely.
+    // neither normalize it again nor write a fresh object into composer state indefinitely.
     act(() => result.current.composer.setDraft('Hello again'));
     rerender();
     expect(result.current.selection).toBe(normalizedSelection);
+    expect(result.current.composer.agent).toEqual(normalizedSelection);
     expect(onSelectionChange).toHaveBeenCalledTimes(1);
     expect(onSelectionChange).toHaveBeenCalledWith(normalizedSelection);
     await act(() => result.current.send());
@@ -94,6 +95,7 @@ describe('useChatPane', () => {
 
     act(() => result.current.setSelection({ agentId: 'antigravity' }));
     expect(result.current.selection).toEqual({ agentId: 'antigravity' });
+    expect(result.current.composer.agent).toEqual({ agentId: 'antigravity' });
     expect(onSelectionChange).toHaveBeenCalledWith({ agentId: 'antigravity' });
   });
 
@@ -197,7 +199,7 @@ describe('useChatPane', () => {
   it('populates the attachment preview cache through the real attach path (drag-drop/file-picker), not just when the cache function is called directly', async () => {
     // Reproduces the owner-reported bug: `AttachmentPreviewModal` always says "a preview is not
     // available" because ChatPane's actual attach path (this hook's own `addAttachments`, which
-    // both drag-drop and the file picker call — see `ChatPaneComposerArea`'s upload-port gate/
+    // both drag-drop and the file picker call — see `ChatPane.tsx`'s `resolveDropTargetProps`/
     // `resolveComposerAttachmentPicker`) never wrote to `attachment-preview-cache.ts`. Only
     // `useComposer.ts`'s OWN `addAttachments` did that, and nothing in production calls it. A test
     // that called `cacheAttachmentPreviewSource` directly would pass whether or not this hook wires
@@ -485,7 +487,7 @@ describe('useChatPane', () => {
       transport.emit({ kind: 'text', text: 'partial' });
     });
     act(() => result.current.composer.setDraft('next turn'));
-    await act(() => result.current.send());
+    await act(async () => { result.current.interruptSend(); });
     expect(transport.stoppedRunIds).toEqual([]);
     expect(transport.calls).toHaveLength(1);
     expect(result.current.conversation.isStreaming).toBe(true);
@@ -516,13 +518,13 @@ describe('useChatPane', () => {
     await waitFor(() => expect(transport.calls).toHaveLength(1));
 
     // Keep an upload in flight so the interrupt's own queued turn cannot flush immediately —
-    // this is what proves send goes through the SAME queue path as a plain queued
+    // this is what proves interruptSend goes through the SAME queue path as a plain queued
     // `send()`, rather than some separate cancel-then-send-directly branch.
     act(() => {
       void result.current.addAttachments([new File(['b'], 'b.txt')]);
     });
     act(() => result.current.composer.setDraft('next turn'));
-    await act(() => result.current.send());
+    await act(async () => { result.current.interruptSend(); });
 
     expect(transport.stoppedRunIds).toEqual([]);
     expect(result.current.conversation.isStreaming).toBe(true);
@@ -1162,37 +1164,38 @@ describe('useChatPane', () => {
       expect(transport.calls).toHaveLength(0);
     });
 
-    it('send does nothing for an empty draft', async () => {
+    it('sendAsNewMessage does nothing for an empty draft', async () => {
       const transport = createFakeChatTransport();
       const { result } = renderHook(() => useChatPane({ transport, agents, selection: { agentId: 'codex' } }));
-      await act(() => result.current.send());
+      await act(() => result.current.sendAsNewMessage());
       expect(transport.calls).toHaveLength(0);
     });
 
-    it('send sends an ordinary turn when no answer is held', async () => {
+    it('sendAsNewMessage sends an ordinary turn when no answer is held', async () => {
       const transport = createFakeChatTransport();
       const { result } = renderHook(() => useChatPane({
         transport, agents, selection: { agentId: 'codex' }, initialDraft: 'ship it',
       }));
-      await act(() => result.current.send());
+      await act(() => result.current.sendAsNewMessage());
       await waitFor(() => expect(transport.calls).toHaveLength(1));
       expect(transport.calls[0]?.input.history.at(-1)?.content).toBe('ship it');
     });
 
-    it('send leaves the running turn alone when there is nothing to send', async () => {
+    it('interruptSend leaves the running turn alone when there is nothing to send', async () => {
       const transport = createFakeChatTransport();
       const { result } = renderHook(() => useChatPane({
         transport, agents, selection: { agentId: 'codex' }, initialDraft: 'ship it',
       }));
       await act(() => result.current.send());
       await waitFor(() => expect(transport.calls).toHaveLength(1));
-      await act(() => result.current.send());
+      act(() => result.current.interruptSend());
       expect(transport.stoppedRunIds).toEqual([]);
       expect(result.current.conversation.isStreaming).toBe(true);
       expect(result.current.queuedPrompt).toBeNull();
     });
   });
 });
+
 
 // Owner, 2026-10-27: the composer empties at send, not at acceptance; adoption must not refill it.
 it('empties the draft at send and keeps it empty while the new conversation is adopted', async () => {

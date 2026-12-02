@@ -16,6 +16,8 @@ import { fencedCodeRanges } from './util/markdown-context.js';
  */
 import { redactUserMessage, type UserTextRedactionOptions } from './user-text-redaction.js';
 import type { ChatMessage } from './messages.js';
+import type { PersistedArtifactFileRef } from './util/strip.js';
+import { summarizeArtifactsForTranscript } from './util/strip.js';
 
 const DEFAULT_MAX_TRANSCRIPT_MESSAGE_CHARS = 12_000;
 const DEFAULT_LARGE_TOOL_RESULT_CHARS = 8_000;
@@ -80,11 +82,14 @@ function scanPriorRunTelemetry(
   return { highestInputTokens, largeToolResults };
 }
 
-function scopeHistoryToAgent({ history, targetAgentId }: { history: ChatMessage[]; targetAgentId: string | undefined }): ChatMessage[] {
+function scopeHistoryToAgent(
+  { history, targetAgentId, isSameAgentFamily }: { history: ChatMessage[]; targetAgentId: string | undefined; isSameAgentFamily: (agentId: string, targetAgentId: string) => boolean },
+  _options = {},
+): ChatMessage[] {
   if (!targetAgentId) return history;
   for (let i = history.length - 1; i >= 0; i -= 1) {
     const message = history[i];
-    if (message?.role === 'assistant' && message.agentId && message.agentId !== targetAgentId) {
+    if (message?.role === 'assistant' && message.agentId && !isSameAgentFamily(message.agentId, targetAgentId)) {
       return history.slice(i + 1);
     }
   }
@@ -132,7 +137,10 @@ function questionFormRanges({ content }: { content: string }): Array<{ start: nu
 /**
  * Strip transcript-echo hazards from a prior assistant turn before it goes
  * back to the agent as history: an already-answered `<question-form>` /
- * `<ask-question>` block (and a fenced JSON schema echo of the same shape).
+ * `<ask-question>` block (and a fenced JSON schema echo of the same shape),
+ * plus any `<artifact>` body CONFIRMED persisted to `persistedArtifactFiles`
+ * (replaced with a one-line pointer to the on-disk file — see
+ * {@link summarizeArtifactsForTranscript}).
  *
  * Leaving an answered form literal in the transcript causes a weak/plain
  * model to pattern-match it as a template and re-emit an identical form on
@@ -142,9 +150,10 @@ function questionFormRanges({ content }: { content: string }): Array<{ start: nu
  * legitimately quoting `<question-form>` markup must not be mangled; only
  * assistant turns should be passed in.
  *
- * @complexity O(n) in `content.length` across the form and fence scans.
+ * @complexity O(n) in `content.length` (a small fixed number of regex
+ *   passes) plus {@link summarizeArtifactsForTranscript}'s cost.
  */
-export function sanitizePriorAssistantTurn({ content }: { content: string }): string {
+export function sanitizePriorAssistantTurn({ content }: { content: string }, { persistedArtifactFiles = [] }: { persistedArtifactFiles?: (ReadonlyArray<PersistedArtifactFileRef>) | undefined } = {}): string {
   const chunks: string[] = [];
   let copiedTo = 0;
   for (const range of questionFormRanges({ content }).reverse()) {
@@ -158,6 +167,10 @@ export function sanitizePriorAssistantTurn({ content }: { content: string }): st
   // schema shape — `"questions": [` is the strongest tell. A generic JSON
   // snippet without that key is left intact.
   sanitized = stripEchoedFormFences({ content: sanitized });
+  // Replace prior-turn `<artifact>` HTML with a one-line summary for
+  // artifacts CONFIRMED persisted (see summarizeArtifactsForTranscript's own
+  // doc for why an unconfirmed save is left verbatim).
+  sanitized = summarizeArtifactsForTranscript({ content: sanitized, persistedFiles: persistedArtifactFiles });
   return sanitized;
 }
 
@@ -168,6 +181,27 @@ export interface BuildTranscriptOptions extends UserTextRedactionOptions {
    * full history (no scoping).
    */
   targetAgentId?: string;
+  /**
+   * How to decide two agent ids belong to the "same family" for the
+   * purposes of `targetAgentId` scoping (e.g. a host may route several
+   * model ids through one shared agent identity). Defaults to exact-id
+   * equality when omitted.
+   */
+  isSameAgentFamily?: (agentId: string, targetAgentId: string) => boolean;
+  /**
+   * Resolve the files a given message's artifacts were confirmed persisted
+   * to, so their bodies can be summarized instead of replayed verbatim. A
+   * host derives this from its own file-write bookkeeping — chat-core's
+   * `ChatMessage` intentionally carries no `producedFiles`-shaped field.
+   * Defaults to "nothing persisted" (no summarization).
+   */
+  resolvePersistedArtifactFiles?: (message: ChatMessage) => ReadonlyArray<PersistedArtifactFileRef>;
+  /** Per-message character cap before truncation. @default 12000 */
+  maxMessageChars?: number;
+  /** `tool_result.content` length above which a result counts as "large" for the context warning. @default 8000 */
+  largeToolResultChars?: number;
+  /** `usage.inputTokens` above which the context warning fires. @default 200000 */
+  highInputTokenWarningThreshold?: number;
 }
 
 /**
@@ -182,15 +216,21 @@ export interface BuildTranscriptOptions extends UserTextRedactionOptions {
  *   for the warning.
  */
 export function buildTranscript({ history }: { history: ChatMessage[] }, options: BuildTranscriptOptions = {}): string {
-  const scopedHistory = scopeHistoryToAgent({ history, targetAgentId: options.targetAgentId });
+  const maxMessageChars = options.maxMessageChars ?? DEFAULT_MAX_TRANSCRIPT_MESSAGE_CHARS;
+  const largeToolResultChars = options.largeToolResultChars ?? DEFAULT_LARGE_TOOL_RESULT_CHARS;
+  const highInputTokenWarningThreshold = options.highInputTokenWarningThreshold ?? DEFAULT_HIGH_INPUT_TOKEN_WARNING_THRESHOLD;
+  const isSameAgentFamily = options.isSameAgentFamily ?? ((agentId: string, targetAgentId: string) => agentId === targetAgentId);
+  const resolvePersistedArtifactFiles = options.resolvePersistedArtifactFiles ?? (() => [] as ReadonlyArray<PersistedArtifactFileRef>);
+
+  const scopedHistory = scopeHistoryToAgent({ history, targetAgentId: options.targetAgentId, isSameAgentFamily });
   const transcript = scopedHistory
     .map((m) => {
       const trimmed = redactUserMessage({ message: m }, options).message.content.trim();
-      const sanitized = m.role === 'assistant' ? sanitizePriorAssistantTurn({ content: trimmed }) : trimmed;
-      return `## ${m.role}\n${escapeTranscriptRoleDelimiters(truncateForTranscript(sanitized, DEFAULT_MAX_TRANSCRIPT_MESSAGE_CHARS))}`;
+      const sanitized = m.role === 'assistant' ? sanitizePriorAssistantTurn({ content: trimmed }, { persistedArtifactFiles: resolvePersistedArtifactFiles(m) }) : trimmed;
+      return `## ${m.role}\n${escapeTranscriptRoleDelimiters(truncateForTranscript(sanitized, maxMessageChars))}`;
     })
     .join('\n\n');
-  const warning = buildPriorRunContextWarning(scopedHistory, DEFAULT_LARGE_TOOL_RESULT_CHARS, DEFAULT_HIGH_INPUT_TOKEN_WARNING_THRESHOLD);
+  const warning = buildPriorRunContextWarning(scopedHistory, largeToolResultChars, highInputTokenWarningThreshold);
   return warning ? `${warning}\n\n${transcript}` : transcript;
 }
 

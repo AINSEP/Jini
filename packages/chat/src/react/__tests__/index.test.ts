@@ -19,12 +19,18 @@ describe('index barrel', () => {
     expect(typeof barrel.useConversation).toBe('function');
     expect(typeof barrel.useComposer).toBe('function');
     expect(typeof barrel.useToolTimeline).toBe('function');
+    expect(typeof barrel.usePinnedTodos).toBe('function');
+    expect(typeof barrel.useQuestionForms).toBe('function');
+    expect(typeof barrel.useArtifactStream).toBe('function');
   });
 
   it('re-exports the context accessor hooks', () => {
     expect(typeof barrel.useT).toBe('function');
     expect(typeof barrel.useI18n).toBe('function');
+    expect(typeof barrel.useAnalytics).toBe('function');
+    expect(typeof barrel.useProjectContext).toBe('function');
     expect(typeof barrel.useChatTransport).toBe('function');
+    expect(typeof barrel.useArtifactRegistry).toBe('function');
   });
 
   it('re-exports the presentational components', () => {
@@ -45,10 +51,13 @@ describe('index barrel', () => {
 
   it('re-exports the composition root and its hooks', () => {
     expect(typeof barrel.JiniChatProvider).toBe('function');
+    expect(typeof barrel.useJiniChatSlots).toBe('function');
+    expect(typeof barrel.useOnFeedback).toBe('function');
   });
 
   it('re-exports the tool-renderer registry functions', () => {
     expect(typeof barrel.registerToolRenderer).toBe('function');
+    expect(typeof barrel.clearToolRenderers).toBe('function');
   });
 
   it('does NOT re-export the model-picker feature (REF-001 Step B, 2026-08-05)', () => {

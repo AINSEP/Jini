@@ -33,7 +33,8 @@ describe('Composer agent handles', () => {
 
   it('keeps opt-out through opened discovery and directory controls', () => {
     const { container } = render(<Harness agentHandle={false} onChangeWorkingDirectory={vi.fn()} attachmentPicker={{ onFiles: vi.fn() }}
-      slots={{ discoveryGroups: [{ id: 'tools', label: 'Tools', items: [{ id: 'plugin/one', label: 'Insert plugin', insertText: 'plugin' }] }] }} />);
+      slots={{ discoveryGroups: [{ id: 'tools', label: 'Tools', items: [{ id: 'plugin/one', label: 'Insert plugin', insertText: 'plugin' }] }],
+        plusMenuItems: [{ id: 'extra', label: 'Extra', onSelect: vi.fn() }] }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add context' }));
     expect(screen.getByRole('menuitem', { name: 'Insert plugin' })).not.toHaveAttribute('data-agent-element');
     fireEvent.click(screen.getByTestId('composer-workdir-trigger'));

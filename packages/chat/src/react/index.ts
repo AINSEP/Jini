@@ -22,21 +22,38 @@ export type {
   StartRunInput,
   UserTextRedaction,
 } from '../core/index.js';
-export type { ArtifactFile } from './artifact-types.js';
+export {
+  RendererRegistry,
+} from './artifact-types.js';
 export type {
+  ArtifactFile,
+  ArtifactRenderContext,
+  ArtifactRenderMatch,
+  ArtifactRenderer,
+} from './artifact-types.js';
+export type {
+  AgentOption,
   AgentSelection,
+  AnalyticsAdapter,
+  AnnotationAdapter,
   AttachmentTraySlot,
   ComposerDiscoveryArgument,
   ComposerDiscoveryGroup,
   ComposerDiscoveryItem,
   ComposerDiscoveryOutcome,
   ComposerDiscoverySelection,
+  ComposerPlusItem,
   ComposerSlots,
+  FilePreviewSlot,
   I18nAdapter,
+  MentionResult,
+  MentionSource,
+  ModelAgentPickerSlot,
   ProjectContextValue,
 } from './slots.js';
 export {
   createToolRendererRegistry,
+  clearToolRenderers,
   registerToolRenderer,
 } from './tool-renderer-registry.js';
 export type {
@@ -72,12 +89,13 @@ export type {
 // §2.4 for the full trace and §9 for the re-confirmation against the post-BYOK tree.
 //
 // The unused feature was deleted on 2026-10-02 after re-confirming that no import or export
-// outside its own tests reached it. Model/provider selection belongs to the
-// host's picker, outside chat's domain. A future standalone picker needs a real consumer
+// outside its own tests reached it. Model/provider selection belongs to the host-injected
+// `ModelAgentPickerSlot`, not chat's domain. A future standalone picker needs a real consumer
 // and an explicit API decision (its own subpath, most likely, following Step C's pattern)
 // instead of a standing "just in case" export nobody asked for.
 export {
   AgentRuntimePicker,
+  CHAT_PANE_AGENT_TOOLS,
   ChatPane,
   createDaemonAttachmentUploader,
   createMcpUiToolCaller,
@@ -117,6 +135,7 @@ export type {
   DeliverTypedAnswer,
   McpUiToolCallRequest,
   MidRunMessageDelivery,
+  RuntimePickerPlacement,
   TypedAnswerDelivery,
   TypedAnswerNotice,
   UseChatPaneAgentControlOptions,
@@ -149,7 +168,9 @@ export {
   useComposer,
 } from './hooks/useComposer.js';
 export type {
+  ComposerDraftPersistence,
   ComposerPageLifecycle,
+  MentionPopoverState,
   UseComposerOptions,
   UseComposerResult,
 } from './hooks/useComposer.js';
@@ -209,7 +230,10 @@ export type {
 export {
   useT,
   useI18n,
+  useAnalytics,
+  useProjectContext,
   useChatTransport,
+  useArtifactRegistry,
 } from './hooks/context.js';
 
 /**
@@ -304,7 +328,11 @@ export { MidRunUserMessage, midRunUserMessageSlotKey, registerMidRunUserMessageR
 export { ExtEventErrorBoundary } from './components/ExtEventErrorBoundary.js';
 export type { ExtEventErrorBoundaryProps } from './components/ExtEventErrorBoundary.js';
 export { QuestionForm } from './components/QuestionForm.js';
-export type { QuestionFormProps, QuestionFormFileSubmission } from './components/QuestionForm.js';
+export type { QuestionFormProps, QuestionFormHandle, QuestionFormFileSubmission } from './components/QuestionForm.js';
+export { QuestionsPanel } from './components/QuestionsPanel.js';
+export type { QuestionsPanelProps } from './components/QuestionsPanel.js';
+export { NextStepActions } from './components/NextStepActions.js';
+export type { NextStepAction, NextStepActionsProps } from './components/NextStepActions.js';
 export { Markdown } from './components/Markdown.js';
 export type { MarkdownProps } from './components/Markdown.js';
 export { currentOrigin, isOwnLinkHref } from './components/own-link.js';
@@ -318,8 +346,8 @@ export { AttachmentTray } from './components/AttachmentTray.js';
 export type { AttachmentTrayProps } from './components/AttachmentTray.js';
 export { ChatFab } from './components/ChatFab.js';
 export type { ChatFabProps } from './components/ChatFab.js';
-export { JiniChatProvider } from './components/JiniChatProvider.js';
-export type { JiniChatProviderProps } from './components/JiniChatProvider.js';
+export { JiniChatProvider, useJiniChatSlots, useOnFeedback } from './components/JiniChatProvider.js';
+export type { JiniChatProviderProps, JiniChatSlots } from './components/JiniChatProvider.js';
 
 /**
  * Agent bridge — the browser half of daemon-relayed frontend control.
@@ -383,6 +411,3 @@ export type { ChatPagePort } from '../core/page-port.js';
 
 export type { ConversationListHooks } from './components/ConversationList.js';
 export { ChatCleanupDialog } from './components/ChatCleanupDialog.js';
-
-export { QuestionsPanel } from './components/QuestionsPanel.js';
-export { NextStepActions } from './components/NextStepActions.js';

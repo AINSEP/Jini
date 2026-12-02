@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, afterEach, vi } from 'vitest';
 import { ToolCard } from '../ToolCard.js';
-import { registerToolRenderer, defaultToolRendererRegistry } from '../../tool-renderer-registry.js';
+import { registerToolRenderer, clearToolRenderers } from '../../tool-renderer-registry.js';
 import { formatToolOutputForDisplay } from '../../../core/tool-output.js';
 import { I18nContext } from '../../hooks/context.js';
 
@@ -11,7 +11,7 @@ vi.mock('../../../core/tool-output.js', async (importOriginal) => {
   return { ...actual, formatToolOutputForDisplay: vi.fn(actual.formatToolOutputForDisplay) };
 });
 
-afterEach(() => defaultToolRendererRegistry.clear({}));
+afterEach(() => clearToolRenderers({}));
 
 describe('ToolCard', () => {
   it.each([
@@ -390,6 +390,45 @@ describe('ToolCard', () => {
       expect(document.querySelector('.shimmer-text')).not.toBeNull();
     });
 
+    it('shows the open-in-tab button and lifts the basename when clicked, gated by projectFileNames', async () => {
+      const onRequestOpenFile = vi.fn();
+      const { rerender } = render(
+        <ToolCard
+          use={{ kind: 'tool_use', id: 'w4', name: 'Write', input: { file_path: '/x/y/known.txt' } }}
+          runSucceeded
+          onRequestOpenFile={onRequestOpenFile}
+          projectFileNames={new Set(['other.txt'])}
+        />,
+      );
+      await userEvent.click(screen.getByRole('button'));
+      expect(screen.queryByRole('button', { name: /Open/ })).not.toBeInTheDocument();
+
+      rerender(
+        <ToolCard
+          use={{ kind: 'tool_use', id: 'w4', name: 'Write', input: { file_path: '/x/y/known.txt' } }}
+          runSucceeded
+          onRequestOpenFile={onRequestOpenFile}
+          projectFileNames={new Set(['known.txt'])}
+        />,
+      );
+      const openButton = screen.getByRole('button', { name: 'Open' });
+      await userEvent.click(openButton);
+      expect(onRequestOpenFile).toHaveBeenCalledWith('known.txt');
+    });
+
+    it('omits the open-in-tab button when onRequestOpenFile is not provided, path is (unnamed), or basename is empty', async () => {
+      const { rerender } = render(<ToolCard use={{ kind: 'tool_use', id: 'w5', name: 'Write', input: { file_path: '/a/b.txt' } }} runSucceeded />);
+      await userEvent.click(screen.getByRole('button'));
+      expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+
+      const onRequestOpenFile = vi.fn();
+      rerender(<ToolCard use={{ kind: 'tool_use', id: 'w5', name: 'Write', input: {} }} runSucceeded onRequestOpenFile={onRequestOpenFile} />);
+      expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+
+      rerender(<ToolCard use={{ kind: 'tool_use', id: 'w5', name: 'Write', input: { file_path: '/a/' } }} runSucceeded onRequestOpenFile={onRequestOpenFile} />);
+      expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+    });
+
     it('shows the error detail block when the write result is an error with content', () => {
       render(
         <ToolCard
@@ -410,6 +449,11 @@ describe('ToolCard', () => {
       expect(document.querySelector('.jini-op-meta')?.textContent).toBe('only-path.txt');
     });
 
+    it('hides the open-in-tab button when file_path is an explicit empty string', () => {
+      const onRequestOpenFile = vi.fn();
+      render(<ToolCard use={{ kind: 'tool_use', id: 'w9', name: 'Write', input: { file_path: '' } }} runSucceeded onRequestOpenFile={onRequestOpenFile} />);
+      expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+    });
   });
 
   describe('FileEditCard', () => {

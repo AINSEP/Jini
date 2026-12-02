@@ -267,12 +267,14 @@ function resolveUploadQuota({ options }: { options: CreateDaemonAttachmentUpload
  * @param baseUrl Origin (or same-origin path prefix) the daemon's API is reachable at. Pass `''`
  * when the page is served through a proxy that already forwards `/api`.
  */
-export function createDaemonAttachmentUploader({ baseUrl, fetch: send }: { baseUrl: string; fetch: typeof globalThis.fetch }, options: CreateDaemonAttachmentUploaderOptions = {}
+export function createDaemonAttachmentUploader({ baseUrl, fetch }: { baseUrl: string; fetch?: typeof globalThis.fetch }, options: CreateDaemonAttachmentUploaderOptions = {}
 ): NonNullable<ChatPaneProps['uploadAttachments']> {
   const quota = resolveUploadQuota({ options });
   const timeoutMs = options.timeoutMs ?? DEFAULTS.timeoutMs;
   const concurrency = options.concurrency ?? DEFAULTS.concurrency;
   const endpoint = `${baseUrl.replace(/\/$/u, '')}/api/attachments`;
+  // Read per request rather than captured once, so a global installed after construction is used.
+  const send: typeof globalThis.fetch = (input, init) => (fetch ?? globalThis.fetch)(input, init);
   // Per-uploader, not module-level: two panes pointed at two daemons must not share a quota.
   const batchUsage = new Map<string, BatchUsage>();
 

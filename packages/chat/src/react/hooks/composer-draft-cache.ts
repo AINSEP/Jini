@@ -18,6 +18,13 @@
  *   never returns a wiped draft in place of a live one — a failed read falls back to the in-memory
  *   tier rather than reporting "no draft".
  *
+ * Durability is deliberately NOT gated behind `ComposerDraftPersistence` (`useComposer`'s
+ * host-supplied port). That port is a single opaque host-owned slot with no conversation key, and
+ * grep across every known host finds nothing passing it — an opt-in seam nobody opted into would
+ * not have fixed the reported bug (an operator lost a half-written message to a site-server
+ * restart, 2026-09-18). The port still works and still takes precedence at mount for a host that
+ * wires one.
+ *
  * Scope limits worth knowing: `localStorage` is per-browser and per-origin, so a draft never
  * reaches the server, never follows the operator to another machine, and is visible to anything
  * else running on that origin. Two tabs open on the same conversation last-write-wins. None of
@@ -288,6 +295,20 @@ export function rememberCachedDraft({ conversationId, draft }: { conversationId:
     return;
   }
   setBounded(drafts, { key: conversationId, value: draft });
+}
+
+/**
+ * Explicitly evicts `conversationId`'s draft from both tiers, for a host that wants to free it
+ * immediately (e.g. on conversation delete) rather than waiting for the cap-triggered eviction.
+ * Not currently called by any host — a host's own conversation-delete flow is a candidate
+ * follow-up caller, out of scope here (that flow lives outside this package).
+ * @complexity Time/space: O(1).
+ */
+export function clearCachedDraft({ conversationId }: { conversationId: string | null | undefined }): void {
+  if (!conversationId) return;
+  drafts.delete(conversationId);
+  writeStoredEnvelope(COMPOSER_DRAFT_STORAGE_PREFIX, { conversationId, envelope: null });
+  writeCachedAttachments({ conversationId: conversationId, attachments: [] });
 }
 
 /**

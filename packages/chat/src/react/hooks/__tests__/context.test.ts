@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { useChatTransport, useI18n, useT } from '../context.js';
+import { useAnalytics, useArtifactRegistry, useChatTransport, useI18n, useProjectContext, useT } from '../context.js';
 
 describe('context (standalone, no <JiniChatProvider> mounted)', () => {
   it('useT() passthrough returns the key unchanged when no vars are given', () => {
@@ -19,6 +19,21 @@ describe('context (standalone, no <JiniChatProvider> mounted)', () => {
     const { result } = renderHook(() => useI18n());
     expect(result.current.locale).toBe('en');
     expect(result.current.t('x')).toBe('x');
+  });
+
+  it('useAnalytics() default is a no-op track() that does not throw', () => {
+    const { result } = renderHook(() => useAnalytics());
+    expect(() => result.current.track('clicked', { id: '1' })).not.toThrow();
+  });
+
+  it('useProjectContext() is undefined with no provider mounted', () => {
+    const { result } = renderHook(() => useProjectContext());
+    expect(result.current).toBeUndefined();
+  });
+
+  it('useArtifactRegistry() is undefined with no provider mounted', () => {
+    const { result } = renderHook(() => useArtifactRegistry());
+    expect(result.current).toBeUndefined();
   });
 
   it('useChatTransport() throws with no provider mounted', () => {
