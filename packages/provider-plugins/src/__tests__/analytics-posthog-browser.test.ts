@@ -4,6 +4,13 @@ import * as fs from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { postHogBrowserContribution } from '../analytics-posthog/browser.js';
 
+// Native ESM namespace exports are immutable. Keep the real filesystem behind a
+// configurable module copy so the SDK loader spy observes the actual read seam.
+vi.mock('node:fs/promises', async importOriginal => {
+  const filesystem = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...filesystem };
+});
+
 it('the default asset loader serves UTF-8 SDK bytes from the plugin directory', async () => {
   const read = vi.spyOn(fs, 'readFile').mockResolvedValue('export default "SDK fixture — UTF-8";');
   try {

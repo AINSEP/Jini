@@ -57,7 +57,7 @@ test("an active provisioning plugin offers access recovery until its source is e
   const gate = hostedGate({ read: async input => { reads.push(input); return record; } });
   const target = { ...call, origin: { kind: "roster" as const, admissionRevision: externalMcpAdmissionRevision(record) } };
   await expect(gate("service", target)).rejects.toBeInstanceOf(ToolInputError);
-  await expect(gate("service", target)).rejects.toThrow(new Error("review plugin access"));
+  await expect(gate("service", target)).rejects.toThrow(new ToolInputError({ message: "review plugin access" }));
   record = { ...record, enabled: true };
   await expect(gate("service", target)).resolves.toBe("current-grants-checked");
   expect(reads).toEqual(Array.from({ length: 3 }, () => ({ workspaceId: "workspace", serverId: "service" })));

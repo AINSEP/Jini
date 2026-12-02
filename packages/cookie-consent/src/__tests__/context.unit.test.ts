@@ -141,7 +141,8 @@ test('core context boot uses window fetch when ports are omitted and accepts an 
 
 test.each(['getItem', 'setItem'] as const)('blocked sessionStorage.%s withholds a stale page and permits a guarded reload after recovery', async operation => {
   const supplied = ports();
-  supplied.fetch.mockResolvedValue(Response.json({ enabled: true, policy: 'published', regionMode: 'auto' }));
+  // Each fetch returns a fresh body, including the retry after storage recovers.
+  supplied.fetch.mockImplementation(async () => Response.json({ enabled: true, policy: 'published', regionMode: 'auto' }));
   const cookie = vi.spyOn(document, 'cookie', 'get');
   const blocked = vi.spyOn(Storage.prototype, operation).mockImplementation(() => { throw new DOMException('Storage blocked', 'SecurityError'); });
 

@@ -320,7 +320,9 @@ test.each([
   const { imageDescription: _port, ...uploadDeps } = f.deps;
   const uploaded = await uploadMedia({ deps: uploadDeps, input: f.input });
   const media = { ...uploaded.media, ...patch, source: { ...uploaded.media.source, ...("source" in patch ? patch.source : {}) } };
-  await f.deps.mediaRepo.save(media);
+  // Seed the observed row: normal updates intentionally preserve its original kind.
+  f.deps.mediaRepo = new InMemoryMediaRepo({}, { initialRows: [media] });
+  expect(await onlyMedia(f)).toStrictEqual(media);
   expect(await captureUploadedImageDescription({ deps: f.deps, media, principalId: "owner" })).toStrictEqual({
     media, descriptionCapture: { status: "skipped", reason },
   });

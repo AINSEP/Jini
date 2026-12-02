@@ -225,8 +225,7 @@ export async function bootWithContext({ win }: { win: Window & typeof globalThis
   const ports = options.ports ?? browserPorts({ win });
   try {
     const context: unknown = await ports.fetch(page.context, { credentials: 'same-origin', cache: 'no-store' })
-      // Keep the host-owned response readable when its fetch adapter reuses a cached response.
-      .then(response => response.ok ? (response.clone?.() ?? response).json() : null);
+      .then(response => response.ok ? response.json() : null);
     if (!validContext(context)) return undefined;
     // Cached copy/CSS must describe the policy being accepted; revalidation fetches the current document.
     if (context.policy !== page.policy) { reloadStalePage({ win, policy: page.policy, reload: ports.reload }); return undefined; }
