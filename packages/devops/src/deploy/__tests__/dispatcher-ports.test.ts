@@ -1,11 +1,21 @@
-import { Agent } from 'undici';
+import { Agent, MockAgent } from 'undici';
 import { expect, it, vi } from 'vitest';
 import { createNodeReachabilityPorts } from '../node.js';
 import { platformBindings } from './platform-bindings.js';
 
-it('uses the host URL guard to reject private deployment addresses', () => {
-  const ports = createNodeReachabilityPorts(platformBindings);
-  expect(() => ports.guard.assertSafeUrl({ raw: 'https://127.0.0.1', label: 'deployment url' })).toThrow('url points at a private address');
+// hwb #24: host dispatcher identity reaches fetch and its lifecycle remains host-owned.
+it('uses the injected dispatcher and does not close it when ports are disposed', async () => {
+  const dispatcher = new MockAgent();
+  const closeDispatcher = vi.spyOn(dispatcher, 'close');
+  let actual: unknown;
+  const ports = createNodeReachabilityPorts(platformBindings, { dispatcher, fetch: async (_url, init) => { actual = Reflect.get(init!, 'dispatcher'); return new Response(); } });
+  try {
+    await ports.fetch({ url: 'https://example.test' });
+    expect(actual).toBe(dispatcher);
+    await ports.close();
+    expect(closeDispatcher).not.toHaveBeenCalled();
+    expect(() => ports.guard.assertSafeUrl({ raw: 'https://127.0.0.1', label: 'deployment url' })).toThrow('url points at a private address');
+  } finally { closeDispatcher.mockRestore(); await dispatcher.close(); }
 });
 
 it('keeps default dispatcher pools per host rather than process-wide', async () => {

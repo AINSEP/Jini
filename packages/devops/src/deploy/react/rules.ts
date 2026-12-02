@@ -123,7 +123,7 @@ export function requiredFieldsFilled(
 /** The declared fields' values, trimmed, with blank ones dropped — so a blank optional field (a
  *  branch, a team) gets the server's own default instead of an explicit empty string, and
  *  undeclared keys never reach the wire. @complexity O(f). */
-function declaredFieldValues(
+export function declaredFieldValues(
   { fields, values }: { fields: readonly AdminPublishTargetField[]; values: Readonly<Record<string, string>> }, _optional: Record<string, never> = {},
 ): Record<string, string> {
   const out: Record<string, string> = {};

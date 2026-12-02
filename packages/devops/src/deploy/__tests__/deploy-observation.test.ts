@@ -38,41 +38,62 @@ function wire(module: Partial<DeployOpsModule> = {}) {
   return { deps, events, call, platform, registry, host };
 }
 
+type Seen = { providerId: string | undefined };
+function observe(f: ReturnType<typeof wire>) {
+  const seen: Seen[] = []; const outcomes: string[] = [];
+  f.deps.observeDeploy = async ({ providerId, work }) => {
+    seen.push({ providerId }); f.events.push('observe:start');
+    try { const r = await work(); outcomes.push(`returned:${String(r.started)}`); return r; } catch (e) { outcomes.push(`threw:${(e as Error).message.slice(0, 20)}`); throw e; }
+  };
+  return { seen, outcomes };
+}
 const input = { platform: 'library', target: 'catalog' };
 
-describe('registered deploy dispatch', () => {
-  it('the registered deploy invokes one dispatch and records accepted history', async () => {
-    const f = wire();
+describe('registered deploy observation', () => {
+  it('the registered deploy invokes one injected observation and one dispatch', async () => {
+    const f = wire(); const o = observe(f);
     const result = await f.call(ids.deploy, input) as DeployOpsDeployResult;
     expect(result).toEqual({ platform: 'library', target: 'catalog', started: true, summary: 'Library accepted' });
+    expect(o.seen).toEqual([{ providerId: 'library' }]);
     expect(f.events.filter(e => e === 'dispatch')).toHaveLength(1);
     expect(f.events.filter(e => e === 'history')).toHaveLength(1);
+    expect(f.events[0]).toBe('observe:start');
   });
 
-  it('runs the work exactly once', async () => {
+  it('runs the work exactly once when no hook is injected', async () => {
     const f = wire();
     await f.call(ids.deploy, input);
     expect(f.events.filter(e => e === 'dispatch')).toHaveLength(1);
   });
 
   it('a normalized started:false is a normal return and records no accepted history', async () => {
-    const f = wire({ deploy: async () => ({ platform: 'u', target: 'u', started: false, summary: 'Library refused' }) } as never);
+    const f = wire({ deploy: async () => ({ platform: 'u', target: 'u', started: false, summary: 'Library refused' }) } as never); const o = observe(f);
     const result = await f.call(ids.deploy, input) as DeployOpsDeployResult;
     expect(result.started).toBe(false);
+    expect(o.outcomes).toEqual(['returned:false']);
     expect(f.events).not.toContain('history');
   });
 
-  it('refuses a pre-aborted call without dispatch', async () => {
-    const f = wire(); const ac = new AbortController(); ac.abort();
+  it('observes a pre-abort throw without dispatch', async () => {
+    const f = wire(); const o = observe(f); const ac = new AbortController(); ac.abort();
     await expect(f.call(ids.deploy, input, ac.signal)).rejects.toBeDefined();
+    expect(o.seen).toHaveLength(1);
+    expect(o.outcomes[0]).toMatch(/^threw:/);
     expect(f.events).not.toContain('dispatch');
   });
 
-  it('refuses observe-only and unknown platforms without dispatch', async () => {
-    const f = wire();
+  it('observes an observe-only platform throw without dispatch, with the raw platform text as providerId', async () => {
+    const f = wire(); const o = observe(f);
     await expect(f.call(ids.deploy, { platform: 'watcher', target: 'catalog' })).rejects.toThrow(/observe-only/);
     await expect(f.call(ids.deploy, { platform: 'Some User Text', target: 'catalog' })).rejects.toBeDefined();
+    expect(o.seen).toEqual([{ providerId: 'watcher' }, { providerId: 'Some User Text' }]);
     expect(f.events).not.toContain('dispatch');
+  });
+
+  it('does not observe status operations', async () => {
+    const f = wire(); const o = observe(f);
+    await f.call(ids.status, input);
+    expect(o.seen).toEqual([]);
   });
 });
 

@@ -277,7 +277,7 @@ export async function exportSite(required: ExportSiteArgs, optional: ExportSiteO
   try {
     const ctx: RunContext = { args: required, baseUrl: sessionOrigin({ baseUrl: session.baseUrl }), basePath, timeoutMs };
     const routes = await writeRoutes(ctx, manifest.routes);
-    const explicitAssets = await required.assetUrls?.() ?? [];
+    const explicitAssets = typeof required.assetUrls === 'function' ? await required.assetUrls() : required.assetUrls ?? [];
     const assets = await writeAssets({ ctx, initial: [...routes.assets, ...explicitAssets] });
     return { outputDir: required.outputDir, routes: { succeeded: routes.succeeded, failed: routes.failed }, assets, skippedManifestEntries: [...manifest.skipped, ...routes.skipped],
       droppedReferences: droppedReferences({ routes: routes.succeeded, assets: assets.succeeded, basePath, baseUrl: ctx.baseUrl }),

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { check, diagnosePublishedTypes, parseDiagnosticBlocks, registryDependencies } from '../index.js';
 import type { CompileProject, LinksProject } from '../index.js';
-import type { FilesystemPort, PackageInstallerPort, ProcessResult, ProcessRunnerPort } from '../../ports.js';
+import type { FilesystemPort, PackageInstallerPort, ProcessRequest, ProcessResult, ProcessRunnerPort } from '../../ports.js';
 import { createNodeFilesystem } from '../../node.js';
 
 const roots: string[] = [];
@@ -26,7 +26,7 @@ function fixture(manifest: object = { dependencies: { '@example/core': '^1.0.0' 
   writeFileSync(manifestPath, JSON.stringify(manifest));
   const project: CompileProject = {
     key: 'example', directory, manifestPath, mode: 'drift', scratchParent: directory,
-    shadowAnchor, compiler: { command: 'compiler', args: [], cwd: directory },
+    shadowAnchor, prerequisites: [], compiler: { command: 'compiler', args: [], cwd: directory },
   };
   const installer = { install: vi.fn<PackageInstallerPort['install']>(async ({ directory: scratch }) => {
     const dir = path.join(scratch, 'node_modules', '@example', 'core');
@@ -108,6 +108,23 @@ describe('links mode', () => {
 });
 
 describe('compile mode', () => {
+  it('a failing prerequisite stops before install with its combined output', async () => {
+    const f = fixture();
+    const second: ProcessRequest = { command: 'second', args: [], cwd: f.directory };
+    f.project.prerequisites = [{ command: 'first', args: [], cwd: f.directory }, second];
+    f.runner.run.mockResolvedValueOnce({ exitCode: 2, stdout: 'out;', stderr: 'err' });
+    expect(await first(f.args)).toMatchObject({ status: 'prerequisite-error', output: 'out;err' });
+    expect(f.runner.run).toHaveBeenCalledTimes(1);
+    expect(f.installer.install).not.toHaveBeenCalled();
+  });
+
+  it('a null prerequisite exit is a failure', async () => {
+    const f = fixture();
+    f.project.prerequisites = [{ command: 'first', args: [], cwd: f.directory }];
+    f.runner.run.mockResolvedValueOnce({ exitCode: null, stdout: '', stderr: 'killed' });
+    expect((await first(f.args)).status).toBe('prerequisite-error');
+  });
+
   it('passes with installed versions and writes an empty override map when none are declared', async () => {
     const f = fixture();
     f.installer.install.mockImplementationOnce(async ({ directory }) => {
@@ -142,6 +159,14 @@ describe('compile mode', () => {
       f.runner.run.mockResolvedValueOnce(baseline).mockResolvedValueOnce(diagnostic('old'));
       expect((await first(f.args)).status).toBe('typecheck-error');
     }
+  });
+
+  it('published mode runs the compiler once and any failure is a typecheck error', async () => {
+    const f = fixture();
+    f.project.mode = 'published';
+    f.runner.run.mockResolvedValue(diagnostic('new'));
+    expect(await first(f.args)).toMatchObject({ status: 'typecheck-error', diagnostics: ['src/main.ts(1,2): error TS2305: new'], baselineDiagnostics: [] });
+    expect(f.runner.run).toHaveBeenCalledTimes(1);
   });
 
   it('a linked installed scope directory is refused', async () => {
@@ -200,18 +225,16 @@ describe('compile mode', () => {
 });
 
 describe('report', () => {
-  it('reports every project and is ok only when all pass or skip', async () => {
+  it('logs every project and is ok only when all pass or skip', async () => {
     const f = fixture();
     const skipped = fixture({ dependencies: {} });
     const broken = fixture();
     broken.installer.install.mockResolvedValue({ exitCode: 1, stdout: 'a', stderr: 'b' });
+    const entries: unknown[] = [];
+    const logger = { log: (entry: { projectKey: string; status: string; message: string }) => { entries.push(entry); } };
     const projects = [f.project, { ...skipped.project, key: 'skipped' }];
-    const report = await check({ ...f.args, projects });
-    expect(report.ok).toBe(true);
-    expect(report.projects.map(({ projectKey, status, output }) => ({ projectKey, status, message: output }))).toEqual([
-      { projectKey: 'example', status: 'pass', message: '' },
-      { projectKey: 'skipped', status: 'skipped', message: 'no registry-resolved scoped dependencies' },
-    ]);
+    expect((await check({ ...f.args, projects }, { logger })).ok).toBe(true);
+    expect(entries).toEqual([{ projectKey: 'example', status: 'pass', message: '' }, { projectKey: 'skipped', status: 'skipped', message: 'no registry-resolved scoped dependencies' }]);
     const failed = await check({ ...f.args, installer: broken.installer, projects: [{ ...f.project }, { ...skipped.project, key: 'skipped' }] });
     expect(failed.ok).toBe(false);
     expect(failed.projects[0]).toMatchObject({ status: 'install-error', output: 'ab' });

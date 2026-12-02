@@ -43,6 +43,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
 import { randomUUID } from 'node:crypto';
+import { isValidUpsertInput } from './note-upsert.js';
 import { assertSafeSubdir } from './note-subdir.js';
 
 export interface NoteStoreConfig {
@@ -489,7 +490,7 @@ async function removeIndexLine(s: NoteStoreState, { dataDir, id }: { dataDir: st
 async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, { silent, source }: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
   const { name, type, body } = input;
   const description = input.description ?? '';
-  if (!name || !isValidType(s, type)) {
+  if (!isValidUpsertInput({ name, type, isType: ({ type: candidate }) => isValidType(s, candidate) })) {
     throw new Error('note entry requires `name` and a valid `type`');
   }
   const id = noteEntryId({ requested: input.id, type, name });

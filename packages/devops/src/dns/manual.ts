@@ -34,6 +34,7 @@ export const MANUAL_DNS_PROVIDER_ID = 'manual';
 const QUERIED_TYPES: readonly DnsRecordType[] = ['A', 'AAAA', 'CNAME', 'TXT', 'MX', 'CAA', 'NS', 'SRV'];
 
 export interface ManualDnsProviderOptions {
+  readonly label?: string;
   /** Public-suffix check (e.g. `co.uk`), so a zone is never guessed at a suffix. */
   readonly isPublicSuffix?: (required: { readonly name: string }) => boolean;
 }
@@ -133,7 +134,7 @@ export function createManualDnsProvider(required: { readonly resolver: Authorita
   const { resolver } = required;
   return {
     id: MANUAL_DNS_PROVIDER_ID,
-    label: 'Manual (any DNS host)',
+    label: optional.label ?? 'Manual (any DNS host)',
     credentialKeys: [],
     capabilities: { automatic: false, recordTypes: ['A', 'AAAA', 'CNAME', 'ALIAS', 'TXT', 'MX', 'CAA', 'NS', 'SRV'], apexFlattening: false, proxy: false },
     // The most specific name with its own NS delegation is the zone, so a delegated subzone

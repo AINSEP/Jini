@@ -110,6 +110,9 @@ export function verifyAsarAgainstSource(required: VerifyRequired, optional: Veri
  * @complexity O(1).
  */
 export function isEmptyVerification({ checkedCount }: { checkedCount: number }, _optional: Record<string, never> = {}): boolean { return checkedCount === 0; }
+export function formatMismatchReport({ mismatches }: { mismatches: readonly AsarMismatch[] }, _optional: Record<string, never> = {}): string {
+  return [`${mismatches.length} file(s) in app.asar do NOT match source, byte-for-byte:`, ...mismatches.map(item => `  MISMATCH  ${item.relPath} — ${item.reason}`), 'Equal sizes can hide a packaging race that shifts archive offsets.'].join('\n');
+}
 /** Resources inventory is caller supplied; an empty inventory is a failure. */
 export function bundledNpmFailures(required: { resourcesDirs: readonly string[]; requiredFiles: readonly string[]; fs: PackagingFilesystemPort }, _optional: Record<string, never> = {}): string[] {
   if (!required.resourcesDirs.length) return ['no packaged resources directory was found to check for the bundled npm'];

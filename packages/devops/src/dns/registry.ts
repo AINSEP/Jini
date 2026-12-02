@@ -3,6 +3,7 @@
  * built-in `manual` provider as default, plus a shape check so a malformed plugin contribution is
  * refused instead of failing at first use.
  */
+import { token } from '@jini-ai/core';
 import { createProviderRegistry, type ProviderDefinition, type ProviderRegistry } from '@jini-ai/core/provider-registry';
 import type { AuthoritativeDnsPort, DnsProvider } from './contract.js';
 import { createManualDnsProvider, MANUAL_DNS_PROVIDER_ID } from './manual.js';
@@ -10,6 +11,12 @@ import { createManualDnsProvider, MANUAL_DNS_PROVIDER_ID } from './manual.js';
 const DNS_PROVIDER_CONTRACT = 'dns';
 
 export type DnsProviderRegistry = ProviderRegistry<DnsProvider>;
+
+/** Composition token for the instance's DNS provider registry. */
+export const DnsProviderRegistryToken = token<DnsProviderRegistry>({ id: 'jini.dnsProviderRegistry' });
+
+/** Composition token for the authoritative resolver the manual provider and the verifier share. */
+export const AuthoritativeDnsToken = token<AuthoritativeDnsPort>({ id: 'jini.authoritativeDns' });
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';

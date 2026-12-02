@@ -53,6 +53,9 @@ interface Planned { readonly changes: readonly DnsChange[]; readonly blockers: r
 
 const OP_ORDER: Readonly<Record<DnsChange['op'], number>> = { delete: 0, update: 1, create: 2 };
 
+/** Moved to `@jini-ai/core/records`; re-exported so existing `@jini-ai/devops/dns` importers keep working. */
+export { canonicalJson };
+
 /** sha-256 hex over the canonical plan, excluding any fingerprint it already carries. */
 export function fingerprintPlan(required: { readonly plan: Omit<DnsChangePlan, 'fingerprint'> & { readonly fingerprint?: string } }, _optional = {}): string {
   const body = { ...required.plan };

@@ -4,7 +4,7 @@
 import type { DeployPublishProgress } from '../core/deploy-types.js';
 
 /** A credential-free publish snapshot. Hosts authorize scopeId before reading it.
- * Results survive subsequent publishes, within the process-local retention bound of 20 completed jobs.
+ * Results survive subsequent publishes, within the configured process-local retention bound.
  */
 export interface PublishJobSnapshot<T> {
   readonly jobId: string;
@@ -34,15 +34,17 @@ export interface PublishJobStore<T> {
 
 /** Extracted publish-run snapshot owner: one running publish plus bounded terminal results.
  * @param _required - No dependencies: IDs and timestamps are supplied by the host.
+ * @param optional.maxCompleted - Retained terminal jobs (default 20, range 1–1000).
  * @returns An isolated store. Snapshot envelopes and progress are frozen; hosts must treat their own result as immutable.
- * @throws Error while work is running or a job ID is reused.
- * @complexity O(1) ID reads/progress; O(20) latest-scope reads and settlement eviction.
- * @example const jobs = createPublishJobStore<PublishOutcome>({});
+ * @throws RangeError for an invalid retention bound; begin throws while work is running or ID is reused.
+ * @complexity O(1) ID reads/progress; O(maxCompleted) latest-scope reads and settlement eviction.
+ * @example const jobs = createPublishJobStore<PublishOutcome>({}, { maxCompleted: 20 });
  */
 export function createPublishJobStore<T>(
   _required: Record<string, never>,
-  _optional: Record<string, never> = {},
+  { maxCompleted = 20 }: { maxCompleted?: number } = {},
 ): PublishJobStore<T> {
+  if (!Number.isInteger(maxCompleted) || maxCompleted < 1 || maxCompleted > 1000) throw new RangeError('Publish retention must be 1–1000 jobs.');
   const jobs = new Map<string, { scopeId: string; snapshot: PublishJobSnapshot<T> }>();
   let latestId: string | undefined;
   const latest = () => latestId === undefined ? undefined : jobs.get(latestId)?.snapshot;
@@ -75,7 +77,7 @@ export function createPublishJobStore<T>(
       record.snapshot = Object.freeze({ ...record.snapshot, ...outcome });
       // Keep the active job and a bounded tail of completed results; no whole-service inventory.
       const terminal = [...jobs].filter(([, value]) => value.snapshot.status !== 'running');
-      for (const [id] of terminal.slice(0, Math.max(0, terminal.length - 20))) jobs.delete(id);
+      for (const [id] of terminal.slice(0, Math.max(0, terminal.length - maxCompleted))) jobs.delete(id);
     },
   };
 }

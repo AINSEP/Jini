@@ -5,7 +5,7 @@ import type { FileInfo, PackagingFilesystemPort } from '../ports.js';
 export type MemoryCall =
   | { op: 'remove'; path: string }
   | { op: 'copy'; from: string; to: string; dropNestedModules: boolean | undefined; excluding: boolean }
-  | { op: 'read'; path: string };
+  | { op: 'read' | 'readPrefix'; path: string };
 
 export interface MemoryFs extends PackagingFilesystemPort {
   readonly files: Map<string, Uint8Array>;
@@ -19,7 +19,7 @@ export interface MemoryFs extends PackagingFilesystemPort {
  */
 export function memoryFs(
   required: { files: Record<string, string | Uint8Array> },
-  optional: { dirs?: readonly string[]; others?: readonly string[]; realpaths?: Record<string, string>; mtimes?: Record<string, number>; diskBytes?: number } = {},
+  optional: { dirs?: readonly string[]; others?: readonly string[]; realpaths?: Record<string, string>; mtimes?: Record<string, number>; diskBytes?: number; withoutPrefix?: boolean } = {},
 ): MemoryFs {
   const files = new Map(Object.entries(required.files).map(([file, body]) => [file, typeof body === 'string' ? Buffer.from(body) : body]));
   const dirs = new Set(optional.dirs ?? []);
@@ -64,6 +64,10 @@ export function memoryFs(
       for (const dir of [...dirs]) if (dir === target || dir.startsWith(target + '/')) dirs.delete(dir);
       others.delete(target);
     },
+  };
+  if (!optional.withoutPrefix) port.readPrefix = ({ path: target, maxBytes }) => {
+    calls.push({ op: 'readPrefix', path: target });
+    return (files.get(target) ?? new Uint8Array()).subarray(0, maxBytes);
   };
   return port;
 }

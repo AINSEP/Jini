@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
-import { bundledNpmFailures, filesUnderPrefixes, isEmptyVerification, toArchiveEntryPath, verifyAsarAgainstSource } from '../archive.js';
+import { bundledNpmFailures, filesUnderPrefixes, formatMismatchReport, isEmptyVerification, toArchiveEntryPath, verifyAsarAgainstSource } from '../archive.js';
 import type { ArchiveReaderPort } from '../ports.js';
 import type { AsarHeaderNode } from "@jini-ai/core/contracts/site/packaging-electron";
 import { memoryFs } from './memory-fs.js';
@@ -140,6 +140,15 @@ describe('verifyAsarAgainstSource', () => {
 test('isEmptyVerification is true only for zero checked files', () => {
   assert.equal(isEmptyVerification({ checkedCount: 0 }), true);
   assert.equal(isEmptyVerification({ checkedCount: 1 }), false);
+});
+
+test('formatMismatchReport lists every mismatch between a count header and the offset warning', () => {
+  assert.equal(formatMismatchReport({ mismatches: [{ relPath: 'src/a.js', reason: 'differs' }, { relPath: 'bin', reason: 'empty' }] }), [
+    '2 file(s) in app.asar do NOT match source, byte-for-byte:',
+    '  MISMATCH  src/a.js — differs',
+    '  MISMATCH  bin — empty',
+    'Equal sizes can hide a packaging race that shifts archive offsets.',
+  ].join('\n'));
 });
 
 describe('bundledNpmFailures', () => {

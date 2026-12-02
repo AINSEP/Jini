@@ -23,3 +23,6 @@ import type { JsonObject } from "@jini-ai/core/primitives";
 export function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+// Keep the original entry on the shared defensive JSON readers.
+export { str, arr, obj } from "../../../../core/value-readers.js";

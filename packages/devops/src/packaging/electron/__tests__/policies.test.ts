@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { treeQuietProblems, isBundleInput, shellStalenessFailure, resolveTargets } from '../policies.js';
+import { treeQuietProblems, isBundleInput, shellStalenessFailure, parseNpmLsPaths, prebuildTarget, resolveTargets, resolveNpmLsCommand, strippableReason } from '../policies.js';
 test('quiet, watcher, dirty and moving signals remain distinct; fresh checkout mtimes are irrelevant', () => {
   assert.deepEqual(treeQuietProblems({ watcherRunning: false, surface: 'shell' }), []);
   const problems = treeQuietProblems({ watcherRunning: true, surface: 'shell', gitDirtyPaths: ['src/foo.js'], movingPaths: ['dist'] });
@@ -52,10 +52,33 @@ test('tests and measurements do not make a shell stale, conservative ordinary fi
   for (const relPath of ['src/__tests__/unit/a.tsx', '__tests__/a.ts', 'src/a.test.tsx', 'src/a.spec.mjs', 'src/__measurements__/perf.ts', String.raw`src\__tests__\a.ts`]) assert.equal(isBundleInput({ relPath }), false);
   for (const relPath of ['src/test-utils.ts', 'src/testing.ts', 'src/contest.ts', 'package.json', 'styles.css']) assert.equal(isBundleInput({ relPath }), true);
 });
-test('target options never read product env vars', () => {
+test('npm paths support CRLF and both separators; target options never read product env vars', () => {
+  assert.deepEqual(parseNpmLsPaths({ stdout: '/modules/a\r\n/modules/a\r\n/modules/@scope/b\r\n/elsewhere', modulesDir: '/modules', separator: '/' }), ['@scope/b', 'a']);
+  assert.deepEqual(parseNpmLsPaths({ stdout: String.raw`C:\modules\a` + '\r\n', modulesDir: String.raw`C:\modules`, separator: String.fromCharCode(92) }), ['a']);
   assert.deepEqual(resolveTargets({ host: { platform: 'darwin', arch: 'x64' } }, { arch: 'universal' }), [{ platform: 'darwin', arch: 'x64' }, { platform: 'darwin', arch: 'arm64' }]);
+  assert.deepEqual(resolveNpmLsCommand({ platform: 'win32', execPath: 'node' }, { npmExecPath: 'npm-cli.js' }), { command: 'node', args: ['npm-cli.js', 'ls', '--omit=dev', '--parseable', '--all'], shell: false });
+  assert.equal(resolveNpmLsCommand({ platform: 'win32', execPath: 'node' }).shell, true);
+});
+test('prebuilds retain multi-architecture tags and maps keep only explicitly supplied scopes', () => {
+  assert.deepEqual(prebuildTarget({ entryName: 'darwin-x64+arm64.node' }), { platform: 'darwin', architectures: ['x64', 'arm64'] });
+  assert.equal(prebuildTarget({ entryName: 'node-v127-darwin-x64' }), undefined);
+  const keepScopes = new Set(['@vendor']);
+  assert.equal(strippableReason({ relPath: '@vendor/core/dist/a.js.map', keepScopes }), undefined);
+  assert.equal(strippableReason({ relPath: '@vendor/core/a.d.ts.map', keepScopes }), 'declaration');
+  assert.equal(strippableReason({ relPath: 'third/a.js.map', keepScopes }), 'sourceMap');
+});
+test('prebuild tags without a platform-architecture split or with an empty architecture are left unclassified', () => {
+  // No dash at all, and a dash in first position, both mean there is no platform segment to read.
+  assert.equal(prebuildTarget({ entryName: 'linux.node' }), undefined);
+  assert.equal(prebuildTarget({ entryName: '-x64.node' }), undefined);
+  // A trailing or doubled '+' yields an empty architecture, which is not guessed at.
+  assert.equal(prebuildTarget({ entryName: 'linux-x64+.node' }), undefined);
+  assert.equal(prebuildTarget({ entryName: 'win32-x64++arm64' }), undefined);
+  // Directory-style tags (no .node suffix) classify the same way as file tags.
+  assert.deepEqual(prebuildTarget({ entryName: 'linuxmusl-arm64' }), { platform: 'linuxmusl', architectures: ['arm64'] });
 });
 test('explicit platform/arch options override the host target; an empty override falls back to the host', () => {
   assert.deepEqual(resolveTargets({ host: { platform: 'darwin', arch: 'x64' } }, { platform: 'linux', arch: 'arm64' }), [{ platform: 'linux', arch: 'arm64' }]);
   assert.deepEqual(resolveTargets({ host: { platform: 'darwin', arch: 'x64' } }, { platform: '', arch: '' }), [{ platform: 'darwin', arch: 'x64' }]);
+  assert.deepEqual(resolveNpmLsCommand({ platform: 'linux', execPath: 'node' }), { command: 'npm', args: ['ls', '--omit=dev', '--parseable', '--all'], shell: false });
 });

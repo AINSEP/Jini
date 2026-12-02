@@ -76,6 +76,7 @@ export type ExportEngine<TRouteDeps> = (options: {
 interface StartExportRunOptions {
   basePath?: string;
   productEvent?: { tracker: Tracker; userId: string; operationId: string; source: "admin" | "assistant" };
+  onSettled?: (settled: { status: "completed" | "errored" }) => void;
 }
 
 /** One process-local export slot and the four operations that share it. */
@@ -156,6 +157,7 @@ function observeExportRun({ task, routeDeps, startedAtIso, outputDir, optional, 
       const status = read().status === "completed" ? "completed" : "errored";
       const event = optional?.productEvent;
       void event?.tracker.capture({ name: "site_exported", userId: event.userId }, { properties: { outcome: status, operationId: event.operationId, eventId: `export:${event.operationId}`, source: event.source } });
+      optional?.onSettled?.({ status });
     });
 }
 
@@ -203,6 +205,7 @@ export function createExportRunner({ describeError }: { describeError: DescribeE
    * file's header for why it is never imported here directly.
    * @param required.clean - Forwarded to `runExportSite`; wipes `outputDir` first when `true`.
    * @param optional.basePath - Forwarded to `runExportSite`; see the engine's own `basePath` doc.
+   * @param optional.onSettled - Told the run's final status once it settles (the route's product event).
    * @returns The new "running" snapshot (not a promise — the export's own completion is observed
    * later via `getExportRunSnapshot`).
    * @complexity O(1) synchronously; the awaited export itself is O(routes + assets) over HTTP, per

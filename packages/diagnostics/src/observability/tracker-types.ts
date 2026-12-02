@@ -3,6 +3,8 @@ import type { CaptureEvent } from "@jini-ai/core/contracts/site/diagnostics-obse
 
 interface CapturePort {
   capture(event: CaptureEvent): void | Promise<void>;
+  /** Retained for existing provider literals; the tracker never identifies users. */
+  identify?(identity: { userId: string; traits?: CaptureEvent['properties'] }): void;
 }
 
 export interface TrackerProviders {
