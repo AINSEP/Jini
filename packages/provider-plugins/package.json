@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/provider-plugins",
-  "version": "0.7.5-next.1",
+  "version": "0.7.5-next.2",
   "description": "Provider runtime artifacts, independently addressable as subpaths of @jini-ai/provider-plugins. Agent-facing plugins live in @jini-ai/agent-plugins.",
   "type": "module",
   "license": "Apache-2.0",
@@ -48,11 +48,11 @@
     "./catalog": "./catalog.json",
     "./charts-recharts/*": "./plugins/charts-recharts/*",
     "./plugins/*": "./plugins/*",
-    "./ai-trace-langfuse": "./plugins/ai-trace-langfuse/0.7.5-next.1/jini.plugin.json",
+    "./ai-trace-langfuse": "./plugins/ai-trace-langfuse/0.7.5-next.2/jini.plugin.json",
     "./ai-trace-langfuse/*": "./plugins/ai-trace-langfuse/*",
-    "./analytics-posthog": "./plugins/analytics-posthog/0.7.5-next.1/jini.plugin.json",
+    "./analytics-posthog": "./plugins/analytics-posthog/0.7.5-next.2/jini.plugin.json",
     "./analytics-posthog/*": "./plugins/analytics-posthog/*",
-    "./observability-opentelemetry": "./plugins/observability-opentelemetry/0.7.5-next.1/jini.plugin.json",
+    "./observability-opentelemetry": "./plugins/observability-opentelemetry/0.7.5-next.2/jini.plugin.json",
     "./observability-opentelemetry/port": {
       "types": "./dist/observability-opentelemetry/otel-port.d.ts",
       "import": "./dist/observability-opentelemetry/otel-port.js"
@@ -66,13 +66,13 @@
       "types": "./dist/model-proxy-*/index.d.ts",
       "import": "./dist/model-proxy-*/index.js"
     },
-    "./observability-sentry": "./plugins/observability-sentry/0.7.5-next.1/jini.plugin.json",
+    "./observability-sentry": "./plugins/observability-sentry/0.7.5-next.2/jini.plugin.json",
     "./observability-sentry/*": "./plugins/observability-sentry/*",
-    "./payments-stripe": "./plugins/payments-stripe/0.7.5-next.1/jini.plugin.json",
+    "./payments-stripe": "./plugins/payments-stripe/0.7.5-next.2/jini.plugin.json",
     "./payments-stripe/*": "./plugins/payments-stripe/*",
-    "./formspree": "./plugins/formspree/0.7.5-next.1/jini.plugin.json",
+    "./formspree": "./plugins/formspree/0.7.5-next.2/jini.plugin.json",
     "./formspree/*": "./plugins/formspree/*",
-    "./google-forms": "./plugins/google-forms/0.7.5-next.1/jini.plugin.json",
+    "./google-forms": "./plugins/google-forms/0.7.5-next.2/jini.plugin.json",
     "./google-forms/*": "./plugins/google-forms/*",
     "./xai/routes": {
       "types": "./dist/xai/routes.d.ts",
@@ -83,7 +83,7 @@
       "import": "./dist/xai/oauth-port.js"
     },
     "./charts-echarts/*": "./plugins/charts-echarts/*",
-    "./xai": "./plugins/xai/0.7.5-next.1/jini.plugin.json",
+    "./xai": "./plugins/xai/0.7.5-next.2/jini.plugin.json",
     "./xai/preset": {
       "types": "./dist/xai/preset.d.ts",
       "import": "./dist/xai/preset.js"
@@ -126,8 +126,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "peerDependencies": {
-    "@jini-ai/core": "^0.7.5-next.1",
-    "@jini-ai/protocol": "^0.7.5-next.1"
+    "@jini-ai/core": "^0.7.5-next.2",
+    "@jini-ai/protocol": "^0.7.5-next.2"
   },
   "devDependencies": {
     "@jini-ai/agent-runtime": "workspace:^",
@@ -136,11 +136,11 @@
     "@jini-ai/cms": "workspace:^",
     "@jini-ai/commerce": "workspace:^",
     "@jini-ai/cookie-consent": "workspace:^",
-    "@jini-ai/core": "^0.7.5-next.1",
+    "@jini-ai/core": "^0.7.5-next.2",
     "@jini-ai/diagnostics": "workspace:^",
     "@jini-ai/integrations": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
-    "@jini-ai/protocol": "^0.7.5-next.1",
+    "@jini-ai/protocol": "^0.7.5-next.2",
     "@jini-ai/ui": "workspace:^",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/otlp-exporter-base": "^0.221.0",

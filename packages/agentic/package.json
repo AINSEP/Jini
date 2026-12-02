@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agentic",
-  "version": "0.7.5-next.1",
+  "version": "0.7.5-next.2",
   "description": "Framework-free agent-control layer: page-capability vocabulary and manifests, the data-agent-* markup convention, AG-UI projection, generative-UI streams, and A2UI.",
   "license": "Apache-2.0",
   "repository": {
@@ -161,8 +161,8 @@
     "@types/react-dom": "^19.2.0"
   },
   "peerDependencies": {
-    "@jini-ai/protocol": "^0.7.5-next.1",
-    "@jini-ai/core": "^0.7.5-next.1",
+    "@jini-ai/protocol": "^0.7.5-next.2",
+    "@jini-ai/core": "^0.7.5-next.2",
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {

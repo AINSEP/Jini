@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/registry",
-  "version": "0.7.5-next.1",
+  "version": "0.7.5-next.2",
   "description": "Tool catalog construction, host-defined search enrichment, and SQLite or in-memory catalog storage.",
   "license": "Apache-2.0",
   "repository": {
