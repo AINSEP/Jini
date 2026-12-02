@@ -1,3 +1,4 @@
+import type { ToolContributor } from "@jini-ai/core";
 import { requireMailToolPermission as permission, readProviderId } from "./tool-helpers.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/mail-status';
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
@@ -184,4 +185,9 @@ export function buildMailStatusRegistrations(deps: MailStatusToolDeps, surfaces:
       },
     }, { flag: "sent" }),
   }, rules: [forbiddenRule({ domainPrefix: "MAIL_STATUS", error: ForbiddenError })] }) });
+}
+
+/** Keeps the diagnostic and its controls under a unique contributor domain. */
+export function contributeMailStatusTools(_optional: Record<string, never> = {}): ToolContributor<MailStatusToolDeps, AssistantSurfaceDeps> {
+  return { domain: "system-mail", build: buildMailStatusRegistrations, risk: mailStatusDerivedRisk };
 }

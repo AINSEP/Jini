@@ -273,3 +273,5 @@ export * from './features/source-config-list/dependencies.js';
 export * from './features/source-config-list/ports.js';
 export * from './features/source-config-list/rules.js';
 export * from './features/source-config-list/types.js';
+
+export { randomUUID } from './utils/uuid.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { bindOwnerPasskeyRoutes } from "../passkey-routes.js";
+import { bindOwnerPasskeyRoutes, registerOwnerPasskeyRoutes } from "../passkey-routes.js";
 import { resolveOwnerPasskeyRouteDeps, answerOwnerPasskeyFailure } from "../passkey-route-deps.js";
 
 describe("owner passkey mount admission", () => {
@@ -112,4 +112,35 @@ it('sets no-store before writing an origin refusal', async () => {
   } as unknown as Parameters<typeof ownerPasskeyActionRoute>[0]['admission'] });
   expect(order).toEqual(['no-store', 'refuse']);
   expect(json).toHaveBeenCalledWith({ error: 'Use the browser', code: 'PASSKEY_ORIGIN_REFUSED' }, 403);
+});
+
+describe("public owner passkey registrar", () => {
+  it("mounts status and five actions and keeps nonowner status from reading credentials", async () => {
+    const routes: Parameters<Parameters<typeof registerOwnerPasskeyRoutes>[0]["mount"]>[0][] = [];
+    registerOwnerPasskeyRoutes({ root: "/passkeys", mount: input => { routes.push(input); } });
+    expect(routes.map(({ method, path }) => `${method} ${path}`)).toEqual(["post /passkeys/enroll", "post /passkeys/confirm", "post /passkeys/begin-login", "post /passkeys/login", "post /passkeys/remove", "get /passkeys"]);
+    const json = vi.fn();
+    const passkeyDeps = vi.fn();
+    const noStore = vi.fn();
+    const admission: Parameters<(typeof routes)[number]["handle"]>[0] = {
+      workspaceId: "ws", passkeyDeps, noStore, json,
+      authenticate: async () => ({ kind: "tool", principal: { id: "owner" } }), ownerPrincipalId: async () => "owner",
+      isJson: vi.fn(), fetchSite: vi.fn(), origin: vi.fn(), body: vi.fn(), byteCount: vi.fn(), rate: vi.fn(),
+      retryAfter: vi.fn(), empty: vi.fn(), failure: vi.fn(), signedIn: vi.fn(),
+      services: {
+        beginOwnerPasskeyEnrollment: vi.fn(), confirmOwnerPasskeyEnrollment: vi.fn(), beginOwnerPasskeyLogin: vi.fn(),
+        completeOwnerPasskeyLogin: vi.fn(), removeOwnerPasskey: vi.fn(),
+      },
+      copy: { ownerRequired: "owner required", origin: "origin", tooLarge: "too large", rate: "rate" },
+    };
+    await routes[5]!.handle(admission);
+    expect(noStore).toHaveBeenCalledTimes(1);
+    expect(json).toHaveBeenCalledExactlyOnceWith({ isOwner: false, credentials: [] });
+    expect(passkeyDeps).not.toHaveBeenCalled();
+    json.mockClear();
+    await routes[5]!.handle({ ...admission, authenticate: async () => ({ kind: 'session', principal: { id: 'other' } }) });
+    expect(noStore).toHaveBeenCalledTimes(2);
+    expect(json).toHaveBeenCalledExactlyOnceWith({ isOwner: false, credentials: [] });
+    expect(passkeyDeps).not.toHaveBeenCalled();
+  });
 });

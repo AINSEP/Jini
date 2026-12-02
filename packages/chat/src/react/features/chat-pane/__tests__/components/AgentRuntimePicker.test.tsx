@@ -56,8 +56,8 @@ function PickerHarness({
       agents={agents}
       value={value}
       onChange={vi.fn()}
-      {...(onRescan === undefined ? {} : { onRescan })}
       placement={placement}
+      {...(onRescan === undefined ? {} : { onRescan })}
     />
   );
 }
@@ -183,6 +183,8 @@ describe('AgentRuntimePicker', () => {
       .toMatchObject({ left: 553, width: 320 });
     // A composer narrower than the popover narrows it to the composer's width.
     expect(runtimePopoverPosition({ trigger: icon, placement: 'down' }, { bounds: { left: 553, right: 843 } }))
+      .toMatchObject({ left: 553, width: 290 });
+    expect(runtimePopoverPosition({ trigger: icon, placement: 'up' }, { bounds: { left: 553, right: 843 } }))
       .toMatchObject({ left: 553, width: 290 });
   });
 

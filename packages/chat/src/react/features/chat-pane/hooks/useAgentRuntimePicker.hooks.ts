@@ -1,10 +1,5 @@
-export function resolveRovingIndex({ key, currentIndex, count }: { key: string; currentIndex: number; count: number }): number | null {
-  if (key === 'Home') return 0;
-  if (key === 'End') return count - 1;
-  if (key === 'ArrowDown') return (currentIndex + 1 + count) % count;
-  if (key === 'ArrowUp') return (currentIndex - 1 + count) % count;
-  return null;
-}
+import { resolveRovingIndex } from '@jini-ai/ui/core';
+export { resolveRovingIndex };
 import { pickerModelLabel } from '../model-options.js';
 /**
  * All of `AgentRuntimePicker`'s behavior, so the component itself is only markup.
@@ -228,15 +223,7 @@ export function useAgentRuntimePicker({
   );
   const selectedAgent = orderedAgents.find((agent) => agent.id === value.agentId);
 
-  // `selectedAgent` stays resolved in BOTH modes on purpose — the CLI selection is still the stored
-  // one, and switching back to Local CLI must not have silently lost it. What changes in `'api'` is
-  // only what gets DESCRIBED, because none of the CLI's labels are true of an API turn.
-  const localModelLabel = pickerModelLabel(selectedAgent, value.model, t);
-  const byok = byokSummaryText({ byokRuntime: byokRuntime, t: t });
-  const isApi = executionMode === 'api';
-  const modelLabel = isApi ? byok.modelLabel : localModelLabel;
-  const runtimeSummary = isApi ? byok.summary : runtimeSummaryText({ selectedAgent: selectedAgent, modelLabel: localModelLabel, t: t });
-  const triggerTitle = isApi ? byok.title : (selectedAgent?.name ?? t('Choose agent'));
+  const { modelLabel, runtimeSummary, triggerTitle } = runtimePickerLabels({ selectedAgent, value, t, executionMode, byokRuntime });
 
   // Read during render rather than in an effect: the popover only mounts once `open` is true, which
   // is itself a re-render, and `triggerRef` is populated at the first commit — so by the time this
@@ -251,6 +238,20 @@ export function useAgentRuntimePicker({
     setOpen((current) => !current);
   }, []);
 
+  useRuntimePopoverDismissal({ open, triggerRef, popoverRef, setOpen, focusTrigger });
+  useRuntimePopoverPosition({ open, placement, triggerRef, setPosition });
+  useRuntimePopoverFocus({ open, position, popoverRef });
+  const handlePopoverKeyDown = useRuntimePopoverKeyboard({ popoverRef });
+
+  return {
+    dialogId, open, position, triggerRef, popoverRef, orderedAgents, selectedAgent,
+    modelLabel, runtimeSummary, triggerTitle, originTheme, toggleOpen, handlePopoverKeyDown,
+  };
+}
+
+function useRuntimePopoverDismissal({ open, triggerRef, popoverRef, setOpen, focusTrigger }: Pick<UseAgentRuntimePickerResult, 'open' | 'triggerRef' | 'popoverRef'> & {
+  setOpen: (open: boolean) => void; focusTrigger: () => void;
+}) {
   useEffect(() => {
     if (!open) return undefined;
     const closeOnOutsidePointer = (event: MouseEvent) => {
@@ -283,12 +284,17 @@ export function useAgentRuntimePicker({
     };
   }, [focusTrigger, open]);
 
+}
+
+function useRuntimePopoverPosition({ open, placement, triggerRef, setPosition }: Pick<UseAgentRuntimePickerResult, 'open' | 'triggerRef'> & {
+  placement: RuntimePickerPlacement; setPosition: (position: CSSProperties) => void;
+}) {
   useEffect(() => {
     if (!open) return undefined;
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       const bounds = triggerRef.current?.closest('.jini-composer')?.getBoundingClientRect();
-      if (rect) setPosition(runtimePopoverPosition({ trigger: rect, placement: placement }, bounds ? { bounds } : {}));
+      if (rect) setPosition(runtimePopoverPosition({ trigger: rect, placement }, bounds ? { bounds } : {}));
     };
     update();
     window.addEventListener('resize', update);
@@ -300,6 +306,9 @@ export function useAgentRuntimePicker({
     };
   }, [open, placement]);
 
+}
+
+function useRuntimePopoverFocus({ open, position, popoverRef }: Pick<UseAgentRuntimePickerResult, 'open' | 'position' | 'popoverRef'>) {
   useEffect(() => {
     if (!open || !position) return;
     const popover = popoverRef.current;
@@ -308,6 +317,9 @@ export function useAgentRuntimePicker({
     (selectedRadio ?? fallback)?.focus();
   }, [open, position]);
 
+}
+
+function useRuntimePopoverKeyboard({ popoverRef }: Pick<UseAgentRuntimePickerResult, 'popoverRef'>) {
   const handlePopoverKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     // No `?? []` fallback for a null ref: this handler is only ever reachable via the
     // `onKeyDown` React wires to the exact element `popoverRef` is attached to, and
@@ -323,20 +335,21 @@ export function useAgentRuntimePicker({
     event.preventDefault();
     controls[nextIndex]?.focus();
   }, []);
+  return handlePopoverKeyDown;
+}
 
-  return {
-    dialogId,
-    open,
-    position,
-    triggerRef,
-    popoverRef,
-    orderedAgents,
-    selectedAgent,
-    modelLabel,
-    runtimeSummary,
-    triggerTitle,
-    originTheme,
-    toggleOpen,
-    handlePopoverKeyDown,
-  };
+function runtimePickerLabels({ selectedAgent, value, t, executionMode, byokRuntime }: Pick<UseAgentRuntimePickerOptions, 'value' | 't' | 'executionMode' | 'byokRuntime'> & {
+  selectedAgent: ChatPaneAgent | undefined;
+}) {
+  // `selectedAgent` stays resolved in BOTH modes on purpose — the CLI selection is still the stored
+  // one, and switching back to Local CLI must not have silently lost it. What changes in `'api'` is
+  // only what gets DESCRIBED, because none of the CLI's labels are true of an API turn.
+  const localModelLabel = pickerModelLabel(selectedAgent, value.model, t);
+  const byok = byokSummaryText({ byokRuntime: byokRuntime, t: t });
+  const isApi = executionMode === 'api';
+  const modelLabel = isApi ? byok.modelLabel : localModelLabel;
+  const runtimeSummary = isApi ? byok.summary : runtimeSummaryText({ selectedAgent: selectedAgent, modelLabel: localModelLabel, t: t });
+  const triggerTitle = isApi ? byok.title : (selectedAgent?.name ?? t('Choose agent'));
+
+  return { modelLabel, runtimeSummary, triggerTitle };
 }

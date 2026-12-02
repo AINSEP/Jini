@@ -15,7 +15,7 @@ import type { MfaStore, MfaScope, OwnerMfaDeps } from '../../server/mfa/ports.js
 import type { beginOwnerEnrollment, confirmOwnerEnrollment, removeOwnerFactor } from '../../server/mfa/service.js';
 
 /** The caller the host's own credential check resolved, or none. */
-interface OwnerMfaRouteCaller { readonly principal: { readonly id: string }; readonly kind: string }
+export interface OwnerMfaRouteCaller { readonly principal: { readonly id: string }; readonly kind: string }
 
 /** The owner MFA service operations (`@jini-ai/user-management/server`), injected by the host. */
 interface OwnerMfaServices {

@@ -60,6 +60,8 @@ export interface BootSessionTokenStore {
   mint: () => string;
   /** Exchange a raw token. `true` at most once per {@link mint}; `false` for everything else. */
   redeem: (required: { rawToken: unknown }, optional?: {}) => boolean;
+  /** Whether a token is currently armed. Diagnostics only — never an authorization decision. */
+  isArmed: () => boolean;
 }
 
 /** SHA-256 digest of a raw token. Fixed length, which is what makes `timingSafeEqual` usable. */
@@ -95,6 +97,10 @@ export function createBootSessionTokenStore(_optional: Record<string, never> = {
 
       armed = null;
       return true;
+    },
+
+    isArmed(): boolean {
+      return armed !== null;
     },
   };
 }

@@ -1,3 +1,4 @@
+import type { ToolContributor } from "@jini-ai/core";
 import { identityToolInputMessage } from "../server/agent-tool-input.js";
 import { isDeepStrictEqual } from "node:util";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
@@ -307,4 +308,14 @@ export function buildGatedIdentityRegistrations(
   const createUserWithHumanPassword = createHumanPasswordUserHandler({ routeDeps, surfaces, identity });
 
   return withToolMetadata({ registrations: routeDeps.buildIdentityRegistrations({ ...routeDeps, clock, usernameChanges }), metadata: toolMetadata }).map(registration => gateIdentityRegistration(registration, { routeDeps, identity, confirmedDelete, createUserWithHumanPassword }));
+}
+
+/**
+ * Contributes Identity's AI tools to the assistant's catalog — called once by
+ * `host src/server/runtime/composition/tool-catalog-manifest.ts`'s `installFirstPartyToolContributors()`, not by importing this
+ * module. `assistant/tool-registrations.ts` no longer imports `buildIdentityRegistrations`/
+ * `identityDerivedRisk` by name; this is the seam that replaced it.
+ */
+export function contributeIdentityTools(required: Pick<IdentityToolDeps, 'identityDerivedRisk'>, _optional: Record<string, never> = {}): ToolContributor<IdentityToolDeps, ChatDeleteSurfaceDeps> {
+  return { domain: "identity", build: buildGatedIdentityRegistrations, risk: required.identityDerivedRisk };
 }

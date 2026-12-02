@@ -35,6 +35,7 @@ import { SelfDeleteError, assertUserAccountAction } from "../delete-user-service
 import { createUsernameChangePort } from "../username-change-ports.js";
 import {
   buildGatedIdentityRegistrations,
+  contributeIdentityTools,
   USER_CREATE_DESCRIPTION_SUFFIX,
   withoutPassword,
   type IdentityToolDeps,
@@ -288,4 +289,11 @@ it("withoutPassword drops the password property and requirement, treating a sche
   expect(withoutPassword({ schema: { type: "object", properties, required: ["username", "password"], additionalProperties: false } }))
     .toEqual({ type: "object", additionalProperties: false, required: ["username"], properties: { username: { type: "string" } } });
   expect(withoutPassword({ schema: { type: "object", properties } })).toEqual({ type: "object", required: [], properties: { username: { type: "string" } } });
+});
+
+it("contributeIdentityTools exposes the gated builder under the identity domain with the given risk", () => {
+  const contributor = contributeIdentityTools({ identityDerivedRisk });
+  expect(contributor.domain).toBe("identity");
+  expect(contributor.build).toBe(buildGatedIdentityRegistrations);
+  expect(contributor.risk).toBe(identityDerivedRisk);
 });

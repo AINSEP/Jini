@@ -205,15 +205,20 @@ export interface SettingsDialogChromeLabels {
 }
 export interface CodeWithLinesProps { readonly text: string; readonly wrap?: boolean }
 export interface CodeWrapToggleProps { readonly wrap: boolean; readonly onToggle: () => void; readonly t: Translate; readonly agentHandleId: string; readonly className?: string }
-export type KitPreviewModalIconName = 'close' | 'fullscreen' | 'fullscreen-exit';
+export type KitPreviewModalIconName = 'close' | 'chevron-down' | 'fullscreen' | 'fullscreen-exit';
 export interface PreviewModalView {
-  id: string; label: string; custom?: ReactNode;
+  id: string; label: string; html?: string | null | undefined; error?: string | null | undefined; custom?: ReactNode;
+}
+export interface PreviewModalSidebar {
+  label: string; content: ReactNode; defaultOpen?: boolean | undefined; onToggle?: ((open: boolean) => void) | undefined;
+  contentKey?: string | number | undefined;
 }
 /** The read-only preview modal around admin's code viewers: views, header extras and icon overrides. */
 export interface PreviewModalShellProps {
   readonly title: string; readonly subtitle?: string | undefined; readonly views: PreviewModalView[]; readonly initialViewId?: string | undefined;
-  readonly onView?: ((viewId: string) => void) | undefined; readonly onClose: () => void;
-  readonly headerExtras?: ReactNode;
+  readonly onView?: ((viewId: string) => void) | undefined; readonly onClose: () => void; readonly sidebar?: PreviewModalSidebar | undefined;
+  readonly designWidth?: number | undefined; readonly headerExtras?: ReactNode; readonly hideSidebarToggle?: boolean | undefined;
+  readonly onFullscreenClick?: (() => void) | undefined; readonly onSidebarToggleClick?: ((open: boolean) => void) | undefined;
   readonly icons?: Partial<Record<KitPreviewModalIconName, () => ReactElement>> | undefined; readonly className?: string | undefined;
 }
 

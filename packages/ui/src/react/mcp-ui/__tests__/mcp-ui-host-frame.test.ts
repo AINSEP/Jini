@@ -55,4 +55,7 @@ describe('resolveFrameHeight', () => {
     expect(resolveFrameHeight({ reported: -5 })).toBe(1);
   });
 
+  it('ignores the report when autoResize is off', () => {
+    expect(resolveFrameHeight({ reported: 410 }, { autoResize: false })).toBe(220);
+  });
 });

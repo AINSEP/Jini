@@ -37,17 +37,18 @@ export function resolveThemedViewSession(input: {
 }
 
 /**
- * The View's reported height clamped to `[1, maxHeight]`, or the initial height before a report.
+ * The frame height: the View's reported height (clamped to `[1, maxHeight]`) while following it,
+ * otherwise the fixed initial height.
  *
  * @param input - The height the View last reported, if any.
- * @param options - `initialHeight` (default 220), `maxHeight` (default 720).
+ * @param options - `initialHeight` (default 220), `autoResize` (default `true`), `maxHeight` (default 720).
  * @returns The frame height in pixels.
  */
 export function resolveFrameHeight(
   input: { readonly reported: number | undefined },
-  options: { readonly initialHeight?: number; readonly maxHeight?: number | undefined } = {},
+  options: { readonly initialHeight?: number; readonly autoResize?: boolean; readonly maxHeight?: number | undefined } = {},
 ): number {
-  const { initialHeight = DEFAULT_INITIAL_HEIGHT, maxHeight = DEFAULT_MAX_HEIGHT } = options;
+  const { initialHeight = DEFAULT_INITIAL_HEIGHT, autoResize = true, maxHeight = DEFAULT_MAX_HEIGHT } = options;
   const { reported } = input;
-  return reported !== undefined ? Math.min(Math.max(reported, 1), maxHeight) : initialHeight;
+  return autoResize && reported !== undefined ? Math.min(Math.max(reported, 1), maxHeight) : initialHeight;
 }

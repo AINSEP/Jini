@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import type { SecretReveal, UiKit } from '../kit.js';
+import type { SecretReveal, UiKit } from './kit.js';
 
-/** Minimal in-memory kit for package-local UI tests. */
+/** A minimal in-memory kit for ui tests: no component library involved. It is also used by the tests of
+ *  the packages whose screens render under it (`@jini-ai/ui/react/testing`). The render helper that mounts it
+ *  stays in `__tests__/render-with-ui-kit.tsx`, so this published entry never imports a test library. */
 export const fakeUiKit: UiKit = {
   components: {
     // A stored secret is never the viewer's own login password, so the fake declares "new-password"

@@ -1,3 +1,4 @@
+import type { ToolContributor } from "@jini-ai/core";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { trashMember } from "@jini-ai/user-management/members/trash-member";
@@ -318,4 +319,16 @@ export function buildMembersRegistrations(deps: MembersToolDeps): ToolRegistrati
     handlers: withModelFacingErrors({ handlers: handlers, rules: MEMBERS_MODEL_FACING_ERRORS }),
     derivedRisk: membersDerivedRisk,
   });
+}
+
+/**
+ * Contributes Members' AI tools to the assistant's catalog — called once by
+ * `host src/server/runtime/composition/tool-catalog-manifest.ts`'s `installFirstPartyToolContributors()`, not by importing this
+ * module. `assistant/tool-registrations.ts` no longer imports `buildMembersRegistrations`/
+ * `membersDerivedRisk` by name; this is the seam that replaced it (2026-08-17, Stage 2 of the
+ * rollout — no sibling domain still statically wired through `assistant` imports `members`, so this
+ * one-directional `members -> assistant` call closes no new cycle).
+ */
+export function contributeMembersTools(_optional: Record<string, never> = {}): ToolContributor<MembersToolDeps, unknown> {
+  return { domain: "members", build: buildMembersRegistrations, risk: membersDerivedRisk };
 }

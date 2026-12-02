@@ -88,11 +88,11 @@ export interface BuiltinRoleGrantRegistry {
  * grants existed depend on which modules a process happened to import, and a standalone script that
  * never imported the registering module reconciled against an empty registry (`11aa47080`).
  *
- * @complexity O(1) to create; each explicit registration is O(1).
+ * @complexity O(g) where g = `optional.grants`.
  */
 export function createBuiltinRoleGrantRegistry(
   _required: Record<string, never> = {},
-  _optional: Record<string, never> = {}
+  optional: { grants?: readonly BuiltinRoleGrant[] } = {}
 ): BuiltinRoleGrantRegistry {
   const byKey = new Map<string, BuiltinRoleGrant>();
   const register = (grant: BuiltinRoleGrant): void => {
@@ -105,6 +105,7 @@ export function createBuiltinRoleGrantRegistry(
     // compare, which is a different change entirely.
     byKey.set(`${grant.role}\u0000${grant.permission}`, grant);
   };
+  for (const grant of optional.grants ?? []) register(grant);
   return { register, list: () => [...byKey.values()] };
 }
 

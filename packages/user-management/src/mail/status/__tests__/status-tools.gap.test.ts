@@ -3,7 +3,7 @@ import type { ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { MailProviderConfiguration, MailStatusReport, PositionalMailer } from "@jini-ai/core/contracts/mail";
 import type { MailProviderControl } from "../provider-operations.js";
-import { buildMailStatusRegistrations, type MailStatusToolDeps } from "../tool-registrations.js";
+import { buildMailStatusRegistrations, contributeMailStatusTools, mailStatusDerivedRisk, type MailStatusToolDeps } from "../tool-registrations.js";
 
 const ctx = (input: unknown): ToolExecutionContext => ({ executionId: "exec-1", principal: { id: "owner" }, run: { id: "r" }, input, signal: new AbortController().signal });
 const surfaces = { surfaceExchanges: {} } as AssistantSurfaceDeps;
@@ -149,6 +149,8 @@ describe("mail_send_test", () => {
   });
 });
 
-it("builds the three status tools under the system-mail domain", () => {
-  expect(buildMailStatusRegistrations(harness().deps, surfaces).map(r => r.descriptor.id).sort()).toEqual(["mail_send_test", "mail_set_provider", "system_get_mail_status"]);
+it("contributes the three status tools under the system-mail domain", () => {
+  const contributor = contributeMailStatusTools();
+  expect([contributor.domain, contributor.risk, contributor.build]).toEqual(["system-mail", mailStatusDerivedRisk, buildMailStatusRegistrations]);
+  expect(contributor.build(harness().deps, surfaces).map(r => r.descriptor.id).sort()).toEqual(["mail_send_test", "mail_set_provider", "system_get_mail_status"]);
 });

@@ -56,7 +56,8 @@
       "./react-kit": "browser",
       "./number-stepper": "browser",
       "./app-shell": "browser",
-      "./find-bar": "browser"
+      "./find-bar": "browser",
+      "./react/testing": "browser"
     },
     "isolation": {
       "entries": {
@@ -296,6 +297,11 @@
       "types": "./dist/features/find-bar/index.d.ts",
       "import": "./dist/features/find-bar/index.js",
       "default": "./dist/features/find-bar/index.js"
+    },
+    "./react/testing": {
+      "types": "./dist/react/testing.d.ts",
+      "import": "./dist/react/testing.js",
+      "default": "./dist/react/testing.js"
     }
   },
   "files": [

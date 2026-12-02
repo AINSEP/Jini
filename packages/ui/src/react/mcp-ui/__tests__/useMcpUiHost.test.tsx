@@ -4,7 +4,8 @@
  * `AppRenderer` (the real, unmocked package this hook now sits on top of) owns the actual iframe
  * creation and the sandbox-proxy handshake internally — that machinery is `@mcp-ui/client`'s own
  * tested responsibility, exercised end to end (real card, real iframe, real sandbox attributes) in
- * `McpUiHost.test.tsx`. This file verifies this package's own adapter code: the functions built
+ * `McpUiHost.test.tsx` and, live in a real browser, in this session's Playwright verification (see
+ * final report). What THIS file verifies is this package's own adapter code: the functions built
  * here to hand to `AppRenderer` as `onCallTool`/`onOpenLink`/`onSizeChanged`/`onError` props.
  *
  * A harness renders `useMcpUiHost` and exposes `rendererProps` so a test can invoke those functions
@@ -14,7 +15,7 @@
  */
 import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useMcpUiHost, type McpUiHostOptions } from '../useMcpUiHost.js';
+import { useMcpUiHost, type McpUiHostOptions, type McpUiHostEvent } from '../useMcpUiHost.js';
 import { AppBridge, type AppRendererProps } from '@mcp-ui/client';
 
 const SANDBOX_URL = new URL('https://sandbox.example.test/sandbox_proxy.html');
@@ -24,6 +25,8 @@ let latest: {
   rendererProps: AppRendererProps;
   state: string;
   size: { width: number; height: number } | null;
+  requestTeardown: () => void;
+  teardownAcknowledged: boolean | null;
 } | null = null;
 
 function Harness(props: McpUiHostOptions) {
@@ -57,6 +60,21 @@ describe('useMcpUiHost — rendererProps construction', () => {
     renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL, toolName: 'content_post_delete' });
     expect(latest!.rendererProps.toolName).toBe('content_post_delete');
   });
+
+  it('forwards hostInfo and hostContext only when given', () => {
+    renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL });
+    expect(latest!.rendererProps.hostInfo).toBeUndefined();
+    expect(latest!.rendererProps.hostContext).toBeUndefined();
+
+    renderHarness({
+      html: '<p>hi</p>',
+      sandboxProxyUrl: SANDBOX_URL,
+      hostInfo: { name: 'jini', version: '1' },
+      hostContext: { theme: 'light' },
+    });
+    expect(latest!.rendererProps.hostInfo).toEqual({ name: 'jini', version: '1' });
+    expect(latest!.rendererProps.hostContext).toEqual({ theme: 'light' });
+  });
 });
 
 describe('useMcpUiHost — state, keyed off the real onSizeChanged callback AppRenderer would call', () => {
@@ -69,11 +87,12 @@ describe('useMcpUiHost — state, keyed off the real onSizeChanged callback AppR
     expect(current().size).toEqual({ width: 300, height: 410 });
   });
 
-  it('stores the reported size, defaulting missing dimensions to 0', () => {
-    const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL });
+  it('forwards the reported size to the caller-supplied onSizeChanged, defaulting missing dimensions to 0', () => {
+    const onSizeChanged = vi.fn();
+    const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL, onSizeChanged });
 
     act(() => current().rendererProps.onSizeChanged!({ width: 300 }));
-    expect(current().size).toEqual({ width: 300, height: 0 });
+    expect(onSizeChanged).toHaveBeenCalledWith({ width: 300, height: 0 });
   });
 
   it('becomes errored on the real onError callback, before any size report', () => {
@@ -82,20 +101,20 @@ describe('useMcpUiHost — state, keyed off the real onSizeChanged callback AppR
     expect(current().state).toBe('errored');
   });
 
-  it('times out if no size report arrives within the four-second ready deadline', () => {
+  it('times out if no size report arrives within initializedTimeoutMs', () => {
     vi.useFakeTimers();
-    const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL });
+    const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL, initializedTimeoutMs: 50 });
     expect(current().state).toBe('awaiting-ready');
-    act(() => vi.advanceTimersByTime(4_000));
+    act(() => vi.advanceTimersByTime(50));
     expect(current().state).toBe('timed-out');
   });
 
   it('does not time out once the handshake has already settled ready', () => {
     vi.useFakeTimers();
-    const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL });
+    const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL, initializedTimeoutMs: 50 });
     act(() => current().rendererProps.onSizeChanged!({ width: 1, height: 1 }));
     expect(current().state).toBe('ready');
-    act(() => vi.advanceTimersByTime(4_000));
+    act(() => vi.advanceTimersByTime(50));
     expect(current().state).toBe('ready');
   });
 
@@ -105,13 +124,14 @@ describe('useMcpUiHost — state, keyed off the real onSizeChanged callback AppR
       html: '<p>one</p>',
       sandboxProxyUrl: SANDBOX_URL,
       sessionKey: 'a',
+      initializedTimeoutMs: 50,
     });
     act(() => current().rendererProps.onSizeChanged!({ width: 1, height: 1 }));
     expect(current().state).toBe('ready');
 
-    rerender(<Harness html="<p>two</p>" sandboxProxyUrl={SANDBOX_URL} sessionKey="b" />);
+    rerender(<Harness html="<p>two</p>" sandboxProxyUrl={SANDBOX_URL} sessionKey="b" initializedTimeoutMs={50} />);
     expect(current().state).toBe('awaiting-ready');
-    act(() => vi.advanceTimersByTime(4_000));
+    act(() => vi.advanceTimersByTime(50));
     expect(current().state).toBe('timed-out');
   });
 });
@@ -227,12 +247,57 @@ describe('useMcpUiHost — onOpenLink', () => {
   });
 });
 
-describe('useMcpUiHost — partial sizes and renderer errors', () => {
-  it('accepts a non-Error renderer failure and defaults a missing width to 0', () => {
+describe('useMcpUiHost — onEvent observability, teardown', () => {
+  it('emits an event for every meaningful moment: ready, tool-call resolve/reject, open-link refuse', async () => {
+    const onEvent = vi.fn();
+    const extra = {} as Parameters<NonNullable<AppRendererProps['onCallTool']>>[1];
+    const { current } = renderHarness({
+      html: '<p>hi</p>',
+      sandboxProxyUrl: SANDBOX_URL,
+      onEvent,
+      onToolCall: () => Promise.resolve({}),
+    });
+
+    act(() => current().rendererProps.onSizeChanged!({ width: 1, height: 1 }));
+    await current().rendererProps.onCallTool!({ name: 't', arguments: {} }, extra);
+    await current().rendererProps.onOpenLink!({ url: 'https://example.test' }, extra);
+
+    const notes = (onEvent.mock.calls as [McpUiHostEvent][]).map(([event]) => event.note);
+    expect(notes.some((note) => note.includes('handshake'))).toBe(true);
+    expect(notes.some((note) => note.includes('resolved'))).toBe(true);
+    expect(notes.some((note) => note.includes('refused'))).toBe(true);
+  });
+
+  it('requestTeardown is a no-op before ready, and moves state to torn-down once ready', () => {
     const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL });
+
+    act(() => current().requestTeardown());
+    expect(current().state).toBe('awaiting-ready');
+
+    act(() => current().rendererProps.onSizeChanged!({ width: 1, height: 1 }));
+    act(() => current().requestTeardown());
+    expect(current().state).toBe('torn-down');
+    // See useMcpUiHost.ts's module doc: @mcp-ui/client exposes no acknowledgement signal anymore.
+    expect(current().teardownAcknowledged).toBeNull();
+  });
+
+  it('asks the mounted renderer to tear its resource down once ready', () => {
+    const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL });
+    const teardownResource = vi.fn();
+    // Stands in for the AppRenderer instance React would attach through `ref={rendererRef}`.
+    (current() as unknown as { rendererRef: { current: unknown } }).rendererRef.current = { teardownResource };
+    act(() => current().rendererProps.onSizeChanged!({ width: 1, height: 1 }));
+    act(() => current().requestTeardown());
+    expect(teardownResource).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a non-Error renderer failure by its string form and defaults a missing width to 0', () => {
+    const onEvent = vi.fn();
+    const onSizeChanged = vi.fn();
+    const { current } = renderHarness({ html: '<p>hi</p>', sandboxProxyUrl: SANDBOX_URL, onEvent, onSizeChanged });
     act(() => current().rendererProps.onSizeChanged!({ height: 40 }));
-    expect(current().size).toEqual({ width: 0, height: 40 });
+    expect(onSizeChanged).toHaveBeenCalledWith({ width: 0, height: 40 });
     act(() => current().rendererProps.onError!('proxy refused' as unknown as Error));
-    expect(current().state).toBe('ready');
+    expect(onEvent.mock.calls.map(([event]) => JSON.stringify(event)).join('\n')).toContain('AppRenderer error: proxy refused');
   });
 });
