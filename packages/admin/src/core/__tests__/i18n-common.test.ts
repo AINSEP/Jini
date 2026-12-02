@@ -51,6 +51,15 @@ describe('ADMIN_COMMON_I18N', () => {
     for (const locale of LOCALES) expect(ADMIN_COMMON_I18N[locale]?.[VERSION_CONFLICT_KEY], locale).toMatch(/\S/);
   });
 
+  it('translates the exact form-recipient notice in all 21 locales', () => {
+    // This is the host-supplied key; punctuation differences would silently fall back to English.
+    const key = 'Form notification recipients stay local on each site; copying a form does not copy them.';
+    for (const locale of LOCALES) {
+      expect(ADMIN_COMMON_I18N[locale]?.[key], locale).toMatch(/\S/);
+      expect(ADMIN_COMMON_I18N[locale]?.[key], locale).not.toBe(key);
+    }
+  });
+
   it('keeps the positional extras aligned around the removed branded entry', () => {
     // The entries either side of the removed one: an off-by-one in the split shifts these first.
     expect(ADMIN_COMMON_I18N.es?.['changed while you were deciding. Check the list again.']).toBe(
