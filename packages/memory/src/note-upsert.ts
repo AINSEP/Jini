@@ -2,6 +2,7 @@
  * Pure validation for a host-defined note taxonomy, shared by NoteStore and consumers.
  * The host-injected input-validity decision behind `NoteStore.upsertEntry`, testable
  * without the filesystem-backed store.
+ * Split out of `note-store.ts` to keep that file under the size limit.
  */
 /**
  * True when an `upsertEntry` input has a non-empty `name` and a `type` the

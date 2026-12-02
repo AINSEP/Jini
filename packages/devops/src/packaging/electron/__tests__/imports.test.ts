@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'vitest';
-import { undeclaredDistImports } from '../imports.js';
+import { assertDistImportsDeclared, undeclaredDistImports } from '../imports.js';
 import type { ImportAliasPort, ImportReaderPort } from '../ports.js';
 import { memoryFs } from './memory-fs.js';
 
@@ -64,5 +64,16 @@ describe('undeclaredDistImports', () => {
     const { required, fs } = input({ '/dist/main.js': ['../outside.js', '/etc/elsewhere.js'], '/outside.js': [], '/etc/elsewhere.js': [] });
     assert.deepEqual(undeclaredDistImports(required), []);
     assert.deepEqual(fs.calls.map(call => call.op === 'read' && call.path), ['/dist/main.js', '/outside.js', '/etc/elsewhere.js']);
+  });
+});
+
+describe('assertDistImportsDeclared', () => {
+  test('a clean walk does not throw', () => {
+    const { required } = input({ '/dist/main.js': ['fs'] });
+    assert.doesNotThrow(() => assertDistImportsDeclared(required));
+  });
+  test('problems are listed one per line in the error', () => {
+    const { required } = input({ '/dist/main.js': ['a', './gone.js'] });
+    assert.throws(() => assertDistImportsDeclared(required), { message: 'built entry imports 2 undeclared packages or missing files:\n  a (main.js)\n  ./gone.js (main.js: file not found)' });
   });
 });

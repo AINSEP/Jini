@@ -32,13 +32,15 @@ describe("createExportRunner", () => {
     });
   });
 
-  it("records a rejected export as errored with its message and tells the tracker", async () => {
+  it("records a rejected export as errored with its message and tells the settle hook and tracker", async () => {
     const runner = createExportRunner(DESCRIBE);
+    const settled: unknown[] = [];
     const captured: unknown[] = [];
     const tracker = { capture: async (...args: unknown[]) => { captured.push(args); } };
-    runner.startExportRun({ routeDeps: deps(), runExportSite: async () => { throw new Error("disk full"); }, clean: true }, { productEvent: { tracker: tracker as never, userId: "u1", operationId: "op1", source: "admin" } });
+    runner.startExportRun({ routeDeps: deps(), runExportSite: async () => { throw new Error("disk full"); }, clean: true }, { onSettled: (s) => settled.push(s), productEvent: { tracker: tracker as never, userId: "u1", operationId: "op1", source: "admin" } });
     await tick();
     expect(runner.getExportRunSnapshot()).toMatchObject({ status: "errored", error: "disk full", finishedAtIso: "2026-10-01T10:01:00.000Z" });
+    expect(settled).toEqual([{ status: "errored" }]);
     expect(captured).toEqual([[{ name: "site_exported", userId: "u1" }, { properties: { outcome: "errored", operationId: "op1", eventId: "export:op1", source: "admin" } }]]);
   });
 

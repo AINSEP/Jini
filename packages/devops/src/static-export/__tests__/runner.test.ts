@@ -435,7 +435,7 @@ test('a failed query variant leaves its output available to a later successful v
 
 test('explicit manifest assets invisible in JSON are fetched once with ordinary assets', async () => {
   const f = fixture();
-  f.args.assetUrls = async () => ['/assets/declared.bin', '/assets/a.bin', '/assets/declared.bin'];
+  f.args.assetUrls = ['/assets/declared.bin', '/assets/a.bin', '/assets/declared.bin'];
   const report = await exportSite(f.args);
   assert.deepEqual(report.assets.failed, []);
   assert.deepEqual(f.writes.get('assets/declared.bin'), Buffer.from([0,128,255]));
@@ -447,8 +447,7 @@ test('explicit manifest assets invisible in JSON are fetched once with ordinary 
 
 test('explicit asset paths cannot fetch external origins or escape the output directory', async () => {
   const f = fixture();
-  const assetUrls = ['https://outside.example/tracker.js', '/../private.js'];
-  f.args.assetUrls = async () => assetUrls;
+  f.args.assetUrls = ['https://outside.example/tracker.js', '/../private.js'];
   const report = await exportSite(f.args);
   assert.equal(report.assets.failed.length, 2);
   assert.deepEqual(report.assets.failed.map(asset => asset.url), assetUrls);

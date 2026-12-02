@@ -1,6 +1,6 @@
 import { escapeRegExp } from '@jini-ai/core/text';
 import path from 'node:path';
-import type { FilesystemPort, PackageInstallerPort, ProcessRequest, ProcessResult, ProcessRunnerPort } from '../ports.js';
+import type { CheckLoggerPort, FilesystemPort, PackageInstallerPort, ProcessRequest, ProcessResult, ProcessRunnerPort } from '../ports.js';
 export type { FilesystemPort, PackageInstallerPort, ProcessRequest, ProcessResult, ProcessRunnerPort } from '../ports.js';
 
 export interface DependencyManifest {
@@ -14,16 +14,17 @@ export interface DependencyManifest {
 interface ProjectBase { key: string; directory: string; manifestPath: string }
 export interface LinksProject extends ProjectBase { mode: 'links' }
 export interface CompileProject extends ProjectBase {
-  mode: 'drift';
+  mode: 'drift' | 'published';
   /** Must be a closer source ancestor than the real install; the host owns this assertion. */
   shadowAnchor: string;
   /** Existing writable scratch parent; unique temporary directories prevent run collisions. */
   scratchParent: string;
+  prerequisites: readonly ProcessRequest[];
   /** Runs against the real project config; the library never substitutes tsconfig paths. */
   compiler: ProcessRequest;
 }
 export type PublishedTypesProject = LinksProject | CompileProject;
-export type PublishedTypesStatus = 'pass' | 'skipped' | 'linked' | 'drift' | 'install-error' | 'typecheck-error' | 'operation-error';
+export type PublishedTypesStatus = 'pass' | 'skipped' | 'linked' | 'drift' | 'install-error' | 'prerequisite-error' | 'typecheck-error' | 'operation-error';
 export interface PublishedTypesResult {
   projectKey: string;
   status: PublishedTypesStatus;
@@ -129,21 +130,30 @@ function createShadow(project: CompileProject, source: string, scope: string, fs
   }
 }
 
-function evaluateCompile({ projectKey, registry, baseline, versions }: {
-  projectKey: string; registry: ProcessResult; baseline: ProcessResult; versions: Record<string, string>;
+function evaluateCompile({ projectKey, mode, registry, baseline, versions }: {
+  projectKey: string; mode: CompileProject["mode"]; registry: ProcessResult; baseline: ProcessResult; versions: Record<string, string>;
 }): PublishedTypesResult {
   const output = combined(registry);
   const baselineDiagnostics = parseDiagnosticBlocks({ output: combined(baseline) });
   const diagnostics = parseDiagnosticBlocks({ output });
   const base = { ...emptyResult(projectKey, 'pass', output), versions, diagnostics, baselineDiagnostics };
   if (registry.exitCode === 0) return base;
-  if (registry.exitCode === null || diagnostics.length === 0) return { ...base, status: 'typecheck-error' };
+  if (mode === 'published' || registry.exitCode === null || diagnostics.length === 0) return { ...base, status: 'typecheck-error' };
   // A broken baseline is not valid evidence for suppressing registry failures.
   if (baseline.exitCode === null || (baseline.exitCode !== 0 && baselineDiagnostics.length === 0)) return { ...base, status: 'typecheck-error' };
   // Only diagnostics absent from the local run count as registry drift. Diagnostics already present locally represent pre-existing project failures.
   const known = new Set(baselineDiagnostics);
   const drift = diagnostics.filter((block) => !known.has(block));
   return { ...base, status: drift.length ? 'drift' : 'pass', diagnostics: drift };
+}
+
+/** Run prerequisites in order; the first failing result stops the sequence. */
+async function failedPrerequisite({ project, runner }: { project: CompileProject; runner: ProcessRunnerPort }): Promise<ProcessResult | undefined> {
+  for (const command of project.prerequisites) {
+    const result = await runner.run(command);
+    if (result.exitCode !== 0) return result;
+  }
+  return undefined;
 }
 
 /** A linked scope or scoped package would let local sources masquerade as registry packages. */
@@ -180,6 +190,8 @@ async function checkCompile({ project, manifest, deps, scope, fs, runner, instal
   keepScratch: boolean;
 }): Promise<PublishedTypesResult> {
   if (Object.keys(deps).length === 0) return emptyResult(project.key, 'skipped', 'no registry-resolved scoped dependencies');
+  const failed = await failedPrerequisite({ project, runner });
+  if (failed) return emptyResult(project.key, 'prerequisite-error', combined(failed));
   const scratch = fs.createTempDirectory({ parent: project.scratchParent, prefix: 'published-types-' });
   try {
     // Keep the project's scoped npm overrides so the scratch install resolves the same graph as the project's own install. The scoped `$` references resolve against the dependencies declared in the scratch manifest.
@@ -191,14 +203,14 @@ async function checkCompile({ project, manifest, deps, scope, fs, runner, instal
     assertUnlinkedScope({ source, fs });
     const versions = installedVersions({ scratch, deps, fs });
     // Run the baseline before creating the shadow so ordinary module resolution sees the project's real install. The second compile then measures the registry install against that baseline.
-    const baseline = await runner.run(project.compiler);
+    const baseline = project.mode === 'drift' ? await runner.run(project.compiler) : { exitCode: 0, stdout: '', stderr: '' };
     // Shadow the whole installed scope so imports of hoisted transitive packages cannot fall through to a linked checkout and produce a mixed registry/local typecheck.
     // Copy the entire installed scope, including hoisted transitive packages.
     const cleanup = createShadow(project, source, scope, fs);
     let registry: ProcessResult;
     try { registry = await runner.run(project.compiler); }
     finally { cleanup(); }
-    return evaluateCompile({ projectKey: project.key, registry, baseline, versions });
+    return evaluateCompile({ projectKey: project.key, mode: project.mode, registry, baseline, versions });
   } finally {
     // Clean up the scratch install on success or failure so the check leaves nothing behind, unless the caller explicitly requests it for debugging.
     if (!keepScratch) fs.removeDirectory({ path: scratch });
@@ -211,7 +223,8 @@ async function checkCompile({ project, manifest, deps, scope, fs, runner, instal
  */
 export async function check({ projects, scope, fs, runner, installer }: {
   projects: readonly PublishedTypesProject[]; scope: string; fs: FilesystemPort; runner: ProcessRunnerPort; installer: PackageInstallerPort;
-}, { pins = {}, keepScratch = false }: {
+}, { logger, pins = {}, keepScratch = false }: {
+  logger?: CheckLoggerPort;
   /** Registry specs that add to or replace the manifest's scoped dependencies for compile projects (e.g. to prove the gate fails on a known-bad version). */
   pins?: Readonly<Record<string, string>>;
   /** Leave each scratch install on disk for inspection instead of removing it. */
@@ -231,6 +244,7 @@ export async function check({ projects, scope, fs, runner, installer }: {
       result = emptyResult(project.key, 'operation-error', error instanceof Error ? error.message : String(error));
     }
     results.push(result);
+    logger?.log({ projectKey: project.key, status: result.status, message: result.output });
   }
   return { ok: results.every((result) => result.status === 'pass' || result.status === 'skipped'), projects: results };
 }

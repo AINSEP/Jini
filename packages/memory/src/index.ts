@@ -27,7 +27,6 @@ export type {
   NoteUpsertInput,
   NoteTreePatch,
 } from './note-store.js';
-export { isValidUpsertInput } from './note-upsert.js';
 export { createNoteStore, NoteStoreConfigError } from './note-store.js';
 export { isValidUpsertInput } from './note-upsert.js';
 export type { ExtractionLog, ExtractionPhase, ExtractionProvider, ExtractionRecord } from './extraction-log.js';
@@ -67,5 +66,3 @@ export type {
   NoteDraft,
 } from './extract-facts.js';
 export { DEFAULT_MAX_FACTS, DEFAULT_SYSTEM_PROMPT, extractFacts, factToNoteDraft } from './extract-facts.js';
-
-export { isValidUpsertInput } from './note-upsert.js';

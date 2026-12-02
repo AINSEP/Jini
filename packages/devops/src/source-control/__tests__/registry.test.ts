@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { expect, test } from 'vitest';
-import { buildSourceControlProvider, buildSourceControlProviders, buildSourceControlProviderForApi, findReservedPath, isUnderWorkflowPath, parseSourceControlProvidersFile, pickSourceControlProviderForApi } from '../registry.js';
+import { buildSourceControlProvider, buildSourceControlProviders, buildSourceControlProviderForApi, findReservedPath, isUnderWorkflowPath, loadSourceControlProviderRegistry, parseSourceControlProvidersFile, pickSourceControlProviderForApi } from '../registry.js';
 import { createSourceControlProviderKit } from '../kit.js';
-import type { CommitOrchestrationArgs, DescriptorExtensionReader, SourceControlProviderDescriptor } from '../contracts.js';
+import type { CatalogPackage, DescriptorExtensionReader, SourceControlProviderOperations } from '../contracts.js';
 import { sourceControlProviderModuleError, buildLoadedSourceControlProvider } from '../registry.js';
 
 test('folder support is declared by the module, validated and preserved on the built provider', () => {
@@ -16,8 +16,11 @@ test('folder support is declared by the module, validated and preserved on the b
 const readExtensions: DescriptorExtensionReader = ({ entry }) => ({ ok: true, extensions: { ...(entry.credential !== undefined ? { credential: entry.credential } : {}), ...(entry.i18n !== undefined ? { i18n: entry.i18n } : {}) } });
 const descriptor = { id: 'example', label: 'Example', apiOrigin: 'https://example.test', module: 'source/provider.mjs', reservedPaths: ['.ci'], workflowPaths: ['.ci/jobs'] };
 const text = (providers: unknown[] = [descriptor]) => JSON.stringify({ schemaVersion: 1, providers });
-const operations: CommitOrchestrationArgs["adapter"] = {
-  commitSite: async () => ({ ok: false, code: 'no-changes', message: 'unchanged' }),
+const operations: SourceControlProviderOperations = {
+  commitSite: async () => ({ ok: false, code: 'no-changes', message: 'unchanged' }), readAccountLabel: async () => 'account',
+  planFileWrite: async () => ({ ok: false, code: 'branch-not-found', message: 'missing' }), commitFiles: async () => ({ ok: false, code: 'diverged', message: 'moved' }),
+  inspectBackupRepository: async () => ({ ok: false, code: 'repo-not-found', message: 'missing' }), uploadBackupBlob: async () => ({ ok: false, code: 'provider-error', message: 'refused' }),
+  commitBackupTree: async () => ({ ok: false, code: 'diverged', message: 'moved' }),
 };
 
 // Generalized from provider-registry.unit.test.ts; trust/digest policy lives in the catalog adapter.
@@ -29,9 +32,25 @@ test('descriptor parsing preserves metadata and refuses malformed files, duplica
   ].map(change => text([{ ...descriptor, ...change }]))]) assert.equal(parseSourceControlProvidersFile({ raw, readExtensions }).ok, false, raw);
 });
 
-test('a loaded provider builds its operations and workflow facts', async () => {
-  const registry = registryFixture({ providers: [loaded({ descriptor })] });
-  const built = await buildSourceControlProvider({ workspaceId: 'workspace', providerId: 'example', load: async () => registry, kit: unusedKit(), noProviderMessage: () => 'no enabled provider' });
+test('catalog is loaded fresh, inactive modules never import and each provider fault is isolated', async () => {
+  const imports: string[] = [];
+  const packages: CatalogPackage[] = [
+    { pluginId: 'z', state: 'trusted', descriptorText: text(), importModule: async () => { imports.push('z'); return { create: () => operations }; } },
+    { pluginId: 'off', state: 'inactive', descriptorText: text([{ ...descriptor, id: 'disabled' }]) },
+    { pluginId: 'untrusted', state: 'refused', reason: 'digest mismatch' },
+    { pluginId: 'a', state: 'trusted', descriptorText: text([{ ...descriptor, id: 'broken' }, { ...descriptor, id: 'other' }]), importModule: async ({ relativePath }) => { imports.push('a:' + relativePath); return { create: 1 }; } },
+  ];
+  let reads = 0;
+  const registry = await loadSourceControlProviderRegistry({ workspaceId: 'workspace', descriptorFileName: 'source-providers.json', readExtensions, catalog: { list: async input => { reads++; assert.deepEqual(input, { workspaceId: 'workspace', descriptorFileName: 'source-providers.json' }); return packages; } }, describeError: () => 'safe module failure' });
+  assert.equal(reads, 1);
+  assert.deepEqual(registry.list({}).map(p => p.pluginId), ['z']);
+  assert.equal(registry.get({ providerId: 'disabled' }), undefined);
+  assert.equal(registry.switchedOff.get('disabled'), 'off');
+  assert.deepEqual(imports, ['a:source/provider.mjs', 'a:source/provider.mjs', 'z']);
+  assert.equal(registry.refusals.length, 3);
+  assert.match(registry.refusals.join(' '), /digest mismatch/);
+  const kit = createSourceControlProviderKit({ httpClient: { send: async () => { throw new Error('unused'); } }, fetch: async () => { throw new Error('unused'); }, describeTransportError: () => ({ refusal: undefined, logDetail: 'safe' }) });
+  const built = await buildSourceControlProvider({ workspaceId: 'workspace', providerId: 'example', load: async () => registry, kit, noProviderMessage: () => 'no enabled provider' });
   if (!built.ok) assert.fail(built.message);
   assert.equal(built.provider.id, 'example');
   assert.deepEqual(built.provider.workflowPaths, ['.ci/jobs']);
@@ -46,7 +65,7 @@ test('reserved paths ignore case; workflow paths match exact case from the repos
 
 test('API selection prefers exact origin, permits a sole self-hosted provider and rejects ambiguous origins', async () => {
   const kit = createSourceControlProviderKit({ httpClient: { send: async () => { throw new Error('unused'); } }, fetch: async () => { throw new Error('unused'); }, describeTransportError: () => ({ refusal: undefined, logDetail: 'safe' }) });
-  const registry = registryFixture({ providers: [loaded({ descriptor })] });
+  const registry = await loadSourceControlProviderRegistry({ workspaceId: 'w', descriptorFileName: 'providers.json', readExtensions, describeError: () => 'safe', catalog: { list: async () => [{ pluginId: 'p', state: 'trusted', descriptorText: text(), importModule: async () => ({ create: () => operations }) }] } });
   const built = await buildSourceControlProvider({ workspaceId: 'w', providerId: 'example', kit, load: async () => registry, noProviderMessage: () => 'none' });
   if (!built.ok) assert.fail(built.message);
   const p = built.provider;
@@ -177,22 +196,87 @@ test('a folder policy that answers differently on its second call drops the path
   expect(calls).toBe(2);
 });
 
-// Loading authorization lives in the Agent Plugin loader; these fixtures exercise only builders.
-function loaded({ descriptor, module = { create: () => operations } }: { descriptor: SourceControlProviderDescriptor; module?: { create: () => CommitOrchestrationArgs["adapter"]; validateTarget?: () => string } }) {
-  return { descriptor, module };
-}
-function registryFixture({ providers = [], refusals = [] }: { providers?: ReturnType<typeof loaded>[]; refusals?: string[] }) {
-  return { list: () => providers, get: ({ providerId }: { providerId: string }) => providers.find(provider => provider.descriptor.id === providerId), refusals };
-}
+const trusted = (pluginId: string, providers: unknown[], importModule: (r: { relativePath: string }) => Promise<unknown>): CatalogPackage => ({ pluginId, state: 'trusted', descriptorText: text(providers), importModule });
+const load = (packages: CatalogPackage[], extensions: DescriptorExtensionReader = readExtensions) => loadSourceControlProviderRegistry({ workspaceId: 'w', descriptorFileName: 'p.json', readExtensions: extensions, describeError: ({ error }) => `described: ${(error as Error).message}`, catalog: { list: async () => packages } });
+
+test('refusals carry the plugin id and, for module faults, the provider id', async () => {
+  const registry = await load([
+    { pluginId: 'r', state: 'refused', reason: 'digest mismatch' },
+    { pluginId: 'bad-json', state: 'trusted', descriptorText: '{', importModule: async () => ({}) },
+    trusted('throws', [{ ...descriptor, id: 'boom' }], async () => { throw new Error('import failed'); }),
+    trusted('val', [{ ...descriptor, id: 'v' }], async () => ({ create: () => operations, validateTarget: 'no' })),
+    trusted('nocreate', [{ ...descriptor, id: 'n' }], async () => null),
+  ]);
+  expect(registry.refusals).toEqual([
+    'bad-json: not valid JSON',
+    'nocreate/n: its module has no create() function',
+    'r: digest mismatch',
+    'throws/boom: described: import failed',
+    "val/v: its module's validateTarget is not a function",
+  ]);
+  expect(registry.list({})).toEqual([]);
+});
+
+test('a throwing extension reader is refused for that plugin only', async () => {
+  const throwing: DescriptorExtensionReader = ({ entry }) => { if (entry.id === 'x') throw new Error('reader crashed'); return { ok: true, extensions: {} }; };
+  const registry = await load([trusted('a', [{ ...descriptor, id: 'x' }], async () => ({ create: () => operations })), trusted('b', [descriptor], async () => ({ create: () => operations }))], throwing);
+  expect(registry.refusals).toEqual(['a: described: reader crashed']);
+  expect(registry.list({}).map(p => p.descriptor.id)).toEqual(['example']);
+});
+
+test('an invalid inactive descriptor is refused rather than switched off', async () => {
+  const registry = await load([{ pluginId: 'off', state: 'inactive', descriptorText: '[]' }]);
+  expect(registry.refusals).toEqual(['off: schemaVersion must be 1']);
+  expect(registry.switchedOff.size).toBe(0);
+});
+
+test('the first inactive plugin in id order owns a switched-off provider id', async () => {
+  const registry = await load([
+    { pluginId: 'z-off', state: 'inactive', descriptorText: text() },
+    { pluginId: 'a-off', state: 'inactive', descriptorText: text() },
+  ]);
+  expect([...registry.switchedOff]).toEqual([['example', 'a-off']]);
+});
+
+test('plugins load in id order regardless of catalog order, and equal ids keep catalog order', async () => {
+  const order: string[] = [];
+  const make = (pluginId: string, id: string) => trusted(pluginId, [{ ...descriptor, id }], async () => { order.push(pluginId + ':' + id); return { create: () => operations }; });
+  const registry = await load([make('b', 'b1'), make('a', 'a1'), make('b', 'b2')]);
+  expect(order).toEqual(['a:a1', 'b:b1', 'b:b2']);
+  expect(registry.get({ providerId: 'b2' })?.pluginId).toBe('b');
+});
+
+test('the same provider id from two trusted plugins is not refused; the first in id order wins get() (reported, not fixed)', async () => {
+  const registry = await load([trusted('b', [descriptor], async () => ({ create: () => operations })), trusted('a', [descriptor], async () => ({ create: () => operations }))]);
+  expect(registry.list({}).map(p => p.pluginId)).toEqual(['a', 'b']);
+  expect(registry.get({ providerId: 'example' })?.pluginId).toBe('a');
+  expect(registry.refusals).toEqual([]);
+});
+
+test('the provider list and refusals are frozen snapshots', async () => {
+  const registry = await load([trusted('a', [descriptor], async () => ({ create: () => operations }))]);
+  expect(Object.isFrozen(registry.list({}))).toBe(true);
+  expect(Object.isFrozen(registry.refusals)).toBe(true);
+  expect(registry.list({})[0]).toMatchObject({ pluginId: 'a', descriptor: { id: 'example' } });
+});
+
+test('a catalog item with an unknown state is imported like a trusted one (reported, not fixed)', async () => {
+  const imported: string[] = [];
+  // Malformed-input fixture: the catalog port's type only allows refused/inactive/trusted.
+  const odd = { pluginId: 'odd', state: 'active', descriptorText: text(), importModule: async ({ relativePath }: { relativePath: string }) => { imported.push(relativePath); return { create: () => operations }; } } as unknown as CatalogPackage;
+  const registry = await load([odd]);
+  expect(imported).toEqual(['source/provider.mjs']);
+  expect(registry.list({}).map(p => p.pluginId)).toEqual(['odd']);
+});
 
 const unusedKit = () => createSourceControlProviderKit({ httpClient: { send: async () => { throw new Error('unused'); } }, fetch: async () => { throw new Error('unused'); }, describeTransportError: () => ({ refusal: undefined, logDetail: 'safe' }) });
 
 test('a built provider carries declared facts and the module validateTarget, and omits absent optionals', async () => {
   const validateTarget = () => 'nope';
-  const registry = registryFixture({ providers: [
-    loaded({ descriptor: { id: 'bare', label: 'Bare', apiOrigin: 'https://bare.test', module: 'b.mjs' }, module: { create: () => ({ ...operations, id: 'hijack' }) } }),
-    { descriptor: { ...descriptor, maxFileBytes: 9 }, module: { create: () => operations, validateTarget } },
-  ] });
+  const registry = await load([
+    trusted('a', [{ id: 'bare', label: 'Bare', apiOrigin: 'https://bare.test', module: 'b.mjs' }], async () => ({ create: () => ({ ...operations, id: 'hijack' }) })),
+    trusted('b', [{ ...descriptor, maxFileBytes: 9 }], async () => ({ create: () => operations, validateTarget })),
+  ]);
   const built = await buildSourceControlProviders({ workspaceId: 'w', kit: unusedKit(), load: async () => registry, noProviderMessage: () => 'none' });
   const [bare, full] = built.providers;
   expect(bare!.id).toBe('bare');
@@ -202,7 +286,7 @@ test('a built provider carries declared facts and the module validateTarget, and
 });
 
 test('building a provider that is not loaded returns the host message and the registry refusals', async () => {
-  const registry = registryFixture({ refusals: ['r: digest mismatch'] });
+  const registry = await load([{ pluginId: 'r', state: 'refused', reason: 'digest mismatch' }]);
   const seen: unknown[] = [];
   const built = await buildSourceControlProvider({ workspaceId: 'w', providerId: 'missing', kit: unusedKit(), load: async () => registry, noProviderMessage: ({ providerId }) => { seen.push(providerId); return 'no provider ' + providerId; } });
   expect(built).toEqual({ ok: false, message: 'no provider missing', refusals: ['r: digest mismatch'] });
@@ -210,7 +294,7 @@ test('building a provider that is not loaded returns the host message and the re
 });
 
 test('API selection failure carries the registry refusals', async () => {
-  const registry = registryFixture({ refusals: ['r: digest mismatch'] });
+  const registry = await load([{ pluginId: 'r', state: 'refused', reason: 'digest mismatch' }]);
   const built = await buildSourceControlProviderForApi({ workspaceId: 'w', kit: unusedKit(), load: async () => registry, noProviderMessage: () => 'none enabled', baseUrl: 'https://x.test' });
   expect(built).toEqual({ ok: false, message: 'none enabled', refusals: ['r: digest mismatch'] });
 });

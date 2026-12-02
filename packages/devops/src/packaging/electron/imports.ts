@@ -68,3 +68,7 @@ export function undeclaredDistImports(required: DistImportInput, _optional: Reco
   }
   return problems;
 }
+export function assertDistImportsDeclared(required: DistImportInput, _optional: Record<string, never> = {}): void {
+  const problems = undeclaredDistImports(required);
+  if (problems.length) throw new Error(`built entry imports ${problems.length} undeclared packages or missing files:\n  ${problems.join('\n  ')}`);
+}

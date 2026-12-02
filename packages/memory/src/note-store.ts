@@ -1,4 +1,3 @@
-import { isValidUpsertInput } from './note-upsert.js';
 /**
  * @module note-store
  *
@@ -46,7 +45,6 @@ import { parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatt
 import { randomUUID } from 'node:crypto';
 import { isValidUpsertInput } from './note-upsert.js';
 import { assertSafeSubdir } from './note-subdir.js';
-import { isValidUpsertInput } from './note-upsert.js';
 
 export interface NoteStoreConfig {
   /** The entry-type buckets a host's notes may declare (host-owned taxonomy). */
@@ -492,7 +490,7 @@ async function removeIndexLine(s: NoteStoreState, { dataDir, id }: { dataDir: st
 async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: string; input: NoteUpsertInput }, { silent, source }: { silent?: boolean; source?: string } = {}): Promise<NoteEntry> {
   const { name, type, body } = input;
   const description = input.description ?? '';
-  if (!isValidUpsertInput({ name, type, isType: ({ type }) => isValidType(s, type) })) {
+  if (!isValidUpsertInput({ name, type, isType: ({ type: candidate }) => isValidType(s, candidate) })) {
     throw new Error('note entry requires `name` and a valid `type`');
   }
   const id = noteEntryId({ requested: input.id, type, name });

@@ -64,7 +64,7 @@ test('Node app adapter binds only loopback, serves the supplied app and closes i
 
 test('writer accepts the platform temporary directory and can prepare it again without cleaning', async () => {
   const outputDir = await mkdtemp(path.join(tmpdir(), 'static-export-native-'));
-  const writer = createNodeArtifactWriter({}, {});
+  const writer = createNodeArtifactWriter({}, { nonemptyReason: ({ count }) => `Output has ${count} existing file.` });
   try {
     await writer.prepare({ outputDir }, {});
     await writer.write({ outputDir, outputFile: 'existing.txt', data: 'saved' });

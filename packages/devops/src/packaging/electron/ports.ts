@@ -5,6 +5,9 @@ export interface FileInfo { kind: 'file' | 'directory' | 'other'; mtimeMs: numbe
 export interface PackagingFilesystemPort {
   exists(required: { path: string }): boolean;
   read(required: { path: string }): Uint8Array;
+  /** Required for npm staging: read at most maxBytes from offset zero, never the whole file.
+   * Optional so adapters used only for other packaging operations keep their existing shape. */
+  readPrefix?(required: { path: string; maxBytes: number }): Uint8Array;
   stat(required: { path: string }): FileInfo;
   entries(required: { path: string }): readonly string[];
   realpath(required: { path: string }): string;
@@ -12,6 +15,7 @@ export interface PackagingFilesystemPort {
   remove(required: { path: string }): void;
 }
 export interface PackageResolverPort { resolve(required: { fromDirectory: string; packageName: string }): string | undefined }
+export interface ProcessRunnerPort { run(required: { command: string; args: readonly string[]; cwd: string; shell: boolean }): { stdout: string; exitCode: number } }
 export interface ArchiveReaderPort {
   header(required: { archivePath: string }): { files?: Record<string, AsarHeaderNode> };
   read(required: { archivePath: string; entryPath: string }): Uint8Array;

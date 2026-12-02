@@ -482,6 +482,15 @@ export function buildSourceControlRegistrations(deps: SourceControlToolDeps, sur
   });
 }
 
+/**
+ * Contributes Source Control's AI tools; called once by the composition root's
+ * `installFirstPartyToolContributors()`, never as an import side effect.
+ * Credential resolution is injected with structural signatures; importing this feature from
+ * credential discovery would close a runtime cycle back through the assistant.
+ */
+export function contributeSourceControlTools(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<SourceControlToolDeps, AssistantSurfaceDeps> {
+  return { domain: "source-control", build: buildSourceControlRegistrations, risk: sourceControlDerivedRisk };
+}
 export function bindSourceControlTools(required: Pick<SourceControlToolDeps, "deps" | "catalog" | "switchedOffPluginSentence" | "buildSourceControlProvider" | "previewCommitExport" | "commitSiteToSourceControl" | "defineSecretCardTool" | "applyPluginCredentialCard" | "findPluginCredentialCard" | "askThenReport" | "credentialSaveToolId" | "credentialFormUriHost" | "backupRepositoryRules" | "credentialText" | "formatCredentialHint" | "reportCredentialFailure" | "assertCredentialFreeField" | "isProjectKeyCreateConflictError">, _optional: Record<string, never> = {}) {
   type HostDeps = Omit<SourceControlToolDeps, keyof typeof required>;
   const build: ToolContributor<HostDeps, AssistantSurfaceDeps>["build"] =

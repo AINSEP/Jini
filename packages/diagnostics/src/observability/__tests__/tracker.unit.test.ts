@@ -84,7 +84,7 @@ describe("one tracker facade", () => {
     const warnings: string[] = [];
     const unavailable = () => { throw new Error("provider configuration detail"); };
     const observability: ObservabilityPort = { ...createNoopObservabilityPort({}), reportError: unavailable, trackOperation: unavailable };
-    const tracker = createTracker({ observability, productAnalytics: { capture: unavailable } }, {
+    const tracker = createTracker({ observability, productAnalytics: { capture: unavailable, identify() {} } }, {
       warn: (message) => { warnings.push(message); throw new Error("logger unavailable"); },
     });
     tracker.capture({ name: event.name, userId: event.userId });
@@ -96,7 +96,7 @@ describe("one tracker facade", () => {
 
   it("observes rejected background delivery without exposing provider details", async () => {
     const warnings: string[] = [];
-    const tracker = createTracker({ productAnalytics: { capture: () => Promise.reject(new Error("provider detail")) } }, { warn: (message) => { warnings.push(message); } });
+    const tracker = createTracker({ productAnalytics: { capture: () => Promise.reject(new Error("provider detail")), identify() {} } }, { warn: (message) => { warnings.push(message); } });
     tracker.capture({ name: event.name, userId: event.userId });
     await Promise.resolve();
     expect(warnings).toEqual([WARNING]);
@@ -179,7 +179,7 @@ describe("one tracker facade", () => {
 it("separates required signal fields from optional properties, context and attributes", async () => {
   const events: ProductEvent[] = [], reports: ErrorReport[] = [], starts: unknown[] = [], metrics: unknown[] = [];
   const tracker = createTracker({
-    productAnalytics: { capture(input) { events.push(input); } },
+    productAnalytics: { capture(input) { events.push(input); }, identify() {} },
     observability: { ...createNoopObservabilityPort({}),
       reportError(input) { reports.push(input); },
       trackOperation(input) { starts.push(input); return { run: fn => fn(), end() {} }; },

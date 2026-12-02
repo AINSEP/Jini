@@ -1,6 +1,9 @@
 /**
  * @module @jini-ai/diagnostics
- * Local text redaction and process-memory diagnostics for host telemetry.
+ * Host HTTP/desktop diagnostic exports: redaction, log collection, manifest building and ZIPs.
+ * Agent-CLI log integrations are optional and caller-parameterized. The AMR slot activates only
+ * when its home/data directory is supplied. Whether this named CLI vocabulary should become a
+ * generic {agent, dir} list remains an owner decision; it must not change silently during cleanup.
  */
 export {
   DIAGNOSTICS_CONTENT_TYPE,

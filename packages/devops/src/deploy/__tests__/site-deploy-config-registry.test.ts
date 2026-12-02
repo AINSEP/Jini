@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  createDeployConfigGeneratorSource,
+  createDeployConfigGeneratorSource, readBundledDeployConfigDescriptors, readDeployConfigTargetIdsFromSource,
   type DeployConfigContributionSpec, type DeployConfigPluginSource, type LoadDeployWorkflowContributions,
 } from '../site/deploy-config-registry.js';
 import type { DeployConfigGeneratorDescriptor, LoadedDeployConfigGenerator } from '../config-descriptors.js';
@@ -100,7 +100,7 @@ describe('createDeployConfigGeneratorSource', () => {
   it('degrades a missing bundled root to no hints rather than a boot failure', () => {
     const { bound, contributionSources } = source([]);
     contributionSources.mockImplementation(() => { throw new Error('no root'); });
-    expect(bound.readBundledDeployConfigDescriptors({ sourceRoot: '/r' })).toEqual([]);
+    expect(readBundledDeployConfigDescriptors({ sourceRoot: '/r', filename, contributionSources })).toEqual([]);
     expect(bound.readBundledDeployConfigCandidatePaths({ sourceRoot: '/r' })).toEqual(['app.json']);
   });
 
@@ -124,7 +124,7 @@ describe('createDeployConfigGeneratorSource', () => {
 describe('readDeployConfigTargetIdsFromSource', () => {
   it('yields no ids for a missing or invalid manifest', () => {
     const { sources } = bundle({ none: null, bad: '{' });
-    expect(source(sources).bound.readDeployConfigTargetIdsFromSource(sources[0]!)).toEqual([]);
-    expect(source(sources).bound.readDeployConfigTargetIdsFromSource(sources[1]!)).toEqual([]);
+    expect(readDeployConfigTargetIdsFromSource({ plugin: sources[0]!, filename })).toEqual([]);
+    expect(readDeployConfigTargetIdsFromSource({ plugin: sources[1]!, filename })).toEqual([]);
   });
 });

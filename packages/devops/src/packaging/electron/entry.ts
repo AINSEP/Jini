@@ -1,8 +1,30 @@
-export * from './ports.js';
-export * from './policies.js';
+export type {
+  FileInfo,
+  PackagingFilesystemPort,
+  PackageResolverPort,
+  ArchiveReaderPort,
+  ImportReaderPort,
+  RuntimeResolverPort,
+  ImportAliasPort,
+  WorkspacePackagePackerPort,
+  SnapshotPort,
+  SleepPort,
+} from './ports.js';
+export type { Target, StalenessShell, TreeQuietFormatters } from './policies.js';
+export {
+  treeQuietProblems,
+  isBundleInput,
+  shellStalenessFailure,
+  parseNpmLsPaths,
+  prebuildTarget,
+  resolveTargets,
+  resolveNpmLsCommand,
+  strippableReason,
+} from './policies.js';
 export * from './archive.js';
 export * from './staging.js';
 export * from './imports.js';
+export * from './stability.js';
 export * from './node.js';
 export * from './asar-adapter.js';
 export * from './optional-peers.js';
