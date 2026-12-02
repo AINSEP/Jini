@@ -265,6 +265,18 @@ recovery tool definitions. Ids, permissions, side effects, the actor-class rule 
 
 Bind it once at the host's recovery registration site and reuse that one array everywhere.
 
+### Recovery registration binding (`@jini-ai/db/recovery/tool-registrations`)
+
+`bindRecoveryTools(required, optional = {})` reuses the recovery registration engine with
+host-injected authorization, restore hooks, gateway functions, the shared operation lock,
+confirmation transport, metadata, catalog, permissions and dialog copy. The host supplies no
+server-framework object to the engine. Its returned builder and contributor retain their
+existing calling conventions.
+
+`RecoveryToolBindingDeps<TGatewayDeps>` is the structural dependency slice for that binding;
+the host supplies its gateway dependency type without importing a composition-root deps bag
+into the domain. `RecoveryToolDeps` remains the smaller contract for the lower-level handlers.
+
 ## Design decisions
 
 - [Operational history is a bounded read surface](docs/decisions/DR-001-bounded-operational-timeline.md).

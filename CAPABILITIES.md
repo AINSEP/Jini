@@ -157,6 +157,7 @@ persistence-adapter · [README](packages/db/README.md)
 | `@jini-ai/db/migrate` | Apply ordered, checksum-checked migrations to the host's ledger. | `assertValidSteps`, `hasLedger`, `runMigrations` | node | Tovu: website |
 | `@jini-ai/db/package.json` | Read published package metadata; static JSON, no callable exports. | `name`, `version`, `exports` metadata | node | none yet |
 | `@jini-ai/db/transfer` | Plan complete snapshots and transactional Postgres COPY using explicit host layouts. | `planTransfer`, `runCopy`, `createPsqlPostgresTarget` | node | Tovu: website |
+| `@jini-ai/db/recovery/tool-registrations` | Bind recovery tools to injected gateway, authorization, lock and confirmation ports. | `bindRecoveryTools`, `buildRecoveryRegistrations`, `contributeRecoveryTools`, `RecoveryToolBindingDeps` | node | Tovu: website |
 | `@jini-ai/db/tools` | Read/restore/transfer tool catalogs and handlers with injected authorization and surfaces. | `createDatabaseReadTools`, `createDatabaseTransferTools`, `createRestorePoint` | node | Tovu: website |
 | `@jini-ai/db/kernel/store-copy` | Copy selected schemas between borrowed Postgres kernels after comparing ledgers. | `readCatalog`, `nonEmptyTables`, `assertLedgersAgree` | node | Tovu: website |
 

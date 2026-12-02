@@ -23,6 +23,18 @@ export interface RecoveryToolDeps {
   deepLinkRestorePointLookup: DeepLinkRestorePointLookupPort;
 }
 
+/**
+ * The exact dependency slice read by the bound recovery handlers and restore hooks. Declared
+ * structurally so a host can pass its route deps without a back-edge into its composition root
+ * or a server-framework dependency. The gateway's storage and token policy remain host-owned.
+ */
+export interface RecoveryToolBindingDeps<TGatewayDeps = unknown> extends RecoveryToolDeps,
+  Pick<BuildRestoreHooksInput, "idGen" | "databaseLedgerRepo" | "migrationRunsRepo"> {
+  dbOps: RecoveryToolDeps["dbOps"] & BuildRestoreHooksInput["dbOps"];
+  siteStatusRepo: BuildRestoreHooksInput["siteStatus"];
+  gatedMutations: { gatewayDeps: TGatewayDeps };
+}
+
 type RestorePreparation = { restorePointId: string; plan: { planId: string; planHash: string }; createdAt: string | undefined };
 
 export interface RecoveryToolHost<D extends RecoveryToolDeps> {
@@ -335,9 +347,7 @@ export function contributeRecoveryTools<D extends RecoveryToolDeps>({ host }: { 
 type WithGatewayDeps<TFn, TDeps> = TFn extends (input: infer TInput, ...rest: infer TRest) => infer TOut
   ? (input: Omit<TInput, "deps"> & { deps: TDeps }, ...rest: TRest) => TOut : never;
 
-export function bindRecoveryTools<D extends RecoveryToolDeps & Pick<BuildRestoreHooksInput, "idGen" | "databaseLedgerRepo" | "migrationRunsRepo"> & {
-  siteStatusRepo: BuildRestoreHooksInput["siteStatus"]; dbOps: RecoveryToolDeps["dbOps"] & BuildRestoreHooksInput["dbOps"]; gatedMutations: { gatewayDeps: unknown };
-}>(required: Omit<RecoveryToolHost<D>, "plan" | "confirm" | "execute" | "describe" | "confirmedRestore" | "buildRestoreHooks"> & {
+export function bindRecoveryTools<D extends RecoveryToolBindingDeps>(required: Omit<RecoveryToolHost<D>, "plan" | "confirm" | "execute" | "describe" | "confirmedRestore" | "buildRestoreHooks"> & {
   buildRestoreHooks(input: Omit<BuildRestoreHooksInput, "planHashOf" | "resolveActorClassIdentity">): ReturnType<typeof buildRestoreHooks>;
   gatewayPlan: WithGatewayDeps<typeof gatewayPlan, D["gatedMutations"]["gatewayDeps"]>; gatewayConfirm: WithGatewayDeps<typeof gatewayConfirm, D["gatedMutations"]["gatewayDeps"]>;
   gatewayExecute(input: Omit<Parameters<typeof gatewayExecute>[0], "hooks" | "deps"> & { deps: D["gatedMutations"]["gatewayDeps"]; hooks: ReturnType<typeof buildRestoreHooks> }): ReturnType<ReturnType<typeof buildRestoreHooks>["executeMutation"]>;
