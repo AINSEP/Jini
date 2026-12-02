@@ -15,6 +15,12 @@ function parsePendingEntry(state: unknown): ConnectorAuthorizationPending {
 /** Connector callback-origin validation and search/display sorting; no React, transport or DOM. */
 import type {
   Connector,
+  ConnectorAction,
+  ConnectorActionFlags,
+  ConnectorAuthorizationPending,
+  ConnectorAuthorizationPendingState,
+  ConnectorActionResult,
+  ProviderTab,
   ConnectorStatusMap,
   ConnectorPanelAlert,
   ConnectorStatus,
