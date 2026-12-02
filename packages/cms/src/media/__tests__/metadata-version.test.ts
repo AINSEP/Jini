@@ -88,3 +88,24 @@ test("a future observed version is a conflict rather than permission to overwrit
     .rejects.toBeInstanceOf(MediaVersionConflictError);
   expect(await deps.mediaRepo.findById(input)).toStrictEqual(media);
 });
+
+test("three concurrent metadata edits exhaust the retry budget without overwriting the winner", async () => {
+  const { deps, media, input } = fixture();
+  const compareAndSet = deps.mediaRepo.saveIfVersion.bind(deps.mediaRepo);
+  const attempted: number[] = [];
+  // Model a competing writer winning each transaction, using the real repo's CAS to refuse ours.
+  const mediaRepo = {
+    findById: deps.mediaRepo.findById.bind(deps.mediaRepo), findBySlug: deps.mediaRepo.findBySlug.bind(deps.mediaRepo),
+    list: deps.mediaRepo.list.bind(deps.mediaRepo), save: deps.mediaRepo.save.bind(deps.mediaRepo), remove: deps.mediaRepo.remove.bind(deps.mediaRepo),
+    saveIfVersion: async (request: Parameters<typeof compareAndSet>[0]) => {
+      attempted.push(request.ifVersion);
+      await deps.mediaRepo.save({ ...media, version: request.ifVersion + 1, caption: `Concurrent edit ${attempted.length}` });
+      return compareAndSet(request);
+    },
+  };
+  const pending = updateMediaMetadata({ deps: { ...deps, mediaRepo }, input: { ...input, caption: "My edit" } });
+  await expect(pending).rejects.toBeInstanceOf(MediaConflictError);
+  await expect(pending).rejects.toThrow("media 'photo' kept changing; re-read it and retry");
+  expect(attempted).toEqual([7, 8, 9]);
+  expect(await deps.mediaRepo.findById(input)).toStrictEqual({ ...media, version: 10, caption: "Concurrent edit 3" });
+});

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { siteFooter, siteFooterRich, siteHeader, siteNav } from "../layout.js";
 import type { SiteRenderContext } from "../../../render-context.js";
 
@@ -6,6 +6,31 @@ const ctx = (over: Partial<SiteRenderContext> = {}): SiteRenderContext => ({
   siteTitle: "Acme & Co", route: "home", posts: [], products: [], themeName: "Fresh",
   widgetRegions: {}, widgetInlineResolved: new Map(), mediaTransformVersions: new Map(),
   mediaAssetMetadata: new Map(), assignedTerms: [], ...over,
+});
+
+it("falls back to the site brand and omits an absent navigation CTA", () => {
+  const html = siteNav(ctx(), {});
+  expect(html).toContain('<a class="brand" href="/">Acme &amp; Co</a>');
+  expect(html).toContain('<nav class="nav-menu"><ul class="nav-list"></ul></nav>');
+  expect(html).not.toContain('nav-cta');
+  expect(siteNav(ctx(), { cta: { href: "/join", label: "Join & learn" } })).toContain(
+    '<a class="btn btn--primary nav-cta" href="/join">Join &amp; learn</a>',
+  );
+});
+
+it("defaults footer legal copy to the pinned year and the selected brand", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2031-06-15T12:00:00Z"));
+    const fallback = siteFooterRich(ctx(), {});
+    expect(fallback).toContain('<div class="footer__brandcol"><a class="brand" href="/">Acme &amp; Co</a><div class="footer__socials"></div></div>');
+    expect(fallback).toContain('<div class="wrap footer__bottom"><span>© 2031 Acme &amp; Co</span><span class="theme-badge">theme: Fresh</span></div>');
+    expect(siteFooterRich(ctx(), { brand: "Atlas <Press>" })).toContain(
+      '<div class="wrap footer__bottom"><span>© 2031 Atlas &lt;Press&gt;</span>',
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("only shows the escaped tagline on a non-compact header", () => {
