@@ -689,31 +689,31 @@ it('an alternative submit action collects checked fields and carries its own act
 
 // Exact hashes include the intended detail-layout fix (c4c19234) and shared requiredUnless script
 // (4b31ffd20), plus live requiredWhen marks, saved-value presence and input-driven requirement refresh,
-// and the shared coarse-pointer 44px rule (1e4b1d4ba). w2-150 also reworded the emitted sandbox
-// comment after retiring MCP_UI_VIEW_SANDBOX; executable behavior and all other bytes stay pinned.
+// and the shared coarse-pointer 44px rule (1e4b1d4ba); all other emitted bytes stay pinned. (w2-150's
+// reworded sandbox comment was reverted with MCP_UI_VIEW_SANDBOX in a742ca6ea, so these are main's hashes.)
 describe('renderFormDocument exact output', () => {
   const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
   const cases: ReadonlyArray<readonly [string, FormSurfaceSpec, string]> = [
-    ['shared spec with an untargeted cancel', SPEC, '8ad91fd210ec956206bd1310365c1b068489c82927b861d593d88cb6bdec2e7a'],
-    ['minimal spec with no cancel', { title: 'T', fields: [], submitLabel: 'Go', toolName: 'tool' }, '9823179cc2f227a961a176dfe0536f21ff844f6844f928b6bfd3dca5f79315a9'],
+    ['shared spec with an untargeted cancel', SPEC, '88456a44ae191f4c7e6916d0b24d00928512669b91b6a10375c5444206bed783'],
+    ['minimal spec with no cancel', { title: 'T', fields: [], submitLabel: 'Go', toolName: 'tool' }, '29697e98694ad35f3a36add8f0acd55ef056f7baab40fab78081e1a1986da634'],
     ['every option, with a tool-routed cancel', {
       ...SPEC, warning: 'Careful <now>', danger: true,
       fields: [...SPEC.fields, { kind: 'string', name: 'key', label: 'Key', secret: true, multiline: true }],
       additionalSubmitActions: [{ id: 'later', label: 'Later', params: { when: 'later' } }],
       cancel: { label: 'Stop', toolName: 'cancel_tool', params: { reason: 'x' } },
       text: { working: 'W', showSecret: 'Reveal' }, app: { appName: 'a', appVersion: '2' }, lang: 'fr', tokens: { '--jini-mcpui-bg': '#000' },
-    }, 'cff1743545db6ecb3e6a1549099c6f073a244a00b58641e2aa49d1fc016bf07c'],
-    ['a cancel tool with no params', { ...SPEC, cancel: { label: 'Stop', toolName: 'cancel_tool' } }, 'beb56a8d74b7f2a92f6ed6b6fd10567f6c4e8110621e88f492d4f93f5c6942d6'],
+    }, '87f4436a899c4755d57685f22fafd931bf74a61cf2fcdd6f3c4b790a57238106'],
+    ['a cancel tool with no params', { ...SPEC, cancel: { label: 'Stop', toolName: 'cancel_tool' } }, 'c517d0082ddfc19b09bc4d179ff3ebc8563f73aad83c9ec5c53a03067e950cb0'],
   ];
   it.each(cases)('%s', (_name, spec, expected) => {
     expect(digest(renderFormDocument(spec))).toBe(expected);
   });
 
   it('pins the framed resource wrapper', () => {
-    expect(digest(buildFormSurface({ ...SPEC, uri: 'ui://h/f/1', preferredFrameSize: ['1px', '2px'] }))).toBe('34dab79d08c5b660fb9c4d45029131da3213a1418cb8714fdd1bc62456a34493');
+    expect(digest(buildFormSurface({ ...SPEC, uri: 'ui://h/f/1', preferredFrameSize: ['1px', '2px'] }))).toBe('958b23cc72ad76be17fb54ecc9a6e0e3bb9eec240cf5ded51539c46668182f0c');
   });
 
   it('pins the unframed resource wrapper', () => {
-    expect(digest(buildFormSurface({ ...SPEC, uri: 'ui://h/f/2' }))).toBe('f60c976e001f34b3bce8e21bc1e96a2fa03fe1d9be3928d59ac2fa0bf756ee07');
+    expect(digest(buildFormSurface({ ...SPEC, uri: 'ui://h/f/2' }))).toBe('48fb3c91b3a0ecf9ad7b94f97adec74851eda49b9465760ca9ae147cf98ad392');
   });
 });
