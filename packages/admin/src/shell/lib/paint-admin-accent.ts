@@ -29,3 +29,12 @@ export function paintAdminAccent({ accent: accentColor, root, deps }: { accent: 
   root.setAttribute("data-admin-accent", ink === "#ffffff" ? "" : "light");
 }
 
+/** Bind the injected contrast resolver to the appearance hooks' painter contract. */
+export function createAdminAccentPainter(
+  { readableTextColor }: Parameters<typeof paintAdminAccent>[0]["deps"],
+  _optional: Record<string, never> = {},
+) {
+  return ({ accentColor, root }: { accentColor: string | undefined; root: HTMLElement }, _options: Record<string, never> = {}) =>
+    paintAdminAccent({ accent: accentColor, root, deps: { readableTextColor } }, {});
+}
+
