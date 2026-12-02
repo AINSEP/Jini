@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as agentPluginBindings from '../agent-plugins.js';
 import * as fsBindings from '../fs.js';
 import * as processBindings from '../process.js';
+import * as revisionBindings from '../revisions.js';
 
 const root = new URL('../../', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8')) as {
@@ -13,6 +14,7 @@ const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
 /** One subpath per binding family; a later lane adds its own entry in its own commit. */
 const SURFACE: Readonly<Record<string, { readonly module: object; readonly names: readonly string[] }>> = {
   './agent-plugins': { module: agentPluginBindings, names: ['createNodeAgentPluginEffects'] },
+  './revisions': { module: revisionBindings, names: ['createNodeRevisionRuntime'] },
   './fs': { module: fsBindings, names: ['createAtomicWriterPort', 'createFileLockPort'] },
   './process': { module: processBindings, names: ['createProcessControlPort', 'createSpawnPort', 'nodeCommandShell', 'nodeSpawnPort'] },
 };
