@@ -56,7 +56,7 @@ describe('createLocalDaemonDiscovery', () => {
     } });
 
     const discover = createLocalDaemonDiscovery({ dataDir });
-    await expect(discover({ env: process.env })).resolves.toBe('http://127.0.0.1:54213');
+    await expect(discover({ env: process.env }, { timeoutMs: 800 })).resolves.toBe('http://127.0.0.1:54213');
   });
 
   it('discovers the url from an explicit registryPath, taking precedence over dataDir', async () => {
@@ -81,13 +81,13 @@ describe('createLocalDaemonDiscovery', () => {
     } });
 
     const discover = createLocalDaemonDiscovery({ dataDir, registryPath });
-    await expect(discover({ env: process.env })).resolves.toBe('http://127.0.0.1:9999');
+    await expect(discover({ env: process.env }, { timeoutMs: 800 })).resolves.toBe('http://127.0.0.1:9999');
   });
 
   it('resolves null (not rejects) when no registry file exists at all', async () => {
     const dataDir = await makeTempDataDir();
     const discover = createLocalDaemonDiscovery({ dataDir });
-    await expect(discover({ env: process.env })).resolves.toBeNull();
+    await expect(discover({ env: process.env }, { timeoutMs: 800 })).resolves.toBeNull();
   });
 
   it('resolves null for a stale record whose recording process has actually exited — would incorrectly resolve without the liveness check', async () => {
@@ -102,7 +102,7 @@ describe('createLocalDaemonDiscovery', () => {
     } });
 
     const discover = createLocalDaemonDiscovery({ dataDir });
-    await expect(discover({ env: process.env })).resolves.toBeNull();
+    await expect(discover({ env: process.env }, { timeoutMs: 800 })).resolves.toBeNull();
   });
 
   it('throws synchronously at build time when neither dataDir nor registryPath is given', () => {
