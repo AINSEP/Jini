@@ -168,7 +168,7 @@ it('rollback does not remove a non-directory at the failed publication destinati
   f.publish.mockRejectedValueOnce(failure);
   // Use a real regular-file Stats instance; Node does not expose its constructor.
   const stats = statSync(new URL(import.meta.url));
-  const lstat = (async () => stats) as typeof f.options.lstat;
+  const lstat = vi.fn<typeof f.options.lstat>().mockResolvedValue(stats);
   await expect(installUploadedAgentPlugin({ ...f.input, replace: true }, { ...f.options, lstat })).rejects.toBe(failure);
   expect(f.lifecycle.removeFrozenPackageTree).not.toHaveBeenCalled();
   expect(f.lifecycle.restoreStagedTrees).toHaveBeenCalledExactlyOnceWith({

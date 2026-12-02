@@ -56,7 +56,7 @@ function bodyFixture(_required: Record<string, never>) {
     bodyHtml: null, bodyJson: { type: "doc", content: [missing, cover, paragraph] }, status: "published", updatedAt: "", version: 1 };
   const ctx: SiteRenderContext = { siteTitle: "Atlas", route: "post", posts: [], post, products: [], themeName: null,
     widgetRegions: {}, widgetInlineResolved: new Map(), mediaTransformVersions: new Map([["public", 3]]),
-    mediaAssetMetadata: new Map([["cover", { width: 640, height: 480, contentType: "image/png", cssClass: null, htmlAttributes: null }]]), assignedTerms: [] };
+    mediaAssetMetadata: new Map([["cover", { width: 640, height: 480, slug: null, contentType: "image/png", cssClass: null, htmlAttributes: null }]]), assignedTerms: [] };
   return { ctx, post, missing, cover, paragraph };
 }
 

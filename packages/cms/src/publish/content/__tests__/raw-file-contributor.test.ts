@@ -212,7 +212,11 @@ it.each([
   expect(f.files.store.get("note.txt")?.toString()).toBe("old");
 });
 
-it.each([[], ["wrong"], ["extra", "blob"]])("requires exactly the advertised checksum blob %j", async requiredBlobs => {
+it.each([
+  { requiredBlobs: [] },
+  { requiredBlobs: ["wrong"] },
+  { requiredBlobs: ["extra", "blob"] },
+])("requires exactly the advertised checksum blob $requiredBlobs", async ({ requiredBlobs }) => {
   const f = await stagedFile({});
   expect(await f.handler.precheck({ entity: { ...f.entity, requiredBlobs } }))
     .toBe("The raw file has an invalid address, size, mode or checksum.");
