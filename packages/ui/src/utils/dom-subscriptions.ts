@@ -9,13 +9,30 @@
 // despite having no feature-specific logic in their bodies — see
 // archived UI provenance ledger for the reclassification note.
 
+interface ViewportSize {
+  width: number;
+  height: number;
+}
+
+/** The current viewport size, or a zero-size fallback outside the browser (SSR). */
+export function getViewportSize(): ViewportSize {
+  if (typeof window === 'undefined') return { width: 0, height: 0 };
+  return { width: window.innerWidth, height: window.innerHeight };
+}
+
+/** The document body, or `null` outside the browser (SSR). */
+export function getDocumentBody(): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  return document.body;
+}
+
 /**
  * Fires `onClose` on a `pointerdown` outside `container.current`, or on
  * non-composing Escape anywhere. A no-op subscription outside the browser (SSR).
  *
  * Uses `pointerdown` (not `mousedown`/`click`) to match every real popover/
  * dropdown call site that dismisses on outside interaction (verified against
- * `BrowserViewportControls` in `packages/ui/src/browser/
+ * `ViewportSwitcher`/`BrowserViewportControls` in `packages/ui/src/browser/
  * useDismissOnOutsideOrEscape.ts`'s callers) — it fires before `mouseup`-based
  * text selection can interfere and covers touch input `click` doesn't.
  *
@@ -61,4 +78,47 @@ export function subscribeWindowEvent(
   if (typeof window === 'undefined') return () => {};
   window.addEventListener(eventName, onEvent);
   return () => window.removeEventListener(eventName, onEvent);
+}
+
+/**
+ * Fires `onVisible` when the tab regains focus or becomes visible again
+ * (e.g. returning from an external OAuth/redirect tab) — skipped while the
+ * tab itself is hidden, since `visibilitychange` also fires on the way out.
+ * A no-op subscription outside the browser (SSR).
+ */
+export function subscribeVisibleFocusOrVisibilityChange({ onVisible }: { onVisible: () => void }, _optional: Record<string, never> = {}): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => {
+    if (document.visibilityState === 'hidden') return;
+    onVisible();
+  };
+  window.addEventListener('focus', handler);
+  document.addEventListener('visibilitychange', handler);
+  return () => {
+    window.removeEventListener('focus', handler);
+    document.removeEventListener('visibilitychange', handler);
+  };
+}
+
+/** Runs `callback` every `ms` via `window.setInterval`; the returned
+ *  function clears it. A no-op outside the browser (SSR). */
+export function scheduleInterval({ callback, ms }: { callback: () => void; ms: number }, _optional: Record<string, never> = {}): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const id = window.setInterval(callback, ms);
+  return () => window.clearInterval(id);
+}
+
+/** Runs `callback` once after `ms` via `window.setTimeout`; the returned
+ *  function cancels it. A no-op outside the browser (SSR). */
+export function scheduleTimeout({ callback, ms }: { callback: () => void; ms: number }, _optional: Record<string, never> = {}): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const id = window.setTimeout(callback, ms);
+  return () => window.clearTimeout(id);
+}
+
+/** Opens `url` in a new tab (`noopener,noreferrer`); a no-op outside the
+ *  browser (SSR). */
+export function openExternalUrl({ url }: { url: string }, _optional: Record<string, never> = {}): void {
+  if (typeof window === 'undefined') return;
+  window.open(url, '_blank', 'noopener,noreferrer');
 }

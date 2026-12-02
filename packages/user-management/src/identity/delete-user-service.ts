@@ -42,6 +42,11 @@ export class SelfDeleteError extends Error {}
  *  file, so every consumer throws (and every route maps) the exact same error identity. */
 export class UserInTrashError extends Error {}
 
+/** OWNER DECISION 2026-09-24 (delete-user plan v2, decision 7) — thrown by `create` when the
+ *  requested username belongs to a principal currently in the Trash: the username stays reserved
+ *  until that principal is restored or purged. Maps to 409 `USERNAME_IN_TRASH`. */
+export class UsernameInTrashError extends Error {}
+
 /** Host-bound user Trash operation; storage and mutation stay injected. */
 export type RemoveUserFn = (required: {
   workspaceId: UUID;

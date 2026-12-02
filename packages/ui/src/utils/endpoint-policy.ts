@@ -36,9 +36,12 @@
  */
 
 import {
-  isLoopbackApiHost,
-  isBlockedExternalApiHostname,
+  isLoopbackApiHost as isLoopbackEndpointHost,
+  isBlockedExternalApiHostname as isBlockedEndpointHost,
 } from '@jini-ai/core/net';
+
+// Preserve the UI's published names and object signatures as aliases of the owner.
+export { isLoopbackEndpointHost, isBlockedEndpointHost };
 
 /**
  * Whether `raw` is an endpoint this UI will accept: an absolute `http(s)` URL
@@ -62,6 +65,6 @@ export function isAllowedEndpointUrl({ raw }: { raw: string }): boolean {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
   const hostname = parsed.hostname.toLowerCase();
-  if (isLoopbackApiHost({ hostname })) return true;
-  return !isBlockedExternalApiHostname({ hostname });
+  if (isLoopbackEndpointHost({ hostname })) return true;
+  return !isBlockedEndpointHost({ hostname });
 }

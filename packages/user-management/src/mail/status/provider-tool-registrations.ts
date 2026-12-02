@@ -1,3 +1,4 @@
+import type { ToolContributor } from "@jini-ai/core";
 import { requireMailToolPermission as permission, readProviderId } from "./tool-helpers.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/mail-status";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
@@ -116,4 +117,9 @@ export function buildMailProviderRegistrations(deps: MailProviderToolDeps, _opti
       return { activated: false, ...plan, credentialSetup: deps.issueCredentialSetup({ setupToolId: "credential_save", prefill }, {}), followUps: followUps(plan) };
     },
   }, rules: [forbiddenRule({ domainPrefix: "MAIL_PROVIDERS", error: ForbiddenError })] }) });
+}
+
+/** Registers the provider configuration tools under their own contributor domain. */
+export function contributeMailProviderTools(_optional: Record<string, never> = {}): ToolContributor<MailProviderToolDeps, AssistantSurfaceDeps> {
+  return { domain: "system-mail-providers", build: buildMailProviderRegistrations, risk: mailProviderDerivedRisk };
 }

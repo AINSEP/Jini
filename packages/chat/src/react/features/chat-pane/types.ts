@@ -463,6 +463,7 @@ export interface AgentRuntimePickerProps {
   onRescan?: () => void;
   scanning?: boolean;
   daemonOnline?: boolean;
+  placement?: RuntimePickerPlacement;
   executionMode?: 'local' | 'api';
   apiModeAvailable?: boolean;
   onExecutionModeChange?: (mode: 'local' | 'api') => void;

@@ -263,3 +263,5 @@ export const newsletterAgentToolCatalog: AgentToolDefinition[] = [
     },
   },
 ];
+
+export type { AgentToolActorClassRule } from "@jini-ai/core";

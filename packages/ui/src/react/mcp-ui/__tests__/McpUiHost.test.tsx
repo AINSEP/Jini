@@ -25,7 +25,7 @@ describe('McpUiHost', () => {
     expect(iframe.src).toBe(SANDBOX_URL.href);
     // AppRenderer's own hardcoded default (verified against the installed @mcp-ui/client bundle) —
     // this package no longer controls the sandbox attribute value directly, unlike the old srcdoc
-    // implementation.
+    // implementation's MCP_UI_VIEW_SANDBOX constant.
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-forms');
     // Never a srcdoc document anymore — the View reaches the DOM only via the sandbox proxy relay.
     expect(iframe.hasAttribute('srcdoc')).toBe(false);
@@ -54,9 +54,9 @@ describe('McpUiHost', () => {
     expect(wrapper.style.colorScheme).toBe('normal');
   });
 
-  it('uses the supplied initial height before a size report', () => {
+  it('uses the supplied fixed height when autoResize is off', () => {
     const { container } = render(
-      <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} initialHeight={140} />,
+      <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} autoResize={false} initialHeight={140} />,
     );
     const wrapper = container.querySelector('[data-mcpui-host]') as HTMLElement;
     expect(wrapper.style.height).toBe('140px');
@@ -127,3 +127,11 @@ describe('McpUiHost', () => {
     });
   });
 });
+
+  it('uses the supplied initial height before a size report', () => {
+    const { container } = render(
+      <McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} initialHeight={140} />,
+    );
+    const wrapper = container.querySelector('[data-mcpui-host]') as HTMLElement;
+    expect(wrapper.style.height).toBe('140px');
+  });

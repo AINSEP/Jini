@@ -1,3 +1,4 @@
+export type { MailProviderCredentialInput, MailProviderOperationCode } from "@jini-ai/core/contracts/site/cms-mail";
 import type { MailProviderCredentialInput, MailProviderOperationCode } from "@jini-ai/core/contracts/site/cms-mail";
 import { SettingsRevisionConflictError } from "@jini-ai/core/settings";
 import type { ProjectKeysPort } from "@jini-ai/user-management/project-keys/service";

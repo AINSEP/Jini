@@ -2,21 +2,44 @@
  * @module @jini-ai/ui — product-neutral UI primitives and feature surfaces.
  *
  * Presentation and ownership:
+ * - Progress-card copy is host-supplied because job kinds and branded messages
+ *   belong to the product. Neutral status defaults and accessibility labels are
+ *   translated; dynamic item labels are already host content and are not.
+ * - Progress supports determinate and indeterminate work. Adapters return full
+ *   lists; display caps belong to the component so source data stays complete.
+ *   Structural adapter inputs avoid a dependency on any product's DTO package.
+ * - ProgressCard and ListDetailPanel are presentational: hosts supply data,
+ *   selection, renderers, loading slots and visual styling. Transport ports
+ *   would have no behavior to abstract. Product analytics, filtering and actions
+ *   stay with the host. File-operation adapters classify tool names; shell-command
+ *   parsing is a separate concern, not part of the progress display.
+ * - Browser history has a real, SSR-safe storage default. Bridge registration
+ *   defaults to a no-op because only a host can define its external bridge.
+ *   Navigation-stack configuration is local state, so it needs no port wirer.
+ *   Outside-click/Escape subscriptions belong to the shared browser hooks.
+ * - Asset-tree root listings intentionally include nested files alongside
+ *   drill-down folders; non-root listings contain only the current directory.
+ *   This asymmetry is part of the existing tree contract, not an accidental
+ *   omission of root filtering.
  * - Memory is a settings/data-management surface, not chat. Connector catalog
  *   reconciliation and connector types belong to features/connectors; memory
  *   adds only its own pending-authorization and single-item conveniences.
- * - FileDropzone owns native browse/drop interactions and their display
+ * - FileDropzone owns native browse/drop/paste interactions and their display
  *   variants. Directory walking and file-transfer logic live in utils/file-transfer
- *   for shared clipboard and directory-transfer behavior.
+ *   so dropzones and asset trees share one implementation.
  *
  * Rendering contracts:
+ * - Hosts opt into real sandbox behavior for version-manager previews through
+ *   resolvePreviewDocument. Its identity fake is a dependency default, not a
+ *   claim that the renderer core is missing. Viewport toggles reuse viewer-shell.
  * - sandboxed-document and srcdoc/build have distinct builder and bridge
  *   contracts. The canonical splice helpers come from srcdoc/build and can fall
  *   back to DOMParser; the StringOnly aliases preserve html-utils' prepend/append
  *   fallback. Choosing one fallback for both would change public behavior.
  *
- * The HTML editor uses the dedicated @jini-ai/ui/html-editor entry so
- * ordinary root imports do not load its editor dependencies. See packages/ui/README.md for package scope.
+ * Heavy editors use dedicated @jini-ai/ui/sketch-editor and
+ * @jini-ai/ui/html-editor entries so ordinary root imports do not
+ * load their editor dependencies. See packages/ui/README.md for package scope.
  */
 export * from './features/i18n/index.js';
 export * from './features/admin-widgets/index.js';
@@ -131,3 +154,49 @@ export * from './utils/zip.js';
 export * from './utils/sse.js';
 
 export * from './utils/design-md.js';
+
+export {
+  FILE_SYSTEM_READ_ERROR_MESSAGE,
+  createFileSystemReadError,
+  isFileSystemReadError,
+} from './utils/file-system-errors.js';
+
+// `filesFromDataTransfer`/`filesFromFileSystemEntry`/`filesFromClipboardData`/
+// `normalizePastedFile`/`extensionForMimeType`/`shouldIgnoreClipboardFilePaste`
+// live in `./file-transfer.js` but are deliberately NOT re-exported here —
+// `features/asset-tree-browser/index.js` already re-exports them (its own
+// pre-existing public surface, unchanged by the 2026-07-18 promotion into
+// this file) and is itself part of this package's top-level barrel; adding a
+// second `export *` source for the same names would make them ambiguous
+// (TypeScript/Rollup silently drop a name duplicated across `export *`
+// sources) at `packages/ui/src/index.ts`.
+
+export { isImeComposing } from './utils/ime-composing.js';
+
+export {
+  SUCCESS_SOUNDS,
+  FAILURE_SOUNDS,
+  DEFAULT_SUCCESS_SOUND_ID,
+  DEFAULT_FAILURE_SOUND_ID,
+  playSound,
+  previewSuccess,
+  previewFailure,
+  notificationPermission,
+  requestNotificationPermission,
+  showCompletionNotification,
+} from './utils/notifications.js';
+export type {
+  SoundId,
+  SoundOption,
+  CompletionNotificationOpts,
+  CompletionNotificationResult,
+} from './utils/notifications.js';
+
+export { isMacPlatform } from './utils/platform.js';
+
+export { smoothScrollToTop } from './utils/smooth-scroll-to-top.js';
+
+export {
+  DEFAULT_VISUAL_STABILITY_STORAGE_KEY,
+  isVisualStabilityMode,
+} from './utils/visual-stability.js';

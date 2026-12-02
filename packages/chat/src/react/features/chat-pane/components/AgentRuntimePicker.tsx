@@ -152,13 +152,14 @@ export function AgentRuntimePicker({
   agentHandle, agents, nativeToolPolicy, value, onChange, onRescan,
   scanning = false,
   daemonOnline = true,
+  placement = 'up',
   executionMode = 'local',
   apiModeAvailable = false,
   onExecutionModeChange, byokRuntime, onByokModelChange,
 }: AgentRuntimePickerProps & { useAgentHandleHook?: typeof useAgentHandle; useAgentRuntimePickerHook?: typeof useAgentRuntimePicker; useTHook?: typeof useT; useOverlayContainerHook?: typeof useOverlayContainer }) {
   const base = useAgentHandleHook({ agentHandle });
   const t = useTHook();
-  const picker = useAgentRuntimePickerHook({ agents, value, t, executionMode, byokRuntime });
+  const picker = useAgentRuntimePickerHook({ agents, value, placement, t, executionMode, byokRuntime });
 
   // The one branch this component makes. Everything below the mode buttons describes a detected CLI
   // — the agent radios, its model and reasoning selects, and the PATH rescan — and none of it is

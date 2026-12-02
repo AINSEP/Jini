@@ -1,3 +1,4 @@
+import type { ToolContributor } from "@jini-ai/core";
 import { requireMailToolPermission as permission } from "./tool-helpers.js";
 import type {
   MailActivityDeps,
@@ -180,4 +181,9 @@ export function buildMailDeliveryRegistrations(
     { error: MailActivityUnavailableError, code: "MAIL_DELIVERY_UNAVAILABLE" },
     { error: MailSuppressionsUnavailableError, code: "MAIL_DELIVERY_UNAVAILABLE" },
   ] }) });
+}
+
+/** Registers the delivery visibility tools under their own contributor domain, with the host-bound capture-clear planner. */
+export function contributeMailDeliveryTools(collaborators: MailDeliveryToolCollaborators, _optional: Record<string, never> = {}): ToolContributor<MailDeliveryToolDeps, AssistantSurfaceDeps> {
+  return { domain: "system-mail-delivery", build: (deps, surfaces) => buildMailDeliveryRegistrations({ deps, surfaces, collaborators }), risk: mailDeliveryDerivedRisk };
 }

@@ -1,4 +1,18 @@
-// Framework-free rules and contracts used by hosts. Feature entries own the wider APIs.
+// `@jini-ai/ui/core` — the framework-free half of this package: types, decision rules,
+// catalogs, and host port contracts for settings and other UI surfaces. No React, no DOM.
+//
+// This is the former `@jini-ai/ui-core` package, folded in here (2026-08-01) once it became
+// clear it was never a standalone package — it was always the framework-free half of THIS
+// package's features, split out only because nothing else made that pairing discoverable. See
+// this package's README for the full feature map and the `ui-core`/`ui`/`admin` boundary table.
+//
+// Every export below is a relative re-export of the exact same file the old `@jini-ai/ui-core`
+// package's own `src/index.ts` pointed at (now living under `features/<domain>/` alongside — but
+// never importing — that feature's `react/` half). Deliberately NOT `export * from
+// './features/<domain>/index.js'`: each feature's own barrel also re-exports its React
+// components, which would break the "importable without React" guarantee this subpath exists to
+// provide. List the framework-free files by name instead.
+
 export { ACCENT_SWATCH_PRESETS } from './features/appearance/constants.js';
 export {
   groupPresets,
@@ -100,3 +114,9 @@ export {
 export type { SkillWritePayload, SkillsPort } from './features/skills/ports.js';
 
 export { createFakeSkillsPort } from './features/skills/dependencies.js';
+
+// Compatibility names use the canonical endpoint policy; no second validator.
+export { isAllowedEndpointUrl, isBlockedEndpointHost, isLoopbackEndpointHost } from './utils/endpoint-policy.js';
+export { randomUUID } from './utils/uuid.js';
+export { DEFAULT_FAILURE_SOUND_ID, DEFAULT_SUCCESS_SOUND_ID, FAILURE_SOUNDS, SUCCESS_SOUNDS } from './features/notifications/notifications-catalog.js';
+export type { SoundId, SoundOption } from './features/notifications/notifications-catalog.js';

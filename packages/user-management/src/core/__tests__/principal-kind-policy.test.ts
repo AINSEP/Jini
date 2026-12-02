@@ -24,3 +24,8 @@ test("operator kinds are not barred by kind", () => {
     }
   }
 });
+
+test('accepts the published permission argument without granting members operator access', () => {
+  expect(principalKindMayExercisePermission({ kind: 'member', permission: '*' })).toBe(false);
+  expect(principalKindMayExercisePermission({ kind: 'user', permission: 'user.manage' })).toBe(true);
+});

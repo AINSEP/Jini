@@ -4,7 +4,7 @@ import { SettingsRevisionConflictError } from "@jini-ai/core/settings";
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
 import type { MailProviderConfiguration, MailProviderConfigurationReport } from "@jini-ai/core/contracts/mail";
 import { activateMailProvider, MailProviderOperationError, planMailProviderCredential, saveMailProviderCredential, type MailProviderControl } from "../provider-operations.js";
-import { asToolInputError, buildMailProviderRegistrations, currentLanesDetail, readCurrentLanes, type MailProviderToolDeps } from "../provider-tool-registrations.js";
+import { asToolInputError, buildMailProviderRegistrations, contributeMailProviderTools, currentLanesDetail, readCurrentLanes, mailProviderDerivedRisk, type MailProviderToolDeps } from "../provider-tool-registrations.js";
 import { mailProviderAgentToolCatalog } from "../provider-agent-tools.js";
 
 function provider(id: string, overrides: Partial<MailProviderConfiguration> = {}): MailProviderConfiguration {
@@ -164,6 +164,10 @@ describe("provider operations", () => {
   });
 });
 
-it("the catalog names the two read-only provider tools", () => {
+it("the contributor and catalog name the same two read-only provider tools", () => {
+  const contributor = contributeMailProviderTools();
+  expect(contributor.domain).toBe("system-mail-providers");
+  expect(contributor.build).toBe(buildMailProviderRegistrations);
+  expect([...contributor.risk.entries()]).toEqual([...mailProviderDerivedRisk.entries()]);
   expect(mailProviderAgentToolCatalog.map((t) => [t.name, t.sideEffects])).toEqual([["mail_list_providers", "none"], ["mail_configure_provider", "none"]]);
 });

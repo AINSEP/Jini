@@ -41,8 +41,10 @@ const agents: ChatPaneAgent[] = [
 
 function PickerHarness({
   onRescan,
+  placement = 'up',
 }: {
   onRescan?: () => void;
+  placement?: 'up' | 'down';
 }) {
   const value: ChatPaneAgentSelection = {
     agentId: 'codex',
@@ -54,6 +56,7 @@ function PickerHarness({
       agents={agents}
       value={value}
       onChange={vi.fn()}
+      placement={placement}
       {...(onRescan === undefined ? {} : { onRescan })}
     />
   );
@@ -142,7 +145,7 @@ describe('AgentRuntimePicker', () => {
 
   });
 
-  it('calculates bounded upward portal geometry', () => {
+  it('calculates bounded upward and downward portal geometry', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
     const middle = {
@@ -151,17 +154,24 @@ describe('AgentRuntimePicker', () => {
       top: 500,
       bottom: 540,
     } as DOMRect;
-    expect(runtimePopoverPosition({ trigger: middle })).toMatchObject({
+    expect(runtimePopoverPosition({ trigger: middle, placement: 'up' })).toMatchObject({
       left: 300,
       bottom: 276,
       width: 320,
       maxHeight: 480,
     });
+    expect(runtimePopoverPosition({ trigger: middle, placement: 'down' })).toMatchObject({
+      left: 300,
+      top: 548,
+      width: 320,
+      maxHeight: 208,
+    });
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 300 });
-    expect(runtimePopoverPosition({ trigger: { ...middle, left: -200, top: 50 } as DOMRect }))
+    expect(runtimePopoverPosition({ trigger: { ...middle, left: -200, top: 50 } as DOMRect, placement: 'up' }))
       .toMatchObject({ left: 12, width: 276, maxHeight: 30 });
-
+    expect(runtimePopoverPosition({ trigger: { ...middle, left: 500, bottom: 700 } as DOMRect, placement: 'down' }))
+      .toMatchObject({ left: 12, top: 708, maxHeight: 48 });
   });
 
   it('keeps the agent-icon popover inside the composer box in a narrow dock', () => {
@@ -169,10 +179,10 @@ describe('AgentRuntimePicker', () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
     // Centred on an icon near the dock's left edge it would start at 490, past the composer's 553.
     const icon = { left: 636, width: 28, top: 700, bottom: 728 } as DOMRect;
-    expect(runtimePopoverPosition({ trigger: icon }, { bounds: { left: 553, right: 898 } }))
+    expect(runtimePopoverPosition({ trigger: icon, placement: 'up' }, { bounds: { left: 553, right: 898 } }))
       .toMatchObject({ left: 553, width: 320 });
     // A composer narrower than the popover narrows it to the composer's width.
-    expect(runtimePopoverPosition({ trigger: icon }, { bounds: { left: 553, right: 843 } }))
+    expect(runtimePopoverPosition({ trigger: icon, placement: 'up' }, { bounds: { left: 553, right: 843 } }))
       .toMatchObject({ left: 553, width: 290 });
   });
 
@@ -354,7 +364,7 @@ describe('AgentRuntimePicker', () => {
     expect(screen.getByRole('button', { name: 'Choose AI runtime' })).not.toHaveClass('jini-runtime-trigger--icon-only');
   });
 
-  it('supports upward portal placement, Escape dismissal, and rescanning', async () => {
+  it('supports upward/downward portal placement, Escape dismissal, and rescanning', async () => {
     const onRescan = vi.fn();
     const { rerender } = render(<PickerHarness onRescan={onRescan} />);
     await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
@@ -368,9 +378,9 @@ describe('AgentRuntimePicker', () => {
     expect(screen.queryByRole('dialog', { name: 'Choose AI runtime' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Choose AI runtime' })).toHaveFocus();
 
-    rerender(<PickerHarness />);
+    rerender(<PickerHarness placement="down" />);
     await userEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
-    expect(screen.getByRole('dialog', { name: 'Choose AI runtime' }).style.bottom).not.toBe('');
+    expect(screen.getByRole('dialog', { name: 'Choose AI runtime' }).style.top).not.toBe('');
     await userEvent.click(document.body);
     expect(screen.queryByRole('dialog', { name: 'Choose AI runtime' })).not.toBeInTheDocument();
     await waitFor(() => {

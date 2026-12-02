@@ -2,7 +2,7 @@
  * `McpUiHost`'s frame-height chrome once the View has reported a size. Reaching a real size report
  * needs the sandbox-proxy handshake jsdom cannot run (see `McpUiHost.test.tsx`'s header), so this
  * file wraps the REAL `useMcpUiHost` and overrides only the `size` it returns — every other field,
- * including the renderer props, is the real hook's own.
+ * including the renderer props and ref, is the real hook's own.
  */
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -25,7 +25,7 @@ const { McpUiHost } = await import('../McpUiHost.js');
 
 const SANDBOX_URL = new URL('https://sandbox.example.test/sandbox_proxy.html');
 
-function frameHeight(props: { maxHeight?: number; initialHeight?: number } = {}): string {
+function frameHeight(props: { autoResize?: boolean; maxHeight?: number; initialHeight?: number } = {}): string {
   const { container } = render(<McpUiHost title="A view" html="<p>hi</p>" sandboxProxyUrl={SANDBOX_URL} {...props} />);
   return (container.querySelector('[data-mcpui-host]') as HTMLElement).style.height;
 }
@@ -55,4 +55,8 @@ describe('McpUiHost frame height after a size report', () => {
     expect(frameHeight()).toBe('1px');
   });
 
+  it('ignores the reported height when autoResize is off', () => {
+    reportedSize.current = { width: 300, height: 410 };
+    expect(frameHeight({ autoResize: false, initialHeight: 150 })).toBe('150px');
+  });
 });
