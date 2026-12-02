@@ -149,6 +149,18 @@ describe("useRecentEntriesConfig — reading config.where back as the filter row
 });
 
 describe("useRecentEntriesConfig — writing the filter value per field kind", () => {
+  it.each([
+    { raw: "true", value: true },
+    { raw: "false", value: false },
+    { raw: "yes", value: false },
+  ])("stores boolean input $raw as $value rather than a truthy string", ({ raw, value }) => {
+    const { view, latest, sync } = renderRecentEntries({ collection: "docs", where: { featured: "old" } });
+    act(() => view.result.current.setFilterValue({ raw, kind: "boolean" }));
+    expect(latest()).toEqual({ collection: "docs", where: { featured: value } });
+    sync();
+    expect(view.result.current.filterValue).toBe(raw);
+  });
+
   it("keeps a text field's value as the raw string", () => {
     const { view, latest } = renderRecentEntries({ where: { title: "old" } });
     act(() => view.result.current.setFilterValue({ raw: "Hello", kind: "text" }));
