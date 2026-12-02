@@ -90,6 +90,27 @@ export function copyKeysResultText({ result, t }: {
  *  `publishCredentialsLoadErrorMessage`/`sourceControlCredentialsLoadErrorMessage` use. */
 const ACCESS_TOKENS_LOAD_ERROR_TEMPLATE: Record<string, string> = {
   en: "Couldn't load saved access tokens: {error}",
+  es: "No se pudieron cargar los tokens de acceso guardados: {error}",
+  de: "Die gespeicherten Zugriffstoken konnten nicht geladen werden: {error}",
+  fr: "Impossible de charger les jetons d'accès enregistrés : {error}",
+  it: "Impossibile caricare i token di accesso salvati: {error}",
+  "pt-BR": "Não foi possível carregar os tokens de acesso salvos: {error}",
+  pl: "Nie udało się wczytać zapisanych tokenów dostępu: {error}",
+  hu: "Nem sikerült betölteni a mentett hozzáférési tokeneket: {error}",
+  tr: "Kayıtlı erişim belirteçleri yüklenemedi: {error}",
+  ru: "Не удалось загрузить сохранённые токены доступа: {error}",
+  uk: "Не вдалося завантажити збережені токени доступу: {error}",
+  id: "Tidak dapat memuat token akses tersimpan: {error}",
+  ar: "تعذر تحميل رموز الوصول المحفوظة: {error}",
+  fa: "توکن‌های دسترسی ذخیره‌شده بارگیری نشدند: {error}",
+  hi: "सहेजे गए एक्सेस टोकन लोड नहीं हो सके: {error}",
+  bn: "সংরক্ষিত অ্যাক্সেস টোকেন লোড করা যায়নি: {error}",
+  ur: "محفوظ کردہ رسائی ٹوکن لوڈ نہیں ہو سکے: {error}",
+  ja: "保存済みのアクセストークンを読み込めませんでした: {error}",
+  ko: "저장된 액세스 토큰을 불러올 수 없습니다: {error}",
+  th: "โหลดโทเค็นการเข้าถึงที่บันทึกไว้ไม่ได้: {error}",
+  "zh-CN": "无法加载已保存的访问令牌：{error}",
+  "zh-TW": "無法載入已儲存的存取權杖：{error}",
 };
 export function accessTokensLoadErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
   return interpolate({ template: localeEntry({ table: ACCESS_TOKENS_LOAD_ERROR_TEMPLATE, locale }), vars: { error } });
@@ -98,6 +119,27 @@ export function accessTokensLoadErrorMessage({ locale, error }: { locale: string
 /** One row's save-error banner — mirrors `publishCredentialSaveErrorMessage`'s exact shape. */
 const ACCESS_TOKEN_SAVE_ERROR_TEMPLATE: Record<string, string> = {
   en: "Couldn't save this token: {error}",
+  es: "No se pudo guardar este token: {error}",
+  de: "Dieses Token konnte nicht gespeichert werden: {error}",
+  fr: "Impossible d'enregistrer ce jeton : {error}",
+  it: "Impossibile salvare questo token: {error}",
+  "pt-BR": "Não foi possível salvar este token: {error}",
+  pl: "Nie udało się zapisać tego tokenu: {error}",
+  hu: "Nem sikerült menteni ezt a tokent: {error}",
+  tr: "Bu belirteç kaydedilemedi: {error}",
+  ru: "Не удалось сохранить этот токен: {error}",
+  uk: "Не вдалося зберегти цей токен: {error}",
+  id: "Tidak dapat menyimpan token ini: {error}",
+  ar: "تعذر حفظ هذا الرمز: {error}",
+  fa: "این توکن ذخیره نشد: {error}",
+  hi: "यह टोकन सहेजा नहीं जा सका: {error}",
+  bn: "এই টোকেন সংরক্ষণ করা যায়নি: {error}",
+  ur: "یہ ٹوکن محفوظ نہیں ہو سکا: {error}",
+  ja: "このトークンを保存できませんでした: {error}",
+  ko: "이 토큰을 저장할 수 없습니다: {error}",
+  th: "บันทึกโทเค็นนี้ไม่ได้: {error}",
+  "zh-CN": "无法保存此令牌：{error}",
+  "zh-TW": "無法儲存此權杖：{error}",
 };
 export function accessTokenSaveErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
   return interpolate({ template: localeEntry({ table: ACCESS_TOKEN_SAVE_ERROR_TEMPLATE, locale }), vars: { error } });
@@ -138,7 +180,30 @@ export function accessTokenDuplicateNameMessage({ locale, name, provider }: { lo
  *  does not revoke there) is exactly the kind of sentence that must not fragment across a
  *  flat-dictionary boundary and risk a future translator reordering it into something that drops or
  *  inverts the claim. */
-const REMOVE_DIALOG_TITLE_TEMPLATE: Record<string, string> = { en: 'Remove "{name}" from {productName}?' };
+const REMOVE_DIALOG_TITLE_TEMPLATE: Record<string, string> = {
+  en: 'Remove "{name}" from {productName}?',
+  es: '¿Eliminar "{name}" de {productName}?',
+  de: '„{name}“ aus {productName} entfernen?',
+  fr: 'Supprimer « {name} » de {productName} ?',
+  it: 'Rimuovere "{name}" da {productName}?',
+  "pt-BR": 'Remover "{name}" do {productName}?',
+  pl: 'Usunąć „{name}” z {productName}?',
+  hu: 'Eltávolítja a(z) „{name}” elemet a(z) {productName} alkalmazásból?',
+  tr: '"{name}" {productName} uygulamasından kaldırılsın mı?',
+  ru: 'Удалить «{name}» из {productName}?',
+  uk: 'Видалити «{name}» з {productName}?',
+  id: 'Hapus "{name}" dari {productName}?',
+  ar: 'هل تريد إزالة "{name}" من {productName}؟',
+  fa: '«{name}» از {productName} حذف شود؟',
+  hi: 'क्या "{name}" को {productName} से हटाएँ?',
+  bn: '"{name}" কি {productName} থেকে সরাবেন?',
+  ur: 'کیا "{name}" کو {productName} سے ہٹائیں؟',
+  ja: '「{name}」を {productName} から削除しますか？',
+  ko: '{productName}에서 "{name}"을(를) 삭제하시겠습니까?',
+  th: 'นำ "{name}" ออกจาก {productName} หรือไม่?',
+  "zh-CN": '要从 {productName} 中移除“{name}”吗？',
+  "zh-TW": '要從 {productName} 中移除「{name}」嗎？',
+};
 
 /** Two placeholders, not one: `{credentialLabel}` (what the saved row is FOR — `AccessTokenProviderInfo.label`,
  *  e.g. "GitHub Pages") and `{vendor}` (who actually issues/revokes it — `AccessTokenProviderInfo.vendorLabel`,
@@ -147,12 +212,33 @@ const REMOVE_DIALOG_TITLE_TEMPLATE: Record<string, string> = { en: 'Remove "{nam
  *  `rules.ts`'s `AccessTokenProviderInfo.vendorLabel` doc for the full reasoning. */
 const REMOVE_DIALOG_BODY_TEMPLATE: Record<string, string> = {
   en: "This deletes {productName}'s saved copy of this {credentialLabel} token. It does NOT revoke the token on {vendor} — it stays valid there until you revoke it yourself.",
+  es: "Esto elimina la copia de este token de {credentialLabel} guardada en {productName}. NO revoca el token en {vendor}: seguirá siendo válido allí hasta que lo revoques tú.",
+  de: "Dadurch wird die in {productName} gespeicherte Kopie dieses {credentialLabel}-Tokens gelöscht. Das Token wird bei {vendor} NICHT widerrufen – es bleibt dort gültig, bis Sie es selbst widerrufen.",
+  fr: "Cela supprime la copie de ce jeton {credentialLabel} enregistrée dans {productName}. Le jeton n'est PAS révoqué sur {vendor} : il y reste valide jusqu'à ce que vous le révoquiez vous-même.",
+  it: "Questa operazione elimina la copia di questo token {credentialLabel} salvata in {productName}. NON revoca il token su {vendor}: rimane valido finché non lo revochi tu.",
+  "pt-BR": "Isso exclui a cópia deste token de {credentialLabel} salva no {productName}. NÃO revoga o token no {vendor} — ele continua válido lá até você revogá-lo.",
+  pl: "Spowoduje to usunięcie kopii tego tokenu {credentialLabel} zapisanej w {productName}. NIE unieważni to tokenu w {vendor} — pozostanie tam ważny, dopóki samodzielnie go nie unieważnisz.",
+  hu: "Ez törli a(z) {credentialLabel} token {productName} alkalmazásban mentett példányát. NEM vonja vissza a tokent a(z) {vendor} szolgáltatásban — ott érvényes marad, amíg Ön vissza nem vonja.",
+  tr: "Bu işlem, bu {credentialLabel} belirtecinin {productName} uygulamasında kayıtlı kopyasını siler. {vendor} üzerindeki belirteci İPTAL ETMEZ — siz iptal edene kadar orada geçerli kalır.",
+  ru: "Это удалит сохранённую в {productName} копию этого токена {credentialLabel}. Токен на {vendor} НЕ будет отозван — он останется там действительным, пока вы не отзовёте его самостоятельно.",
+  uk: "Це видалить збережену в {productName} копію цього токена {credentialLabel}. Токен на {vendor} НЕ буде відкликано — він залишиться там дійсним, доки ви не відкличете його самостійно.",
+  id: "Ini menghapus salinan token {credentialLabel} ini yang tersimpan di {productName}. Ini TIDAK mencabut token di {vendor} — token tetap berlaku di sana sampai Anda mencabutnya sendiri.",
+  ar: "سيؤدي هذا إلى حذف نسخة رمز {credentialLabel} هذا المحفوظة في {productName}. لن يؤدي ذلك إلى إلغاء الرمز لدى {vendor} — سيظل صالحًا هناك حتى تلغيه بنفسك.",
+  fa: "این کار نسخهٔ ذخیره‌شدهٔ این توکن {credentialLabel} در {productName} را حذف می‌کند. توکن را در {vendor} باطل نمی‌کند — تا زمانی که خودتان آن را باطل نکنید، در آنجا معتبر می‌ماند.",
+  hi: "इससे {productName} में सहेजी गई इस {credentialLabel} टोकन की कॉपी हट जाएगी। इससे {vendor} पर टोकन रद्द नहीं होता — वह वहाँ तब तक मान्य रहता है जब तक आप खुद उसे रद्द नहीं करते।",
+  bn: "এটি {productName}-এ সংরক্ষিত এই {credentialLabel} টোকেনের কপি মুছে ফেলবে। এটি {vendor}-এ টোকেনটি বাতিল করে না — আপনি নিজে বাতিল না করা পর্যন্ত সেটি সেখানে বৈধ থাকবে।",
+  ur: "اس سے {productName} میں محفوظ اس {credentialLabel} ٹوکن کی کاپی حذف ہو جائے گی۔ اس سے {vendor} پر ٹوکن منسوخ نہیں ہوتا — وہ وہاں تب تک کارآمد رہے گا جب تک آپ خود اسے منسوخ نہ کریں۔",
+  ja: "{productName} に保存されたこの {credentialLabel} トークンのコピーを削除します。{vendor} 上のトークンは失効しません。自分で失効させるまで、引き続き有効です。",
+  ko: "{productName}에 저장된 이 {credentialLabel} 토큰의 사본을 삭제합니다. {vendor}의 토큰은 해지되지 않으며, 직접 해지할 때까지 유효합니다.",
+  th: "การดำเนินการนี้จะลบสำเนาของโทเค็น {credentialLabel} นี้ที่บันทึกไว้ใน {productName} แต่ไม่ได้เพิกถอนโทเค็นบน {vendor} — โทเค็นจะยังคงใช้ได้ที่นั่นจนกว่าคุณจะเพิกถอนด้วยตนเอง",
+  "zh-CN": "这会删除 {productName} 中保存的此 {credentialLabel} 令牌副本，但不会撤销 {vendor} 上的令牌——在你自行撤销之前，该令牌在那里仍然有效。",
+  "zh-TW": "這會刪除 {productName} 中儲存的此 {credentialLabel} 權杖副本，但不會撤銷 {vendor} 上的權杖——在你自行撤銷之前，該權杖在那裡仍然有效。",
 };
 
 /** `external-mcp`'s Remove body — the shared {@link removeDialogBody} does not fit: there is no
  *  vendor console to revoke on, and what is lost (a sealed OAuth secret the read API never returns)
- *  cannot be restored. Fully translated, unlike this file's other templates (see its header's KNOWN
- *  GAP): this sentence guards an unrecoverable delete, so it must not degrade to English. */
+ *  cannot be restored. This sentence guards an unrecoverable delete, so every supported locale
+ *  needs its own translation. */
 const REMOVE_DIALOG_EXTERNAL_MCP_BODY: Record<string, string> = {
   en: "This deletes the server and its saved credentials. It can't be undone — you'd have to set it up again, and sign in again if it uses OAuth.",
   es: "Esto elimina el servidor y sus credenciales guardadas. No se puede deshacer: tendrías que configurarlo de nuevo y volver a iniciar sesión si usa OAuth.",
