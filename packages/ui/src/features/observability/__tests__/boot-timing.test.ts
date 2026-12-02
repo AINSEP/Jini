@@ -230,11 +230,11 @@ describe('installBootTimingObserver', () => {
 
   it("onReady's own captured guard is hit when a second install's listener fires after the first already captured", async () => {
     // Two installs before 'load' fires register two independent `onReady`
-    // closures on the same `window` target (module-level `captured` is
-    // still false when the second install runs, since it only flips
+    // closures on the same `window` target (the window is not yet in
+    // `capturedWindows` when the second install runs, since it is only added
     // inside `onReady` itself). When 'load' fires once, both listeners run
-    // in registration order: the first sets `captured` and schedules; the
-    // second then hits its own `if (captured) return;` guard.
+    // in registration order: the first marks the window captured and
+    // schedules; the second then hits its own captured guard.
     Object.defineProperty(document, 'readyState', { value: 'loading', configurable: true });
     const { installBootTimingObserver } = await freshModule();
     const reporterA = vi.fn();
