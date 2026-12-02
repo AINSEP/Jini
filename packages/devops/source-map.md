@@ -7,7 +7,7 @@ The Tovu `apps/admin/src/features/deployment/StaticSiteTab.tsx` composition now 
 `bindStaticExport`, `bindStaticPublish` and `bindPublishCredentials`; no controller logic is copied.
 The three Tovu `hooks/use-{static-export,static-publish,publish-credentials}.hooks.ts` wrappers are
 deleted. Their host collaborators are injected through Tovu's existing API dependency adapters.
-Tovu retains a 30-line tab binding, product copy and capability policy. Generic composition tests
+Tovu retains the tab binding, explicit host controller inputs, product copy and capability policy. Generic composition tests
 live alongside the existing controller and screen suites in `y5-static-site.test.tsx`; Tovu suites
 using its HTTP errors, credential copy, query provider and product routes remain host integration tests.
 
