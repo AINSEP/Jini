@@ -2,68 +2,14 @@ import { requireMailToolPermission as permission } from "./tool-helpers.js";
 import type {
   MailActivityDeps,
   MailSuppressionDeps,
-  MailActivityPosition,
-  MailActivityFilter,
-  MailSuppressionReason,
-  MailActivityRepo,
-  MailLaunchGateResult,
-  MailSenderIdentityPort,
   MailFeedbackSetupDeps,
+  MailActivityQuery,
+  MailSuppressionQuery,
+  MailSuppressionRemovalInput,
+  MailSuppressionRemovalPlan,
+  MailUseReadinessDeps,
+  MailUseReadinessHostDeps,
 } from "@jini-ai/core/contracts/site/platform-mail";
-import type { PositionalMailer as MailerPort, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
-import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
-import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
-interface MailActivityQuery {
-  limit: number;
-  before?: MailActivityPosition;
-  filter: MailActivityFilter;
-}
-interface MailSuppressionQuery {
-  limit: number;
-  before?: MailActivityPosition;
-  filter: { search?: string; scope?: MailSuppressionScope; reason?: MailSuppressionReason };
-}
-interface MailSuppressionRemovalInput {
-  address: string;
-  scope: MailSuppressionScope;
-  reason: string;
-}
-interface MailSuppressionRemovalPlan extends MailSuppressionRemovalInput {
-  suppressionReason: MailSuppressionReason;
-  suppressedAt: string;
-  revision: string;
-  /** What removal does and does not mean, shown before the person confirms. */
-  warnings: string[];
-}
-interface MailUseLaunchGateDeps {
-  isSendingEnabled(workspaceId: string): Promise<boolean>;
-  /** `null` = unbound; the host gate checks presence only. */
-  consentCapability: unknown;
-  originRegistry: OriginRegistryPort;
-  mailer: MailerPort;
-}
-interface MailUseReadinessDeps {
-  workspaceId: string;
-  mailer: MailerPort;
-  mailSenderIdentity?: MailSenderIdentityPort;
-  mailLaneReady?: (required: { lane: "transactional" | "bulk" }) => Promise<boolean>;
-  /** The live gate's probe; absent, gated rows report `purpose_gate_unavailable` as unknown. */
-  mailPurposeGate?: MailPurposeGateProbe;
-  formDefinitionRepo?: Pick<FormDefinitionRepoPort, "list">;
-  /** Present only when Newsletter is installed; absent, its two rows are omitted. */
-  newsletterLaunchGate?: MailUseLaunchGateDeps;
-  /** Host: Newsletter's launch gate evaluator (the one its send path runs); absent, Newsletter's rows are `newsletter_gate_unavailable` unknown. */
-  evaluateNewsletterLaunchGate?(required: { deps: MailUseLaunchGateDeps; workspaceId: string; isTestSend: boolean }): Promise<Pick<MailLaunchGateResult, "unmetPreconditions">>;
-  mailActivity?: Pick<MailActivityRepo, "list">;
-  nowIso?: () => string;
-}
-type MailUseReadinessHostDeps = Omit<MailUseReadinessDeps, "newsletterLaunchGate"> & {
-  originRegistry?: MailUseLaunchGateDeps["originRegistry"];
-  newsletterCampaignRepo?: unknown;
-  membersConsentCapability?: MailUseLaunchGateDeps["consentCapability"];
-  newsletterSendingEnabled?: MailUseLaunchGateDeps["isSendingEnabled"];
-};
-type MailPurposeGateProbe = (required: { capabilityName: string; lane: "interactive" | "notification" }) => Promise<boolean>;
 
 import { toolMetadata } from "@jini-ai/core/tool-metadata/mail-status";
 import {

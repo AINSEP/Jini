@@ -66,12 +66,11 @@ export interface SearchTargetPort {
   /** Start a rebuild into `target`; replaces an unfinished earlier `building`. */
   setBuilding(required: { readonly target: SearchTarget }): Promise<void>;
   /**
-   * Atomically make `building` active iff the stored building still equals `expected`; returns the
-   * replaced active target (to drop) or `false` when someone else changed the pointer first. The
-   * replaced target is recorded as RETIRED in the same atomic step (see {@link listRetired}), so its
-   * backend index is still dropped when the drop fails or the process dies right after the switch.
+   * Atomically make `building` active iff the stored building still equals `expected`; returns
+   * whether the switch happened. The same atomic step records the replaced target as RETIRED
+   * (see {@link listRetired}), so cleanup can retry after a failed drop or a process crash.
    */
-  promote(required: { readonly siteId: string; readonly expected: SearchTarget }): Promise<{ readonly replaced: SearchTarget | null } | false>;
+  promote(required: { readonly siteId: string; readonly expected: SearchTarget }): Promise<boolean>;
   /** Replaced targets whose backend index is not yet confirmed dropped, oldest first. */
   listRetired(required: { readonly siteId: string }): Promise<readonly SearchTarget[]>;
   /** Forget a retired target once its provider confirmed the index drop. */

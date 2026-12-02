@@ -14,11 +14,6 @@ import { isLoopbackHostname, isLoopbackPeerAddress } from '@jini-ai/core/net';
 import { createApiError } from '@jini-ai/protocol';
 import { sendApiError } from './response.js';
 
-interface LocalAuthority {
-  hostname: string;
-  port: string;
-}
-
 interface LocalDaemonValidation {
   ok: true;
   origin: string | null;
@@ -31,7 +26,7 @@ interface LocalDaemonValidationError {
 }
 
 /** Parses a `Host`-header-shaped authority string, rejecting anything with a path/userinfo/query/fragment. */
-export function normalizeLocalAuthority({ value }: { readonly value: unknown }, _optional: Record<string, never> = {}): LocalAuthority | null {
+function localAuthorityHostname({ value }: { readonly value: unknown }, _optional: Record<string, never> = {}): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
   if (!trimmed || /[\s/@?\\#]/.test(trimmed) || trimmed.includes(',')) return null;
@@ -46,8 +41,7 @@ export function normalizeLocalAuthority({ value }: { readonly value: unknown }, 
     // dot (e.g. `trimmed === '.'` parses to `parsed.hostname === '.'`), so that check stays.
     const parsed = new URL(`http://${trimmed}`);
     const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
-    if (!hostname) return null;
-    return { hostname, port: parsed.port };
+    return hostname || null;
   } catch {
     return null;
   }
@@ -95,8 +89,8 @@ export function validateLocalDaemonRequest({ req }: { readonly req: Request }, _
     };
   }
 
-  const host = normalizeLocalAuthority({ value: req.get('host') });
-  if (!host || !isLoopbackHostname({ hostname: host.hostname })) {
+  const hostname = localAuthorityHostname({ value: req.get('host') });
+  if (!hostname || !isLoopbackHostname({ hostname })) {
     return {
       ok: false,
       message: 'request host must be a loopback daemon address',

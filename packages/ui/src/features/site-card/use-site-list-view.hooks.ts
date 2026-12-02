@@ -24,10 +24,10 @@ export function useSiteListView<Item extends SiteListItem>(
   _options = {},
 ): SiteListController<Item> {
   const [chosenFilter, setFilter] = useState<SiteListFilter>("pinned-recent");
-  const hiddenLeft = items.some((item) => prefs.hidden.includes(item.id) && !item.running);
-  const filter = chosenFilter === "hidden" && !hiddenLeft ? "pinned-recent" : chosenFilter;
+  const view = siteListView({ items, prefs, filter: chosenFilter }, { fallbackWhenHiddenEmpty: true });
+  const filter = chosenFilter === "hidden" && view.hiddenCount === 0 ? "pinned-recent" : chosenFilter;
   return {
-    ...siteListView({ items, prefs, filter }),
+    ...view,
     filter,
     setFilter,
     sort: prefs.sort,

@@ -11,13 +11,7 @@
  * tool catalog's discovery-is-not-permission stance.
  */
 import { getDaemonJson } from '../daemon-client.js';
-import { daemonCallOptions, requireString, type McpToolDef } from '../tool-protocol.js';
-
-const READ_ANNOTATIONS = {
-  readOnlyHint: true,
-  idempotentHint: true,
-  openWorldHint: false,
-} as const;
+import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolDef } from '../tool-protocol.js';
 
 interface ComponentCatalogSearchResponse {
   readonly hits: ReadonlyArray<{
@@ -52,7 +46,7 @@ export const searchComponentsTool: McpToolDef = {
     required: ['query'],
     additionalProperties: false,
   },
-  annotations: { ...READ_ANNOTATIONS, title: 'Search the interactive-UI component catalog' },
+  annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Search the interactive-UI component catalog' },
   handler: async ({ args, ctx }) => {
     const query = requireString({ value: args.query, name: 'query' });
     const params = new URLSearchParams({ q: query });
@@ -77,7 +71,7 @@ export const describeComponentTool: McpToolDef = {
     required: ['id'],
     additionalProperties: false,
   },
-  annotations: { ...READ_ANNOTATIONS, title: 'Describe an interactive-UI component' },
+  annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Describe an interactive-UI component' },
   handler: async ({ args, ctx }) => {
     const id = requireString({ value: args.id, name: 'id' });
     return getDaemonJson({ baseUrl: ctx.baseUrl, route: `/api/components/${encodeURIComponent(id)}` }, daemonCallOptions({ ctx }));

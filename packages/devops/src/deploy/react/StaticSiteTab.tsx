@@ -64,9 +64,6 @@ export function StaticSiteTab(props: StaticSiteTabProps, _optional = {}) {
   const locale = hooks.useAdminLocale();
   const translate = createStaticSiteTabTranslator({ locale });
 
-  // Keep the DI seams. Forwarding resolvers previously isolated these branches for the
-  // complexity gate; this component is small enough to resolve its defaults directly.
-
   const exportController = hooks.useStaticExportHook();
   const publishController = hooks.useStaticPublishHook();
   const credentialsController = hooks.usePublishCredentialsHook({ targets: publishController.targets });
@@ -161,8 +158,6 @@ function GettingItOnlineCard({
       <a href={adminHref({ routePath: pluginsPath })}>{translate("Plugins")}</a>
     </div>;
   }
-  const selectedTargetId = publishController.target;
-
   // One `Set` lookup per render, not a `.find()` inside the `.map()` below — keeps the connected
   // check a single small expression the `tabs` map stays readable with. `undefined` (rows not
   // loaded yet) reads as "nothing connected yet" rather than a loading state of its own.
@@ -179,13 +174,14 @@ function GettingItOnlineCard({
       <div className="card-head">
         <h2 className="card-title">{translate("Getting it online")}</h2>
       </div>
-      <GettingItOnlineContent kit={kit} deps={deps} publishController={publishController} credentialsController={credentialsController} selectedTargetId={selectedTargetId} connectedProviderIds={connectedProviderIds} t={translate} />
+      <GettingItOnlineContent kit={kit} deps={deps} publishController={publishController} credentialsController={credentialsController} connectedProviderIds={connectedProviderIds} t={translate} />
     </div>
   );
 }
 
-function GettingItOnlineContent({ publishController, credentialsController, selectedTargetId, connectedProviderIds, t: translate , kit, deps }: { publishController: StaticPublishController; credentialsController: PublishCredentialsController; selectedTargetId: string; connectedProviderIds: ReadonlySet<string>; t: Translate } & Pick<StaticSiteTabProps, "kit" | "deps">, _optional = {}) {
+function GettingItOnlineContent({ publishController, credentialsController, connectedProviderIds, t: translate , kit, deps }: { publishController: StaticPublishController; credentialsController: PublishCredentialsController; connectedProviderIds: ReadonlySet<string>; t: Translate } & Pick<StaticSiteTabProps, "kit" | "deps">, _optional = {}) {
   const { TabBar } = kit;
+  const selectedTargetId = publishController.target;
   return (
       <div className="deployment-card-body">
         <PublishTargetLoadNotice publishController={publishController} />

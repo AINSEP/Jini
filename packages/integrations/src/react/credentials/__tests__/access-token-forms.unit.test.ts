@@ -20,8 +20,7 @@ it("omits connection material when a replacement leaves the saved token blank", 
     fields: { ref: { kind: "publish", providerId: "provider" }, name: "Renamed", token: "", values: {}, username: "" },
     nameChanged: true, hasToken: false,
     deps: { accessTokenWorksForChanged, buildCredentialConnectionInput, buildSourceControlConnectionInput },
-    info: { kind: "publish", providerId: "provider", label: "Provider", vendorLabel: "Provider", purposeLabel: "Hosting",
-      category: "hosting", tokenPageUrl: "", scopeGuidanceKey: "", extraFields: [] },
+    info: { extraFields: [] },
   });
   expect(patch).toEqual({ label: "Renamed" });
   expect(patch).not.toHaveProperty("connection");

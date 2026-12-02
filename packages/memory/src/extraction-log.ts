@@ -10,9 +10,9 @@
  * records evict the oldest.
  */
 import { randomUUID } from 'node:crypto';
-import { EventEmitter } from 'node:events';
+import type { EventEmitter } from 'node:events';
+import { createLogBuffer } from './log-buffer.js';
 
-const MAX_RECORDS = 20;
 const PREVIEW_CAP = 120;
 const ERROR_CAP = 240;
 
@@ -82,28 +82,10 @@ interface ExtractionKeeper {
 }
 
 function createExtractionKeeper(optional: ExtractionLogOptions): ExtractionKeeper {
-  const defer = optional.defer ?? (({ callback }: { callback: () => void }) => { setImmediate(callback); });
-  const records: ExtractionRecord[] = [];
-  const events = new EventEmitter();
-  events.setMaxListeners(64);
+  const buffer = createLogBuffer<ExtractionRecord, ExtractionEvent>({ eventName: 'attempt' }, optional);
   return {
-    events, records, nowMs: optional.now ?? Date.now, nextId: optional.ids ?? randomUUID,
-    emit(record) {
-      // Deferred so a synchronous follow-up update in the same call doesn't
-      // fire two events back-to-back within one tick.
-      defer({ callback: () => {
-        try {
-          events.emit('attempt', { ...record });
-        } catch {
-          // A listener throwing is not this module's problem.
-        }
-      } });
-    },
-    pushNewest(record) {
-      records.unshift(record);
-      if (records.length > MAX_RECORDS) records.length = MAX_RECORDS;
-    },
-    findById: (id) => records.find((r) => r.id === id) ?? null,
+    ...buffer, nowMs: optional.now ?? Date.now, nextId: optional.ids ?? randomUUID,
+    findById: (id) => buffer.records.find((r) => r.id === id) ?? null,
   };
 }
 

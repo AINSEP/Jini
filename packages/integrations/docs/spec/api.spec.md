@@ -148,7 +148,7 @@ All these renderer exports take one `{ ctx: RenderContext, credentials: Provider
 | `svgPlaceholder` | `R<RenderContext>` | `O<RenderContext>` | `string` |
 | `dispatchVendorRequest<Meta>` | `{ adapter: VendorAdapter<Meta>, ctx, credentials }` | ∅ | `P<RenderResult>` |
 | `requireApiKey` | `{ message }` | ∅ | `VendorCredentialGuard` |
-| `new VendorAdapterRegistry`, `createVendorAdapterRegistry` | No arguments | ∅ | Fresh `VendorAdapterRegistry` |
+| `new VendorAdapterRegistry` (internal) | No arguments | ∅ | Fresh `VendorAdapterRegistry` |
 | `createRawBytesParser<Meta>` | `RawBytesParserOptions<Meta>` | ∅ | `VendorResponseParser<Meta>` |
 | `createHexEnvelopeAudioParser<Meta extends HexEnvelopeAudioMeta>` | `{ errorTag, providerId }` | ∅ | `VendorResponseParser<Meta>` |
 | `isLoopbackApiHost`, `isBlockedExternalApiHostname` | `{ hostname }` | ∅ | `boolean` |

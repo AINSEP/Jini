@@ -189,32 +189,18 @@ function obtainFromClause(
   return entry === undefined ? '' : `; list valid values with ${entry.toolId}`;
 }
 
-/** A complete small contract for repair diagnostics. Never truncate a schema into a misleading
- * partial contract, including nested choices, batches and local refs. (Search hits carry only a
- * compact signature; the full schema is paid for here, once a call has actually failed.)
- * @returns The original schema up to 4 KiB, or an explicit describe instruction; absent stays absent.
- * @complexity O(s) time/space for serialized schema bytes; pure, no input mutation.
- */
-function boundedToolInputSchema(
-  { inputSchema }: { inputSchema: unknown }, _options: Record<string, never> = {},
-): { inputSchema?: unknown; schemaNotice?: string } {
-  if (inputSchema == null) return {};
-  if (Buffer.byteLength(JSON.stringify(inputSchema), 'utf8') > 4096) {
-    return { schemaNotice: 'Input schema exceeds 4096 bytes. Call describe_tool before execution.' };
-  }
-  return { inputSchema };
-}
-
-/** Attach the complete bounded contract to a repair instruction without echoing input values.
+/** Attach a complete schema to a repair instruction without echoing input values or truncating the contract.
  * @returns The instruction plus schema, or a describe_tool instruction for a large schema.
  * @complexity O(s) serialization time/space for s schema bytes; pure.
  */
 export function withArgumentContract(
   { message, inputSchema }: { message: string; inputSchema?: unknown }, _options: Record<string, never> = {},
 ): string {
-  const hint = boundedToolInputSchema({ inputSchema });
-  const contract = hint.inputSchema === undefined ? hint.schemaNotice : `Input schema: ${JSON.stringify(hint.inputSchema)}`;
-  return contract ? `${message}; ${contract}` : message;
+  if (inputSchema == null) return message;
+  if (Buffer.byteLength(JSON.stringify(inputSchema), 'utf8') > 4096) {
+    return `${message}; Input schema exceeds 4096 bytes. Call describe_tool before execution.`;
+  }
+  return `${message}; Input schema: ${JSON.stringify(inputSchema)}`;
 }
 
 /**

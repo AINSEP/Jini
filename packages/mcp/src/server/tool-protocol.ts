@@ -54,6 +54,12 @@ import { argumentShapeMessage, normalizeToolArguments, resolveMcpToolName, withA
 import { safeDiagnostic, type DaemonRequestOptions } from './daemon-client.js';
 import { scopeNestedSchemaRefs } from './schema-ref-scope.js';
 
+export const READ_ONLY_ANNOTATIONS = {
+  readOnlyHint: true,
+  idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
 /** Why a described tool was not published as its own tool: a full list, a full schema budget, or no such descriptor. */
 type ToolPublicationSkipReason = 'tool-limit' | 'schema-byte-limit' | 'not-found';
 

@@ -37,14 +37,17 @@ export const ASK_CHOICE_INPUT_SCHEMA = {
   },
 } as const;
 
+/** Wire key for the principal-bound fallback answer ticket. */
+export const ASK_CHOICE_ANSWER_TICKET_PARAM = '__askChoiceAnswerTicket';
+
 /** Execution-only callback fields. The same handler still verifies the principal-bound ticket. */
 export const ASK_CHOICE_INVOCATION_SCHEMA = {
   ...ASK_CHOICE_INPUT_SCHEMA,
-  anyOf: [...ASK_CHOICE_INPUT_SCHEMA.anyOf, { required: ['choice', '__askChoiceAnswerTicket'] }, { required: ['selections', '__askChoiceAnswerTicket'] }],
+  anyOf: [...ASK_CHOICE_INPUT_SCHEMA.anyOf, { required: ['choice', ASK_CHOICE_ANSWER_TICKET_PARAM] }, { required: ['selections', ASK_CHOICE_ANSWER_TICKET_PARAM] }],
   properties: {
     ...ASK_CHOICE_INPUT_SCHEMA.properties,
     choice: { type: 'string' },
     selections: { type: 'array', items: { type: 'string' } },
-    __askChoiceAnswerTicket: { type: 'string' },
+    [ASK_CHOICE_ANSWER_TICKET_PARAM]: { type: 'string' },
   },
 } as const;

@@ -187,7 +187,7 @@ export function createDeployConfigGeneratorSource<Plugin extends DeployConfigPlu
   };
   const descriptorsOf = (required: { readonly sourceRoot: string }) => readBundledDeployConfigDescriptors({ ...required, filename, contributionSources: ports.contributionSources });
   return {
-    loadDeployConfigGeneratorsFromSource: (plugin) => fromSource(plugin),
+    loadDeployConfigGeneratorsFromSource: fromSource,
     readDeployConfigTargetIdsFromSource: (plugin) => readDeployConfigTargetIdsFromSource({ plugin, filename }),
     loadBundledDeployConfigGenerators: async (required) => {
       const items: LoadedDeployConfigGenerator[] = [];
@@ -200,7 +200,7 @@ export function createDeployConfigGeneratorSource<Plugin extends DeployConfigPlu
       return buildRegistry(items, refusals);
     },
     readBundledDeployConfigTargetIds: (required) => descriptorsOf(required).map(descriptor => descriptor.id),
-    readBundledDeployConfigDescriptors: (required) => descriptorsOf(required),
+    readBundledDeployConfigDescriptors: descriptorsOf,
     readBundledDeployConfigCandidatePaths: (required) => candidatePathsOf({ descriptors: descriptorsOf(required) }),
     readBundledDeployWorkflowFile: (required) => {
       // Host supplies the single declared workflow to an ops adapter; ambiguity never guesses.

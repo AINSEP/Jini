@@ -195,15 +195,22 @@ export function parseWriteAllowedToolNames({ raw }: { raw: string }, _optional: 
  * @complexity O(n) in the number of write-authorized names.
  */
 export function assertWriteAllowlistSubset(writeAllowedToolNames: readonly string[], allowedToolNames: readonly string[]): void {
-  const allowed = new Set(allowedToolNames);
-  for (const name of writeAllowedToolNames) {
-    if (!allowed.has(name)) {
-      throw new ExternalMcpValidationError(
-        `'${name}' is authorized to write but is not in the allowlist — a tool must be allowlisted before it can be write-authorized`,
-        "writeAllowedToolNames",
-      );
-    }
+  const invalid = firstUnlistedWriteIndex({ writeAllowedToolNames, allowedToolNames });
+  if (invalid !== -1) {
+    throw new ExternalMcpValidationError(
+      `'${writeAllowedToolNames[invalid]}' is authorized to write but is not in the allowlist — a tool must be allowlisted before it can be write-authorized`,
+      "writeAllowedToolNames",
+    );
   }
+}
+
+/** The first write grant missing from the tool allowlist, or -1. */
+export function firstUnlistedWriteIndex(
+  { writeAllowedToolNames, allowedToolNames }: { writeAllowedToolNames: readonly string[]; allowedToolNames: readonly string[] },
+  _optional = {},
+): number {
+  const allowed = new Set(allowedToolNames);
+  return writeAllowedToolNames.findIndex(name => !allowed.has(name));
 }
 
 /** Whether two tool-name lists name the same SET of tools, ignoring order — the write list is a set

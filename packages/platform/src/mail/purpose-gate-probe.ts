@@ -1,3 +1,5 @@
+import type { MailPurposeGateProbe } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailPurposeGateProbe } from "@jini-ai/core/contracts/site/platform-mail";
 /**
  * @file Asks Jini's purpose gate (`wrapMailerWithPurposeGate`, SPEC-022 C-005 / U-001) whether it
  * would let a send through, without sending: the probe calls the gate's own predicate. The Email
@@ -8,8 +10,6 @@
  */
 import { isPurposeGateOpen, validateMode } from "./purpose-scoped-mailer.js";
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
-
-export type MailPurposeGateProbe = (required: { capabilityName: string; lane: "interactive" | "notification" }) => Promise<boolean>;
 
 /**
  * @returns `true` when the gate would pass a send for that capability and lane, `false` when it refuses.

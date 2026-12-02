@@ -236,10 +236,13 @@ async function forward({ request, origin }: { request: Request; origin: string }
 
 /**
  * Starts every daemon route on `127.0.0.1` behind the real local same-origin policy.
- * @param optional.additionalRoutes - Host-configurable routes for a focused suite; excluded from the default inventory.
+ * @param optional.additionalRoutes - Prebuilt routes or a builder using the harness host for a focused suite; excluded from the default inventory.
  * @param optional.familyDeps - Real members for one family's dependencies (keyed by the family names in the route table); everything else throws.
  */
-export async function startRouteHarness(_required: Record<string, never> = {}, { familyDeps = {}, additionalRoutes }: { familyDeps?: FamilyDeps; additionalRoutes?: (host: DaemonRouteHost) => readonly ServerRoute[] } = {}): Promise<RouteHarness> {
+export async function startRouteHarness(
+  _required: Record<string, never> = {},
+  { familyDeps = {}, additionalRoutes = [] }: { familyDeps?: FamilyDeps; additionalRoutes?: readonly ServerRoute[] | ((host: DaemonRouteHost) => readonly ServerRoute[]) } = {},
+): Promise<RouteHarness> {
   const internalErrors: unknown[] = [];
   const port = { current: 0 };
   const adapter: RouteHostContext = {
@@ -248,7 +251,8 @@ export async function startRouteHarness(_required: Record<string, never> = {}, {
   };
   const app = express();
   const routes = mountEverything({ app, adapter, familyDeps });
-  if (additionalRoutes) mountRouteList({ app, family: 'host-routes', routes: additionalRoutes(routeHost(adapter)), described: routes });
+  const configuredRoutes = typeof additionalRoutes === 'function' ? additionalRoutes(routeHost(adapter)) : additionalRoutes;
+  if (configuredRoutes.length > 0) mountRouteList({ app, family: typeof additionalRoutes === 'function' ? 'host-routes' : 'host', routes: configuredRoutes, described: routes });
   const server: HttpServer = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   port.current = (server.address() as AddressInfo).port;

@@ -357,17 +357,18 @@ export async function updateSourceControlCredential(
     patch: { label: input.label, connection: input.connection, isDefault: input.isDefault } });
   if (canonical?.owned) return canonical.summary;
   const { scoped, existing, label, requestedDefault, row, where } = await loadSourceControlCredentialUpdate({ deps, input });
-  const patch = await normalizeConnectionPatch({ raw: input.connection, existing: existing.providerId, registry: () => credentialRegistry({ deps, workspaceId: input.workspaceId }) });
+  const registry = () => credentialRegistry({ deps, workspaceId: input.workspaceId });
+  const patch = await normalizeConnectionPatch({ raw: input.connection, existing: existing.providerId, registry });
   if (patch !== undefined && !isEmptyTokenPatch({ value: patch })) {
-    const connection = validateConnection({ deps: deps.deps, raw: patch, registry: await credentialRegistry({ deps, workspaceId: input.workspaceId }), assertCredentialFreeField: deps.assertCredentialFreeField });
+    const connection = validateConnection({ deps: deps.deps, raw: patch, registry: await registry(), assertCredentialFreeField: deps.assertCredentialFreeField });
     await assertMoveFreeOnSite({ deps, scoped, existing, workspaceId: input.workspaceId, providerId: connection.providerId, label });
     const summary = await saveConnection({ deps: scoped.deps, input: { ...where, id: input.id,
       expectedRevision: row.revision, provider: connection.providerId, label, payload: { ...connection }, hintToken: connection.token,
       meta: { ...row.meta, accountLabel: null }, ...(requestedDefault === true ? { isDefault: true } : {}) } });
     return { ...await probeSavedConnection({ deps: scoped.deps, summary, connection, workspaceId: input.workspaceId }), ...reportedScope(deps, scoped) };
   }
-  await assertBlankPatchChangesNoField({ patch, registry: () => credentialRegistry({ deps, workspaceId: input.workspaceId }) });
-  const provider = await preservedProvider({ raw: patch, existing: existing.providerId, registry: () => credentialRegistry({ deps, workspaceId: input.workspaceId }) });
+  await assertBlankPatchChangesNoField({ patch, registry });
+  const provider = await preservedProvider({ raw: patch, existing: existing.providerId, registry });
   await assertMoveFreeOnSite({ deps, scoped, existing, workspaceId: input.workspaceId, providerId: provider, label });
   // Omitting payload retains ciphertext/hints without a key; Jini owns both groups' defaults.
   const summary = await saveConnection({ deps: scoped.deps, input: { ...where, id: input.id,

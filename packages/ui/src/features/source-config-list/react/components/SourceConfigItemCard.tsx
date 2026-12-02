@@ -1,9 +1,7 @@
 import { agentHandleProps, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { useState } from 'react';
 import { useT } from '../../../i18n/index.js';
-import { sourceConfigFieldHandle } from '../../agent-handles.js';
 import {
-  issueForField,
   maskFieldValue,
   sourceDisplayLabel,
   validateSourceDraft,
@@ -16,7 +14,7 @@ import type {
   SourceTrustOption,
   SourceUpdateInput,
 } from '../../types.js';
-import { SourceConfigField } from './SourceConfigField.js';
+import { renderSourceConfigDraftFields } from './SourceConfigField.js';
 import { SourceConfigTestControl } from './SourceConfigTestControl.js';
 import type { SourceConfigListCapabilities } from '../hooks/useSourceConfigList.js';
 
@@ -296,22 +294,14 @@ function ItemCardEditFields<TSource extends SourceConfigItem>({ source, fieldSpe
           onChange={(event) => edit.setEditLabel(event.target.value)}
         />
       </label>
-      {fieldSpecs.map((spec) => {
-        // Same `{label}`-template wrapping the add form uses — `rules.ts`
-        // stays hook-free and returns i18n templates, not sentences.
-        const issue = edit.saveAttempted ? issueForField({ validation: edit.editValidation, fieldKey: spec.key }) : undefined;
-        return (
-          <SourceConfigField
-            key={spec.key}
-            spec={spec}
-            value={edit.editFields[spec.key] ?? ''}
-            idPrefix={`source-config-item-card-${source.id}-field`}
-            {...(issue ? { error: t(issue.message, { label: t(spec.label) }) } : {})}
-            {...(agentHandle ? { agentHandle: sourceConfigFieldHandle({ base: agentHandle, fieldKey: spec.key }) } : {})}
-            onChange={(value) => edit.setEditField(spec.key, value)}
-          />
-        );
-      })}
+      {renderSourceConfigDraftFields({
+        fieldSpecs,
+        values: edit.editFields,
+        validation: edit.saveAttempted ? edit.editValidation : undefined,
+        agentHandle,
+        onFieldChange: (key, value) => edit.setEditField(key, value),
+        t,
+      }, { idPrefix: `source-config-item-card-${source.id}-field` })}
     </div>
   );
 }

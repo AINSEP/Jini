@@ -76,6 +76,33 @@ it("keeps the positional HTTP client and lets the provider guard and classify re
   expect(kit.isRedirectRefusal(new Error("unrelated"))).toBe(false);
 });
 
+it("keeps host and guarded HTTP method receivers after binding the kit", async () => {
+  const described = { refusal: undefined, logDetail: "host detail" };
+  const host = {
+    observeFetch({ fetch }: { fetch: typeof globalThis.fetch }) {
+      expect(this).toBe(host);
+      return fetch;
+    },
+    describeTransportError() {
+      expect(this).toBe(host);
+      return described;
+    },
+  };
+  const httpClient = {
+    async send() {
+      expect(this).toBe(httpClient);
+      return { status: 204, headers: {}, bodyText: "" };
+    },
+  };
+  const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const kit = createSourceControlProviderKit({ host }, { httpClient, fetchFn });
+  const url = "https://git.example/repo";
+  await kit.fetch(url, { redirect: "manual" });
+  expect(fetchFn).toHaveBeenCalledExactlyOnceWith(url, { redirect: "manual" });
+  await kit.httpClient.send({ url, method: "GET", headers: {}, idleTimeoutMs: 1000 });
+  expect(kit.describeTransportError(new Error("transport"))).toBe(described);
+});
+
 it("uses the injected retry backoff and otherwise waits for the requested milliseconds", async () => {
   const host = { describeTransportError: () => ({ refusal: undefined, logDetail: "" }) };
   const sleep = vi.fn(async (_ms: number) => {});

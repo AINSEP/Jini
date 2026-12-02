@@ -41,16 +41,16 @@ export function createToolResultDiagnosticProjection(_input: Record<string, neve
   if (!Number.isSafeInteger(maxFrameChars) || maxFrameChars < 1) throw new Error('diagnostic frame limit must be a positive integer');
   let parts: string[] = [];
   let size = 0;
-  let dropping = false;
+  // Once size exceeds the cap, retain no fragments until finish resets the line.
   function append(part: string): void {
-    if (dropping || part.length === 0) return;
+    if (size > maxFrameChars || part.length === 0) return;
     size += part.length;
-    if (size > maxFrameChars) { parts = []; dropping = true; return; }
+    if (size > maxFrameChars) { parts = []; return; }
     parts.push(part);
   }
   function finish(): string {
-    const line = dropping ? '[diagnostic frame exceeded image projection limit]' : projectDiagnosticFrame({ line: parts.join('') }, { maxFrameChars });
-    parts = []; size = 0; dropping = false;
+    const line = size > maxFrameChars ? '[diagnostic frame exceeded image projection limit]' : projectDiagnosticFrame({ line: parts.join('') }, { maxFrameChars });
+    parts = []; size = 0;
     return line;
   }
   return {
@@ -63,6 +63,6 @@ export function createToolResultDiagnosticProjection(_input: Record<string, neve
       append(chunk.slice(start));
       return completed.join('');
     },
-    flush(_input: Record<string, never>, _options = {}): string { return size > 0 || dropping ? finish() : ''; },
+    flush(_input: Record<string, never>, _options = {}): string { return size > 0 ? finish() : ''; },
   };
 }

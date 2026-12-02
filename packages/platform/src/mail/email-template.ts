@@ -1,6 +1,7 @@
 import { escapeHtml } from "@jini-ai/core/text";
 import { parse, serialize, type DefaultTreeAdapterMap } from "parse5";
 import { attr, htmlToText, stripActiveHtml } from "../web/html-document.js";
+import { isElement } from "../web/html-resource.js";
 
 /**
  * @file Email templates as plain HTML documents: `{{field}}` fill-ins, the template's own
@@ -110,24 +111,16 @@ export function formatFieldDeclarations({ fields }: { fields: readonly EmailTemp
   return fields.map((field) => (field.sample === undefined ? field.name : `${field.name}=${field.sample}`)).join(", ");
 }
 
-function isElement(node: ChildNode | ParentNode): node is Element {
-  return "tagName" in node;
-}
-
 /** Every element under `root`, in document order (so "the first `<title>`" means the first one written). */
 function* elementsIn(root: ParentNode, _options: Record<string, never> = {}): Generator<Element> {
   const pending: ParentNode[] = [root];
   for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (isElement(node)) yield node;
-    queueChildParents({ node, pending });
-  }
-}
-
-/** Reverse insertion preserves document order on the traversal's stack. */
-function queueChildParents({ node, pending }: { node: ParentNode; pending: ParentNode[] }, _options = {}): void {
-  for (let i = node.childNodes.length - 1; i >= 0; i--) {
-    const child = node.childNodes[i];
-    if (child !== undefined && "childNodes" in child) pending.push(child);
+    // Read children after yielding: the mail sanitizer can remove them during traversal.
+    for (let i = node.childNodes.length - 1; i >= 0; i--) {
+      const child = node.childNodes[i];
+      if (child !== undefined && "childNodes" in child) pending.push(child);
+    }
   }
 }
 
@@ -237,8 +230,7 @@ export interface RenderedEmail {
   missingFields: string[];
 }
 
-function renderWith({ html, values }: { html: string; values: EmailFieldValues }, _options: Record<string, never> = {}): RenderedEmail {
-  const declarations = readTemplateDeclarations({ html });
+function renderWith({ html, values, declarations }: { html: string; values: EmailFieldValues; declarations: EmailTemplateDeclarations }, _options: Record<string, never> = {}): RenderedEmail {
   const subject = renderSubject({ subject: declarations.subject, values: values });
   const body = fillPlaceholders({ text: html, values, escape: ({ value }) => escapeHtml({ text: value }) });
   return { subject: subject.text, html: body.text, missingFields: [...new Set([...subject.missingFields, ...body.missingFields])] };
@@ -260,7 +252,7 @@ export function previewValues(
  */
 export function renderEmailPreview({ html, values }: { html: string; values: EmailFieldValues }, _optional: Record<string, never> = {}): RenderedEmail {
   const declarations = readTemplateDeclarations({ html });
-  return renderWith({ html: html, values: previewValues({ declarations, values }) });
+  return renderWith({ html, declarations, values: previewValues({ declarations, values }) });
 }
 
 export interface SendableEmail extends RenderedEmail {
@@ -275,7 +267,7 @@ export interface SendableEmail extends RenderedEmail {
  * @complexity O(n) in the template length.
  */
 export function renderEmailForSend({ html, values }: { html: string; values: EmailFieldValues }, _optional: Record<string, never> = {}): SendableEmail {
-  const rendered = renderWith({ html: html, values: values });
+  const rendered = renderWith({ html, values, declarations: readTemplateDeclarations({ html }) });
   const safeHtml = sanitizeEmailHtml({ html: rendered.html });
   return { subject: rendered.subject, html: safeHtml, text: emailHtmlToText({ html: safeHtml }), missingFields: rendered.missingFields };
 }

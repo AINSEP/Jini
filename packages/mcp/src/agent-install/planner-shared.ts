@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { AgentSlug, CliInstallPlan, JsonInstallPlan, McpLaunchSpec, PlanContext } from './install.js';
+import type { AgentSlug, CliInstallPlan, McpLaunchSpec, PlanContext } from './install.js';
 
 // RESIDUAL RISK (CR-006 / SEC-RB-002): `-e`/`--env KEY=VALUE` is claude's,
 // codex's, and kimi's own documented `mcp add` CLI contract for passing
@@ -48,10 +48,6 @@ export interface PlannerArgs {
 
 export function cliPlan({ slug, bin, argv, serverName }: { slug: AgentSlug; bin: string; argv: Pick<CliInstallPlan, 'addArgv' | 'removeArgv'>; serverName: string }, _optional: Record<string, never> = {}): CliInstallPlan {
   return { kind: 'cli', slug, bin, ...argv, getArgv: ['mcp', 'get', serverName] };
-}
-
-export function jsonPlan({ slug, configPath, keyPath, serverKey, entry }: { slug: AgentSlug; configPath: string; keyPath: string[]; serverKey: string; entry: unknown }, _optional: Record<string, never> = {}): JsonInstallPlan {
-  return { kind: 'json', slug, configPath, keyPath, serverKey, entry };
 }
 
 // VS Code-family editors keep per-user state under one platform-specific root.

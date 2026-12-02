@@ -1,4 +1,5 @@
-import type { MailPermissionIds, MailActivityDeps } from "@jini-ai/core/contracts/site/platform-mail";
+import type { MailActivityQuery, MailPermissionIds, MailActivityDeps, MailActivityPosition, MailActivityRecord, MailActivityRepo, MailFeedbackRecord } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailActivityQuery, MailPermissionIds, MailActivityDeps } from "@jini-ai/core/contracts/site/platform-mail";
 /**
  * @file The one mail activity operation behind a host's list/get tools and admin routes: input
  * parsing, the two-tier access rule, masking, opaque ids and cursors over a {@link MailActivityRepo}.
@@ -13,19 +14,12 @@ import type { MailPermissionIds, MailActivityDeps } from "@jini-ai/core/contract
  * cursor discloses nothing its rows did not.
  */
 import { ToolInputError } from "@jini-ai/core";
-import type { MailActivityFilter, MailActivityPosition, MailActivityRecord, MailActivityRepo, MailFeedbackRecord } from "@jini-ai/core/contracts/site/platform-mail";
 import { MAIL_ACTIVITY_OUTCOMES, MAIL_ACTIVITY_USES } from "./vocabulary.js";
 
 export const DEFAULT_MAIL_ACTIVITY_LIMIT = 25;
 export const MAX_MAIL_ACTIVITY_LIMIT = 100;
 
 export type MailActivityAccess = "full" | "masked";
-
-export interface MailActivityQuery {
-  limit: number;
-  before?: MailActivityPosition;
-  filter: MailActivityFilter;
-}
 
 export interface MailActivityItem {
   /** Opaque; present only with full access. Pass it back to read one send (see {@link readMailActivityId}). */
@@ -216,5 +210,3 @@ export async function getMailActivity(required: { principalId: string; activityI
   const found = await repo(deps).get({ workspaceId: deps.workspaceId, ...required.activityId });
   return found ? { activity: toItem({ record: found.record, access: "full" }), feedback: found.feedback } : null;
 }
-
-export type { MailPermissionIds, MailActivityDeps } from "@jini-ai/core/contracts/site/platform-mail";

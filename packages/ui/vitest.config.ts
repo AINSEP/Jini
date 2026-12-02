@@ -97,8 +97,6 @@ export default defineConfig({
         'src/features/asset-grid/types.ts',
         'src/features/asset-tree-browser/ports.ts',
         'src/features/asset-tree-browser/types.ts',
-        'src/features/browser-chrome/ports.ts',
-        'src/features/browser-chrome/types.ts',
         'src/features/connectors/ports.ts',
         'src/features/connectors/types.ts',
         'src/features/i18n/types.ts',

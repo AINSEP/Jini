@@ -1,4 +1,6 @@
-import { createSourceControlProviderKit as createKit } from "../kit.js";
+import { DeployError } from "../../core/deploy-types.js";
+import { assertNotRedirected, redirectGuardInit } from "../../core/redirect-guard.js";
+import { normalizeRepositoryFolder, prefixRepositoryPath, repositoryPathContained } from "../repository-path.js";
 import type { SourceControlKitHttpClient, SourceControlProviderKit } from "./provider-module.js";
 
 /**
@@ -35,21 +37,15 @@ export function createSourceControlProviderKit(
   optional: { readonly httpClient?: SourceControlKitHttpClient; readonly fetchFn?: typeof fetch; readonly sleep?: (ms: number) => Promise<void> } = {},
 ): SourceControlProviderKit {
   const { host } = required;
-  const send = (url: string, init: RequestInit) => (optional.fetchFn ?? fetch)(url, init);
-  const httpClient = optional.httpClient ?? NO_HTTP_CLIENT;
-  const kit = createKit({ httpClient: { send: ({ request }) => httpClient.send(request) },
-    fetch: ({ url }, options = {}) => (host.observeFetch ? host.observeFetch({ fetch: send as typeof fetch }) : send)(url, options.init ?? {}),
-    describeTransportError: ({ error }) => host.describeTransportError({ error }),
-  }, { fetchRedirectPolicy: "caller" });
+  const send: typeof fetch = (input, init) => (optional.fetchFn ?? fetch)(input, init);
   return {
-    repositoryPaths: kit.repositoryPaths,
-    // why: positional on purpose: the plugin module ABI (see SourceControlProviderKit).
-    fetch: (url, init) => kit.fetch({ url, init }),
-    redirectGuardInit: init => kit.redirectGuardInit({ init }),
-    assertNotRedirected: (response, hostName) => kit.assertNotRedirected({ response, hostName }),
-    isRedirectRefusal: error => kit.isRedirectRefusal({ error }),
-    httpClient,
-    describeTransportError: error => kit.describeTransportError({ error }),
+    repositoryPaths: { normalizeFolder: normalizeRepositoryFolder, prefixPath: prefixRepositoryPath, contains: repositoryPathContained },
+    fetch: (url, init) => (host.observeFetch ? host.observeFetch({ fetch: send }) : send)(url, init ?? {}),
+    redirectGuardInit: init => redirectGuardInit({ init }),
+    assertNotRedirected: (response, hostName) => assertNotRedirected({ resp: response, providerLabel: hostName }),
+    isRedirectRefusal: error => error instanceof DeployError,
+    httpClient: optional.httpClient ?? NO_HTTP_CLIENT,
+    describeTransportError: error => host.describeTransportError({ error }),
     sleep: optional.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms))),
   };
 }

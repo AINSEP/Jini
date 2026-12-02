@@ -61,7 +61,6 @@ mountJsonRoute({ app, spec, deps: {}, adapter });
 | `registerApiBearerAuthMiddleware` | `({app, tokenConfig, env}, {trustLoopbackPeers?} = {}) => void` |
 | `requireStrictBearerToken` | `({tokenEnvVar: string, env}, {exemptPaths?: readonly string[]} = {}) => RequestHandler` |
 | `registerApiOriginGuardMiddleware` | `({app, deps: {host, getResolvedPort, extraAllowedOrigins?, env?}}, {}) => void` |
-| `normalizeLocalAuthority` | `({value: unknown}, {}) => {hostname, port} \| null` |
 | `isLoopbackHostname`, `isLoopbackPeerAddress` | `({hostname: unknown}, {})` / `({address: unknown}, {}) => boolean` |
 | `localOriginFromHeader` | `({value: unknown}, {}) => string \| null` |
 | `validateLocalDaemonRequest` | `({req: Request}, {}) => {ok: true, origin: string \| null} \| {ok: false, message, details: Record<string,string>}` |

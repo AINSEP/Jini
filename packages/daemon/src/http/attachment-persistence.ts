@@ -1,7 +1,6 @@
 import { mkdir, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
-import type { StoredAttachment } from '@jini-ai/core/contracts/site/daemon-http';
 import { isChatAttachmentSidecarShape, resolveContainedAttachmentPath } from './attachment-sidecar.js';
 import { verifyClaimedAttachments, type AttachmentRecord } from './attachment-records.js';
 
@@ -41,20 +40,7 @@ export const SIDECAR_DIRECTORY_NAME = '.records';
  *   — `claim`/`resolveForRun` still demand the unguessable id or path) and expires on the normal
  *   TTL. See {@link loadPersistedAttachments} for the retention consequence that carries.
  */
-interface PersistedAttachmentRecord {
-  readonly id: string;
-  readonly filePath: string;
-  readonly name: string;
-  readonly kind: StoredAttachment['kind'];
-  readonly size: number;
-  readonly batchId: string;
-  readonly dev: number;
-  readonly ino: number;
-  readonly mtimeMs?: number;
-  readonly ctimeMs?: number;
-  readonly createdAt: number;
-  readonly ownerId?: string;
-}
+type PersistedAttachmentRecord = Readonly<Omit<AttachmentRecord, 'batchDirectory' | 'claimedRunId'>>;
 
 function isPersistedAttachmentShape(raw: unknown): raw is PersistedAttachmentRecord {
   const candidate = { raw };
@@ -163,13 +149,6 @@ async function adoptableAttachment(record: AttachmentRecord): Promise<Timestampe
   return record as TimestampedAttachmentRecord;
 }
 
-function needsAttachmentTimestampBackfill(
-  { record }: { readonly record: AttachmentRecord | undefined },
-  _options = {},
-): boolean {
-  return record?.mtimeMs === undefined || record?.ctimeMs === undefined;
-}
-
 /**
  * Rebuilds the record map from the sidecar directory, adopting only records that are (a) well
  * formed and contained, (b) still within the retention window, and (c) still backed by the exact
@@ -213,7 +192,7 @@ async function adoptOrDiscardSidecar({ sidecarPath, canonicalUploadDirectory, re
   readonly sidecarPath: string; readonly canonicalUploadDirectory: string; readonly retentionMs: number; readonly now: number;
 }): Promise<TimestampedAttachmentRecord | undefined> {
   const record = await readPersistedAttachment(sidecarPath, canonicalUploadDirectory);
-  const needsBackfill = needsAttachmentTimestampBackfill({ record });
+  const needsBackfill = record?.mtimeMs === undefined || record?.ctimeMs === undefined;
   const adoptable = record && now - record.createdAt < retentionMs ? await adoptableAttachment(record) : undefined;
   if (adoptable) {
     if (needsBackfill) await writePersistedAttachment({ record: adoptable, sidecarPath });

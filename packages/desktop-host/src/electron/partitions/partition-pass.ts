@@ -148,10 +148,6 @@ async function precheck({ S, rec }: { S: Pass; rec: ErasedRetirementCandidate })
   return absenceVerdict(await absentForSure(S.fs, rec));
 }
 
-async function recheckRetired(S: Pass, rec: ErasedRetirementCandidate): Promise<Verdict | null> {
-  return (await freshClaimVerdict(S, rec.partition)) ?? absenceVerdict(await absentForSure(S.fs, rec));
-}
-
 async function retireOne({ S, rec }: { S: Pass; rec: RetirementRecord }): Promise<void> {
   if (rec.basis !== 'erased') { settle(S, rec, { to: 'invalidated', reason: 'owner-interrupted' }); return; }
   const verdict = await precheck({ S, rec });
@@ -161,7 +157,8 @@ async function retireOne({ S, rec }: { S: Pass; rec: RetirementRecord }): Promis
   // before it reads the target, so at least one side sees the other.
   const fresh = await freshClaimVerdict(S, rec.partition);
   if (fresh) settle(S, rec, fresh);
-  else if (await asideAndCommit(S, rec, () => recheckRetired(S, rec))) S.report.removed.push(rec.partition);
+  else if (await asideAndCommit(S, rec, async () =>
+    (await freshClaimVerdict(S, rec.partition)) ?? absenceVerdict(await absentForSure(S.fs, rec)))) S.report.removed.push(rec.partition);
   await S.ctx.setTarget({ target: '*' });
 }
 

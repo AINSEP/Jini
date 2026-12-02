@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { I18nContextValue } from './context.js';
+import { interpolate } from './interpolate.js';
 import type { Locale, TranslationDict, TranslationVars } from './types.js';
 
 /** Maintain the locale, document attributes, and translated context value. */
@@ -32,13 +33,4 @@ export function useI18nProvider({ dictionaries, fallbackLocale, initialLocale, r
   );
 
   return useMemo<I18nContextValue>(() => ({ locale, setLocale, t }), [locale, setLocale, t]);
-}
-
-/** Interpolate present values and retain placeholders for missing values. */
-export function interpolate({ template, vars }: { template: string; vars: TranslationVars | undefined }, _options = {}): string {
-  if (!vars) return template;
-  return template.replace(/\{(\w+)\}/g, (_match, name: string) => {
-    const value = vars[name];
-    return value == null ? `{${name}}` : String(value);
-  });
 }

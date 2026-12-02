@@ -280,19 +280,6 @@ function resolveTarget(runId: string, capabilityId: string, runBindings: Readonl
   return binding;
 }
 
-function begin({ state, session, runId, invocationId }: {
-  state: ReturnType<typeof createFrontendRegistryState>; session: AttachedSession; runId: string; invocationId: string;
-}): boolean {
-  const binding = state.runBindings.get(runId);
-  if (binding?.session !== session) return false;
-  const entry = session.pending.get(invocationId);
-  if (!entry || entry.runId !== runId || entry.begun) return false;
-  // `begin` must claim the invocation against the live binding that delivered it, not merely the same tab.
-  if (entry.binding && entry.binding !== binding) return false;
-  entry.begun = true;
-  return true;
-}
-
 function createSessionAttachment(state: ReturnType<typeof createFrontendRegistryState>, options: CreateFrontendSessionRegistryOptions, newBindToken: () => string) {
   const { sessions, runBindings, bindTokens } = state;
   function attach({ descriptor, deliver, cancel }: { readonly descriptor: FrontendSessionDescriptor; readonly deliver: (invocation: FrontendInvocation) => void; readonly cancel?: (args: { invocationId: string }) => void }
@@ -450,13 +437,17 @@ function createFrontendSessionAccess(state: ReturnType<typeof createFrontendRegi
   function ownsSession({ sessionId, owner, bindToken }: { sessionId: string; owner: FrontendSessionOwner; bindToken: string }): boolean {
     return bindTokens.get(bindToken) === sessionId && sameFrontendOwner({ expected: sessions.get(sessionId)?.descriptor.owner, actual: owner });
   }
-  return { progress, settle, sessionFor, ownsSession,
-    begin: ({ runId, invocationId, owner }: { runId: string; invocationId: string; owner: FrontendSessionOwner }, _optional: Record<string, never> = {}): boolean => {
-      const session = runBindings.get(runId)?.session;
-      if (!session || !sameFrontendOwner({ expected: session.descriptor.owner, actual: owner })) return false;
-      return begin({ state, session, runId, invocationId });
-    },
-  };
+  function begin({ runId, invocationId, owner }: { runId: string; invocationId: string; owner: FrontendSessionOwner }, _optional: Record<string, never> = {}): boolean {
+    const binding = runBindings.get(runId);
+    if (!binding || !sameFrontendOwner({ expected: binding.session.descriptor.owner, actual: owner })) return false;
+    const entry = binding.session.pending.get(invocationId);
+    if (!entry || entry.runId !== runId || entry.begun) return false;
+    // Claim only against the live binding that delivered it, not merely the same tab.
+    if (entry.binding && entry.binding !== binding) return false;
+    entry.begun = true;
+    return true;
+  }
+  return { progress, settle, sessionFor, ownsSession, begin };
 }
 
 /**

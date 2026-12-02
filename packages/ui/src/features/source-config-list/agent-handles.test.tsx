@@ -70,6 +70,13 @@ function itemCardProps(overrides: Partial<Parameters<typeof SourceConfigItemCard
 }
 
 describe('handle derivation', () => {
+  it('rejects an overlong derived reveal handle even when the password control is private', () => {
+    const agentHandle = 'a'.repeat(128);
+    expect(isValidElementHandle({ handle: agentHandle })).toBe(true);
+    expect(() => render(<SourceConfigField spec={SECRET_FIELD} value="" onChange={vi.fn()} agentHandle={agentHandle} />))
+      .toThrow(/invalid element handle/);
+  });
+
   it('names an action directly under the base', () => {
     expect(agentSubHandle({ base: 'mcp-add', action: 'submit' })).toBe('mcp-add-submit');
   });

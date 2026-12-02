@@ -18,7 +18,7 @@ import { redactSecrets } from '@jini-ai/core';
 import { firstOptionalFieldError, type OptionalFieldCheck } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import type { BaseUrlGuardPort } from '@jini-ai/core/contracts/agents';
 import { createApiError } from '@jini-ai/protocol';
-import { defineJsonRoute, jsonRoute, validationError, err, ok, type JsonRouteSpec, type ReportRouteInternalError, type Result, type RouteHostContext, type RouteInputContext, type ServerRoute } from '@jini-ai/core/contracts/server';
+import { defineJsonRoute, hostedJsonRoute, withHostReporter, validationError, err, ok, type JsonRouteSpec, type ReportRouteInternalError, type Result, type RouteHostContext, type RouteInputContext, type ServerRoute } from '@jini-ai/core/contracts/server';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import type {
   OAuthCallbackListener, OAuthCallbackOutcome, OAuthPendingAuthorizations, OAuthPkceFlowPort, OAuthPkceProviderConfig, OAuthTokenResponse, StoredOAuthToken,
@@ -632,17 +632,6 @@ export const xaiSearchRoute = defineJsonRoute<XaiSearchRequest, XaiSearchRespons
     }
   }
 }, { requireSameOrigin: true });
-
-/** `deps` with the host's reporter added, without copying `deps`: every member stays readable through the original object. */
-function withHostReporter<Deps extends object>({ deps, host }: { readonly deps: Deps; readonly host: XaiRouteHost }, _optional: Record<string, never> = {}): Deps & { readonly reportInternalError: ReportRouteInternalError } {
-  return Object.create(deps, { reportInternalError: { value: host.reportInternalError, enumerable: true } }) as Deps & { readonly reportInternalError: ReportRouteInternalError };
-}
-
-/** One JSON spec as a server route: the host's body limit bounds (never replaces) the spec's, and the host's reporter is applied. The same-origin check is the JSON route's own, driven by `requireSameOrigin`. */
-function hostedJsonRoute<I, O>({ spec, deps, host }: { readonly spec: JsonRouteSpec<I, O, XaiHttpDeps>; readonly deps: XaiHttpDeps; readonly host: XaiRouteHost }, _optional: Record<string, never> = {}): ServerRoute {
-  const maxBodyBytes = Math.min(spec.maxBodyBytes ?? host.jsonBodyMaxBytes, host.jsonBodyMaxBytes);
-  return jsonRoute({ spec: { ...spec, maxBodyBytes }, deps, reportInternalError: host.reportInternalError }, { host: host.context });
-}
 
 /** Every xAI route as data, each behind the same-origin gate its spec declares. Defaults are resolved once per call, so the routes share one pending-auth cache and listener slot. Internal failures are reported through the host's reporter. */
 export function xaiRoutes({ deps, host }: { readonly deps: Omit<XaiHttpDeps, 'reportInternalError'>; readonly host: XaiRouteHost }, _optional: Record<string, never> = {}): ServerRoute[] {

@@ -73,6 +73,18 @@ describe('settings-dialog dictionaries: cross-locale key parity', () => {
     expect(SETTINGS_DIALOG_DICTIONARIES.en).toBe(SETTINGS_DIALOG_EN);
     expect(SETTINGS_DIALOG_DICTIONARIES.es).toBe(SETTINGS_DIALOG_ES);
   });
+
+  it('keeps the authored English labels for notification sound IDs', () => {
+    expect(Object.fromEntries(Object.entries(SETTINGS_DIALOG_EN).filter(([key]) => key.startsWith('notifications.sound.')))).toEqual({
+      'notifications.sound.ding': 'Ding',
+      'notifications.sound.chime': 'Chime',
+      'notifications.sound.twoToneUp': 'Two-tone up',
+      'notifications.sound.pluck': 'Pluck',
+      'notifications.sound.buzz': 'Buzz',
+      'notifications.sound.twoToneDown': 'Two-tone down',
+      'notifications.sound.thud': 'Thud',
+    });
+  });
 });
 
 describe('settings-dialog dictionaries: real translation + fallback behavior', () => {

@@ -1,3 +1,4 @@
+import { toolOperationDenied } from './tool-operation-denied.js';
 /**
  * @module terminals
  *
@@ -36,16 +37,16 @@ import type {
 import type { TerminalSseSink } from '@jini-ai/core/contracts/runtime';
 import { TERMINAL_CREATE_TOOL_ID } from '../index.js';
 import type { ToolExecutionResult, ToolExecutor } from '../index.js';
-import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/protocol';
 import {
+  withHostReporter,
   createSseStream,
   defineJsonRoute,
   err,
-  jsonResponse,
+  jsonErrorResponse,
   lastEventCursor,
   ok,
   sameOriginRefusal,
-  statusForError,
   validationError,
   type ReportRouteInternalError,
   type Result,
@@ -53,7 +54,7 @@ import {
   type SseEvent,
 } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gated, gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { SSE_CHARSET_HEADERS } from './sse-wire.js';
 import { denyAllWorkspaceRoots, type WorkspaceRootResolver } from './workspace-root.js';
 import { parseIdParam, readOptionalNonEmptyString, readOptionalNumber, resolveResourceRoot } from './resource-request.js';
@@ -77,19 +78,13 @@ export interface TerminalsHttpDeps {
   readonly reportInternalError: ReportRouteInternalError;
 }
 
-/** Every one-off `terminal.create` tool call gets its own opaque `RunRef` — matching `db-ops.ts`'s `freshRun()`: these are single requests, not steps of a longer-lived agent run. */
-function freshRun(): { readonly id: string } {
-  return { id: randomUUID() };
-}
-
 function toolResultToApiResult(deps: TerminalsHttpDeps, result: ToolExecutionResult): Result<TerminalSessionInfo> {
   switch (result.status) {
     case 'completed':
       return ok({ value: result.output as TerminalSessionInfo });
     case 'denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied by policy' }) });
     case 'confirmation-denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied during confirmation' }) });
+      return toolOperationDenied({ status: result.status });
     case 'timed-out':
     case 'cancelled':
     case 'failed': {
@@ -144,7 +139,7 @@ export const terminalCreateRoute = defineJsonRoute<TerminalCreateRequest, Termin
     const root = await resolveResourceRoot({ resourceRef: input.resourceRef, detail: input.detail }, { resolver: deps.resolveRoot ?? denyAllWorkspaceRoots });
     if (!root.ok) return root;
     const toolInput = { resourceRef: input.resourceRef, cwd: root.value, ...withoutUndefined({ source: { cols: input.cols, rows: input.rows, shell: input.shell } }) };
-    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: freshRun(), toolId: TERMINAL_CREATE_TOOL_ID, input: toolInput });
+    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: { id: randomUUID() }, toolId: TERMINAL_CREATE_TOOL_ID, input: toolInput });
     return toolResultToApiResult(deps, result);
   }
 }, { requireSameOrigin: true, successStatus: 201 });
@@ -246,8 +241,6 @@ interface TerminalWireEvent extends SseEvent {
 /** Path the terminal output stream is mounted at. */
 const TERMINAL_STREAM_ROUTE_PATH = '/api/terminals/:id/stream';
 
-const errorResponse = ({ error }: { readonly error: ApiError }): Response => jsonResponse({ status: statusForError({ error }), body: createApiErrorResponse({ error }) });
-
 /**
  * Opens `GET /api/terminals/:id/stream`: the session's output as SSE, with `Last-Event-ID`/`afterCursor` reconnect replay.
  *
@@ -277,7 +270,7 @@ function openTerminalStream(
   attaching = false;
   if (result === 'not-found') {
     stream.end();
-    return errorResponse({ error: createApiError({ code: 'NOT_FOUND', message: `terminal "${id}" was not found` }) });
+    return jsonErrorResponse({ error: createApiError({ code: 'NOT_FOUND', message: `terminal "${id}" was not found` }) });
   }
   // The client may have left while `attach` ran: detach now instead of leaking the sink.
   if (result === 'attached') {

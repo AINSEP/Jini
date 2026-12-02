@@ -2,12 +2,11 @@ import { requireInputRecord, requireString, redactSecrets, ToolInputError, type 
 import { adaptLegacyAuthorize } from '@jini-ai/core';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import type { ExternalMcpAccessSnapshot, ExternalMcpServerRecord, SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
+import { firstUnlistedWriteIndex } from '../federation/hosted/access.js';
 import { EXTERNAL_MCP_MANAGE_PERMISSION } from './agent-tools.js';
 import { EXTERNAL_MCP_SAVE_TOOL_ID } from './save-form.js';
 import { optionalStringField } from './save-input.js';
 import type { ExternalMcpToolDeps } from './tool-registrations.js';
-
-const EXTERNAL_MCP_ENTITY_TYPE = "external-mcp-server" as const;
 
 /** Access-only proposals name an existing source and cannot alter its endpoint or credentials.
  * @complexity O(k) in the fixed input-key list; no effects.
@@ -18,11 +17,14 @@ export function isExternalMcpAccessInput(input: Record<string, unknown>): boolea
     ['enabled', 'allowedToolNames', 'writeAllowedToolNames'].some(key => Object.hasOwn(input, key));
 }
 
-/** Reuse management authorization both before disclosing the source and immediately before apply. */
-export async function authorizeMcpAccess({ routeDeps, principalId, id }: { routeDeps: ExternalMcpToolDeps; principalId: string; id: string }): Promise<void> {
+/** The list is scoped to the entity type; source operations also name the source id. */
+export async function authorizeMcpAccess(
+  { routeDeps, principalId }: { routeDeps: ExternalMcpToolDeps; principalId: string },
+  { id }: { id?: string } = {},
+): Promise<void> {
   await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
     workspaceId: routeDeps.workspaceId, principalId, permission: EXTERNAL_MCP_MANAGE_PERMISSION },
-  { entityType: EXTERNAL_MCP_ENTITY_TYPE, entityId: id });
+  { entityType: "external-mcp-server", ...(id === undefined ? {} : { entityId: id }) });
 }
 
 /** Redact existing credential-bearing endpoint/command shapes before placing them on a card.
@@ -71,7 +73,7 @@ function requireKnownMcpAccess({ routeDeps, record, previous, access }: {
 export async function requireMcpSaveApprover({ routeDeps, surfaces, principalId, id }: {
   routeDeps: ExternalMcpToolDeps; surfaces: ChatDeleteSurfaceDeps; principalId: string; id: string;
 }): Promise<void> {
-  await authorizeMcpAccess({ routeDeps, principalId, id });
+  await authorizeMcpAccess({ routeDeps, principalId }, { id });
   if (!surfaces.assertAccessApprover) throw new ToolInputError({ message: 'This chat cannot verify the person approving the connection. Reopen the chat in your signed-in admin session. Nothing was saved.' });
   await surfaces.assertAccessApprover({ toolId: EXTERNAL_MCP_SAVE_TOOL_ID, principalId });
 }
@@ -156,7 +158,7 @@ export function externalMcpAccessHandler({ routeDeps, surfaces }: { routeDeps: E
     prepare: async ({ ctx }) => {
       const input = requireInputRecord({ input: ctx.input });
       const id = requireString({ input, key: 'id' }).trim().toLowerCase();
-      await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id, id });
+      await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id }, { id });
       const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: id });
       if (!record) throw new ToolInputError({ message: `The '${id}' connection no longer exists. Request its connection setup before changing access. Nothing was changed.` });
       const transport = optionalStringField({ input, key: 'transport' });
@@ -168,8 +170,7 @@ export function externalMcpAccessHandler({ routeDeps, surfaces }: { routeDeps: E
       const access = { enabled: input.enabled as boolean | undefined ?? record.enabled,
         allowedToolNames: allowed === undefined ? previous.allowedToolNames : routeDeps.parseAllowedToolNames({ raw: allowed }),
         writeAllowedToolNames: write === undefined ? previous.writeAllowedToolNames : routeDeps.parseWriteAllowedToolNames({ raw: write }) };
-      const allowedSet = new Set(access.allowedToolNames);
-      if (access.writeAllowedToolNames.some(name => !allowedSet.has(name))) throw new ToolInputError({ message: 'Every tool allowed to write must also appear in allowedToolNames. Nothing was changed.' });
+      if (firstUnlistedWriteIndex(access) !== -1) throw new ToolInputError({ message: 'Every tool allowed to write must also appear in allowedToolNames. Nothing was changed.' });
       requireKnownMcpAccess({ routeDeps, record, previous, access });
       return { id, ...externalMcpAccessSubject({ record, id }), expected: routeDeps.externalMcpAccessSnapshot({ record }), previous, access };
     },
@@ -179,7 +180,7 @@ export function externalMcpAccessHandler({ routeDeps, surfaces }: { routeDeps: E
         scope: { personId: ctx.principal.id, siteId: routeDeps.workspaceId }, revision: prepared.expected.admissionRevision,
         previous: prepared.previous, proposed: prepared.access }] } }),
     run: async ({ ctx, prepared }) => {
-      await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id, id: prepared.id });
+      await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id }, { id: prepared.id });
       ctx.signal.throwIfAborted();
       await routeDeps.applyExternalMcpAccess({ repo: routeDeps.externalMcpServerRepo, clock: routeDeps.clock,
         workspaceId: routeDeps.workspaceId, serverId: prepared.id, expected: prepared.expected, access: prepared.access, principalId: ctx.principal.id });

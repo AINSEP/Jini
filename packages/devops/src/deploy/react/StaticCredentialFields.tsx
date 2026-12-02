@@ -4,6 +4,7 @@ import type { PublishCredentialRowState, PublishCredentialsController } from "./
 import { credentialFieldHandleId, credentialFormReadyToSave, fieldHelpText, fieldLabelParts } from "./rules.js";
 import type { AdminPublishTargetField } from "./rules.js";
 import type { StaticSiteTabProps } from "./StaticSiteTab.js";
+import { CredentialSaveAction } from "../../core/CredentialSaveAction.js";
 
 /**
  * Step 1's fields — token input, a host's required companion field (e.g. an account ID), and the Save action. Shared
@@ -45,24 +46,9 @@ export function PublishCredentialFields({
         ))}
       </div>
 
-      <div className="deployment-action">
-        <button
-          type="button"
-          disabled={!readyToSave || row.saving}
-          onClick={() => void controller.save(row.providerId)}
-          {...agentHandle({ handle: `deployment-static-site-credentials-save-${row.providerId}` }, {
-            role: "button",
-            label: `Save the ${row.label} access token`,
-          })}
-        >
-          {row.saving ? translate("Saving…") : translate("Save")}
-        </button>
-        {row.error ? (
-          <p className="save-error" role="alert">
-            {row.error}
-          </p>
-        ) : null}
-      </div>
+      <CredentialSaveAction className="deployment-action" ready={readyToSave} saving={row.saving}
+        error={row.error} save={() => controller.save(row.providerId)} t={translate}
+        handle={`deployment-static-site-credentials-save-${row.providerId}`} label={`Save the ${row.label} access token`} />
     </>
   );
 }

@@ -43,7 +43,6 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
 import { randomUUID } from 'node:crypto';
-import { trimBoth } from './text-scan.js';
 import { assertSafeSubdir } from './note-subdir.js';
 
 export interface NoteStoreConfig {
@@ -226,8 +225,9 @@ function serializeMutation<T>(s: NoteStoreState, { dataDir, operation }: {
  * first (matching the store's historical "writes create their directory"
  * behavior); read paths never create directories as a side effect.
  */
-async function resolveContainedDir(s: NoteStoreState, { lexicalDir, dataDir, create }: { lexicalDir: string; dataDir: string; create: boolean }): Promise<string> {
-  const { fsp } = s;
+async function resolveContainedDir({ state, dataDir, create }: { state: NoteStoreState; dataDir: string; create: boolean }): Promise<string> {
+  const { fsp } = state;
+  const lexicalDir = dir(state, { dataDir });
   if (create) await fsp.mkdir(lexicalDir, { recursive: true });
   const realRoot = await fsp.realpath(dataDir);
   const realTarget = await fsp.realpath(lexicalDir);
@@ -325,15 +325,15 @@ function dir(s: NoteStoreState, { dataDir }: { dataDir: string }): string {
   return path.join(dataDir, subdir);
 }
 
-function deriveId(s: NoteStoreState, { type, name }: { type: string; name: string }): string {
-  const { config } = s;
-  const safeType = isValidType(s, type) ? type : config.defaultType;
+function noteEntryId({ requested, type, name }: { requested: string | undefined; type: string; name: string }): string {
+  if (requested && isValidId(requested)) return requested;
   const raw = String(name || '');
-  const joined = raw
+  // Each run of non-slug characters becomes one underscore, so one at either end is enough.
+  const cleaned = raw
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_');
-  const cleaned = trimBoth({ text: joined, char: '_' }).slice(0, 48);
-  if (cleaned.length > 0) return `${safeType}_${cleaned}`;
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '').slice(0, 48);
+  if (cleaned.length > 0) return `${type}_${cleaned}`;
   // FNV-1a 32-bit on the original name — deterministic, dependency-free,
   // and avoids colliding two purely-non-ASCII names on the same fallback slug.
   let h = 0x811c9dc5 >>> 0;
@@ -341,19 +341,19 @@ function deriveId(s: NoteStoreState, { type, name }: { type: string; name: strin
     h = (h ^ raw.charCodeAt(i)) >>> 0;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
-  return `${safeType}_n${h.toString(36)}`;
+  return `${type}_n${h.toString(36)}`;
 }
 
 async function containedEntryPath(s: NoteStoreState, { dataDir, id, create }: { dataDir: string; id: string; create: boolean }): Promise<string> {
   if (!isValidId(id)) throw new Error('invalid note id');
-  const base = await resolveContainedDir(s, { lexicalDir: dir(s, { dataDir }), dataDir, create });
+  const base = await resolveContainedDir({ state: s, dataDir, create });
   return path.join(base, `${id}.md`);
 }
 
 async function containedStoreFilePath({ state, dataDir, create, filename }: {
   state: NoteStoreState; dataDir: string; create: boolean; filename: typeof INDEX_FILE | typeof CONFIG_FILE;
 }): Promise<string> {
-  const base = await resolveContainedDir(state, { lexicalDir: dir(state, { dataDir }), dataDir, create });
+  const base = await resolveContainedDir({ state, dataDir, create });
   return path.join(base, filename);
 }
 
@@ -427,13 +427,13 @@ async function listEntries(s: NoteStoreState, { dataDir }: { dataDir: string }):
   let base: string;
   let names: string[] = [];
   try {
-    base = await resolveContainedDir(s, { lexicalDir: dir(s, { dataDir }), dataDir, create: false });
+    base = await resolveContainedDir({ state: s, dataDir, create: false });
     names = await fsp.readdir(base);
   } catch {
     return [];
   }
   const out: NoteEntrySummary[] = [];
-  const entryFiles = names.filter((name) => name.endsWith('.md') && name !== INDEX_FILE && isValidId(name.slice(0, -3)));
+  const entryFiles = names.filter((name) => name.endsWith('.md') && isValidId(name.slice(0, -3)));
   for (const name of entryFiles) {
     const id = name.slice(0, -3);
     const filePath = path.join(base, name);
@@ -465,19 +465,11 @@ async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, descr
   const safeName = escapeIndexText(name) || id;
   const safeDesc = escapeIndexText(description);
   const newLine = safeDesc ? `- [${safeName}](${link}) — ${safeDesc}` : `- [${safeName}](${link})`;
-  let replaced = false;
-  for (let i = 0; i < lines.length; i++) {
-    // `i < lines.length` bounds the loop, so the index access is always
-    // defined — the assertion is TS-required (noUncheckedIndexedAccess).
-    const m = INDEX_LINK_RE.exec(lines[i]!);
-    if (m && m[2] === link) {
-      lines[i] = newLine;
-      replaced = true;
-      break;
-    }
-  }
-  if (!replaced) {
-    if (lines.length > 0 && lines[lines.length - 1] !== '') lines.push('');
+  const existing = lines.findIndex((line) => INDEX_LINK_RE.exec(line)?.[2] === link);
+  if (existing >= 0) {
+    lines[existing] = newLine;
+  } else {
+    if (lines.at(-1) !== '') lines.push('');
     lines.push(newLine);
   }
   // Silent: the caller emits its own change event for the write as a whole.
@@ -500,7 +492,7 @@ async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   if (!name || !isValidType(s, type)) {
     throw new Error('note entry requires `name` and a valid `type`');
   }
-  const id = input.id && isValidId(input.id) ? input.id : deriveId(s, { type, name });
+  const id = noteEntryId({ requested: input.id, type, name });
   const filePath = await containedEntryPath(s, { dataDir, id, create: true });
   await atomicWriteFile(s, {
     filePath,

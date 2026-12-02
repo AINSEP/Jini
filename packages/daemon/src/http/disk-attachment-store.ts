@@ -265,27 +265,29 @@ function createAttachmentDeleteUnclaimedMethod({ resolveBatchDirectory, records,
   };
 }
 
-function createAttachmentCleanupRunMethod({ records, deleteRecord }: { records: Map<string, AttachmentRecord>; deleteRecord: ReturnType<typeof createAttachmentRecordDeleter> }): AttachmentStore["cleanupRun"] {
-  return async function cleanupRun({ runId }: { readonly runId: string }, _optional: Record<string, never> = {}) {
-    for (const record of [...records.values()]) {
-      if (record.claimedRunId === runId) await deleteRecord(record);
-    }
-  };
-}
-
-function createAttachmentPruneExpiredMethod({ records, deleteRecord, retentionMs }: { records: Map<string, AttachmentRecord>; deleteRecord: ReturnType<typeof createAttachmentRecordDeleter>; retentionMs: number }): AttachmentStore["pruneExpired"] {
-  return async function pruneExpired(_required: Record<string, never>, { now = Date.now() }: { readonly now?: number | undefined } = {}) {
-    for (const record of [...records.values()]) {
-      if (record.claimedRunId === undefined && now - record.createdAt >= retentionMs) {
-        await deleteRecord(record);
+/** Each cleanup takes a snapshot before awaiting so newly added records do not join an in-flight sweep. */
+function createAttachmentCleanupMethods(
+  { records, deleteRecord, retentionMs }: {
+    readonly records: ReadonlyMap<string, AttachmentRecord>;
+    readonly deleteRecord: ReturnType<typeof createAttachmentRecordDeleter>;
+    readonly retentionMs: number;
+  },
+  _optional: Record<string, never> = {},
+): Pick<AttachmentStore, 'cleanupRun' | 'pruneExpired' | 'dispose'> {
+  return {
+    async cleanupRun({ runId }) {
+      for (const record of [...records.values()]) {
+        if (record.claimedRunId === runId) await deleteRecord(record);
       }
-    }
-  };
-}
-
-function createAttachmentDisposeMethod({ records, deleteRecord }: { records: Map<string, AttachmentRecord>; deleteRecord: ReturnType<typeof createAttachmentRecordDeleter> }): AttachmentStore["dispose"] {
-  return async function dispose() {
-    for (const record of [...records.values()]) await deleteRecord(record);
+    },
+    async pruneExpired(_required, { now = Date.now() } = {}) {
+      for (const record of [...records.values()]) {
+        if (record.claimedRunId === undefined && now - record.createdAt >= retentionMs) await deleteRecord(record);
+      }
+    },
+    async dispose() {
+      for (const record of [...records.values()]) await deleteRecord(record);
+    },
   };
 }
 
@@ -330,8 +332,6 @@ export async function createDiskAttachmentStore(requiredArgs: Omit<CreateDiskAtt
     resolveForRun: createAttachmentResolveForRunMethod({ findRecord }),
     listPendingForOwner: createAttachmentListPendingForOwnerMethod({ records }),
     deleteUnclaimed: createAttachmentDeleteUnclaimedMethod({ resolveBatchDirectory, records, deleteRecord }),
-    cleanupRun: createAttachmentCleanupRunMethod({ records, deleteRecord }),
-    pruneExpired: createAttachmentPruneExpiredMethod({ records, deleteRecord, retentionMs }),
-    dispose: createAttachmentDisposeMethod({ records, deleteRecord }),
+    ...createAttachmentCleanupMethods({ records, deleteRecord, retentionMs }),
   };
 }

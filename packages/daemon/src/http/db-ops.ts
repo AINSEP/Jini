@@ -1,3 +1,4 @@
+import { toolOperationDenied } from './tool-operation-denied.js';
 import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module db-ops
@@ -37,12 +38,11 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
  * policy denies every call rather than allowing one.
  */
 import { randomUUID } from 'node:crypto';
-import type { Principal, RunRef, ToolPolicy, ToolRegistration } from '@jini-ai/core';
+import type { Principal, ToolPolicy, ToolRegistration } from '@jini-ai/core';
 import type { ToolExecutionResult, ToolExecutor } from '../index.js';
-import { createApiError } from '@jini-ai/protocol';
-import { defineJsonRoute, validationError, err, ok, type ReportRouteInternalError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
+import { withHostReporter, defineJsonRoute, validationError, err, ok, type ReportRouteInternalError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
+import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 /** The `ToolRegistry` id `GET /api/daemon/db` executes through. */
 export const DB_INSPECT_TOOL_ID = 'daemon.db.inspect';
@@ -211,11 +211,6 @@ export interface DaemonDbHttpDeps {
   readonly reportInternalError: ReportRouteInternalError;
 }
 
-/** Every DB-ops call gets its own opaque, single-use `RunRef` — these are one-off operations requests, not steps of a longer-lived agent run, so there is no real run to attach the audit trail to. */
-function freshRun(): RunRef {
-  return { id: randomUUID() };
-}
-
 function toolResultToApiResult<T>(
   deps: DaemonDbHttpDeps,
   source: DaemonDbInternalErrorContext['source'],
@@ -225,9 +220,8 @@ function toolResultToApiResult<T>(
     case 'completed':
       return ok({ value: result.output as T });
     case 'denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied by policy' }) });
     case 'confirmation-denied':
-      return err({ error: createApiError({ code: 'TOOL_OPERATION_DENIED', message: 'this operation was denied during confirmation' }) });
+      return toolOperationDenied({ status: result.status });
     case 'timed-out':
     case 'cancelled':
     case 'failed': {
@@ -244,7 +238,7 @@ export const daemonDbInspectRoute = defineJsonRoute<void, DaemonDbStatusReport, 
   path: '/api/daemon/db',
   parse: () => ok({ value: undefined }),
   handle: async ({ input: _input, deps }) => {
-    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: freshRun(), toolId: DB_INSPECT_TOOL_ID, input: undefined });
+    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: { id: randomUUID() }, toolId: DB_INSPECT_TOOL_ID, input: undefined });
     return toolResultToApiResult<DaemonDbStatusReport>(deps, 'db-inspect', result);
   },
 }, { requireSameOrigin: true });
@@ -265,7 +259,7 @@ export const daemonDbVerifyRoute = defineJsonRoute<{ quick: boolean }, DbIntegri
   path: '/api/daemon/db/verify',
   parse: parseDbVerifyInput,
   handle: async ({ input, deps }) => {
-    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: freshRun(), toolId: DB_VERIFY_TOOL_ID, input });
+    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: { id: randomUUID() }, toolId: DB_VERIFY_TOOL_ID, input });
     return toolResultToApiResult<DbIntegrityReport>(deps, 'db-verify', result);
   },
 }, { requireSameOrigin: true });
@@ -276,7 +270,7 @@ export const daemonDbVacuumRoute = defineJsonRoute<void, DaemonDbVacuumResult, D
   path: '/api/daemon/db/vacuum',
   parse: () => ok({ value: undefined }),
   handle: async ({ input: _input, deps }) => {
-    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: freshRun(), toolId: DB_VACUUM_TOOL_ID, input: undefined });
+    const result = await deps.toolExecutor.execute({ principal: deps.principal, run: { id: randomUUID() }, toolId: DB_VACUUM_TOOL_ID, input: undefined });
     return toolResultToApiResult<DaemonDbVacuumResult>(deps, 'db-vacuum', result);
   },
 }, { requireSameOrigin: true });

@@ -1,5 +1,8 @@
 import type { AccessApprovalDescription } from "../../approval.js";
+import type { HumanConfirmer } from "../../registration-kit.js";
+import type { ToolExecutionContext, ToolExecutionOptions } from "../../tool-registry.js";
 import type { SurfaceDetail } from "../cards.js";
+import type { ChatDeleteSurfaceDeps } from "./daemon-surface-exchanges.js";
 
 export interface HumanConfirmSpec {
   /** The calling tool's own id — the click is routed back to it, so it must be allowlisted. */
@@ -37,4 +40,12 @@ export interface HumanConfirmAlternative {
   readonly label: string;
   /** What this button answers, reported back as the outcome's `choice`. */
   readonly choice: string;
+}
+
+/** The domain steps supplied to a host's human-confirmation handler. */
+export interface HumanConfirmToolSteps<Prepared> {
+  surfaces: ChatDeleteSurfaceDeps;
+  prepare(input: { ctx: ToolExecutionContext }, optional: ToolExecutionOptions): Promise<Prepared>;
+  describe(input: { ctx: ToolExecutionContext; prepared: Prepared }): HumanConfirmSpec | Promise<HumanConfirmSpec>;
+  run(input: { ctx: ToolExecutionContext; prepared: Prepared; confirmer: HumanConfirmer; choice?: string }, optional: ToolExecutionOptions): Promise<unknown>;
 }

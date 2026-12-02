@@ -73,10 +73,14 @@ function NotificationSoundSection({ preferences, onChange, agentHandle, state }:
         </div>
         <p className="jini-hint">{completionSoundHint}</p>
       </div>
-      {preferences.soundEnabled ? (
-        <NotificationSoundPickers preferences={preferences} onChange={onChange}
-          successSoundLabel={successSoundLabel} failureSoundLabel={failureSoundLabel} agentHandle={agentHandle} />
-      ) : null}
+      {preferences.soundEnabled ? ([
+        { label: successSoundLabel, sounds: SUCCESS_SOUNDS, preferenceKey: 'successSoundId', action: 'success-sound' },
+        { label: failureSoundLabel, sounds: FAILURE_SOUNDS, preferenceKey: 'failureSoundId', action: 'failure-sound' },
+      ] as const).map(({ label, sounds, preferenceKey, action }) => (
+        <SoundPicker key={preferenceKey} label={label} sounds={sounds} preferenceKey={preferenceKey}
+          selectedSoundId={preferences[preferenceKey]} onChange={onChange} previewSound={playSound}
+          agentHandle={agentHandle} action={action} />
+      )) : null}
     </div>
   );
 }
@@ -106,40 +110,6 @@ function NotificationDesktopSection({ preferences, agentHandle, state }: Notific
         </>
       ) : null}
     </div>
-  );
-}
-
-/** The success and failure sound pickers, shown while completion sounds are on. */
-function NotificationSoundPickers({ preferences, onChange, successSoundLabel, failureSoundLabel, agentHandle }: {
-  preferences: NotificationsPreferences;
-  onChange: NotificationsTabProps['onChange'];
-  successSoundLabel: string;
-  failureSoundLabel: string;
-  agentHandle: string | undefined;
-}) {
-  return (
-    <>
-      <SoundPicker
-        label={successSoundLabel}
-        sounds={SUCCESS_SOUNDS}
-        selectedSoundId={preferences.successSoundId}
-        preferenceKey="successSoundId"
-        onChange={onChange}
-        previewSound={playSound}
-        agentHandle={agentHandle}
-        action="success-sound"
-      />
-      <SoundPicker
-        label={failureSoundLabel}
-        sounds={FAILURE_SOUNDS}
-        selectedSoundId={preferences.failureSoundId}
-        preferenceKey="failureSoundId"
-        onChange={onChange}
-        previewSound={playSound}
-        agentHandle={agentHandle}
-        action="failure-sound"
-      />
-    </>
   );
 }
 
