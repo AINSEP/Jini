@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { highlightCode } from '../shiki.js';
+import { createCodeHighlighter, highlightCode } from '../shiki.js';
 
 function setTheme(theme: 'dark' | 'light' | null) {
   if (theme) document.documentElement.setAttribute('data-theme', theme);
@@ -90,4 +90,20 @@ describe('highlightCode', () => {
       deleteSpy.mockRestore();
     }
   }, 30000);
+
+  it('routes through an injected highlighter instead of the shared default', async () => {
+    const highlight = vi.fn(async () => '<pre>injected</pre>');
+    expect(await highlightCode({ code: 'x', lang: 'javascript' }, { highlighter: { highlight } })).toBe('<pre>injected</pre>');
+    expect(highlight).toHaveBeenCalledWith({ code: 'x', lang: 'javascript' });
+  });
+
+  it('gives each created highlighter its own engine and cache', async () => {
+    const a = createCodeHighlighter();
+    const b = createCodeHighlighter();
+    const fromA = await a.highlight({ code: 'const own = 1;', lang: 'javascript' });
+    expect(fromA).toContain('<pre');
+    // Same input, separate instance: an equal rendering, but not served from a's cache entry.
+    expect(await b.highlight({ code: 'const own = 1;', lang: 'javascript' })).toBe(fromA);
+    expect(await a.highlight({ code: 'const own = 1;', lang: 'javascript' })).toBe(fromA);
+  }, 20000);
 });

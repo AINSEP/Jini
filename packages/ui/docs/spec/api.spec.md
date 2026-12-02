@@ -311,7 +311,8 @@ buildLazySrcDocTransport(): string
 canActivateSrcDocTransport(state: SrcDocActivationInputs): boolean
 sanitizePreviewTitle({ text }: { text: string }, _optional: Record<string, never> = {}): string
 sanitizeTitleInDoc({ html }: { html: string }, _optional: Record<string, never> = {}): string
-highlightCode({ code, lang }: { code: string; lang: string }, _optional: Record<string, never> = {}): Promise<string>
+highlightCode({ code, lang }: { code: string; lang: string }, { highlighter }: { highlighter?: CodeHighlighter } = {}): Promise<string>
+createCodeHighlighter(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): CodeHighlighter  // owns one lazily loaded engine + bounded cache; highlightCode without a highlighter uses one shared default
 ArtifactView(props: ArtifactViewProps): ReactNode
 SrcDocSandbox(props: SrcDocSandboxProps): JSX.Element
 ```

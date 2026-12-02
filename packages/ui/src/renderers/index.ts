@@ -24,7 +24,7 @@ export {
   createDefaultRendererRegistry,
 } from './renderers/index.js';
 
-export { highlightCode } from './shiki.js';
+export { createCodeHighlighter, highlightCode, type CodeHighlighter } from './shiki.js';
 
 export {
   shouldUrlLoadHtmlPreview,

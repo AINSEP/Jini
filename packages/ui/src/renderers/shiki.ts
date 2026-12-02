@@ -6,9 +6,8 @@
 import { loadOptionalPeer } from '@jini-ai/core/optional-peer';
 import type { BundledLanguage, BundledTheme, HighlighterGeneric } from 'shiki/bundle/web';
 
-let highlighterPromise: Promise<HighlighterGeneric<BundledLanguage, BundledTheme>> | null = null;
+type ShikiHighlighter = HighlighterGeneric<BundledLanguage, BundledTheme>;
 
-const cache = new Map<string, string>();
 const CACHE_MAX = 128;
 
 // The origin project's list also requested 'rust', 'go', 'swift', 'ruby', 'diff',
@@ -16,20 +15,17 @@ const CACHE_MAX = 128;
 // `bundle/web` (a deliberately size-trimmed, browser-focused subset) does
 // not ship grammars for those, so they're dropped here rather than typed
 // around with a cast that would fail at runtime. See `archived provenance ledger`.
-function getHighlighter(): Promise<HighlighterGeneric<BundledLanguage, BundledTheme>> {
-  if (!highlighterPromise) {
-    highlighterPromise = loadOptionalPeer({ feature: 'Syntax highlighting', dependency: 'shiki', load: () => import('shiki/bundle/web') }).then(({ createHighlighter }) =>
-      createHighlighter({
-        themes: ['github-light-default', 'github-dark-default'],
-        langs: [
-          'javascript', 'typescript', 'tsx', 'jsx', 'html', 'css', 'json',
-          'python', 'bash', 'shell', 'markdown', 'yaml', 'sql',
-          'java', 'c', 'cpp', 'php', 'xml', 'graphql',
-        ],
-      }),
-    );
-  }
-  return highlighterPromise;
+function loadHighlighter(): Promise<ShikiHighlighter> {
+  return loadOptionalPeer({ feature: 'Syntax highlighting', dependency: 'shiki', load: () => import('shiki/bundle/web') }).then(({ createHighlighter }) =>
+    createHighlighter({
+      themes: ['github-light-default', 'github-dark-default'],
+      langs: [
+        'javascript', 'typescript', 'tsx', 'jsx', 'html', 'css', 'json',
+        'python', 'bash', 'shell', 'markdown', 'yaml', 'sql',
+        'java', 'c', 'cpp', 'php', 'xml', 'graphql',
+      ],
+    }),
+  );
 }
 
 function isDarkMode(): boolean {
@@ -40,27 +36,47 @@ function isDarkMode(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-export async function highlightCode({ code, lang }: { code: string; lang: string }, _optional: Record<string, never> = {}): Promise<string> {
-  const dark = isDarkMode();
-  const cacheKey = `${dark ? 'd' : 'l'}:${lang}:${code}`;
-  const cached = cache.get(cacheKey);
-  if (cached) return cached;
+/** One lazily loaded shiki highlighter plus its bounded HTML cache. */
+export interface CodeHighlighter {
+  highlight(required: { code: string; lang: string }, optional?: Record<string, never>): Promise<string>;
+}
 
-  const highlighter = await getHighlighter();
-  const loadedLangs = highlighter.getLoadedLanguages();
-  if (!loadedLangs.includes(lang as BundledLanguage)) {
-    return '';
+/**
+ * Create a highlighter that owns its grammar engine and cache, so a host (or a test) can hold
+ * one per surface and drop it with that surface. The engine loads on first use, once per instance.
+ * @complexity O(code length) per uncached highlight; cache bounded at CACHE_MAX entries (FIFO eviction).
+ */
+export function createCodeHighlighter(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): CodeHighlighter {
+  let highlighterPromise: Promise<ShikiHighlighter> | null = null;
+  const cache = new Map<string, string>();
+  async function highlight({ code, lang }: { code: string; lang: string }, _options: Record<string, never> = {}): Promise<string> {
+    const dark = isDarkMode();
+    const cacheKey = `${dark ? 'd' : 'l'}:${lang}:${code}`;
+    const cached = cache.get(cacheKey);
+    if (cached) return cached;
+
+    highlighterPromise ??= loadHighlighter();
+    const highlighter = await highlighterPromise;
+    if (!highlighter.getLoadedLanguages().includes(lang as BundledLanguage)) return '';
+
+    const html = highlighter.codeToHtml(code, {
+      lang: lang as BundledLanguage,
+      theme: dark ? 'github-dark-default' : 'github-light-default',
+    });
+    if (cache.size >= CACHE_MAX) {
+      const first = cache.keys().next().value;
+      if (first !== undefined) cache.delete(first);
+    }
+    cache.set(cacheKey, html);
+    return html;
   }
+  return { highlight };
+}
 
-  const html = highlighter.codeToHtml(code, {
-    lang: lang as BundledLanguage,
-    theme: dark ? 'github-dark-default' : 'github-light-default',
-  });
+// Callers that pass no highlighter keep the historical behaviour: one engine and cache shared by
+// every such call, so grammars load once rather than per call.
+const defaultCodeHighlighter = createCodeHighlighter();
 
-  if (cache.size >= CACHE_MAX) {
-    const first = cache.keys().next().value;
-    if (first !== undefined) cache.delete(first);
-  }
-  cache.set(cacheKey, html);
-  return html;
+export async function highlightCode({ code, lang }: { code: string; lang: string }, { highlighter = defaultCodeHighlighter }: { highlighter?: CodeHighlighter } = {}): Promise<string> {
+  return highlighter.highlight({ code, lang });
 }
