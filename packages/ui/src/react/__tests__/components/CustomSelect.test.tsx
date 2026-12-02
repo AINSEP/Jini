@@ -11,6 +11,7 @@ import {
   CUSTOM_SELECT_MIN_MENU_HEIGHT,
   flattenCustomSelectOptions,
   isCustomSelectGroup,
+  isCustomSelectEventInside,
   nextCustomSelectActiveValue,
   reconcileCustomSelectActiveValue,
   resolveInitialCustomSelectActiveValue,
@@ -400,14 +401,16 @@ describe('CustomSelect pure helpers', () => {
     expect(isCustomSelectGroup({ value: 'a', label: 'A' })).toBe(false);
   });
 
-  it('flattenCustomSelectOptions flattens groups in source order', () => {
+  it('flattenCustomSelectOptions flattens groups and tags group labels', () => {
     const items: CustomSelectItem[] = [
       { label: 'Group', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] },
       { value: 'c', label: 'C' },
     ];
     const flat = flattenCustomSelectOptions(items);
     expect(flat.map((o) => o.value)).toEqual(['a', 'b', 'c']);
-    expect(flat).toEqual([{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }]);
+    expect(flat).toEqual([{ value: 'a', label: 'A', group: 'Group' }, { value: 'b', label: 'B', group: 'Group' }, { value: 'c', label: 'C' }]);
+    expect(flat[0]?.group).toBe('Group');
+    expect(flat[2]?.group).toBeUndefined();
   });
 
   it('computeCustomSelectMenuPosition drops below the trigger when there is room', () => {
@@ -543,6 +546,14 @@ describe('useCustomSelect', () => {
     expect(result.current.selectedLabel).toBe('Alpha');
   });
 
+  it('updatePosition is a no-op when the trigger ref is not mounted', () => {
+    const { result } = renderHook(() =>
+      useCustomSelect({ value: 'a', options: OPTIONS, onChange: vi.fn(), portal: true }),
+    );
+    act(() => { result.current.updatePosition(); });
+    expect(result.current.position).toBeNull();
+  });
+
   it('shared popover measurement is a no-op when the trigger ref is not mounted', () => {
     const measurePosition = vi.fn(() => ({ top: 10 }));
     const { result } = renderHook(() => useSelectPopover({ measurePosition }));
@@ -645,6 +656,7 @@ describe('CustomSelect with hook override prop', () => {
       selectedLabel: 'Injected Label A',
       optionIdByValue: new Map([['opt1', 'opt1-id']]),
       activeOptionId: undefined,
+      updatePosition: vi.fn(),
       toggleOpen: mockToggleOpen,
       setActiveValue: vi.fn(),
       choose: vi.fn(),
@@ -687,6 +699,7 @@ describe('CustomSelect with hook override prop', () => {
         ['opt2', 'opt2-id'],
       ]),
       activeOptionId: 'opt2-id',
+      updatePosition: vi.fn(),
       toggleOpen: vi.fn(),
       setActiveValue: mockSetActiveValue,
       choose: mockChoose,
@@ -944,5 +957,22 @@ describe('CustomSelect portal origin theme and scheme', () => {
     expect(resolveCustomSelectOriginTheme({ trigger })).toEqual({});
     trigger.setAttribute('data-theme', 'custom');
     expect(resolveCustomSelectOriginTheme({ trigger })).toEqual({ 'data-theme': 'custom' });
+  });
+});
+
+describe('CustomSelect compatibility hit testing', () => {
+  it('isCustomSelectEventInside detects the trigger, the menu, and outside targets', () => {
+    const button = document.createElement('button');
+    const inButton = document.createElement('span');
+    button.appendChild(inButton);
+    const menu = document.createElement('div');
+    const inMenu = document.createElement('span');
+    menu.appendChild(inMenu);
+    const outside = document.createElement('div');
+
+    expect(isCustomSelectEventInside({ target: inButton, button, menu })).toBe(true); // in trigger
+    expect(isCustomSelectEventInside({ target: inMenu, button: null, menu })).toBe(true); // trigger absent, in menu
+    expect(isCustomSelectEventInside({ target: outside, button, menu })).toBe(false); // neither
+    expect(isCustomSelectEventInside({ target: outside, button: null, menu: null })).toBe(false); // both absent
   });
 });

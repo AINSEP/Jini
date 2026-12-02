@@ -6,7 +6,7 @@
  * React layer wraps the return value).
  */
 import { DEFAULT_WEEKDAYS } from './constants.js';
-import type { ScheduleEditorState, ScheduleSummaryParts, ScheduleValue, Weekday, WeekdayOption } from './types.js';
+import type { ScheduleEditorState, ScheduleKind, ScheduleSummaryParts, ScheduleValue, Weekday, WeekdayOption } from './types.js';
 
 /** Clamp a candidate "minute of the hour" to a valid integer 0-59. Non-finite
  *  input (e.g. `NaN` from an emptied number input) clamps to 0. */
@@ -34,7 +34,8 @@ function weekdayLongName(weekday: Weekday, weekdays: WeekdayOption[]): string {
 
 /**
  * Decompose a {@link ScheduleValue} into display-ready, still-untranslated
- * parts shared by the translated accessible label and structured pill segments,
+ * parts — single source of truth shared by {@link describeScheduleSummary}
+ * (a plain string) and the React layer's structured pill-segment renderer,
  * so a change to time/weekday formatting only needs to happen here.
  */
 export function decomposeSchedule(
@@ -49,6 +50,17 @@ export function decomposeSchedule(
   else if (schedule.kind === 'weekdays') freq = 'Weekdays';
   else freq = weekdayLongName(schedule.weekday, weekdays);
   return { kind: 'timed', freq, time: formatTime12h({ time: schedule.time }), tz: schedule.timezone };
+}
+
+/** Plain-English one-line summary, e.g. `'Hourly at :05'` or
+ *  `'Daily at 9:00 AM · America/Los_Angeles'`. Useful as a default
+ *  `aria-label`/title when a host hasn't wired translated copy. Callers
+ *  wanting translated output should decompose+translate the parts
+ *  themselves instead (see `useRecurringSchedulePicker`). */
+export function describeScheduleSummary({ schedule }: { schedule: ScheduleValue }, { weekdays = DEFAULT_WEEKDAYS }: { weekdays?: WeekdayOption[] | undefined } = {}): string {
+  const parts = decomposeSchedule({ schedule }, { weekdays });
+  if (parts.kind === 'hourly') return `Hourly at :${parts.minute}`;
+  return `${parts.freq} at ${parts.time} · ${parts.tz}`;
 }
 
 /** A fresh editor state defaulting to a daily 09:00 schedule in the given
@@ -90,4 +102,15 @@ export function buildScheduleValue(state: ScheduleEditorState): ScheduleValue {
     return { kind: 'weekly', weekday: state.weekday, time: state.time, timezone: state.timezone };
   }
   return { kind: state.kind, time: state.time, timezone: state.timezone };
+}
+
+/** Is `kind` one that shows the weekday grid? Only `'weekly'` does. */
+export function showsWeekdayGrid({ kind }: { kind: ScheduleKind }, _optional: Record<string, never> = {}): boolean {
+  return kind === 'weekly';
+}
+
+/** Is `kind` one that shows the time+timezone fields (as opposed to the
+ *  hourly minute field)? Every kind except `'hourly'`. */
+export function showsTimeFields({ kind }: { kind: ScheduleKind }, _optional: Record<string, never> = {}): boolean {
+  return kind !== 'hourly';
 }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { resolveSiteCardPreview, useSiteCardPreview } from "../use-site-card-preview.hooks.js";
+import { resolveSiteCardPreview, useSiteCardPreview, type SiteCardPreviewSnapshot } from "../use-site-card-preview.hooks.js";
 
 /**
  * @file Site card preview: the injected address carries the capture version, a site without a
@@ -14,23 +14,23 @@ const urlFor = ({ name, version }: { name: string; version: number }) => `${name
 describe("resolveSiteCardPreview", () => {
   it("builds the preview src through the host's address for the site's capture version", () => {
     expect(resolveSiteCardPreview({ site: { name: "atlas" }, snapshot: { previewVersions: { atlas: 7 } }, urlFor }))
-      .toBe("atlas#7");
+      .toEqual({ src: "atlas#7" });
   });
 
   it("is a placeholder without a version for this site, or from an older server without the field", () => {
-    expect(resolveSiteCardPreview({ site: { name: "boreal" }, snapshot: { previewVersions: { atlas: 7 } }, urlFor })).toBeNull();
-    expect(resolveSiteCardPreview({ site: { name: "atlas" }, snapshot: {}, urlFor })).toBeNull();
+    expect(resolveSiteCardPreview({ site: { name: "boreal" }, snapshot: { previewVersions: { atlas: 7 } }, urlFor })).toEqual({ src: null });
+    expect(resolveSiteCardPreview({ site: { name: "atlas" }, snapshot: {}, urlFor })).toEqual({ src: null });
   });
 });
 
 it("treats version zero as a capture and still uses the host address", () => {
-  expect(resolveSiteCardPreview({ site: { name: "atlas" }, snapshot: { previewVersions: { atlas: 0 } }, urlFor })).toBe("atlas#0");
+  expect(resolveSiteCardPreview({ site: { name: "atlas" }, snapshot: { previewVersions: { atlas: 0 } }, urlFor })).toEqual({ src: "atlas#0" });
 });
 
 describe("useSiteCardPreview", () => {
   it("swaps a failed image for the placeholder until a new capture changes the URL", () => {
     const { result, rerender } = renderHook(
-      ({ snapshot }: { snapshot: { previewVersions?: Record<string, number> } }) => useSiteCardPreview({ site: { name: "atlas" }, snapshot, urlFor }),
+      ({ snapshot }: { snapshot: SiteCardPreviewSnapshot }) => useSiteCardPreview({ site: { name: "atlas" }, snapshot, urlFor }),
       { initialProps: { snapshot: { previewVersions: { atlas: 7 } } } },
     );
     expect(result.current.src).toBe("atlas#7");

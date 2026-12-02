@@ -7,7 +7,10 @@ import * as SettingsDialogBarrel from '../index.js';
 // ever imports `index.ts` itself (its own module-evaluation line is
 // otherwise unexercised by tests that import the underlying files directly).
 describe('settings-dialog barrel', () => {
-  it('exports the settings shell component', () => {
+  it('exports the shell rules, hook, and component', () => {
+    expect(typeof SettingsDialogBarrel.findActiveTab).toBe('function');
+    expect(typeof SettingsDialogBarrel.resolveInitialActiveTabId).toBe('function');
+    expect(typeof SettingsDialogBarrel.useSettingsDialogShell).toBe('function');
     expect(typeof SettingsDialogBarrel.SettingsDialogShell).toBe('function');
   });
 });

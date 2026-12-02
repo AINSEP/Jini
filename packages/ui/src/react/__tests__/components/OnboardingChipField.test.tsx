@@ -11,11 +11,33 @@ const OPTIONS = [
 
 describe('OnboardingChipField', () => {
   it('renders the label and every chip', () => {
-    render(<OnboardingChipField label="Role" options={OPTIONS} value={[]} multiple onChange={() => {}} />);
+    render(<OnboardingChipField label="Role" options={OPTIONS} value="" onChange={() => {}} />);
     expect(screen.getByText('Role')).toBeInTheDocument();
     for (const option of OPTIONS) {
       expect(screen.getByRole('button', { name: option.label })).toBeInTheDocument();
     }
+  });
+
+  describe('single-select mode', () => {
+    it('marks the matching chip as selected', () => {
+      render(<OnboardingChipField label="Role" options={OPTIONS} value="engineering" onChange={() => {}} />);
+      expect(screen.getByRole('button', { name: 'Engineering' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('selects an unselected chip on click', async () => {
+      const onChange = vi.fn();
+      render(<OnboardingChipField label="Role" options={OPTIONS} value="" onChange={onChange} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Product' }));
+      expect(onChange).toHaveBeenCalledWith('product');
+    });
+
+    it('clears the selection when clicking the already-selected chip', async () => {
+      const onChange = vi.fn();
+      render(<OnboardingChipField label="Role" options={OPTIONS} value="product" onChange={onChange} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Product' }));
+      expect(onChange).toHaveBeenCalledWith('');
+    });
   });
 
   describe('multi-select mode', () => {
@@ -61,7 +83,7 @@ describe('OnboardingChipField', () => {
 
   it('appends a caller-supplied className', () => {
     const { container } = render(
-      <OnboardingChipField label="Role" options={OPTIONS} value={[]} multiple onChange={() => {}} className="extra" />,
+      <OnboardingChipField label="Role" options={OPTIONS} value="" onChange={() => {}} className="extra" />,
     );
     expect(container.firstChild).toHaveClass('onboarding-chip-field');
     expect(container.firstChild).toHaveClass('extra');

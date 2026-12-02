@@ -18,6 +18,9 @@ export function resolveTabbedDialogLabels(
     // opinion about what it's a dialog FOR. A host that wants a kicker (as `SettingsDialogShell`
     // does, with `t('Settings')`) supplies one via `labels.kicker`.
     kicker: '',
+    welcomeKicker: t('Welcome'),
+    welcomeTitle: t('Get started'),
+    welcomeSubtitle: t('Set up your preferences before you begin.'),
     closeLabel: t('Close'),
     fullscreenLabel: t('Fullscreen'),
     exitFullscreenLabel: t('Exit fullscreen'),

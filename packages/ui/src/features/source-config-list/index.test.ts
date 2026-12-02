@@ -21,6 +21,10 @@ describe('source-config-list barrel (index.ts)', () => {
     expect(typeof SourceConfigListFeature.upsertSourceById).toBe('function');
     expect(typeof SourceConfigListFeature.removeSourceById).toBe('function');
     expect(typeof SourceConfigListFeature.updateSourceById).toBe('function');
+    expect(typeof SourceConfigListFeature.pendingActionKey).toBe('function');
+    expect(typeof SourceConfigListFeature.isActionPending).toBe('function');
+    expect(typeof SourceConfigListFeature.withPendingAction).toBe('function');
+    expect(typeof SourceConfigListFeature.withoutPendingAction).toBe('function');
     expect(typeof SourceConfigListFeature.emptySourceDraft).toBe('function');
     expect(typeof SourceConfigListFeature.issueForField).toBe('function');
   });
@@ -37,9 +41,12 @@ describe('source-config-list barrel (index.ts)', () => {
     expect(typeof SourceConfigListFeature.useWiredSourceConfigAddForm).toBe('function');
   });
 
-  it('re-exports the form, field and card', () => {
+  it('re-exports every component, including the orchestrator', () => {
     expect(typeof SourceConfigListFeature.SourceConfigField).toBe('function');
+    expect(typeof SourceConfigListFeature.SourceConfigTestControl).toBe('function');
     expect(typeof SourceConfigListFeature.SourceConfigAddForm).toBe('function');
     expect(typeof SourceConfigListFeature.SourceConfigItemCard).toBe('function');
+    expect(typeof SourceConfigListFeature.SourceConfigListView).toBe('function');
+    expect(typeof SourceConfigListFeature.SourceConfigList).toBe('function');
   });
 });

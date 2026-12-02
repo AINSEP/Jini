@@ -1,3 +1,18 @@
+// `@jini-ai/ui/core` — the framework-free half of this package: types, decision rules,
+// catalogs, and host port contracts for settings and other UI surfaces. No React, no DOM.
+//
+// This is the former `@jini-ai/ui-core` package, folded in here (2026-08-01) once it became
+// clear it was never a standalone package — it was always the framework-free half of THIS
+// package's features, split out only because nothing else made that pairing discoverable. See
+// this package's README for the full feature map and the `ui-core`/`ui`/`admin` boundary table.
+//
+// Every export below is a relative re-export of the exact same file the old `@jini-ai/ui-core`
+// package's own `src/index.ts` pointed at (now living under `features/<domain>/` alongside — but
+// never importing — that feature's `react/` half). Deliberately NOT `export * from
+// './features/<domain>/index.js'`: each feature's own barrel also re-exports its React
+// components, which would break the "importable without React" guarantee this subpath exists to
+// provide. List the framework-free files by name instead.
+
 // Framework-free rules and contracts used by hosts. Feature entries own the wider APIs.
 export { ACCENT_SWATCH_PRESETS } from './features/appearance/constants.js';
 export {
@@ -100,3 +115,34 @@ export {
 export type { SkillWritePayload, SkillsPort } from './features/skills/ports.js';
 
 export { createFakeSkillsPort } from './features/skills/dependencies.js';
+
+export type { TabbedDialogChromeLabels, TabbedDialogTabMeta } from './features/tabbed-dialog/types.js';
+export type {
+  TabbedDialogChromeLabels as SettingsDialogChromeLabels,
+  TabbedDialogTabMeta as SettingsDialogTabMeta,
+} from './features/tabbed-dialog/types.js';
+export { findActiveTab, resolveInitialActiveTabId } from './features/tabbed-dialog/rules.js';
+
+// --- privacy ---
+export type { PrivacyConsentState, TelemetryPreferences } from './features/privacy/types.js';
+export {
+  generateInstallationId,
+  hasMadeConsentDecision,
+  isSharingEnabled,
+  nextStateForDeclineAll,
+  nextStateForDeleteMyData,
+  nextStateForShareAll,
+  nextStateForTelemetryPatch,
+} from './features/privacy/rules.js';
+
+
+// --- source-config-list ---
+// Full surface of the source-config-list domain logic. `export *`, matching the old ui-core
+// source-config-list barrel: the React side imports these modules directly, so an omission here
+// silently becomes a broken import there.
+export * from './features/source-config-list/agent-handles.js';
+export * from './features/source-config-list/constants.js';
+export * from './features/source-config-list/dependencies.js';
+export * from './features/source-config-list/ports.js';
+export * from './features/source-config-list/rules.js';
+export * from './features/source-config-list/types.js';

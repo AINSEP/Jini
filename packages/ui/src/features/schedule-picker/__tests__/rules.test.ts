@@ -5,8 +5,11 @@ import {
   clampMinute,
   decomposeSchedule,
   defaultScheduleEditorState,
+  describeScheduleSummary,
   formatTime12h,
   scheduleEditorStateFromValue,
+  showsTimeFields,
+  showsWeekdayGrid,
 } from '../rules.js';
 import type { ScheduleEditorState, ScheduleValue } from '../types.js';
 
@@ -103,6 +106,16 @@ describe('decomposeSchedule', () => {
   });
 });
 
+describe('describeScheduleSummary', () => {
+  it('formats an hourly summary', () => {
+    expect(describeScheduleSummary({ schedule: { kind: 'hourly', minute: 5 } })).toBe('Hourly at :05');
+  });
+
+  it('formats a timed summary', () => {
+    expect(describeScheduleSummary({ schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' } })).toBe('Daily at 9:00 AM · UTC');
+  });
+});
+
 describe('defaultScheduleEditorState', () => {
   it('returns a daily 09:00 schedule in the given timezone', () => {
     expect(defaultScheduleEditorState({ timezone: 'Asia/Tokyo' })).toEqual({
@@ -161,5 +174,21 @@ describe('buildScheduleValue', () => {
   it('projects a weekdays state', () => {
     const state: ScheduleEditorState = { kind: 'weekdays', minute: 0, time: '11:00', weekday: 4, timezone: 'UTC' };
     expect(buildScheduleValue(state)).toEqual({ kind: 'weekdays', time: '11:00', timezone: 'UTC' });
+  });
+});
+
+describe('showsWeekdayGrid / showsTimeFields', () => {
+  it('only weekly shows the weekday grid', () => {
+    expect(showsWeekdayGrid({ kind: 'weekly' })).toBe(true);
+    expect(showsWeekdayGrid({ kind: 'daily' })).toBe(false);
+    expect(showsWeekdayGrid({ kind: 'weekdays' })).toBe(false);
+    expect(showsWeekdayGrid({ kind: 'hourly' })).toBe(false);
+  });
+
+  it('every kind except hourly shows time fields', () => {
+    expect(showsTimeFields({ kind: 'hourly' })).toBe(false);
+    expect(showsTimeFields({ kind: 'daily' })).toBe(true);
+    expect(showsTimeFields({ kind: 'weekdays' })).toBe(true);
+    expect(showsTimeFields({ kind: 'weekly' })).toBe(true);
   });
 });

@@ -15,8 +15,8 @@ const TRUST_OPTIONS: SourceTrustOption[] = [
   { value: 'restricted', label: 'Restricted' },
   { value: 'trusted', label: 'Trusted' },
 ];
-const FULL_CAPS: SourceConfigListCapabilities = { canTest: true, canUpdate: true };
-const NO_CAPS: SourceConfigListCapabilities = { canTest: false, canUpdate: false };
+const FULL_CAPS: SourceConfigListCapabilities = { canRefresh: true, canSetTrust: true, canTest: true, canUpdate: true };
+const NO_CAPS: SourceConfigListCapabilities = { canRefresh: false, canSetTrust: false, canTest: false, canUpdate: false };
 
 function baseProps(overrides: Partial<ComponentProps<typeof SourceConfigItemCard>> = {}) {
   const source: SourceConfigItem = { id: 's1', fields: { url: 'https://a.example' } };
@@ -25,9 +25,13 @@ function baseProps(overrides: Partial<ComponentProps<typeof SourceConfigItemCard
     fieldSpecs: [URL_FIELD],
     capabilities: FULL_CAPS,
     removing: false,
+    refreshing: false,
+    settingTrust: false,
     testing: false,
     updating: false,
+    onRefresh: vi.fn(),
     onRemove: vi.fn(),
+    onTrustChange: vi.fn(),
     onTest: vi.fn(),
     onUpdate: vi.fn(),
     ...overrides,
@@ -98,6 +102,49 @@ describe('SourceConfigItemCard', () => {
   it('renders no trust badge when the source has no trust value', () => {
     render(<SourceConfigItemCard {...baseProps()} />);
     expect(screen.queryByText('Restricted')).toBeNull();
+  });
+
+  it('renders a trust select and reports changes when canSetTrust and trustOptions are both present', async () => {
+    const source: SourceConfigItem = { id: 's1', fields: {}, trust: 'restricted' };
+    const onTrustChange = vi.fn();
+    render(<SourceConfigItemCard {...baseProps({ source, trustOptions: TRUST_OPTIONS, onTrustChange })} />);
+    const select = screen.getByDisplayValue('Restricted');
+    await userEvent.selectOptions(select, 'trusted');
+    expect(onTrustChange).toHaveBeenCalledWith('trusted');
+  });
+
+  it('does not render a trust select when capabilities.canSetTrust is false, even with trustOptions given', () => {
+    render(<SourceConfigItemCard {...baseProps({ capabilities: NO_CAPS, trustOptions: TRUST_OPTIONS })} />);
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('does not render a trust select when trustOptions is omitted, even with canSetTrust true', () => {
+    render(<SourceConfigItemCard {...baseProps({ capabilities: FULL_CAPS })} />);
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('renders the trust select defaulted to empty when the source has no trust value yet', () => {
+    const source: SourceConfigItem = { id: 's1', fields: {} };
+    render(<SourceConfigItemCard {...baseProps({ source, trustOptions: TRUST_OPTIONS })} />);
+    expect(screen.getByRole('combobox')).toHaveValue('');
+  });
+
+  it('renders a Refresh button only when capabilities.canRefresh is true, and calls onRefresh', async () => {
+    const onRefresh = vi.fn();
+    render(<SourceConfigItemCard {...baseProps({ onRefresh })} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('omits the Refresh button when capabilities.canRefresh is false', () => {
+    render(<SourceConfigItemCard {...baseProps({ capabilities: NO_CAPS })} />);
+    expect(screen.queryByRole('button', { name: /Refresh/ })).toBeNull();
+  });
+
+  it('shows a Refreshing… label while refreshing and disables other actions', () => {
+    render(<SourceConfigItemCard {...baseProps({ refreshing: true })} />);
+    expect(screen.getByRole('button', { name: 'Refreshing…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled();
   });
 
   it('calls onRemove and shows a Removing… label while removing', () => {
@@ -379,7 +426,7 @@ describe('SourceConfigItemCard', () => {
     });
   });
 
-  describe('i18n — trust badge and expanded field labels', () => {
+  describe('i18n — trust badge/select and expanded field labels', () => {
     it('translates the trust badge (option label) under a matching dictionary', () => {
       const source: SourceConfigItem = { id: 's1', fields: {}, trust: 'trusted' };
       const { container } = render(
@@ -388,6 +435,17 @@ describe('SourceConfigItemCard', () => {
         </I18nProvider>,
       );
       expect(container.querySelector('.jini-source-config-item-card-trust-badge')?.textContent).toBe('Fiable');
+    });
+
+    it('translates trust select option labels under a matching dictionary', () => {
+      const source: SourceConfigItem = { id: 's1', fields: {}, trust: 'restricted' };
+      render(
+        <I18nProvider dictionaries={{ fr: { Restricted: 'Restreint', Trusted: 'Fiable' } }} initialLocale="fr">
+          <SourceConfigItemCard {...baseProps({ source, trustOptions: TRUST_OPTIONS })} />
+        </I18nProvider>,
+      );
+      expect(screen.getByDisplayValue('Restreint')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Fiable' })).toBeInTheDocument();
     });
 
     it('translates expanded field labels under a matching dictionary', async () => {
@@ -402,9 +460,9 @@ describe('SourceConfigItemCard', () => {
   });
 });
 
-describe('SourceConfigItemCard without badge labels', () => {
-  it('renders without optional badge labels', () => {
-    const { trustOptions: _none, ...withoutTrust } = baseProps();
+describe('SourceConfigItemCard without the trust pair (SourceTrustSelectorProps)', () => {
+  it('renders with neither trustOptions nor onTrustChange, even when the host can set trust', () => {
+    const { onTrustChange: _unused, trustOptions: _none, ...withoutTrust } = baseProps();
     const { container } = render(<SourceConfigItemCard {...withoutTrust} capabilities={FULL_CAPS} />);
     expect(container.querySelector('.jini-ui-source-config-item-card')).not.toBeNull();
     expect(screen.queryByLabelText(/Trust level for/)).toBeNull();

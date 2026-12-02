@@ -5,18 +5,16 @@ import type {
   SourceFieldSpec,
   SourceFieldValues,
   SourceTestResult,
-  SourceTrustOption,
+  SourceTrustSelectorProps,
 } from '../../types.js';
 import { renderSourceConfigDraftFields } from './SourceConfigField.js';
 import { SourceConfigTrustOptions } from './SourceConfigTrustOptions.js';
 import { SourceConfigTestControl } from './SourceConfigTestControl.js';
 
-/** Inputs and actions for the source form. */
-export interface SourceConfigAddFormProps {
+/** Every add-form prop except the paired trust options and change handler. */
+export interface SourceConfigAddFormBaseProps {
   fieldSpecs: readonly SourceFieldSpec[];
   trust?: string | undefined;
-  trustOptions?: readonly SourceTrustOption[];
-  onTrustChange?: (trust: string) => void;
   values: SourceFieldValues;
   validation: SourceDraftValidation;
   submitAttempted: boolean;
@@ -54,11 +52,16 @@ export interface SourceConfigAddFormProps {
    * the form); omit it and no button renders, byte-identical to before.
    */
   onCancel?: () => void;
+  /** Cancel button copy, translated. Defaults to `Cancel`. */
+  cancelLabel?: string;
 }
+
+export type SourceConfigAddFormProps = SourceConfigAddFormBaseProps & SourceTrustSelectorProps;
 
 /**
  * The "add a source" form: one `SourceConfigField` per host-supplied field
- * spec, an optional test-before-save control, and a submit button. Dumb/
+ * spec, an optional trust selector (when options are supplied), an optional
+ * test-before-save control, and a submit button. Dumb/
  * presentational — the draft state lives in `useSourceConfigAddForm`. Field
  * errors only render once a submit has been attempted, matching the origin
  * sources' "don't yell at the user before they've tried to submit" UX.
@@ -71,6 +74,7 @@ export interface SourceConfigAddFormProps {
  * |---|---|---|
  * | the form | `mcp-add` | `form` |
  * | one field (per `spec.key`) | `mcp-add-field-<kebab-cased key>` | `field` |
+ * | the trust selector | `mcp-add-trust` | `field` |
  * | the test control | `mcp-add-test` / `mcp-add-test-status` | `button` / `status` |
  * | the submit button | `mcp-add-submit` | `button` |
  *
@@ -163,7 +167,7 @@ function AddFormTestControl({ canTest = false, onTest, testing = false, submitti
 }
 
 /** The submit button alone, or wrapped beside a Cancel button when `onCancel` is given. */
-function AddFormActions({ submitting, agentHandle, onCancel, submitLabel, t }: SourceConfigAddFormProps & { submitLabel: string; t: ReturnType<typeof useT> }) {
+function AddFormActions({ submitting, agentHandle, onCancel, cancelLabel, submitLabel, t }: SourceConfigAddFormProps & { submitLabel: string; t: ReturnType<typeof useT> }) {
   const submitButton = (
     <button
       type="submit"
@@ -175,7 +179,7 @@ function AddFormActions({ submitting, agentHandle, onCancel, submitLabel, t }: S
     </button>
   );
   if (!onCancel) return submitButton;
-  const resolvedCancelLabel = t('Cancel');
+  const resolvedCancelLabel = t(cancelLabel ?? 'Cancel');
   return (
     <div className="jini-source-config-add-form-actions">
       {submitButton}

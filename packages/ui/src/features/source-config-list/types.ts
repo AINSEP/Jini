@@ -1,5 +1,5 @@
 /**
- * Generic "add a source by URL/key, list, per-item test/
+ * Generic "add a source by URL/key, set trust, list, per-item test/refresh/
  * remove" domain types. This shape recurs independently at least 4 times in
  * the origin product's `apps/web/src/components/` tree — see
  * `archived UI provenance ledger`'s `features/source-config-list/` section for
@@ -55,11 +55,30 @@ export interface SourceFieldSpec {
 /** Arbitrary field values keyed by `SourceFieldSpec.key`. */
 export type SourceFieldValues = Record<string, string>;
 
-/** Display names for stored trust metadata in the source badge. */
+/**
+ * A host-supplied trust/authorization-level option (e.g. the origin
+ * `PluginsView.tsx`'s restricted/trusted/official, or a host's own
+ * vocabulary entirely). Deliberately generic — this primitive never bakes in
+ * one product's trust vocabulary; a host that has no trust concept at all
+ * (the origin MCP-server shape has none) simply omits `trustOptions`.
+ */
 export interface SourceTrustOption {
   value: string;
   label: string;
 }
+
+/**
+ * The trust selector's two inputs, bound together. The selector only renders when `trustOptions` is
+ * non-empty, so its change handler is required exactly when options can be present and may be
+ * omitted when they are not — a host whose sources have no trust concept passes neither, instead of a
+ * no-op `onTrustChange` that can never fire. Passing options (even possibly-undefined ones) still
+ * requires the handler, so every pre-existing caller type-checks unchanged.
+ */
+export type SourceTrustSelectorProps =
+  | { trustOptions?: readonly SourceTrustOption[] | undefined; onTrustChange: (trust: string) => void }
+  | { trustOptions?: undefined; onTrustChange?: undefined };
+
+export type SourceConnectionStatus = 'idle' | 'testing' | 'connected' | 'error';
 
 export interface SourceTestResult {
   ok: boolean;
@@ -78,10 +97,11 @@ export interface SourceConfigItem {
   trust?: string;
   enabled?: boolean;
   fields: SourceFieldValues;
+  status?: SourceConnectionStatus;
   statusMessage?: string;
 }
 
-export type SourceActionKind = 'remove' | 'test' | 'update' | 'refresh' | 'trust';
+export type SourceActionKind = 'add' | 'remove' | 'refresh' | 'trust' | 'test' | 'update';
 
 /**
  * Patch for an existing, already-persisted source's editable state —
@@ -108,8 +128,8 @@ export interface SourceDraftValidation {
 }
 
 export interface AddSourceInput {
-  trust?: string;
   fields: SourceFieldValues;
+  trust?: string;
 }
 
 export interface AddSourceResult<TSource extends SourceConfigItem = SourceConfigItem> {

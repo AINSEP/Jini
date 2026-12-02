@@ -1,6 +1,8 @@
 import type { ScheduleKindOption, WeekdayOption } from './types.js';
 
-/** Schedule-kind tabs in display order. */
+/** Default schedule-kind tabs, in display order. A host may supply its own
+ *  subset/order/labels instead — this is just the default for a drop-in
+ *  `RecurringSchedulePicker`. */
 export const DEFAULT_SCHEDULE_KINDS: ScheduleKindOption[] = [
   { kind: 'hourly', label: 'Hourly' },
   { kind: 'daily', label: 'Daily' },

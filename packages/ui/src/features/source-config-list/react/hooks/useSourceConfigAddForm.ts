@@ -25,13 +25,13 @@ export interface SourceConfigAddFormController {
   submitError: string | null;
   setField: (key: string, value: string) => void;
   submit: () => Promise<void>;
-  /** Discards the draft — values, submit attempt and error — back to a freshly seeded form. What a host's Cancel calls. */
+  /** Discards the draft — values, trust, submit attempt and error — back to a freshly seeded form. What a host's Cancel calls. */
   reset: () => void;
 }
 
 /**
  * Owns the "add a source" form draft: field values seeded from `fieldSpecs`,
- * validation (`rules.ts`'s
+ * an optional trust selection, validation (`rules.ts`'s
  * `validateSourceDraft`), and submission through the injected port. Mirrors
  * `PluginsView.tsx`'s `SourcesPanel`/`ConnectorsBrowser.tsx`'s "add
  * immediately on submit" shape rather than `McpClientSection.tsx`'s

@@ -18,6 +18,15 @@ describe('useRecurringSchedulePicker', () => {
     expect(result.current.open).toBe(false);
   });
 
+  it('close() forces the popover shut', () => {
+    const value: ScheduleValue = { kind: 'daily', time: '09:00', timezone: 'UTC' };
+    const { result } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn() }));
+    act(() => result.current.toggleOpen());
+    expect(result.current.open).toBe(true);
+    act(() => result.current.close());
+    expect(result.current.open).toBe(false);
+  });
+
   it('initializes editor state from the given value', () => {
     const value: ScheduleValue = { kind: 'weekly', weekday: 4, time: '14:30', timezone: 'Europe/Berlin' };
     const { result } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn() }));
@@ -89,12 +98,20 @@ describe('useRecurringSchedulePicker', () => {
     });
   });
 
-  it('uses the deduplicated runtime list including the local timezone', () => {
+  it('uses a custom timezones list when supplied, and falls back to the runtime list otherwise', () => {
     const value: ScheduleValue = { kind: 'daily', time: '09:00', timezone: 'UTC' };
-    const { result } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn() }));
-    expect(result.current.timezones).toContain(detectLocalTimezone());
-    expect(result.current.timezones.length).toBeGreaterThan(0);
-    expect(new Set(result.current.timezones).size).toBe(result.current.timezones.length);
+    const custom = ['UTC', 'Pacific/Auckland'];
+    const { result } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn(), timezones: custom }));
+    expect(result.current.timezones).toEqual(custom);
+
+    const { result: result2 } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn() }));
+    expect(result2.current.timezones).toContain(detectLocalTimezone());
+    expect(result2.current.timezones.length).toBeGreaterThan(0);
+    expect(new Set(result2.current.timezones).size).toBe(result2.current.timezones.length);
+
+    // An explicit empty array is treated the same as "no override supplied".
+    const { result: result3 } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn(), timezones: [] }));
+    expect(result3.current.timezones.length).toBeGreaterThan(0);
   });
 
   it('closes on Escape while open', () => {
