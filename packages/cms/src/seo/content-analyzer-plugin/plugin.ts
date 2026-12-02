@@ -14,16 +14,26 @@
  * Everything crossing the worker boundary is structured-clone plain data, which is WHY `report` is
  * a JSON string: `ExtPatch` values are scalars only.
  */
-import type { ContentEntryDraft, DefinedPlugin, ExtPatch } from "@jini-ai/core/contracts/plugin-sdk";
+import type { BeforeSaveFilter, ContentEntryDraft, DefinedPlugin, ExtPatch } from "@jini-ai/core/contracts/plugin-sdk";
 
 import { analyzeContentWithSiteSlug, summarizeReport, tiptapToBlocks } from "@jini-ai/cms/seo/content-analysis";
 
 type ContentAnalyzerDraft = Readonly<ContentEntryDraft & { title: string; bodyJson: unknown; metaDescription?: unknown }>;
 
+/**
+ * Only addFilter is used. Requiring the full engine SDK made hosts with a narrower hook catalog
+ * and smaller plugin metadata rows widen their definePlugin types contravariantly. Bind just
+ * this method and the injected hook name so hosts need no unsafe whole-SDK assertion.
+ * Positional hook callbacks remain the existing plugin wire ABI.
+ */
+export interface ContentAnalyzerPluginSdk<Hook extends string = string> {
+  addFilter(hookName: Hook, filter: BeforeSaveFilter): void;
+}
+
 /** The host-owned SDK seam: its `definePlugin` ABI wrapper and the before-save hook id it fires. */
-export interface ContentAnalyzerPluginBinding {
-  readonly definePlugin: (required: DefinedPlugin["definition"], optional?: Record<string, never>) => DefinedPlugin;
-  readonly beforeSaveHook: string;
+export interface ContentAnalyzerPluginBinding<Hook extends string = string, Plugin = DefinedPlugin> {
+  readonly definePlugin: (required: { setup(sdk: ContentAnalyzerPluginSdk<Hook>): void }, optional?: Record<string, never>) => Plugin;
+  readonly beforeSaveHook: Hook;
 }
 
 /**
@@ -82,7 +92,9 @@ export function readAnalyzerDraft({ entry }: { entry: Readonly<ContentEntryDraft
  * @param beforeSaveHook - The host's before-save hook id; the filter registers on exactly this name.
  * @returns The defined plugin the host's worker entry default-exports.
  */
-export function createContentAnalyzerPlugin({ definePlugin, beforeSaveHook }: ContentAnalyzerPluginBinding, _optional = {}): DefinedPlugin {
+export function createContentAnalyzerPlugin<Hook extends string, Plugin>(
+  { definePlugin, beforeSaveHook }: ContentAnalyzerPluginBinding<Hook, Plugin>, _optional = {},
+): Plugin {
   return definePlugin({
     setup(sdk) {
       sdk.addFilter(beforeSaveHook, async (entry) => buildContentAnalyzerPatch({

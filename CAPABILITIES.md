@@ -611,6 +611,11 @@ plugin-packaging · [README](packages/plugins/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/plugins/glue` | Validate host attachment vocabulary and gate/dispatch contributed capabilities; host loader is not implemented. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` | universal | none yet |
+| `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` | node | Tovu: website |
+
+The worker-only `@jini-ai/cms/seo/content-analyzer-plugin/plugin` factory accepts the host's literal
+before-save hook and minimal SDK through `ContentAnalyzerPluginBinding` / `ContentAnalyzerPluginSdk`;
+its `createContentAnalyzerPlugin` return type preserves the host's plugin wrapper (node runtime).
 
 Legacy owner credentials: `@jini-ai/server/owner-store` reads an old owner store, read-only, for a host to
 import (`countLegacyOwnerStore`, `readLegacyOwnerStore`: file wiring only). `@jini-ai/platform/secrets/legacy-owner`
