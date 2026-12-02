@@ -52,6 +52,7 @@ describe("useUsers pins — list-derived fields", () => {
     expect(result.current.canGrant).toBe(false);
     expect(result.current.error).toBeNull();
     expect(result.current.ownProfile).toBeNull();
+    expect(result.current.canRenameOwnProfile).toBe(false);
     expect(result.current.renameUserHandler!({ user: CALLER })).toBeUndefined();
   });
 
@@ -146,6 +147,7 @@ describe("useUsers pins — the caller's own row", () => {
 describe("useUsers pins — rename permission", () => {
   it.each([["*"], ["user.manage"]])("allows renaming an ordinary user with the %s permission", async (permission) => {
     const { result } = await mounted(portWith({ users: [CALLER, TARGET], meId: "caller" }, [permission]));
+    await waitFor(() => expect(result.current.canRenameUser?.(TARGET)).toBe(true));
     await waitFor(() => expect(result.current.renameUserHandler!({ user: TARGET })).toBeTypeOf("function"));
     expect(result.current.renameUserHandler?.({ user: TARGET })).toBeTypeOf("function");
   });
@@ -153,6 +155,7 @@ describe("useUsers pins — rename permission", () => {
   it("refuses renaming without a user-management permission", async () => {
     const { result } = await mounted(portWith({ users: [CALLER, TARGET], meId: "caller" }, ["member.manage"]));
     await waitFor(() => expect(result.current.ownProfile).toEqual(CALLER));
+    expect(result.current.canRenameUser?.(TARGET)).toBe(false);
     expect(result.current.renameUserHandler!({ user: TARGET })).toBeUndefined();
     expect(result.current.renameUserHandler?.({ user: TARGET })).toBeUndefined();
   });
@@ -160,6 +163,7 @@ describe("useUsers pins — rename permission", () => {
   it("refuses renaming when me() reports no permissions at all", async () => {
     const { result } = await mounted(portWith({ users: [CALLER, TARGET], meId: "caller" }));
     await waitFor(() => expect(result.current.ownProfile).toEqual(CALLER));
+    expect(result.current.canRenameUser?.(TARGET)).toBe(false);
     expect(result.current.renameUserHandler!({ user: TARGET })).toBeUndefined();
   });
 
@@ -167,11 +171,14 @@ describe("useUsers pins — rename permission", () => {
     const port = createFakeUsersPort({}, { users: [TARGET] });
     port.me = () => new Promise(() => {});
     const { result } = renderHook(() => useUsers({ port, translate, queryScope: "w" }), { wrapper });
+    expect(result.current.canRenameUser?.(TARGET)).toBe(false);
     expect(result.current.renameUserHandler!({ user: TARGET })).toBeUndefined();
   });
 
   it("refuses a row the server marked canRename false, even with full permissions", async () => {
     const { result } = await mounted(portWith({ users: [CALLER, TARGET], meId: "caller" }, ["*"]));
+    await waitFor(() => expect(result.current.canRenameUser?.(TARGET)).toBe(true));
+    expect(result.current.canRenameUser?.({ ...TARGET, canRename: false })).toBe(false);
     await waitFor(() => expect(result.current.renameUserHandler!({ user: TARGET })).toBeTypeOf("function"));
     expect(result.current.renameUserHandler!({ user: { ...TARGET, canRename: false } })).toBeUndefined();
   });
@@ -179,6 +186,8 @@ describe("useUsers pins — rename permission", () => {
   it("refuses a non-owner renaming a server-flagged owner, and allows a server-flagged non-owner with an owner role", async () => {
     const { result } = await mounted(portWith({ users: [CALLER, TARGET], roles: [OWNER_ROLE], meId: "caller" }, ["*"]));
     await waitFor(() => expect(result.current.ownProfile).toEqual(CALLER));
+    expect(result.current.canRenameUser?.({ ...TARGET, isOwner: true })).toBe(false);
+    expect(result.current.canRenameUser?.({ ...TARGET, isOwner: false, roleIds: [OWNER_ROLE.id] })).toBe(true);
     expect(result.current.renameUserHandler!({ user: { ...TARGET, isOwner: true } })).toBeUndefined();
     expect(result.current.renameUserHandler!({ user: { ...TARGET, isOwner: false, roleIds: [OWNER_ROLE.id] } })).toBeTypeOf("function");
   });
@@ -186,6 +195,9 @@ describe("useUsers pins — rename permission", () => {
   it("treats a target holding a role the caller cannot see as an owner (fails closed)", async () => {
     const { result } = await mounted(portWith({ users: [CALLER, TARGET], roles: [EDITOR_ROLE], meId: "caller" }, ["*"]));
     await waitFor(() => expect(result.current.ownProfile).toEqual(CALLER));
+    expect(result.current.canRenameUser?.({ ...TARGET, roleIds: ["hidden-role"] })).toBe(false);
+    expect(result.current.canRenameUser?.({ ...TARGET, roleIds: [EDITOR_ROLE.id] })).toBe(true);
+    expect(result.current.canRenameUser?.({ ...TARGET, roleIds: [OWNER_ROLE.id] })).toBe(false);
     expect(result.current.renameUserHandler!({ user: { ...TARGET, roleIds: ["hidden-role"] } })).toBeUndefined();
     expect(result.current.renameUserHandler!({ user: { ...TARGET, roleIds: [EDITOR_ROLE.id] } })).toBeTypeOf("function");
     expect(result.current.renameUserHandler!({ user: { ...TARGET, roleIds: [OWNER_ROLE.id] } })).toBeUndefined();
@@ -195,22 +207,31 @@ describe("useUsers pins — rename permission", () => {
     const caller = { ...CALLER, roleIds: [OWNER_ROLE.id] };
     const { result } = await mounted(portWith({ users: [caller, TARGET], roles: [OWNER_ROLE], meId: "caller" }, ["*"]));
     await waitFor(() => expect(result.current.ownProfile).toEqual(caller));
+    expect(result.current.canRenameUser?.({ ...TARGET, isOwner: true })).toBe(true);
     expect(result.current.renameUserHandler!({ user: { ...TARGET, isOwner: true } })).toBeTypeOf("function");
   });
 
   it("opens the rename dialog on the caller's own profile when allowed", async () => {
     const { result } = await mounted(portWith({ users: [CALLER, TARGET], meId: "caller" }, ["*"]));
-    await waitFor(() => expect(result.current.ownProfile).toEqual(CALLER));
-    expect(result.current.renameUserHandler!({ user: CALLER })).toBeTypeOf("function");
-    act(() => result.current.renameUserHandler!({ user: CALLER })!(CALLER));
+    await waitFor(() => expect(result.current.canRenameOwnProfile).toBe(true));
+    act(() => result.current.openOwnRename?.());
     expect(result.current.changeUsername?.target).toEqual(CALLER);
   });
 
   it("opens the rename dialog for the row a handler was built for", async () => {
     const { result } = await mounted(portWith({ users: [CALLER, TARGET], meId: "caller" }, ["*"]));
+    await waitFor(() => expect(result.current.canRenameUser?.(TARGET)).toBe(true));
     await waitFor(() => expect(result.current.renameUserHandler!({ user: TARGET })).toBeTypeOf("function"));
     act(() => result.current.renameUserHandler?.({ user: TARGET })?.(TARGET));
     expect(result.current.changeUsername?.target).toEqual(TARGET);
+  });
+
+  it("openOwnRename does nothing without an own profile", async () => {
+    const { result } = await mounted(portWith({ users: [TARGET], meId: "elsewhere" }, ["*"]));
+    await waitFor(() => expect(result.current.canManageUserTrash).toBe(true));
+    act(() => result.current.openOwnRename?.());
+    expect(result.current.changeUsername?.target).toBeNull();
+    expect(result.current.canRenameOwnProfile).toBe(false);
   });
 });
 
@@ -315,13 +336,17 @@ describe("useUsers pins — permission before the roster loads", () => {
     const port = portWith({ users: [CALLER, TARGET], meId: "caller" }, ["*"]);
     port.listUsers = () => new Promise(() => {});
     const { result } = renderHook(() => useUsers({ port, translate, queryScope: "w" }), { wrapper });
+    await waitFor(() => expect(result.current.canRenameUser?.(TARGET)).toBe(true));
     await waitFor(() => expect(result.current.renameUserHandler!({ user: TARGET })).toBeTypeOf("function"));
     expect(result.current.roles).toBeNull();
+    expect(result.current.canRenameUser?.({ ...TARGET, isOwner: true })).toBe(false);
     expect(result.current.renameUserHandler!({ user: { ...TARGET, isOwner: true } })).toBeUndefined();
   });
 
   it("a caller outside the roster may rename an ordinary user but not an owner", async () => {
     const { result } = await mounted(portWith({ users: [TARGET], meId: "elsewhere" }, ["*"]));
+    await waitFor(() => expect(result.current.canRenameUser?.(TARGET)).toBe(true));
+    expect(result.current.canRenameUser?.({ ...TARGET, isOwner: true })).toBe(false);
     await waitFor(() => expect(result.current.renameUserHandler!({ user: TARGET })).toBeTypeOf("function"));
     expect(result.current.renameUserHandler!({ user: { ...TARGET, isOwner: true } })).toBeUndefined();
   });

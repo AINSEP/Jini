@@ -35,5 +35,6 @@ export {
   moveRegion,
   regionHandlesIn,
   replaceRegionInner,
+  suggestRegionHandle,
   untaggedTopLevelSections,
 } from "./edit.js";

@@ -10,6 +10,7 @@ export interface PasskeyStore {
   list(scope: MfaScope): Promise<PasskeyCredential[]>;
   save(credential: PasskeyCredential): Promise<void>;
   remove(input: MfaScope & { id: string }): Promise<void>;
+  clear(scope: MfaScope): Promise<void>;
 }
 export type PasskeySite = { origin: string; rpId: string; name: string };
 /** Protocol verification belongs to a maintained WebAuthn implementation, never the service. */

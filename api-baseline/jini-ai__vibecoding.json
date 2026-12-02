@@ -18,6 +18,7 @@
    "moveRegion": "function:bafeda1059",
    "regionHandlesIn": "function:0af1af9645",
    "replaceRegionInner": "function:e67a5a0378",
+   "suggestRegionHandle": "function:f6437558a1",
    "untaggedTopLevelSections": "function:4650523a73"
   }
  },
