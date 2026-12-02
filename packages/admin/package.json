@@ -815,7 +815,13 @@
       "./seo/conformance": "universal",
       "./shell/components/Select/Select.hooks": "browser",
       "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
-      "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser"
+      "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser",
+      "./widgets/conformance": "universal",
+      "./widgets/react/widgets-i18n/widgets-regions-i18n": "universal",
+      "./widgets/react/widgets-i18n/widgets-library-i18n": "universal",
+      "./widgets/react/widgets-i18n/widgets-editors-i18n": "universal",
+      "./widgets/react/widgets-i18n/widgets-hooks-i18n": "universal",
+      "./widgets/react/widgets-i18n/widgets-preview-i18n": "universal"
     },
     "isolation": {
       "shared": [
@@ -5098,6 +5104,36 @@
       "types": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts",
       "import": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js",
       "default": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js"
+    },
+    "./widgets/conformance": {
+      "types": "./dist/widgets/conformance/widgets-api.conformance.d.ts",
+      "import": "./dist/widgets/conformance/widgets-api.conformance.js",
+      "default": "./dist/widgets/conformance/widgets-api.conformance.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-regions-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-library-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-editors-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-hooks-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js"
+    },
+    "./widgets/react/widgets-i18n/widgets-preview-i18n": {
+      "types": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.d.ts",
+      "import": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js",
+      "default": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js"
     }
   },
   "files": [

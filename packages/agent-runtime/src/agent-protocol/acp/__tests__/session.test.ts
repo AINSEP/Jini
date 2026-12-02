@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { attachAcpSession as attachSession } from '../session.js';
+import { attachAcpSession } from '../session.js';
 import { type AcpPermissionRequest, type AttachAcpSessionOptions } from '../session-types.js';
+import type { AccountFailureClassifier } from '../account-failure.js';
 
 class FakeStdin extends EventEmitter {
   writes: string[] = [];
@@ -25,11 +26,9 @@ class FakeStdin extends EventEmitter {
 
 class FakeReadable extends EventEmitter {
   setEncoding = vi.fn();
-  resume = vi.fn();
 }
 
 class FakeAcpChild extends EventEmitter {
-  readonly errors: unknown[] = [];
   stdin: FakeStdin | undefined = new FakeStdin();
   stdout: FakeReadable | undefined = new FakeReadable();
   stderr: FakeReadable | undefined = new FakeReadable();
@@ -38,15 +37,6 @@ class FakeAcpChild extends EventEmitter {
     this.killed = true;
     return true;
   }
-}
-
-/** Track actual failure events while preserving the host sink and its throwing behavior. */
-function attachAcpSession(required: Parameters<typeof attachSession>[0], optional: Parameters<typeof attachSession>[1] = {}) {
-  const child = required.child as unknown as FakeAcpChild;
-  return attachSession({ ...required, send: event => {
-    if (event.event === 'error') child.errors.push(event.payload);
-    required.send(event);
-  } }, optional);
 }
 
 function writesOf(child: FakeAcpChild) {
@@ -114,9 +104,9 @@ describe('attachAcpSession', () => {
   it('fails and closes an oversized stdout frame without throwing from the stream listener', () => {
     const child = new FakeAcpChild();
     const send = vi.fn();
-    attachAcpSession({ child: child as any, prompt: 'hello', send });
+    const session = attachAcpSession({ child: child as any, prompt: 'hello', send });
     expect(() => child.stdout!.emit('data', 'x'.repeat(8 * 1024 * 1024 + 1))).not.toThrow();
-    expect(child.errors).toHaveLength(1);
+    expect(session.hasFatalError()).toBe(true);
     expect(child.killed).toBe(true);
     expect(send.mock.calls.filter(([event]) => event.event === 'error')).toHaveLength(1);
     expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ message: 'Agent output is too large to read: one line exceeds 8,388,608 characters. Try a smaller attachment or a new chat.' }) });
@@ -128,9 +118,9 @@ describe('attachAcpSession', () => {
   it('fails an oversized multiline reply before executing its JSON-RPC result', () => {
     const child = new FakeAcpChild();
     const send = vi.fn();
-    attachAcpSession({ child: child as any, prompt: 'hello', send });
+    const session = attachAcpSession({ child: child as any, prompt: 'hello', send });
     child.stdout!.emit('data', '{\n"jsonrpc":"2.0","id":1,"result":{"pad":"' + 'x'.repeat(128000) + '"}}\n');
-    expect(child.errors).toHaveLength(1);
+    expect(session.hasFatalError()).toBe(true);
     expect(child.killed).toBe(true);
     expect(writesOf(child)).toHaveLength(1);
     expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ message: 'Agent output multiline JSON exceeded 128000 characters or 256 lines.' }) });
@@ -154,28 +144,35 @@ describe('attachAcpSession', () => {
   it('closes the ACP child when initialize reports an unsupported version', () => {
     const child = new FakeAcpChild();
     const send = vi.fn();
-    attachWith(baseOptions(child, { send }));
+    const session = attachWith(baseOptions(child, { send }));
     emitResult(child, 1, { protocolVersion: 2 });
-    expect(child.errors).toHaveLength(1);
+    expect(session.hasFatalError(), 'An unsupported protocol version makes the session fatal').toBe(true);
     expect(child.killed, 'The failed negotiation closes the ACP child').toBe(true);
     expect(writesOf(child).map(request => request.method), 'The failed negotiation sends only initialize').toEqual(['initialize']);
     expect(send.mock.calls.filter(([event]) => event.event === 'error'), 'The failed negotiation emits one error event').toHaveLength(1);
     expect(send, 'The error explains the required ACP protocol version').toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ message: 'This agent did not negotiate ACP protocol version 1.' }) });
   });
 
+  it('honors a caller-supplied clientName/clientVersion', () => {
+    const child = new FakeAcpChild();
+    (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { clientName: 'custom', clientVersion: '9.9.9' }));
+    expect(writesOf(child)[0].params.clientInfo).toEqual({ name: 'custom', version: '9.9.9' });
+  });
+
   describe('happy path', () => {
     it('drives initialize -> session/new -> session/prompt -> text_delta -> clean completion', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-
-      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const onCliReady = vi.fn();
+      const onSessionInit = vi.fn();
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, onCliReady, onSessionInit }));
 
       emitResult(child, 1, {});
-
+      expect(onCliReady).toHaveBeenCalledTimes(1);
       expect(writesOf(child)[1]).toMatchObject({ id: 2, method: 'session/new' });
 
       emitResult(child, 2, { sessionId: 'sess-1' });
-
+      expect(onSessionInit).toHaveBeenCalledTimes(1);
       expect(writesOf(child)[2]).toMatchObject({
         id: 3,
         method: 'session/prompt',
@@ -189,7 +186,7 @@ describe('attachAcpSession', () => {
 
       emitResult(child, 3, { usage: { inputTokens: 10, outputTokens: 5 } });
       expect(controller.completedSuccessfully()).toBe(true);
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(send).toHaveBeenCalledWith({ event: 'agent', payload: {
         type: 'usage',
         usage: { input_tokens: 10, output_tokens: 5 },
@@ -235,7 +232,7 @@ describe('attachAcpSession', () => {
       child.stdin!.failWith = new Error('EPIPE');
       expect(() => emitLine(child, { jsonrpc: '2.0', id: 'x-8', method: 'fs/read_text_file', params: { path: '/a' } })).not.toThrow();
       expect(writesOf(child)).toHaveLength(count);
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(send.mock.calls.filter(([message]) => message.event === 'error')).toEqual([]);
       child.stdin!.failWith = null;
       emitResult(child, 3, {});
@@ -294,7 +291,7 @@ describe('attachAcpSession', () => {
           jsonrpc: '2.0', id: 3, method: 'session/prompt',
           params: { sessionId: 'prior-session', prompt: [{ type: 'text', text: 'hello agent' }] },
         });
-        expect(child.errors).toEqual([]);
+        expect(controller.hasFatalError()).toBe(false);
         expect(send.mock.calls.filter(([event]) => event.event === 'error')).toEqual([]);
         emitUpdate(child, { sessionUpdate: 'agent_message_chunk', text: 'Resumed.' });
         emitResult(child, 3, { stopReason: 'end_turn' });
@@ -488,10 +485,10 @@ describe('attachAcpSession', () => {
     it('fails when session/new resolves without a sessionId', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
       emitResult(child, 1, {});
       emitResult(child, 2, {});
-      expect(child.errors).toHaveLength(1);
+      expect(controller.hasFatalError()).toBe(true);
       expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ message: expect.stringContaining('invalid session/new response') }) });
     });
 
@@ -540,18 +537,18 @@ describe('attachAcpSession', () => {
     it('fails with the rpc error message for a non-recoverable error on the expected id', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
       emitRpcError(child, 1, { message: 'bad handshake' });
-      expect(child.errors).toHaveLength(1);
+      expect(controller.hasFatalError()).toBe(true);
       expect(send).toHaveBeenCalledWith({ event: 'error', payload: { message: 'json-rpc id 1: bad handshake' } });
     });
 
     it('ignores an unexpected-id -32603 error as cleanup noise', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
       emitRpcError(child, 999, { code: -32603, message: 'noise' });
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(send).not.toHaveBeenCalledWith({ event: 'error', payload: expect.anything() });
     });
 
@@ -569,12 +566,12 @@ describe('attachAcpSession', () => {
     it('promotes an opencode ROLE_MARKER_HALLUCINATION error via failWithPayload', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
       emitRpcError(child, 1, {
         message: 'role marker seen',
         data: { kind: 'opencode_session_error', source: 'opencode', code: 'ROLE_MARKER_HALLUCINATION' },
       });
-      expect(child.errors).toHaveLength(1);
+      expect(controller.hasFatalError()).toBe(true);
       expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ error: expect.objectContaining({ code: 'ROLE_MARKER_HALLUCINATION' }) }) }
       );
     });
@@ -606,9 +603,9 @@ describe('attachAcpSession', () => {
 
     it('ignores a raw stdout line that parses to valid JSON but is not an object (e.g. a bare number)', () => {
       const child = new FakeAcpChild();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child));
       expect(() => child.stdout!.emit('data', '42\n')).not.toThrow();
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
 
     it('defaults retryable to false when error.data is present but has no retryable field', () => {
@@ -631,13 +628,145 @@ describe('attachAcpSession', () => {
       // contrast with the ones that were removed as dead).
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
       child.stdin!.emit('error', new Error('first failure'));
-      expect(child.errors).toHaveLength(1);
+      expect(controller.hasFatalError()).toBe(true);
       const sendCallsBefore = send.mock.calls.filter((c) => c[0].event === 'error').length;
       expect(() => child.emit('error', new Error('second failure'))).not.toThrow();
       const sendCallsAfter = send.mock.calls.filter((c) => c[0].event === 'error').length;
       expect(sendCallsAfter).toBe(sendCallsBefore);
+    });
+  });
+
+  describe('AMR model-unavailable / account-failure promotion', () => {
+    const matchingClassifier: AccountFailureClassifier = {
+      classify: ({ text }) =>
+        text.includes('insufficient')
+          ? { code: 'INSUFFICIENT_BALANCE', message: 'Recharge please.', action: 'recharge' }
+          : null,
+    };
+
+    it('does not promote a retry-status update under the default no-op classifier', () => {
+      const child = new FakeAcpChild();
+      const send = vi.fn();
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' }));
+      handshakeToSessionNew(child);
+      emitUpdate(child, { sessionUpdate: 'status_update', status: 'retry', message: 'insufficient balance' });
+      expect(controller.hasFatalError()).toBe(false);
+    });
+
+    it('promotes a retry-status update to a fatal error when an injected classifier matches', () => {
+      const child = new FakeAcpChild();
+      const send = vi.fn();
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
+          send,
+          modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE',
+          accountFailureClassifier: matchingClassifier,
+        }));
+      handshakeToSessionNew(child);
+      emitUpdate(child, { sessionUpdate: 'status_update', status: 'retry', message: 'insufficient balance here' });
+      expect(controller.hasFatalError()).toBe(true);
+      expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ error: expect.objectContaining({ code: 'INSUFFICIENT_BALANCE' }) }) }
+      );
+    });
+
+    it('promotes a matching AMR stderr chunk to a fatal error via the injected classifier', () => {
+      const child = new FakeAcpChild();
+      const send = vi.fn();
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
+          send,
+          modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE',
+          accountFailureClassifier: matchingClassifier,
+        }));
+      handshakeToSessionNew(child);
+      child.stderr!.emit('data', 'opencode_event_stream_failure: retry, insufficient balance detected');
+      expect(controller.hasFatalError()).toBe(true);
+    });
+
+    it('does not act on stderr once the session has already finished', () => {
+      const child = new FakeAcpChild();
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE', accountFailureClassifier: matchingClassifier }));
+      handshakeToSessionNew(child);
+      emitResult(child, 3, {});
+      expect(() =>
+        child.stderr!.emit('data', 'opencode_event_stream_failure: retry, insufficient balance'),
+      ).not.toThrow();
+    });
+
+    it('ignores stderr data entirely when modelUnavailableErrorCode is not set', () => {
+      const child = new FakeAcpChild();
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { accountFailureClassifier: matchingClassifier }));
+      handshakeToSessionNew(child);
+      child.stderr!.emit('data', 'opencode_event_stream_failure: retry, insufficient balance');
+      expect(controller.hasFatalError()).toBe(false);
+    });
+
+    it('fails with a model-unavailable payload when the prompt completes with no visible output after model activity', () => {
+      const child = new FakeAcpChild();
+      const send = vi.fn();
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' }));
+      handshakeToSessionNew(child);
+      emitResult(child, 3, { usage: { outputTokens: 5 } });
+      expect(controller.hasFatalError()).toBe(true);
+      expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({
+          error: expect.objectContaining({ code: 'AGENT_EXECUTION_FAILED', details: expect.objectContaining({ kind: 'acp_no_visible_output' }) }),
+        }) }
+      );
+    });
+
+    it('fails with a forced model-unavailable payload when there was no model activity at all', () => {
+      const child = new FakeAcpChild();
+      const send = vi.fn();
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' }));
+      handshakeToSessionNew(child);
+      emitResult(child, 3, {});
+      expect(controller.hasFatalError()).toBe(true);
+      expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ error: expect.objectContaining({ code: 'AMR_MODEL_UNAVAILABLE' }) }) }
+      );
+    });
+
+    it('uses the model-unavailable payload shape when a failure message matches a model-not-found pattern', () => {
+      const child = new FakeAcpChild();
+      const send = vi.fn();
+      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' }));
+      emitRpcError(child, 1, { message: 'Model not found: xyz' });
+      expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ error: expect.objectContaining({ code: 'AMR_MODEL_UNAVAILABLE' }) }) }
+      );
+    });
+
+    it('recognises each model-not-found phrasing variant', () => {
+      for (const phrase of ['ProviderModelNotFoundError', 'unknown model requested', 'invalid model id']) {
+        const child = new FakeAcpChild();
+        const send = vi.fn();
+        (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' }));
+        emitRpcError(child, 1, { message: phrase });
+        expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ error: expect.objectContaining({ code: 'AMR_MODEL_UNAVAILABLE' }) }) }
+        );
+      }
+    });
+
+    it('emits acp_raw_event_shape diagnostics up to the configured limit when modelUnavailableErrorCode is set', () => {
+      const child = new FakeAcpChild();
+      const send = vi.fn();
+      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' }));
+      handshakeToSessionNew(child);
+      for (let i = 0; i < 10; i++) {
+        emitUpdate(child, { sessionUpdate: 'plan', status: `step-${i}` });
+      }
+      const diagnosticCalls = send.mock.calls.filter(
+        (c) => c[0].event === 'agent' && (c[0].payload as any).name === 'acp_raw_event_shape',
+      );
+      expect(diagnosticCalls.length).toBe(8);
+    });
+
+    it('does not emit acp_raw_event_shape diagnostics when modelUnavailableErrorCode is unset', () => {
+      const child = new FakeAcpChild();
+      const send = vi.fn();
+      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      handshakeToSessionNew(child);
+      emitUpdate(child, { sessionUpdate: 'plan' });
+      const diagnosticCalls = send.mock.calls.filter((c) => c[0].event === 'agent' && (c[0].payload as any).name === 'acp_raw_event_shape');
+      expect(diagnosticCalls.length).toBe(0);
     });
   });
 
@@ -685,11 +814,11 @@ describe('attachAcpSession', () => {
     it('ignores an update with no method/params.update shape (falls through silently)', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
       handshakeToSessionNew(child);
       send.mockClear();
       emitLine(child, { jsonrpc: '2.0', method: 'session/update', params: {} });
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(send).not.toHaveBeenCalled();
     });
 
@@ -989,7 +1118,7 @@ describe('attachAcpSession', () => {
       // tool-call suppression in the same chunk looks like "artifact text
       // was consumed" and disarmed it). This ordering keeps the DSML
       // suppressor genuinely still armed by the time finishCleanPrompt's
-      // flush() runs, so its `?.strip(...)` call is actually exercised
+      // flush() runs, so its `?.strip({ text: ... })` call is actually exercised
       // rather than short-circuited.
       emitUpdate(child, { sessionUpdate: 'agent_message_chunk', text: 'trailing <tool_c' });
       emitUpdate(child, { sessionUpdate: 'tool_call', toolCallId: 'tc-1', title: 'write x.html', status: 'completed' });
@@ -1117,7 +1246,7 @@ describe('attachAcpSession', () => {
         handshakeToSessionNew(child);
         emitPermissionRequest(child, 17, [{ optionId: 'allow', kind: 'allow_once' }]);
         vi.advanceTimersByTime(1001);
-        expect(child.errors).toEqual([]);
+        expect(controller.hasFatalError()).toBe(false);
         expect(child.killed).toBe(false);
 
         resolveDecision({ outcome: 'selected', optionId: 'allow' });
@@ -1127,9 +1256,9 @@ describe('attachAcpSession', () => {
           result: { outcome: { outcome: 'selected', optionId: 'allow' } },
         });
         vi.advanceTimersByTime(999);
-        expect(child.errors).toEqual([]);
+        expect(controller.hasFatalError()).toBe(false);
         vi.advanceTimersByTime(1);
-        expect(child.errors).toHaveLength(1);
+        expect(controller.hasFatalError()).toBe(true);
         expect(send).toHaveBeenCalledWith({ event: 'error', payload: {
           message: 'ACP session/request_permission timed out after 1000ms',
         } });
@@ -1154,7 +1283,7 @@ describe('attachAcpSession', () => {
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 10, result: { outcome: { outcome: 'selected', optionId: 'deny' } } });
       emitUpdate(child, { sessionUpdate: 'agent_message_chunk', text: 'Taking another approach.' });
       emitResult(child, promptId, {});
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(controller.completedSuccessfully()).toBe(true);
       expect(send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'text_delta', delta: 'Taking another approach.' } });
       expect(send.mock.calls.filter(([event]) => event.payload.label === 'acp_permission')).toEqual([
@@ -1165,14 +1294,14 @@ describe('attachAcpSession', () => {
 
     it('allows once in bypass mode, even when allow always is offered first', async () => {
       const child = new FakeAcpChild();
-      attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, { permissionMode: 'bypass' });
+      const controller = attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, { permissionMode: 'bypass' });
       handshakeToSessionNew(child);
       emitPermissionRequest(child, 20, [
         { optionId: 'always', kind: 'allow_always' }, { optionId: 'once', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' },
       ]);
       await Promise.resolve();
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 20, result: { outcome: { outcome: 'selected', optionId: 'once' } } });
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
 
     it.each([
@@ -1187,7 +1316,7 @@ describe('attachAcpSession', () => {
       emitPermissionRequest(child, 21, offered);
       await Promise.resolve();
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 21, result: { outcome } });
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
 
     it('lets an injected handler override default rejection without logging arguments or titles', async () => {
@@ -1223,11 +1352,11 @@ describe('attachAcpSession', () => {
     it('cancels missing params without invoking the handler or failing', () => {
       const child = new FakeAcpChild();
       const handler = vi.fn();
-      attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, { onPermissionRequest: handler, permissionMode: 'bypass' });
+      const controller = attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, { onPermissionRequest: handler, permissionMode: 'bypass' });
       handshakeToSessionNew(child);
       expect(() => emitLine(child, { jsonrpc: '2.0', id: 23, method: 'session/request_permission', params: null })).not.toThrow();
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 23, result: { outcome: { outcome: 'cancelled' } } });
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(handler).not.toHaveBeenCalled();
     });
 
@@ -1324,21 +1453,21 @@ describe('attachAcpSession', () => {
     it('cancels when an injected handler selects an unavailable option', async () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
           send,
           onPermissionRequest: () => ({ outcome: 'selected', optionId: 'allow' }),
         }));
       handshakeToSessionNew(child);
       emitPermissionRequest(child, 11, [{ optionId: 'deny', kind: 'reject_once' }]);
       await Promise.resolve();
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 11, result: { outcome: { outcome: 'cancelled' } } });
     });
 
     it('drops a permission request with a malformed id without replying or failing', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
           send,
           onPermissionRequest: () => ({ outcome: 'selected', optionId: 'approve_for_session' }),
         }));
@@ -1349,14 +1478,14 @@ describe('attachAcpSession', () => {
         method: 'session/request_permission',
         params: { options: [{ optionId: 'approve_for_session' }] },
       });
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(writesOf(child).some((frame) => 'result' in frame)).toBe(false);
     });
 
     it('does not throw or fail the run when the permission reply cannot be written', async () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
           send,
           onPermissionRequest: () => ({ outcome: 'selected', optionId: 'allow' }),
         }));
@@ -1364,14 +1493,14 @@ describe('attachAcpSession', () => {
       child.stdin!.failWith = new Error('EPIPE');
       expect(() => emitPermissionRequest(child, 12, [{ optionId: 'allow', kind: 'allow_once' }])).not.toThrow();
       await Promise.resolve();
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(send.mock.calls.some(([event]) => event.event === 'error')).toBe(false);
     });
 
     it('cancels when the injected handler throws synchronously', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, {
           send,
           onPermissionRequest: () => {
             throw new Error('sync handler boom');
@@ -1379,33 +1508,33 @@ describe('attachAcpSession', () => {
         }));
       handshakeToSessionNew(child);
       emitPermissionRequest(child, 16, [{ optionId: 'allow', kind: 'allow_once' }]);
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 16, result: { outcome: { outcome: 'cancelled' } } });
       expect(send.mock.calls.some(([event]) => event.event === 'error')).toBe(false);
     });
 
     it('cancels when the injected handler rejects asynchronously', async () => {
       const child = new FakeAcpChild();
-      attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, {
+      const controller = attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, {
         onPermissionRequest: async () => { throw new Error('secret handler failure'); },
       });
       handshakeToSessionNew(child);
       emitPermissionRequest(child, 24, [{ optionId: 'allow', kind: 'allow_once' }]);
       await Promise.resolve();
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 24, result: { outcome: { outcome: 'cancelled' } } });
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
 
     it('cancels an invalid runtime handler response', async () => {
       const child = new FakeAcpChild();
-      attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, {
+      const controller = attachAcpSession({ child: child as any, prompt: 'hello', send: vi.fn() }, {
         onPermissionRequest: () => null as never,
       });
       handshakeToSessionNew(child);
       emitPermissionRequest(child, 25, [{ optionId: 'allow', kind: 'allow_once' }]);
       await Promise.resolve();
       expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 25, result: { outcome: { outcome: 'cancelled' } } });
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
   });
 
@@ -1519,9 +1648,9 @@ describe('attachAcpSession', () => {
     it('fails when the child exits before completion', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
       child.emit('close', 1, null);
-      expect(child.errors).toHaveLength(1);
+      expect(controller.hasFatalError()).toBe(true);
       expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ message: expect.stringContaining('exited before completion') }) });
     });
 
@@ -1536,11 +1665,11 @@ describe('attachAcpSession', () => {
 
     it('does not double-fail on close after a clean finish', () => {
       const child = new FakeAcpChild();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child));
       handshakeToSessionNew(child);
       emitResult(child, 3, {});
       expect(() => child.emit('close', 0, null)).not.toThrow();
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
 
     it('does not fail on close after an abort', () => {
@@ -1549,33 +1678,33 @@ describe('attachAcpSession', () => {
       handshakeToSessionNew(child);
       controller.abort();
       expect(() => child.emit('close', null, 'SIGTERM')).not.toThrow();
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
 
     it('fails when the stage watchdog times out with no activity', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, stageTimeoutMs: 1000 }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, stageTimeoutMs: 1000 }));
       vi.advanceTimersByTime(1001);
-      expect(child.errors).toHaveLength(1);
+      expect(controller.hasFatalError()).toBe(true);
       expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ message: expect.stringContaining('timed out after') }) });
     });
 
     it('resets the stage watchdog on each received line, so steady activity never times out', () => {
       const child = new FakeAcpChild();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { stageTimeoutMs: 1000 }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { stageTimeoutMs: 1000 }));
       emitResult(child, 1, {});
       vi.advanceTimersByTime(900);
       emitResult(child, 2, { sessionId: 'sess-1' });
       vi.advanceTimersByTime(900);
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
 
     it('disables the stage watchdog entirely when stageTimeoutMs <= 0', () => {
       const child = new FakeAcpChild();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { stageTimeoutMs: 0 }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { stageTimeoutMs: 0 }));
       vi.advanceTimersByTime(10_000_000);
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
   });
 
@@ -1583,18 +1712,18 @@ describe('attachAcpSession', () => {
     it('fails when the child process itself errors', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
       child.emit('error', new Error('spawn exploded'));
-      expect(child.errors).toHaveLength(1);
+      expect(controller.hasFatalError()).toBe(true);
       expect(send).toHaveBeenCalledWith({ event: 'error', payload: { message: 'spawn exploded' } });
     });
 
     it('fails when stdin itself errors', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
       child.stdin!.emit('error', new Error('EPIPE'));
-      expect(child.errors).toHaveLength(1);
+      expect(controller.hasFatalError()).toBe(true);
       expect(send).toHaveBeenCalledWith({ event: 'error', payload: { message: 'stdin error: EPIPE' } });
     });
 
@@ -1602,8 +1731,8 @@ describe('attachAcpSession', () => {
       const child = new FakeAcpChild();
       child.stdin!.failWith = new Error('cannot write');
       const send = vi.fn();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
-      expect(child.errors).toHaveLength(1);
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send }));
+      expect(controller.hasFatalError()).toBe(true);
       expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ message: expect.stringContaining('stdin write failed') }) });
     });
 
@@ -1617,14 +1746,14 @@ describe('attachAcpSession', () => {
 
     it('flushes the parser on stdout close', () => {
       const child = new FakeAcpChild();
-      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child));
+      const controller = (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child));
       child.stdout!.emit('data', JSON.stringify({ jsonrpc: '2.0', id: 1, result: {} }));
       child.stdout!.emit('close');
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
     });
   });
 
-  describe('suppression diagnostics', () => {
+  describe('executionProfile diagnostics', () => {
     it('emits an unexpected_text_artifact_in_filesystem_run diagnostic when suppression occurs under the default filesystem profile', () => {
       const child = new FakeAcpChild();
       const send = vi.fn();
@@ -1636,6 +1765,18 @@ describe('attachAcpSession', () => {
       const names = send.mock.calls.filter((c) => c[0].event === 'agent').map((c) => (c[0].payload as any).name);
       expect(names).toContain('unexpected_text_artifact_in_filesystem_run');
       expect(names).toContain('acp_artifact_text_suppression_summary');
+    });
+
+    it('does not emit the filesystem-run diagnostic under the text_artifact execution profile', () => {
+      const child = new FakeAcpChild();
+      const send = vi.fn();
+      (({ child, prompt, send, ...optionalArgs }: Parameters<typeof attachAcpSession>[0] & NonNullable<Parameters<typeof attachAcpSession>[1]>) => attachAcpSession({ child, prompt, send }, optionalArgs))(baseOptions(child, { send, executionProfile: 'text_artifact' }));
+      handshakeToSessionNew(child);
+      emitUpdate(child, { sessionUpdate: 'tool_call', toolCallId: 'tc-1', title: 'write x.html', status: 'completed' });
+      emitUpdate(child, { sessionUpdate: 'agent_message_chunk', text: '<artifact>hidden</artifact>' });
+      emitResult(child, 3, {});
+      const names = send.mock.calls.filter((c) => c[0].event === 'agent').map((c) => (c[0].payload as any).name);
+      expect(names).not.toContain('unexpected_text_artifact_in_filesystem_run');
     });
 
     it('emits a tool-call-suppression summary when tool_call/edit-tagged text was actually suppressed during the run', () => {
@@ -1715,7 +1856,7 @@ describe('host-authorized CLI parity', () => {
       await Promise.resolve();
       if (permissionMode === 'bypass') expect(lastWrite(child)).toMatchObject({ id: 99, result: { outcome: { outcome: 'selected', optionId: 'allow' } } });
       else expect(lastWrite(child)).toMatchObject({ id: 99, result: { outcome: { outcome: 'selected', optionId: 'deny' } } });
-      expect(child.errors).toEqual([]);
+      expect(controller.hasFatalError()).toBe(false);
       controller.abort();
     }
   });
@@ -1725,7 +1866,7 @@ describe('host-authorized CLI parity', () => {
     const { child: process, prompt, send, ...options } = baseOptions(child, { cliParity: true, permissionMode: 'bypass', stageTimeoutMs: 1 });
     const controller = attachAcpSession({ child: process, prompt, send }, options);
     vi.advanceTimersByTime(30 * 60_000);
-    expect(child.errors).toEqual([]);
+    expect(controller.hasFatalError()).toBe(false);
     controller.abort(); vi.useRealTimers();
   });
 });
@@ -1751,12 +1892,12 @@ describe('attachAcpSession permission request edge cases', () => {
     const send = vi.fn((event: { event: string; payload: unknown }) => {
       if (JSON.stringify(event.payload).includes('"label":"acp_permission"')) throw new Error('telemetry sink down');
     });
-    attachWith(baseOptions(child, { send, permissionMode: 'bypass' }));
+    const controller = attachWith(baseOptions(child, { send, permissionMode: 'bypass' }));
     handshakeToSessionNew(child);
     emitPermissionRequest(child, 31, [{ optionId: 'allow', kind: 'allow_once' }]);
     await Promise.resolve();
     expect(lastWrite(child)).toEqual({ jsonrpc: '2.0', id: 31, result: { outcome: { outcome: 'selected', optionId: 'allow' } } });
-    expect(child.errors).toEqual([]);
+    expect(controller.hasFatalError()).toBe(false);
   });
 
   it('hands the injected handler a null toolCall when the request carries none', async () => {
@@ -1794,9 +1935,9 @@ describe('attachAcpSession null-id model-selection error', () => {
   it('does not treat a null-id RPC error as a model-selection reply', () => {
     const child = new FakeAcpChild();
     const send = vi.fn();
-    attachWith(baseOptions(child, { send }));
+    const controller = attachWith(baseOptions(child, { send }));
     emitLine(child, { jsonrpc: '2.0', id: null, error: { code: -32602, message: 'bad params' } });
     expect(writesOf(child).map((request) => request.method)).toEqual(['initialize']);
-    expect(child.errors).toHaveLength(1);
+    expect(controller.hasFatalError()).toBe(true);
   });
 });

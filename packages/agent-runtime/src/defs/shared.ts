@@ -1,3 +1,5 @@
+import { detectAcpModels } from '../acp-model-probe.js';
+import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 /** Small argument, transport and model-list helpers shared by CLI definitions. */
 import path from 'node:path';
 import { DEFAULT_MODEL_OPTION } from '../models.js';
@@ -79,3 +81,11 @@ export function absolutePaths({ paths }: { paths: readonly string[] | null | und
 /** ACP carries images in resource_link blocks and merges the run-scoped tool bridge.
  * Keep only scalar settings here so definitions retain their own mutable launch data. */
 export const ACP_NATIVE_DELIVERY = { externalMcpInjection: 'acp-merge', imageDelivery: 'native' } as const;
+
+/** Probe an ACP CLI session for its model options, with the default option first. */
+export function acpModelFetcher({ args }: { args: readonly string[] }, { timeoutMs = 15_000 }: { timeoutMs?: number } = {}): NonNullable<RuntimeAgentDef['fetchModels']> {
+  return async ({ resolvedBin, env }, { acpModelProbe } = {}) => detectAcpModels(
+    { bin: resolvedBin, args: [...args] },
+    { ...(acpModelProbe ? { probe: acpModelProbe } : {}), env, timeoutMs, defaultModelOption: DEFAULT_MODEL_OPTION },
+  );
+}

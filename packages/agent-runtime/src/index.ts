@@ -80,6 +80,43 @@ export * from './native-runtime.js';
 
 export * from './opencode-log.js';
 
-export { opencodeAcpAgentDef } from './defs/opencode-acp/index.js';
+
 
 export * from './providers/elevenlabs.js';
+
+export * from './amr-model-cache.js';
+export * from './amr-profile-resolver.js';
+export * from './artifact-taxonomy.js';
+export { noopAcpModelProbe, setAcpModelProbe, detectAcpModels as probeAcpModels } from './acp-model-probe.js';
+export * from './defs/aider/index.js';
+export * from './defs/amp/index.js';
+export * from './defs/amr/index.js';
+export * from './defs/antigravity/index.js';
+export * from './defs/auggie/index.js';
+export * from './defs/claude/index.js';
+export * from './defs/cline/index.js';
+export * from './defs/codebuddy/index.js';
+export * from './defs/codex/index.js';
+export * from './defs/crush/index.js';
+export * from './defs/cursor-agent/index.js';
+export * from './defs/droid/index.js';
+export * from './defs/deepseek/index.js';
+export * from './defs/devin/index.js';
+export * from './defs/goose/index.js';
+export * from './defs/grok-build/index.js';
+export * from './defs/hermes/index.js';
+export * from './defs/kilo/index.js';
+export * from './defs/kimi/index.js';
+export * from './defs/kiro/index.js';
+export * from './defs/mimo/index.js';
+export * from './defs/opencode-acp/index.js';
+export * from './defs/opencode/index.js';
+export * from './defs/pi/index.js';
+export * from './defs/qoder/index.js';
+export * from './defs/qwen/index.js';
+export * from './defs/reasonix/index.js';
+export * from './defs/trae-cli/index.js';
+export * from './defs/vibe/index.js';
+export { createJsonLineStream, buildAcpSessionNewParams, normalizeModels, detectAcpModels, noopAccountFailureClassifier, mapPiRpcEvent, parsePiModels as parsePiRpcModels } from './agent-protocol/index.js';
+// Capability state is exported by runtime-state; keep one canonical map owner.
+export * from './pi-models.js';

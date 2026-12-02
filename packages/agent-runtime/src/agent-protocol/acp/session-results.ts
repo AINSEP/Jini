@@ -1,8 +1,8 @@
 import { asObject } from './json.js';
-import { ACP_AUTH_REQUIRED_ERROR_CODE, isUnexpectedAcpInternalError, unsupportedAcpProtocolVersionMessage } from './constants.js';
+import { ACP_AUTH_REQUIRED_ERROR_CODE, unsupportedAcpProtocolVersionMessage } from './constants.js';
 import { accountFailureDetails } from './account-failure.js';
 import type { UnknownRecord } from './types.js';
-import { rpcErrorData, rpcErrorRetryable, promotedOpenCodeSessionErrorPayload } from './rpc.js';
+import { rpcErrorData, rpcErrorRetryable, promotedOpenCodeSessionErrorPayload, formatUsage } from './rpc.js';
 import { findEffortConfigOption, findModelConfigOption, currentModelFromSessionResult } from './models.js';
 import { buildAcpSessionNewParams } from './session-params.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
@@ -31,7 +31,7 @@ export function handleRpcError({
   error: UnknownRecord | null;
   rpcErr: string;
 }, _optional: Record<string, never> = {}): void {
-  if (isUnexpectedAcpInternalError({ code: error?.code, id: obj.id, expectedId: state.expectedId })) {
+  if (isUnexpectedInternalError({ state, obj, error })) {
     return;
   }
   if (isAuthRequiredError({ error, rpcErr })) { failAuthRequired({ effects, rpcErr }); return; }
@@ -42,6 +42,12 @@ export function handleRpcError({
     return;
   }
   failWithRpcError({ effects, obj, rpcErr });
+}
+
+function isUnexpectedInternalError({ state, obj, error }: {
+  state: AcpSessionState; obj: UnknownRecord; error: UnknownRecord | null;
+}, _optional: Record<string, never> = {}): boolean {
+  return error?.code === -32603 && obj.id !== state.expectedId;
 }
 
 function isAuthRequiredError({ error, rpcErr }: {
@@ -111,12 +117,28 @@ export function handleInitializeAck({ state, effects, result }: { state: AcpSess
     return;
   }
   state.expectedId = state.nextId;
-  const method = effects.resumeSessionId && restoreMethod ? restoreMethod : 'session/new';
-  const params = buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, effects.mcpServers
-    ? { mcpServers: effects.mcpServers, envFormat: effects.envFormat }
-    : { envFormat: effects.envFormat });
-  effects.writeRpc(state.nextId, method,
-    method === 'session/new' ? params : { ...params, sessionId: effects.resumeSessionId }, method);
+  if (effects.resumeSessionId && restoreMethod) {
+    // Resume the prior upstream session instead of creating a fresh one.
+    effects.writeRpc(
+      state.nextId,
+      restoreMethod,
+      {
+        ...buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, effects.mcpServers
+          ? { mcpServers: effects.mcpServers, envFormat: effects.envFormat }
+          : { envFormat: effects.envFormat }),
+        sessionId: effects.resumeSessionId,
+      },
+      restoreMethod,
+    );
+  } else {
+    effects.writeRpc(
+      state.nextId,
+      'session/new',
+      buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, effects.mcpServers ? { mcpServers: effects.mcpServers, envFormat: effects.envFormat } : { envFormat: effects.envFormat }
+      ),
+      'session/new',
+    );
+  }
   state.nextId += 1;
 }
 
@@ -190,10 +212,13 @@ export function handleSessionNewAck({
   rawLine: string;
 }, _optional: Record<string, never> = {}): void {
   recordSessionIdentity({ state, result }, { resumeSessionId: effects.resumeSessionId });
+  // session/new acknowledged with a session id = handshake done.
+  // Invoke the optional callback here instead of relocating its complexity score to a one-line wrapper.
+  if (state.sessionId) effects.onSessionInit?.();
   // findModelConfigOption returns null or a parsed config with a required string id.
   const modelConfig = findModelConfigOption({ configOptions: result.configOptions });
-  state.modelConfigId = modelConfig?.configId ?? null;
-  state.activeModel = currentModelFromSessionResult({ result }, { modelConfig });
+  state.modelConfigId = modelConfigIdOrNull({ modelConfig });
+  state.activeModel = currentModelFromSessionResult({ result });
   state.configOptions = result.configOptions;
   if (state.sessionId && state.activeModel && (!effects.model || effects.model === state.activeModel)) {
     effects.send({ event: 'agent', payload: { type: 'status', label: 'model', model: state.activeModel } });
@@ -206,14 +231,43 @@ export function handleSessionNewAck({
   sendEffortOrPrompt({ state, effects });
 }
 
-/** Handles the `session/prompt` ack: flushes and finishes cleanly. */
+function modelConfigIdOrNull({ modelConfig }: { modelConfig: ReturnType<typeof findModelConfigOption> }, _optional: Record<string, never> = {}): string | null { return modelConfig ? modelConfig.configId : null; }
+
+/** Handles the `session/prompt` ack: fails a turn that reported model activity but produced no visible output, otherwise flushes and finishes cleanly. */
 export function handlePromptResult({
+  state,
   effects,
   result,
 }: {
+  state: AcpSessionState;
   effects: AcpSessionEffects;
   result: UnknownRecord;
 }, _optional: Record<string, never> = {}): void {
+  const usage = formatUsage({ usage: result.usage });
+  if (!state.emittedVisibleTextChunk && !state.emittedConcreteToolEvent && effects.modelUnavailableErrorCode) {
+    const outputTokens = usage?.output_tokens;
+    const hadCompletionTokens = typeof outputTokens === 'number' && outputTokens > 0;
+    if (hadCompletionTokens || state.emittedToolCall || state.emittedTextChunk) {
+      effects.fail(
+        'ACP session completed after reporting model activity, but did not produce visible assistant text, concrete tool results, or artifacts.',
+        {
+          retryable: true,
+          details: {
+            kind: 'acp_no_visible_output',
+            output_tokens: outputTokens,
+            raw_tool_update_seen: state.emittedToolCall,
+            text_chunk_seen: state.emittedTextChunk,
+          },
+        },
+      );
+    } else {
+      effects.fail(
+        'ACP session completed without producing any assistant text. Refresh the AMR model list, choose a supported model, and retry this run.',
+        { forceModelUnavailable: true },
+      );
+    }
+    return;
+  }
   effects.finishCleanPrompt(result.usage);
 }
 
@@ -274,7 +328,7 @@ export function routeResultById({
     return;
   }
   if (state.promptRequestId !== null && obj.id === state.promptRequestId) {
-    handlePromptResult({ effects, result });
+    handlePromptResult({ state, effects, result });
     return;
   }
   if (obj.id === state.effortRequestId) { effects.sendPrompt(); return; }

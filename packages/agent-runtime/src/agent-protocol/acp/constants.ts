@@ -47,9 +47,9 @@ export const ACP_RAW_EVENT_SHAPE_DIAGNOSTIC_LIMIT = 8;
 export const MODEL_CONFIG_OPTION_IDS: ReadonlySet<string> = new Set(['model', 'models', 'modelid', 'modelids']);
 
 /** Session and metadata handshakes differ only in their fixed client name. */
-export function acpInitializeParams({ clientName }: { clientName: string }) {
+export function acpInitializeParams({ clientName }: { clientName: string }, { clientVersion = 'runtime-adapter' }: { clientVersion?: string } = {}) {
   return { protocolVersion: ACP_PROTOCOL_VERSION, clientCapabilities: { terminal: false },
-    clientInfo: { name: clientName, version: 'runtime-adapter' } };
+    clientInfo: { name: clientName, version: clientVersion } };
 }
 
 /** Internal errors for an unrelated request are bridge cleanup noise. */
@@ -58,3 +58,5 @@ export function isUnexpectedAcpInternalError({ code, id, expectedId }: {
 }): boolean {
   return code === -32603 && id !== expectedId;
 }
+
+export const AMR_STDERR_RETRY_TAIL_LIMIT = 16_000;

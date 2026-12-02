@@ -1,3 +1,6 @@
+import { loadMmdRouteModels } from '../../mmd-routes.js';
+import { loadAnthropicLiveModels, mergeLiveModels } from '../../anthropic-live-models.js';
+import { loadClaudeCodeModels } from '../../claude-code-models.js';
 import { resolveNativeCapabilityDenies, resolveNativeToolDenies } from '../../native-tool-policy.js';
 import { claudeFilesystemSettings, validateFilesystemLaunch, validateReadOnlyExtraDirs } from '../../claude-filesystem-policy.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
@@ -191,13 +194,40 @@ export const claudeAgentDef = {
       // Also matches `--no-chrome`; both ship together (Claude Code 2.1.307 `-p --help`).
       '--chrome': 'chrome',
     },
-    // Packaged hints are used only when scoped native discovery has no catalog.
+    // `claude` has no list-models subcommand, so the model list is answered from the best source
+    // available, in this order:
+    //
+    //   1. Local mmd/MMS routes, when `~/.config/mms/model-routes.json` exists — an explicit local
+    //      routing config is the operator's own authoritative statement of what this CLI can reach,
+    //      including proxy-backed Claude-compatible models the vendor API knows nothing about.
+    //   2. Otherwise, the UNION of two live sources, run in parallel:
+    //      a. The CLI's own `/model` picker catalog — NO credential needed (subscription auth
+    //         works). See `claude-code-models.ts`: the stream-json `initialize` control request,
+    //         falling back to `~/.claude.json`'s `additionalModelOptionsCache`. Cached per process.
+    //      b. The account's live Anthropic catalog, when `ANTHROPIC_API_KEY` is in this agent's
+    //         environment (makes no network call at all without a key).
+    //      Successful discovery replaces packaged hints. The snapshot layer labels caches separately.
+    //   3. The static list, when neither live source answers.
+    //
+    // Returning `null` from any step is "nothing to add", and `detection.ts#fetchModels` renders
+    // `fallbackModels` for it in legacy callers. The required discovery port uses the shared
+    // snapshot layer instead: configured routes are not proof of live availability.
     fallbackModels: CLAUDE_FALLBACK_MODELS,
     // Reasserted on 2026-10-07 against the local picker cache, retaining the previous
     // assertion against the installed Claude Code 2.1.261 binary's embedded model table and
     // `~/.claude.json`'s server-fetched `additionalModelOptionsCache`. See
     // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
     fallbackModelsAssertedAt: '2026-10-07',
+    fetchModels: async ({ resolvedBin, env }) => {
+      const routed = await loadMmdRouteModels({ env: env, fallbackModels: [] });
+      if (routed) return routed;
+      const [fromCli, fromApi] = await Promise.all([
+        loadClaudeCodeModels(resolvedBin, env, CLAUDE_FALLBACK_MODELS),
+        loadAnthropicLiveModels({ env, fallbackModels: CLAUDE_FALLBACK_MODELS }),
+      ]);
+      if (!fromCli) return fromApi;
+      return fromApi ? mergeLiveModels({ fallback: fromCli, live: fromApi }) : fromCli;
+    },
     // `claude --effort <level>`. The set differs from codex's on both ends — it
     // has `max` and has no `none`/`minimal` — so it is spelled out rather than
     // shared, and `CLAUDE_EFFORT_LEVELS` above is what `buildArgs` validates

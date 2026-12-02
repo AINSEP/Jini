@@ -20,9 +20,9 @@ export const DEFAULT_ACP_TIMEOUT_ENV_VAR = 'AGENT_RUNTIME_ACP_TIMEOUT_MS';
  * @returns The resolved timeout in milliseconds.
  */
 export function resolveAcpTimeoutMs(
-  { env, fallbackMs }: { env: NodeJS.ProcessEnv; fallbackMs: number }, _optional: Record<string, never> = {},
+  { env, fallbackMs }: { env: NodeJS.ProcessEnv; fallbackMs: number }, { envVarName = DEFAULT_ACP_TIMEOUT_ENV_VAR }: { envVarName?: string | undefined } = {},
 ): number {
-  const value = env[DEFAULT_ACP_TIMEOUT_ENV_VAR];
+  const value = env[envVarName];
   if (!value?.trim()) return fallbackMs;
   const raw = Number(value);
   if (!Number.isFinite(raw)) return fallbackMs;
@@ -100,4 +100,21 @@ function firstAcpKeyText({
  */
 export function extractAcpUpdateText({ update }: { update: UnknownRecord }, _optional: Record<string, never> = {}): string | null {
   return firstAcpKeyText({ obj: update, keys: UPDATE_TEXT_KEYS, depth: 0 });
+}
+
+export function acpValueKind({ value }: { value: unknown }, _optional: Record<string, never> = {}): string {
+  if (Array.isArray(value)) return 'array';
+  if (value === null) return 'null';
+  return typeof value;
+}
+/**
+ * Returns a sorted array of own string keys from `value` if it is a
+ * `UnknownRecord`, or an empty array otherwise. Used to snapshot object
+ * structure for diagnostic payloads without risking a throw.
+ *
+ * @param value - Any value from a parsed ACP update object.
+ */
+export function objectKeys({ value }: { value: unknown }, _optional: Record<string, never> = {}): string[] {
+  const obj = asObject({ value });
+  return obj ? Object.keys(obj).sort() : [];
 }

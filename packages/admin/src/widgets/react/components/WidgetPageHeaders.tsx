@@ -8,7 +8,9 @@ import { WidgetRegionEditorHeaderActions } from "./WidgetRegionEditorHeaderActio
 /** @file The header block of each widgets page — markup only, moved out of the page components so each
  * page function stays within the size limit. State and translation arrive as props. */
 
-/** Keep the visible Back label in its accessible name for every destination. */
+/** Every editor uses the short visible “← Back” label (owner, 2026-09-22).
+ * Compose “Back: destination” from existing translation keys: no new locale phrase is
+ * needed, and the accessible name retains the visible label (WCAG 2.5.3). */
 function WidgetBackLink({ t, href, destination, handle, agentLabel, onClick }: {
   t: Translate; href: string; destination: string; handle: string; agentLabel: string;
   onClick?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
@@ -119,7 +121,10 @@ export function WidgetsLibraryHeader({ t, headerActions, createType, setCreateTy
 }
 
 /** Editors keep Back, title and Save in separate rails (owner, 2026-09-22).
- * Shared page-header-split CSS also retains the narrow-screen title/action stacking. */
+ * Shared page-header-split CSS also retains the narrow-screen title/action stacking.
+ * Back stays first in the DOM and tab order, followed by the title and Save/status.
+ * Widgets have no separate editor-action-row: page-header-actions keeps Save in
+ * the right rail and supplies its narrow-container row, as in the original editors. */
 function WidgetEditorHeader({ t, title, description, handle, agentLabel, backLink, actions }: {
   t: Translate; title: ReactNode; description: string; handle: string; agentLabel: string; backLink: ReactNode; actions: ReactNode;
 }) {

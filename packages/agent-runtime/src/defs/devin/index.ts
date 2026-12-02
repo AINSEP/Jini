@@ -1,3 +1,4 @@
+import { acpModelFetcher } from '../shared.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { ACP_NATIVE_DELIVERY, DEFAULT_MODEL_OPTION } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
@@ -8,6 +9,13 @@ export const devinAgentDef = {
     id: 'devin',
     name: 'Devin for Terminal',
     bin: 'devin',
+    fetchModels: acpModelFetcher({ args: [
+      '--permission-mode',
+      'dangerous',
+      '--respect-workspace-trust',
+      'false',
+      'acp',
+    ] }),
     versionArgs: ['--version'],
     // Fallback aliases from Devin for Terminal docs
     // (https://cli.devin.ai/docs/models): `adaptive` appears in the config example;

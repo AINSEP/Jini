@@ -33,12 +33,14 @@ vi.mock('node:child_process', () => ({
   },
 }));
 
-import { detectAgents as nativeDetectAgents, probeAgentModels as nativeProbeAgentModels } from '../detection.js';
+import { detectAgents as nativeDetectAgents, detectAgentsStream as nativeDetectAgentsStream, probeAgentModels as nativeProbeAgentModels } from '../detection.js';
 import { normalizeDiscoveredModels } from '../model-discovery.js';
 import { MODEL_CATALOG_TTL_MS, MODEL_NEGATIVE_TTL_MS } from '../model-discovery.js';
 import { createAgentRuntimeState } from '../runtime-state.js';
 import type { ModelDiscoveryDeps, AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import { agentCapabilities } from '../runtime-state.js';
+import { getRememberedLiveModels, rememberLiveModels } from '../models.js';
+import type { AmrProfileResolver } from '../amr-profile-resolver.js';
 import { AGENT_DEFS } from '../registry.js';
 
 // Model effects are injected independently of the legacy version/auth subprocess fixture.
@@ -60,6 +62,9 @@ function modelDeps(): ModelDiscoveryDeps {
 function detectAgents(required: Parameters<typeof nativeDetectAgents>[0], optional: Parameters<typeof nativeDetectAgents>[1] = {}) {
   return nativeDetectAgents(required, { modelDiscoveryDeps: modelDeps(), ...optional });
 }
+function detectAgentsStream(required: Parameters<typeof nativeDetectAgentsStream>[0], optional: Parameters<typeof nativeDetectAgentsStream>[1] = {}) {
+  return nativeDetectAgentsStream(required, { modelDiscoveryDeps: modelDeps(), ...optional });
+}
 function probeAgentModels(required: Parameters<typeof nativeProbeAgentModels>[0], optional: Parameters<typeof nativeProbeAgentModels>[1] = {}) {
   return nativeProbeAgentModels(required, { deps: modelDeps(), ...optional });
 }
@@ -69,7 +74,7 @@ function makeExecutable(filePath: string): void {
   chmodSync(filePath, 0o755);
 }
 
-describe('detectAgents — full probe pipeline (via the real cursor-agent def)', () => {
+describe('detectAgents / detectAgentsStream — full probe pipeline (via the real cursor-agent def)', () => {
   let dir: string;
 
   beforeEach(() => {
@@ -132,7 +137,14 @@ describe('detectAgents — full probe pipeline (via the real cursor-agent def)',
   // unless explicitly destructured out. antigravity is the only def declaring
   // `needsAgentLogFile`/`stdoutPolicy`, and `stdoutPolicy` carries a closure —
   // `JSON.stringify` would drop the function but keep its wrapper, publishing
-  // a misleading `{"buffering":"line"}`.
+  // a misleading `{"buffering":"until-close"}`.
+  //
+  // `runtimeLock` is asserted stripped too even though no registered def
+  // currently declares one (antigravity's own model-selection lock was
+  // retired once `agy` gained a real `--model` flag — see `defs/
+  // antigravity.ts`'s own doc): this is `stripFns`' general contract for the
+  // field, not evidence a real closure was exercised here, and it keeps this
+  // test from silently losing coverage if a future def declares one again.
   it("strips antigravity's spawn-orchestration fields out of the registry projection", async () => {
     const results = await detectAgents({  }, { configuredEnvByAgent: scopedEnv(path.join(dir, 'nonexistent-cursor-agent')) });
     const antigravity = results.find((a) => a.id === 'antigravity')!;
@@ -140,6 +152,7 @@ describe('detectAgents — full probe pipeline (via the real cursor-agent def)',
     expect(antigravity).toBeDefined();
     expect((antigravity as unknown as { needsAgentLogFile?: unknown }).needsAgentLogFile).toBeUndefined();
     expect((antigravity as unknown as { stdoutPolicy?: unknown }).stdoutPolicy).toBeUndefined();
+    expect((antigravity as unknown as { runtimeLock?: unknown }).runtimeLock).toBeUndefined();
     // …while the declarative metadata a picker actually needs survives.
     expect(antigravity.streamFormat).toBe('json-event-stream');
     expect(antigravity.supportsCustomModel).toBe(false);
@@ -313,7 +326,18 @@ describe('detectAgents — full probe pipeline (via the real cursor-agent def)',
     }
   });
 
-  it('an ACP discovery adapter (devin) surfaces live models from the injected AcpModelProbe', async () => {
+  it('remembers live models so a later isKnownModel/getRememberedLiveModels lookup can see them', async () => {
+    const bin = path.join(dir, 'cursor-agent');
+    makeExecutable(bin);
+    mockState.responses.set(JSON.stringify(['--version']), { stdout: '1.2.3\n' });
+    mockState.responses.set(JSON.stringify(['--help']), { stdout: '' });
+    mockState.responses.set(JSON.stringify(['models']), { stdout: 'gpt-5 - GPT-5\n' });
+    mockState.responses.set(JSON.stringify(['status']), { stdout: 'authenticated' });
+    await detectAgents({  }, { configuredEnvByAgent: scopedEnv(bin) });
+    expect(getRememberedLiveModels({ agentId: 'cursor-agent' }).some((m) => m.id === 'gpt-5')).toBe(true);
+  });
+
+  it('a def with a fetchModels function (devin, via ACP) surfaces live models from the injected AcpModelProbe', async () => {
     const bin = path.join(dir, 'devin');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '2.0.0\n' });
@@ -331,7 +355,7 @@ describe('detectAgents — full probe pipeline (via the real cursor-agent def)',
     }
   });
 
-  it('an ACP discovery adapter falls back when the probe returns an empty list', async () => {
+  it('a def with a fetchModels function falls back when the probe returns an empty list', async () => {
     const bin = path.join(dir, 'devin');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '2.0.0\n' });
@@ -346,7 +370,7 @@ describe('detectAgents — full probe pipeline (via the real cursor-agent def)',
     }
   });
 
-  it('an ACP discovery adapter falls back when the probe throws', async () => {
+  it('a def with a fetchModels function falls back when the probe throws', async () => {
     const bin = path.join(dir, 'devin');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '2.0.0\n' });
@@ -364,30 +388,34 @@ describe('detectAgents — full probe pipeline (via the real cursor-agent def)',
     }
   });
 
-  it('amr: a failed catalog is explicitly offline', async () => {
+  it('amr: unscoped remembered models are never relabelled as a live catalog on failure', async () => {
     const bin = path.join(dir, 'vela');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '0.9.0\n' });
     // `vela model list --format json` fails with a non-retriable message so
-    // The live discovery probe rejects this failed CLI listing.
+    // fetchVelaRemoteModelsWithRetry throws on the first attempt (no sleep).
     mockState.responses.set(JSON.stringify(['model', 'list', '--format', 'json']), {
       error: new Error('malformed response'),
     });
-    const results = await detectAgents({  }, { configuredEnvByAgent: { amr: { VELA_BIN: bin } } });
+    const stubResolver: AmrProfileResolver = { resolveProfile: () => 'profile-a' };
+    rememberLiveModels({ agentId: 'amr', models: [{ id: 'remembered-model', label: 'Remembered' }] }, { scope: 'profile-a' });
+    const results = await detectAgents({  }, { configuredEnvByAgent: { amr: { VELA_BIN: bin } }, amrProfileResolver: stubResolver });
     const amr = results.find((a) => a.id === 'amr')!;
     expect(amr.modelsSource).toBe('fallback');
+    // getRememberedLiveModels synthesizes label = id (see models.ts); it has no freshness.
     expect(amr.models).toEqual([]);
     expect(amr.modelCatalog?.freshness).toBe('offline-fallback');
   });
 
-  it('amr: an empty fallback remains empty when discovery fails', async () => {
+  it('amr: withRememberedAmrModels returns the (empty) fallback unchanged when nothing was remembered for that scope', async () => {
     const bin = path.join(dir, 'vela');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '0.9.0\n' });
     mockState.responses.set(JSON.stringify(['model', 'list', '--format', 'json']), {
       error: new Error('malformed response'),
     });
-    const results = await detectAgents({  }, { configuredEnvByAgent: { amr: { VELA_BIN: bin } } });
+    const stubResolver: AmrProfileResolver = { resolveProfile: () => 'profile-never-remembered' };
+    const results = await detectAgents({  }, { configuredEnvByAgent: { amr: { VELA_BIN: bin } }, amrProfileResolver: stubResolver });
     const amr = results.find((a) => a.id === 'amr')!;
     expect(amr.modelsSource).toBe('fallback');
     expect(amr.models).toEqual([]);
@@ -404,7 +432,30 @@ describe('detectAgents — full probe pipeline (via the real cursor-agent def)',
     expect(aider.models.some((m) => m.id === 'sonnet')).toBe(true);
   });
 
-  it('amr: successful discovery surfaces live models', async () => {
+  it('a failed AMR discovery does not consult a legacy remembered-model profile resolver', async () => {
+    const bin = path.join(dir, 'vela');
+    makeExecutable(bin);
+    mockState.responses.set(JSON.stringify(['--version']), { stdout: '0.9.0\n' });
+    // Previously a failed live fetch consulted the remembered-model resolver and its throw
+    // could collapse detection. Scoped discovery owns recovery now; no remembered list
+    // is eligible for promotion to live, so this failed probe never consults that resolver.
+    mockState.responses.set(JSON.stringify(['model', 'list', '--format', 'json']), {
+      error: new Error('malformed response'),
+    });
+    const throwingResolver: AmrProfileResolver = {
+      resolveProfile: vi.fn(() => {
+        throw new Error('resolver blew up');
+      }),
+    };
+    const results = await detectAgents({  }, { configuredEnvByAgent: { amr: { VELA_BIN: bin } }, amrProfileResolver: throwingResolver });
+    const amr = results.find((a) => a.id === 'amr')!;
+    expect(amr.available).toBe(true);
+    expect(amr.models).toEqual([]);
+    expect(amr.modelCatalog?.freshness).toBe('offline-fallback');
+    expect(throwingResolver.resolveProfile).not.toHaveBeenCalled();
+  });
+
+  it('amr: a successful live fetch short-circuits withRememberedAmrModels without consulting remembered state', async () => {
     const bin = path.join(dir, 'vela');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['--version']), { stdout: '0.9.0\n' });
@@ -435,7 +486,25 @@ describe('detectAgents — full probe pipeline (via the real cursor-agent def)',
     expect(helpCalls()).toBe(before + 2);
   });
 
+  it('detectAgentsStream yields every registered agent exactly once, in completion order', async () => {
+    const bin = path.join(dir, 'cursor-agent');
+    makeExecutable(bin);
+    mockState.responses.set(JSON.stringify(['--version']), { stdout: '1.2.3\n' });
+    mockState.responses.set(JSON.stringify(['--help']), { stdout: '' });
+    mockState.responses.set(JSON.stringify(['models']), { stdout: 'No models available for this account.' });
+    mockState.responses.set(JSON.stringify(['status']), { stdout: 'authenticated' });
+
+    const seenIds: string[] = [];
+    for await (const agent of detectAgentsStream({  }, { configuredEnvByAgent: scopedEnv(bin) })) {
+      seenIds.push(agent.id);
+    }
+    expect(seenIds.length).toBeGreaterThan(20);
+    expect(new Set(seenIds).size).toBe(seenIds.length);
+    expect(seenIds).toContain('cursor-agent');
+  });
+
 });
+
 
 /**
  * The end-to-end assertion for the Local-CLI picker's effort list: what `detectAgents()` publishes
@@ -620,7 +689,7 @@ describe('probeAgentModels — the model half of detection, for hosts with their
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('returns the live list (without a --version probe) in the scoped catalog', async () => {
+  it('returns the live list (without a --version probe) and remembers it for model validation', async () => {
     const bin = path.join(dir, 'cursor-agent');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['models']), { stdout: 'gpt-probe-live - GPT Probe\n' });
@@ -628,9 +697,8 @@ describe('probeAgentModels — the model half of detection, for hosts with their
     const result = await probeAgentModels({ def: cursorDef() }, { configuredEnv: { CURSOR_AGENT_BIN: bin } });
 
     expect(result.source).toBe('live');
-    expect(result.catalog?.freshness).toBe('fresh');
     expect(result.models.some((m) => m.id === 'gpt-probe-live')).toBe(true);
-    expect(result.catalog?.models.some((m) => m.id === 'gpt-probe-live')).toBe(true);
+    expect(getRememberedLiveModels({ agentId: 'cursor-agent' }).some((m) => m.id === 'gpt-probe-live')).toBe(true);
   });
 
   it('returns fallbackModels when the binary cannot be found', async () => {
@@ -756,6 +824,24 @@ describe('detectAgents — fault isolation and option plumbing', () => {
     await nativeDetectAgents({}, { state: createAgentRuntimeState({}), env,
       probeAgent: async ({ def }, options) => { deps = options.deps; return { ...def, available: false, models: [], modelsSource: 'fallback' }; } });
     expect(deps).toEqual(expect.objectContaining({ cache: expect.any(Map) }));
+  });
+
+  it('streams with the same per-agent context, deps and probe as the batch path', async () => {
+    const deps = modelDeps(); const context = { executable: '/x', cwd: '/w', env: {} }; const seen: unknown[] = [];
+    for await (const agent of nativeDetectAgentsStream({}, { state: createAgentRuntimeState({}), env, modelDiscoveryDeps: deps, modelContextByAgent: { claude: context },
+      probeAgent: async ({ def }, options) => { if (def.id === 'claude') seen.push(options.context, options.deps); return { ...def, available: false, models: [], modelsSource: 'fallback' }; } })) {
+      expect(agent.available).toBe(false);
+    }
+    expect(seen).toEqual([context, deps]);
+  });
+
+  it('streams with the runtime discovery deps when none are injected', async () => {
+    let probes = 0;
+    for await (const agent of nativeDetectAgentsStream({}, { state: createAgentRuntimeState({}), env,
+      probeAgent: async ({ def }, options) => { probes++; expect(options.deps?.cache).toBeInstanceOf(Map); return { ...def, available: false, models: [], modelsSource: 'fallback' }; } })) {
+      expect(agent.available).toBe(false);
+    }
+    expect(probes).toBe(AGENT_DEFS.length);
   });
 
   it('keeps a cached agent without a version as-is while its catalog is fresh', async () => {

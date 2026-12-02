@@ -1,6 +1,16 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { normalizeConfigOptionToken, isModelConfigOption, findModelConfigOption, findEffortConfigOption, normalizeModelConfigOptions, normalizeModels, currentModelFromSessionResult, detectAcpModels, detectAcpModelMetadata } from '../models.js';
+import {
+  normalizeConfigOptionToken,
+  isModelConfigOption,
+  findModelConfigOption,
+  findEffortConfigOption,
+  normalizeModelConfigOptions,
+  normalizeModels,
+  currentModelFromSessionResult,
+  detectAcpModels,
+  detectAcpModelMetadata,
+} from '../models.js';
 
 describe('normalizeConfigOptionToken', () => {
   it('lowercases, trims, and strips separators', () => {
@@ -121,42 +131,42 @@ describe('normalizeModelConfigOptions', () => {
     const result = normalizeModelConfigOptions(
       { configOptions: [{ id: 'model', category: 'model', options: [{ value: 'default' }, { value: 'gpt' }] }], defaultModelOption: defaultOption },
     );
-    expect(result?.map((m) => m.id)).toEqual(['default', 'gpt']);
+    expect(result?.models.map((m) => m.id)).toEqual(['default', 'gpt']);
   });
 
   it('skips a non-object value entry', () => {
     const result = normalizeModelConfigOptions(
       { configOptions: [{ id: 'model', category: 'model', options: [null, { value: 'gpt' }] }], defaultModelOption: defaultOption },
     );
-    expect(result?.map((m) => m.id)).toEqual(['default', 'gpt']);
+    expect(result?.models.map((m) => m.id)).toEqual(['default', 'gpt']);
   });
 
   it('uses id when value is absent, and skips an entry with neither', () => {
     const result = normalizeModelConfigOptions(
       { configOptions: [{ id: 'model', category: 'model', options: [{ id: 'claude' }, {}] }], defaultModelOption: defaultOption },
     );
-    expect(result?.map((m) => m.id)).toEqual(['default', 'claude']);
+    expect(result?.models.map((m) => m.id)).toEqual(['default', 'claude']);
   });
 
   it('marks the current model with a " • current" label suffix', () => {
     const result = normalizeModelConfigOptions(
       { configOptions: [{ id: 'model', category: 'model', currentValue: 'gpt', options: [{ value: 'gpt', name: 'GPT' }] }], defaultModelOption: defaultOption },
     );
-    expect(result?.[1]).toEqual({ id: 'gpt', label: 'GPT (gpt) • current' });
+    expect(result?.models[1]).toEqual({ id: 'gpt', label: 'GPT (gpt) • current' });
   });
 
   it('uses id alone as the label when name equals id or is absent', () => {
     const result = normalizeModelConfigOptions(
       { configOptions: [{ id: 'model', category: 'model', options: [{ value: 'gpt', name: 'gpt' }] }], defaultModelOption: defaultOption },
     );
-    expect(result?.[1]).toEqual({ id: 'gpt', label: 'gpt' });
+    expect(result?.models[1]).toEqual({ id: 'gpt', label: 'gpt' });
   });
 
   it('deduplicates repeated values, keeping the first', () => {
     const result = normalizeModelConfigOptions(
       { configOptions: [{ id: 'model', category: 'model', options: [{ value: 'gpt' }, { value: 'gpt' }] }], defaultModelOption: defaultOption },
     );
-    expect(result?.map((m) => m.id)).toEqual(['default', 'gpt']);
+    expect(result?.models.map((m) => m.id)).toEqual(['default', 'gpt']);
   });
 });
 
@@ -569,6 +579,15 @@ describe('detectAcpModels abort and limits', () => {
     await expect(promise).rejects.toThrow('ACP metadata output exceeded its limit');
   });
 
+  it('passes the session/new result to onSessionResult', async () => {
+    const child = new FakeChild();
+    spawnReturns(child);
+    const onSessionResult = vi.fn();
+    const promise = detectAcpModels({ bin: 'bin', args: [] }, { onSessionResult });
+    await answerHandshake(child, { models: { currentModelId: 'a' } });
+    await promise;
+    expect(onSessionResult).toHaveBeenCalledWith({ models: { currentModelId: 'a' } });
+  });
 });
 
 describe('detectAcpModelMetadata', () => {
@@ -637,4 +656,13 @@ describe('detectAcpModelMetadata', () => {
     await expect(promise).resolves.toEqual({ models: [], currentModelId: null });
   });
 
+  it('still forwards the session result to a caller-supplied onSessionResult', async () => {
+    const child = new FakeChild();
+    spawnReturns(child);
+    const onSessionResult = vi.fn();
+    const promise = detectAcpModelMetadata({ bin: 'bin', args: [] }, { onSessionResult });
+    await answerHandshake(child, { models: {} });
+    await promise;
+    expect(onSessionResult).toHaveBeenCalledWith({ models: {} });
+  });
 });
