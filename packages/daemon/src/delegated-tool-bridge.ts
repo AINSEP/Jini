@@ -1,3 +1,4 @@
+import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `DelegatedToolBridge` — the execution path for agents/protocols that ask
  * Jini to run a registered tool on their behalf. It is deliberately separate
@@ -20,6 +21,11 @@ import type { ToolExecutionResult, ToolExecutor } from "./tool-executor-types.js
  * Named for the ext-event a chat host renders it through (`@jini-ai/chat`'s
  * `MCP_UI_EXT_EVENT_NAME`), so a host that already registered
  * `registerMcpUiSurfaceRenderer()` picks these up with no further wiring.
+ *
+ * Correlation differs per channel: only the MCP-UI event declares a toolUseId. Injecting it
+ * everywhere would add fields outside those channels' schemas. A2UI and surface request/response
+ * events instead carry the exchange's surfaceId, which survives across its messages. Keep the
+ * explicit channel check visible when adding a new toolUseId-carrying channel.
  */
 export const MCP_UI_EVENT_TYPE = 'mcp-ui';
 
@@ -50,6 +56,8 @@ export interface DelegatedToolBridge {
 export interface CreateDelegatedToolBridgeOptions {
   readonly lifecycle: RunLifecycle;
   readonly toolExecutor: ToolExecutor;
+  /** Share with the executor and lifecycle only after the host negotiates marker v1. */
+  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
 }
 
 /**
@@ -76,6 +84,7 @@ function failedResult({ error }: { readonly error: unknown }, _optional = {}): {
 
 /** Context shared by the helpers of one delegated call. */
 interface DelegatedCall {
+  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   readonly lifecycle: RunLifecycle;
   readonly runId: string;
   readonly toolUseId: string;
@@ -182,7 +191,7 @@ function createSurfaceSeam({ lifecycle, runId, toolUseId }: DelegatedCall): { em
 }
 
 /** Splits human-only surfaces out of an executed result, emits them, then the matching `tool_result`. */
-async function emitExecutedResult({ lifecycle, runId, toolUseId }: DelegatedCall, { executed }: { readonly executed: ToolExecutionResult }): Promise<ToolExecutionResult> {
+async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResultCorrelation }: DelegatedCall, { executed }: { readonly executed: ToolExecutionResult }): Promise<ToolExecutionResult> {
     // THE MODEL/HUMAN FORK. A tool call's return value is definitionally what the model
     // receives, so a UI resource left inside it is model-visible context no matter what any
     // downstream layer does — `@jini-ai/mcp`'s `okResult()` JSON.stringifies the whole result
@@ -214,7 +223,15 @@ async function emitExecutedResult({ lifecycle, runId, toolUseId }: DelegatedCall
       ...projection,
     },
   } });
+  // Record only after the canonical result is saved; failed emission cannot hide an echo.
+  if (result.status === 'completed' && isContentEnvelope(result.output)) {
+    delegatedResultCorrelation?.record({ runId, toolUseId, content: result.output.content, isError: projection.isError === true });
+  }
   return result;
+}
+
+function isContentEnvelope(output: unknown): output is { content: readonly unknown[] } {
+  return typeof output === 'object' && output !== null && 'content' in output && Array.isArray(output.content);
 }
 
 /**
@@ -223,16 +240,17 @@ async function emitExecutedResult({ lifecycle, runId, toolUseId }: DelegatedCall
  * concrete protocol calls this bridge after it has decoded and authenticated a
  * delegated tool request.
  */
-export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedToolBridgeOptions, 'lifecycle' | 'toolExecutor'>, _optionalArgs: object = {}): DelegatedToolBridge {
+export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedToolBridgeOptions, 'lifecycle' | 'toolExecutor'>, optionalArgs: Pick<CreateDelegatedToolBridgeOptions, 'delegatedResultCorrelation'> = {}): DelegatedToolBridge {
   // A route may pass its broader deps as options; its wrapped executor remains authoritative.
   const { lifecycle, toolExecutor } = requiredArgs;
+  const { delegatedResultCorrelation } = { ...requiredArgs, ...optionalArgs };
 
   async function execute(requiredArgs: Pick<DelegatedToolInvocation, "runId" | "toolUseId" | "toolId" | "principal" | "input">, optionalArgs: Pick<DelegatedToolInvocation, "signal"> = {}): Promise<ToolExecutionResult> {
     // Merged rather than read from `optionalArgs` alone: a caller may hand `signal` in the first
     // object (the delegated-tools HTTP route does), and it must still be honoured.
     const invocation: DelegatedToolInvocation = { ...requiredArgs, ...optionalArgs };
     const { runId, toolUseId, toolId, principal, input } = invocation;
-    const call: DelegatedCall = { lifecycle, runId, toolUseId };
+    const call: DelegatedCall = { lifecycle, runId, toolUseId, ...(delegatedResultCorrelation ? { delegatedResultCorrelation } : {}) };
     await lifecycle.emit({ runId: runId, input: {
       event: 'agent',
       data: { type: 'tool_use', id: toolUseId, name: toolId, input, ...{ toolOrigin: 'bridge' as const } },
@@ -264,3 +282,5 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
 
   return { execute };
 }
+
+export { serializeDelegatedToolOutput, resultContent } from './tool-result-media.js';

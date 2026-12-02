@@ -91,6 +91,7 @@ export function createTerminalRunEvictor({ removeFromTerminalOrder, runs, input,
     if (!record) return;
     record.retentionTimer = undefined;
     runs.delete(runId);
+    input.delegatedResultCorrelation?.clearRun({ runId });
     clearIdempotencyIndexEntryIfMatching({ idempotencyIndex: idempotencyIndex, idempotencyKey: record.idempotencyKey, runId: runId });
     if (input.dropEventsOnEviction === true) void dropEvictedRunEvents(runId);
   };

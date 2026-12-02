@@ -1,3 +1,4 @@
+import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
 /**
  * `RunLifecycle` — start/stream/cancel/resume a run keyed on an opaque
  * `contextRef` (extraction-plan §2.1: runs key on an opaque `contextRef`,
@@ -167,6 +168,8 @@ export interface RunLifecycle {
 }
 
 export interface CreateRunLifecycleInput {
+  /** Share the negotiated bridge/executor digest store so run eviction also releases proofs. */
+  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   readonly eventLog: EventLog;
   /** Host-owned sink for asynchronous lifecycle failures that cannot be returned to a caller. Defaults to `console.error`. */
   readonly onInternalError?: (context: RunLifecycleInternalErrorContext) => void;
@@ -212,12 +215,12 @@ export interface RunLifecycleInternalErrorContext {
  * @complexity Per-call complexities documented on each method; the registry itself is a `Map` keyed by `runId` (O(1) lookup). Memory is bounded: non-terminal runs are O(n) in concurrently-live runs, and terminal runs are capped at `maxTerminalRuns` (each additionally bounded in retention time by `terminalRetentionMs`) rather than growing for the life of the process.
  * @overallScore 100/100
  */
-export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction"> = {}): RunLifecycle {
+export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs" | "dropEventsOnEviction" | "delegatedResultCorrelation"> = {}): RunLifecycle {
   const input: CreateRunLifecycleInput = { ...requiredArgs, ...optionalArgs };
   const { eventLog, terminalRetentionMs, maxTerminalRuns, slowRunThresholdMs, runs, idempotencyIndex, terminalRunOrder } = createRunRegistry(input);
   const requireRun = createRunLookup({ runs });
   const appendEvent = createRunEventWriter({ eventLog });
-  const appendStartOrRollback = createRunStartAppender({ runs, idempotencyIndex, appendEvent });
+  const appendStartOrRollback = createRunStartAppender({ runs, input, idempotencyIndex, appendEvent });
   const removeFromTerminalOrder = createTerminalOrderRemoval({ terminalRunOrder });
   const reportInternalError = createRunErrorReporter({ input });
   const dropEvictedRunEvents = createEvictedRunEventDropper({ eventLog, reportInternalError });

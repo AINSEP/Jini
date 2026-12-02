@@ -60,14 +60,15 @@ const READONLY_GATEWAY_TOOL = 'execute_readonly_delegated_tool';
  * @param required.toolId - The registry id; used only in the gateway form.
  * @param optional.wireName - The name the publisher assigned; present means "call it directly".
  * @param optional.readOnly - A read-only tool goes through the read-only gateway.
- * @returns `name` or `execute_delegated_tool({"toolId":"id","input":{}})`.
- * @complexity O(s) for s characters in the tool id; no effects.
+ * @param optional.input - Arguments to show; omitted, the direct form has none and the gateway form shows `{}`.
+ * @returns `name`, `name({...})`, or `execute_delegated_tool({"toolId":"id","input":{...}})`.
+ * @complexity O(s) for s bytes of serialized input; no effects.
  */
 export function toolCallText(
   { toolId }: { readonly toolId: string },
-  { wireName, readOnly = false }: { readonly wireName?: string; readonly readOnly?: boolean } = {},
+  { wireName, readOnly = false, input }: { readonly wireName?: string; readonly readOnly?: boolean; readonly input?: unknown } = {},
 ): string {
-  if (wireName !== undefined) return wireName;
+  if (wireName !== undefined) return input === undefined ? wireName : `${wireName}(${JSON.stringify(input)})`;
   const gateway = readOnly ? READONLY_GATEWAY_TOOL : GATEWAY_TOOL;
-  return `${gateway}(${JSON.stringify({ toolId, input: {} })})`;
+  return `${gateway}(${JSON.stringify({ toolId, input: input ?? {} })})`;
 }

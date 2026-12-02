@@ -1,5 +1,5 @@
 /**
- * @file Settings-dialog chrome dictionary — the 15 generic tab labels/subtitles for the Settings
+ * @file Settings-dialog chrome dictionary — the 23 generic tab labels/subtitles for the Settings
  * screen (Instructions, Notifications, Privacy, MCP server, Memory, Skills, Version, etc.).
  *
  * Relocated here from Jini's `@jini-ai/ui` (2026-08-08): these keys aren't UI-rendering logic,
@@ -11,7 +11,8 @@
  * capability-fact keys (those stayed host-side — see the host's own `settings-capabilities-i18n.ts`).
  *
  * No `en` dictionary: this package's convention (matching `@jini-ai/ui`) is "the English string
- * IS the key". The consuming screen owns its dictionary lookup and fallback tiers.
+ * IS the key" — `translateSettingsDialog` falls back to the raw key for English and any
+ * unrecognized locale.
  */
 
 import { SETTINGS_DIALOG_ES } from './settings-dialog.es.js';
@@ -61,3 +62,9 @@ export const SETTINGS_DIALOG_DICTIONARIES: Readonly<Record<string, Record<string
   ur: SETTINGS_DIALOG_UR,
   bn: SETTINGS_DIALOG_BN,
 };
+
+/** `dict[locale]?.[key] ?? key` — no separate English dict to fall back to, since the key
+ *  itself already is the English text. */
+export function translateSettingsDialog({ locale, key }: { locale: string; key: string }, _optional: Record<string, never> = {}): string {
+  return SETTINGS_DIALOG_DICTIONARIES[locale]?.[key] ?? key;
+}

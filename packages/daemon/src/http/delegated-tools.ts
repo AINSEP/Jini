@@ -1,3 +1,4 @@
+import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 import { toolOperationDenied } from './tool-operation-denied.js';
 import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { isNonArrayRecord } from '@jini-ai/core/records';
@@ -110,6 +111,8 @@ export interface DelegatedToolsInternalErrorContext {
 }
 
 export interface DelegatedToolsHttpDeps {
+  /** The same negotiated digest store supplied to the run lifecycle and agent executor. */
+  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   /** One bounded read after an interrupted call, for hosts whose jobs live in another process.
    * Must authorize with the supplied principal, never execute a write/retry, and impose its own
    * deadline. A throw is contained; absent facts remain unknown. No calls on the success path.

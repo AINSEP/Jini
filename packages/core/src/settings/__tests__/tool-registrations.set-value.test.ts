@@ -1,4 +1,3 @@
-import { AGENT_WRITE_CONFIRMATION_SETTINGS } from "../agent-write-denylist.js";
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { set } from "../write-values.js";
@@ -58,7 +57,7 @@ for (const [namespace, key, reason] of [
   ["site.runtime", "mode", "Host runtime policy"],
 ] as const) {
   test(`${namespace}.${key} fails closed without a human confirmation transport`, async () => {
-    const f = fixture([definition({ namespace, key })], { confirmationSettings: [...AGENT_WRITE_CONFIRMATION_SETTINGS, { namespace: "site.runtime", reason: "Host runtime policy" }] } as any);
+    const f = fixture([definition({ namespace, key })], { extraConfirmationSettings: [{ namespace: "site.runtime", reason: "Host runtime policy" }] } as any);
     const write = vi.spyOn(f.settingsRepo, "saveWorkspaceValue");
     await assert.rejects(() => f.call("settings_set_value", { namespace, key, value: "x" }), { name: "ToolInputError", message: `settings_set_value: '${namespace}.${key}' requires a human confirmation card: ${reason}. The owner can change it in Settings.` });
     assert.equal(write.mock.calls.length, 0);

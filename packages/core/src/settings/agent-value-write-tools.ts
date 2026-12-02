@@ -1,7 +1,7 @@
 import { adaptLegacyAuthorize, ForbiddenError as PermissionDeniedError, requireToolPermission } from "../tool-permissions.js";
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler } from "../tool-registry.js";
 import type { JsonValue } from "../primitives/index.js";
-import { AGENT_WRITE_CONFIRMATION_SETTINGS, findAgentWriteRule, type AgentSettingWriteRule } from "./agent-write-denylist.js";
+import { AGENT_WRITE_CONFIRMATION_SETTINGS, AGENT_WRITE_DENIED_SETTINGS, findAgentWriteRule, type AgentSettingWriteRule } from "./agent-write-denylist.js";
 import { DefinitionNotFoundError, DefinitionTombstonedError, ForbiddenError, ScopeNotAllowedError, SettingsRevisionConflictError, ValueValidationFailedError } from "./errors.js";
 import { getEffective, resolveDefinitionRaw, validateValueAgainstSchema } from "./settings.js";
 import type { SettingsToolDeps } from "./tool-registrations.js";
@@ -113,11 +113,12 @@ function readLayer(deps: SettingsToolDeps, target: WriteTarget, settingId: strin
   return target.scope === "user" ? deps.settingsRepo.getUserValue({ ...base, principalId }) : deps.settingsRepo.getWorkspaceValue(base);
 }
 
-/** Host denials and the host's confirmation policy (or package defaults), never agent input. O(r). */
+/** The effective agent-write key policy: package denials plus host extensions (never agent input),
+ * and the host's confirmation policy (replacing the package defaults) plus host extensions. O(r). */
 export function agentWriteRules(deps: SettingsToolDeps): { denied: AgentSettingWriteRule[]; confirmation: AgentSettingWriteRule[] } {
   return {
-    denied: [...(deps.extraDeniedSettings ?? [])],
-    confirmation: [...(deps.confirmationSettings ?? AGENT_WRITE_CONFIRMATION_SETTINGS)],
+    denied: [...AGENT_WRITE_DENIED_SETTINGS, ...(deps.extraDeniedSettings ?? [])],
+    confirmation: [...(deps.confirmationSettings ?? AGENT_WRITE_CONFIRMATION_SETTINGS), ...(deps.extraConfirmationSettings ?? [])],
   };
 }
 

@@ -27,7 +27,7 @@ function attachAndBind(
 } {
   const surface = recordingSurface();
   const handle = registry.attach({ descriptor: { sessionId, capabilities }, deliver: surface.deliver });
-  const unbind = registry.bindRunByToken({ runId, bindToken: handle.bindToken });
+  const unbind = registry.bindRun({ runId: runId, sessionId: sessionId });
   return { ...surface, handle, unbind };
 }
 
@@ -95,11 +95,11 @@ describe('createFrontendSessionRegistry', () => {
       let next = 0;
       const registry = createFrontendSessionRegistry({  }, { newInvocationId: () => `inv-${++next}` });
       const surface = recordingSurface();
-      const handle = registry.attach({ descriptor: { sessionId: 'tab-1', capabilities: ['page.click'] }, deliver: surface.deliver });
+      registry.attach({ descriptor: { sessionId: 'tab-1', capabilities: ['page.click'] }, deliver: surface.deliver });
 
       // One tab, two messages — the pane attached once and each run binds to it as it starts.
-      registry.bindRunByToken({ runId: 'run-1', bindToken: handle.bindToken });
-      registry.bindRunByToken({ runId: 'run-2', bindToken: handle.bindToken });
+      registry.bindRun({ runId: 'run-1', sessionId: 'tab-1' });
+      registry.bindRun({ runId: 'run-2', sessionId: 'tab-1' });
 
       const first = registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} });
       const second = registry.invoke({ runId: 'run-2', capabilityId: 'page.click', input: {} });
@@ -147,8 +147,8 @@ describe('createFrontendSessionRegistry', () => {
     it('refuses to bind a run to a surface that is not attached', () => {
       const registry = createFrontendSessionRegistry({});
 
-      expect(() => registry.bindRunByToken({ runId: 'run-1', bindToken: 'ghost' })).toThrow(
-        'FrontendSessionRegistry: cannot bind run "run-1" — unknown or expired bind token',
+      expect(() => registry.bindRun({ runId: 'run-1', sessionId: 'ghost' })).toThrow(
+        'FrontendSessionRegistry: cannot bind run "run-1" to unattached session "ghost"',
       );
     });
   });
@@ -221,9 +221,9 @@ describe('createFrontendSessionRegistry', () => {
       const registry = createFrontendSessionRegistry({  }, { newInvocationId: () => 'inv-1' });
       const first = attachAndBind(registry, 'session-1', 'run-1');
       const second = recordingSurface();
-      const secondHandle = registry.attach({ descriptor: { sessionId: 'session-2', capabilities: ['page.click'] }, deliver: second.deliver });
+      registry.attach({ descriptor: { sessionId: 'session-2', capabilities: ['page.click'] }, deliver: second.deliver });
 
-      registry.bindRunByToken({ runId: 'run-1', bindToken: secondHandle.bindToken });
+      registry.bindRun({ runId: 'run-1', sessionId: 'session-2' });
       void registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} }).catch(() => undefined);
 
       expect(first.delivered).toEqual([]);
@@ -244,16 +244,18 @@ describe('createFrontendSessionRegistry', () => {
     it('does not let a stale unbind tear down a newer binding for the same run', () => {
       const registry = createFrontendSessionRegistry({});
       const first = attachAndBind(registry, 'session-1', 'run-1');
-      const secondHandle = registry.attach({ descriptor: { sessionId: 'session-2', capabilities: ['page.click'] }, deliver: recordingSurface().deliver });
+      registry.attach({ descriptor: { sessionId: 'session-2', capabilities: ['page.click'] }, deliver: recordingSurface().deliver });
 
-      registry.bindRunByToken({ runId: 'run-1', bindToken: secondHandle.bindToken });
+      registry.bindRun({ runId: 'run-1', sessionId: 'session-2' });
       first.unbind();
 
       expect(registry.sessionFor({ runId: 'run-1' })?.sessionId).toBe('session-2');
     });
   });
 
-  // Binding authority comes only from the token delivered to the originating surface.
+  // `bindRun` trusts its sessionId argument, which is right for a composition root and unsafe for
+  // anything a caller supplied — session ids travel in URL paths and leak into logs. The token is
+  // the wire-safe form.
   describe('binding by token', () => {
     it('binds the run to the surface holding the token', async () => {
       const registry = createFrontendSessionRegistry({  }, { newInvocationId: () => 'inv-1' });
@@ -386,7 +388,7 @@ describe('createFrontendSessionRegistry', () => {
     it('drops the runs bound to a detached surface, so a later call fails closed', async () => {
       const registry = createFrontendSessionRegistry({});
       const surface = attachAndBind(registry, 'session-1', 'run-1');
-      registry.bindRunByToken({ runId: 'run-2', bindToken: surface.handle.bindToken });
+      registry.bindRun({ runId: 'run-2', sessionId: 'session-1' });
 
       surface.handle.detach({});
 
@@ -418,7 +420,7 @@ describe('createFrontendSessionRegistry', () => {
 
       const replacement = recordingSurface();
       const replacementHandle = registry.attach({ descriptor: { sessionId: 'tab', capabilities: ['page.click'] }, deliver: replacement.deliver });
-      registry.bindRunByToken({ runId: 'run-1', bindToken: replacementHandle.bindToken });
+      registry.bindRun({ runId: 'run-1', sessionId: 'tab' });
 
       stale.handle.detach({});
 
@@ -452,8 +454,8 @@ describe('createFrontendSessionRegistry', () => {
       const registry = createFrontendSessionRegistry({});
       const stale = attachAndBind(registry, 'tab', 'run-1');
       stale.handle.detach({});
-      const replacementHandle = registry.attach({ descriptor: { sessionId: 'tab', capabilities: ['page.click'] }, deliver: recordingSurface().deliver });
-      registry.bindRunByToken({ runId: 'run-1', bindToken: replacementHandle.bindToken });
+      registry.attach({ descriptor: { sessionId: 'tab', capabilities: ['page.click'] }, deliver: recordingSurface().deliver });
+      registry.bindRun({ runId: 'run-1', sessionId: 'tab' });
 
       stale.unbind();
 
@@ -471,10 +473,10 @@ describe('createFrontendSessionRegistry', () => {
 
     it('rejects when delivery itself throws, rather than waiting for a timeout', async () => {
       const registry = createFrontendSessionRegistry({  }, { newInvocationId: () => 'inv-1' });
-      const handle = registry.attach({ descriptor: { sessionId: 'session-1', capabilities: ['page.click'] }, deliver: () => {
+      registry.attach({ descriptor: { sessionId: 'session-1', capabilities: ['page.click'] }, deliver: () => {
         throw new Error('stream already closed');
       } });
-      registry.bindRunByToken({ runId: 'run-1', bindToken: handle.bindToken });
+      registry.bindRun({ runId: 'run-1', sessionId: 'session-1' });
 
       await expect(registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} })).rejects.toThrow('stream already closed');
       // The failed invocation left nothing behind for a later answer to settle.
@@ -483,10 +485,10 @@ describe('createFrontendSessionRegistry', () => {
 
     it('normalizes a non-Error delivery failure', async () => {
       const registry = createFrontendSessionRegistry({});
-      const handle = registry.attach({ descriptor: { sessionId: 'session-1', capabilities: ['page.click'] }, deliver: () => {
+      registry.attach({ descriptor: { sessionId: 'session-1', capabilities: ['page.click'] }, deliver: () => {
         throw 'socket gone';
       } });
-      registry.bindRunByToken({ runId: 'run-1', bindToken: handle.bindToken });
+      registry.bindRun({ runId: 'run-1', sessionId: 'session-1' });
 
       await expect(registry.invoke({ runId: 'run-1', capabilityId: 'page.click', input: {} })).rejects.toThrow('socket gone');
     });
@@ -545,7 +547,7 @@ describe('createFrontendSessionRegistry', () => {
       const registry = createFrontendSessionRegistry({});
       attachAndBind(registry, 'session-1', 'run-1', ['page.click', 'page.fill']);
 
-      expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual(['page.click', 'page.fill']);
+      expect(registry.capabilitiesFor({ runId: 'run-1' })).toEqual(['page.click', 'page.fill']);
       expect(registry.sessionFor({ runId: 'run-1' })).toEqual({
         sessionId: 'session-1',
         capabilities: ['page.click', 'page.fill'],
@@ -556,7 +558,7 @@ describe('createFrontendSessionRegistry', () => {
       const registry = createFrontendSessionRegistry({});
       attachAndBind(registry, 'session-1', 'run-1');
 
-      expect(registry.sessionFor({ runId: 'run-2' })?.capabilities).toBeUndefined();
+      expect(registry.capabilitiesFor({ runId: 'run-2' })).toEqual([]);
       expect(registry.sessionFor({ runId: 'run-2' })).toBeUndefined();
     });
 
@@ -564,9 +566,9 @@ describe('createFrontendSessionRegistry', () => {
       const registry = createFrontendSessionRegistry({});
       const surface = attachAndBind(registry, 'session-1', 'run-1');
 
-      expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual(['page.click']);
+      expect(registry.capabilitiesFor({ runId: 'run-1' })).toEqual(['page.click']);
       surface.handle.detach({});
-      expect(registry.sessionFor({ runId: 'run-1' })).toBeUndefined();
+      expect(registry.capabilitiesFor({ runId: 'run-1' })).toEqual([]);
     });
   });
 });
@@ -613,8 +615,8 @@ it('only the originating session can report human waiting, and cancellation cons
 it('records only one modal outcome from the bound pending session', async () => {
   const registry = createFrontendSessionRegistry({});
   const surface = recordingSurface(); const progress = vi.fn();
-  const handle = registry.attach({ descriptor: { sessionId: 'tab', capabilities: ['page.click'] }, deliver: surface.deliver });
-  registry.bindRunByToken({ runId: 'run', bindToken: handle.bindToken });
+  registry.attach({ descriptor: { sessionId: 'tab', capabilities: ['page.click'] }, deliver: surface.deliver });
+  registry.bindRun({ runId: 'run', sessionId: 'tab' });
   const pending = registry.invoke({ runId: 'run', capabilityId: 'page.click', input: {} }, { onApprovalStateChange: progress });
   const invocationId = surface.delivered[0]!.invocationId;
   registry.progress({ sessionId: 'other-tab', invocationId, pending: false, decision: 'approved' });

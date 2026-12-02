@@ -92,6 +92,8 @@ export interface CreateFrontendCapabilityRegistrationsOptions {
   readonly policy?: ToolPolicy;
   /** Passed through to every descriptor. Frontend output is untrusted text; a host that reads it back into a prompt should bound it. */
   readonly maxOutputBytes?: number;
+  /** @default DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -124,7 +126,7 @@ function toCapabilityInput(capabilityId: string, input: unknown): Record<string,
  *
  * @complexity O(n) in `capabilities`; each handler is O(1) plus the round trip to the surface.
  */
-export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "registry" | "capabilities">, optionalArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "policy" | "maxOutputBytes"> = {}
+export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "registry" | "capabilities">, optionalArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "policy" | "timeoutMs" | "maxOutputBytes"> = {}
 ): readonly ToolRegistration[] {
   const options: CreateFrontendCapabilityRegistrationsOptions = { ...requiredArgs, ...optionalArgs };
   const {
@@ -132,13 +134,14 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
     capabilities,
     policy = denyAllFrontendCapabilityPolicy,
     maxOutputBytes,
+    timeoutMs = DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
   } = options;
 
   return capabilities.map((capability) => ({
     descriptor: {
       id: capability.id,
       description: capability.description,
-      timeoutMs: DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
+      timeoutMs,
       ...(capability.requiresConfirmation !== undefined
         ? { requiresConfirmation: capability.requiresConfirmation }
         : {}),

@@ -1,4 +1,5 @@
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
+import { projectDiagnosticFrame } from '../tool-result-diagnostics.js';
 import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects } from './event-translation.js';
 import { MCP_BRIDGE_UNAVAILABLE, unavailableJiniBridgeStatus, bridgeUnavailableMessage } from './mcp-bridge.js';
 import { terminateChildTreeBestEffort } from './event-cleanup.js';
@@ -67,12 +68,18 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
       applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {
         onSessionId: ({ sessionId }) => { signals.capturedSessionId = sessionId; },
-        onToolCall: () => { signals.toolCallSeen = true; },
+        onToolCall: ({ toolUse }) => {
+          // A tool signal always carries the tool_use variant (the sink hands it over narrowed);
+          // retain its full input for continuation.
+          input.noteToolUse({ id: toolUse.id, name: toolUse.name, input: toolUse.input });
+          signals.toolCallSeen = true;
+        },
         onUserVisibleOutput: () => { signals.userVisibleOutputSeen = true; },
       } });
       if (rejectUnavailableBridge({ ctx, bridge, enqueueEmit, payload: translation.payload, rawEvent }, {})) return;
       enqueueEmit(() => {
-        return lifecycle.emit({ runId, input: { event: 'agent', data: statusWithChildIdentity({ payload: translation.payload, childPid: ctx.child.pid }, {}) } });
+        const payload = projectEcho({ ctx, payload: translation.payload, rawEvent }, {});
+        return lifecycle.emit({ runId, input: { event: 'agent', data: statusWithChildIdentity({ payload, childPid: ctx.child.pid }, {}) } });
       });
     }
     if (translation.kind === 'error') {
@@ -103,6 +110,15 @@ function containParserErrors({ parser, ctx, enqueueEmit }: {
     feed: args => consume({ action: () => parser.feed(args), discarded: 'an output chunk' }),
     flush: () => consume({ action: () => parser.flush(), discarded: 'the final output tail' }),
   };
+}
+
+/** Verify against an already-saved call in this run; unverified metadata preserves all output. */
+function projectEcho({ ctx, payload, rawEvent }: { ctx: WireChildLifecycleContext; payload: RunAgentPayload; rawEvent: Record<string, unknown> }, _options = {}): RunAgentPayload {
+  if (!ctx.delegatedResultCorrelation) return payload;
+  if (payload.type === 'raw') return { ...payload, line: projectDiagnosticFrame({ line: payload.line }) };
+  if (payload.type !== 'tool_result' || !payload.delegatedToolUseId || !Array.isArray(rawEvent.delegatedResultContent)) return payload;
+  const matches = ctx.delegatedResultCorrelation.matches({ runId: ctx.runId, toolUseId: payload.delegatedToolUseId, content: rawEvent.delegatedResultContent, isError: payload.isError === true });
+  return matches ? { ...payload, content: `Result shown by delegated call ${payload.delegatedToolUseId}.` } : payload;
 }
 
 function rejectUnavailableBridge({ ctx, bridge, enqueueEmit, payload, rawEvent }: {

@@ -87,7 +87,7 @@ export interface RequestFailureVocabulary {
   readonly nouns: Readonly<Record<string, { readonly singular: string; readonly plural: string }>>;
   readonly operations?: Readonly<Record<string, RequestFailureDescription>>;
 }
-interface RequestFailureDescription {
+export interface RequestFailureDescription {
   readonly message: string;
   readonly action: string;
   readonly step: string;

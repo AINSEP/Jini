@@ -1,9 +1,17 @@
 /**
- * ACP streaming tagged-block suppressor. Restored after w2-034 and w2-095
- * removed both owners during integration. Keeps the core primitive's object
- * API, bounded candidate scan and diagnostic counters with the live ACP policy.
- * Ported from the upstream artifact text suppressor; see the archived provenance ledger.
+ * @module core/text/tagged-text-suppression
+ *
+ * A streaming-text state machine that suppresses a tagged block (matched by
+ * caller-supplied open/close patterns) from user-visible output while it's
+ * still arriving — used to hide an artifact's raw markup from chat prose
+ * while it streams in, without buffering the whole response first. Ported
+ * from OD's `apps/daemon/src/artifacts/text-suppression.ts`.
  */
+
+/** A single streamed text delta event. */
+export type StreamTextEvent = { readonly type: 'text_delta'; readonly delta: string };
+/** A sink for a streamed text delta event. */
+export type StreamEventSink = (event: StreamTextEvent) => void;
 
 /** A stateful stripper that buffers possible tag starts across streamed text deltas. */
 export interface ArtifactTextSuppressor {
@@ -30,15 +38,18 @@ export interface ArtifactTextSuppressorStats {
 }
 
 /** The largest suffix searched for a possible tag start. */
-const MAX_CANDIDATE_LENGTH = 512;
+export const MAX_CANDIDATE_LENGTH = 512;
 
 /** The open/close patterns a suppressor matches; see {@link createTaggedTextSuppressor}. */
-interface TaggedTextMatchers {
+export interface TaggedTextMatchers {
   openRe: RegExp;
   closeRe: RegExp;
   isPossibleOpen: (required: { text: string }) => boolean;
   isPossibleClose: (required: { text: string }) => boolean;
 }
+
+/** The public, generic name for an artifact-compatible text suppressor. */
+export type TaggedTextSuppressor = ArtifactTextSuppressor;
 
 /** Mutable per-suppressor state; owned by one {@link createTaggedTextSuppressor} call, never shared. */
 interface SuppressionState {
@@ -130,7 +141,8 @@ function statsOf({ state }: { state: SuppressionState }, _optional: Record<strin
  * either emitting a tag fragment early or hanging indefinitely on a `<` that
  * turns out to be unrelated text.
  *
- * Shared implementation behind both
+ * Builds a stateful `ArtifactTextSuppressor` for one open/close tag pair.
+ * The agent-runtime counterpart described itself this way: Shared implementation behind both
  * `createDsmlArtifactTextSuppressor` and `createToolCallTextSuppressor`.
  *
  * @param required.openRe - Matches a complete opening tag.
@@ -151,12 +163,32 @@ export function createTaggedTextSuppressor(required: TaggedTextMatchers, _option
 }
 
 /**
+ * Feeds `text` through `suppressor` and emits a `text_delta` on `onEvent` only when something survives. Returns whether an event was emitted.
+ * Runs `text` through `suppressor` and, if any visible text survives,
+ * forwards it to `onEvent` as a `text_delta`.
+ *
+ * @param required.suppressor - The suppressor to strip `text` through.
+ * @param required.onEvent - Sink invoked with a `text_delta` event when output survives.
+ * @param required.text - The raw text delta to strip.
+ * @returns `true` when a `text_delta` was emitted, `false` otherwise.
+ */
+export function emitWithTextSuppressor(
+  { suppressor, onEvent, text }: { suppressor: ArtifactTextSuppressor; onEvent: StreamEventSink; text: string },
+  _optional: Record<string, never> = {},
+): boolean {
+  const delta = suppressor.strip({ text });
+  if (!delta) return false;
+  onEvent({ type: 'text_delta', delta });
+  return true;
+}
+
+/**
  * Finds the start index of the rightmost `<`-prefixed suffix of `text` that
  * could still grow into a complete tag matched by `predicate`, scanning back
  * at most `MAX_CANDIDATE_LENGTH` characters. Returns `-1` when no such suffix
  * exists.
  */
-function possibleTagStart(
+export function possibleTagStart(
   { text, predicate }: { text: string; predicate: (required: { text: string }) => boolean },
   _optional: Record<string, never> = {},
 ): number {

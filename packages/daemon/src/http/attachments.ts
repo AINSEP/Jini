@@ -55,7 +55,8 @@
  * why an adopted record is no less trusted than one this process registered itself.
  *
  * **This pack does not auto-wire itself into a run's lifecycle**, because no generic hook for that
- * exists. A host claims in its own `onRunStarted` and cleans up in a `finally`, roughly:
+ * exists — the same deliberate choice `@jini-ai/daemon`'s `createRunScopedContextStore` makes. A
+ * host claims in its own `onRunStarted` and cleans up in a `finally`, roughly:
  *
  * ```ts
  * const store = await createDiskAttachmentStore({ uploadDirectory });
@@ -179,6 +180,8 @@ export interface AttachmentsHttpDeps {
    * returns the larger number for those names. Wins over {@link maxAttachmentBytes} when given.
    */
   readonly maxAttachmentBytesFor?: (file: { readonly name: string }) => number;
+  /** Capability ids one DELETE may name. Defaults to 10, matching the store batch cap. */
+  readonly maxCleanupPaths?: number;
   /**
    * Rejects a request whose `Origin`/`Host` is not the local daemon's, as every other mutating
    * route in this package does. Defaults to `true`; a host whose browser sits on a *different*
@@ -360,7 +363,7 @@ export async function handleAttachmentCleanup(
   { request, deps, host }: AttachmentCall & { readonly request: Request },
   _optional: Record<string, never> = {},
 ): Promise<Response> {
-  const maxCleanupPaths = 10;
+  const maxCleanupPaths = deps.maxCleanupPaths ?? 10;
   const read = await readJsonBody({ request }, { maxBytes: host.jsonBodyMaxBytes });
   if (!read.ok) return failureAnswer({ status: statusForError({ error: read.error }), error: read.error });
   const body = read.value as { batchId?: unknown; paths?: unknown } | undefined;

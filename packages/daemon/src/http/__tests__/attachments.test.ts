@@ -1634,6 +1634,21 @@ describe('DELETE /api/attachments', () => {
   });
 
 
+  it('honours a raised maxCleanupPaths', async () => {
+    const { url } = await harness({ maxCleanupPaths: 12 });
+
+    const response = await fetch(url, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        batchId: 'batch-delete-3',
+        paths: Array.from({ length: 11 }, (_, i) => `attachment:${i}`),
+      }),
+    });
+
+    expect(response.status).toBe(204);
+  });
+
   it('reports an unusable batch id as a client error, not an internal one', async () => {
     const { url, recordIncident } = await harness();
 

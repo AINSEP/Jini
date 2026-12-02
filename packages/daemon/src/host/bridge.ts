@@ -1,3 +1,4 @@
+import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 import type { Principal } from '@jini-ai/core';
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { delegatedToolRoutes } from '../http/delegated-tools.js';
@@ -11,7 +12,7 @@ type PreparedApp = Awaited<ReturnType<AssistantBridgeAppPort['prepare']>>;
 export type ListenerLease = Awaited<ReturnType<PreparedApp['listen']>>;
 
 export async function listenForBridge(
-  { app, reporter, principal, lifecycle, services, credentials, catalog }: {
+  { app, reporter, principal, lifecycle, services, credentials, catalog, correlation }: {
     app: AssistantBridgeAppPort;
     reporter: ErrorReporter;
     principal: Principal;
@@ -19,6 +20,7 @@ export async function listenForBridge(
     services: DaemonRunServices;
     credentials: RunScopedCredentials;
     catalog: ToolCatalogQuery;
+    correlation: DelegatedResultCorrelation | undefined;
   },
   _optional: Pad = {},
 ): Promise<ListenerLease> {
@@ -32,6 +34,7 @@ export async function listenForBridge(
     ...toolCatalogRoutes({ deps: { catalog, unscoped: true }, host }),
     ...delegatedToolRoutes({ deps: {
       lifecycle, toolExecutor, toolRegistry: registry, resolvePrincipal: () => principal,
+      ...(correlation === undefined ? {} : { delegatedResultCorrelation: correlation }),
     }, host }, { runScopedCallers: credentials }),
   ] });
   return prepared.listen({ host: '127.0.0.1', port: 0 });

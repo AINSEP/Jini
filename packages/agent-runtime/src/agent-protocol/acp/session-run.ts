@@ -1,5 +1,5 @@
 import { errorMessageOf } from '@jini-ai/core/primitives';
-import type { ArtifactTextSuppressor } from './tagged-text-suppression.js';
+import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 /** @module agent-protocol/acp/session-run
  * Per-session run context and lifecycle helpers for `attachAcpSession`.
  * Holds the mutable session flags (finished/fatal/aborted, stage watchdog,

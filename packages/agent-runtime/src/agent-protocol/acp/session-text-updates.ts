@@ -1,4 +1,4 @@
-import type { ArtifactTextSuppressor } from './tagged-text-suppression.js';
+import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 import { clearDsmlArtifactSuppression } from './session-state.js';
 import { ACP_ARTIFACT_ECHO_START_RE } from './constants.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';

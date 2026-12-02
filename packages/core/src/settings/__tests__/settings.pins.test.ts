@@ -4,6 +4,7 @@ import { test, vi } from "vitest";
 import { InMemorySettingsRepo } from "../repo.memory.js";
 import { getEffective, resolveDefinitionRaw, validateDefinitionInput, validateValueAgainstSchema } from "../settings.js";
 import type { SettingDefinitionRecord, SettingValueRecord } from "../types.js";
+import type { JsonValue } from "../../primitives/index.js";
 
 /** Pins for `settings.ts` branches the resolver/registration suites leave open. */
 
@@ -48,6 +49,15 @@ test("getEffective returns a stale-version value unchanged when the definition h
 test("getEffective falls back to identity when the coercion tag has no coercer", async () => {
   const repo = new InMemorySettingsRepo({ definitions: [definition({ version: 2, coercionTag: "never-registered" })], globalValues: [value({ valueJson: "old", defVersion: 1 })] });
   assert.deepEqual(await getEffective({ deps: { repo }, ...coordinate, scopeContext: {} }), { value: "old", sourceLayer: "global", defVersion: 2 });
+});
+
+test("getEffective coerces a stale user-layer value with the supplied coercer", async () => {
+  const coercers = new Map([["pins-suffix", ({ value: stored }: { value: JsonValue }) => `${String(stored)}!`]]);
+  const repo = new InMemorySettingsRepo({
+    definitions: [definition({ version: 3, coercionTag: "pins-suffix" })],
+    userValues: [value({ scope: "user", workspaceId: "ws-1", principalId: "p-1", valueJson: "u", defVersion: 2 })],
+  });
+  assert.deepEqual(await getEffective({ deps: { repo }, ...coordinate, scopeContext: { workspaceId: "ws-1", principalId: "p-1" } }, { coercers }), { value: "u!", sourceLayer: "user", defVersion: 3 });
 });
 
 test("getEffective skips the user layer when only a principal (no workspace) is given", async () => {
@@ -112,6 +122,21 @@ test("resolveDefinitionRaw returns null for a dangling alias target", async () =
 test("resolveDefinitionRaw returns a tombstoned row as stored", async () => {
   const repo = new InMemorySettingsRepo({ definitions: [definition({ status: "tombstone" })] });
   assert.equal((await resolveDefinitionRaw({ repo }, { ...coordinate, workspaceId: null }))?.status, "tombstone");
+});
+
+test("getEffective leaves a current-version value uncoerced even when a coercer is supplied", async () => {
+  const coercers = new Map([["pins-current", () => "coerced"]]);
+  const repo = new InMemorySettingsRepo({ definitions: [definition({ version: 2, coercionTag: "pins-current" })], globalValues: [value({ valueJson: "fresh", defVersion: 2 })] });
+  assert.deepEqual(await getEffective({ deps: { repo }, ...coordinate, scopeContext: {} }, { coercers }), { value: "fresh", sourceLayer: "global", defVersion: 2 });
+});
+
+test("getEffective: a supplied coercer overrides nothing built-in, identity stays the fallback, and no module state is written", async () => {
+  const mk = () => new InMemorySettingsRepo({ definitions: [definition({ version: 3, coercionTag: "pins-isolated" })], globalValues: [value({ valueJson: "g", defVersion: 2 })] });
+  const coercers = new Map([["pins-isolated", () => "overridden"]]);
+  assert.equal((await getEffective({ deps: { repo: mk() }, ...coordinate, scopeContext: {} }, { coercers }))?.value, "overridden");
+  // A later call without the option sees no trace of the earlier one.
+  assert.equal((await getEffective({ deps: { repo: mk() }, ...coordinate, scopeContext: {} }))?.value, "g");
+  assert.equal((await getEffective({ deps: { repo: mk() }, ...coordinate, scopeContext: {} }, { coercers: new Map() }))?.value, "g");
 });
 
 test('validateValueAgainstSchema refuses an unrecognized type loaded from a stored row', () => {
