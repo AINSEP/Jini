@@ -13,10 +13,10 @@ const echo = (key: string): string => key;
 describe("createSecurityDictionary", () => {
   it("binds the host product name into keys and values, so the call site looks up the bound English string", () => {
     const { t } = createSecurityDictionary({ commonDictionary: COMMON, productName: "Acme" });
-    expect(t({ locale: "es", key: "This key protects the passwords, API keys, and other credentials you've saved in Acme — including on your live site." }))
-      .toBe("Esta clave protege las contraseñas, las claves de API y otras credenciales guardadas en Acme, también en tu sitio en producción.");
-    expect(t({ locale: "de", key: "This key protects the passwords, API keys, and other credentials you've saved in Acme — including on your live site." }))
-      .toBe("Dieser Schlüssel schützt die in Acme gespeicherten Passwörter, API-Schlüssel und anderen Zugangsdaten — auch auf deiner veröffentlichten Website.");
+    expect(t({ locale: "es", key: "Start {site} once in Acme to upgrade it, then copy." }))
+      .toBe("Inicia {site} una vez en Acme para actualizarlo y luego copia.");
+    expect(t({ locale: "de", key: "Start {site} once in Acme to upgrade it, then copy." }))
+      .toBe("Starte {site} einmal in Acme, um es zu aktualisieren, und kopiere dann.");
   });
 
   it("falls back to the host common dictionary, then to the English key", () => {
@@ -51,6 +51,13 @@ describe("createSecurityDictionary", () => {
     expect(englishKeys.length).toBeGreaterThan(0);
     const missing = LOCALES.flatMap((locale) => englishKeys.filter((key) => !Object.hasOwn(t.dictionary[locale]!, key)).map((key) => `${locale}: ${key}`));
     expect(missing).toEqual([]);
+  });
+
+  it("builds the copy-keys upgrade instruction from one translated template with the site and product name filled in", () => {
+    const { t, copyKeysUpgradeMessage } = createSecurityDictionary({ commonDictionary: {}, productName: "Acme" });
+    expect(copyKeysUpgradeMessage({ site: "Blog", t: echo })).toBe("Start Blog once in Acme to upgrade it, then copy.");
+    expect(copyKeysUpgradeMessage({ site: "Blog", t: (key) => t({ locale: "es", key }) }))
+      .toBe("Inicia Blog una vez en Acme para actualizarlo y luego copia.");
   });
 
   it("names the credential and the product in the Remove dialog title", () => {

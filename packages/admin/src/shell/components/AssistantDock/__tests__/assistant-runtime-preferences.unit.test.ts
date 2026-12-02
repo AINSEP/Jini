@@ -35,9 +35,9 @@ describe('person-scoped assistant runtime preferences', () => {
     ] }, {});
   });
   it('shows a toggle only for a runtime that declares support for it', () => {
-    expect(visibleAssistantRuntimePreferences({ agent: { supportsSubagents: true, supportsClaudeInChrome: true } })).toEqual({ preferSubagents: true, useClaudeInChrome: true });
-    expect(visibleAssistantRuntimePreferences({ agent: { supportsSubagents: false } })).toEqual({ preferSubagents: false, useClaudeInChrome: false });
-    expect(visibleAssistantRuntimePreferences({ agent: undefined })).toEqual({ preferSubagents: false, useClaudeInChrome: false });
+    expect(visibleAssistantRuntimePreferences({ agent: { supportsSubagents: true, supportsClaudeInChrome: true } })).toEqual({ preferSubagents: true, useClaudeInChrome: true, replyLength: true });
+    expect(visibleAssistantRuntimePreferences({ agent: { supportsSubagents: false } })).toEqual({ preferSubagents: false, useClaudeInChrome: false, replyLength: true });
+    expect(visibleAssistantRuntimePreferences({ agent: undefined })).toEqual({ preferSubagents: false, useClaudeInChrome: false, replyLength: true });
   });
 });
 

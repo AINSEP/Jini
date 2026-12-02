@@ -57,6 +57,10 @@ export function sortCredentialGroups<T extends CredentialGroupSortInput>({ group
 function matchesText({ query, texts }: { query: string; texts: readonly string[] }, _optional = {}) { const q = query.trim().toLowerCase(); return q === '' || texts.some(text => text.toLowerCase().includes(q)); }
 /** A not-connected provider stays findable by its own label or purpose. */
 export function providerMatchesQuery({ provider, query }: { provider: Pick<CredentialProvider, 'category' | 'label'>; query: string }, _optional = {}) { return matchesText({ query, texts: [provider.label, categoryLabel({ category: provider.category })] }); }
+/** A row matches on its provider's label and purpose and on its own display name. */
+export function rowMatchesQuery({ row, provider, query }: { row: CredentialSummary; provider: Pick<CredentialProvider, 'category' | 'label'>; query: string }, { name = row.label }: { name?: string } = {}) {
+  return matchesText({ query, texts: [provider.label, categoryLabel({ category: provider.category }), name] });
+}
 /** One whole sentence per state; the noun's plural follows the total, never the matched subset. `query` is shown as typed. */
 export function credentialCountText({ total, matched, query }: { total: number; matched: number; query: string }, { t = englishSecurity }: { t?: SecurityTranslator } = {}) {
   if (query.trim() === '') return t(total === 1 ? 'tokenCountOne' : 'tokenCountMany', { count: total });

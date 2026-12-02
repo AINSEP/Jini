@@ -10,7 +10,12 @@ import { loadAccessTokensTab, loadRootKeyTab, loadSecurityPage } from './binding
 import type { SecurityTabIcons } from './hooks/SecurityPage.hooks.js';
 import type { DescribeRootKeyError, DescribeRootKeyRefusal } from '../rules.js';
 import type { RevealClipboard } from '../controllers/root-key-reveal.js';
+export { useSecurityPorts, useSecurityTranslation, useSecurityOwnerControls } from './hooks/SecurityPorts.hooks.js';
+export type { SecurityTranslator } from '../messages.en.js';
+export type { SecurityTabIcons } from './hooks/SecurityPage.hooks.js';
+export type { SecurityChipField, SecurityChipFieldProps, SecurityChipFieldOption } from './components/chip-field.js';
 import type { SecurityChipField } from './components/chip-field.js';
+export { useSecurityCredentialsHost, type SecurityCredentialsHost } from './hooks/SecurityPorts.hooks.js';
 /** Root-key tab options, merged into that tab's params. Defaults are the stock behaviour:
  * generate shown, a preview required before start fresh, and no env-var name fallback.
  * `previewRequired: false` lets a failed preview still open the confirm step (DC-5); the exact

@@ -5213,7 +5213,8 @@
    "worksForChanged": "function:9bcda59556",
    "worksForChoices": "function:946555c7b5",
    "worksForPart": "function:092ff55664",
-   "writePermission": "function:eed8d35ca5"
+   "writePermission": "function:eed8d35ca5",
+   "rowMatchesQuery": "function:ded02b5090"
   }
  },
  "./security/access-token-categories": {
@@ -5443,7 +5444,39 @@
    "SeoErrorFormatter": "type:d1db825f5f",
    "SeoEventsPort": "interface:47adf6a263",
    "SeoTranslator": "type:15e8758c9b",
-   "buildSeoSettingsPatch": "function:c57897404e"
+   "buildSeoSettingsPatch": "function:c57897404e",
+   "seoModule": "variable:e9463dde55",
+   "seoApiToken": "variable:237dc2d925",
+   "seoEventsToken": "variable:f9a4bbbb33",
+   "describeSeoError": "function:5aac5a0c56",
+   "initialEntryPickerState": "variable:868b2424fa",
+   "initialSeoEntryState": "variable:e2ddbbbba1",
+   "initialSeoState": "variable:fd0014a73e",
+   "actionLabel": "function:7b448bcccd",
+   "buildMediaRef": "function:ffd1e4ecac",
+   "describeMediaRef": "function:f3d0426388",
+   "entryPickerOptions": "function:b33280b51e",
+   "filterSitemapEntries": "function:46388f89e8",
+   "inheritedXFor": "function:a347ba2ece",
+   "isStoredMediaRef": "function:522e937cd5",
+   "ogImageInherited": "function:177af16b4f",
+   "orEmpty": "function:a04b37c6f7",
+   "overrideOrClear": "function:f49dffc06b",
+   "parseSitemapXml": "function:ac6b3808d0",
+   "resolveMediaRefPreviewUrl": "function:8f1555e0ad",
+   "resolveSeoTabId": "function:23ba609069",
+   "scoreTone": "function:e09a1323fe",
+   "shareImageWarning": "function:2b67a8fa7a",
+   "sortIssuesBySeverity": "function:6f4d566958",
+   "xIsCustomized": "function:c71360ee46",
+   "xResolvedValue": "function:c0b3c71088",
+   "seoMessagesEn": "variable:7db438703d",
+   "createSeoController": "function:e7e4cc18b8",
+   "createSeoEntryController": "function:8a8c1f3882",
+   "createEntryPickerController": "function:5bb0e9c49a",
+   "createSeoEntrySectionController": "function:c2b71239ee",
+   "createSitemapController": "function:02643a7c87",
+   "createMediaRefController": "function:93686fca91"
   }
  },
  "./seo/adapters/http": {
@@ -5470,7 +5503,10 @@
    "SeoReactOptions": "interface:d46f7cc774",
    "resolveSeoTabs": "function:e07d61970c",
    "seo": "function:767abe7ae9",
-   "sitemapStateLabel": "function:6d88175dd2"
+   "sitemapStateLabel": "function:6d88175dd2",
+   "useSeoPorts": "function:79deaf1080",
+   "SeoControllerContext": "variable:8d1098ebd9",
+   "SeoProps": "interface:0fc89d0e1d"
   }
  },
  "./shell/components/AdminByokKeyPanel.hooks": {
@@ -5579,7 +5615,8 @@
    "DEFAULT_CHAT_AGENT_PLUGINS": "variable:376c9da0d9",
    "loadChatAgentPlugins": "function:dafe2ca3e4",
    "readChatAgentPlugins": "function:cd4a97a626",
-   "saveChatAgentPlugins": "function:f7ba322d00"
+   "saveChatAgentPlugins": "function:f7ba322d00",
+   "ChatAgentPluginsLedgerPort": "interface:defa41c146"
   }
  },
  "./shell/components/AssistantDock/chat-display-preferences": {
@@ -5611,7 +5648,9 @@
    "groupOptionTooltips": "function:e38bde386a",
    "isChoiceSection": "function:19a9b8b636",
    "renameActiveConversation": "function:464a314676",
-   "shouldShowHeaderTip": "function:604437e3b7"
+   "shouldShowHeaderTip": "function:604437e3b7",
+   "DockChatDisplay": "interface:90cdeed04d",
+   "DockChatDisplayPreferences": "interface:fe1a1f58a3"
   }
  },
  "./shell/components/AssistantDock/DockHeader": {
@@ -5792,7 +5831,8 @@
   "symbols": {
    "AssistantRuntimePreferencesController": "interface:c6284426d4",
    "AssistantRuntimePreferencesPort": "interface:d5f914983c",
-   "useAssistantRuntimePreferences": "function:08e8d5426b"
+   "useAssistantRuntimePreferences": "function:08e8d5426b",
+   "AssistantRuntimePreferences": "interface:cfe9377891"
   }
  },
  "./shell/components/AssistantDock/hooks/use-chat-agent-plugins.hooks": {
@@ -5810,7 +5850,8 @@
    "ChatDisplayPreferencesController": "interface:a95bbce645",
    "ChatDisplayPreferencesPort": "interface:6067b94c1e",
    "sameChatDisplay": "function:f1fb58e083",
-   "useChatDisplayPreferences": "function:825d328113"
+   "useChatDisplayPreferences": "function:825d328113",
+   "ChatToolCallDisplay": "type:b24d84a26c"
   }
  },
  "./shell/components/AssistantDock/hooks/use-composer-send-stop-guard.hooks": {
@@ -5964,7 +6005,8 @@
    "InstallTabFieldRow": "function:4db4d850f0",
    "InstallTabOption": "function:22596ed216",
    "ZipDropZone": "function:d1f237dec6",
-   "ZipDropZoneFolder": "interface:85d11521e6"
+   "ZipDropZoneFolder": "interface:85d11521e6",
+   "InstallTabAdvanced": "function:0015b26308"
   }
  },
  "./shell/components/InstallTabCard/use-folder-upload.hooks": {
@@ -6031,7 +6073,8 @@
   "symbols": {
    "ServerConnectionBannerText": "type:32c8a4a29b",
    "ServerConnectionStatusPort": "type:27250553d7",
-   "useServerConnectionBanner": "function:9a1674b039"
+   "useServerConnectionBanner": "function:9a1674b039",
+   "ServerConnectionStatus": "type:0691a23287"
   }
  },
  "./shell/components/ServerRestartingBanner/server-restarting-banner.css": {
@@ -6681,7 +6724,8 @@
   "types": "./dist/shell/lib/settings-effective-reads.d.ts",
   "symbols": {
    "dropInFlightSettingsReads": "function:61b7e61376",
-   "shareSettingsEffectiveRead": "function:886c2edd4f"
+   "shareSettingsEffectiveRead": "function:886c2edd4f",
+   "SettingResolvedValue": "interface:5ada43e5b4"
   }
  },
  "./shell/lib/settings-refresh-bus": {
@@ -6980,6 +7024,32 @@
   "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
   "symbols": {
    "runPlaygroundApiConformance": "function:3ea1431b97"
+  }
+ },
+ "./seo/conformance": {
+  "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
+  "symbols": {
+   "runSeoApiConformance": "function:cef7b54d39"
+  }
+ },
+ "./shell/components/Select/Select.hooks": {
+  "types": "./dist/shell/components/Select/Select.hooks.d.ts",
+  "symbols": {
+   "applyHighlightKey": "function:eac9d90941",
+   "buildOptionId": "function:3d350e6622",
+   "computePosition": "function:41f413a072",
+   "edgeHighlightIndex": "function:3ae8cd02e4",
+   "focusableInDomOrder": "function:cae1c6e58b",
+   "highlightedOptionOrNull": "function:c4999d2453",
+   "repositionOrClose": "function:20465a758a",
+   "resolveTabTarget": "function:ddf996a34a"
+  }
+ },
+ "./shell/components/AssistantDock/hooks/chat-package-kind": {
+  "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
+  "symbols": {
+   "chatPackageKind": "function:b46a5ee845",
+   "partitionChatPackages": "function:72fe1af8ee"
   }
  }
 }

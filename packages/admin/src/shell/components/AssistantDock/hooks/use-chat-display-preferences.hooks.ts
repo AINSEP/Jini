@@ -93,3 +93,5 @@ export function useChatDisplayPreferences(
 
   return { preferences, update, saveFailed };
 }
+
+export type ChatToolCallDisplay = NonNullable<KitChatPaneProps["toolCallDisplay"]>;

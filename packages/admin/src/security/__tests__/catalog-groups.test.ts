@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { providersWithSavedRows, sortCredentialGroups, legacyCredentialLabel, credentialLabel, providerMatchesQuery, credentialCountText } from '../rules.js';
+import { providersWithSavedRows, sortCredentialGroups, legacyCredentialLabel, credentialLabel, rowMatchesQuery, providerMatchesQuery, credentialCountText } from '../rules.js';
 import { createHttpSecurityApi } from '../adapters/http.js';
 import { createMemorySecurityApi } from '../adapters/memory.js';
 import { createAccessTokensController } from '../controllers/access-tokens.controller.js';
@@ -40,7 +40,10 @@ describe('numbered legacy labels (P32)', () => {
 });
 
 describe('search and count copy (P31)', () => {
-  it('matches provider label and purpose', () => {
+  it('matches provider label, purpose and row name; an empty query matches everything', () => {
+    const r = row({ label: '30-day test' });
+    expect(['cdn', 'HOSTING', '30-day', '  '].map(query => rowMatchesQuery({ row: r, provider: cdn, query }))).toEqual([true, true, true, true]);
+    expect(rowMatchesQuery({ row: r, provider: cdn, query: 'git' })).toBe(false);
     expect(['Git', 'source control', 'nope'].map(query => providerMatchesQuery({ provider: git, query }))).toEqual([true, true, false]);
   });
   it('writes a whole sentence whose noun follows the total', () => {

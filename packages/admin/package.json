@@ -777,7 +777,11 @@
       "./source-control/react": "browser",
       "./source-control/adapters/http": "universal",
       "./source-control/adapters/memory": "universal",
-      "./source-control/conformance": "universal"
+      "./source-control/conformance": "universal",
+      "./seo/conformance": "universal",
+      "./shell/components/Select/Select.hooks": "browser",
+      "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
+      "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser"
     },
     "isolation": {
       "shared": [
@@ -4870,6 +4874,26 @@
       "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
       "import": "./dist/source-control/conformance/source-control-api.conformance.js",
       "default": "./dist/source-control/conformance/source-control-api.conformance.js"
+    },
+    "./seo/conformance": {
+      "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
+      "import": "./dist/seo/conformance/seo-api.conformance.js",
+      "default": "./dist/seo/conformance/seo-api.conformance.js"
+    },
+    "./shell/components/Select/Select.hooks": {
+      "types": "./dist/shell/components/Select/Select.hooks.d.ts",
+      "import": "./dist/shell/components/Select/Select.hooks.js",
+      "default": "./dist/shell/components/Select/Select.hooks.js"
+    },
+    "./shell/components/AssistantDock/hooks/chat-package-kind": {
+      "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
+      "import": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js",
+      "default": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js"
+    },
+    "./shell/components/AssistantDock/hooks/execution-config-refresh": {
+      "types": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts",
+      "import": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js",
+      "default": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js"
     }
   },
   "files": [

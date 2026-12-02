@@ -22,3 +22,5 @@ export function useServerConnectionBanner(
   const status = useSyncExternalStore(reconnect.subscribe, reconnect.getStatus, reconnect.getStatus);
   return { status, text: required.text[status] };
 }
+
+export type { ServerConnectionStatus } from "../../../../browser/server-reconnect.js";

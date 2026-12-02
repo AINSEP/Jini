@@ -70,8 +70,8 @@ export interface AgentRuntimePreferenceSupport {
   supportsClaudeInChrome?: boolean;
 }
 
-/** Which runtime switches apply; reply length works for every runtime.
+/** Which preferences apply; reply length works for every runtime, while switches need support.
  *  @complexity O(1). */
-export function visibleAssistantRuntimePreferences({ agent }: { agent: AgentRuntimePreferenceSupport | undefined }, _options = {}): Record<"preferSubagents" | "useClaudeInChrome", boolean> {
-  return { preferSubagents: agent?.supportsSubagents === true, useClaudeInChrome: agent?.supportsClaudeInChrome === true };
+export function visibleAssistantRuntimePreferences({ agent }: { agent: AgentRuntimePreferenceSupport | undefined }, _options = {}): Record<keyof AssistantRuntimePreferences, boolean> {
+  return { preferSubagents: agent?.supportsSubagents === true, useClaudeInChrome: agent?.supportsClaudeInChrome === true, replyLength: true };
 }

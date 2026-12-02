@@ -57,3 +57,5 @@ export function dropInFlightSettingsReads(
     refreshAllDispatching = false;
   });
 }
+
+export type { SettingResolvedValue } from "../../core/ports/settings.js";

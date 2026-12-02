@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createSeoController } from '../controllers/seo.controller.js';
-import { createSeoEntryController } from '../controllers/seo-entry.controller.js';
-import { createSitemapController } from '../controllers/sitemap.controller.js';
-import { seoApiToken, seoEventsToken } from '../ports.js';
-import { seoModule } from '../seo.module.js';
-import { seoMessagesEn } from '../messages.en.js';
-import { describeSeoError } from '../models.js';
-import { entryPickerOptions } from '../rules.js';
+import * as seo from '../index.js';
 import { createHttpSeoApi, type SeoSitemapTransportPort, type SeoTransportPort } from '../adapters/http.js';
 import { createMemorySeoApi } from '../adapters/memory.js';
-import { runSeoApiConformance } from './support/seo-api.conformance.js';
+import { runSeoApiConformance } from '../conformance/seo-api.conformance.js';
 import type { AdminSeoPort } from '../ports.js';
 
 const meta = { title: 'Seed title', canonical: 'https://example.test/entry', robots: { noindex: false, nofollow: false }, openGraph: { title: 'Seed title', type: 'website' as const, url: 'https://example.test/entry' }, twitter: { title: 'Seed title', card: 'summary' as const }, jsonLd: [] };
@@ -162,24 +155,24 @@ describe('runSeoApiConformance', () => {
 describe('seo headless controllers', () => {
   it('reports a non-Error settings load failure with the untranslated fallback', async () => {
     const api: AdminSeoPort = { ...createMemorySeoApi({}), getSeoSettings: () => Promise.reject('offline') };
-    const controller = createSeoController({ api });
+    const controller = seo.createSeoController({ api });
     await controller.load({});
     expect(controller.getSnapshot().error).toBe('failed to load SEO settings');
   });
 
   it('resolves a sitemap regeneration as accepted or not', async () => {
     const api = createMemorySeoApi({});
-    const ok = createSeoController({ api });
+    const ok = seo.createSeoController({ api });
     await expect(ok.regenerateSitemap({})).resolves.toBe(true);
     expect(ok.getSnapshot()).toMatchObject({ notice: 'Sitemap regeneration accepted.', saving: false });
-    const failing = createSeoController({ api: { ...api, regenerateSeoSitemap: () => Promise.reject(new Error('queue full')) } });
+    const failing = seo.createSeoController({ api: { ...api, regenerateSeoSitemap: () => Promise.reject(new Error('queue full')) } });
     await expect(failing.regenerateSitemap({})).resolves.toBe(false);
     expect(failing.getSnapshot()).toMatchObject({ error: 'queue full', saving: false });
   });
 
   it('saves entry overrides with the default translator and skips a save with nothing touched', async () => {
     const api = createMemorySeoApi({ entries: seed });
-    const controller = createSeoEntryController({ api, entryId: 'conformance-entry' });
+    const controller = seo.createSeoEntryController({ api, entryId: 'conformance-entry' });
     await controller.save({});
     expect(controller.getSnapshot().saving).toBe(false);
     expect(controller.getSnapshot().notice).toBeNull();
@@ -189,25 +182,46 @@ describe('seo headless controllers', () => {
     expect(controller.getSnapshot().resolved?.title).toBe('Edited');
   });
 
+  it('loads posts then pages into the deprecated headless entry picker, or its error', async () => {
+    const api = createMemorySeoApi({ posts: [], pages: [] });
+    const picker = seo.createEntryPickerController({ api });
+    await picker.load();
+    expect(picker.getSnapshot()).toEqual({ entries: [], error: null });
+    const failing = seo.createEntryPickerController({ api: { ...api, listSeoPages: () => Promise.reject('down') } });
+    await failing.load();
+    expect(failing.getSnapshot().error).toBe('failed to load entries');
+    const translated = seo.createEntryPickerController({ api: { ...api, listSeoPosts: () => Promise.reject(new Error('posts down')) } }, { t: key => `fr:${key}` });
+    await translated.load();
+    expect(translated.getSnapshot().error).toBe('posts down');
+  });
+
   it('describes a non-Error sitemap failure with the generic message', async () => {
     const api: AdminSeoPort = { ...createMemorySeoApi({}), fetchSitemapXml: () => Promise.reject('boom') };
-    const controller = createSitemapController({ api, enabled: true });
+    const controller = seo.createSitemapController({ api, enabled: true });
     await controller.load({});
     expect(controller.getSnapshot()).toMatchObject({ status: 'error', error: 'failed to load the sitemap' });
   });
 });
 
-describe('seo module wiring', () => {
+describe('seo public barrel', () => {
   it('wires the module to the published tokens and English messages', () => {
-    expect(seoApiToken).toEqual({ id: 'admin.seo.api', version: 1, cardinality: 'one' });
-    expect(seoEventsToken).toEqual({ id: 'admin.seo.events', version: 1, cardinality: 'one' });
-    expect(seoModule.requires).toMatchObject({ seoApi: seoApiToken });
-    expect(seoModule.messages).toBe(seoMessagesEn);
-    expect(describeSeoError({ error: 'opaque', fallback: 'fallback text' })).toBe('fallback text');
+    expect(seo.seoApiToken).toEqual({ id: 'admin.seo.api', version: 1, cardinality: 'one' });
+    expect(seo.seoEventsToken).toEqual({ id: 'admin.seo.events', version: 1, cardinality: 'one' });
+    expect(seo.seoModule.requires).toMatchObject({ seoApi: seo.seoApiToken });
+    expect(seo.seoModule.messages).toBe(seo.seoMessagesEn);
+    expect(seo.describeSeoError({ error: 'opaque', fallback: 'fallback text' })).toBe('fallback text');
   });
 
   it('disambiguates duplicate titles by id when an entry has no slug', () => {
-    const options = entryPickerOptions({ posts: [], pages: [{ id: 'g1', title: 'Landing', status: 'published' }, { id: 'g2', title: 'Landing', status: 'published', slug: 'landing-2' }] });
+    const options = seo.entryPickerOptions({ posts: [], pages: [{ id: 'g1', title: 'Landing', status: 'published' }, { id: 'g2', title: 'Landing', status: 'published', slug: 'landing-2' }] });
     expect(options.map(option => option.detail)).toEqual(['g1', 'landing-2']);
   });
+});
+
+it('keeps headless entry selection in the section controller', () => {
+  const section = seo.createSeoEntrySectionController();
+  expect(section.getSnapshot().entryId).toBe('');
+  section.setEntryId({ entryId: 'page-7' });
+  expect(section.getSnapshot().entryId).toBe('page-7');
+  section.dispose();
 });

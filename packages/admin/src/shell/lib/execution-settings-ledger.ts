@@ -38,7 +38,9 @@ const KEYS = {
  *  treats 0 as meaningless. */
 const MAX_TOKENS_UNSET_SENTINEL = 0;
 
-/** Composer selections belong to the person; the workspace value remains their inherited default. */
+/** Composer selections belong to the person; the workspace value remains their inherited default.
+ * Endpoint choices stay workspace-scoped so one operator's endpoint choice doesn't silently
+ * become every workspace's. */
 function executionSettingScope({ key }: { key: string }, _optional: Record<string, never> = {}): SettingScope {
   return key.startsWith("localCli.") ? "user" : "workspace";
 }

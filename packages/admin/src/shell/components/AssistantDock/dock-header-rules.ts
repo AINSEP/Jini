@@ -12,7 +12,7 @@ import type { AssistantRuntimePreferencesController } from "./hooks/use-assistan
 import type { ChatDisplayPreferencesController } from "./hooks/use-chat-display-preferences.hooks.js";
 
 /** The display choices and saver supplied by the dock controller. */
-type DockChatDisplay = Pick<ChatDisplayPreferencesController, "preferences" | "update">;
+export type DockChatDisplay = Pick<ChatDisplayPreferencesController, "preferences" | "update">;
 
 /** The host's tool-call choices, in display order; `label` is the dock dictionary's key. */
 export type DockToolCallOptions = readonly { value: ChatDisplayPreferencesController["preferences"]["toolCalls"]; label: string }[];
@@ -251,3 +251,6 @@ export function activateDockMenuItem({ item, selectItem }: {
 export function renameActiveConversation(chats: Pick<UseAssistantChats, "activeId" | "rename">) {
   return (title: string) => chats.activeId ? chats.rename({ id: chats.activeId, title }) : undefined;
 }
+
+/** Public display contract over the canonical controller preferences. */
+export type DockChatDisplayPreferences = ChatDisplayPreferencesController["preferences"];

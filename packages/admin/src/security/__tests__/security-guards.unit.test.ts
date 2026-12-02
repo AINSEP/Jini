@@ -1,8 +1,8 @@
+import * as security from '../index.js';
 import { describe, expect, it } from 'vitest';
 import { createOtherCredentialsController } from '../controllers/other-credentials.controller.js';
 import { createAccessTokensController } from '../controllers/access-tokens.controller.js';
 import { credentialStore, otherWritePermission, OTHER_STORES } from '../rules.js';
-import { securityModule } from '../security.module.js';
 import { createMemoryOtherCredentials, createMemoryPublishCredentials, createMemorySecurityApi } from '../adapters/memory.js';
 import { runPublishCredentialsConformance, runSecurityApiConformance } from '../conformance/security-api.conformance.js';
 import type { CredentialStorePort, SecurityApiPort } from '../ports.js';
@@ -106,13 +106,13 @@ describe('other-credentials controller write guards', () => {
   });
 });
 
-describe('security definitions', () => {
+describe('security public barrel', () => {
   it('routes credential stores and permissions through the exported rules', () => {
     const api = createMemorySecurityApi({ providers });
     expect(credentialStore({ api, kind: 'publish' })).toBe(api.publish);
     expect(otherWritePermission({ store: 'admin-byok' })).toBe('admin.assistant.manage');
     expect(OTHER_STORES).toContain('external-mcp');
-    expect(typeof createAccessTokensController).toBe('function');
-    expect(securityModule.id).toBe('security');
+    expect(typeof security.createAccessTokensController).toBe('function');
+    expect(security.securityModule.id).toBe('security');
   });
 });

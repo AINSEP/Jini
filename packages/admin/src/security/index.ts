@@ -1,3 +1,12 @@
-export { securityMessagesEn, type SecurityTranslator } from './messages.en.js';
-export type { SecurityApiPort, OtherCredentialsPort, RootKeyPort, SecurityTransportPort, SecurityRefreshSignal } from './ports.js';
-export { credentialDraftError, type DescribeCredentialError } from './credential-failure.js';
+export { securityModule } from './security.module.js';
+export type { SecurityApiPort, OtherCredentialsPort, RootKeyPort, SecurityTransportPort, SecurityRefreshSignal, CredentialStorePort, PublishCredentialsPort, SharedKeysPort } from './ports.js';
+export { writePermission, otherWritePermission, credentialStore, blankCredentialDraft, legacyCredentialLabel, credentialLabel, providersWithSavedRows, sortCredentialGroups, providerMatchesQuery, rowMatchesQuery, credentialCountText, formatTokenHint, sharedKeyRotationWarning, credentialCategory, filterCredentials, filterOtherCredentials, validateCredentialDraft, buildCredentialPatch, isRootKeyLocked, rootKeyBadge, rootKeySourceNote, classifyRootKeyGenerateFailure, rootKeyRefusalText, rootKeyGenerateFailureText } from './rules.js';
+export { isValidHttpUrl, parseAdditionalHosts, invalidAdditionalHosts, worksForChanged, fieldsAroundToken, worksForChoices, worksForPart, customCreateFields, customUpdateFields } from './credential-forms.rules.js';
+export { securityMessagesEn, englishSecurity, type SecurityTranslator } from './messages.en.js';
+export { createAccessTokensController } from './controllers/access-tokens.controller.js';
+export { createOtherCredentialsController } from './controllers/other-credentials.controller.js';
+export { createRootKeyController } from './controllers/root-key.controller.js';
+export { createSharedKeysController } from './controllers/shared-keys.controller.js';
+export { redactSecrets, credentialFailureText, credentialDraftError } from './credential-failure.js';
+export { otherStorePlaceholders, otherValueFact, otherRemoveBodyKey } from './other-credentials.rules.js';
+export type { DescribeCredentialError } from './credential-failure.js';

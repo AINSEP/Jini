@@ -81,6 +81,14 @@ function createCredentialMutations({ api, store, allowed, load, describeError }:
       if (remove) await target.remove({ id: row.id }, { signal: store.signal }); else await target.update({ id: row.id, patch: { isDefault: true } }, { signal: store.signal });
     } });
   }
+  /** Re-checks one saved publish credential; the result is kept per row and the refetch heals `accountLabel`. */
+  async function verify({ row }: { row: CredentialSummary }, _optional = {}) {
+    const check = credentialStore({ api, kind: row.kind }).verify; if (!check || !allowed(row.kind) || store.getSnapshot().saving) return false;
+    return mutate({ failure: 'Unable to check credential', run: async () => {
+      const lastVerification = await check({ id: row.id }, { signal: store.signal });
+      store.set({ patch: rememberVerification({ verifications: store.getSnapshot().verifications, row: { ...row, lastVerification } }) });
+    } });
+  }
   function markKeyUse({ id, saving, failed }: { id: string; saving: boolean; failed: boolean }, _optional = {}) { store.set({ patch: { keyUse: { ...store.getSnapshot().keyUse, [id]: { saving, failed } } } }); }
   /** Attaches (`use: true`) or detaches a project key on this site, then refetches its usage. One request per key at a
    * time; a failure stays on that row and leaves the usage as it was. */
@@ -103,7 +111,7 @@ function createCredentialMutations({ api, store, allowed, load, describeError }:
     return ok;
   }
 
-  return { write, attachKey, mutate };
+  return { write, verify, attachKey, mutate };
 }
 
 export function createAccessTokensController({ api, permissions = [] }: { api: SecurityApiPort; permissions?: readonly string[] }, { refreshSignal, describeError, draftError }: CredentialControllerOptions = {}) {
@@ -113,7 +121,7 @@ export function createAccessTokensController({ api, permissions = [] }: { api: S
   const allowed = (kind: CredentialKind) => !store.signal.aborted && grants.has('security.read') && grants.has(writePermission({ kind }));
   const load = createCredentialLoader(api, store, { grants, nextGeneration: () => ++generation, isCurrent: ticket => ticket === generation });
   const unsubscribe = refreshSignal?.subscribe({ onRefresh: () => { void load({}); } });
-  const { write, attachKey, mutate } = createCredentialMutations({ api, store, allowed, load, describeError });
+  const { write, verify, attachKey, mutate } = createCredentialMutations({ api, store, allowed, load, describeError });
   function begin({ row, kind, providerId }: { row?: CredentialSummary; kind?: CredentialKind; providerId?: string }, _optional = {}) {
     const k = row?.kind ?? kind ?? 'custom'; if (!allowed(k) || store.getSnapshot().saving) return;
     const draft = row ? draftFromRow({ row, providers: store.getSnapshot().providers }) : blankCredentialDraft({ kind: k, ...(providerId ? { providerId } : {}) });
@@ -137,7 +145,7 @@ export function createAccessTokensController({ api, permissions = [] }: { api: S
     } });
   }
   return {
-    getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, begin, save, attachKey,
+    getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, begin, save, verify, attachKey,
     /** Whether the current draft has anything to send: a create always does, an edit only once something changed.
      * Only a boolean leaves here, so the typed secret never reaches a view through this read. */
     hasChanges(_required: Record<string, never> = {}, _optional = {}) { const s = store.getSnapshot(); const patch = pendingPatch({ draft: s.draft, rows: s.rows, providers: s.providers }); return patch !== null && (!s.draft?.id || Object.keys(patch).length > 0); },

@@ -47,6 +47,7 @@
         "src/security/adapters/http.ts",
         "src/security/adapters/memory.ts",
         "src/security/conformance/security-api.conformance.ts",
+        "src/seo/conformance/seo-api.conformance.ts",
         "src/agent-plugins/index.ts",
         "src/agent-plugins/react/index.ts",
         "src/agent-plugins/adapters/http.ts",

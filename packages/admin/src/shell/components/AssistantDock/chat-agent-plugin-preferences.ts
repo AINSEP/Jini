@@ -30,3 +30,5 @@ export async function saveChatAgentPlugins(
 ): Promise<void> {
   await port.save({ namespace, scope: 'user', candidates: [{ key: CHAT_AGENT_PLUGINS_KEY, valueJson: next, changed: next !== previous }] }, {});
 }
+
+export type { ChatDisplayLedgerPort as ChatAgentPluginsLedgerPort } from './chat-display-preferences.js';
