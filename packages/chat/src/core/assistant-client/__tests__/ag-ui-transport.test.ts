@@ -468,7 +468,7 @@ describe("durable AG-UI Local CLI binding", () => {
     agents[0]!.observer!.next(interrupt);
     agents[0]!.observer!.error(new Error("segment lost"));
     agents[0]!.observer!.complete();
-    expect(live).toHaveBeenCalledWith({ threadId: agents[0]!.inputs[0]!.threadId, event: interrupt, input: agents[0]!.inputs[0] }, {});
+    expect(live).toHaveBeenCalledWith({ event: interrupt });
     expect(handlers.onEvent).not.toHaveBeenCalled();
     expect(handlers.onError).not.toHaveBeenCalled();
     expect(handlers.onDone).not.toHaveBeenCalled();
