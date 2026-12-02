@@ -27,10 +27,9 @@
  *    id, and the stored row carries a kind the request never states. Here the request names the
  *    kind, and it is the only kind ever touched.
  *
- * Why this is a post-processing pass (like `assistant/content-read-tool.ts`) and not a
+ * Why this is a post-processing pass rather than a
  * `ToolContributor`: it needs the four delegates' built handlers, which exist only once every
- * contributor has run. `buildAssistantToolRegistrations` calls {@link deriveTrashItemRegistrations}
- * after that loop.
+ * contributor has run. The host calls {@link deriveTrashItemRegistrations} after that loop.
  *
  * It holds no `TrashPort` at all, so it has no route to the Trash's permanent-delete operation. The
  * test file proves that behaviorally rather than leaving it to this sentence.
@@ -50,7 +49,7 @@ import {
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/args.js";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 // `ToolInputError` so a refusal reaches the model with its message intact rather than as a redacted
-// 500 — see `features/comments/tool-registrations.ts`'s identical import.
+// 500.
 import { ToolInputError } from "@jini-ai/core";
 import type { TrashActor, TrashEntityType } from "./ports.js";
 import type { TrashEntry, TrashRegistry } from "./registry-types.js";
@@ -89,9 +88,9 @@ export interface TrashItemToolDeps {
  *
  * `permission` is that tool's declared gate, checked HERE before any read, so a principal who could
  * not call the delegate learns nothing about whether the row exists and never has a dialog raised
- * for them. The delegate checks again itself (the same redundant-but-harmless pre-check
- * `media_trash_asset`'s wrapper makes). `assistant/__tests__/tool-registrations.trash-item.test.ts`
- * pins every entry to its delegate's own catalog declaration.
+ * for them. The delegate checks again itself; the redundant pre-check protects the input
+ * resolver as well as the eventual delete handler. Hosts should pin each permission to the
+ * delegate's own catalog declaration.
  */
 export interface TrashItemDelegate {
   readonly entityType: TrashEntityType;
@@ -106,10 +105,9 @@ export interface TrashItemDelegate {
 
 /**
  * Moves one user (or API-key principal) to the Trash. Bound at composition to the SAME `trashUser`
- * the admin `DELETE users/:principalId` route calls (`server/runtime/composition/trash-user-tool-port.ts`),
- * so its owner/built-in-admin caller gate, self/seeded-owner/last-owner refusals and idempotent
+ * the host's user deletion flow calls, so its owner/built-in-admin caller gate, self/seeded-owner/last-owner refusals and idempotent
  * "already in Trash" no-op all apply unchanged. A port, not an import: `trashUser` lives in
- * `features/identity` and needs the identity repo bag, which this feature never holds.
+ * the host's identity domain and needs a repo bag this feature never holds.
  *
  * `user` is a bespoke Trash adapter, not a `TRASHABLE` registry entry (see `adapters/user.ts`), so
  * the generic `moveToTrash` path cannot reach it, and there is no per-domain trash tool to delegate
@@ -183,8 +181,7 @@ export function buildTrashItemAgentToolCatalog(
 
 /**
  * The wiring layer's own classification of `trash_item`, separate from its catalog entry's
- * `sideEffects`. Exported so `assistant/tool-registrations.ts` can fold it into the assistant-wide
- * risk map as well: without that, the whole-surface cross-check (`assertRiskMetadataIsWirable`) would
+ * `sideEffects`. Exported so the host can fold it into its assistant-wide risk map as well: without that, the whole-surface cross-check (`assertRiskMetadataIsWirable`) would
  * treat this wired tool as unclassified.
  */
 export const trashItemDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
@@ -225,7 +222,7 @@ export function moveToTrashOutcomeToError({ entityType, entityId, outcome }: { e
  * Builds the ONE handler for a GENERIC `TRASHABLE` kind (no bespoke delegate): pre-checks the
  * registry entry's own permission, reads its live display (not-found -> `ToolInputError`), then
  * immediately calls `moveToTrash` — never
- * `TrashPort.trash` directly, so this stays the same single chokepoint `POST /trash/items` calls.
+ * `TrashPort.trash` directly, so authorization, version checks and mutation stay in the host mover.
  *
  * @complexity O(1) plus the registry adapter read and removal.
  */
@@ -386,17 +383,10 @@ export interface TrashItemHostDeps<Db = StorageKernel<unknown, unknown>> {
   workspaceId: string;
   /** Membership in the live Trash adapter map, read on every call. See `TrashDeps`. */
   isTrashableEntityType(required: { entityType: TrashEntityType }, optional?: Record<string, never>): boolean;
-  postRepo: { findById(required: { workspaceId: string; id: string }): Promise<{ kind: string } | null> };
-  commentRepo: { findById(required: { workspaceId: string; id: string }): Promise<{ version: number } | null> };
-  commentsReady: Promise<unknown>;
   /**
-   * The four fields below back the GENERIC path (2026-09-21, trash T4): a `TRASHABLE` registry type
-   * with no bespoke delegate below (`form`, `form_submission`, and whatever T5/T6 add — `menu`,
-   * `term`, `taxonomy`) has no per-domain tool to route into, so `trash_item` reads and confirms it
-   * itself, then calls `moveToTrash` directly — the same function `POST /trash/items`
-   * (`routes/trash/items.ts`) calls. All four are already present on `RouteDeps`/`TrashToolDeps`
-   * (`tool-registrations.ts` in this same feature); declared again here (structurally identical)
-   * because this interface, not that one, is what `deriveTrashItemRegistrations` is typed against.
+   * Generic registry kinds without a registered delegate use these ports to read their live
+   * snapshot and call the host mover. The mover owns reauthorization, version checks and the
+   * atomic marker write; the binder never bypasses it with a direct trash write.
    */
   registry: TrashRegistry;
   trash: TrashPort;
@@ -409,11 +399,11 @@ export interface TrashItemHostDeps<Db = StorageKernel<unknown, unknown>> {
  *
  * `permission` is that tool's declared gate, checked HERE before any read, so a principal who could
  * not call the delegate learns nothing about whether the row exists and never has a dialog raised
- * for them. The delegate checks again itself (the same redundant-but-harmless pre-check
- * `media_trash_asset`'s wrapper makes). `assistant/__tests__/tool-registrations.trash-item.test.ts`
- * pins every entry to its delegate's own catalog declaration.
+ * for them. The delegate checks again itself; the redundant pre-check protects the input
+ * resolver as well as the eventual delete handler. Hosts should pin each permission to the
+ * delegate's own catalog declaration.
  */
-export interface TrashItemHostDelegate<Db = StorageKernel<unknown, unknown>> {
+export interface TrashItemHostDelegate<HostDeps = TrashItemHostDeps> {
   readonly entityType: TrashEntityType;
   readonly toolId: string;
   readonly permission: string;
@@ -421,58 +411,22 @@ export interface TrashItemHostDelegate<Db = StorageKernel<unknown, unknown>> {
    * Builds the delegate's own input from the entity id, reading that kind's OWN table where the
    * delegate needs a field the model does not hold. `null` = no such row of this kind.
    */
-  toDelegateInput(required: { deps: TrashItemHostDeps<Db>; entityId: string }): Promise<Record<string, unknown> | null>;
+  toDelegateInput(required: { deps: HostDeps; entityId: string }, optional?: Record<string, never>): Promise<Record<string, unknown> | null>;
 }
 
-/** Read only the delegate's own tables; its handler retains authorization and mutation ownership. */
-function trashDelegateInputFactories(
-  { kinds }: { kinds: Parameters<typeof bindTrashItemTool>[0]["kinds"] },
-  _optional: Record<string, never> = {},
-) {
-  return new Map<string, (required: {
-    deps: Pick<TrashItemHostDeps, "workspaceId" | "postRepo" | "commentRepo" | "commentsReady">;
-    entityId: string;
-  }) => Promise<Record<string, unknown> | null>>([
-    [kinds.post, async ({ deps, entityId }) => {
-      // The row's own `kind`, so a page is deleted as a page and the delegate's kind guard applies.
-      const row = await deps.postRepo.findById({ workspaceId: deps.workspaceId, id: entityId });
-      // Templates use the Post storage/trash owner; never hand an unsupported editor kind to its tool.
-      return row ? { id: entityId, kind: row.kind === "email-template" ? "post" : row.kind } : null;
-    }],
-    // The delegate requires `expectedVersion`. The version read here is the one the dialog is shown
-    // against; if the comment moves before the human confirms, `applyModeration` refuses.
-    [kinds.comment, async ({ deps, entityId }) => {
-      await deps.commentsReady;
-      const row = await deps.commentRepo.findById({ workspaceId: deps.workspaceId, id: entityId });
-      return row ? { commentId: entityId, expectedVersion: row.version } : null;
-    }],
-    // The delegate reads the row itself (after its own permission check), so there is nothing to
-    // resolve here.
-    [kinds.media, async ({ deps: _deps, entityId }) => { return { mediaId: entityId }; }],
-    [kinds.redirect, async ({ deps: _deps, entityId }) => { return { id: entityId }; }],
-    // No resolve needed, same as media/redirect above — `widgets_trash_instance`'s own read
-    // (a raw `entryRepo.findById`, no payload parse) resolves not-found itself.
-    [kinds.widget, async ({ deps: _deps, entityId }) => { return { widgetInstanceId: entityId }; }],
-    // The theme id IS the entity id; `theme_trash` resolves it against the live registry and owns
-    // the active-theme refusal, so nothing is read here.
-    [kinds.theme, async ({ deps: _deps, entityId }) => { return { themeId: entityId }; }],
-  ]);
-}
-
-export function bindTrashItemTool(required: {
-  kinds: Record<"post" | "comment" | "media" | "redirect" | "widget" | "theme" | "user", string>; delegates: ReadonlyMap<string, Omit<TrashItemDelegate, "toDelegateInput">>;
+/** Bind host-owned input resolvers; the handler authorizes before invoking any resolver. */
+export function bindTrashItemTool<HostDeps extends TrashItemHostDeps>(required: {
+  userKind: TrashEntityType; delegates: ReadonlyMap<TrashEntityType, TrashItemHostDelegate<HostDeps>>;
   actorPluginId: string; presentation: TrashItemToolDeps["presentation"]; metadata: ToolMetadataById; moveToTrash: typeof moveToTrash;
   readLiveSnapshot(input: Parameters<typeof readLiveSnapshot>[0], deps: { kernel: StorageKernel<unknown, unknown>; registry: TrashRegistry }): ReturnType<typeof readLiveSnapshot>;
 }, _optional: Record<string, never> = {}) {
-  const inputFactories = trashDelegateInputFactories({ kinds: required.kinds });
-  const TRASH_ITEM_DELEGATES = new Map([...required.delegates].map(([entityType, delegate]) => [entityType, { ...delegate, toDelegateInput: inputFactories.get(entityType)! }]));
+  const TRASH_ITEM_DELEGATES = new Map(required.delegates);
   return { TRASH_ITEM_DELEGATES,
-    getTrashItemAgentToolCatalog: () => buildTrashItemAgentToolCatalog({ kinds: [...TRASH_ITEM_DELEGATES.keys(), required.kinds.user], presentation: required.presentation }),
-    deriveTrashItemRegistrations: (input: { registrations: readonly ToolRegistration[]; routeDeps: TrashItemHostDeps }, optional: { delegates?: ReadonlyMap<TrashEntityType, NonNullable<ReturnType<typeof TRASH_ITEM_DELEGATES.get>>>; trashUser?: TrashUserPort } = {}) => {
+    getTrashItemAgentToolCatalog: () => buildTrashItemAgentToolCatalog({ kinds: [...TRASH_ITEM_DELEGATES.keys(), required.userKind], presentation: required.presentation }),
+    deriveTrashItemRegistrations: (input: { registrations: readonly ToolRegistration[]; routeDeps: HostDeps }, optional: { delegates?: ReadonlyMap<TrashEntityType, NonNullable<ReturnType<typeof TRASH_ITEM_DELEGATES.get>>>; trashUser?: TrashUserPort } = {}) => {
       const { routeDeps } = input;
-      // `?? []`: `registry` is typed as required, but plenty of existing test fixtures build a
-      // `RouteDeps` double with `as unknown as RouteDeps` and never set it — same "many compositions
-      // build a catalog without every domain" reality the comment above already accepts for
+      // `registry` is typed as required, but partial host test fixtures may never set it — the
+      // same "many compositions build a catalog without every domain" reality accepted above for
       // `isTrashableEntityType`. A missing registry degrades to "no generic kinds," not a crash that
       // takes the whole assistant catalog down with it.
       return deriveTrashItemRegistrations({ registrations: input.registrations, deps: { ...routeDeps, registry: routeDeps.registry ?? new Map(),
@@ -480,7 +434,7 @@ export function bindTrashItemTool(required: {
         // The snapshot's `version` is optional (entries without one); the port wants it explicit.
         readLiveVersion: async (input) => { const row = await required.readLiveSnapshot(input, { kernel: routeDeps.db, registry: routeDeps.registry }); return row && { version: row.version ?? null }; },
         moveToTrash: (input) => required.moveToTrash(input, { registry: routeDeps.registry, trash: routeDeps.trash, authorize: routeDeps.authorize, clock: routeDeps.clock, readLiveSnapshot: input => required.readLiveSnapshot(input, { kernel: routeDeps.db, registry: routeDeps.registry }) }),
-        actorPluginId: required.actorPluginId, userKind: required.kinds.user, presentation: required.presentation, metadata: required.metadata,
+        actorPluginId: required.actorPluginId, userKind: required.userKind, presentation: required.presentation, metadata: required.metadata,
       } }, { ...(optional.trashUser !== undefined && { trashUser: optional.trashUser }) });
     },
   };
