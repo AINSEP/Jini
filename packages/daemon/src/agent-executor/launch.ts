@@ -212,7 +212,8 @@ export function assessAgentExecutorCompatibility({ def }: { readonly def: Runtim
     };
   }
   // Reject stale definitions before output is wired: silently streaming them could expose secrets.
-  if (def.stdoutPolicy && !['live', 'line'].includes(def.stdoutPolicy.buffering)) {
+  // 'until-close' is supported again (restored 12-01 in child-stdout.ts), so it must pass this gate.
+  if (def.stdoutPolicy && !['live', 'line', 'until-close'].includes(def.stdoutPolicy.buffering)) {
     return { supported: false, reason: `AgentExecutor: agent "${def.id}" has an unsupported stdout policy` };
   }
   const streamFormat = format.value;
