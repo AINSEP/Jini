@@ -32,6 +32,8 @@ export interface PartitionWriterContext {
   resolveRoot(): Promise<PartitionRootRead>;
 }
 
+type OpenMaintenance = 'ran' | 'already-held' | 'skipped-other-holder' | 'skipped-unknown-holders' | 'failed';
+
 export interface PartitionInterlockRequired<Session> {
   paths: { interlockDir: string; sessionDataDir: string };
   fs: PartitionFsPort;
@@ -142,16 +144,16 @@ async function waitForFence(ctx: InterlockContext<unknown>, name: string): Promi
 }
 
 /** Step 2.5: maintenance only when no other live holder lists the partition; doubt skips maintenance, not the open. */
-async function runOpenMaintenance({ ctx, name, subjectDir }: { ctx: InterlockContext<unknown>; name: string; subjectDir: string }): Promise<void> {
+async function runOpenMaintenance({ ctx, name, subjectDir }: { ctx: InterlockContext<unknown>; name: string; subjectDir: string }): Promise<OpenMaintenance> {
   const holders = await ctx.readHolders();
   if (holders.state === 'unknown') {
     ctx.required.log({ event: 'maintenance-skipped', partition: name, detail: holders.reason });
-    return;
+    return 'skipped-unknown-holders';
   }
   const other = holders.value.some(h => h.token !== ctx.registry.token && (h.intents.includes(name) || h.held.includes(name)));
-  if (other) return;
-  try { await ctx.required.openMaintenance({ partition: name, subjectDir }); }
-  catch (error) { ctx.required.log({ event: 'maintenance-failed', partition: name, detail: describe(error) }); }
+  if (other) return 'skipped-other-holder';
+  try { await ctx.required.openMaintenance({ partition: name, subjectDir }); return 'ran'; }
+  catch (error) { ctx.required.log({ event: 'maintenance-failed', partition: name, detail: describe(error) }); return 'failed'; }
 }
 
 async function markHeld(ctx: InterlockContext<unknown>, name: string): Promise<void> {
@@ -167,18 +169,18 @@ async function markHeld(ctx: InterlockContext<unknown>, name: string): Promise<v
  * mutate the partition this process is about to open. Held is sticky and set before any session use.
  */
 async function acquireOnce({ ctx, name, subjectDir }: { ctx: InterlockContext<unknown>; name: string; subjectDir: string }): Promise<SiteSessionAcquired> {
-  if (ctx.registry.held.has(name)) return { state: 'held', partition: name };
+  if (ctx.registry.held.has(name)) return { state: 'held', partition: name, maintenance: 'already-held' };
   await publishIntent(ctx, name);
   try {
     try { await ctx.required.invalidateRetirement({ partition: name, subjectDir, reason: 'reacquired' }); }
     catch (error) { throw refuse(ctx.required.messages.refused, error); }
     await waitForFence(ctx, name);
   } catch (error) { await withdrawIntent(ctx, name); throw error; }
-  await runOpenMaintenance({ ctx, name, subjectDir });
+  const maintenance = await runOpenMaintenance({ ctx, name, subjectDir });
   await markHeld(ctx, name);
-  return { state: 'held', partition: name };
+  return { state: 'held', partition: name, maintenance };
 }
-export interface SiteSessionAcquired { state: 'held'; partition: string }
+export interface SiteSessionAcquired { state: 'held'; partition: string; maintenance: OpenMaintenance }
 
 async function runFenced<T>(ctx: InterlockContext<unknown>, held: HeldWriterLock, run: (context: PartitionWriterContext) => Promise<T>): Promise<T> {
   const { fs, process, paths, claimSources, log } = ctx.required;

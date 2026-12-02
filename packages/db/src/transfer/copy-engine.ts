@@ -353,3 +353,8 @@ export async function runCopy(input: RunCopyInput, _optional: { messages?: Pick<
   const where = result.copyTable ? ` while copying '${result.copyTable.replace(schema + ".", "")}'` : "";
   return { ok: false, code: "COPY_FAILED", message: `the destination refused the copy${where}, so the whole copy was thrown away. Any earlier copy is untouched.`, logDetail: result.error };
 }
+
+/** Human-readable schema naming preserves the original hash/63-byte collision rationale above. */
+export function siteSchemaName({ site, naming }: { site: string; naming: TransferNaming }, _optional = {}): string {
+  return preferredSiteSchema({ site, slug: siteSlug(site), naming });
+}

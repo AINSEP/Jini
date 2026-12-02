@@ -28,9 +28,9 @@ const MAX_SUGGESTIONS = 5;
 /** Build spelling suggestions followed by enabled edit commands. */
 export function buildSpellCheckMenuTemplate(
   { params, handlers, labels }: { params: SpellCheckContextMenuParams; handlers: SpellCheckMenuHandlers; labels: SpellCheckLabels },
-  _options = {},
+  { maxSuggestions = MAX_SUGGESTIONS }: { maxSuggestions?: number } = {},
 ): MenuItemConstructorOptions[] {
-  const spelling = spellingItems({ params, handlers, labels });
+  const spelling = spellingItems({ params, handlers, labels, maxSuggestions });
   if (!params.isEditable) return spelling;
   const separator: MenuItemConstructorOptions[] = spelling.length > 0 ? [{ type: "separator" }] : [];
   return [...spelling, ...separator, ...editItems(params, handlers, labels)];
@@ -45,9 +45,9 @@ export interface SpellCheckMenuHandlers {
   selectAll: () => void;
 }
 
-function spellingItems({ params, handlers, labels }: { params: SpellCheckContextMenuParams; handlers: SpellCheckMenuHandlers; labels: SpellCheckLabels }): MenuItemConstructorOptions[] {
+function spellingItems({ params, handlers, labels, maxSuggestions }: { params: SpellCheckContextMenuParams; handlers: SpellCheckMenuHandlers; labels: SpellCheckLabels; maxSuggestions: number }): MenuItemConstructorOptions[] {
   if (params.misspelledWord.length === 0) return [];
-  const suggestions = params.dictionarySuggestions.slice(0, MAX_SUGGESTIONS);
+  const suggestions = params.dictionarySuggestions.slice(0, maxSuggestions);
   const suggestionItems: MenuItemConstructorOptions[] =
     suggestions.length === 0
       ? [{ label: labels.noSuggestions, enabled: false }]
@@ -86,7 +86,7 @@ export interface MenuBuilder {
 }
 
 /** Register native spelling/edit actions on one content session. Returns a disposer. */
-export function registerSpellCheckContextMenu({ webContents, menuBuilder, labels }: { webContents: SpellCheckWebContents; menuBuilder: MenuBuilder; labels: SpellCheckLabels }, _options = {}): () => void {
+export function registerSpellCheckContextMenu({ webContents, menuBuilder, labels }: { webContents: SpellCheckWebContents; menuBuilder: MenuBuilder; labels: SpellCheckLabels }, options: { maxSuggestions?: number } = {}): () => void {
   const listener = ({ params }: { params: SpellCheckContextMenuParams }): void => {
     const template = buildSpellCheckMenuTemplate({ params, labels, handlers: {
       replace: ({ word }) => webContents.replaceMisspelling({ text: word }),
@@ -95,7 +95,7 @@ export function registerSpellCheckContextMenu({ webContents, menuBuilder, labels
       copy: () => webContents.copy(),
       paste: () => webContents.paste(),
       selectAll: () => webContents.selectAll(),
-    } });
+    } }, options);
     // A click with neither a misspelling nor editable commands should show no popup, not an empty menu.
     if (template.length === 0) return;
     menuBuilder.buildFromTemplate({ template }).popup();

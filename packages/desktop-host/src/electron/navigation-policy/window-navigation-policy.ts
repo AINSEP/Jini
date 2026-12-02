@@ -30,8 +30,27 @@ interface ElectronNavigableContents {
   on(event: "will-redirect", listener: (details: RedirectEvent) => void): unknown;
 }
 
-type NavigableContents = ElectronNavigableContents;
-type WindowOpenContents = Pick<ElectronNavigableContents, "setWindowOpenHandler">;
+/** Object-shaped registration remains accepted until existing host glue is removed. */
+interface LegacyNavigableContents {
+  setWindowOpenHandler({ handler }: { handler: (details: WindowOpenDetails) => WindowOpenResponse }): void;
+  on({ event, listener }: { event: "will-navigate"; listener: (args: { event: NavigationEvent; url: string }) => void }): unknown;
+  on({ event, listener }: { event: "will-redirect"; listener: (details: RedirectEvent) => void }): unknown;
+}
+
+type NavigableContents = ElectronNavigableContents | LegacyNavigableContents;
+type WindowOpenContents = Pick<ElectronNavigableContents, "setWindowOpenHandler"> | Pick<LegacyNavigableContents, "setWindowOpenHandler">;
+
+function isNativeContents({ contents }: { contents: NavigableContents }): contents is ElectronNavigableContents {
+  // Electron's EventEmitter takes event + listener; the old registration object takes one arg.
+  return contents.on.length !== 1;
+}
+
+/** A callable carrying its own handler supports the popup-only legacy surface as well as Electron.
+ * No signature cast or Electron dependency is needed; both paths receive the identical callback.
+ */
+function registerWindowOpen({ contents, handler }: { contents: WindowOpenContents; handler: (details: WindowOpenDetails) => WindowOpenResponse }): void {
+  contents.setWindowOpenHandler(Object.assign(handler, { handler }));
+}
 
 interface AppWindowPolicyOptions {
 
@@ -78,7 +97,7 @@ function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
  */
 /** Register popup, navigation and main-frame redirect boundaries against the initial app origin. @complexity O(1) registration; O(n) per URL. */
 function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPolicyOptions & { contents: NavigableContents }): void {
-  installNavigationBoundary(contents, (url) => isSameOrigin({ candidate: url, reference: options.appOrigin }), options.openExternal);
+  installNavigationBoundary({ contents, isInApp: (url) => isSameOrigin({ candidate: url, reference: options.appOrigin }), openExternal: options.openExternal });
 }
 
 /**
@@ -89,19 +108,19 @@ function installAppWindowNavigationPolicy({ contents, ...options }: AppWindowPol
 /** Allow only the renderer file itself, ignoring query and fragment. Foreign web URLs open externally. @complexity O(1) registration; O(n) per URL. */
 function installRendererNavigationPolicy({ contents, ...options }: { contents: NavigableContents; rendererFileUrl: string; openExternal: (args: { url: string }) => void }): void {
   const renderer = withoutQueryOrHash(options.rendererFileUrl);
-  installNavigationBoundary(contents, (url) => renderer !== null && withoutQueryOrHash(url) === renderer, options.openExternal);
+  installNavigationBoundary({ contents, isInApp: (url) => renderer !== null && withoutQueryOrHash(url) === renderer, openExternal: options.openExternal });
 }
 
-function installNavigationBoundary(contents: NavigableContents, isInApp: (url: string) => boolean, openExternal: (args: { url: string }) => void): void {
+function installNavigationBoundary({ contents, isInApp, openExternal }: { contents: NavigableContents; isInApp: (url: string) => boolean; openExternal: (args: { url: string }) => void }): void {
   const handOff = (url: string) => {
     if (isExternalBrowserUrl({ raw: url })) openExternal({ url });
   };
 
-  contents.setWindowOpenHandler(({ url }) => {
+  registerWindowOpen({ contents, handler: ({ url }) => {
     if (isInApp(url)) return { action: "allow" };
     handOff(url);
     return { action: "deny" };
-  });
+  } });
 
   const onNavigate = (event: NavigationEvent, url: string) => {
     if (isInApp(url)) return;
@@ -114,8 +133,13 @@ function installNavigationBoundary(contents: NavigableContents, isInApp: (url: s
     details.preventDefault();
     handOff(details.url);
   };
-  contents.on("will-navigate", onNavigate);
-  contents.on("will-redirect", onRedirect);
+  if (isNativeContents({ contents })) {
+    contents.on("will-navigate", onNavigate);
+    contents.on("will-redirect", onRedirect);
+  } else {
+    contents.on({ event: "will-navigate", listener: ({ event, url }) => onNavigate(event, url) });
+    contents.on({ event: "will-redirect", listener: onRedirect });
+  }
 }
 
 interface GuestWindowOpenOptions {
@@ -134,7 +158,7 @@ interface GuestWindowOpenOptions {
  */
 /** Deny every in-guest popup; forward permitted browser links through the supplied host port. Failed handoffs still deny. @complexity O(1) registration. */
 function installGuestWindowOpenPolicy({ contents, ...options }: GuestWindowOpenOptions & { contents: WindowOpenContents }): void {
-  contents.setWindowOpenHandler(({ url }) => {
+  registerWindowOpen({ contents, handler: ({ url }) => {
     if (options.isSupervisedGuestUrl({ url }) || isExternalBrowserUrl({ raw: url })) {
       try {
         options.openExternal({ url });
@@ -144,7 +168,7 @@ function installGuestWindowOpenPolicy({ contents, ...options }: GuestWindowOpenO
       }
     }
     return { action: "deny" };
-  });
+  } });
 }
 
 interface ShellPages {

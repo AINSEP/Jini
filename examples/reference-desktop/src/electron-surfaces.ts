@@ -4,6 +4,8 @@ import type {
   ElectronBrowserWindowLike,
   ElectronBrowserWindowOptions,
   ElectronDialogLike,
+  ElectronProtocolLike,
+  ElectronShellLike,
   ElectronWebContentsLike,
 } from '@jini-ai/desktop-host/electron';
 
@@ -20,6 +22,20 @@ export function bindElectronApp({ app }: { app: ElectronModule['app'] }): Electr
       app.on('second-instance', () => listener());
     },
     getRecentDocuments: () => app.getRecentDocuments(),
+  };
+}
+
+export function bindElectronProtocol({ protocol }: { protocol: ElectronModule['protocol'] }): ElectronProtocolLike {
+  return {
+    registerSchemesAsPrivileged: ({ schemes }) => protocol.registerSchemesAsPrivileged(schemes),
+    handle: ({ scheme, handler }) => protocol.handle(scheme, (request) => handler({ request })),
+  };
+}
+
+export function bindElectronShell({ shell }: { shell: ElectronModule['shell'] }): ElectronShellLike {
+  return {
+    openPath: ({ path }) => shell.openPath(path),
+    openExternal: ({ url }) => shell.openExternal(url),
   };
 }
 

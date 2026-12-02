@@ -56,7 +56,8 @@ function installWebviewGuestPolicy(
   // A server-side 30x never fires `will-navigate`, and a site's redirect rules may name another
   // origin. Judged against the supervised sites rather than `getURL()`, which a redirect during
   // the guest's FIRST load has nothing committed to compare against. Main frame only: a subframe
-  // never runs the preload. Redirects stay in the guest when supervised; other origins are blocked.
+  // never runs the preload. Nothing is handed to the OS browser: the supervised-url handoff
+  // only ever opens a supervised url, and a supervised url is allowed here.
   contents.on("will-redirect", (details) => {
     if (!details.isMainFrame || isSupervisedGuestUrl({ url: details.url })) return;
     details.preventDefault();

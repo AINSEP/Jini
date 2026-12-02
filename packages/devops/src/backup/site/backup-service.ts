@@ -1,3 +1,4 @@
+import type { SiteImportBackend } from "./import-backend.js";
 import type { PushFailure } from "../upload.node.js";
 import type { findReservedPath } from "../../source-control/registry.js";
 import { requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
@@ -86,6 +87,7 @@ export interface SiteBackupCall {
  *  `server/routes/types`. */
 export interface SiteBackupRequestDeps<TSource extends SiteBackupSources = SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent = SiteBackupRepositoryPlanContent> {
   readonly authorize: AuthorizeFn; readonly workspaceId: string;
+  readonly siteImportBackend?: SiteImportBackend;
   readonly sourceControlCredentialSetRepo?: unknown;
   readonly observability?: ObservabilityPort;
   readonly dbOps: DbOpsPort; readonly siteBackupSources?: TSource | undefined;

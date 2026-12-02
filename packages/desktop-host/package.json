@@ -49,7 +49,8 @@
       "./shell/speech/speech-ipc": "node",
       "./electron/memory-sampler": "desktop",
       "./tauri": "desktop",
-      "./bridge": "universal"
+      "./bridge": "universal",
+      "./bridge-testing": "universal"
     },
     "isolation": {
       "entries": {
@@ -61,7 +62,8 @@
         "./shell/node-toolchain": "node-toolchain",
         "./shell/speech/speech-ipc": "speech",
         "./shell/speech/mac-on-device-transcriber": "speech",
-        "./electron/memory-sampler": "electron"
+        "./electron/memory-sampler": "electron",
+        "./bridge-testing": "bridge"
       }
     }
   },
@@ -250,6 +252,11 @@
       "types": "./dist/tauri/index.d.ts",
       "import": "./dist/tauri/index.js",
       "default": "./dist/tauri/index.js"
+    },
+    "./bridge-testing": {
+      "types": "./dist/bridge-testing.d.ts",
+      "import": "./dist/bridge-testing.js",
+      "default": "./dist/bridge-testing.js"
     }
   },
   "files": [

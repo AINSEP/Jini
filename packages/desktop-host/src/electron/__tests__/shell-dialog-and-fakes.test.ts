@@ -1,10 +1,10 @@
-/** Folder-dialog edge results and the private Electron test doubles' own documented behaviour. */
+/** Folder-dialog edge results and the exported Electron test doubles' own documented behaviour. */
 import { expect, it } from 'vitest';
 import { createElectronShellPort } from '../electron-shell.js';
-import { createFakeElectronApp, createFakeElectronDialog } from './fixtures.js';
+import { createFakeElectronApp, createFakeElectronDialog, createFakeElectronShell } from '../testing.js';
 
 const port = (dialog: ReturnType<typeof createFakeElectronDialog>) =>
-  createElectronShellPort({ app: createFakeElectronApp({}), dialog });
+  createElectronShellPort({ shell: createFakeElectronShell({}), app: createFakeElectronApp({}), dialog });
 
 it('returns null for a dialog that was confirmed with no folder, and the first folder otherwise', async () => {
   await expect(port(createFakeElectronDialog({}, { openDialogResult: { canceled: false, filePaths: [] } })).openFolderDialog({})).resolves.toBeNull();
@@ -18,7 +18,9 @@ it('the fake dialog answers as a cancelled dialog unless scripted, and records t
   expect(dialog.lastShowOpenDialogOptions).toEqual({ properties: ['openDirectory'], defaultPath: '/start' });
 });
 
-it('the fake app lists recent documents in the supplied order', () => {
-  const app = createFakeElectronApp({}, { recentDocuments: ['/newest', '/newer', '/older'] });
+it('the fake app lists recent documents newest first as they are added', () => {
+  const app = createFakeElectronApp({}, { recentDocuments: ['/older'] });
+  app.addRecentDocument({ path: '/newer' });
+  app.addRecentDocument({ path: '/newest' });
   expect(app.getRecentDocuments()).toEqual(['/newest', '/newer', '/older']);
 });

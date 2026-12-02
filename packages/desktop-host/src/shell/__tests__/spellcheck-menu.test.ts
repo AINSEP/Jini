@@ -5,8 +5,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { registerSpellCheckContextMenu } from "../spellcheck-menu.js";
-import { buildSpellCheckMenuTemplate, type SpellCheckContextMenuParams, type SpellCheckLabels } from "../../electron/usability/index.js";
+import { buildSpellCheckMenuTemplate, registerSpellCheckContextMenu } from "../spellcheck-menu.js";
+import type { SpellCheckContextMenuParams, SpellCheckLabels } from "../../electron/usability/index.js";
 
 // The host's wording, supplied on every call (the package authors no menu copy).
 const labels: SpellCheckLabels = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFakeBrowserWindowFactory } from './fixtures.js';
+import { createFakeBrowserWindowFactory } from '../testing.js';
 
 describe('createFakeBrowserWindowFactory fixture', () => {
   it('exposes a no-op webContents.loadURL, matching the real ElectronWebContentsLike shape', async () => {

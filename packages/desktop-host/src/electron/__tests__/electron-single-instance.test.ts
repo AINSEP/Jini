@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createElectronSingleInstanceLockPort } from '../electron-single-instance.js';
-import { createFakeElectronApp } from './fixtures.js';
+import { createFakeElectronApp } from '../testing.js';
 
 describe('createElectronSingleInstanceLockPort', () => {
   it('defaults the fake app to granting the lock when no options are given', () => {

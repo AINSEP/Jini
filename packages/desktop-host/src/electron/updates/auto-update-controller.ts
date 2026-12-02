@@ -16,6 +16,20 @@ export interface ElectronUpdater {
   on(event: 'error', listener: (error: Error) => void): unknown;
 }
 
+/** Existing object-shaped updater ABI retained until hosts delete their compatibility glue. */
+interface LegacyUpdaterLike {
+  autoDownload: boolean;
+  autoInstallOnAppQuit: boolean;
+  autoRunAppAfterInstall: boolean;
+  checkForUpdates(): Promise<{ downloadPromise?: Promise<unknown> | null } | null>;
+  quitAndInstall(requiredArgs: Record<string, never>, optionalArgs?: { isSilent?: boolean; isForceRunAfter?: boolean }): void;
+  on(required: { event: 'update-downloaded'; listener: (args: { payload: { version: string } }) => void }): unknown;
+  on(required: { event: 'error'; listener: (args: { payload: unknown }) => void }): unknown;
+}
+type UpdaterLike = ElectronUpdater | LegacyUpdaterLike;
+type UpdaterRegistration =
+  | [event: 'update-downloaded', listener: (info: { version: string }) => void]
+  | [event: 'error', listener: (error: Error) => void];
 export interface UpdateTimer { unref?: () => void }
 export interface UpdateTimersPort {
   setTimeout({ callback, ms }: { callback: () => void; ms: number }): UpdateTimer;
@@ -38,16 +52,24 @@ export interface UpdateMessages {
   presenceWriteFailed: (args: { message: string }) => string;
 }
 export interface AutoUpdateControllerEffects {
-  updater: ElectronUpdater;
+  updater: UpdaterLike;
   platform: NodeJS.Platform;
   pid: number;
   presence: InstancePresencePort;
+  /** Compatibility placement; new hosts supply these overrides in parameter two. */
+  timers?: UpdateTimersPort;
+  timing?: UpdateTiming;
+  messages?: UpdateMessages;
   promptUpdateReady: (args: { version: string }) => Promise<boolean>;
   explainOthersOpen: (args: { count: number }) => void;
   quit: () => void;
   log: (args: { message: string }) => void;
 }
-export interface AutoUpdateControllerDeps extends AutoUpdateControllerEffects { clock: Clock }
+/** New hosts share a core Clock. The old callback is accepted until compatibility glue is removed. */
+export type AutoUpdateControllerDeps = AutoUpdateControllerEffects & (
+  | { clock: Clock; now?: never }
+  | { now: () => number; clock?: never }
+);
 export interface AutoUpdateControllerOptions {
   timers?: UpdateTimersPort;
   timing?: Partial<UpdateTiming>;
@@ -89,6 +111,32 @@ export function createNodeUpdateTimers(): UpdateTimersPort {
       clearTimeout(handle); handles.delete(timer);
     },
   };
+}
+
+/** Forward native methods and mutable configuration without importing electron-updater.
+ * Both native event listener overloads retain their payload types and the updater receiver.
+ */
+export function createElectronUpdaterAdapter({ updater }: { updater: ElectronUpdater }, _options = {}): ElectronUpdater {
+  return {
+    get autoDownload() { return updater.autoDownload; },
+    set autoDownload(value) { updater.autoDownload = value; },
+    get autoInstallOnAppQuit() { return updater.autoInstallOnAppQuit; },
+    set autoInstallOnAppQuit(value) { updater.autoInstallOnAppQuit = value; },
+    get autoRunAppAfterInstall() { return updater.autoRunAppAfterInstall; },
+    set autoRunAppAfterInstall(value) { updater.autoRunAppAfterInstall = value; },
+    checkForUpdates: () => updater.checkForUpdates(),
+    quitAndInstall: (isSilent, isForceRunAfter) => updater.quitAndInstall(isSilent, isForceRunAfter),
+    on(...args: UpdaterRegistration) {
+      if (args[0] === 'update-downloaded') return updater.on(args[0], args[1]);
+      return updater.on(args[0], args[1]);
+    },
+  };
+}
+
+// EventEmitter.on has two parameters (or a rest tuple); the legacy object registration has one.
+// This compatibility distinction can disappear after hosts remove the one-object ABI.
+function isNativeUpdater(updater: UpdaterLike): updater is ElectronUpdater {
+  return updater.on.length !== 1;
 }
 
 export interface AutoUpdateController {
@@ -165,6 +213,17 @@ function onUpdaterError({ ctx, error }: { ctx: UpdateCtx; error: unknown }): voi
   if (ctx.state.installStarted) ctx.deps.quit();
 }
 
+function registerUpdaterListeners(ctx: UpdateCtx): void {
+  const { updater } = ctx.deps;
+  if (isNativeUpdater(updater)) {
+    updater.on('update-downloaded', (info: { version: string }) => onDownloaded({ ctx, info }));
+    updater.on('error', (error: unknown) => onUpdaterError({ ctx, error }));
+  } else {
+    updater.on({ event: 'update-downloaded', listener: ({ payload }) => onDownloaded({ ctx, info: payload }) });
+    updater.on({ event: 'error', listener: ({ payload }) => onUpdaterError({ ctx, error: payload }) });
+  }
+}
+
 function otherInstances({ deps }: UpdateCtx): number { return deps.presence.readLive().filter(record => record.pid !== deps.pid).length; }
 function heartbeat(ctx: UpdateCtx): void {
   const { deps } = ctx;
@@ -174,7 +233,7 @@ function heartbeat(ctx: UpdateCtx): void {
 function check(ctx: UpdateCtx): void {
   const { state } = ctx;
   state.lastCheckAt = ctx.now(); state.checking = true;
-  let result: ReturnType<ElectronUpdater['checkForUpdates']>;
+  let result: ReturnType<UpdaterLike['checkForUpdates']>;
   try { result = ctx.deps.updater.checkForUpdates(); }
   catch (error) { state.checking = false; logError({ ctx, build: ctx.messages.checkFailed, error }); return; }
   result.then(value => value?.downloadPromise ?? null)
@@ -201,7 +260,8 @@ function startInstall({ ctx, silent, relaunch }: { ctx: UpdateCtx; silent: boole
   const fallback = timers.setTimeout({ callback: () => { if (!ctx.state.stopped) deps.quit(); }, ms: ctx.timing.stageTimeoutMs });
   fallback.unref?.(); handles.push(fallback);
   try {
-    updater.quitAndInstall(silent, relaunch);
+    if (isNativeUpdater(updater)) updater.quitAndInstall(silent, relaunch);
+    else updater.quitAndInstall({}, { isSilent: silent, isForceRunAfter: relaunch });
   }
   catch (error) {
     timers.clear({ timer: fallback });
@@ -243,13 +303,13 @@ function willQuit(ctx: UpdateCtx): void {
  * @complexity O(1) construction; O(n) live records per tick or final quit.
  */
 export function createAutoUpdateController(deps: AutoUpdateControllerDeps, options: AutoUpdateControllerOptions = {}): AutoUpdateController {
-  const { clock } = deps;
+  const clock: Clock = deps.clock !== undefined ? deps.clock : { nowMs: deps.now };
   const now = () => clock.nowMs();
   const ctx: UpdateCtx = {
     deps, now,
-    timers: options.timers ?? createNodeUpdateTimers(),
-    timing: { ...defaultUpdateTiming, ...options.timing },
-    messages: options.messages ?? defaultUpdateMessages,
+    timers: options.timers ?? deps.timers ?? createNodeUpdateTimers(),
+    timing: { ...defaultUpdateTiming, ...deps.timing, ...options.timing },
+    messages: options.messages ?? deps.messages ?? defaultUpdateMessages,
     startedAt: now(),
     handles: [],
     state: { started: false, stopped: false, lastCheckAt: null, checking: false, readyVersion: null, promptedVersion: null, restartRequested: false, installStarted: false },
@@ -258,9 +318,7 @@ export function createAutoUpdateController(deps: AutoUpdateControllerDeps, optio
   // Windows registers its quit handler only if this is true at download time; final-quit policy
   // later decides whether to allow installation. macOS must withhold Squirrel until the final quit.
   deps.updater.autoInstallOnAppQuit = deps.platform === 'win32';
-  const { updater } = deps;
-  updater.on('update-downloaded', info => onDownloaded({ ctx, info }));
-  updater.on('error', error => onUpdaterError({ ctx, error }));
+  registerUpdaterListeners(ctx);
   return {
     start: () => startController(ctx),
     tick: () => tick(ctx),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createElectronWindowLifecyclePort } from '../electron-window-lifecycle.js';
-import { createFakeBrowserWindowFactory } from './fixtures.js';
+import { createFakeBrowserWindowFactory } from '../testing.js';
 
 describe('createElectronWindowLifecyclePort', () => {
   it('creates a window, loads the url, and tracks it as the main window', async () => {
@@ -11,10 +11,10 @@ describe('createElectronWindowLifecyclePort', () => {
   });
 
   it('clears the main window and showMainWindow no-ops after close', async () => {
-    const { factory, windows } = createFakeBrowserWindowFactory({});
+    const { factory } = createFakeBrowserWindowFactory({});
     const port = createElectronWindowLifecyclePort({ createBrowserWindow: factory });
-    await port.createWindow({ url: 'jini://app/' });
-    windows[0]!.close();
+    const handle = await port.createWindow({ url: 'jini://app/' });
+    handle.close();
     expect(port.getMainWindow()).toBeNull();
     expect(() => port.showMainWindow()).not.toThrow();
   });
@@ -46,11 +46,12 @@ describe('createElectronWindowLifecyclePort', () => {
     expect(capturedOptions).not.toHaveProperty('height');
   });
 
-  it('exposes focus/isDestroyed delegating to the underlying BrowserWindow', async () => {
+  it('exposes hide/focus/isDestroyed delegating to the underlying BrowserWindow', async () => {
     const { factory, windows } = createFakeBrowserWindowFactory({});
     const port = createElectronWindowLifecyclePort({ createBrowserWindow: factory });
     const handle = await port.createWindow({ url: 'jini://app/' }, { show: false });
     expect(handle.isDestroyed()).toBe(false);
+    handle.hide();
     handle.focus();
     expect(windows[0]?.isDestroyed()).toBe(false);
   });
