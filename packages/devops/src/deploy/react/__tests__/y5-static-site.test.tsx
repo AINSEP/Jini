@@ -739,3 +739,115 @@ test("a credential load failure is not presented as an empty list of saved keys"
   expect(mounted.result.current.executionMode).toBeUndefined();
   expect(mounted.result.current.t("Connect")).toBe("fr/Connect");
 });
+
+test('the bound export hook executes its initial status read and uses the current locale translator', async () => {
+  const getSiteExportStatus = vi.fn(async () => completed);
+  const useExport = bindStaticExport({ hooks: {
+    useLocaleHook: () => 'fr', useFetchQuery: useInitialRead, useContentRefreshSubscription: () => {},
+  }, deps: {
+    port: { getSiteExportStatus, triggerSiteExport: vi.fn() }, translate: ({ locale, key }) => `${locale}/${key}`,
+    describeApiError: ({ e }) => String(e), exportLoadErrorMessage: ({ error }) => error,
+    exportPollErrorMessage: ({ error }) => error, exportTriggerErrorMessage: ({ error }) => error,
+    setTimeout, clearTimeout,
+  } });
+  const { result } = renderHook(() => useExport({}));
+  await act(async () => {});
+  expect(result.current.run).toEqual(completed);
+  expect(result.current.isRunning).toBe(false);
+  expect(result.current.t('Build')).toBe('fr/Build');
+  expect(getSiteExportStatus).toHaveBeenCalledExactlyOnceWith();
+});
+
+test('duplicate export triggers share the pending request and only the operator enables clean', async () => {
+  let finish!: (run: ExportRunSnapshot) => void;
+  const triggerSiteExport = vi.fn<Parameters<typeof binding>[0]['triggerSiteExport']>(() => new Promise(resolve => { finish = resolve; }));
+  const useExport = binding({ triggerSiteExport, getSiteExportStatus: async () => idle });
+  const { result } = renderHook(() => useExport({}));
+  act(() => result.current.setClean(true));
+  let first!: Promise<void>;
+  act(() => { first = result.current.trigger(); });
+  await act(() => result.current.trigger());
+  expect(result.current.triggering).toBe(true);
+  expect(triggerSiteExport.mock.calls).toEqual([[{}, { options: { clean: true } }]]);
+  await act(async () => { finish(completed); await first; });
+  expect(result.current.run).toEqual(completed);
+  expect(result.current.triggering).toBe(false);
+  expect(result.current.clean).toBe(true);
+});
+
+test('export rendering distinguishes an unloaded run and a completed run without counts', () => {
+  const props = viewProps();
+  const base = props.hooks.useStaticExportHook();
+  props.hooks.useStaticExportHook = () => ({ ...base, run: undefined, isRunning: false, triggerError: null });
+  const view = render(<StaticSiteTab {...props} />);
+  expect(screen.getByText('Not started').textContent).toBe('Not started');
+  expect(screen.queryByRole('alert')).toBeNull();
+  props.hooks.useStaticExportHook = () => ({ ...base, run: completed, isRunning: false, triggerError: null });
+  view.rerender(<StaticSiteTab {...props} />);
+  expect(screen.getByText('Export finished').textContent).toBe('Export finished');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText('Routes exported')).toBeNull();
+});
+
+test('editing a field without credential metadata keeps the draft without token validation', () => {
+  const credentialDraftError = vi.fn<CredentialBinding['deps']['credentialDraftError']>(() => 'invalid token');
+  const useCredentials = credentialBinding({ listCredentials: vi.fn(), createCredential: vi.fn(), updateCredential: vi.fn(), deleteCredential: vi.fn(), verifyCredential: vi.fn() }, [], { credentialDraftError });
+  const { result, rerender } = renderHook(({ targets }) => useCredentials({ targets }), {
+    initialProps: { targets: undefined as Parameters<ReturnType<typeof bindPublishCredentials>>[0]['targets'] },
+  });
+  act(() => result.current.setField({ providerId: 'docs', fieldName: 'account', value: 'unsaved-team' }));
+  expect(credentialDraftError).not.toHaveBeenCalled();
+  expect(result.current.rows).toBeUndefined();
+  rerender({ targets: [docsTarget] });
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.values).toEqual({ account: 'unsaved-team' });
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.error).toBeNull();
+});
+
+test('only secret fields validate edits and a secondary secret keeps the token error localized', () => {
+  const credentialDraftError = vi.fn<CredentialBinding['deps']['credentialDraftError']>(({ value }, { locale }) => `${locale}: refused ${value}`);
+  const target = { ...docsTarget, credential: { tokenField: 'token', fields: [
+    { name: 'token', label: 'Token', required: true, secret: true },
+    { name: 'account', label: 'Account', required: false },
+    { name: 'secondary', label: 'Secondary secret', required: false, secret: true },
+  ] } };
+  const useCredentials = credentialBinding({ listCredentials: vi.fn(), createCredential: vi.fn(), updateCredential: vi.fn(), deleteCredential: vi.fn(), verifyCredential: vi.fn() }, [], { credentialDraftError });
+  const { result } = renderHook(() => useCredentials({ targets: [target] }));
+  act(() => result.current.setField({ providerId: 'docs', fieldName: 'account', value: 'team' }));
+  expect(credentialDraftError).not.toHaveBeenCalled();
+  act(() => result.current.setField({ providerId: 'docs', fieldName: 'secondary', value: 'unsafe' }));
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.error).toBe('fr: refused unsafe');
+  expect(credentialDraftError.mock.calls).toEqual([[{ value: 'unsafe' }, { locale: 'fr' }]]);
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.values).toEqual({ account: 'team', secondary: 'unsafe' });
+});
+
+test('verification heals only the connected credential and keeps other provider summaries intact', async () => {
+  const foreign = { ...connection, id: 'other-provider-key', providerId: 'archive', accountLabel: 'keep label' };
+  const verdict = { status: 'valid' as const, message: 'Valid', checkedAt: '2026-11-01T00:00:00Z', accountLabel: 'healed account' };
+  const verifyCredential = vi.fn<CredentialBinding['deps']['port']['verifyCredential']>(async () => verdict);
+  const useCredentials = credentialBinding({ verifyCredential, listCredentials: vi.fn(), createCredential: vi.fn(), updateCredential: vi.fn(), deleteCredential: vi.fn() }, [connection, foreign]);
+  const { result } = renderHook(() => useCredentials({ targets: [docsTarget] }));
+  await act(() => result.current.verify('docs'));
+  expect(result.current.credentialsForProvider('docs')).toEqual([{ ...connection, accountLabel: 'healed account' }]);
+  expect(result.current.credentialsForProvider('archive')).toEqual([foreign]);
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.verification).toEqual(verdict);
+  expect(verifyCredential.mock.calls).toEqual([[{ id: 'docs-key' }]]);
+});
+
+test('credential selection stays pending until the server confirms the new default', async () => {
+  const promoted = { ...connection, id: 'new-key', accountLabel: 'New account' };
+  let finish!: (value: typeof promoted) => void;
+  const updateCredential = vi.fn<CredentialBinding['deps']['port']['updateCredential']>(() => new Promise(resolve => { finish = resolve; }));
+  const listCredentials = vi.fn<CredentialBinding['deps']['port']['listCredentials']>(async () => ({ credentials: [{ ...connection, isDefault: false }, promoted], executionMode: 'hosted-api-only' }));
+  const useCredentials = credentialBinding({ listCredentials, updateCredential, createCredential: vi.fn(), deleteCredential: vi.fn(), verifyCredential: vi.fn() }, [connection, { ...promoted, isDefault: false }]);
+  const { result } = renderHook(() => useCredentials({ targets: [docsTarget] }));
+  let selecting!: Promise<void>;
+  act(() => { selecting = result.current.selectCredential({ providerId: 'docs', credentialId: 'new-key' }); });
+  expect(result.current.credentialChangePending).toBe(true);
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.selectingCredentialId).toBe('new-key');
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.saved?.id).toBe('docs-key');
+  await act(async () => { finish(promoted); await selecting; });
+  expect(result.current.credentialChangePending).toBe(false);
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.selectingCredentialId).toBeNull();
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.saved).toEqual(promoted);
+  expect(updateCredential.mock.calls).toEqual([[{ id: 'new-key', input: { isDefault: true } }]]);
+});
