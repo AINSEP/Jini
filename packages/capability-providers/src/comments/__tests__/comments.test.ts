@@ -8,6 +8,7 @@ const definition: CommentsProviderDefinition = { id: 'local', label: 'Local', ki
   settingsSchema: [{ key: 'key', label: 'Key', kind: 'secret', required: true }] };
 const adapter: CommentsProviderAdapter = { kind: 'stored', renderer: { renderThread: async () => ({ html: 'approved' }) },
   submission: { submit: async () => ({ ok: true, id: 'c', status: 'pending' }) }, moderation: {
+    listQueue: async () => ({ items: [], nextCursor: null }), get: async () => null,
     apply: async () => ({ ok: true }), purge: async () => ({ ok: true }),
   } };
 function harness() {

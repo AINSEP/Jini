@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { oauthCallbackPageResponse, type OAuthCallbackPageRenderer } from "../oauth-callback-page.js";
+import { OAUTH_CALLBACK_FAILURE_REASONS, oauthCallbackPageResponse, type OAuthCallbackPageRenderer } from "../oauth-callback-page.js";
 
 /** @file The shared callback-page response: fixed headers, the injected renderer's markup, nothing from the request. */
 
@@ -25,4 +25,9 @@ describe("oauthCallbackPageResponse", () => {
     expect(response.headers.getSetCookie()).toEqual(["a=; Max-Age=0", "b=; Max-Age=0"]);
   });
 
+  it("closes the failure vocabulary over exactly the eight reasons the hosts render", () => {
+    expect([...OAUTH_CALLBACK_FAILURE_REASONS].sort()).toEqual([
+      "account_unchanged", "browser_mismatch", "exchange_failed", "no_state", "provider_denied", "rate_limited", "server_unknown", "state_expired",
+    ]);
+  });
 });

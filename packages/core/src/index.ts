@@ -5,7 +5,7 @@ export * from './bindings.js';
 // Named (not `export *`) deliberately: `daemon.ts` also exports `AnyPack`/`RequiredTokenIds`/
 // `MissingTokenIds`, which stay package-internal (see `composition.ts`'s module doc) — a wildcard
 // re-export here would leak them onto this public entry point.
-export type { Daemon, DaemonConfig } from './daemon.js';
+export type { Daemon, DaemonConfig, DaemonOptions } from './daemon.js';
 export { createDaemon } from './daemon.js';
 export type { PackDisposalFailure } from './pack-lifecycle.js';
 export { disposePacks, registerPackTools } from './pack-lifecycle.js';
@@ -16,9 +16,13 @@ export {
   SECRET_SHAPE_PATTERNS,
   createPrivateKeyLineRedactor,
   AGENT_FAILURE_SECRET_SHAPE_RE,
+  CREDENTIAL_FILE_DENY_SEGMENTS,
+  LOCAL_OWNER_PROXY_MARKER_PREFIXES,
+  LOCAL_OWNER_PROXY_MARKER_HEADERS,
 } from './secret-shapes.js';
 export {
   type SecretRedactionPattern,
+  GENERATED_MARKER_RE,
   type SecretRedactionOptions,
   LABELED_SECRET_RE,
   OPAQUE_TOKEN_RE,

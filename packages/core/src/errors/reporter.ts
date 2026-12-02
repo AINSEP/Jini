@@ -19,6 +19,7 @@ import { toIsoDateTime, type Clock } from '../primitives/time.js';
 import { redactSecrets } from '../redact.js';
 import { type SecretRedactionOptions } from '../redaction-patterns.js';
 import type { UserFacingError } from '../user-facing-error.js';
+import type { ApprovedCause } from './approved-cause.js';
 import type { ErrorCatalog, ErrorMatch } from './catalog.js';
 import { discloseIncident, type ErrorAudience } from './disclosure.js';
 import { observed } from './idioms.js';
@@ -45,6 +46,7 @@ export interface DescribeFailureOptions {
   readonly errorId?: string;
   /** Defaults to `'anonymous'`. Set it only after authentication (and, for `'authorized'`, this operation's permission check) has passed. */
   readonly audience?: ErrorAudience;
+  readonly approvedCause?: ApprovedCause;
   /** Secrets known to this call (a token the request carried), blanked wherever they appear. */
   readonly exactSecrets?: readonly string[];
   /** Fixed labels for the incident record and report (`http.route: '/runs/:id'`). Values that are not short fixed-shape labels are dropped. */
@@ -294,7 +296,7 @@ function describeFailure(
     : { errorId: optional.errorId, label: attempt({ read: () => headLabel({ error: required.error, describer: context.describer }), fallback: 'Error' }) };
   const failure = attempt({ fallback: undefined, read: () => discloseIncident(
     { audience, step: required.step, label: incident.label, errorId: incident.errorId, fallback: required.fallback, versions: context.ports.versions },
-    { redaction: redactionFor({ context, exactSecrets: optional.exactSecrets }), ...(incident.time === undefined ? {} : { time: incident.time }) }) });
+    { redaction: redactionFor({ context, exactSecrets: optional.exactSecrets }), ...(optional.approvedCause === undefined ? {} : { approvedCause: optional.approvedCause }), ...(incident.time === undefined ? {} : { time: incident.time }) }) });
   return incidentResponse({ fallback: required.fallback, errorId: incident.errorId, ...(failure === undefined ? {} : { failure }) });
 }
 

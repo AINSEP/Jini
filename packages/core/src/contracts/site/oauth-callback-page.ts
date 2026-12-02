@@ -28,6 +28,11 @@ export type OAuthCallbackFailureReason =
   | "server_unknown"
   | "account_unchanged";
 
+/** Every member of {@link OAuthCallbackFailureReason}, for hosts that key their copy table by it. */
+export const OAUTH_CALLBACK_FAILURE_REASONS: readonly OAuthCallbackFailureReason[] = [
+  "rate_limited", "no_state", "state_expired", "browser_mismatch", "provider_denied", "exchange_failed", "server_unknown", "account_unchanged",
+];
+
 /** What one callback page announces: which of the two FIXED copy variants, its `postMessage` type and, on failure, the reason. */
 export interface OAuthCallbackPageArgs {
   /** Chooses which of the two FIXED copy variants is rendered. Never derived from request data. */

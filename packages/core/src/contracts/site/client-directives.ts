@@ -13,4 +13,11 @@ export interface ToolConfirmationDirective {
   readonly summary: string;
 }
 
-export type ClientDirective = ToolConfirmationDirective;
+/** A tool-raised UI surface (`resource` is opaque to the transport). */
+export interface UiSurfaceDirective {
+  readonly kind: "ui_surface";
+  readonly toolId: string;
+  readonly resource: unknown;
+}
+
+export type ClientDirective = ToolConfirmationDirective | UiSurfaceDirective;

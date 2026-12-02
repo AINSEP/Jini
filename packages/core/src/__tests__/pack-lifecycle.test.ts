@@ -36,8 +36,9 @@ describe('registerPackTools', () => {
     const daemon = composeUnsafe({ packs, bindings: bindings({}) });
     const registry = createToolRegistry({});
 
-    registerPackTools({ registry, packs, daemon: daemon as never });
+    const registered = registerPackTools({ registry, packs, daemon: daemon as never });
 
+    expect(registered.map((r) => r.descriptor.id)).toEqual(['a.one', 'a.two', 'b.one']);
     expect(registry.list({}).map((d) => d.id)).toEqual(['a.one', 'a.two', 'b.one']);
   });
 
@@ -69,8 +70,9 @@ describe('registerPackTools', () => {
     const packs = [httpOnly] as const;
 
     const registry = createToolRegistry({});
-    registerPackTools({ registry, packs, daemon: composeUnsafe({ packs, bindings: bindings({}) }) as never });
+    const registered = registerPackTools({ registry, packs, daemon: composeUnsafe({ packs, bindings: bindings({}) }) as never });
 
+    expect(registered).toEqual([]);
     expect(registry.list({})).toEqual([]);
   });
 

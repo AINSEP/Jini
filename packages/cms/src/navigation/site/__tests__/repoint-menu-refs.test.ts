@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import type { NavItemNode, NavMenuEntry } from "../../index.js";
-import { menuHoldersReferencing, repointMenuItems } from "../repoint-menu-refs.js";
+import { menuHoldersReferencing, repointMenuItems, type MenuRepointReplacement } from "../repoint-menu-refs.js";
 
 /**
  * @file R1 (`plan-publish-repoint-menus-2026-09-24.md` §3) — direct unit tests for the pure tree
@@ -43,7 +43,7 @@ function termRefItem(overrides: Partial<NavItemNode> = {}): NavItemNode {
   };
 }
 
-function replacementMap(entries: Record<string, string>): ReadonlyMap<string, string> {
+function replacementMap(entries: Record<string, MenuRepointReplacement>): ReadonlyMap<string, MenuRepointReplacement> {
   return new Map(Object.entries(entries));
 }
 
@@ -67,7 +67,7 @@ function makeMenu(overrides: Partial<NavMenuEntry> & { id: string }): NavMenuEnt
 
 test("repointMenuItems() repoints a top-level entryRef target", () => {
   const items = [entryRefItem({ id: "item-1", entryId: "post-old" })];
-  const replacements = replacementMap({ "post-old": "post-new" });
+  const replacements = replacementMap({ "post-old": { newId: "post-new", entityType: "post" } });
 
   const result = repointMenuItems({ items, replacements });
 
@@ -78,7 +78,7 @@ test("repointMenuItems() repoints a top-level entryRef target", () => {
 
 test("repointMenuItems() retains the page hint and last-known URL when ids change on import", () => {
   const target = { kind: "entryRef" as const, entryId: "page-old", entryType: "page", lastKnownHref: "/about" };
-  const result = repointMenuItems({ items: [{ id: "about", target }], replacements: replacementMap({ "page-old": "page-new" }) });
+  const result = repointMenuItems({ items: [{ id: "about", target }], replacements: replacementMap({ "page-old": { newId: "page-new", entityType: "page" } }) });
   assert.deepEqual(result.items[0]!.target, { ...target, entryId: "page-new" });
 });
 
@@ -96,7 +96,7 @@ test("repointMenuItems() repoints a nested children grandchild", () => {
       ],
     },
   ] satisfies NavItemNode[];
-  const replacements = replacementMap({ "post-old": "post-new" });
+  const replacements = replacementMap({ "post-old": { newId: "post-new", entityType: "post" } });
 
   const result = repointMenuItems({ items, replacements });
 
@@ -107,7 +107,7 @@ test("repointMenuItems() repoints a nested children grandchild", () => {
 
 test("repointMenuItems() leaves url/route/termRef targets untouched", () => {
   const items = [urlItem(), routeItem(), termRefItem()];
-  const replacements = replacementMap({ "post-old": "post-new" });
+  const replacements = replacementMap({ "post-old": { newId: "post-new", entityType: "post" } });
 
   const result = repointMenuItems({ items, replacements });
 
@@ -124,7 +124,7 @@ test("repointMenuItems() leaves id/label/attrs byte-equal on a repointed item", 
       attrs: { openInNewTab: true, cssClass: "nav-link" },
     }),
   ];
-  const replacements = replacementMap({ "post-old": "post-new" });
+  const replacements = replacementMap({ "post-old": { newId: "post-new", entityType: "post" } });
 
   const result = repointMenuItems({ items, replacements });
 
@@ -135,7 +135,7 @@ test("repointMenuItems() leaves id/label/attrs byte-equal on a repointed item", 
 
 test("repointMenuItems() with no match returns count 0 and the input items unchanged", () => {
   const items = [entryRefItem({ id: "item-1", entryId: "post-unrelated" }), urlItem()];
-  const replacements = replacementMap({ "post-old": "post-new" });
+  const replacements = replacementMap({ "post-old": { newId: "post-new", entityType: "post" } });
 
   const result = repointMenuItems({ items, replacements });
 
@@ -149,7 +149,7 @@ test("repointMenuItems() counts two items pointing at the same old id as count 2
     entryRefItem({ id: "item-1", entryId: "post-old" }),
     entryRefItem({ id: "item-2", entryId: "post-old" }),
   ];
-  const replacements = replacementMap({ "post-old": "post-new" });
+  const replacements = replacementMap({ "post-old": { newId: "post-new", entityType: "post" } });
 
   const result = repointMenuItems({ items, replacements });
 
@@ -161,7 +161,7 @@ test("repointMenuItems() counts two items pointing at the same old id as count 2
 test("repointMenuItems() never mutates its input array or items", () => {
   const original = entryRefItem({ id: "item-1", entryId: "post-old" });
   const items = [original];
-  const replacements = replacementMap({ "post-old": "post-new" });
+  const replacements = replacementMap({ "post-old": { newId: "post-new", entityType: "post" } });
 
   repointMenuItems({ items, replacements });
 
@@ -293,7 +293,7 @@ test("repointMenuItems() preserves empty children and shares an unchanged nested
   const leaf = entryRefItem({ id: "unrelated", entryId: "keep", children: [] });
   const branch = urlItem({ children: [leaf] });
   const items = [branch];
-  const result = repointMenuItems({ items, replacements: replacementMap({ old: "new" }) });
+  const result = repointMenuItems({ items, replacements: replacementMap({ old: { newId: "new", entityType: "page" } }) });
   assert.equal(result.count, 0);
   assert.equal(result.items, items);
   assert.equal(result.items[0], branch);
@@ -304,7 +304,7 @@ test("repointMenuItems() preserves empty children and shares an unchanged nested
 test("repointMenuItems() changing only a parent shares its unchanged children", () => {
   const children = [urlItem()];
   const original = entryRefItem({ entryId: "old", children });
-  const result = repointMenuItems({ items: [original], replacements: replacementMap({ old: "new" }) });
+  const result = repointMenuItems({ items: [original], replacements: replacementMap({ old: { newId: "new", entityType: "page" } }) });
   assert.equal(result.count, 1);
   assert.deepEqual(result.items[0]!.target, { kind: "entryRef", entryId: "new" });
   assert.equal(result.items[0]!.children, children);
@@ -323,7 +323,7 @@ test("menuHoldersReferencing() ignores unmatched entry refs and empty children a
 
 test("empty menu collections and empty item arrays preserve the no-change contract", () => {
   const items: readonly NavItemNode[] = [];
-  const result = repointMenuItems({ items, replacements: replacementMap({ old: "new" }) });
+  const result = repointMenuItems({ items, replacements: replacementMap({ old: { newId: "new", entityType: "page" } }) });
   assert.equal(result.count, 0);
   assert.equal(result.items, items);
   assert.deepEqual(menuHoldersReferencing({ menus: [], ids: ["old"] }), []);

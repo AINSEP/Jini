@@ -117,6 +117,8 @@ function markerSource(categories: Iterable<string>): string {
 }
 
 export const GENERATED_MARKER = markerSource(GENERATED_CATEGORIES);
+/** Every marker redact can generate from its built-in categories; consumers normalize only these. */
+export const GENERATED_MARKER_RE = new RegExp(GENERATED_MARKER, 'g');
 
 // Credit card sweep is special: a naive 13-19 digit run matches a lot of
 // non-card numbers (timestamps, IDs, hashes). We isolate the candidate

@@ -5,6 +5,6 @@ export {
   type SecretShapePattern,
 } from './secret-shapes.js';
 export {
-  LABELED_SECRET_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE,
+  GENERATED_MARKER_RE, LABELED_SECRET_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE,
   type SecretRedactionPattern, type SecretRedactionOptions,
 } from './redaction-patterns.js';

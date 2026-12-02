@@ -29,6 +29,11 @@ export interface CommentThreadRendererPort {
     optional?: { nonce?: string; cursor?: string }): Promise<{ html: string; scripts?: readonly CommentThreadScript[] }>;
 }
 export interface CommentModerationPort {
+  listQueue(required: { siteId: string; status: CommentStatus; limit: number; cursor?: string | null }, optional?: Record<string, never>): Promise<{
+    items: readonly { id: string; entryId: string; status: CommentStatus; authorName: string; bodyText: string; version: number }[];
+    nextCursor: string | null;
+  }>;
+  get(required: { siteId: string; id: string }, optional?: Record<string, never>): Promise<{ id: string; entryId: string; status: CommentStatus; authorName: string; bodyText: string; version: number } | null>;
   apply(required: { siteId: string; id: string; expectedVersion: number; action: 'approve' | 'mark_spam' | 'trash' | 'restore'; actorPrincipalId: string; actorPluginId?: string | null; note: string | null }, optional?: Record<string, never>): Promise<
     { ok: true } | { ok: false; reason: 'not-found' | 'conflict'; currentVersion?: number | undefined }>;
   purge(required: { siteId: string; id: string; actorPrincipalId: string; note: string | null }, optional?: Record<string, never>): Promise<

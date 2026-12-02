@@ -611,8 +611,7 @@
  },
  "./admin-http/routes/external-mcp/oauth": {
   "types": "./dist/admin-http/routes/external-mcp/oauth.d.ts",
-  "symbols": {
-  }
+  "symbols": {}
  },
  "./admin-http/routes/external-mcp/oauth-disconnect": {
   "types": "./dist/admin-http/routes/external-mcp/oauth-disconnect.d.ts",
@@ -625,8 +624,7 @@
  },
  "./admin-http/routes/external-mcp/probe": {
   "types": "./dist/admin-http/routes/external-mcp/probe.d.ts",
-  "symbols": {
-  }
+  "symbols": {}
  },
  "./admin-http/routes/external-mcp/put": {
   "types": "./dist/admin-http/routes/external-mcp/put.d.ts",
@@ -2701,8 +2699,8 @@
    "WorkspaceAdminRouteDeps": "interface:e915878f48",
    "WorkspaceRoutePrincipal": "interface:4983ad437d",
    "authorizeWorkspaceManage": "function:63cd42a7f0",
-   "workspaceRefusal": "function:2274cbe3e3",
-   "workspaceCreateFailure": "function:bb2bfd4315"
+   "workspaceCreateFailure": "function:bb2bfd4315",
+   "workspaceRefusal": "function:2274cbe3e3"
   }
  },
  "./admin-http/routes/workspace/get": {
@@ -4806,6 +4804,7 @@
  "./navigation/site/repoint-menu-refs": {
   "types": "./dist/navigation/site/repoint-menu-refs.d.ts",
   "symbols": {
+   "MenuRepointReplacement": "interface:b6d262b01c",
    "menuHoldersReferencing": "function:5fa27ddc55",
    "repointMenuItems": "function:8c59dc0103"
   }
@@ -5460,7 +5459,10 @@
  "./public-http/http/site/render/value-readers": {
   "types": "./dist/public-http/http/site/render/value-readers.d.ts",
   "symbols": {
-   "isObject": "function:654e395519"
+   "arr": "function:015b3f9738",
+   "isObject": "function:654e395519",
+   "obj": "function:2960a14d59",
+   "str": "function:c90112bb62"
   }
  },
  "./public-http/http/site/render/widgets/media": {

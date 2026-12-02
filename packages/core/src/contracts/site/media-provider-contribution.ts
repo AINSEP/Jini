@@ -3,13 +3,17 @@
  * its models and the adapters serving its routes) can be registered without the host's neutral code
  * naming that vendor.
  *
- * Plugins see the smallest context and credentials their adapters need. Built-in adapters can
- * specialize the same contract with the richer values supplied by the host's dispatch engine.
+ * Why structural, not imported: a plugin cannot import the host's dispatch package, so every shape a
+ * contribution touches is restated here at the smallest size the adapters need. The host's own richer
+ * request/context types are assignable to these (a function taking fewer fields accepts more).
  *
  * Wire helpers arrive as {@link MediaWirePort} through provider initialization, so a vendor's adapter
  * reuses the host's request builder, response parsing and safe download instead of copying them.
  */
 import type { MediaModel, MediaProvider } from './media-providers-catalog.js';
+
+/** The `contract` name a media plugin registers under. */
+export const MEDIA_PROVIDER_CONTRACT_ID = 'media';
 
 /** The slice of one generation request an adapter reads. */
 export interface MediaRenderContext {
