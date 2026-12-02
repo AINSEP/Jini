@@ -43,17 +43,17 @@ class AdminWorkspaceRefusal extends Error {
   constructor(readonly reply: AdminWorkspaceRefusalReply) { super("workspace was not found"); }
 }
 
-/** The workspace refusal (`rejectForeignWorkspace`'s rule, including its `?? ""` fallback): the
- *  shared 404, or the mount's legacy {@link AdminJsonRouteMountOptions.workspaceRefusal}.
+/** Compare the host's requested workspace with the mounted ID, preserving the `?? ""` fallback.
+ *  The mount's legacy refusal overrides the host's default reply.
  * @complexity O(1). */
 function refuseForeignWorkspace<H extends AdminHostTypes>(
   { raw, deps, options, host }: { host: AdminRequestHostPorts<H>; raw: RouteInputContext; deps: AdminJsonRoutePortDeps; options: AdminJsonRouteMountOptions<H> },
   _optional: Record<string, never> = {},
 ): void {
-  const requested = String(raw.params.workspaceId ?? "");
+  const requested = String(host.requestedWorkspaceId({ raw }) ?? "");
   if (requested === deps.workspaceId) return;
   if (options.workspaceRefusal) throw new AdminWorkspaceRefusal(options.workspaceRefusal({ workspaceId: deps.workspaceId, requested }));
-  throw host.refusal({ reply: { status: 404, body: { error: "workspace was not found" } } });
+  throw host.refusal({ reply: host.defaultWorkspaceRefusal({ workspaceId: deps.workspaceId, requested }) });
 }
 
 /** The mode one permission is answered by: its override, else the mount default (`"guarded"`).
@@ -216,8 +216,8 @@ export function bindAdminRequestPorts<H extends AdminHostTypes>({ host }: { host
   const adminJsonRoutePorts = createAdminJsonRoutePorts({});
   return { createAdminJsonRoutePorts, adminJsonRoutePorts,
     adminPortsFor: ({ path, options, requireSameOrigin }: { path: string; options: AdminJsonRouteMountOptions<H>; requireSameOrigin?: boolean }, optional: { reporter?: AdminReporter } = {}): AdminRoutePorts<H> => {
-      // A path without :workspaceId is deployment-level and never ran the workspace guard.
-      const workspaceScoped = path.includes(':workspaceId');
+      // The host owns route syntax and decides which paths need the workspace guard.
+      const workspaceScoped = host.isWorkspaceScoped({ path });
       const customized = Object.values(options).some(value => value !== undefined);
       return optional.reporter || customized || !workspaceScoped ? createAdminJsonRoutePorts({ ...options, workspaceScoped, ...(requireSameOrigin === undefined ? {} : { requireSameOrigin }) }, optional) : adminJsonRoutePorts;
     },

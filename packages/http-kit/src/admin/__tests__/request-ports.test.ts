@@ -11,10 +11,13 @@ const raw: RouteInputContext = { params: { workspaceId: 'local' }, query: {}, bo
 const gate = { message: 'Session required', permission: 'keys.manage' };
 
 /** These are the former host policy cases, exercised with opaque objects and injected writers. */
-function fixture({ options = {} }: { options?: AdminJsonRouteMountOptions<Host> } = {}, _optional = {}) {
+function fixture({ options = {}, hostOverrides = {} }: { options?: AdminJsonRouteMountOptions<Host>; hostOverrides?: Partial<AdminRequestHostPorts<Host>> } = {}, _optional = {}) {
   const authorize = vi.fn<AuthorizeFn>(async () => ({ allowed: true, reason: 'ok' }));
   const deps = { workspaceId: 'local', authorize };
   const host: AdminRequestHostPorts<Host> = {
+    isWorkspaceScoped: ({ path }, _optional = {}) => path.includes(':workspaceId'),
+    requestedWorkspaceId: ({ raw }, _optional = {}) => raw.params.workspaceId,
+    defaultWorkspaceRefusal: (_required, _optional = {}) => ({ status: 404, body: { error: 'workspace was not found' } }),
     refusal: ({ reply }) => new RouteRefusalError(reply),
     refusalFor: ({ error }) => error instanceof RouteRefusalError ? error : undefined,
     hasPrincipal: ({ res }) => Boolean(res.principal),
@@ -29,6 +32,7 @@ function fixture({ options = {} }: { options?: AdminJsonRouteMountOptions<Host> 
     writeReturnedFailure: vi.fn(), requestFacts: vi.fn(),
     missingPrincipal: () => new Error('missing principal'),
     forbidden: ({ permission }) => ({ status: 403, body: { error: 'denied', permission } }),
+    ...hostOverrides,
   };
   const binding = bindAdminRequestPorts<Host>({ host });
   const ports = binding.createAdminJsonRoutePorts(options);
@@ -78,7 +82,12 @@ it('can run credential admission before the workspace without skipping either ga
   try { ports.authenticate({ raw: foreign, deps, res }); throw new Error('expected refusal'); }
   catch (error) { expect(error).toMatchObject({ response: { status: 403 } }); }
   res.kind = 'session';
-  expect(() => ports.authenticate({ raw: foreign, deps, res })).toThrow(/workspace/);
+  let refusal: unknown;
+  try { ports.authenticate({ raw: foreign, deps, res }); }
+  catch (error) { refusal = error; }
+  expect(refusal).toBeInstanceOf(RouteRefusalError);
+  expect(refusal).toHaveProperty('response.status', 404);
+  expect(refusal).toHaveProperty('response.body.error', 'workspace was not found');
 });
 
 it('defers only missing principals; authorization fails closed after parsing', async () => {
@@ -203,4 +212,46 @@ it('route-specific failure and refusal writers retain precedence over incident f
   ports.onError({ res, error: refusal });
   expect(refusalWriter).toHaveBeenCalledWith({ res, error: refusal });
   expect(failureWriter).toHaveBeenCalledOnce(); expect(host.sendFailure).not.toHaveBeenCalled();
+});
+
+it('uses the injected route scope, workspace selector and default refusal envelope', () => {
+  const defaultWorkspaceRefusal = vi.fn(() => ({ status: 409, body: { error: 'tenant unavailable' } }));
+  const { binding, deps } = fixture({ hostOverrides: {
+    isWorkspaceScoped: ({ path }, _optional = {}) => path.includes(':tenantKey'),
+    requestedWorkspaceId: ({ raw }, _optional = {}) => raw.params.tenantKey,
+    defaultWorkspaceRefusal,
+  } });
+  const scoped = binding.adminPortsFor({ path: '/tenants/:tenantKey', options: {} });
+  expect(scoped).toBe(binding.adminJsonRoutePorts);
+  expect(() => scoped.workspace({ raw: { ...raw, params: { tenantKey: 'local', workspaceId: 'ignored' } }, deps })).not.toThrow();
+  const res: Response = {};
+  try { scoped.workspace({ raw: { ...raw, params: { tenantKey: 'foreign', workspaceId: 'local' } }, deps }); }
+  catch (error) { scoped.onError({ res, error }); }
+  expect(res.written).toEqual({ status: 409, body: { error: 'tenant unavailable' } });
+  expect(defaultWorkspaceRefusal).toHaveBeenCalledWith({ workspaceId: 'local', requested: 'foreign' });
+  const unscoped = binding.adminPortsFor({ path: '/:workspaceId', options: {} });
+  expect(unscoped).not.toBe(binding.adminJsonRoutePorts);
+  expect(() => unscoped.workspace({ raw, deps })).not.toThrow();
+  expect(defaultWorkspaceRefusal).toHaveBeenCalledOnce();
+});
+
+it('normalizes nullish injected IDs to empty strings and preserves string coercion', () => {
+  for (const value of [undefined, null, '', 0]) {
+    const { ports, deps, host } = fixture({ hostOverrides: { requestedWorkspaceId: (_required, _optional = {}) => value } });
+    const workspaceId = value === 0 ? '0' : '';
+    expect(() => ports.workspace({ raw, deps: { ...deps, workspaceId } })).not.toThrow();
+    expect(host.recordFacts).not.toHaveBeenCalled();
+  }
+});
+
+it('keeps mount workspace refusals ahead of the injected default', () => {
+  const defaultWorkspaceRefusal = vi.fn();
+  const workspaceRefusal = vi.fn(() => ({ status: 410 }));
+  const { ports, deps, host } = fixture({ options: { workspaceRefusal }, hostOverrides: { defaultWorkspaceRefusal } });
+  const res: Response = {};
+  try { ports.workspace({ raw: { ...raw, params: {} }, deps }); }
+  catch (error) { ports.onError({ res, error }); }
+  expect(workspaceRefusal).toHaveBeenCalledWith({ workspaceId: 'local', requested: '' });
+  expect(host.writeWorkspaceRefusal).toHaveBeenCalledWith({ res, reply: { status: 410 } });
+  expect(defaultWorkspaceRefusal).not.toHaveBeenCalled();
 });

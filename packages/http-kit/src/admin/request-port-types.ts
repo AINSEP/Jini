@@ -26,6 +26,12 @@ export interface AdminRoutePorts<H extends AdminHostTypes> {
 }
 
 export interface AdminRequestHostPorts<H extends AdminHostTypes> {
+  /** The host decides which mounted paths carry workspace scope. */
+  isWorkspaceScoped(required: { path: string }, optional?: Record<string, never>): boolean;
+  /** Read the host's workspace selector; nullish values normalize to an empty ID before comparison. */
+  requestedWorkspaceId(required: { raw: RouteInputContext }, optional?: Record<string, never>): unknown;
+  /** Default caller-safe reply when a requested workspace differs from the mounted workspace. */
+  defaultWorkspaceRefusal(required: AdminWorkspaceRefusalArgs, optional?: Record<string, never>): { status: number; body: unknown };
   refusal(required: { reply: { status: number; body: unknown } }): Error;
   refusalFor(required: { error: unknown }): RouteRefusalError | undefined;
   hasPrincipal(required: { res: H['response'] }): boolean;
@@ -100,8 +106,8 @@ export interface AdminJsonRouteMountOptions<H extends AdminHostTypes> {
    *  registration on a `requireSameOrigin` spec: http-kit's same-origin gate sits between the workspace
    *  and authenticate ports, so moving the workspace check would silently reorder it too. */
   authenticateBeforeWorkspace?: boolean;
-  /** Opt-in (w4-routes K): the route's own legacy workspace refusal instead of the shared
-   *  `{ error: "workspace was not found" }` 404. A reply without `body` is `res.sendStatus(status)`
+  /** Opt-in (w4-routes K): the route's own legacy workspace refusal instead of the injected
+   *  host default. A reply without `body` is `res.sendStatus(status)`
    *  (Express's status text as `text/plain`, site-backups); with `body`, `res.status(status).json(body)`
    *  (the `{ code: "NOT_FOUND", message }` routes). Given the mounted and the requested workspace ids. */
   workspaceRefusal?: (args: AdminWorkspaceRefusalArgs) => AdminWorkspaceRefusalReply;
