@@ -629,7 +629,7 @@ for (const kind of ["post", "page"] as const) {
       const meta = await getEntryMeta(deps, { workspaceId: WORKSPACE, entryId: "post-1" });
       assert.deepEqual(meta.openGraph, {
         title: "Hello World", description: "An excerpt body.", type: kind === "page" ? "website" : "article",
-        url: "/hello-world", image: withSiteImage ? "https://cdn.example/site-default.jpg" : undefined,
+        url: "/hello-world", image: withSiteImage ? "https://cdn.example/site-default.jpg" : undefined, siteName: undefined,
         ...(withSiteImage ? { imageSource: "default" } : {}),
       });
       assert.deepEqual(meta.twitter, {
