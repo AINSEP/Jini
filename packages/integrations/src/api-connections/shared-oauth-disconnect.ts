@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ApiConnectionError, disconnectApiConnection, type ApiConnectionHooks } from './index.js';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { KeyAttachments, ProjectKeyTransaction } from '@jini-ai/core/contracts/site/project-key-attachments';
@@ -27,6 +28,22 @@ export type DisconnectOwner = {
   digest: (required: { text: string }, optional?: Empty) => string;
   copy: { changed: string; revocationUnavailable: string };
 };
+
+const nodeDigest: DisconnectOwner['digest'] = ({ text }, _optional = {}) => createHash('sha256').update(text).digest('hex');
+
+/** Bind a Node host's owner identity and copy once; storage, grants, clock and transaction remain caller ports.
+ * SHA-256 preserves existing confirmation digests; hosts may inject their own digest port.
+ */
+export function createNodeSharedOAuthDisconnect(required: Pick<DisconnectOwner, 'ownerWorkspaceId' | 'copy'>,
+  optional: { digest?: DisconnectOwner['digest'] } = {}) {
+  const owner = { ...required, digest: optional.digest ?? nodeDigest };
+  return {
+    inspectSharedOAuthDisconnect: (input: Omit<Parameters<typeof inspectSharedOAuthDisconnect>[0], keyof typeof owner>, _optional: Empty = {}) =>
+      inspectSharedOAuthDisconnect({ ...input, ...owner }),
+    disconnectSharedOAuth: (input: Omit<Parameters<typeof disconnectSharedOAuth>[0], keyof typeof owner>, options: { revoke?: ApiConnectionHooks['revoke'] } = {}) =>
+      disconnectSharedOAuth({ ...input, ...owner }, options),
+  };
+}
 export interface SharedOAuthDisconnectInspection {
   context: SharedOAuthDisconnectContext;
   record: NonNullable<Awaited<ReturnType<DisconnectDeps['records']['read']>>>;
