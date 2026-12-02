@@ -165,6 +165,8 @@ export function resolveDaemonPluginPreviewsDir(
 
 export interface ResolveDataDirOptions {
   requireExplicit?: boolean;
+  /** Environment the error message's user-name fallback is read from; defaults to `process.env`. */
+  env?: NodeJS.ProcessEnv | undefined;
 }
 
 /**
@@ -175,11 +177,11 @@ export interface ResolveDataDirOptions {
  */
 export function resolveDataDir(
   { config, raw, projectRoot }: { config: ResourcePathsConfig; raw: string | undefined; projectRoot: string },
-  options: ResolveDataDirOptions = {},
+  { requireExplicit, env = process.env }: ResolveDataDirOptions = {},
 ): string {
   const value = raw?.trim();
   if (!value) {
-    if (options.requireExplicit) {
+    if (requireExplicit) {
       throw new Error(`${config.dataDirEnvVar} is required when sandboxing is enabled`);
     }
     return path.join(projectRoot, config.defaultDataDirName);
@@ -195,7 +197,7 @@ export function resolveDataDir(
       try {
         return os.userInfo().username;
       } catch {
-        return process.env.USER ?? process.env.LOGNAME ?? 'unknown';
+        return env.USER ?? env.LOGNAME ?? 'unknown';
       }
     })();
     const parentDir = path.dirname(resolved);
