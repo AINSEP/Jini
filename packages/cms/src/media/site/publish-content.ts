@@ -325,5 +325,7 @@ export function createBoundMediaPublishContributor(
 
 /** Compatibility for hosts that bind once and request fresh contributors at registration time. */
 export function bindMediaPublishContributor(required: MediaPublishBindings, _optional: Record<string, never> = {}) {
-  return { contributeMediaPublish: () => createBoundMediaPublishContributor(required) };
+  // Bind once: replacing a host's top-level dependency must not change later registrations.
+  const bindings = { ...required };
+  return { contributeMediaPublish: () => createBoundMediaPublishContributor(bindings) };
 }

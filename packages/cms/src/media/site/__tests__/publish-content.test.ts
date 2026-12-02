@@ -64,6 +64,28 @@ it("the bound contributor records the normalized video's sniffed content type", 
   expect(f.createBlobWriteBindings).toHaveBeenCalledWith({ blobStore: f.blobStore, bytesMatchSha256 });
 });
 
+it.each([false, true])("compatibility binding keeps its upload caps after replacement (prior contributor: %s)", async (requestBeforeReplacement) => {
+  const f = await boundFixture();
+  const bindings = { createRepoPublishHandler, sha256: { bytesMatchSha256, isValidSha256Hex },
+    createHash, createBlobWriteBindings: f.createBlobWriteBindings, uploadCaps: f.uploadCaps };
+  const { contributeMediaPublish: bound } = bindMediaPublishContributor(bindings);
+  const prior = requestBeforeReplacement ? bound() : undefined;
+  // Both caps reject these bytes if a registration reads the host's replacement object.
+  bindings.uploadCaps = { maxUploadBytes: 1, maxVideoUploadBytes: 1 };
+  const contributor = bound();
+  const next = bound();
+  expect(contributor).not.toBe(next);
+  expect(contributor).not.toBe(prior);
+  for (const candidate of [prior, contributor, next]) {
+    if (!candidate) continue;
+    const fresh = await boundFixture();
+    const handler = candidate.build(fresh.deps);
+    await handler.apply({ entity: fresh.entity, expectedVersion: undefined, principalId: "human", idempotencyKey: "snapshot" });
+    expect(await fresh.repo.findById({ workspaceId: "site", id: "video" })).toMatchObject({ source: fresh.record.source });
+  }
+  expect(bindings.uploadCaps).toEqual({ maxUploadBytes: 1, maxVideoUploadBytes: 1 });
+});
+
 it("the bound contributor refuses Library documents and missing blobs without writes", async () => {
   const f = await boundFixture();
   const insert = vi.spyOn(f.repo, "insertIfAbsent");
