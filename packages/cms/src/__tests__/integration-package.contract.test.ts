@@ -18,6 +18,12 @@ it('keeps exports and entry runtime metadata synchronized', () => {
   expect(manifest.jini.entries['./presentation/page-head']).toBe('universal');
   expect(manifest.jini.entries['./forms/result-query']).toBe('universal');
   expect(manifest.jini.entries['./forms/result-flash']).toBe('universal');
+  expect(manifest.jini.entries['./public-http/routes/site/pages/response-markup']).toBe('universal');
+  expect(manifest.exports['./public-http/routes/site/pages/response-markup']).toEqual({
+    types: './dist/public-http/routes/site/pages/response-markup.d.ts',
+    import: './dist/public-http/routes/site/pages/response-markup.js',
+    default: './dist/public-http/routes/site/pages/response-markup.js',
+  });
   expect(manifest.jini.entries['./themes/preview/refresh']).toBe('node');
   expect(manifest.jini.entries['./core/tools']).toBe('universal');
   expect(manifest.jini.entries['./media/import']).toBe('universal');

@@ -417,6 +417,7 @@ content-model · [README](packages/cms/README.md)
 | `@jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields` | Injected widget/entry editor view. | `WidgetConfigFieldsProps`, `WidgetConfigFields` | browser | none yet |
 | `@jini-ai/cms/react/collections/CollectionEntryEditor` | Injected widget/entry editor view. | `CollectionEntryEditorProps`, `CollectionEntryViewController`, `CollectionEntryEditor` | browser | none yet |
 | `@jini-ai/cms` | Content kernel contracts and services; same framework-free owner as core. | `executeCommand`, `EventBusPort`, `OutboxPort` | universal | none yet |
+| `@jini-ai/cms/public-http/routes/site/pages/response-markup` | Partial placement and ordered link/form-feedback finalization with injected validation, slot defaults, hostname and copy. | `createPublicPageWidgetRenderer`, `finishPublicPageFormResult` | universal | Tovu: website |
 | `@jini-ai/cms/core` | Content events/outbox contracts, audited commands, registries and domain ports. | `executeCommand`, `EventBusPort`, `OutboxPort` | universal | Tovu: website; Jini: cms-forms, commerce |
 | `@jini-ai/cms/forms` | Forms definitions, submissions and delivery planning. | `createFormDefinition`, `planFormDeliveries` | universal | Tovu: website |
 | `@jini-ai/cms/forms/email-sender` | Forms email sender; needs the optional `@jini-ai/platform` peer. | `createFormsEmailSender` | universal | none yet |

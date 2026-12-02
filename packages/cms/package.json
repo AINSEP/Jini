@@ -759,6 +759,7 @@
       "./public-http/routes/site/products": "universal",
       "./public-http/routes/site/member-pages": "universal",
       "./public-http/routes/site/pages/response": "universal",
+      "./public-http/routes/site/pages/response-markup": "universal",
       "./public-http/http/site/render/page-body": "node",
       "./public-http/http/site/render/content-html": "universal",
       "./react/widgets/WidgetConfigFields/WidgetConfigFields": "browser",
@@ -5190,6 +5191,11 @@
       "types": "./dist/public-http/routes/site/pages/response.d.ts",
       "import": "./dist/public-http/routes/site/pages/response.js",
       "default": "./dist/public-http/routes/site/pages/response.js"
+    },
+    "./public-http/routes/site/pages/response-markup": {
+      "types": "./dist/public-http/routes/site/pages/response-markup.d.ts",
+      "import": "./dist/public-http/routes/site/pages/response-markup.js",
+      "default": "./dist/public-http/routes/site/pages/response-markup.js"
     },
     "./public-http/http/site/render/page-body": {
       "types": "./dist/public-http/http/site/render/page-body.d.ts",
