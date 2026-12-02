@@ -17,6 +17,19 @@ const toolContext = (input: unknown, signal = new AbortController().signal): Too
 const source = { id: 'agent_plugin_postal', pluginId, archiveDigest: 'approved-digest' };
 const unexpected = () => { throw new Error('unexpected host port call'); };
 
+test('memory registrations preserve the host discovery metadata on the correct owner tool', () => {
+  const readMetadata = { search: { keywords: 'postal learned account facts' } };
+  const writeMetadata = { search: { keywords: 'refresh postal account facts' } };
+  const { read, write } = registrations({
+    memory: { pluginMemory: unexpected, appendNotes: unexpected }, permissions: { use: 'read', enable: 'write' },
+    metadata: { agent_plugin_postal__memory_read: readMetadata, agent_plugin_postal__memory_write: writeMetadata },
+  });
+  expect(read.descriptor.metadata).toEqual(readMetadata);
+  expect(write.descriptor.metadata).toEqual(writeMetadata);
+  expect(read.descriptor.readOnly).toBe(true);
+  expect(write.descriptor.sideEffects).toBe('mutates-durable-state');
+});
+
 async function fixture() {
   const root = await filesystem.realpath(await filesystem.mkdtemp(path.join(os.tmpdir(), 'jini-owner-memory-')));
   const workspaceRoot = path.join(root, workspaceId);
