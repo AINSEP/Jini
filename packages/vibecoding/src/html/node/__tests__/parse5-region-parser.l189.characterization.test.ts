@@ -2,6 +2,7 @@
 import { defaultTreeAdapter, html as parse5Html, parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
+import { locateRegion } from "../../index.js";
 import { scanHtmlRegions } from "../parse5-region-parser.js";
 
 // Real parse5 handles ordinary fixtures; only location-defense cases replace its tree output.
@@ -138,6 +139,33 @@ describe("L189 — region analysis characterization", () => {
     const html = '<div data-agent-element="hero">hi</div id="oops">';
     expect(scanHtmlRegions({ html }).regions).toEqual([{ handle: "hero", tag: "div", start: 0, end: html.length, innerStart: 31, innerEnd: 33 }]);
     expect(scanHtmlRegions({ html }).parseErrorReasons).toEqual(["end tag with attributes near character 48"]);
+  });
+
+  test("refuses a parser-split region even when both copies have closing-tag locations", () => {
+    const html = '<b data-agent-element="split">bold</b>';
+    const context = defaultTreeAdapter.createElement("div", parse5Html.NS.HTML, []);
+    const fragment = parseFragment(context, html, { sourceCodeLocationInfo: true });
+    const authored = fragment.childNodes[0];
+    if (authored === undefined || !("tagName" in authored)) throw new Error("fixture element missing");
+    if (!authored.sourceCodeLocation?.startTag || !authored.sourceCodeLocation.endTag) {
+      throw new Error("fixture tag locations missing");
+    }
+    const clone = defaultTreeAdapter.createElement(authored.tagName, parse5Html.NS.HTML, [...authored.attrs]);
+    // Exercise the parser-result contract independently of the HTML recovery rules that produce it.
+    clone.sourceCodeLocation = authored.sourceCodeLocation;
+    defaultTreeAdapter.appendChild(fragment, clone);
+    vi.mocked(parseFragment).mockReturnValueOnce(fragment);
+
+    const scan = scanHtmlRegions({ html });
+
+    expect(scan.regions).toEqual([{
+      handle: "split", tag: "b", start: 0, end: 38, innerStart: 30, innerEnd: 34,
+      problem: '"split" tags an element the parser had to split while ' +
+        "recovering misnested or unclosed tags — its content boundaries cannot be determined safely. " +
+        "Close the tag explicitly, inside the element that contains it.",
+    }]);
+    expect(scan.documentProblem).toBeUndefined();
+    expect(locateRegion({ scan, handle: "split" })).toEqual({ problem: { kind: "not-replaceable", tag: "b" } });
   });
 
   test.each(["null", "undefined", "missing start tag"] as const)(
