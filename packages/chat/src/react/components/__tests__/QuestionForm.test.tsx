@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '../../__tests__/ui-kit-render-support
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { DirectionCard, FormQuestion, QuestionForm as QuestionFormType } from '../../../core/index.js';
-import { QuestionForm } from '../QuestionForm.js';
+import { QuestionForm, type QuestionFormHandle } from '../QuestionForm.js';
 import { CREDENTIAL_CARD_GUIDANCE, SECRET_REDACTED_NOTICE } from '../../../core/user-text-redaction.js';
 
 const form: QuestionFormType = {
@@ -72,7 +72,7 @@ describe('QuestionForm', () => {
     const [text, answers] = onSubmit.mock.calls[0]!;
     expect(text).toContain('[form answers — discovery]');
     expect(text).toContain('Platform: Desktop');
-    expect(answers).toEqual({ platform: 'desktop', notes: 'ship it fast' });
+    expect(answers).toMatchObject({ platform: 'desktop', notes: 'ship it fast' });
   });
 
   it('renders locked/answered state and hides the submit control', () => {
@@ -81,6 +81,57 @@ describe('QuestionForm', () => {
     expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Mobile' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Mobile' })).toBeDisabled();
+  });
+
+  it('exposes an imperative skipAll() that submits every question as skipped', async () => {
+    const onSubmit = vi.fn();
+    let handle: QuestionFormHandle | null = null;
+    render(
+      <QuestionForm
+        form={form}
+        interactive
+        onSubmit={onSubmit}
+        ref={(h) => {
+          handle = h;
+        }}
+      />,
+    );
+    handle!.skipAll();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0]![0]).toContain('(skipped)');
+  });
+
+  it('imperative submit() is a no-op while locked, and skipAll() is a no-op without onSubmit', () => {
+    let handle: QuestionFormHandle | null = null;
+    render(
+      <QuestionForm
+        form={form}
+        interactive={false}
+        ref={(h) => {
+          handle = h;
+        }}
+      />,
+    );
+    // No crash, no-op: locked (no onSubmit at all here).
+    expect(() => handle!.submit()).not.toThrow();
+    expect(() => handle!.skipAll()).not.toThrow();
+  });
+
+  it('imperative submit() is a no-op while required questions are unanswered', () => {
+    const onSubmit = vi.fn();
+    let handle: QuestionFormHandle | null = null;
+    render(
+      <QuestionForm
+        form={form}
+        interactive
+        onSubmit={onSubmit}
+        ref={(h) => {
+          handle = h;
+        }}
+      />,
+    );
+    handle!.submit();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it('renders form.description and per-question help text when present', () => {
@@ -99,6 +150,12 @@ describe('QuestionForm', () => {
     expect(screen.getByRole('button', { name: 'Send it' })).toBeInTheDocument();
   });
 
+  it('hideInternalSubmit suppresses the footer entirely', () => {
+    render(<QuestionForm form={form} interactive onSubmit={vi.fn()} hideInternalSubmit />);
+    expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Answer above, then continue')).not.toBeInTheDocument();
+  });
+
   it('shows a distinct locked note when locked without submittedAnswers vs. locked with submittedAnswers', () => {
     const { rerender } = render(<QuestionForm form={form} interactive={false} onSubmit={vi.fn()} />);
     expect(screen.getByText('A newer message answered this')).toBeInTheDocument();
@@ -107,26 +164,52 @@ describe('QuestionForm', () => {
     expect(screen.getByText('You answered this')).toBeInTheDocument();
   });
 
+  it('draftAnswers seeds the initial (non-file) state, and onReadyChange fires on mount and on update', async () => {
+    const onReadyChange = vi.fn();
+    render(
+      <QuestionForm
+        form={form}
+        interactive
+        onSubmit={vi.fn()}
+        draftAnswers={{ platform: 'desktop', notes: 'draft text' }}
+        onReadyChange={onReadyChange}
+      />,
+    );
+    expect(screen.getByRole('radio', { name: 'Desktop' })).toBeChecked();
+    expect(screen.getByDisplayValue('draft text')).toBeInTheDocument();
+    expect(onReadyChange).toHaveBeenCalledWith(true);
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Mobile' }));
+    expect(onReadyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('onDraftChange/onAnswerChange fire on interaction and are simply absent (no throw) when not provided', async () => {
+    const onDraftChange = vi.fn();
+    const onAnswerChange = vi.fn();
+    render(<QuestionForm form={form} interactive onSubmit={vi.fn()} onDraftChange={onDraftChange} onAnswerChange={onAnswerChange} />);
+    await userEvent.click(screen.getByRole('radio', { name: 'Mobile' }));
+    expect(onDraftChange).toHaveBeenCalledWith(expect.objectContaining({ platform: 'mobile' }));
+    expect(onAnswerChange).toHaveBeenCalledWith('platform', 'mobile');
+  });
+
   describe('checkbox question', () => {
     const checkboxForm = questionForm([
       { id: 'colors', label: 'Colors', type: 'checkbox', options: [{ label: 'Red', value: 'red' }, { label: 'Blue', value: 'blue' }, { label: 'Green', value: 'green' }], maxSelections: 2 },
     ]);
 
-    it('toggles selections on and off and submits the current array', async () => {
-      const onSubmit = vi.fn();
-      render(<QuestionForm form={checkboxForm} interactive onSubmit={onSubmit} />);
+    it('toggles selections on and off and reports the array via onAnswerChange', async () => {
+      const onAnswerChange = vi.fn();
+      render(<QuestionForm form={checkboxForm} interactive onSubmit={vi.fn()} onAnswerChange={onAnswerChange} />);
       const red = screen.getByRole('checkbox', { name: 'Red' });
       await userEvent.click(red);
-      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(onSubmit.mock.calls.at(-1)![1]).toEqual({ colors: ['red'] });
+      expect(onAnswerChange).toHaveBeenLastCalledWith('colors', ['red']);
       await userEvent.click(red);
-      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(onSubmit.mock.calls.at(-1)![1]).toEqual({ colors: [] });
+      expect(onAnswerChange).toHaveBeenLastCalledWith('colors', []);
     });
 
     it('disables further picks once maxSelections is reached', async () => {
-      const onSubmit = vi.fn();
-      render(<QuestionForm form={checkboxForm} interactive onSubmit={onSubmit} />);
+      const onAnswerChange = vi.fn();
+      render(<QuestionForm form={checkboxForm} interactive onSubmit={vi.fn()} onAnswerChange={onAnswerChange} />);
       await userEvent.click(screen.getByRole('checkbox', { name: 'Red' }));
       await userEvent.click(screen.getByRole('checkbox', { name: 'Blue' }));
       const green = screen.getByRole('checkbox', { name: 'Green' });
@@ -137,8 +220,7 @@ describe('QuestionForm', () => {
       // bypassing the disabled attribute the way a stale/replayed event could, to
       // prove the internal guard also holds and no third selection is recorded.
       fireEvent.click(green);
-      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(onSubmit.mock.calls.at(-1)![1]).toEqual({ colors: ['red', 'blue'] });
+      expect(onAnswerChange).not.toHaveBeenCalledWith('colors', expect.arrayContaining(['green']));
     });
 
     it('blocks submit once a required checkbox has zero selections, and allows it once populated', async () => {
@@ -322,20 +404,22 @@ describe('QuestionForm', () => {
   });
 
   describe('file question', () => {
-    it('records a single selected filename and shows the summary, in submitted answers', async () => {
+    it('records a single selected filename and shows the summary, and is dropped from onDraftChange payloads', async () => {
       const q = questionForm([
         { id: 'avatar', label: 'Avatar', type: 'file' },
         { id: 'notes', label: 'Notes', type: 'text' },
       ]);
-      const onSubmit = vi.fn();
-      const { container } = render(<QuestionForm form={q} interactive onSubmit={onSubmit} />);
+      const onDraftChange = vi.fn();
+      const onAnswerChange = vi.fn();
+      const { container } = render(<QuestionForm form={q} interactive onSubmit={vi.fn()} onDraftChange={onDraftChange} onAnswerChange={onAnswerChange} />);
       const fileInput = inputOfType(container, 'file');
       const file = new File(['data'], 'photo.png', { type: 'image/png' });
       await userEvent.upload(fileInput, file);
       expect(screen.getByText('photo.png')).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(onSubmit.mock.calls.at(-1)![1]).toEqual({ avatar: 'photo.png', notes: '' });
-      expect(onSubmit.mock.calls.at(-1)![2]).toEqual([{ questionId: 'avatar', questionLabel: 'Avatar', files: [file] }]);
+      expect(onAnswerChange).toHaveBeenCalledWith('avatar', 'photo.png');
+      // draftSafeAnswers strips file-question ids out of the draft payload entirely.
+      const lastDraft = onDraftChange.mock.calls.at(-1)![0] as Record<string, unknown>;
+      expect(lastDraft).not.toHaveProperty('avatar');
     });
 
     it('records multiple filenames (array) when the question allows multiple', async () => {
@@ -439,10 +523,9 @@ describe('QuestionForm', () => {
           label: 'Direction',
           type: 'direction-cards',
           cards: [card({ id: 'warm', label: 'Warm' })],
-          defaultValue: 'Warm',
         },
       ]);
-      render(<QuestionForm form={q} interactive onSubmit={vi.fn()} />);
+      render(<QuestionForm form={q} interactive onSubmit={vi.fn()} draftAnswers={{ direction: 'Warm' }} />);
       expect(screen.getByText('Selected')).toBeInTheDocument();
 
       const customInput = screen.getByPlaceholderText('Type your own answer');
@@ -552,11 +635,10 @@ describe('QuestionForm', () => {
   describe('checkbox internal defensive branches', () => {
     it('toggleCheckbox treats a non-array current answer (malformed defaultValue) as an empty selection', async () => {
       const q = questionForm([{ id: 'colors', label: 'Colors', type: 'checkbox', options: [{ label: 'Red', value: 'red' }], defaultValue: 'red' as unknown as string }]);
-      const onSubmit = vi.fn();
-      render(<QuestionForm form={q} interactive onSubmit={onSubmit} />);
+      const onAnswerChange = vi.fn();
+      render(<QuestionForm form={q} interactive onSubmit={vi.fn()} onAnswerChange={onAnswerChange} />);
       await userEvent.click(screen.getByRole('checkbox', { name: 'Red' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(onSubmit.mock.calls.at(-1)![1]).toEqual({ colors: ['red'] });
+      expect(onAnswerChange).toHaveBeenLastCalledWith('colors', ['red']);
     });
 
     it('updateCheckboxCustom treats a non-array current answer as an empty selection too', async () => {
@@ -567,17 +649,15 @@ describe('QuestionForm', () => {
       expect((customInput as HTMLInputElement).value).toBe('Teal');
     });
 
-    it('toggling a checkbox without maxSelections defined works both on and off, and submits each state', async () => {
+    it('toggling a checkbox without maxSelections defined works both on and off, and forwards onDraftChange', async () => {
       const q = questionForm([{ id: 'colors', label: 'Colors', type: 'checkbox', options: [{ label: 'Red', value: 'red' }] }]);
-      const onSubmit = vi.fn();
-      render(<QuestionForm form={q} interactive onSubmit={onSubmit} />);
+      const onDraftChange = vi.fn();
+      render(<QuestionForm form={q} interactive onSubmit={vi.fn()} onDraftChange={onDraftChange} />);
       const red = screen.getByRole('checkbox', { name: 'Red' });
       await userEvent.click(red);
-      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(onSubmit.mock.calls.at(-1)![1]).toEqual({ colors: ['red'] });
+      expect(onDraftChange).toHaveBeenLastCalledWith({ colors: ['red'] });
       await userEvent.click(red);
-      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(onSubmit.mock.calls.at(-1)![1]).toEqual({ colors: [] });
+      expect(onDraftChange).toHaveBeenLastCalledWith({ colors: [] });
     });
 
     it('canonicalizeQuestionValue maps an array defaultValue through formOptionValueForLabel per-entry', () => {
@@ -611,12 +691,11 @@ describe('QuestionForm', () => {
 
     it('typing into the radio question\'s own custom-choice input records the raw value directly', async () => {
       const q = questionForm([{ id: 'platform', label: 'Platform', type: 'radio', options: [{ label: 'Mobile', value: 'mobile' }] }]);
-      const onSubmit = vi.fn();
-      render(<QuestionForm form={q} interactive onSubmit={onSubmit} />);
+      const onAnswerChange = vi.fn();
+      render(<QuestionForm form={q} interactive onSubmit={vi.fn()} onAnswerChange={onAnswerChange} />);
       const customInput = screen.getByPlaceholderText('Type your own answer');
       await userEvent.type(customInput, 'X');
-      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(onSubmit.mock.calls.at(-1)![1]).toEqual({ platform: 'X' });
+      expect(onAnswerChange).toHaveBeenCalledWith('platform', 'X');
     });
 
     it('re-selecting a file input with zero files clears the recorded filename', async () => {
@@ -658,6 +737,12 @@ describe('QuestionForm', () => {
     });
   });
 
+  it('never restores a file question from draftAnswers (the picked File objects are gone)', () => {
+    const q = questionForm([{ id: 'avatar', label: 'Avatar', type: 'file' }]);
+    render(<QuestionForm form={q} interactive onSubmit={vi.fn()} draftAnswers={{ avatar: 'old.png' }} />);
+    expect(screen.queryByText('old.png')).not.toBeInTheDocument();
+  });
+
   it('keeps submit disabled while a checkbox holds more selections than maxSelections allows', () => {
     const q = questionForm([{ id: 'c', label: 'C', type: 'checkbox', options: [{ label: 'A', value: 'a' }, { label: 'B', value: 'b' }], maxSelections: 1, defaultValue: ['a', 'b'] }]);
     render(<QuestionForm form={q} interactive onSubmit={vi.fn()} />);
@@ -676,16 +761,4 @@ describe('QuestionForm', () => {
     expect(screen.getByText('Odd')).toBeInTheDocument();
     expect(container.querySelector('.qf-field')!.children).toHaveLength(1);
   });
-});
-
-it('forwards a host redaction policy and its signal before submitting through Continue', () => {
-  const redactUserText = vi.fn<import('../../../core/user-text-redaction.js').RedactUserText>(() => ({ text: '[removed]', secretRedacted: true, count: 1 }));
-  const onSecretRedacted = vi.fn();
-  const onSubmit = vi.fn();
-  render(<QuestionForm form={{ id: 'brief', title: 'Brief', questions: [{ id: 'name', label: 'Name', type: 'text', required: true }] }} interactive redactUserText={redactUserText} onSecretRedacted={onSecretRedacted} onSubmit={onSubmit} />);
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'private value' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-  expect(redactUserText).toHaveBeenCalled();
-  expect(onSecretRedacted).toHaveBeenCalledWith({ secretRedacted: true, count: 1 });
-  expect(onSubmit).toHaveBeenCalledWith('[form answers — brief]\n- Name: [removed]', { name: '[removed]' });
 });

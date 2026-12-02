@@ -15,7 +15,7 @@ import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createSqliteChatMaintenance, createChatHistoryStore } from '../sqlite/index.js';
+import { createChatHistoryMaintenance, createChatHistoryStore } from '../sqlite/index.js';
 import { ensureChatHistoryTables } from '../sqlite/index.js';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 
@@ -205,7 +205,7 @@ describe('retention sweep', () => {
     await guest.create({ id: 'guest-stale', expiresAt: 1_000 });
     await guest.create({ id: 'guest-fresh', expiresAt: 9_000 });
 
-    const deleted = await createSqliteChatMaintenance({ kernel: sqliteKernel<ChatDatabase>({ source: db }) }).sweepExpired({ now: 5_000 });
+    const deleted = await createChatHistoryMaintenance({ db: db }).sweepExpired({ now: 5_000 });
 
     expect(deleted).toBe(1);
     expect(await alice.get({ id: 'admin-forever' })).not.toBeNull();
@@ -216,7 +216,7 @@ describe('retention sweep', () => {
   it('honours its chunk limit so one call cannot hold a long write lock', async () => {
     const guest = createChatHistoryStore({ db: db, scope: GUEST, clock: testClock });
     for (let i = 0; i < 5; i += 1) await guest.create({ id: `g${i}`, expiresAt: 1_000 });
-    const maintenance = createSqliteChatMaintenance({ kernel: sqliteKernel<ChatDatabase>({ source: db }) });
+    const maintenance = createChatHistoryMaintenance({ db: db });
     expect(await maintenance.sweepExpired({ now: 5_000 }, { limit: 2 })).toBe(2);
     expect(await maintenance.sweepExpired({ now: 5_000 }, { limit: 2 })).toBe(2);
     expect(await maintenance.sweepExpired({ now: 5_000 }, { limit: 2 })).toBe(1);

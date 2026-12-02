@@ -33,6 +33,22 @@ describe('useRunStream', () => {
     expect(result.current.status).toBe('done');
   });
 
+  it('buffers live tool-input deltas by tool id, ephemeral only', async () => {
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useRunStream({ transport }));
+    await act(async () => {
+      await result.current.start({ history: [] });
+    });
+    act(() => transport.emitToolInputDelta('t1', 'Write', '{"file'));
+    act(() => transport.emitToolInputDelta('t1', 'Write', '_path":"a.txt"}'));
+    expect(result.current.toolInputDeltas.t1).toBe('{"file_path":"a.txt"}');
+    // A fresh start() must clear stale deltas from the previous run.
+    await act(async () => {
+      await result.current.start({ history: [] });
+    });
+    expect(result.current.toolInputDeltas).toEqual({});
+  });
+
   it('surfaces transport errors via onError', async () => {
     const transport = createFakeChatTransport();
     const { result } = renderHook(() => useRunStream({ transport }));
@@ -121,7 +137,21 @@ describe('useRunStream', () => {
     expect(result.current.events).toEqual([{ kind: 'text', text: 'fresh' }]);
   });
 
-  it('start() wraps a non-Error rejection from transport.startRun via normalizeOperationError, and preserves a real Error message as-is', async () => {
+  it('reset() clears state back to idle without calling the transport', async () => {
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useRunStream({ transport }));
+    await act(async () => {
+      await result.current.start({ history: [] });
+    });
+    act(() => transport.emit({ kind: 'text', text: 'x' }));
+    act(() => result.current.reset());
+    expect(result.current.status).toBe('idle');
+    expect(result.current.events).toEqual([]);
+    expect(result.current.runId).toBeNull();
+    expect(transport.stoppedRunIds).toEqual([]);
+  });
+
+  it('start() wraps a non-Error rejection from transport.startRun via toError, and preserves a real Error message as-is', async () => {
     const transport = {
       startRun: vi.fn().mockRejectedValueOnce('boom-string').mockRejectedValueOnce(new Error('boom-error')),
       reattachRun: vi.fn(),
@@ -154,7 +184,7 @@ describe('useRunStream', () => {
     expect(second.reattachCalls).toHaveLength(1);
   });
 
-  it('reattach() also wraps a non-Error rejection from transport.reattachRun via normalizeOperationError, and preserves a real Error as-is', async () => {
+  it('reattach() also wraps a non-Error rejection from transport.reattachRun via toError, and preserves a real Error as-is', async () => {
     const transport = {
       startRun: vi.fn(),
       reattachRun: vi.fn().mockRejectedValueOnce(404).mockRejectedValueOnce(new Error('reattach failed')),
@@ -315,7 +345,7 @@ describe('useRunStream', () => {
     ]);
   });
 
-  it('stale-generation onError/onDone callbacks from a superseded start() are all dropped', async () => {
+  it('stale-generation onToolInputDelta/onError/onDone callbacks from a superseded start() are all dropped', async () => {
     const transport = createFakeChatTransport();
     const { result } = renderHook(() => useRunStream({ transport }));
 
@@ -331,6 +361,9 @@ describe('useRunStream', () => {
 
     // Straggling callbacks from the first (superseded) subscription must
     // all be no-ops — each handler has its own `isStale()` early return.
+    act(() => firstRunHandlers.onToolInputDelta?.('t1', 'Write', '{"stale'));
+    expect(result.current.toolInputDeltas).toEqual({});
+
     act(() => firstRunHandlers.onError(new Error('stale error')));
     expect(result.current.status).toBe('streaming');
     expect(result.current.error).toBeNull();
@@ -455,7 +488,7 @@ describe('useRunStream', () => {
     }
   });
 
-  it('superseding reattach aborts the previous subscription rather than leaving it running', async () => {
+  it('reset() also aborts the reattached subscription rather than leaving it running', async () => {
     const signals: AbortSignal[] = [];
     const transport = {
       startRun: vi.fn(),
@@ -471,9 +504,8 @@ describe('useRunStream', () => {
     act(() => {
       void result.current.reattach('run-a');
     });
-    act(() => { void result.current.reattach('run-b'); });
+    act(() => result.current.reset());
     expect(signals[0]!.aborted).toBe(true);
-    expect(signals[1]!.aborted).toBe(false);
   });
 
   it('a superseded reattach() whose transport promise later rejects is silently dropped (stale-generation catch guard)', async () => {

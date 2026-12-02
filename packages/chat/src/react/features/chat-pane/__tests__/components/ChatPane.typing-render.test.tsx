@@ -9,7 +9,7 @@ import { renderWithChatSurfaces } from '../../../../__tests__/fake-chat-surfaces
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { ChatMessage } from '@jini-ai/chat';
-import { createLongTranscriptFixture } from '../../../../../testing/__tests__/long-transcript-fixture.js';
+import { createLongTranscriptFixture } from '../../../../../testing/index.js';
 import { clearExtEventRenderers, registerExtEventRenderer } from '../../../../ext-event-renderer-registry.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { ChatPane } from '../../components/ChatPane.js';

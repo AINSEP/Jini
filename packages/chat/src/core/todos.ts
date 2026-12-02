@@ -87,7 +87,22 @@ function parseTodoItem({ todo }: { todo: unknown }, _optional: {} = {}): TodoIte
   };
 }
 
+/**
+ * Find the most recent plan-tool `tool_use` in a single turn's events and
+ * return its parsed items, or `[]` if this turn never wrote a plan.
+ * @complexity O(n), scanning from the end.
+ */
+export function latestTodosFromEvents({ events }: { events: AgentEvent[] | undefined }): TodoItem[] {
+  const event = latestTodoWriteEvent({ events });
+  return event ? parseTodoWriteInput({ input: event.input }) : [];
+}
+
 type ToolUseEvent = Extract<AgentEvent, { kind: 'tool_use' }>;
+
+/** The newest plan-tool `tool_use` in one turn's events, scanning from the end. */
+function latestTodoWriteEvent({ events }: { events: readonly AgentEvent[] | undefined }, _optional: {} = {}): ToolUseEvent | undefined {
+  return events?.findLast((event): event is ToolUseEvent => event.kind === 'tool_use' && isTodoWriteToolName({ name: event.name }));
+}
 
 /** The newest message holding a plan-tool call, with that call; messages are scanned newest first. */
 function latestTodoWriteInMessages<T extends { events?: AgentEvent[] | undefined }>(
@@ -96,11 +111,34 @@ function latestTodoWriteInMessages<T extends { events?: AgentEvent[] | undefined
 ): { message: T; event: ToolUseEvent } | null {
   for (let mi = (messages?.length ?? 0) - 1; mi >= 0; mi -= 1) {
     const message = messages![mi]!;
-    const event = message.events?.findLast((event): event is ToolUseEvent => event.kind === 'tool_use' && isTodoWriteToolName({ name: event.name }));
+    const event = latestTodoWriteEvent({ events: message.events });
     if (event) return { message, event };
   }
   return null;
 }
+
+/** The subset of {@link latestTodosFromEvents} not yet marked `completed`. */
+export function unfinishedTodosFromEvents({ events }: { events: AgentEvent[] | undefined }): TodoItem[] {
+  return latestTodosFromEvents({ events: events }).filter((todo) => todo.status !== 'completed');
+}
+
+/**
+ * Walk a conversation in reverse to find the most recent plan-tool
+ * `tool_use` across every message and return its raw (un-parsed) `input`, so
+ * a caller can hand it straight to a plan/todo card without re-implementing
+ * the discovery walk.
+ *
+ * @param messages - Conversation turns, oldest first (only `events` is read).
+ * @returns The raw tool input, or `null` if no plan tool has run yet.
+ * @complexity O(n*m) worst case (n messages, m events each), but returns on
+ *   the first hit scanning backwards, so the common case (a recent plan
+ *   update) is far cheaper.
+ */
+export function latestTodoWriteInputFromMessages({ messages }: { messages: ReadonlyArray<{ events?: AgentEvent[] | undefined }> | undefined }
+): unknown | null {
+  return latestTodoWriteInMessages({ messages })?.event.input ?? null;
+}
+
 
 function hasTerminalRunEnded(runStatus: ChatRunStatus | undefined, endedAt: number | undefined): boolean {
   return isTerminalRunStatus({ status: runStatus }) || (runStatus === undefined && endedAt !== undefined);
@@ -121,14 +159,14 @@ function stoppedTodoWriteInput(input: unknown): unknown {
 }
 
 /**
- * Find the latest plan for a pinned progress card that must stay honest
- * once its owning run has ended: while the run
+ * Variant of {@link latestTodoWriteInputFromMessages} for a "pinned progress
+ * card" that must stay honest once its owning run has ended: while the run
  * is still active the raw input is returned as-is, but once the run is
  * terminal any item still marked `in_progress` is flipped to `stopped` (the
  * agent process exited before marking it done or failed).
  *
- * @complexity O(n*m) for n messages with m events, plus an O(m) remap
- *   of the winning turn's items when the run has ended.
+ * @complexity Same as {@link latestTodoWriteInputFromMessages}, plus an O(m)
+ *   remap of the winning turn's items when the run has ended.
  */
 export function latestTodoWriteInputForPinnedCard<
   T extends {

@@ -45,6 +45,10 @@ export interface ToolCardProps {
   runStreaming?: boolean;
   /** Whether the owning run reached a successful terminal status. Missing tool results in a succeeded run render as done. */
   runSucceeded?: boolean;
+  /** Basenames known to exist in the host's project/workspace — gates the "open" affordance on file-shaped tools. Omit to always show it. */
+  projectFileNames?: Set<string>;
+  /** Lifts a basename up to the host so it can focus the matching tab in its own file viewer. */
+  onRequestOpenFile?: (name: string) => void;
   /** A later call of the same tool in this turn succeeded (`retriedToolRowIds`): a failure shows a neutral "Retried" badge, not red. */
   retried?: boolean;
 }
@@ -58,7 +62,7 @@ const RetriedContext = createContext(false);
 /** A Jini registry tool id: dotted, lowercase, snake_case segments — `page.fill`, `daemon.db.vacuum`, `chat.send_message`. Never matches an agent-vendor tool name (`Bash`, `Write`, `mcp__jini__execute_delegated_tool`), which is the point — this is how a canonical delegated-tool event is told apart from everything else. */
 const JINI_TOOL_ID_PATTERN = /^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
 
-export function ToolCard({ use, result, runStreaming, runSucceeded, retried = false, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
+export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, retried = false, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
   const registry = useToolRendererRegistryHook();
   // Resolve vendor dialects for rendering only; tool ids and stored events stay intact.
   const presentation = toolPresentation(use);
@@ -69,7 +73,7 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, retried = fa
   // choice's protocol text must not reach any renderer, including one a host registers later.
   const content = result?.isError === true && isChoiceToolName({ name: name })
     ? <FailedChoiceCard result={result} useTHook={useT} useCopyToClipboardHook={useCopyToClipboardHook} />
-    : renderToolCardBody({ use, card, wrapper: presentation.wrapper, registry, report });
+    : renderToolCardBody({ use, card, wrapper: presentation.wrapper, fileCtx: { projectFileNames, onRequestOpenFile }, registry, report });
   if (content === null) return null;
   // Tagged once here, at the single dispatch point every branch below funnels through, rather than
   // in each of the dozen card variants — one place to keep correct, and every variant (including a
@@ -140,20 +144,21 @@ interface ToolCardBodyArgs {
   report?: Pick<Logger, 'error'> | undefined;
   use: ToolUseEvent;
   card: CardProps;
+  fileCtx: FileToolCtx;
   registry: ToolRendererRegistry;
   wrapper?: ToolPresentation['wrapper'];
 }
 
-type FamilyCardRender = (card: CardProps) => ReactNode;
+type FamilyCardRender = (card: CardProps, fileCtx: FileToolCtx) => ReactNode;
 
 // Hardcoded family cards for tools shipped with this package, keyed by every name each tool goes
 // by. A `Map`, not an object literal, so a tool named `constructor`/`toString` can never resolve
 // to an inherited `Object.prototype` member.
 const FAMILY_CARDS: ReadonlyMap<string, FamilyCardRender> = new Map(
   ([
-    [['Write', 'write', 'create_file'], (card) => <FileCard {...card} operation="Write" />],
-    [['Edit', 'str_replace_edit'], (card) => <FileCard {...card} operation="Edit" />],
-    [['Read', 'read_file'], (card) => <FileCard {...card} operation="Read" />],
+    [['Write', 'write', 'create_file'], (card, fileCtx) => <FileCard {...card} operation="Write" ctx={fileCtx} />],
+    [['Edit', 'str_replace_edit'], (card, fileCtx) => <FileCard {...card} operation="Edit" ctx={fileCtx} />],
+    [['Read', 'read_file'], (card, fileCtx) => <FileCard {...card} operation="Read" ctx={fileCtx} />],
     [['Bash'], (card) => <BashCard {...card} />],
     [['Glob', 'list_files'], (card) => <FilesystemSearchCard {...card} operation="files" />],
     [['Grep'], (card) => <FilesystemSearchCard {...card} operation="content" />],
@@ -182,7 +187,7 @@ function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
   const custom = renderRegistered(args);
   if (custom !== undefined) return custom;
 
-  const { use, card } = args;
+  const { use, card, fileCtx } = args;
   const name = use.name;
   // `execute_delegated_tool` is a transport wrapper: `@jini-ai/daemon`'s `delegated-tool-bridge.ts`
   // always emits a second, canonical `tool_use` named after the real Jini tool id (`page.fill`,
@@ -204,7 +209,7 @@ function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
   // collides with a family name — the search/describe cards can sit in the same table as the rest
   // even though they are looked up ahead of the Jini-id check below.
   const family = FAMILY_CARDS.get(name);
-  if (family) return family(card);
+  if (family) return family(card, fileCtx);
   if (JINI_TOOL_ID_PATTERN.test(name) || isDelegatedWrapperToolName({ name: name })) {
     // The unsuppressed (failed-wrapper) case falls through here too: `name` is still
     // `execute_delegated_tool`, so `jiniToolIdFromInput` recovers the real id from
@@ -305,6 +310,28 @@ function CatalogToolCard({ operation, useTHook = useT, ...call }: CardProps & { 
     meta={text ? <span className="jini-op-meta">{text}</span> : null} after={<FileErrorDetail result={call.result} />} />;
 }
 
+interface FileToolCtx {
+  projectFileNames?: Set<string> | undefined;
+  onRequestOpenFile?: ((name: string) => void) | undefined;
+}
+
+function OpenInTabButton({ filePath, ctx, useTHook = useT }: { filePath: string; ctx: FileToolCtx } & { useTHook?: typeof useT }) {
+  const t = useTHook();
+  if (!ctx.onRequestOpenFile) return null;
+  if (!filePath || filePath === '(unnamed)') return null;
+  // `String.prototype.split` always returns a non-empty array, so `.pop()` on it can
+  // never be `undefined` here — the `??` fallback TS's return type demands is dead code.
+  const baseName = filePath.split('/').pop()!;
+  if (!baseName) return null;
+  if (ctx.projectFileNames && !ctx.projectFileNames.has(baseName)) return null;
+  const open = ctx.onRequestOpenFile;
+  return (
+    <button type="button" className="jini-op-open" onClick={() => open(baseName)} title={t('Open {name} in a tab', { name: baseName })}>
+      {t('Open')}
+    </button>
+  );
+}
+
 interface CardProps {
   input: unknown;
   result?: ToolResultEvent | undefined;
@@ -330,7 +357,7 @@ function fileSummary({ operation, obj, file, t }: { operation: FileOperation; ob
   return `${baseName} · ${edits} ${edits === 1 ? t('change') : t('changes')}`;
 }
 
-function FileCard({ operation, useTHook = useT, ...call }: CardProps & { operation: FileOperation; useTHook?: typeof useT }) {
+function FileCard({ operation, ctx, useTHook = useT, ...call }: CardProps & { operation: FileOperation; ctx: FileToolCtx; useTHook?: typeof useT }) {
   const t = useTHook();
   const obj = (call.input ?? {}) as FileInput;
   const file = obj.file_path ?? obj.filePath ?? obj.path ?? '(unnamed)';
@@ -340,6 +367,7 @@ function FileCard({ operation, useTHook = useT, ...call }: CardProps & { operati
       after={<FileErrorDetail result={call.result} />}>
       <div className="jini-op-card-detail jini-op-card-file-detail">
         <code className="jini-op-path">{file}</code>
+        <OpenInTabButton filePath={file} ctx={ctx} />
       </div>
     </FamilyCard>
   );

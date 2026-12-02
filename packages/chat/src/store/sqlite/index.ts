@@ -40,4 +40,9 @@ export function createChatHistoryStore({ db, scope, clock }: { db: SqliteConnect
   return createSqliteChatStore({ kernel: sqliteKernel<ChatDatabase>({ source: db }), scope, clock }, optional);
 }
 
+/** Compatibility retention wrapper; the caller still owns the handle and its configuration. */
+export function createChatHistoryMaintenance({ db }: { db: SqliteConnectionSource }): ChatHistoryMaintenance {
+  return createSqliteChatMaintenance({ kernel: sqliteKernel<ChatDatabase>({ source: db }) });
+}
+
 export { createChatBulkDeletion } from '../sql/bulk-deletion.js';

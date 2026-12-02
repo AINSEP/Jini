@@ -1,4 +1,3 @@
-import { forwardRef, useEffect, useImperativeHandle } from 'react';
 import { SECRET_REDACTED_NOTICE, type UserTextRedactionOptions } from '../../core/user-text-redaction.js';
 import { useUserTextGuard } from '../hooks/useUserTextGuard.js';
 /**
@@ -14,7 +13,7 @@ import { useUserTextGuard } from '../hooks/useUserTextGuard.js';
  * classes — unstyled semantic markup, host supplies CSS); every user-facing
  * string wrapped in `useT()`.
  */
-import { useMemo } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useMemo } from 'react';
 import type { QuestionForm as QuestionFormType } from '../../core/index.js';
 import { formatFormAnswers, redactQuestionAnswers, withoutSecretQuestionDefaults } from '../../core/index.js';
 import { useT } from '../hooks/context.js';
@@ -43,19 +42,22 @@ export interface QuestionFormProps extends UserTextRedactionOptions {
   submittedAnswers?: Record<string, string | string[]>;
   /** When a host's own Continue button owns the submit, hide this form's footer button and report ready-state via `onReadyChange`. */
   hideInternalSubmit?: boolean;
+  draftAnswers?: Record<string, string | string[]>;
   onReadyChange?: (ready: boolean) => void;
+  onDraftChange?: (answers: Record<string, string | string[]>) => void;
+  onAnswerChange?: (questionId: string, value: string | string[]) => void;
   onSubmit?: (text: string, answers: Record<string, string | string[]>, files?: QuestionFormFileSubmission[]) => void;
 }
 
 export const QuestionForm = forwardRef<QuestionFormHandle, QuestionFormProps>(function QuestionForm(
-  { useTHook = useT, useUserTextGuardHook = useUserTextGuard, useQuestionAnswersHook = useQuestionAnswers, form: incomingForm, interactive, submittedAnswers, hideInternalSubmit = false, onReadyChange, onSubmit, redactUserText, onSecretRedacted },
+  { useTHook = useT, useUserTextGuardHook = useUserTextGuard, useQuestionAnswersHook = useQuestionAnswers, form: incomingForm, interactive, submittedAnswers, hideInternalSubmit = false, draftAnswers, onReadyChange, onDraftChange, onAnswerChange, onSubmit, redactUserText, onSecretRedacted },
   ref,
 ) {
   const t = useTHook();
   const form = useMemo(() => withoutSecretQuestionDefaults({ form: incomingForm }), [incomingForm]);
   const guard = useUserTextGuardHook(definedGuardOptions({ redactUserText, onSecretRedacted }));
   const locked = isQuestionFormLocked({ interactive, onSubmit, submittedAnswers });
-  const state = useQuestionAnswersHook({ form, submittedAnswers, locked });
+  const state = useQuestionAnswersHook({ form, submittedAnswers, draftAnswers, locked }, { onDraftChange, onAnswerChange });
   const currentAnswers = submittedAnswers ? redactQuestionAnswers({ form, answers: submittedAnswers }).answers : state.answers;
   const ready = answersReady(form, currentAnswers);
 

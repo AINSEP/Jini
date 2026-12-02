@@ -15,10 +15,26 @@ describe('useComposer', () => {
     expect(result.current.canSubmit).toBe(true);
   });
 
+  it('persists draft writes through an injected persistence port, and seeds from it', () => {
+    const store = { value: 'seeded draft' };
+    const persistence = { read: () => store.value, write: (v: string) => (store.value = v) };
+    const { result } = renderHook(() => useComposer({ persistence }));
+    expect(result.current.draft).toBe('seeded draft');
+    vi.useFakeTimers();
+    try {
+      act(() => result.current.setDraft('typed'));
+      // Debounced since 2026-10-08 — see `useComposer.draft-debounce.test.tsx`.
+      act(() => vi.advanceTimersByTime(DRAFT_PERSIST_DEBOUNCE_MS));
+      expect(store.value).toBe('typed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('addAttachments uploads via ProjectContextValue.uploadFiles and stages the results', async () => {
     const uploaded: ChatAttachment = { path: '/tmp/a.png', name: 'a.png', kind: 'image' };
     const uploadFiles = vi.fn().mockResolvedValue([uploaded]);
-    const project: ProjectContextValue = { uploadFiles };
+    const project: ProjectContextValue = { projectId: 'p1', files: [], resolveFileUrl: (p) => p, resolveRawUrl: (p) => p, uploadFiles };
     const { result } = renderHook(() => useComposer({ project }));
     const file = new File(['x'], 'a.png');
     await act(async () => {
@@ -36,7 +52,7 @@ describe('useComposer', () => {
       const uploadedA: ChatAttachment = { path: 'attachment:a', name: 'a.png', kind: 'image' };
       const uploadedB: ChatAttachment = { path: 'attachment:b', name: 'b.txt', kind: 'file' };
       const uploadFiles = vi.fn().mockResolvedValue([uploadedA, uploadedB]);
-      const project: ProjectContextValue = { uploadFiles };
+      const project: ProjectContextValue = { projectId: 'p1', files: [], resolveFileUrl: (p) => p, resolveRawUrl: (p) => p, uploadFiles };
       const { result } = renderHook(() => useComposer({ project }));
       const fileA = new File(['x'], 'a.png');
       const fileB = new File(['y'], 'b.txt');
@@ -50,7 +66,7 @@ describe('useComposer', () => {
 
     it('does not cache anything when the upload rejects, so a failed batch leaves no stale entries', async () => {
       const uploadFiles = vi.fn().mockRejectedValue(new Error('upload failed'));
-      const project: ProjectContextValue = { uploadFiles };
+      const project: ProjectContextValue = { projectId: 'p1', files: [], resolveFileUrl: (p) => p, resolveRawUrl: (p) => p, uploadFiles };
       const { result } = renderHook(() => useComposer({ project }));
       const file = new File(['x'], 'a.png');
       await act(async () => {
@@ -75,7 +91,32 @@ describe('useComposer', () => {
     expect(result.current.attachments.map((a) => a.path)).toEqual(['/b']);
   });
 
-  it('reset() clears draft and attachments', () => {
+  it('openMention queries every mention source and merges results', async () => {
+    const { result } = renderHook(() =>
+      useComposer({
+        composerSlots: {
+          mentionSources: [
+            { id: 'skills', label: 'Skills', search: () => [{ id: 's1', label: 'brand-extract' }] },
+            { id: 'files', label: 'Files', search: async () => [{ id: 'f1', label: 'index.html' }] },
+          ],
+        },
+      }),
+    );
+    await act(async () => {
+      await result.current.openMention('br');
+    });
+    await waitFor(() => expect(result.current.mention.results).toHaveLength(2));
+    expect(result.current.mention.open).toBe(true);
+  });
+
+  it('selectMention inserts the mention into the draft and closes the popover', () => {
+    const { result } = renderHook(() => useComposer({ initialDraft: 'check out ' }));
+    act(() => result.current.selectMention({ id: 's1', label: 'brand-extract', insertText: '@brand-extract ' }));
+    expect(result.current.draft).toBe('check out @brand-extract ');
+    expect(result.current.mention.open).toBe(false);
+  });
+
+  it('reset() clears draft, attachments, and closes the mention popover', () => {
     const { result } = renderHook(() => useComposer({ initialDraft: 'x' }));
     act(() => result.current.addAttachment({ path: '/a', name: 'a', kind: 'file' }));
     act(() => result.current.reset());
@@ -84,9 +125,16 @@ describe('useComposer', () => {
     expect(result.current.canSubmit).toBe(false);
   });
 
+  it('setAgent updates the current agent selection', () => {
+    const { result } = renderHook(() => useComposer());
+    expect(result.current.agent).toBeUndefined();
+    act(() => result.current.setAgent({ agentId: 'claude', model: 'sonnet' }));
+    expect(result.current.agent).toEqual({ agentId: 'claude', model: 'sonnet' });
+  });
+
   it('addAttachments is a no-op (resolves, no upload attempted) when given an empty file list', async () => {
     const uploadFiles = vi.fn();
-    const project: ProjectContextValue = { uploadFiles };
+    const project: ProjectContextValue = { projectId: 'p1', files: [], resolveFileUrl: (p) => p, resolveRawUrl: (p) => p, uploadFiles };
     const { result } = renderHook(() => useComposer({ project }));
     await act(async () => {
       await result.current.addAttachments([]);
@@ -96,9 +144,102 @@ describe('useComposer', () => {
   });
 
   it('addAttachments rejects when a project is wired but has no uploadFiles port', async () => {
-    const project: ProjectContextValue = {};
+    const project: ProjectContextValue = { projectId: 'p1', files: [], resolveFileUrl: (p) => p, resolveRawUrl: (p) => p };
     const { result } = renderHook(() => useComposer({ project }));
     await expect(result.current.addAttachments([new File(['x'], 'a.png')])).rejects.toThrow('addAttachments requires ProjectContextValue.uploadFiles to be wired by the host');
+  });
+
+  it('addAttachments calls composerSlots.onAttach for each uploaded file when wired, and skips it when absent', async () => {
+    const uploaded: ChatAttachment = { path: '/tmp/a.png', name: 'a.png', kind: 'image' };
+    const uploadFiles = vi.fn().mockResolvedValue([uploaded]);
+    const project: ProjectContextValue = { projectId: 'p1', files: [], resolveFileUrl: (p) => p, resolveRawUrl: (p) => p, uploadFiles };
+    const onAttach = vi.fn();
+    const { result } = renderHook(() => useComposer({ project, composerSlots: { onAttach } }));
+    await act(async () => {
+      await result.current.addAttachments([new File(['x'], 'a.png')]);
+    });
+    expect(onAttach).toHaveBeenCalledWith(uploaded);
+
+    // Absent onAttach (composerSlots present without it) must not throw.
+    const { result: result2 } = renderHook(() => useComposer({ project, composerSlots: {} }));
+    await act(async () => {
+      await result2.current.addAttachments([new File(['y'], 'b.png')]);
+    });
+    expect(result2.current.attachments).toHaveLength(1);
+  });
+
+  it('openMention returns early (no results fetch) when there are no mention sources at all', async () => {
+    const { result } = renderHook(() => useComposer());
+    await act(async () => {
+      await result.current.openMention('q');
+    });
+    expect(result.current.mention.open).toBe(true);
+    expect(result.current.mention.results).toEqual([]);
+  });
+
+  it('openMention swallows a throwing/rejecting mention source and treats it as zero results', async () => {
+    const { result } = renderHook(() =>
+      useComposer({
+        composerSlots: {
+          mentionSources: [
+            {
+              id: 'broken',
+              label: 'Broken',
+              search: () => {
+                throw new Error('boom');
+              },
+            },
+            { id: 'ok', label: 'OK', search: async () => [{ id: 'f1', label: 'index.html' }] },
+          ],
+        },
+      }),
+    );
+    await act(async () => {
+      await result.current.openMention('q');
+    });
+    await waitFor(() => expect(result.current.mention.results).toHaveLength(1));
+  });
+
+  it('openMention ignores a stale response whose query no longer matches the current one', async () => {
+    let resolveFirst!: (value: { id: string; label: string }[]) => void;
+    const first = new Promise<{ id: string; label: string }[]>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const { result } = renderHook(() =>
+      useComposer({
+        composerSlots: {
+          mentionSources: [
+            {
+              id: 'dyn',
+              label: 'Dyn',
+              search: (query: string) => (query === 'first-query' ? first : Promise.resolve([])),
+            },
+          ],
+        },
+      }),
+    );
+    let firstCall!: Promise<void>;
+    act(() => {
+      firstCall = result.current.openMention('first-query');
+    });
+    // Start a second query before the first resolves — the stale first response
+    // must not clobber the second query's (still-empty) results.
+    await act(async () => {
+      await result.current.openMention('second-query');
+    });
+    expect(result.current.mention.query).toBe('second-query');
+    resolveFirst([{ id: 'stale', label: 'Stale' }]);
+    await act(async () => {
+      await firstCall;
+    });
+    expect(result.current.mention.query).toBe('second-query');
+    expect(result.current.mention.results).toEqual([]);
+  });
+
+  it('selectMention falls back to "@label " when the mention result has no insertText', () => {
+    const { result } = renderHook(() => useComposer({ initialDraft: 'check out ' }));
+    act(() => result.current.selectMention({ id: 's1', label: 'brand-extract' }));
+    expect(result.current.draft).toBe('check out @brand-extract ');
   });
 
   describe('per-conversation draft persistence', () => {
@@ -134,17 +275,20 @@ describe('useComposer', () => {
       expect(result.current.draft).toBe('secret plan for A');
     });
 
-    it('clears staged attachments when the conversation changes without a remount', () => {
+    it('clears staged attachments and the mention popover when the conversation changes without a remount', () => {
       const { result, rerender } = renderHook(
         ({ conversationId }: { conversationId: string }) => useComposer({ conversationId }),
         { initialProps: { conversationId: 'convo-a' } },
       );
       act(() => result.current.addAttachment({ path: '/a', name: 'a', kind: 'file' }));
+      act(() => void result.current.openMention('q'));
       expect(result.current.attachments).toHaveLength(1);
+      expect(result.current.mention.open).toBe(true);
 
       rerender({ conversationId: 'convo-b' });
 
       expect(result.current.attachments).toEqual([]);
+      expect(result.current.mention.open).toBe(false);
     });
 
     it('does not cache a draft when there is no conversation id yet (an untitled chat)', () => {

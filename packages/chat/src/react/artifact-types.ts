@@ -1,3 +1,17 @@
+/**
+ * @module artifact-types
+ *
+ * Chat's public streaming artifact contracts, used by useArtifactStream and
+ * ProjectContextValue. The renderer implementation is available in @jini-ai/ui,
+ * but direct delegation would change this compatibility surface: chat registers
+ * mutably, resolves newest-first, returns unregister handles, accepts files
+ * without manifests and returns the matched file. UI's registry is immutable,
+ * replaces registrations by ID, requires a manifest and returns that manifest;
+ * its predicate and resolve signatures also pass hints as a separate option.
+ *
+ * TODO(renderer-delegation): Coordinator must resolve these contracts before
+ * delegating to UI. A wildcard re-export is not a behavior-preserving migration.
+ */
 import type { ArtifactManifest } from '../core/index.js';
 
 /** Generic artifact-file shape a host's project/workspace file maps onto. */

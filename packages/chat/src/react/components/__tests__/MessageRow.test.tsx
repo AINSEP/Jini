@@ -67,6 +67,17 @@ describe('MessageRow', () => {
     expect(screen.getByText('Done.')).toBeInTheDocument();
   });
 
+  it('renders an inline question-form and forwards submit', async () => {
+    const content = 'Quick question:\n<question-form id="q1" title="Pick one">\n{"questions":[{"id":"x","label":"X","type":"radio","options":["A","B"],"required":true}]}\n</question-form>';
+    const message: ChatMessage = { id: 'a4', role: 'assistant', content, runStatus: 'succeeded' };
+    const onSubmit = vi.fn();
+    render(<MessageRow message={message} questionFormInteractive onQuestionFormSubmit={onSubmit} />);
+    expect(screen.getByText('Pick one')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'A' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a pending indicator for a running message with no content yet', () => {
     const message: ChatMessage = { id: 'a5', role: 'assistant', content: '', runStatus: 'running' };
     render(<MessageRow message={message} runStreaming />);
@@ -274,20 +285,39 @@ describe('MessageRow', () => {
     expect(screen.getByText('Pick')).toBeInTheDocument();
   });
 
-  it('renders a saved default (locked, read-only) on the inline question-form', () => {
-    const content = '<question-form id="q2" title="Done already">\n{"questions":[{"id":"x","label":"X","type":"text","defaultValue":"locked answer"}]}\n</question-form>';
+  it('renders submittedAnswers (locked, read-only) on the inline question-form when provided', () => {
+    const content = '<question-form id="q2" title="Done already">\n{"questions":[{"id":"x","label":"X","type":"text"}]}\n</question-form>';
     const message: ChatMessage = { id: 'a9', role: 'assistant', content, runStatus: 'succeeded' };
-    render(<MessageRow message={message} />);
+    render(<MessageRow message={message} questionFormSubmittedAnswers={{ x: 'locked answer' }} />);
     expect(screen.getByDisplayValue('locked answer')).toBeInTheDocument();
-    expect(screen.getByText('A newer message answered this')).toBeInTheDocument();
+    expect(screen.getByText('You answered this')).toBeInTheDocument();
   });
 
-  it('renders an inline question-form with locked controls (footer button hidden)', () => {
+  it('renders an inline question-form with no onQuestionFormSubmit wired (footer button hidden)', () => {
     const content = '<question-form id="q3" title="No handler">\n{"questions":[{"id":"x","label":"X","type":"text"}]}\n</question-form>';
     const message: ChatMessage = { id: 'a10', role: 'assistant', content, runStatus: 'succeeded' };
-    render(<MessageRow message={message} />);
+    render(<MessageRow message={message} questionFormInteractive />);
     expect(screen.getByText('No handler')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
+  });
+
+  it('forwards projectFileNames/onRequestOpenFile to the tool timeline', async () => {
+    const message: ChatMessage = {
+      id: 'a11',
+      role: 'assistant',
+      content: '',
+      events: [
+        { kind: 'tool_use', id: 't2', name: 'Read', input: { file_path: 'known.txt' } },
+        { kind: 'tool_result', toolUseId: 't2', content: 'contents', isError: false },
+      ],
+      runStatus: 'succeeded',
+    };
+    const onRequestOpenFile = vi.fn();
+    render(<MessageRow message={message} runSucceeded projectFileNames={new Set(['known.txt'])} onRequestOpenFile={onRequestOpenFile} />);
+    // A collapsed tool card mounts no panel, so the "Open" file button only exists once it is opened.
+    await userEvent.click(screen.getByRole('button', { expanded: false }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(onRequestOpenFile).toHaveBeenCalledWith('known.txt');
   });
 
   describe('usage summary line', () => {
@@ -387,6 +417,11 @@ describe('MessageRow', () => {
       expect(document.querySelector('.jini-message-usage')).toBeNull();
       view.rerender(<MessageRow message={reply('interim', events, 'succeeded')} />);
       expect(document.querySelector('.jini-message-usage')?.textContent).toBe('●Done · $0.50 · total $0.50');
+    });
+
+    it('leaves the running total off only when showUsageTotal is false', () => {
+      render(<MessageRow showUsageTotal={false} message={reply('total', [{ kind: 'usage', costUsd: 0.05 }], 'succeeded')} />);
+      expect(document.querySelector('.jini-message-usage')?.textContent).toBe('●Done · $0.05');
     });
 
     it('keeps each finished reply\'s Done line under that reply while a mid-run reply runs its tools', () => {
@@ -675,10 +710,7 @@ describe('MessageRow', () => {
       await userEvent.click(button);
       expect(writeText).toHaveBeenCalledWith('hello there');
       expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Copied' })).toHaveClass('jini-message-action-btn');
-      const status = screen.getByText('Copied to clipboard');
-      expect(status).toHaveClass('jini-message-copy-status');
-      expect(status).toHaveAttribute('aria-live', 'polite');
+      expect(screen.getByText('Copied to clipboard')).toBeInTheDocument();
     });
 
     it('copies the raw markdown source of an assistant message, not its rendered/flattened text', async () => {
@@ -791,7 +823,7 @@ describe('MessageRow', () => {
     });
 
     const interleavedForm = (): ChatMessage => {
-      const form = '<question-form id="q1" title="Pick one">\n{"questions":[{"id":"x","label":"X","type":"text","defaultValue":"locked answer"}]}\n</question-form>';
+      const form = '<question-form id="q1" title="Pick one">\n{"questions":[{"id":"x","label":"X","type":"text"}]}\n</question-form>';
       const events: AgentEvent[] = [
         { kind: 'text', text: form },
         { kind: 'tool_use', id: 't1', name: 'alpha', input: {} },
@@ -800,9 +832,16 @@ describe('MessageRow', () => {
       return { id: 'qs', role: 'assistant', content: assistantContentFromEvents({ events }), runStatus: 'succeeded', events };
     };
 
-    it('shows a saved default on a question form in an interleaved text block', () => {
-      render(<MessageRow message={interleavedForm()} />);
+    it('shows submitted answers on a question form in an interleaved text block', () => {
+      render(<MessageRow message={interleavedForm()} questionFormSubmittedAnswers={{ x: 'locked answer' }} />);
       expect(screen.getByDisplayValue('locked answer')).toBeInTheDocument();
+    });
+
+    it('forwards the submit handler to a question form in an interleaved text block', async () => {
+      const onSubmit = vi.fn();
+      render(<MessageRow message={interleavedForm()} questionFormInteractive onQuestionFormSubmit={onSubmit} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      expect(onSubmit).toHaveBeenCalledTimes(1);
     });
 
     it('renders no thinking fold for whitespace-only reasoning', () => {

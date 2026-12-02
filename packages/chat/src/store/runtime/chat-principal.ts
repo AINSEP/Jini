@@ -4,12 +4,16 @@ import type { ChatHistoryStore } from "../ports.js";
 
 /**
  * @file Who a chat history belongs to — the principal a host hands its owner-scoped store factory,
- * including the hashed guest owner id used at the scope boundary.
+ * and the two owner-derived values every host binding needs: the hashed guest owner id and the
+ * per-principal retention deadline.
  *
  * Guest sessions are keyed by a hash of their cookie, never the cookie itself — see
  * {@link hashSessionKey}. The host binds a principal onto a store scope (`scopeId` = workspace,
  * `ownerKind` = principal kind, `ownerId` = user id or hashed session key).
  */
+
+/** How long a visitor's chat history survives without activity. */
+export const GUEST_CHAT_TTL_MS = 2 * 24 * 60 * 60 * 1000;
 
 /**
  * Hashes a visitor's session key for storage.
@@ -52,3 +56,15 @@ export type ChatPrincipal = AdminChatPrincipal | GuestChatPrincipal;
  * reaches a route, which is what makes the unscoped query unwritable rather than merely discouraged.
  */
 export type ChatStoreFactory = (principal: ChatPrincipal) => ChatHistoryStore;
+
+/**
+ * When a new conversation for this principal should expire, or `undefined` for never.
+ *
+ * Admin history has no TTL: it is work product, and an assistant that quietly forgets what an
+ * administrator did two days ago is worse than useless during an incident review. Guest history
+ * expires because it is personal data belonging to someone who never created an account, and
+ * keeping it indefinitely is a liability with no matching benefit.
+ */
+export function chatExpiryFor({ principal }: { principal: ChatPrincipal }, { now = Date.now() }: { now?: number } = {}): number | undefined {
+  return principal.kind === "guest" ? now + GUEST_CHAT_TTL_MS : undefined;
+}

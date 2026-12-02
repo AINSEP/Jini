@@ -32,7 +32,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
   const [slashMenuPosition, setSlashMenuPosition] = useState<CSSProperties>();
   const [workdirOpen, setWorkdirOpen] = useState(false);
   const [workdirDraft, setWorkdirDraft] = useState('');
-  const { discoveryGroups = [], leadingAccessories, footerLeadingAccessory, footerAccessories } = slots ?? {};
+  const { discoveryGroups = [], leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems } = slots ?? {};
   const hasDiscoveryItems = discoveryGroups.some((group) => group.items.length > 0);
   const slash = slashPalette({ draft: composer.draft, groups: discoveryGroups, dismissedSlashDraft });
   const slashOpen = slash.open;
@@ -40,7 +40,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
   const popovers: OpenPopovers = { discoveryMenuOpen, slashOpen, workdirOpen };
 
   const handleHistoryKey = useComposerHistoryKeys({ composer, textareaRef }, {
-    popupOpen: anyPopoverOpen(popovers),
+    popupOpen: anyPopoverOpen(popovers) || composer.mention.open,
   });
 
   function restoreComposerFocus() {
@@ -97,6 +97,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
 
     function update() {
       const rect = root.getBoundingClientRect();
+      // Both popovers share the composer anchor and never open together.
       if (discoveryMenuOpen || workdirOpen) setPickerMenuPosition(composerDiscoveryMenuPosition({ composerRect: rect }));
       if (slashOpen) setSlashMenuPosition(composerSlashMenuPosition({ composerRect: rect }));
     }
@@ -263,7 +264,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     void runChatHostEffect({ message: '[@jini-ai/chat] Composer attachmentPicker.onFiles host effect failed:', effect: () => attachmentPicker.onFiles(files) }, { report });
   }
 
-  return { attachmentInputRef, textareaRef, discoveryMenuOpen, setDiscoveryMenuOpen, setSlashActiveIndex, setDismissedSlashDraft, pickerMenuPosition, slashMenuPosition, workdirOpen, setWorkdirOpen, workdirDraft, setWorkdirDraft, discoveryGroups, leadingAccessories, footerLeadingAccessory, footerAccessories, hasDiscoveryItems, slash, slashOpen, slashActiveOption, selectSlashItem, selectPlusItem, toggleWorkdir, confirmWorkdir, handleKeyDown, handleAttachmentChange, handleAttachmentPaste };
+  return { attachmentInputRef, textareaRef, discoveryMenuOpen, setDiscoveryMenuOpen, setSlashActiveIndex, setDismissedSlashDraft, pickerMenuPosition, slashMenuPosition, workdirOpen, setWorkdirOpen, workdirDraft, setWorkdirDraft, discoveryGroups, leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems, hasDiscoveryItems, slash, slashOpen, slashActiveOption, selectSlashItem, selectPlusItem, toggleWorkdir, confirmWorkdir, handleKeyDown, handleAttachmentChange, handleAttachmentPaste };
 }
 
 interface OpenPopovers {

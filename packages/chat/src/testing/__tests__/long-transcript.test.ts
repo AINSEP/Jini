@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createLongTranscriptFixture } from './long-transcript-fixture.js';
+import { createLongTranscriptFixture } from '../index.js';
 
 it('creates deterministic paired messages with linked finished tool rows and the render probe', () => {
   const input = { turns: 2, toolRowsPerTurn: 1 };

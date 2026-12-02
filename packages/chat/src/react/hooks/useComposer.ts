@@ -1,8 +1,31 @@
 /**
- * Owns draft text, folders, staged uploads and prompt recall. Conversation-scoped caches
- * retain drafts across switches and reloads; attachment restoration requires host validation.
- * Deferred writes flush on page exit, blur, send and switch so a pending timer cannot restore
- * sent text. Uploads enter only through the explicit project uploader port.
+ * @module useComposer
+ *
+ * Owns the composer's draft text, staged attachments, `@`-mention popover
+ * state, and the selected agent/model/sessionMode. Per
+ * `ADS-memory/reports/jini-port/recon/r4b-webui-design.md` §4: attachments reach the host
+ * only through `ProjectContextValue.uploadFiles`/`ComposerSlots`; no direct
+ * provider import. Draft persistence (OD's `ComposerDraftPort`,
+ * localStorage-backed) is likewise injectable, not hard-wired — this hook
+ * never touches `localStorage` itself; a host that wants persistence passes
+ * `persistence` (falling back to in-memory/no persistence when omitted).
+ *
+ * Origin pattern: OD's `features/chat-composer/hooks/useComposerDraft.hooks.ts`
+ * + `useComposerUpload.hooks.ts` + `useMentionPopover.hooks.ts` (branch
+ * `refactor/web-chat-composer-slice-pr`), generalized: the Lexical-editor-ref
+ * plumbing and localStorage port are OD/DOM-specific and dropped; the
+ * draft/attachment/mention/agent-selection *state shape* is kept.
+ *
+ * `conversationId` (when supplied) keys the draft — and, on a change, the staged attachments and
+ * mention popover — against `composer-draft-cache.ts`, so whatever was typed comes back on a switch
+ * between conversations, on a `ChatPane` remount, and on a full page reload, without leaking into
+ * the wrong conversation. That cache is a separate, always-on mechanism from `persistence` above,
+ * which stays an opt-in host-owned slot this hook never touches directly and which still wins at
+ * mount when a host wires one; the cache needs no host wiring and is what actually fixes the
+ * reported data loss (see its module doc). Staged attachments and the mention popover are
+ * deliberately NOT cached across a switch (unlike the draft text): they reference an in-flight
+ * upload batch, and carrying them into a different conversation risks attaching the wrong files to
+ * the wrong thread, so they are cleared instead.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatAttachment, ChatMessage } from '../../core/index.js';
@@ -18,7 +41,12 @@ import {
   writeCachedDraft,
 } from './composer-draft-cache.js';
 import { cacheAttachmentPreviewSource } from './attachment-preview-cache.js';
-import type { ProjectContextValue } from '../slots.js';
+import type { AgentSelection, ComposerSlots, MentionResult, ProjectContextValue } from '../slots.js';
+
+export interface ComposerDraftPersistence {
+  read: () => string | null;
+  write: (draft: string) => void;
+}
 
 export interface UseComposerOptions {
   initialDraft?: string;
@@ -29,7 +57,10 @@ export interface UseComposerOptions {
   historyStorage?: ComposerHistoryStoragePort;
   /** Recall retention; defaults to 100, with existing duplicate collapse. */
   historyCap?: number;
+  initialAgent?: AgentSelection;
   project?: ProjectContextValue;
+  composerSlots?: ComposerSlots;
+  persistence?: ComposerDraftPersistence;
   /**
    * The active conversation, used to key the per-conversation draft cache (see this module's doc).
    * `null`/absent (an untitled, not-yet-created conversation) opts out of caching entirely — there is
@@ -78,6 +109,12 @@ export function browserPageLifecycle(): ComposerPageLifecycle | null {
   return typeof window === 'undefined' ? null : { window, document };
 }
 
+export interface MentionPopoverState {
+  open: boolean;
+  query: string;
+  results: MentionResult[];
+}
+
 export interface UseComposerResult {
   draft: string;
   /** Optional for compatibility with host-created composer controllers. */
@@ -92,21 +129,30 @@ export interface UseComposerResult {
   addAttachment: (attachment: ChatAttachment) => void;
   removeAttachment: (id: string) => void;
   clearAttachments: () => void;
+  agent: AgentSelection | undefined;
+  setAgent: (next: AgentSelection) => void;
+  mention: MentionPopoverState;
+  openMention: (query: string) => Promise<void>;
+  closeMention: () => void;
+  /** Applies a picked mention result to the draft (appends `insertText` or `@label`), then closes the popover. */
+  selectMention: (result: MentionResult) => void;
   /** `true` once the draft has content or an attachment — a `<Composer>` gates its send button on this. */
   canSubmit: boolean;
   /** Clears the draft and staged attachments (called after a successful send). */
   reset: () => void;
   /**
-   * Writes a draft still waiting out {@link DRAFT_PERSIST_DEBOUNCE_MS} to storage now.
-   * `<Composer>` calls it on blur. Optional for compatibility with
+   * Writes a draft still waiting out {@link DRAFT_PERSIST_DEBOUNCE_MS} to storage and the host's
+   * persistence port now. `<Composer>` calls it on blur. Optional for compatibility with
    * host-created composer controllers.
    */
   flushDraft?: () => void;
 }
 
+const EMPTY_MENTION: MentionPopoverState = { open: false, query: '', results: [] };
+
 /**
- * How long typing must pause before the draft reaches `localStorage`. Writes used to run on every
- * keystroke (owner report 2026-10-08: typing
+ * How long typing must pause before the draft reaches `localStorage` and the host's persistence
+ * port. Those writes used to run synchronously on every keystroke (owner report 2026-10-08: typing
  * lagged in a long conversation). The in-memory cache tier still updates per keystroke, and every
  * exit path (send, conversation switch, unmount, page hide, blur) writes or discards immediately,
  * so the delay can only cost a draft on a hard crash inside this window.
@@ -172,7 +218,7 @@ function useDeferredDraftWrite(pageLifecycle: ComposerPageLifecycle | null | und
         flush();
         if (!canReleaseRef.current()) event.preventDefault();
       } catch {
-        // A lifecycle storage adapter may throw; a release must never discard the only surviving copy.
+        // Host persistence may throw; a release must never discard the only surviving copy.
         event.preventDefault();
       }
     };
@@ -191,9 +237,9 @@ function useDeferredDraftWrite(pageLifecycle: ComposerPageLifecycle | null | und
 }
 
 export function useComposer(options: UseComposerOptions = {}): UseComposerResult {
-  const { project, conversationId, validateAttachments } = options;
+  const { project, composerSlots, persistence, conversationId, validateAttachments } = options;
   const [draft, setDraftState] = useState<string>(
-    () => options.initialDraft ?? readCachedDraft({ conversationId: conversationId }) ?? '',
+    () => options.initialDraft ?? persistence?.read() ?? readCachedDraft({ conversationId: conversationId }) ?? '',
   );
   const [folders, setFolders] = useState(() => readCachedFolders({ conversationId }));
   // Persist inside the state transition with its conversation key: switching cannot write an old
@@ -213,6 +259,8 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     });
   }, [conversationId]);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [agent, setAgent] = useState<AgentSelection | undefined>(options.initialAgent);
+  const [mention, setMention] = useState<MentionPopoverState>(EMPTY_MENTION);
 
   const pendingUploadsRef = useRef(0);
   const deferredWrite = useDeferredDraftWrite(options.pageLifecycle, () => {
@@ -232,6 +280,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
       setDraftState(next);
       rememberCachedDraft({ conversationId: conversationId, draft: next });
       const write = () => {
+        persistence?.write(next);
         writeCachedDraft({ conversationId: conversationId, draft: next });
       };
       // A cleared draft (send, reset) is written at once and drops any pending write, so a stale
@@ -243,7 +292,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
       }
       deferredWrite.schedule(write);
     },
-    [conversationId, deferredWrite],
+    [persistence, conversationId, deferredWrite],
   );
 
   const history = useComposerHistory({ setRecalledDraft: setDraftState }, {
@@ -263,7 +312,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
-  // Re-keys the draft (and drops staged attachments) when
+  // Re-keys the draft (and drops attachments/the mention popover — see this module's doc) when
   // `conversationId` changes WITHOUT a remount — a host that keeps the composer mounted across
   // conversations, unlike a host that remounts `ChatPane` via a conversation-keyed `key` (the
   // `useState` initializer above already handles that case at mount time). Skips the very first
@@ -284,7 +333,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     // exists in this hook's state and nowhere else, and an empty restore must never clobber text
     // the person can currently see. Guarded to `previousConversationId == null` so a real
     // conversation-to-conversation switch still clears, and cannot leak one thread's half-written
-    // message into another. Attachments are left alone here for the same
+    // message into another. Attachments and the mention popover are left alone here for the same
     // reason — nothing was switched away from.
     if (previousConversationId == null && conversationId != null && restored === null && draftRef.current.trim() !== '') {
       writeCachedDraft({ conversationId: conversationId, draft: draftRef.current });
@@ -296,6 +345,7 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
     else setFolders(readCachedFolders({ conversationId }));
     setDraftState(restored ?? '');
     setAttachments([]);
+    setMention(EMPTY_MENTION);
   }, [conversationId, deferredWrite]);
 
   // Held in a ref so an inline arrow from the host does not re-run the restore below on every
@@ -384,8 +434,9 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
         const file = files[i];
         if (file) cacheAttachmentPreviewSource({ path: a.path, file });
       });
+      for (const a of uploaded) composerSlots?.onAttach?.(a);
     },
-    [project],
+    [composerSlots, project],
   );
 
   const removeAttachment = useCallback((id: string) => {
@@ -394,12 +445,45 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
 
   const clearAttachments = useCallback(() => setAttachments([]), []);
 
+  const openMention = useCallback(
+    async (query: string) => {
+      setMention({ open: true, query, results: [] });
+      const sources = composerSlots?.mentionSources ?? [];
+      if (sources.length === 0) return;
+      const results = (
+        await Promise.all(
+          sources.map(async (source) => {
+            try {
+              return await source.search(query);
+            } catch {
+              return [];
+            }
+          }),
+        )
+      ).flat();
+      setMention((prev) => (prev.open && prev.query === query ? { ...prev, results } : prev));
+    },
+    [composerSlots],
+  );
+
+  const closeMention = useCallback(() => setMention(EMPTY_MENTION), []);
+
+  const selectMention = useCallback(
+    (result: MentionResult) => {
+      const insertion = result.insertText ?? `@${result.label} `;
+      setDraft(`${draft}${insertion}`);
+      setMention(EMPTY_MENTION);
+    },
+    [draft, setDraft],
+  );
+
   const reset = useCallback(() => {
     setDraft('');
     setFolders([]);
     writeCachedFolders({ conversationId, folders: [] });
     clearAttachments();
-  }, [clearAttachments, setDraft, conversationId]);
+    closeMention();
+  }, [clearAttachments, closeMention, setDraft, conversationId]);
 
   const canSubmit = draft.trim().length > 0 || attachments.length > 0 || folders.length > 0;
 
@@ -416,11 +500,17 @@ export function useComposer(options: UseComposerOptions = {}): UseComposerResult
       addAttachment,
       removeAttachment,
       clearAttachments,
+      agent,
+      setAgent,
+      mention,
+      openMention,
+      closeMention,
+      selectMention,
       canSubmit,
       reset,
       flushDraft: deferredWrite.flush,
     }),
-    [draft, history, setDraft, folders, addFolders, removeFolder, attachments, addAttachments, addAttachment, removeAttachment, clearAttachments, canSubmit, reset, deferredWrite.flush],
+    [draft, history, setDraft, folders, addFolders, removeFolder, attachments, addAttachments, addAttachment, removeAttachment, clearAttachments, agent, mention, openMention, closeMention, selectMention, canSubmit, reset, deferredWrite.flush],
   );
 }
 

@@ -21,20 +21,22 @@ interface RuntimeTriggerProps {
   picker: UseAgentRuntimePickerResult;
   isApi: boolean;
   byokRuntime: ByokRuntimeSummary | undefined;
+  agentIconBasePath: string | undefined;
   t: (key: string) => string;
 }
 
-function RuntimeTriggerIcon({ picker, isApi, byokRuntime }: Omit<RuntimeTriggerProps, 't' | 'base'>): ReactNode {
+function RuntimeTriggerIcon({ picker, isApi, byokRuntime, agentIconBasePath }: Omit<RuntimeTriggerProps, 't' | 'base'>): ReactNode {
+  const basePath = definedProps({ source: { basePath: agentIconBasePath } });
   if (!isApi) {
-    return <AgentIcon id={picker.selectedAgent?.id ?? ''} size={22} className="jini-runtime-agent-icon" />;
+    return <AgentIcon id={picker.selectedAgent?.id ?? ''} size={22} className="jini-runtime-agent-icon" {...basePath} />;
   }
   if (byokRuntime?.iconId) {
-    return <AgentIcon id={byokRuntime.iconId} size={22} className="jini-runtime-agent-icon" />;
+    return <AgentIcon id={byokRuntime.iconId} size={22} className="jini-runtime-agent-icon" {...basePath} />;
   }
   return <RemixIcon name="link" size={20} className="jini-runtime-agent-icon" />;
 }
 
-function RuntimeTrigger({ base, picker, isApi, byokRuntime, t }: RuntimeTriggerProps): ReactNode {
+function RuntimeTrigger({ base, picker, isApi, byokRuntime, agentIconBasePath, t }: RuntimeTriggerProps): ReactNode {
   return (
     <button
       {...agentHandleProps({}, { base, action: 'trigger', role: 'button', label: t('Choose AI runtime') })}
@@ -49,9 +51,10 @@ function RuntimeTrigger({ base, picker, isApi, byokRuntime, t }: RuntimeTriggerP
       onClick={picker.toggleOpen}
     >
       {/* The provider's own mark in API mode — the selected CLI's logo would be an outright false
-          claim about what answers the next message. `AgentIcon` resolves the bundled brand asset
-          (e.g. `gemini.svg`); the generic link glyph is the fallback for an unnamed provider. */}
-      <RuntimeTriggerIcon picker={picker} isApi={isApi} byokRuntime={byokRuntime} />
+          claim about what answers the next message. `AgentIcon` resolves the brand asset the host
+          ships (e.g. `gemini.svg`); the generic link glyph is the fallback for a provider the host
+          has no mark for, which is honest rather than wrong. */}
+      <RuntimeTriggerIcon picker={picker} isApi={isApi} byokRuntime={byokRuntime} agentIconBasePath={agentIconBasePath} />
       {/* The agent name stays in the text (visually hidden; the icon already names it) so the
           trigger still reads "Choose agent" when none is picked; "agent · model" is the hover
           title above. In local mode the model is its own drop-up beside this button, so only
@@ -85,6 +88,7 @@ interface RuntimePopoverProps {
   onExecutionModeChange: ((mode: 'local' | 'api') => void) | undefined;
   byokRuntime: ByokRuntimeSummary | undefined;
   onByokModelChange: ((model: string) => void) | undefined;
+  agentIconBasePath: string | undefined;
   t: (key: string) => string;
 }
 
@@ -99,7 +103,7 @@ function RuntimePopover({ useOverlayContainerHook = useOverlayContainer, ...prop
 }
 
 function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanning, daemonOnline,
-  executionMode, apiModeAvailable, onExecutionModeChange, byokRuntime, onByokModelChange, t, page,
+  executionMode, apiModeAvailable, onExecutionModeChange, byokRuntime, onByokModelChange, agentIconBasePath, t, page,
 }: Omit<RuntimePopoverProps, 'useOverlayContainerHook'> & { page: string | undefined }): ReactNode {
   const isApi = executionMode === 'api';
   return (
@@ -131,7 +135,7 @@ function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanni
           <div className="jini-runtime-section-label">{t('Code agent')}</div>
           <div role="radiogroup" aria-label={t('Code agent')}>
             <RuntimeAgentList base={base} orderedAgents={picker.orderedAgents} value={value} onChange={onChange}
-              t={t} />
+              {...definedProps({ source: { agentIconBasePath } })} t={t} />
           </div>
 
           <RuntimeRescanFooter base={base} onRescan={onRescan} scanning={scanning} t={t} />
@@ -152,13 +156,18 @@ export function AgentRuntimePicker({
   agentHandle, agents, nativeToolPolicy, value, onChange, onRescan,
   scanning = false,
   daemonOnline = true,
+  placement = 'up',
   executionMode = 'local',
   apiModeAvailable = false,
   onExecutionModeChange, byokRuntime, onByokModelChange,
+  // No default here (was '/agent-icons'): omitted means "let AgentIcon fall back to its own
+  // bundled icon set" — see AgentIcon.tsx's BUNDLED_ICON_URLS. A host that still wants to vendor
+  // its own asset directory can pass this explicitly, same as before.
+  agentIconBasePath,
 }: AgentRuntimePickerProps & { useAgentHandleHook?: typeof useAgentHandle; useAgentRuntimePickerHook?: typeof useAgentRuntimePicker; useTHook?: typeof useT; useOverlayContainerHook?: typeof useOverlayContainer }) {
   const base = useAgentHandleHook({ agentHandle });
   const t = useTHook();
-  const picker = useAgentRuntimePickerHook({ agents, value, t, executionMode, byokRuntime });
+  const picker = useAgentRuntimePickerHook({ agents, value, placement, t, executionMode, byokRuntime });
 
   // The one branch this component makes. Everything below the mode buttons describes a detected CLI
   // — the agent radios, its model and reasoning selects, and the PATH rescan — and none of it is
@@ -169,7 +178,7 @@ export function AgentRuntimePicker({
 
   return (
     <div className="jini-runtime-picker">
-      <RuntimeTrigger base={base} picker={picker} isApi={isApi} byokRuntime={byokRuntime} t={t} />
+      <RuntimeTrigger base={base} picker={picker} isApi={isApi} byokRuntime={byokRuntime} agentIconBasePath={agentIconBasePath} t={t} />
       {isApi ? null : (
         <RuntimeBarMenus base={base} selectedAgent={picker.selectedAgent} value={value} onChange={onChange} modelLabel={picker.modelLabel} t={t} />
       )}
@@ -178,7 +187,7 @@ export function AgentRuntimePicker({
       <RuntimePopover base={base} picker={picker} value={value} onChange={onChange} onRescan={onRescan}
         scanning={scanning} daemonOnline={daemonOnline} executionMode={executionMode} apiModeAvailable={apiModeAvailable}
         onExecutionModeChange={onExecutionModeChange} byokRuntime={byokRuntime} onByokModelChange={onByokModelChange}
-        t={t} {...definedProps({ source: { useOverlayContainerHook } })} />
+        agentIconBasePath={agentIconBasePath} t={t} {...definedProps({ source: { useOverlayContainerHook } })} />
     </div>
   );
 }

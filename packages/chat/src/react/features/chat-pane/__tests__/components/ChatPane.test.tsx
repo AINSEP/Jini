@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ChatMessage } from '@jini-ai/chat';
+import { FILE_SYSTEM_READ_ERROR_MESSAGE } from '@jini-ai/ui';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { ChatPane } from '../../components/ChatPane.js';
 import { createTypedAnswerPoster } from '../../create-typed-answer-poster.js';
@@ -179,7 +180,7 @@ describe('ChatPane', () => {
     expect(screen.queryByPlaceholderText('Ask Jini…')).toBeNull();
   });
 
-  it('supports controlled selection, send-time context, cancellation, reset, and host slots', async () => {
+  it('supports controlled selection, static context, cancellation, reset, and host slots', async () => {
     const transport = createFakeChatTransport();
     const onSelectionChange = vi.fn();
     renderWithChatSurfaces(
@@ -190,7 +191,7 @@ describe('ChatPane', () => {
         selection={{ agentId: 'codex', model: 'gpt-5.6-terra', reasoning: 'medium' }}
         onSelectionChange={onSelectionChange}
         initialMessages={[welcome]}
-        runContext={() => ({ project: 'controlled' })}
+        runContext={{ project: 'controlled' }}
         leadingAccessory={<span>Custom leading</span>}
         footer={<div>Custom footer</div>}
       />,
@@ -240,6 +241,9 @@ describe('ChatPane', () => {
         conversationId="conversation-1"
         initialDraft="Initial draft"
         workingDirectory={null}
+        projectFileNames={new Set(['index.ts'])}
+        composerSlots={{ mentionSources: [] }}
+        onRescanAgents={() => {}}
         className="host-position"
         style={{ minHeight: 400 }}
         disabled
@@ -290,6 +294,7 @@ describe('ChatPane', () => {
         transport={transport}
         agents={agents}
         uploadAttachments={uploadAttachments}
+        attachmentAccept="image/*"
       />,
     );
 
@@ -709,7 +714,7 @@ describe('ChatPane', () => {
       dataTransfer: { types: ['Files'], items: [unreadableItem], files: [] },
     });
 
-    expect(await screen.findByText('Could not read one or more dropped files or folders. Make sure they still exist and try again.')).toBeInTheDocument();
+    expect(await screen.findByText(FILE_SYSTEM_READ_ERROR_MESSAGE)).toBeInTheDocument();
     expect(uploadAttachments).not.toHaveBeenCalled();
   });
 
@@ -1185,6 +1190,7 @@ it('hides prior automatic plugin usage immediately when the host chooses Off', (
   expect(screen.queryByText('Using:')).not.toBeInTheDocument();
 });
 
+
 describe('ChatPane accepted input recording', () => {
   it.each(['normal', 'answer', 'steer', 'queue', 'interrupt'] as const)(
     'shows and recalls an accepted %s once, including storage remount', async (path) => {
@@ -1367,7 +1373,7 @@ describe('ChatPane accepted input recording', () => {
     const transport = createFakeChatTransport();
     const start = deferStart(transport);
     const uploaded = { path: '/tmp/reference.png', name: 'reference.png', kind: 'image' as const };
-    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} uploadAttachments={vi.fn(async () => [uploaded])} />);
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} uploadAttachments={vi.fn(async () => [uploaded])} attachmentAccept="image/*" />);
     await userEvent.upload(screen.getByLabelText('Attach files', { selector: 'input' }), new File(['image bytes'], 'reference.png', { type: 'image/png' }));
     const staged = () => screen.queryByRole('button', { name: 'Remove reference.png' });
     await waitFor(() => expect(staged()).not.toBeNull());

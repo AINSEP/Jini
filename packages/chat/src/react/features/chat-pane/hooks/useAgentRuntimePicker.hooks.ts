@@ -46,6 +46,7 @@ import type {
   ByokRuntimeSummary,
   ChatPaneAgent,
   ChatPaneAgentSelection,
+  RuntimePickerPlacement,
 } from '../types.js';
 
 /** Everything in the popover a roving/trapping key handler is allowed to move focus between. */
@@ -61,7 +62,7 @@ const FOCUSABLE_CONTROLS = 'button:not(:disabled), select:not(:disabled), input:
  * @overallScore 100/100
  */
 export function runtimePopoverPosition(
-  { trigger }: { trigger: DOMRect },
+  { trigger, placement }: { trigger: DOMRect; placement: RuntimePickerPlacement },
   { bounds }: { bounds?: Pick<DOMRect, 'left' | 'right'> } = {},
 ): CSSProperties {
   const margin = 12;
@@ -73,11 +74,24 @@ export function runtimePopoverPosition(
     Math.max(trigger.left + trigger.width / 2 - width / 2, minLeft),
     maxRight - width,
   );
-  const availableHeight = Math.max(0, trigger.top - margin - gap);
+  if (placement === 'up') {
+    const availableHeight = Math.max(0, trigger.top - margin - gap);
+    return {
+      position: 'fixed',
+      left,
+      bottom: Math.max(margin, window.innerHeight - trigger.top + gap),
+      width,
+      maxHeight: Math.min(620, availableHeight),
+      overflowY: 'auto',
+      zIndex: 1000,
+    };
+  }
+  const top = trigger.bottom + gap;
+  const availableHeight = Math.max(0, window.innerHeight - top - margin);
   return {
     position: 'fixed',
+    top,
     left,
-    bottom: Math.max(margin, window.innerHeight - trigger.top + gap),
     width,
     maxHeight: Math.min(620, availableHeight),
     overflowY: 'auto',
@@ -139,6 +153,7 @@ function byokSummaryText({ byokRuntime, t }: { byokRuntime: ByokRuntimeSummary |
 interface UseAgentRuntimePickerOptions {
   agents: readonly ChatPaneAgent[];
   value: ChatPaneAgentSelection;
+  placement: RuntimePickerPlacement;
   /** Translator, injected rather than read from context so this hook is testable without a provider. */
   t: (key: string) => string;
   /** Which runtime the labels below should describe. Defaults to `'local'`, preserving the
@@ -196,6 +211,7 @@ export interface UseAgentRuntimePickerResult {
 export function useAgentRuntimePicker({
   agents,
   value,
+  placement,
   t,
   executionMode = 'local',
   byokRuntime,
@@ -272,7 +288,7 @@ export function useAgentRuntimePicker({
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect();
       const bounds = triggerRef.current?.closest('.jini-composer')?.getBoundingClientRect();
-      if (rect) setPosition(runtimePopoverPosition({ trigger: rect }, bounds ? { bounds } : {}));
+      if (rect) setPosition(runtimePopoverPosition({ trigger: rect, placement: placement }, bounds ? { bounds } : {}));
     };
     update();
     window.addEventListener('resize', update);
@@ -282,7 +298,7 @@ export function useAgentRuntimePicker({
       window.removeEventListener('resize', update);
       window.removeEventListener('scroll', update, true);
     };
-  }, [open]);
+  }, [open, placement]);
 
   useEffect(() => {
     if (!open || !position) return;

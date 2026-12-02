@@ -489,9 +489,9 @@ it('cleans a partial upload through the same injected fetch with a quick deadlin
   expect(timeout).toHaveBeenCalledWith(15_000);
 });
 
-describe('createDaemonAttachmentUploader with an injected fetch', () => {
+describe('createDaemonAttachmentUploader without an injected fetch', () => {
   it('uploads and cleans up through the global fetch, read at call time', async () => {
-    const upload = createDaemonAttachmentUploader({ baseUrl: '', fetch: (input, init) => globalThis.fetch(input, init) }, { concurrency: 1 });
+    const upload = createDaemonAttachmentUploader({ baseUrl: '' }, { concurrency: 1 });
     const fetchMock = vi.fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(jsonResponse({ attachment: uploadedFile }, 201))
       .mockResolvedValueOnce(jsonResponse({ message: 'second rejected' }, 500))
@@ -512,7 +512,7 @@ describe('createDaemonAttachmentUploader with an injected fetch', () => {
     const fetchMock = vi.fn<typeof globalThis.fetch>().mockResolvedValue(jsonResponse({ attachment: uploadedFile }, 201));
     globalThis.fetch = fetchMock;
     vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000000');
-    const upload = createDaemonAttachmentUploader({ baseUrl: 'http://daemon', fetch: fetchMock });
+    const upload = createDaemonAttachmentUploader({ baseUrl: 'http://daemon' });
 
     await expect(upload([new File(['a'], 'a.txt')])).resolves.toEqual([uploadedFile]);
     expect(fetchMock).toHaveBeenCalledWith(

@@ -49,19 +49,20 @@ export function usageLayout(
  * @example usageLineMeetsActions({ footer: { kind: 'usage', costUsd: 0.1 }, terminalNotice: null, pending: false, runInProgress: false }) // true */
 export function usageLineMeetsActions(
   { footer, terminalNotice, pending, runInProgress }: { footer: ChatUsageSummary | undefined; terminalNotice: string | null; pending: boolean; runInProgress: boolean },
+  { showTotal = true }: { showTotal?: boolean } = {},
 ): boolean {
   if (footer === undefined) return false;
-  const hasText = footer.durationMs !== undefined || footer.costUsd !== undefined || footer.totalCostUsd !== undefined;
+  const hasText = footer.durationMs !== undefined || footer.costUsd !== undefined || (showTotal && footer.totalCostUsd !== undefined);
   return hasText && !terminalNotice && !pending && !runInProgress;
 }
 
 /** Build footer display values outside JSX; token counts remain available in the tooltip and accessible footer label.
  * Each line carries the chat's running total as of that reply, "Done · 16s · $0.39 · total $3.95" (owner,
  * 2026-10-10: keep the total, always shown, even on the first turn). Known totals remain visible when
- * the current turn's cost is unknown. */
-export function useUsageSummary({ usage }: { usage: ChatUsageSummary }, { label = 'Done' }: { label?: string } = {}) {
+ * the current turn's cost is unknown. `showTotal: false` turns the total off. */
+export function useUsageSummary({ usage }: { usage: ChatUsageSummary }, { showTotal = true, label = 'Done' }: { showTotal?: boolean; label?: string } = {}) {
   const { t, locale } = useI18n();
-  const parts = [usageDuration({ durationMs: usage.durationMs }), usageCost({ usage })]
+  const parts = [usageDuration({ durationMs: usage.durationMs }), usageCost({ usage }, { showTotal })]
     .filter((part): part is string => part !== undefined);
   const text = parts.join(' · ');
   const title = usage.outputTokens === undefined ? undefined : t('{n} output tokens', { n: usage.outputTokens.toLocaleString(locale) });
@@ -74,10 +75,10 @@ function usageDuration({ durationMs }: { durationMs: number | undefined }, _opti
   return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
 }
 
-function usageCost({ usage }: { usage: ChatUsageSummary }): string | undefined {
+function usageCost({ usage }: { usage: ChatUsageSummary }, { showTotal = true }: { showTotal?: boolean } = {}): string | undefined {
   if (usage.costUsd !== undefined) {
-    return formatUsageCost({ costUsd: usage.costUsd, totalCostUsd: usage.totalCostUsd ?? usage.costUsd });
+    return formatUsageCost({ costUsd: usage.costUsd, ...(showTotal ? { totalCostUsd: usage.totalCostUsd ?? usage.costUsd } : {}) });
   }
-  if (usage.totalCostUsd !== undefined) return `total ${formatUsageCost({ costUsd: usage.totalCostUsd })}`;
+  if (showTotal && usage.totalCostUsd !== undefined) return `total ${formatUsageCost({ costUsd: usage.totalCostUsd })}`;
   return undefined;
 }

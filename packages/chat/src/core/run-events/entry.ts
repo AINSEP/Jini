@@ -449,6 +449,10 @@ export function isDaemonRunId({ runId, excludedPrefixes }: { runId: string; excl
   return runId.length > 0 && !excludedPrefixes.some(prefix => runId.startsWith(prefix));
 }
 
+/** Copy the host's interruption notice into a saved turn. */
+export function runInterruptedNotice({ notice }: { notice: Extract<AgentEvent, { kind: "status" }> }, _options: Record<string, never> = {}): AgentEvent {
+  return { ...notice };
+}
 /**
  * A chat message's `content` for a list of events: `@jini-ai/chat`'s own rule
  * (`assistantContentFromEvents`, also what `useConversation` uses for a live turn), so a row the

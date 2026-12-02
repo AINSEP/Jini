@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   isTodoWriteToolName,
+  latestTodosFromEvents,
+  latestTodoWriteInputFromMessages,
   latestTodoWriteInputForPinnedCard,
   parseTodoWriteInput,
+  unfinishedTodosFromEvents,
 } from '../todos.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -62,6 +65,23 @@ describe('todos: latest-plan derivation', () => {
     { kind: 'tool_use', id: 't2', name: 'TodoWrite', input: { todos: [{ content: 'first', status: 'completed' }, { content: 'second', status: 'in_progress' }] } },
   ];
 
+  it('latestTodosFromEvents returns only the most recent TodoWrite snapshot, not the first', () => {
+    expect(latestTodosFromEvents({ events: planEvents })).toHaveLength(2);
+  });
+
+  it('unfinishedTodosFromEvents filters the latest snapshot down to non-completed items', () => {
+    const unfinished = unfinishedTodosFromEvents({ events: planEvents });
+    expect(unfinished).toHaveLength(1);
+    expect(unfinished[0]?.content).toBe('second');
+  });
+
+  it('latestTodoWriteInputFromMessages scans messages newest-first across a conversation', () => {
+    const messages = [{ events: planEvents.slice(0, 1) }, { events: planEvents.slice(1) }];
+    const secondEvent = planEvents[1];
+    const expectedInput = secondEvent?.kind === 'tool_use' ? secondEvent.input : undefined;
+    expect(latestTodoWriteInputFromMessages({ messages: messages })).toEqual(expectedInput);
+  });
+
   it('latestTodoWriteInputForPinnedCard leaves an active run untouched but flips a stuck in_progress item to "stopped" once the run is terminal', () => {
     const messages = [{ events: planEvents.slice(1), runStatus: 'running' as const, endedAt: undefined }];
     const active = latestTodoWriteInputForPinnedCard({ messages: messages }) as { todos: Array<{ status: string }> };
@@ -80,6 +100,21 @@ describe('todos: latest-plan derivation', () => {
   it('returns null when a message has a tool_use event whose name is not a recognized plan-tool spelling', () => {
     const events: AgentEvent[] = [{ kind: 'tool_use', id: 't', name: 'Read', input: {} }];
     expect(latestTodoWriteInputForPinnedCard({ messages: [{ events }] })).toBeNull();
+  });
+
+  it('latestTodosFromEvents returns [] for undefined, an empty array, and when no event is a matching plan tool_use', () => {
+    expect(latestTodosFromEvents({ events: undefined })).toEqual([]);
+    expect(latestTodosFromEvents({ events: [] })).toEqual([]);
+    expect(latestTodosFromEvents({ events: [{ kind: 'text', text: 'hi' }, { kind: 'tool_use', id: 't', name: 'Read', input: {} }] })).toEqual([]);
+  });
+
+  it('latestTodoWriteInputFromMessages returns null for undefined/empty messages, messages with no events, and no matching tool_use', () => {
+    expect(latestTodoWriteInputFromMessages({ messages: undefined })).toBeNull();
+    expect(latestTodoWriteInputFromMessages({ messages: [] })).toBeNull();
+    expect(latestTodoWriteInputFromMessages({ messages: [{ events: [] }, { events: undefined }] })).toBeNull();
+    expect(
+      latestTodoWriteInputFromMessages({ messages: [{ events: [{ kind: 'text', text: 'hi' }, { kind: 'tool_use', id: 't', name: 'Read', input: {} }] }] }),
+    ).toBeNull();
   });
 
   it('latestTodoWriteInputForPinnedCard treats a message with no runStatus and no endedAt as still-active (not terminal)', () => {
@@ -134,6 +169,12 @@ describe('todos: boundaries', () => {
 
   it('drops an entry whose first string alias is empty instead of reading a later alias', () => {
     expect(parseTodoWriteInput({ input: { todos: [{ content: '', step: 's' }] } })).toEqual([]);
+  });
+
+  it('ignores a non-tool_use event that shares a plan-tool name', () => {
+    const plan: AgentEvent = { kind: 'tool_use', id: 't', name: 'TodoWrite', input: { todos: [{ content: 'real' }] } };
+    const ext: AgentEvent = { kind: 'ext', name: 'TodoWrite', data: { todos: [{ content: 'x' }] } };
+    expect(latestTodosFromEvents({ events: [plan, ext] }).map((todo) => todo.content)).toEqual(['real']);
   });
 
   it('pinned card reads only the newest message holding a plan, ignoring older terminal ones', () => {

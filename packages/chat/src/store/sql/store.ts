@@ -153,6 +153,7 @@ export function createSqlChatStore<DB extends ChatDatabase>(
       const { source = "manual" } = optional;
       return renameConversation({ ctx, id: required.id, title: required.title, source });
     } }),
+    setPinned: ({ id, pinned }, _optional = {}) => atStoreBoundary({ operation: () => updateConversation({ ctx, id, pinned, source: "manual" }) }),
     updateConversation: (required, optional = {}) => atStoreBoundary({ operation: () => {
       const { id, title, pinned } = required, { source = "manual" } = optional;
       return updateConversation({ ctx, id, ...(title === undefined ? {} : { title }), ...(pinned === undefined ? {} : { pinned }), source });

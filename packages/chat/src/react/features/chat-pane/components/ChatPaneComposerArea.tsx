@@ -58,6 +58,7 @@ interface ChatPaneComposerAreaProps {
   unavailable: boolean;
   placeholder: string | undefined;
   slots: ComposerSlots;
+  attachmentAccept: ChatPaneProps['attachmentAccept'];
   workingDirectoryAccess: ChatPaneWorkingDirectoryAccess | undefined;
   workingDirectoryControlPlacement: WorkingDirectoryControlPlacement;
   t: (key: string) => string;
@@ -89,7 +90,7 @@ function resolveSendBlockerNotice(
  * `pendingPrompts` prop and this component's own call site below. */
 export function ChatPaneComposerArea({
   agentHandle, fileDrop, uploadAttachments, pane, disabled, unavailable, placeholder, slots,
-  workingDirectoryAccess, workingDirectoryControlPlacement, t, report,
+  attachmentAccept, workingDirectoryAccess, workingDirectoryControlPlacement, t, report,
 }: ChatPaneComposerAreaProps): ReactNode {
   const sendDisabledReasonId = useId();
   const { sendDisabledReason, showsNotice } = resolveSendBlockerNotice({ pane, unavailable, t });
@@ -126,6 +127,7 @@ export function ChatPaneComposerArea({
         slots={slots}
         {...(uploadAttachments === undefined ? {} : { attachmentPicker: {
           onFiles: pane.addAttachments, uploading: pane.isUploadingAttachments,
+          ...definedProps({ source: { accept: attachmentAccept } }),
         } })}
         {...directory.composer}
       />

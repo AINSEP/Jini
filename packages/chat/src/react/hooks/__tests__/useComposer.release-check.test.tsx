@@ -55,6 +55,7 @@ describe('composer release safety', () => {
   it('pending uploads block release even before a staged file exists', async () => {
     let rejectUpload!: (error: Error) => void;
     const { result } = renderHook(() => useComposer({ project: {
+      projectId: 'project', files: [], resolveFileUrl: path => path, resolveRawUrl: path => path,
       uploadFiles: () => new Promise<never>((_resolve, reject) => { rejectUpload = reject; }),
     } }));
     let pending!: Promise<void>;
@@ -123,20 +124,26 @@ describe('composer release safety', () => {
   });
 });
 
-it('blocks release when storage throws and allows a retry after it recovers', () => {
-  const { result, unmount } = renderHook(() => useComposer({ conversationId: 'throwing-storage' }));
-  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage is locked'); });
-  try {
-    act(() => result.current.setDraft('keep this release draft'));
-    expect(release()).toBe(false);
-    expect(localStorage.getItem(`${COMPOSER_DRAFT_STORAGE_PREFIX}throwing-storage`)).toBeNull();
-    expect(result.current.draft).toBe('keep this release draft');
-    write.mockRestore();
-    act(() => result.current.setDraft('keep this edited release draft'));
-    expect(release()).toBe(true);
-    expect(JSON.parse(localStorage.getItem(`${COMPOSER_DRAFT_STORAGE_PREFIX}throwing-storage`)!)).toMatchObject({ d: 'keep this edited release draft' });
-  } finally {
-    write.mockRestore();
-    unmount();
-  }
+it('blocks release when the host draft writer throws and allows a retry after it recovers', () => {
+  let writable = false;
+  let saved = '';
+  const { result } = renderHook(() => useComposer({
+    conversationId: 'throwing-host',
+    persistence: {
+      read: () => saved,
+      write: (draft) => {
+        if (!writable) throw new Error('host file is locked');
+        saved = draft;
+      },
+    },
+  }));
+  act(() => result.current.setDraft('keep this release draft'));
+  expect(release()).toBe(false);
+  expect(saved).toBe('');
+  expect(result.current.draft).toBe('keep this release draft');
+
+  writable = true;
+  act(() => result.current.setDraft('keep this edited release draft'));
+  expect(release()).toBe(true);
+  expect(saved).toBe('keep this edited release draft');
 });
