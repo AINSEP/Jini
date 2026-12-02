@@ -316,6 +316,10 @@ export function createTerminalSessionManager({ terminalService }: CreateTerminal
 
 export interface CreateTerminalToolRegistrationsOptions {
   readonly manager: TerminalSessionManager;
+  /** @default {@link denyAllTerminalCreatePolicy} — see its doc for why a permissive default was rejected. */
+  readonly policy?: ToolPolicy;
+  readonly requiresConfirmation?: boolean;
+  readonly timeoutMs?: number;
 }
 
 export interface TerminalToolRegistrations {
@@ -331,16 +335,21 @@ export interface TerminalToolRegistrations {
  * audit trail (matching `db-ops.ts`'s `createDaemonDbToolRegistrations`
  * precedent).
  */
-export function createTerminalToolRegistrations({ manager }: CreateTerminalToolRegistrationsOptions, _optional: Record<string, never> = {}
+export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTerminalToolRegistrationsOptions, "manager">, optionalArgs: Pick<CreateTerminalToolRegistrationsOptions, "policy" | "requiresConfirmation" | "timeoutMs"> = {}
 ): TerminalToolRegistrations {
+  const { manager } = requiredArgs;
+  const { policy = denyAllTerminalCreatePolicy, requiresConfirmation, timeoutMs } = optionalArgs;
+  const descriptorExtras = withoutUndefined({ source: { requiresConfirmation, timeoutMs } });
+
   return {
     create: {
       descriptor: {
         id: TERMINAL_CREATE_TOOL_ID,
         description:
           'Spawns an interactive shell session (a real PTY) rooted at a resolved working directory and returns its session id. Every subsequent write/resize/kill against that id is validated separately (see terminal-session.ts) rather than re-gated through this tool.',
+        ...descriptorExtras,
       },
-      policy: denyAllTerminalCreatePolicy,
+      policy,
       handler: async (ctx) => {
         const input = { value: ctx.input };
         const record = isNonArrayRecord(input) ? input.value : {};

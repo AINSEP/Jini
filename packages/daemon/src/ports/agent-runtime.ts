@@ -153,6 +153,7 @@ export interface AgentRuntimePort {
   readonly launch: {
     resolve(required: { def: RuntimeAgentDef }, optional?: { configuredEnv?: Record<string, string>; env?: RuntimeEnv }): AgentLaunchResolution;
     applyEnv(required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'> }, optional?: { nodeBinDir?: string; appendPathDirs?: string[] }): RuntimeEnv;
+    toolchainBinDirs(required: Record<string, never>, optional?: { env?: RuntimeEnv }): string[];
     /** Names of the host-configured env variables the runtime reads; the launcher copies only allowlisted names. */
     hostEnvNames(): readonly string[];
     planRun(required: { def: { name: string; supportsNativeToolAccess?: boolean; mcpIsolation?: 'none' | 'no-client' | { readonly perRun: string }; externalMcpInjection?: string; mcpHttp?: boolean }; policy: NativeToolPolicyInput; host?: RunPlanHost }): RunPlan;
@@ -172,6 +173,8 @@ export interface AgentRuntimePort {
     validateReadOnlyExtraDirs(required: { filesystemRoot: string; dirs: readonly string[] }, optional?: { homeDir?: string }): string[];
     /** Uses one probe cache per bound runtime. */
     assertSupport(required: LaunchProbe): Promise<boolean | void>;
+    /** A probe with its own cache, for a caller that must not share the runtime's. */
+    createSupportProbe(): (required: LaunchProbe) => Promise<boolean | void>;
     runtimePaths(required: { launchPath: string }): readonly string[];
     settings(required: { options: RuntimeBuildOptions }, optional?: { platform?: NodeJS.Platform; homeDir?: string; tempDir?: string; uid?: number; realpath?: (path: string) => string }): string;
   };

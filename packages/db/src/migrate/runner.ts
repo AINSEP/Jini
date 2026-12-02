@@ -279,3 +279,11 @@ async function ledgerExists(kernel: KyselyKernel<unknown>, ledger: Ledger): Prom
 export async function hasLedger({ kernel, ledgerTable }: { kernel: KyselyKernel<unknown>; ledgerTable: string }, _optional: Record<string, never> = {}): Promise<boolean> {
   return tableExists({ kernel, table: ledgerTable });
 }
+
+/** Object-input facade over the existing runner; all extensions remain opt-in. */
+export function migrate<DB>(
+  required: { kernel: KyselyKernel<DB>; steps: readonly MigrationStep<KyselyKernel<unknown>>[]; ledgerTable: string },
+  optional: Omit<MigrationOptions, "ledgerTable"> = {}
+): Promise<MigrationReport> {
+  return runMigrations(required.kernel, required.steps, { ...optional, ledgerTable: required.ledgerTable });
+}

@@ -234,7 +234,9 @@ function RestorePointAction({ point, onSelect, locale, copy, viewerTimeZone, han
     <button
       type="button"
       onClick={() => onSelect(point)}
-      // Every visible label is "Restore…"; name the point for readers outside the table's context.
+      // Every row's visible text is the identical "Restore…" — see rules.ts's
+      // restoreButtonAccessibleName comment for why this is ambiguous to callers resolving
+      // elements by accessible name rather than table position, especially during recovery.
       aria-label={restoreButtonAccessibleName({ locale, point, viewerTimeZone })}
       {...agentHandle({ handle: `${handle}-restore` }, { role: "button", label: "Begin the restore ceremony for this restore point" })}
     >
@@ -252,6 +254,8 @@ function RestorePointsList(props: {
   viewerTimeZone: string;
 }) {
   const { locale, kit: { DataTable }, copy: { t, costClassLabel }, viewerTimeZone: VIEWER_TIME_ZONE } = props;
+  // Restore-point ids are stable and unique. DataTable's cell callback only receives the row,
+  // not its index, so derive the same per-row handles before rendering the cells.
   const rowHandleById = buildAgentListHandleMap({ prefix: "recovery-row", ids: props.points.map((p) => p.id) });
   return (
     <DataTable

@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgentExecutorToken, EventLogToken, RunLifecycleToken } from '../tokens.js';
+import { AgentExecutorToken, EventLogToken, RunLifecycleToken, ToolExecutorToken } from '../tokens.js';
 import { createTimeoutScheduler } from '../scheduler.js';
 
 // F1 fix wave (Stryker L8 §3: tokens.ts 0 %, scheduler.ts 22 %).
 describe('kernel DI tokens', () => {
   it('carry their exact, distinct ids', () => {
-    const ids = [RunLifecycleToken, EventLogToken, AgentExecutorToken].map((t) => (t as { id: string }).id);
-    expect(ids).toEqual(['jini.runLifecycle', 'jini.eventLog', 'jini.agentExecutor']);
-    expect(new Set(ids).size).toBe(3);
+    const ids = [RunLifecycleToken, EventLogToken, ToolExecutorToken, AgentExecutorToken].map((t) => (t as { id: string }).id);
+    expect(ids).toEqual(['jini.runLifecycle', 'jini.eventLog', 'jini.toolExecutor', 'jini.agentExecutor']);
+    expect(new Set(ids).size).toBe(4);
   });
 });
 

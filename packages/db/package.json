@@ -76,7 +76,8 @@
       "./site/repo.memory": "node",
       "./transfer/confirmation-ui": "node",
       "./transfer/destination-store": "node",
-      "./site/tool-registrations": "node"
+      "./site/tool-registrations": "node",
+      "./postgres": "node"
     }
   },
   "type": "module",
@@ -217,6 +218,11 @@
       "types": "./dist/react/recovery/Recovery.d.ts",
       "import": "./dist/react/recovery/Recovery.js",
       "default": "./dist/react/recovery/Recovery.js"
+    },
+    "./postgres": {
+      "types": "./dist/core/pg-types.d.ts",
+      "import": "./dist/core/pg-types.js",
+      "default": "./dist/core/pg-types.js"
     }
   },
   "typesVersions": {
@@ -304,6 +310,9 @@
       ],
       "transfer/destination-store": [
         "./dist/transfer/destination-store.d.ts"
+      ],
+      "postgres": [
+        "./dist/core/pg-types.d.ts"
       ]
     }
   },

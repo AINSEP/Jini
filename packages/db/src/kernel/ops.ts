@@ -73,3 +73,10 @@ export async function verifyLedgerReadBack({ kernel, ledgerTable }: { kernel: Ky
   }
   if (anyStep.length === 0) throw new StorageOpError(`the migration ledger ${ledgerTable} is empty after compacting`);
 }
+
+/** A callable guard for hosts; read the live transaction state on every invocation. */
+export function outsideTransactionOf({ kernel }: { kernel: KyselyKernel<unknown> }, _optional: Record<string, never> = {}): (op: keyof StorageOps) => void {
+  return (op) => {
+    assertOutsideTransaction({ kernel, op });
+  };
+}

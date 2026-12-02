@@ -29,6 +29,7 @@ export type CategoryCount = number | "unknown";
 export interface WatermarkBaseline {
   available: boolean;
   watermarkAtCapture?: number | null;
+  currentWatermark?: number;
 }
 
 export interface DisclosureWatermarkSourcePort {

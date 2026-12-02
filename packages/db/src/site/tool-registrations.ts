@@ -33,6 +33,7 @@ import type { confirm as gatewayConfirm, execute as gatewayExecute, plan as gate
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import type { ToolContributor } from "@jini-ai/core";
 import type { buildMigrateForwardHooks, BuildMigrateForwardHooksInput } from "../recovery/migrate-forward-hooks.js";
 import type { LedgerAppendPort } from "@jini-ai/db/recovery/migrate-forward-hooks";
 import type { DbMessages } from "../tools/index.js";
@@ -255,6 +256,16 @@ export function buildDatabaseRegistrations<G = GatewayDeps>(
     handlers,
     derivedRisk: databaseDerivedRisk,
   }, { unwiredToolIds: UNWIRED_DATABASE_TOOL_IDS });
+}
+
+/**
+ * Contributes Database's AI tools; called once by the composition root's
+ * `installFirstPartyToolContributors()`, never as an import side effect.
+ * Database drift logic belongs to the low-level database module, which must not value-import
+ * this feature: that would close a runtime cycle through assistant tool discovery.
+ */
+export function contributeDatabaseTools(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<DatabaseToolDeps, AssistantSurfaceDeps> {
+  return { domain: "database", build: buildDatabaseRegistrations, risk: databaseDerivedRisk };
 }
 
 /** Host kit is the validation authority; factories receive the same reader behavior through ports. */

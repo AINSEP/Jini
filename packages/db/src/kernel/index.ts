@@ -28,6 +28,7 @@ export { databaseFile, readSchemaShape, type SchemaShape, type TableShape } from
 export { renderDatabaseTypes } from "./typegen.js";
 export {
   assertOutsideTransaction,
+  outsideTransactionOf,
   StorageOpError,
   StorageOpNotSupportedError,
   type StorageOps,

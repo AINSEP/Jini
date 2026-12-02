@@ -76,6 +76,23 @@ export interface SurfaceCallbackReply {
   readonly body: unknown;
 }
 
+/**
+ * Thrown from a surface route's authenticate/handle step to answer with exactly one
+ * {@link SurfaceCallbackReply}. Surface endpoints keep their own flat `{ error, code }` bodies
+ * (their callers already match on those bytes), so a refusal is carried out of the JSON route by
+ * this error and written back verbatim by {@link surfaceReplyOnError} rather than being re-shaped
+ * into the generic `{ error: { code, message } }` envelope.
+ */
+export class SurfaceReplyRefusal extends Error {
+  readonly reply: SurfaceCallbackReply;
+
+  constructor({ reply }: { readonly reply: SurfaceCallbackReply }, _optional: Record<string, never> = {}) {
+    super(`surface reply refusal (${reply.status})`);
+    this.name = 'SurfaceReplyRefusal';
+    this.reply = reply;
+  }
+}
+
 /** The 401 every surface endpoint answers when the caller named no principal. */
 export function unauthenticatedReply({ principalHeader }: { readonly principalHeader: string }, _optional: Record<string, never> = {}): SurfaceCallbackReply {
   return { status: 401, body: { error: `${principalHeader} is required`, code: 'UNAUTHENTICATED' } };
@@ -93,6 +110,16 @@ export function readSurfacePrincipalId(
 /** A {@link SurfaceCallbackReply} as the web `Response` a route returns. */
 export function surfaceReplyResponse({ reply }: { readonly reply: SurfaceCallbackReply }, _optional: Record<string, never> = {}): Response {
   return jsonResponse({ status: reply.status, body: reply.body });
+}
+
+/**
+ * The `ports.onError` of a surface JSON route: a {@link SurfaceReplyRefusal} is answered as the
+ * reply it carries; anything else is rethrown so the host's dispatcher answers and redacts it like
+ * any other route that throws.
+ */
+export function surfaceReplyOnError({ error }: { readonly error: unknown }, _optional: Record<string, never> = {}): Response {
+  if (error instanceof SurfaceReplyRefusal) return surfaceReplyResponse({ reply: error.reply });
+  throw error;
 }
 
 /**

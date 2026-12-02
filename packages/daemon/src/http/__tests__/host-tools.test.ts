@@ -17,6 +17,7 @@ import {
   probeMacBundle,
   hostToolsRoutes,
   resolveEntry,
+  resolveHostToolLaunchPlan,
   type CatalogueEntry,
   type HostToolProbeEnv,
 } from '../host-tools.js';
@@ -65,6 +66,10 @@ describe('applicableForPlatform', () => {
 
   it('is true when the entry restricts to platforms that include this one', () => {
     expect(applicableForPlatform({ entry: { ...base, platforms: ['darwin', 'linux'] }, platform: 'linux' })).toBe(true);
+  });
+
+  it('is false when this platform is explicitly excluded', () => {
+    expect(applicableForPlatform({ entry: { ...base, excludedPlatforms: ['linux'] }, platform: 'linux' })).toBe(false);
   });
 
   it('is true for an entry with no platform restriction at all', () => {
@@ -205,6 +210,19 @@ describe('resolveEntry', () => {
     expect(result.launch.command).toBe('/usr/bin/open');
   });
 
+  it('uses macOpenArgs when the entry provides a custom one', async () => {
+    const entry: CatalogueEntry = {
+      id: 'cursor',
+      label: 'Cursor',
+      icon: 'x',
+      macOpenBundle: 'Cursor',
+      macOpenArgs: ({ bundleName, workingDir: dir }) => ['--custom', bundleName, dir],
+    };
+    const env = probeEnv({ platform: 'darwin', exists: ['/usr/bin/open', '/Applications/Cursor.app'] });
+    const result = expectAvailable(await resolveEntry({ entry }, { probeEnv: env }));
+    expect(result.launch.argsForDir({ workingDir: '/work' })).toEqual(['--custom', 'Cursor', '/work']);
+  });
+
   it('is unavailable when the mac bundle fallback is not found either', async () => {
     const entry: CatalogueEntry = { id: 'cursor', label: 'Cursor', icon: 'x', command: 'cursor', macOpenBundle: 'Cursor' };
     const env = probeEnv({ platform: 'darwin', exists: [] });
@@ -214,6 +232,23 @@ describe('resolveEntry', () => {
   it('is unavailable for an entry with neither a command nor a mac bundle', async () => {
     const entry: CatalogueEntry = { id: 'mystery', label: 'Mystery', icon: 'x' };
     expect(await resolveEntry({ entry }, { probeEnv: probeEnv() })).toEqual({ available: false });
+  });
+});
+
+describe('resolveHostToolLaunchPlan', () => {
+  it('is unavailable for an unknown editor id', async () => {
+    expect(await resolveHostToolLaunchPlan({ editorId: 'nonexistent', workingDir: '/work' }, { probeEnv: probeEnv() })).toEqual({ available: false });
+  });
+
+  it('resolves a concrete command/args plan for a known, installed editor', async () => {
+    const env = probeEnv({ platform: 'linux', env: { PATH: '/a' }, exists: ['/a/code'] });
+    const plan = await resolveHostToolLaunchPlan({ editorId: 'vscode', workingDir: '/work' }, { probeEnv: env });
+    expect(plan).toEqual({ available: true, resolvedPath: '/a/code', command: '/a/code', args: ['/work'] });
+  });
+
+  it('is unavailable (no resolvedPath leaking through) for a known but uninstalled editor', async () => {
+    const env = probeEnv({ platform: 'linux', env: {}, exists: [] });
+    expect(await resolveHostToolLaunchPlan({ editorId: 'vscode', workingDir: '/work' }, { probeEnv: env })).toEqual({ available: false });
   });
 });
 
