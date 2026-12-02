@@ -21,7 +21,7 @@ import { ForbiddenError } from "../../core/index.js";
 import { forbiddenRule, withModelFacingRegistrationErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
 
 import { buildEntriesRegistrations, entriesDerivedRisk } from "../tool-registrations.js";
-export type { EntriesToolDeps };
+export { buildEntriesRegistrations, entriesDerivedRisk, type EntriesToolDeps };
 
 /**
  * Entries' model-facing allowlist. `write-service.ts` throws these five domain classes

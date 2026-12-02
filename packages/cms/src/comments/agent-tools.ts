@@ -14,8 +14,9 @@
  *   `permanent-delete` contributor (owner Q1, 2026-10-01). This catalog owns reversible moderation;
  *   that contributor owns the confirmation card and `comments.delete.force` gate.
  * - No tool wraps `CommentIngressPolicy.submit` (the public visitor-submission path) or any
- *   spam classification — those belong to the anonymous-visitor ingress boundary,
- *   with no admin UI section for this catalog to mirror.
+ *   spam-classifier feedback (`SpamCheckPort.report`) — those are not admin/operator surfaces at
+ *   all, they are the anonymous-visitor ingress boundary and a classifier-training seam
+ *   respectively; there is no "admin UI section" for either for this catalog to mirror.
  *
  * A residual risk worth naming rather than hiding: `Jini packages/user-management/src/server/agent-tools.ts`'s own header notes an
  * assistant is reachable by prompt injection through ordinary operator content, and names "a

@@ -56,8 +56,7 @@ export function themeIdParam(params: Record<string, string | undefined>): string
  * @complexity O(1) plus the injected authorization and lookup.
  */
 export async function findExploreTheme<TTheme extends ExploreTheme>({ deps, themeId, authorize }: { deps: ExploreThemeLookupDeps<TTheme>; themeId: string; authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<TTheme> {
-  if (!authorize) throw new Error("theme explore admin route has no authorizer");
-  await authorize({ permission: "theme.set", entityType: "presentation" });
+  await authorizeThemeExplore({ authorize });
   const theme = deps.findTheme({ themeId });
   if (!theme) rejectRoute({ status: 404, error: `theme '${themeId}' was not found` });
   return theme;
@@ -100,4 +99,14 @@ export function themePathInput(raw: { params: Record<string, string | undefined>
 /** Refuses a missing file with the routes' shared 404 `FILE_NOT_FOUND` body. @complexity O(1). */
 export function rejectMissingThemeFile({ exists, path }: { exists: boolean; path: string }, _optional: Record<string, never> = {}): void {
   if (!exists) rejectRoute({ status: 404, error: `file '${path}' was not found in this theme`, code: "FILE_NOT_FOUND" });
+}
+
+/**
+ * Asks the host for `theme.set` on the `presentation` entity type, id-free (the hand-written gate
+ * never named an entity id). A mount without an authorizer is a wiring bug, so it fails closed.
+ * @complexity O(1) plus the injected authorizer.
+ */
+export async function authorizeThemeExplore({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<void> {
+  if (!authorize) throw new Error("theme explore admin route has no authorizer");
+  await authorize({ permission: "theme.set", entityType: "presentation" });
 }

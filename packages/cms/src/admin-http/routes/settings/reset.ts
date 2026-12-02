@@ -16,7 +16,7 @@ interface SettingsResetRouteDeps extends SettingsWriteRouteBaseDeps {
 }
 
 /** The `catch` ladder `POST /settings/reset` always had: only the service's inner 403. */
-const RESET_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [FORBIDDEN];
+export const RESET_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [FORBIDDEN];
 
 /**
  * This route's required fields, off an untyped body: `namespace` and a `SETTING_SCOPES` member.

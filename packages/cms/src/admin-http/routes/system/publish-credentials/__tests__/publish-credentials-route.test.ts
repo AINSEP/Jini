@@ -1,14 +1,13 @@
-import { credentialStoreRefusal, defaultCredentialRows } from "../../credential-routes-shared.js";
 import { expect, it, vi } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
-import { listPublishCredentialsReply, registerPublishCredentialsListRoute } from '../list.js';
+import { knownPublishCredentialListRefusal, listPublishCredentialsReply, registerPublishCredentialsListRoute } from '../list.js';
 
 it('maps typed credential list failures and leaves unknown failures to the host', () => {
   class StoreError extends Error {}
   const storeErrors = { validation: StoreError, duplicateLabel: StoreError, notFound: StoreError, secretStoreUnconfigured: StoreError };
-  expect(credentialStoreRefusal({ err: new ToolInputError({ message: 'in use' }), rows: defaultCredentialRows({ deps: { storeErrors } }) })).toEqual({ status: 409, body: { error: 'KEY_IN_USE', detail: 'in use' } });
-  expect(credentialStoreRefusal({ err: new StoreError('invalid'), rows: defaultCredentialRows({ deps: { storeErrors } }) })).toEqual({ status: 400, body: { error: 'VALIDATION', detail: 'invalid' } });
-  expect(credentialStoreRefusal({ err: new Error('private'), rows: defaultCredentialRows({ deps: { storeErrors } }) })).toBeUndefined();
+  expect(knownPublishCredentialListRefusal({ err: new ToolInputError({ message: 'in use' }), storeErrors })).toEqual({ status: 409, body: { error: 'KEY_IN_USE', detail: 'in use' } });
+  expect(knownPublishCredentialListRefusal({ err: new StoreError('invalid'), storeErrors })).toEqual({ status: 400, body: { error: 'VALIDATION', detail: 'invalid' } });
+  expect(knownPublishCredentialListRefusal({ err: new Error('private'), storeErrors })).toBeUndefined();
 });
 
 it('writes the credential list before triggering label healing', async () => {

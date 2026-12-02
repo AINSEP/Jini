@@ -59,9 +59,16 @@ export function registerPublishCredentialsListRoute(required: {
         triggerAccountLabelHeal: required.triggerAccountLabelHeal,
       } });
     } catch (err) {
-      const refusal = credentialStoreRefusal({ err, rows: defaultCredentialRows({ deps: required }) });
+      const refusal = knownPublishCredentialListRefusal({ err, storeErrors: required.storeErrors });
       if (refusal) { facts.json(refusal.body, refusal.status); return; }
       facts.failure(err, { operation: required.operation, code: "INTERNAL_ERROR" });
     }
   } });
+}
+
+/** Preserve the publish list refusal API over the common credential error ladder. */
+export function knownPublishCredentialListRefusal({ err, storeErrors }: {
+  err: unknown; storeErrors: CredentialStoreErrorClasses;
+}, _optional: Record<string, never> = {}) {
+  return credentialStoreRefusal({ err, rows: defaultCredentialRows({ deps: { storeErrors } }) });
 }

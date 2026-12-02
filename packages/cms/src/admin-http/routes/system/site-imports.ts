@@ -1,15 +1,17 @@
 /**
- * @file The framework-neutral decisions behind the admin site-import routes: how a failed step maps to its HTTP
- * answer, the fixed refusal bodies of the shared gate,
+ * @file The framework-neutral decisions behind the admin site-import routes: which step a request
+ * belongs to, how a failed step maps to its HTTP answer, the fixed refusal bodies of the shared gate,
  * the owner-setup response contract and the owner-setup body check.
  *
  * Registration uses neutral request facts and injected socket/body-parser effects. This module sees plain values only. The host's refusal
  * class and byte formatter are injected as {@link SiteImportFailureCollaborators}.
  */
 
-import { err, ok, type Result } from '@jini-ai/core/contracts/server';
+import { defineJsonRoute, err, ok, type Result } from '@jini-ai/core/contracts/server';
 import type { SiteImportPage, SiteImportPageInput, SiteImportSource, SiteImportView } from '@jini-ai/core/contracts/site/site-import-history';
 
+type SiteImportListQuery = { cursor?: string };
+interface SiteImportListPrincipal { principalId: string }
 interface SiteImportListRouteDeps {
   listPage: (required: SiteImportPageInput, optional?: Record<string, never>) => Promise<SiteImportPage>;
 }
@@ -21,7 +23,15 @@ export function parseSiteImportListQuery({ query }: { query: Record<string, unkn
   return ok({ value: query.cursor === undefined ? {} : { cursor: query.cursor as string } });
 }
 
-const SITE_IMPORTS_PATH = "/api/admin/v1/workspaces/:workspaceId/site-imports";
+export const siteImportListRouteSpec = defineJsonRoute<SiteImportListQuery, SiteImportPage, SiteImportListRouteDeps, SiteImportListPrincipal>({
+  method: 'get',
+  path: '/api/admin/v1/workspaces/:workspaceId/site-imports',
+  parse: ({ query }) => parseSiteImportListQuery({ query }),
+  async handle({ input, deps, context }) {
+    if (!context?.principalId) return err({ error: { code: 'UNAUTHORIZED', message: 'Authentication required.' } });
+    return ok({ value: await deps.listPage({ ...input, principalId: context.principalId }, {}) });
+  },
+});
 
 /** One HTTP answer: status plus the JSON body. */
 export interface SiteImportReply {
@@ -136,7 +146,7 @@ export function parseOwnerSetupBody({ body }: { body: unknown }, _optional = {})
   return { input: { adminPassword: fields.adminPassword, ...(fields.savedKeysPassword === undefined ? {} : { savedKeysPassword: fields.savedKeysPassword }) } };
 }
 
-async function importSiteBackup({ backend, body, parseInput, principalId, signal }: {
+export async function importSiteBackup({ backend, body, parseInput, principalId, signal }: {
   backend: { importBackup: (required: { principalId: string; source: SiteImportSource; displayName?: string; requestId?: string }, optional?: { signal?: AbortSignal }) => Promise<SiteImportView> };
   body: () => unknown;
   parseInput: (required: { input: unknown }, optional?: Record<string, never>) => { source: SiteImportSource; displayName?: string; requestId?: string };
@@ -193,7 +203,7 @@ interface SiteImportRequestFacts {
   destroy: () => void; setIdleTimeout: (milliseconds: number, callback: () => void) => void;
 }
 
-function answerSiteImportFailure({ error: caught, step, request, required }: {
+export function answerSiteImportFailure({ error: caught, step, request, required }: {
   error: unknown; step: string;
   request: SiteImportRequestFacts;
   required: Parameters<typeof registerSiteImportRoutes>[0];
@@ -262,7 +272,7 @@ function requestSignal(request: SiteImportRequestFacts) {
 }
 
 function registerListAndImportRoutes(required: Parameters<typeof registerSiteImportRoutes>[0], _optional = {}): void {
-  const root = SITE_IMPORTS_PATH;
+  const root = siteImportListRouteSpec.path;
   required.mount({ method: "get", path: root, handle: async request => {
     try {
       const backend = await gateImport({ required, request, step: required.steps.list, permission: "system.read" });
@@ -270,8 +280,10 @@ function registerListAndImportRoutes(required: Parameters<typeof registerSiteImp
       const principalId = request.principalId();
       // Authorization precedes query interpretation.
       const parsed = parseSiteImportListQuery({ query: request.query() });
-      if (!parsed.ok || !principalId) { request.json({ code: "INVALID_CURSOR", message: "Import history failed: This list of imports changed. Reload it to see the newest imports." }, 400); return; }
-      request.json(await backend.listPage({ ...parsed.value, principalId }), 200);
+      if (!parsed.ok) { request.json({ code: "INVALID_CURSOR", message: "Import history failed: This list of imports changed. Reload it to see the newest imports." }, 400); return; }
+      const result = await siteImportListRouteSpec.handle({ input: parsed.value, deps: { listPage: input => backend.listPage(input) }, context: { principalId } });
+      if (result.ok) request.json(result.value, 200);
+      else request.json({ code: "INVALID_CURSOR", message: "Import history failed: This list of imports changed. Reload it to see the newest imports." }, 400);
     } catch (error) { answerSiteImportFailure({ required, request, error, step: required.steps.list }); }
   } });
   required.mount({ method: "post", path: root, handle: async request => {
@@ -285,7 +297,7 @@ function registerListAndImportRoutes(required: Parameters<typeof registerSiteImp
 }
 
 function registerUploadRoute(required: Parameters<typeof registerSiteImportRoutes>[0], lane: ReturnType<typeof createSiteImportUploadLane>): void {
-  required.mount({ method: "post", path: SITE_IMPORTS_PATH + "/uploads", handle: async request => {
+  required.mount({ method: "post", path: siteImportListRouteSpec.path + "/uploads", handle: async request => {
     try {
       if (!await gateImport({ required, request, step: required.steps.upload, permission: "system.write" })) return;
       if (!lane.admit(request)) return;
@@ -299,14 +311,12 @@ function registerUploadRoute(required: Parameters<typeof registerSiteImportRoute
 }
 
 function registerOwnerRoutes(required: Parameters<typeof registerSiteImportRoutes>[0], _optional = {}): void {
-  const path = SITE_IMPORTS_PATH + "/:importId/owner";
+  const path = siteImportListRouteSpec.path + "/:importId/owner";
   required.mount({ method: "get", path, handle: async request => {
     try {
       const backend = await gateImportOwner({ required, request, step: required.steps.ownerGet });
       if (!backend) return;
-      const { principalId, importId } = request;
-      const imported = backend.get({ principalId: principalId(), importId: importId() });
-      request.json(ownerSetupBody({ imported }), 200);
+      request.json(readSiteImportOwner({ backend, principalId: request.principalId, importId: request.importId }), 200);
     } catch (error) { answerSiteImportFailure({ required, request, error, step: required.steps.ownerGet }); }
   } });
   required.mount({ method: "post", path, handle: async request => {
@@ -318,4 +328,32 @@ function registerOwnerRoutes(required: Parameters<typeof registerSiteImportRoute
       request.json(await completeSiteImportOwner({ body: request.body, backend: required.backend, principalId: request.principalId, importId: request.importId, signal: () => requestSignal(request), refusal: required.refusal }), 200);
     } catch (error) { answerSiteImportFailure({ required, request, error, step: required.steps.ownerPost }); }
   } });
+}
+
+const STEPS: Readonly<Record<string, string>> = {
+  "GET ": "Import history",
+  "POST ": "Archive verification",
+  "POST /uploads": "ZIP upload",
+  "GET /:importId/owner": "Import owner setup",
+  "POST /:importId/owner": "Imported site creation",
+};
+
+/**
+ * Each import boundary reports its own step while keeping provider diagnostics private.
+ *
+ * @param method - the request's HTTP method.
+ * @param routePath - the matched route's registered path (empty when none matched).
+ * @complexity O(1).
+ */
+export function importStep({ method, routePath }: { method: string; routePath: string }, _optional = {}): string {
+  const suffix = routePath.split("site-imports")[1] ?? "";
+  return STEPS[`${method} ${suffix}`] ?? "Site import";
+}
+
+export function readSiteImportOwner({ backend, principalId, importId }: {
+  backend: { get: (required: { principalId: string; importId: string }) => SiteImportView };
+  principalId: () => string; importId: () => string;
+}, _optional = {}) {
+  const imported = backend.get({ principalId: principalId(), importId: importId() });
+  return ownerSetupBody({ imported });
 }

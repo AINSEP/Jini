@@ -5,7 +5,7 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 
 import { describeEachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
-import { InspectedSqlCommentRepo } from "./support/inspected-comment-repo.js";
+import { SqlCommentRepo as InspectedSqlCommentRepo } from "../sql/repo.js";
 import type { CommentTables } from "../sql/repo.rows.js";
 import type { CommentRecord } from "../types.js";
 import type { Kysely } from "kysely";

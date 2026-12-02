@@ -48,3 +48,6 @@ export async function verifyIfConnectionChanged(
   const verification = body.connection !== undefined ? await verify({ id }) : undefined;
   return verification ? { verification } : {};
 }
+
+// Compatibility names share the canonical parser and credential-error rows.
+export { credentialRouteInput as parsePublishCredential, defaultCredentialRows as publishCredentialRows } from "../credential-routes-shared.js";

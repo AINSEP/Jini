@@ -19,7 +19,7 @@ interface SettingsSetRouteDeps extends SettingsWriteRouteBaseDeps {
 }
 
 /** The `catch` ladder `PUT /settings/value` always had, in order. */
-const SET_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [
+export const SET_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [
   PRINCIPAL_NOT_FOUND,
   DEFINITION_NOT_FOUND,
   DEFINITION_TOMBSTONED,

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
-import { InMemoryWorkspaceRepo, WorkspaceValidationError, type WorkspaceRepoPort } from '../../../../workspace/index.js';
+import { InMemoryWorkspaceRepo, WorkspaceLastRemainingError, WorkspaceNotFoundError, WorkspaceValidationError, type WorkspaceRepoPort } from '../../../../workspace/index.js';
 import { toAdminWorkspaceResponse } from '../../../http/workspace.js';
-import { workspaceDeleteRoute } from '../delete.js';
+import { deleteWorkspaceFailure, deleteWorkspaceUnlessBound, workspaceDeleteRoute } from '../delete.js';
 import type { WorkspaceAdminRouteDeps } from '../deps.js';
 import { workspaceGetRoute } from '../get.js';
 import { workspaceListRoute } from '../list.js';
@@ -108,6 +108,31 @@ describe('workspace admin route specs', () => {
     expect(await f.deps.workspaceRepo.list()).toEqual([own, other]);
   });
 
+  it('deleteWorkspaceUnlessBound, given a non-bound target, runs the domain delete on deps.workspaceId', async () => {
+    const f = fixture([own, other]);
+    await deleteWorkspaceUnlessBound({ deps: f.deps, targetWorkspaceId: 'ws-8' });
+    expect(await f.deps.workspaceRepo.list()).toEqual([other]);
+  });
+
+  it('deleteWorkspaceUnlessBound lets the domain typed errors through, and refuses without a transaction port', async () => {
+    const f = fixture([own]);
+    await expect(deleteWorkspaceUnlessBound({ deps: f.deps, targetWorkspaceId: 'ws-8' })).rejects.toBeInstanceOf(WorkspaceLastRemainingError);
+    expect(await f.deps.workspaceRepo.list()).toEqual([own]);
+    const deleted: unknown[] = [];
+    const repo = { findById: async () => other, list: async () => [own, other], delete: async (x: unknown) => { deleted.push(x); } } as unknown as WorkspaceRepoPort;
+    await expect(deleteWorkspaceUnlessBound({ deps: { workspaceId: 'ws-7', workspaceRepo: repo }, targetWorkspaceId: 'ws-8' })).rejects.toThrow('workspace deletion requires a transaction port');
+    expect(deleted).toEqual([]);
+  });
+
+  it('deleteWorkspaceFailure maps NotFound to 404 RESOURCE_NOT_FOUND, LastRemaining to 409 LAST_WORKSPACE, and returns anything else unchanged', () => {
+    expect((deleteWorkspaceFailure({ error: new WorkspaceNotFoundError({ message: "workspace 'nope' was not found" }) }) as RouteRefusalError).response)
+      .toEqual({ status: 404, body: { error: "workspace 'nope' was not found", code: 'RESOURCE_NOT_FOUND' } });
+    expect((deleteWorkspaceFailure({ error: new WorkspaceLastRemainingError({ message: 'last' }) }) as RouteRefusalError).response)
+      .toEqual({ status: 409, body: { error: 'last', code: 'LAST_WORKSPACE' } });
+    const leak = new Error('db exploded: connection string postgres://user:pw@host');
+    expect(deleteWorkspaceFailure({ error: leak })).toBe(leak);
+    expect(deleteWorkspaceFailure({ error: 'plain string failure' })).toBe('plain string failure');
+  });
 });
 
 describe('toAdminWorkspaceResponse', () => {

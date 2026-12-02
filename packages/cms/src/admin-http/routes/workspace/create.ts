@@ -52,3 +52,5 @@ export const workspaceCreateRoute = defineJsonRoute<unknown, { id: string }, Wor
   },
   { successStatus: 201 },
 );
+
+export { workspaceCreateFailure } from "./deps.js";

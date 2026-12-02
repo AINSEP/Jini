@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { toLogRow, toRecord, toRow } from "../sql/repo.rows.js";
+import { toLogEntry, toLogRow, toRecord, toRow } from "../sql/repo.rows.js";
 
 // F4.1: the two expectations are independently written, never a round-trip oracle.
 const record = {
@@ -26,4 +26,6 @@ test("maps moderation actor, note and time independently of the comment's identi
   const entry = { id: "log", workspaceId: "ws-a", commentId: "reply", actorPrincipalId: "moderator", action: "approve" as const, fromStatus: "pending" as const, toStatus: "approved" as const, at: "2026-09-03T10:00:00Z", note: "Reviewed manually" };
   const logRow = { id: "log", workspace_id: "ws-a", comment_id: "reply", actor_principal_id: "moderator", action: "approve", from_status: "pending", to_status: "approved", at: "2026-09-03T10:00:00Z", note: "Reviewed manually" };
   assert.deepEqual(toLogRow(entry), logRow);
+  assert.deepEqual(toLogEntry(logRow), entry);
+  assert.deepEqual(toLogEntry({ ...logRow, from_status: null, note: null }), { ...entry, fromStatus: null, note: null });
 });
