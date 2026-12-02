@@ -1,3 +1,4 @@
+import type { ChatPaneTransportInput, useChatPaneTransport } from './hooks/useChatPaneTransport.hooks.js';
 import type { ChatPaneReadiness } from './readiness.js';
 import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
 import type { Logger } from '@jini-ai/core/primitives';
@@ -231,6 +232,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   useChatPaneComposerPlaceholderHook?: typeof useChatPaneComposerPlaceholder;
   useChatPaneRuntimeInventoryHook?: typeof useChatPaneRuntimeInventory;
   useChatPaneHook?: typeof useChatPane;
+  useChatPaneTransportHook?: typeof useChatPaneTransport;
   useQueuedMessagesHook?: typeof useQueuedMessages;
   useChatPaneAgentControlHook?: typeof useChatPaneAgentControl;
   useChatPaneFileDropHook?: typeof useChatPaneFileDrop;
@@ -242,7 +244,10 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
 
   /** Automation base for the package-owned composer and runtime picker; false opts out. */
   agentHandle?: string | false | undefined;
-  transport: ChatTransport;
+  /** Explicit transport override. Omit to use AG-UI with assistantTransportPorts. */
+  transport?: ChatTransport;
+  assistantTransportPorts?: ChatPaneTransportInput['assistantTransportPorts'];
+  assistantTransportOptions?: ChatPaneTransportInput['assistantTransportOptions'];
   /** Host-localized text shown verbatim while the active run is awaiting acceptance.
    * Omit to use the translated `Sending…` label; ignored once sending ends. */
   sendingLabel?: string;

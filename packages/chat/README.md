@@ -376,3 +376,66 @@ a transcript after reload can inject `resolveRetryContext({ userMessageId }, {})
 conversation hook to resolve currently authorized attachment grants. This port replaces cached
 context, including an undefined result after revocation. Context is never added to persisted
 message rows; the host continues to enforce grant scope and expiry at admission.
+
+
+## Default AG-UI transport
+
+`@ag-ui/core` **1.0.4** is a regular dependency; hosts no longer install or enable an optional
+peer. `createAssistantTransportClient({ ports }).createAssistantTransport({})` dispatches local
+assistant turns through `ports.agUi` by default. Explicit BYOK execution still uses its configured
+provider turn endpoint. Host routes, credentials, cancellation and durable run ownership remain
+injected ports.
+
+Build `ports.agUi` using `createAgUiRunClient` from `@jini-ai/chat/transports/ag-ui`:
+
+```ts
+const agUi = createAgUiRunClient({ ports: {
+  endpoint: hostAgUiUrl,
+  runIdPrefix: hostAgUiRunPrefix,
+  customEventNames: hostCustomEventNames,
+  mintId: hostMintId,
+  fetch: authenticatedFetch,
+} });
+```
+
+Omit `createAgent` to use the built-in fetch agent (POST JSON, same-origin credentials,
+`Accept: text/event-stream`, official event validation). `fetch` defaults to native fetch;
+provide it for authentication headers or custom HTTP policy. An injected `createAgent` takes
+precedence. For durable chats also supply `durableLocalCli` so canonical acceptance, checkpoint
+following and cancellation keep their existing ownership.
+
+`ChatPane` can build the assistant transport from stable host ports:
+
+```tsx
+<ChatPane assistantTransportPorts={ports} assistantTransportOptions={options} />
+```
+
+Here `ports` is `AssistantTransportPorts`, including the `agUi` client above and the existing
+run/BYOK/durable I/O ports; `options` is optional. Keep these objects stable between renders so
+in-flight runs retain their client. `transport={customTransport}` remains an explicit override.
+`useChatPaneTransportHook` injects the pane's transport hook for host composition and testing.
+
+Serve the stream using the framework-neutral helpers implemented in `core/ag-ui`:
+
+1. Parse and bound the request with `resolveAgUiRunInput` from
+   `@jini-ai/chat/server/ag-ui/run-input`; the host authenticates and authorizes it.
+2. Bind an official AG-UI SSE encoder and your response sink using `createAgUiSseWriter` from
+   `@jini-ai/chat/server/ag-ui`. Set the HTTP content type to `writer.contentType`, disable
+   response buffering as appropriate to your host, and forward `write({ chunk })` to the sink.
+3. For text/tool delivery, call `createAgUiTextSegment` with the request's thread/run IDs,
+   host ID generator, custom event names, copy and `writer.writeEvent`. Call `start({})`, then
+   `text({ delta })` / `toolCall(...)` / `custom(...)`, then `finish({ outcome })`. Call
+   `settle({})` on interruption; the host owns disconnects and response lifetime.
+4. For full daemon event projection, use `createAgUiTranslationState`,
+   `translateAgentEventToAgUi` and `closeAgUiRun` from `@jini-ai/chat/core/ag-ui` and write
+   each projected frame through the writer. Emit run boundaries and close open messages before
+   the terminal frame. Use `server/ag-ui/resume` for one-use confirmation resume rights.
+
+Reference host: **Tovu**,
+`apps/website/src/server/runtime/composition/modules/assistant-ag-ui.ts`. Its composition shows
+where HTTP, identity, daemon acceptance and response lifetime belong; those remain outside Jini.
+
+For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explicitly selects the
+**deprecated** legacy daemon stream. It remains available so hosts can migrate stream endpoints.
+`getAgUiEnabled: () => false` also preserves the old host switch during that window; the explicit
+`transport` option takes precedence. Remove the legacy option once your AG-UI endpoint is mounted.

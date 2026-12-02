@@ -20,6 +20,7 @@ import type { RunHandlers, StartRunInput } from "../transport.js";
 import type { DurableRunBinding } from "./durable-run-subscription.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
+import { createAgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export { createAgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export type { AgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export { createAgUiBrowserDelivery } from "./ag-ui-browser-delivery.js";
@@ -40,7 +41,9 @@ export interface AgUiClientPorts {
  readonly onLiveEvent?: (required: { event: AgUiEvent }) => boolean;
  readonly endpoint: string; readonly runIdPrefix: string; readonly customEventNames: CustomEventNames;
  readonly mintId: (required: Record<string, never>, optional: Record<string, never>) => string;
- readonly createAgent: (required: { url: string; threadId: string }, optional: Record<string, never>) => AgUiClient;
+ /** Override the default fetch agent for custom SDK/HTTP integration. */
+ readonly fetch?: typeof fetch;
+ readonly createAgent?: (required: { url: string; threadId: string }, optional: Record<string, never>) => AgUiClient;
  /** Opt-in: bind each start to the durable Local CLI lifecycle. Absent, behavior is unchanged. */
  readonly durableLocalCli?: AgUiDurableLocalCliBinding;
 }
@@ -394,7 +397,7 @@ async function startRun(
 ): Promise<{ runId: string }> {
   const runId = `${ports.runIdPrefix}${ports.mintId({}, {})}`;
   const threadId = resume?.threadId ?? input.conversationId ?? ports.mintId({}, {});
-  const agent = ports.createAgent({ url: ports.endpoint, threadId }, {});
+  const agent = createRunAgent({ ports, threadId });
   if (input.signal.aborted) throw new DOMException("Run cancelled", "AbortError");
   const durable = ports.durableLocalCli && start ? durableTurn({ binding: ports.durableLocalCli, start, acceptedRuns, input }) : undefined;
   const wire = requestBody({ input, runId, threadId, resume, durable });
@@ -474,7 +477,23 @@ async function fetchAgUiRunStatus(_required: Record<string, never>, _optional: R
   return null;
 }
 
-/** Bind the official client without adding its dependency to every chat consumer. */
+/** Default to validated fetch streaming while keeping HTTP and SDK construction injectable. */
+function createRunAgent(
+  { ports, threadId }: { ports: AgUiClientPorts; threadId: string }, _optional = {},
+): AgUiClient {
+  if (ports.createAgent) return ports.createAgent({ url: ports.endpoint, threadId }, {});
+  const request = ports.fetch ?? globalThis.fetch;
+  return createAgUiFetchAgent({ request: ({ input, signal }) => request(ports.endpoint, {
+    method: 'POST', credentials: 'same-origin', signal,
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(input),
+  }).then(response => {
+    if (!response.ok) throw new Error(`AG-UI run failed to start (${response.status})`);
+    return response;
+  }) });
+}
+
+/** Bind a host endpoint to the AG-UI lifecycle; the fetch agent is the default. */
 export function createAgUiRunClient(
   { ports }: { ports: AgUiClientPorts }, _optional: Record<string, never> = {},
 ): AgUiRunClient {

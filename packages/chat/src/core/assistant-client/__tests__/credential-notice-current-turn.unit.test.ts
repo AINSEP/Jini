@@ -31,7 +31,7 @@ it.each(['claude', 'codex', 'antigravity', 'another-cli'])('%s does not replay a
   const { client, daemon } = fixture();
   const history: ChatMessage[] = [oldPaste, { id: 'answer', role: 'assistant', content: 'Use the saved connection.' },
     { id: 'current', role: 'user', content: 'deploy to vercel please' }, { id: 'stub', role: 'assistant', content: '' }];
-  await client.createAssistantTransport({}, {}).startRun({ history, agentId, signal: new AbortController().signal }, handlers);
+  await client.createAssistantTransport({ options: { transport: 'gen-ui' } }, {}).startRun({ history, agentId, signal: new AbortController().signal }, handlers);
   expect(daemon[0]?.secretRedacted).toBeUndefined();
   expect(daemon[0]?.userPrompt).toBe('deploy to vercel please');
   expect(daemon[0]?.coldStartContext).toContain('Connect [token removed]');
@@ -46,7 +46,7 @@ it.each([false, true])('AG-UI sends only the current user paste signal (%s)', as
 
 it('still carries a fresh current paste signal after an ordinary older turn', async () => {
   const { client, daemon } = fixture();
-  await client.createAssistantTransport({}, {}).startRun({ history: [{ id: 'older', role: 'user', content: 'hello' }, oldPaste], signal: new AbortController().signal }, handlers);
+  await client.createAssistantTransport({ options: { transport: 'gen-ui' } }, {}).startRun({ history: [{ id: 'older', role: 'user', content: 'hello' }, oldPaste], signal: new AbortController().signal }, handlers);
   expect(daemon[0]?.secretRedacted).toBe(true);
 });
 

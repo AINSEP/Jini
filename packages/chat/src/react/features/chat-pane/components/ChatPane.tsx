@@ -1,3 +1,5 @@
+import { useChatPaneTransport } from '../hooks/useChatPaneTransport.hooks.js';
+import type { ChatTransport } from '../../../../core/transport.js';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useAgentHandle } from '@jini-ai/ui';
 
@@ -150,11 +152,11 @@ function buildChatPaneSlots(
   } });
 }
 
-function buildChatPaneArguments({ p, runtimeView, apiModeConfigured }: {
-  p: ResolvedChatPaneProps; runtimeView: ChatPaneRuntimeView; apiModeConfigured: boolean;
+function buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }: {
+  p: ResolvedChatPaneProps; transport: ChatTransport; runtimeView: ChatPaneRuntimeView; apiModeConfigured: boolean;
 }, _optional = {}) {
   return definedProps({ source: {
-    transport: p.transport,
+    transport,
     useQueuedMessagesHook: p.useQueuedMessagesHook,
     report: p.report,
     agents: runtimeView.agents,
@@ -202,10 +204,11 @@ function isChatPaneUnavailable({ selectedAgent, apiModeConfigured }: { selectedA
  */
 export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT, useChatPaneSurfaceHook = useChatPaneSurface,
   useChatPaneComposerPlaceholderHook = useChatPaneComposerPlaceholder, useChatPaneRuntimeInventoryHook = useChatPaneRuntimeInventory,
-  useChatPaneHook = useChatPane, useComposerHandlePublisherHook = useComposerHandlePublisher,
+  useChatPaneTransportHook = useChatPaneTransport, useChatPaneHook = useChatPane, useComposerHandlePublisherHook = useComposerHandlePublisher,
   useChatPaneAgentControlHook = useChatPaneAgentControl, useChatPaneFileDropHook = useChatPaneFileDrop,
   useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook, ...props }: ChatPaneProps) {
   const p = applyChatPaneDefaults(props);
+  const transport = useChatPaneTransportHook(p);
   const base = useAgentHandleHook({ agentHandle: p.agentHandle });
   const t = useTHook();
   const surface = useChatPaneSurfaceHook({ variant: p.variant, composerSlots: p.composerSlots,
@@ -217,7 +220,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
   // component's own `unavailable` below (so the status banner and composer agree) — see
   // `isChatPaneApiModeConfigured` for why API mode alone isn't enough.
   const apiModeConfigured = isChatPaneApiModeConfigured({ executionMode: p.executionMode, apiModeAvailable: p.apiModeAvailable, byokRuntime: p.byokRuntime });
-  const pane = useChatPaneHook(buildChatPaneArguments({ p, runtimeView, apiModeConfigured }));
+  const pane = useChatPaneHook(buildChatPaneArguments({ p, transport, runtimeView, apiModeConfigured }));
   useComposerHandlePublisherHook({ pane }, definedProps({ source: { composerHandle: p.composerHandle } }));
   // No `runContext` here on purpose: agent-driven sends go through `pane.sendPrompt`, which builds
   // the context from the SAME `runContext` already handed to `useChatPane` above. A second copy

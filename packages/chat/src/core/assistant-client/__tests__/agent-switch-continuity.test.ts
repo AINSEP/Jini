@@ -16,7 +16,7 @@ async function dispatch(history: ChatMessage[], agentId = 'claude') {
     },
   };
   const client = createAssistantTransportClient({ ports });
-  await client.createAssistantTransport({ options: { getResumeCapableAgentIds: () => new Set(['claude']) } })
+  await client.createAssistantTransport({ options: { transport: 'gen-ui', getResumeCapableAgentIds: () => new Set(['claude']) } })
     .startRun({ history, agentId, signal: new AbortController().signal }, { onEvent() {}, onDone() {}, onError() {} });
   return context;
 }
