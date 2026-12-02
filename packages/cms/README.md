@@ -8,6 +8,17 @@ contracts and has no user-management dependency. Generic tool wiring is exported
 See [API integration](API-INTEGRATION.md) for current signatures and migration examples, and
 [integration-report.md](integration-report.md) for pending protected work and deferred verification.
 
+## Media publishing
+
+`@jini-ai/cms/media/site/publish-content` exports
+`createBoundMediaPublishContributor(required, options = {})` and `MediaPublishBindings`.
+The host supplies `createRepoPublishHandler`, `createBlobWriteBindings`, `createHash`,
+`sha256: { isValidSha256Hex, bytesMatchSha256 }` and its `uploadCaps`. The returned contributor
+builds handlers from each operation's media repositories, blob store and content-type store.
+It preserves an absent media slice and never mutates the operation's port bag.
+`bindMediaPublishContributor` remains available for hosts using the existing factory wrapper.
+The existing Node subpath export and runtime metadata cover both factories.
+
 ## Forms transport refusals
 
 The host owns parser refusal responses. `@jini-ai/cms/forms/express` provides the bounded

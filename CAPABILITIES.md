@@ -48,6 +48,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | User/member/login screens | `@jini-ai/user-management/react` | `Users`, `Members`, `Login` |
 | Media generation provider gateway | `@jini-ai/integrations/media-providers` | `createMediaProviderRegistry`, `createMediaDispatchEngine` |
 | Media library and renditions | `@jini-ai/cms/media` | `MediaRecord`, `AssetBlobRecord` |
+| Media publish contributor with injected host policy | `@jini-ai/cms/media/site/publish-content` | `createBoundMediaPublishContributor`, `MediaPublishBindings` |
 | Credentialed HTTP and SSRF protection | `@jini-ai/integrations/credentialed-http` | makeCredentialedRequest; pair with platform/http/guarded |
 | Webhooks and delivery retries | `@jini-ai/integrations/webhooks` | `enqueueDelivery`, `processDueDeliveries`, `startWebhookDeliveryWorker` |
 | SQL kernels / migrations / store copy | `@jini-ai/db/kernel` | StorageKernel; use db/migrate and db/kernel/store-copy |

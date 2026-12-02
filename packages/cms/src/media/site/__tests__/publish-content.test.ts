@@ -2,7 +2,7 @@ import { createRepoPublishHandler } from "../../../publish/content/repo-handler.
 import { bytesMatchSha256, isValidSha256Hex } from "../../../publish/transfer/blob-staging.js";
 import { expect, it, vi } from "vitest";
 import { contributeMediaPublish } from "../publish-content.js";
-import { bindMediaPublishContributor, MediaApplyBlockedError, MediaApplyConflictError } from "../publish-content.js";
+import { bindMediaPublishContributor, createBoundMediaPublishContributor, MediaApplyBlockedError, MediaApplyConflictError } from "../publish-content.js";
 import { createHash } from "node:crypto";
 import { InMemoryAssetBlobRepo, InMemoryBlobStore, InMemoryVersionedMediaRepo, computeBlobStorageKey, type MediaRecord } from "../../index.js";
 import { createHostBlobWriteBindings } from "../blob-write-bindings.js";
@@ -37,8 +37,9 @@ async function boundFixture() {
   const record: MediaRecord = { id: "video", workspaceId: "site", kind: "media", title: "Video", slug: "video", alt: "", caption: "", credit: "",
     source: { sha256 }, status: "active", createdAt: "now", updatedAt: "now", version: 1, width: null, height: null, cssClass: null, htmlAttributes: null };
   const entity = { entityType: "media", id: "video", schemaVersion: 1, hashVersion: 1, contentHash: "hash", requiredBlobs: [sha256], state: { ...record } };
-  const { contributeMediaPublish: bound } = bindMediaPublishContributor({ createRepoPublishHandler, sha256: { bytesMatchSha256, isValidSha256Hex }, createHash, createBlobWriteBindings, uploadCaps });
-  const handler = bound().build(deps);
+  const contributor = createBoundMediaPublishContributor({ createRepoPublishHandler,
+    sha256: { bytesMatchSha256, isValidSha256Hex }, createHash, createBlobWriteBindings, uploadCaps });
+  const handler = contributor.build(deps);
   return { deps, media, repo, blobStore, contentTypeStore, record, entity, handler, createBlobWriteBindings, uploadCaps };
 }
 
@@ -61,6 +62,28 @@ it("the bound contributor records the normalized video's sniffed content type", 
   expect(await f.contentTypeStore.getMany({ workspaceId: "site", sha256s: [f.record.source.sha256] })).toEqual(new Map([[f.record.source.sha256, "video/mp4"]]));
   expect((await f.repo.findById({ workspaceId: "site", id: "video" }))?.source.sha256).toBe(f.record.source.sha256);
   expect(f.createBlobWriteBindings).toHaveBeenCalledWith({ blobStore: f.blobStore, bytesMatchSha256 });
+});
+
+it.each([false, true])("compatibility binding keeps its upload caps after replacement (prior contributor: %s)", async (requestBeforeReplacement) => {
+  const f = await boundFixture();
+  const bindings = { createRepoPublishHandler, sha256: { bytesMatchSha256, isValidSha256Hex },
+    createHash, createBlobWriteBindings: f.createBlobWriteBindings, uploadCaps: f.uploadCaps };
+  const { contributeMediaPublish: bound } = bindMediaPublishContributor(bindings);
+  const prior = requestBeforeReplacement ? bound() : undefined;
+  // Both caps reject these bytes if a registration reads the host's replacement object.
+  bindings.uploadCaps = { maxUploadBytes: 1, maxVideoUploadBytes: 1 };
+  const contributor = bound();
+  const next = bound();
+  expect(contributor).not.toBe(next);
+  expect(contributor).not.toBe(prior);
+  for (const candidate of [prior, contributor, next]) {
+    if (!candidate) continue;
+    const fresh = await boundFixture();
+    const handler = candidate.build(fresh.deps);
+    await handler.apply({ entity: fresh.entity, expectedVersion: undefined, principalId: "human", idempotencyKey: "snapshot" });
+    expect(await fresh.repo.findById({ workspaceId: "site", id: "video" })).toMatchObject({ source: fresh.record.source });
+  }
+  expect(bindings.uploadCaps).toEqual({ maxUploadBytes: 1, maxVideoUploadBytes: 1 });
 });
 
 it("the bound contributor refuses Library documents and missing blobs without writes", async () => {

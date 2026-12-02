@@ -1399,6 +1399,7 @@
         "./public-http/routes/site/pages/handlers/slug-routes": "presentation",
         "./html/site/safe-url": "media",
         "./admin-http/routes/media/provider-catalog": "media",
+        "./media/site/publish-content": "media",
         "./admin-http/routes/system/publish-credentials/list": "admin-http",
         "./public-http/http/site/render-site": "presentation",
         "./admin-http/routes/external-mcp/route-helpers": "admin-http",
