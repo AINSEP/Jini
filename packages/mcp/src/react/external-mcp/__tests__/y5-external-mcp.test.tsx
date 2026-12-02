@@ -623,12 +623,15 @@ test.each([undefined, false, true])("the tools modal preserves connection enable
 test("a device sign-in URI that cannot be parsed stays readable and cancel still targets the active sign-in", () => {
   const { collaborators, dependencies } = panelFixture();
   const cancel = vi.fn();
+  // React supplies a click event to the returned handler. Observe the cancellation
+  // command behind that boundary so the spy never retains the event's DOM/React graph.
   collaborators.hooks.useConnect = () => ({ state: { phase: "device", userCode: "ZXCV-5678", verificationUri: "login portal" },
-    connect: vi.fn(async () => {}), cancel });
+    connect: vi.fn(async () => {}), cancel: () => cancel() });
   render(<ExternalMcpSettingsPanel {...collaborators} dependencies={dependencies} />);
   const status = within(screen.getByRole("status"));
   expect(status.getByRole("link", { name: "login portal" }).getAttribute("href")).toBe("login portal");
   expect(status.getByText("ZXCV-5678").textContent).toBe("ZXCV-5678");
+  expect(cancel).not.toHaveBeenCalled();
   act(() => status.getByRole("button", { name: "Cancel" }).click());
   expect(cancel).toHaveBeenCalledExactlyOnceWith();
 });
