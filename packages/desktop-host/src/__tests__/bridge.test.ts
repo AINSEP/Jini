@@ -11,7 +11,7 @@ import {
   openHostPath,
   type JiniHostGlobalScope,
 } from '../bridge.js';
-import { createMockJiniHost, installMockJiniHost } from './bridge-fixture.js';
+import { createMockJiniHost, installMockJiniHost } from '../bridge-testing.js';
 
 describe('isJiniHostBridge', () => {
   it('accepts a well-formed bridge', () => {

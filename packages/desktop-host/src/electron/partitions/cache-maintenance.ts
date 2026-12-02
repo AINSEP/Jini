@@ -63,7 +63,7 @@ export interface ClearPartitionCacheRequired {
   evidence: PackagedEvidence;
   capBytes: number;
 }
-export interface ClearPartitionCacheOptional { fallbackMultiplier?: number; timeoutMs?: number }
+export interface ClearPartitionCacheOptional { fallbackMultiplier?: number; timeoutMs?: number; asideDirName?: string }
 
 type Act = { state: 'cleared'; aside: string | null } | { state: 'pending'; reason: PendingReason; settlement?: Promise<Settlement> };
 const BUSY: readonly string[] = ['EBUSY', 'EPERM', 'EACCES'];
@@ -111,9 +111,9 @@ export function listedByHolder(
  */
 export async function renameCacheAside(
   { partition, sub, interlock, fs }: { partition: PartitionLocation; sub: 'Cache' | 'Code Cache'; interlock: BootCacheInterlock; fs: CacheFsPort },
-  _optional: Record<string, never> = {},
+  { asideDirName = DEFAULT_ASIDE_DIR_NAME }: { asideDirName?: string } = {},
 ): Promise<{ state: 'cleared'; aside: string } | { state: 'pending'; reason: 'busy' | 'held' | 'holders-unknown' | 'missing' | 'failed' }> {
-  const asideDir = path.join(path.dirname(partition.dir), DEFAULT_ASIDE_DIR_NAME);
+  const asideDir = path.join(path.dirname(partition.dir), asideDirName);
   const aside = path.join(asideDir, `${partition.name}.${sub}.${interlock.newToken()}`);
   try {
     await interlock.writer.setTarget({ target: partition.name });
@@ -173,7 +173,7 @@ async function mark(required: ClearPartitionCacheRequired, mode: CacheClearMode,
  */
 export async function clearPartitionCacheOnce(
   required: ClearPartitionCacheRequired,
-  { fallbackMultiplier = 2, timeoutMs = 10_000 }: ClearPartitionCacheOptional = {},
+  { fallbackMultiplier = 2, timeoutMs = 10_000, asideDirName = DEFAULT_ASIDE_DIR_NAME }: ClearPartitionCacheOptional = {},
 ): Promise<CacheClearResult> {
   const { partition, evidence, capBytes } = required;
   if (evidence.clearOps.clearCache !== 'go') return evidenceSkip(evidence.clearOps.clearCache);
@@ -188,16 +188,16 @@ export async function clearPartitionCacheOnce(
     await mark(required, plan.mode, { state: 'done' });
     return { state: 'below-threshold', mode: plan.mode, bytes: size.bytes };
   }
-  return actOnOversizedCache({ required, mode: plan.mode, bytes: size.bytes }, { timeoutMs });
+  return actOnOversizedCache({ required, mode: plan.mode, bytes: size.bytes }, { timeoutMs, asideDirName });
 }
 
 async function actOnOversizedCache(
   { required, mode, bytes }: { required: ClearPartitionCacheRequired; mode: CacheClearMode; bytes: number },
-  { timeoutMs }: { timeoutMs: number },
+  { timeoutMs = 10_000, asideDirName = DEFAULT_ASIDE_DIR_NAME }: { timeoutMs?: number; asideDirName?: string } = {},
 ): Promise<CacheClearResult> {
   const { partition, interlock } = required;
   const act: Act = interlock.phase === 'boot'
-    ? await renameCacheAside({ partition, sub: 'Cache', interlock, fs: required.fs })
+    ? await renameCacheAside({ partition, sub: 'Cache', interlock, fs: required.fs }, { asideDirName })
     : await clearAtOpen(interlock, timeoutMs);
   if (act.state === 'cleared') {
     await mark(required, mode, { state: 'done' });
@@ -227,7 +227,7 @@ export interface ClearCodeCacheOnUpdateRequired {
 export type CodeCacheUpdateResult =
   | { state: 'ran'; update: boolean; cleared: string[]; kept: Array<{ partition: string; reason: PendingReason }> }
   | { state: 'skipped'; reason: 'evidence-no-go' | 'evidence-unknown' | 'writer-busy' | 'root-unknown' | 'marker-failed' };
-interface CodeCachePass { required: ClearCodeCacheOnUpdateRequired; ctx: PartitionWriterContext }
+interface CodeCachePass { required: ClearCodeCacheOnUpdateRequired; ctx: PartitionWriterContext; asideDirName: string }
 
 /** The managed, contained partition folders under the root; `null` when the root cannot be read for sure. */
 async function listManaged(pass: CodeCachePass): Promise<{ root: string; names: string[] } | null> {
@@ -259,7 +259,7 @@ async function clearPending(pass: CodeCachePass, root: string, pending: readonly
   for (const name of pending) {
     // A pending partition that is gone, or no longer a contained managed folder, has nothing to clear here.
     if (!present.has(name)) { await marker.settleCodeCache({ partition: name }).catch(() => {}); continue; }
-    const result = await renameCacheAside({ partition: { name, dir: path.join(root, name) }, sub: 'Code Cache', interlock: boot, fs });
+    const result = await renameCacheAside({ partition: { name, dir: path.join(root, name) }, sub: 'Code Cache', interlock: boot, fs }, { asideDirName: pass.asideDirName });
     // ENOENT: no code cache from the old version remains, which is what the update clear is for.
     if (result.state === 'pending' && result.reason !== 'missing') { kept.push({ partition: name, reason: result.reason }); continue; }
     await marker.settleCodeCache({ partition: name }).catch(() => {});
@@ -291,10 +291,10 @@ async function codeCacheUnderWriter(pass: CodeCachePass): Promise<CodeCacheUpdat
  */
 export async function clearCodeCacheOnUpdate(
   required: ClearCodeCacheOnUpdateRequired,
-  _optional: Record<string, never> = {},
+  { asideDirName = DEFAULT_ASIDE_DIR_NAME }: { asideDirName?: string } = {},
 ): Promise<CodeCacheUpdateResult> {
   try {
-    const outcome = await required.interlock.withPartitionWriter({ run: ctx => codeCacheUnderWriter({ required, ctx }) });
+    const outcome = await required.interlock.withPartitionWriter({ run: ctx => codeCacheUnderWriter({ required, ctx, asideDirName }) });
     return outcome.state === 'ran' ? outcome.value : { state: 'skipped', reason: 'writer-busy' };
   } catch { return { state: 'skipped', reason: 'writer-busy' }; }
 }

@@ -1,3 +1,4 @@
+import { authorizeScopedVaultContext } from "@jini-ai/core/contracts/site/vault-context";
 import type { SecretsVaultService } from "@jini-ai/core/contracts/site/secrets-credential-sets";
 import { VaultError, type VaultRepoPort, type VaultRecord, type VaultContext, type VaultMetaParser } from "@jini-ai/core/contracts/vault";
 import type { DatabaseDestinationStorePort, DatabaseTransferRunSummary, SavedDatabaseDestination } from "../tools/destination-port.js";
@@ -15,6 +16,20 @@ export class DestinationUnreadableError extends Error {
  * `findDefault`: 0012 copied legacy rows with is_default=false (the old table had no such column),
  * and a default-only read made an upgraded site's destination invisible (parity finding R1). */
 export type DatabaseDestinationRepoPort = VaultRepoPort & Required<Pick<VaultRepoPort, "findOne">>;
+
+/** Refuses a vault context outside the destination's scope (another kind, owner, or any principal).
+ * Public since the 0.7 API baseline (`api-baseline/jini-ai__db.json`); an untested extraction
+ * snapshot (37eabd5cd0) dropped it, which would break hosts importing it in a patch release. */
+export async function authorizeDestinationVaultContext(
+  { context, scope }: { readonly context: { readonly kind: string; readonly ownerKey: string; readonly principalId: string | null }; readonly scope: { readonly kind: string; readonly ownerKey: string } },
+  _options = {}
+): Promise<void> {
+  // Preserve this entry's original kind/owner/principal contract; the injected vault owns other fields.
+  return authorizeScopedVaultContext({
+    context: { kind: context.kind, ownerKey: context.ownerKey, principalId: context.principalId },
+    scope: { kind: scope.kind, ownerKey: scope.ownerKey },
+  });
+}
 
 export class SealedDatabaseDestinationStore implements DatabaseDestinationStorePort {
   constructor(private readonly deps: {
@@ -83,4 +98,3 @@ export class SealedDatabaseDestinationStore implements DatabaseDestinationStoreP
 function isSameDestination({ existing, original }: { existing: VaultRecord; original: VaultRecord }, _options = {}): boolean {
   return existing.id === original.id && JSON.stringify(existing.sealed) === JSON.stringify(original.sealed);
 }
-

@@ -39,6 +39,7 @@ const NOTICE: QuarantineNotice = {
   label: 'website sign-in removal list',
   consequence: 'sign-ins of deleted websites will be kept and listed instead of removed automatically.',
 };
+const DAY_MS = 86_400_000;
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -67,7 +68,7 @@ function parse(read: JsonFileRead, profile: string): RetirementRead {
   return { state: 'ok', records: v.records };
 }
 
-type LedgerContext = RetirementLedgerRequired;
+interface LedgerContext extends RetirementLedgerRequired { retentionMs: number }
 const iso = (ctx: LedgerContext) => new Date(ctx.clock.now()).toISOString();
 const save = (ctx: LedgerContext, records: RetirementRecord[]) => ctx.durableJson.write({ value: { v: 1, profile: ctx.profile, records } });
 const close = (ctx: LedgerContext, record: RetirementRecord, state: RetirementState, reason?: string) =>
@@ -136,21 +137,41 @@ function transition(ctx: LedgerContext, input: TransitionInput): RetirementTrans
 }
 
 /**
+ * A terminal record whose aside folder is still on disk cannot be pruned: a `removed` record is the
+ * only authority to delete that folder, and without it the next pass must treat the folder as
+ * unproven and restore it, bringing a deleted website's sign-ins back as an unowned partition.
+ */
+function pruneTerminal({ ctx, unresolvedAsideIds }: { ctx: LedgerContext; unresolvedAsideIds: readonly string[] }): { pruned: number } {
+  const unresolved = new Set(unresolvedAsideIds);
+  const cutoff = ctx.clock.now() - ctx.retentionMs;
+  const expired = (r: RetirementRecord) => r.state !== 'pending' && r.closedAt !== undefined && Date.parse(r.closedAt) <= cutoff
+    && !(r.asideIdentity !== undefined && unresolved.has(r.asideIdentity));
+  return ctx.durableJson.withLock({ critical: () => {
+    const read = parse(ctx.durableJson.read({}), ctx.profile);
+    if (read.state === 'unknown') return { pruned: 0 };
+    const kept = read.records.filter(r => !expired(r));
+    if (kept.length !== read.records.length) save(ctx, kept);
+    return { pruned: read.records.length - kept.length };
+  } });
+}
+
+/**
  * Positive-proof ledger for whole-partition removal, bound to one profile. Every mutation runs under
  * the store's synchronous lock and re-reads the file, so transitions are compare-and-set by record ID.
  * @complexity O(records) per call.
  */
 export function createRetirementLedger(
   required: RetirementLedgerRequired,
-  _optional: Record<string, never> = {},
+  { terminalRetentionDays = 90 }: { terminalRetentionDays?: number } = {},
 ) {
-  const ctx: LedgerContext = { ...required };
+  const ctx: LedgerContext = { ...required, retentionMs: terminalRetentionDays * DAY_MS };
   return {
     profile: required.profile,
     append: (input: { candidate: RetirementCandidate }, _optional: Record<string, never> = {}) => append(ctx, input),
     invalidate: (input: { partition: string; reason: string }, _optional: Record<string, never> = {}) => invalidate(ctx, input),
     transition: (input: TransitionInput, _optional: Record<string, never> = {}) => transition(ctx, input),
     readStrict: (_required: Record<string, never> = {}, _optional: Record<string, never> = {}) => parse(required.durableJson.read({}), required.profile),
+    pruneTerminal: (input: { unresolvedAsideIds: readonly string[] }, _optional: Record<string, never> = {}) => pruneTerminal({ ctx, ...input }),
   };
 }
 export type RetirementLedger = ReturnType<typeof createRetirementLedger>;

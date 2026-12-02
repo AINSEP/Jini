@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createElectronProtocolHandlerPort } from '../electron-protocol.js';
-import { createFakeElectronProtocol } from './protocol-fixture.js';
+import { createFakeElectronProtocol } from '../testing.js';
 
 describe('createElectronProtocolHandlerPort', () => {
   it('registers the scheme and proxies requests through it to the target base url', async () => {

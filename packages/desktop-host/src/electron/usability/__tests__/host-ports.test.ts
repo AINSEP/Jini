@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { findMenu, zoomMenuItems, registerFindInPageIpc, relayFindResults, readWindowBounds, writeWindowBounds, resolveWindowBounds, buildSpellCheckMenuTemplate } from "../index.js";
+import { findMenu, zoomMenuItems, registerFindInPageIpc, relayFindResults, readWindowBounds, writeWindowBounds, resolveWindowBounds, restoreWindowBounds, buildSpellCheckMenuTemplate } from "../index.js";
 
 test("two hosts keep menu labels, channels and persistence keys independent", () => {
   const a: string[] = [], b: string[] = [];
@@ -39,4 +39,30 @@ test("broken persistence falls back to centered geometry", () => {
 test("spelling labels and suggestion limits belong to the host", () => {
   const menu = buildSpellCheckMenuTemplate({ params: { isEditable: false, misspelledWord: "word", dictionarySuggestions: [], editFlags: { canCut: false, canCopy: false, canPaste: false, canSelectAll: false } }, handlers: { replace: () => {}, addToDictionary: () => {}, cut: () => {}, copy: () => {}, paste: () => {}, selectAll: () => {} }, labels: { noSuggestions: "No alternatives", addToDictionary: "Remember word", cut: "Remove", copy: "Duplicate", paste: "Insert", selectAll: "Everything" } });
   assert.deepEqual(menu.map(i => i.label ?? i.type), ["No alternatives", "separator", "Remember word"]);
+});
+
+test("restoration reads the configured key and current displays through ports", () => {
+  const reads: string[] = [];
+  let displayReads = 0;
+  const stored = { x: -1200, y: 20, width: 1000, height: 600 };
+  const store = { read: ({ key }: { key: string }) => { reads.push(key); return stored; }, write: () => {} };
+  const display = { getAllDisplays: () => { displayReads++; return [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }]; } };
+  assert.deepEqual(restoreWindowBounds({ store, display, key: "window:a", fallback: { width: 800, height: 600 } }), { width: 800, height: 600 });
+  assert.deepEqual(reads, ["window:a"]); assert.equal(displayReads, 1);
+});
+
+
+test("restoration honors a host's minimum visible overlap", () => {
+  const stored = { x: -950, y: 0, width: 1000, height: 600 };
+  const required = { store: { read: () => stored, write: () => {} }, display: { getAllDisplays: () => [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }] }, key: 'window:custom', fallback: { width: 800, height: 600 } };
+  assert.deepEqual(restoreWindowBounds(required), { width: 800, height: 600 });
+  assert.deepEqual(restoreWindowBounds(required, { minOnscreenPx: 50 }), stored);
+});
+
+test("the host can cap spelling alternatives and still invoke the chosen suggestion", () => {
+  const replaced: string[] = [];
+  const menu = buildSpellCheckMenuTemplate({ params: { isEditable: false, misspelledWord: 'wrd', dictionarySuggestions: ['word', 'ward', 'wired'], editFlags: { canCut: false, canCopy: false, canPaste: false, canSelectAll: false } }, handlers: { replace: ({ word }) => { replaced.push(word); }, addToDictionary: () => {}, cut: () => {}, copy: () => {}, paste: () => {}, selectAll: () => {} }, labels: { noSuggestions: 'None', addToDictionary: 'Remember', cut: 'Cut', copy: 'Copy', paste: 'Paste', selectAll: 'All' } }, { maxSuggestions: 2 });
+  assert.deepEqual(menu.map(item => item.label ?? item.type), ['word', 'ward', 'separator', 'Remember']);
+  menu[1]?.click?.();
+  assert.deepEqual(replaced, ['ward']);
 });

@@ -6,11 +6,14 @@ import type {
   ElectronBrowserWindowOptions,
   ElectronDialogLike,
   ElectronOpenDialogResult,
+  ElectronProtocolLike,
+  ElectronShellLike,
   ElectronWebContentsLike,
-} from '../electron-surfaces.js';
+} from './electron-surfaces.js';
 
 export function createFakeElectronApp(_requiredArgs: Record<string, never>, options: { lockGranted?: boolean; recentDocuments?: string[] } = {}): ElectronAppLike & {
   quitCalled: boolean;
+  addRecentDocument({ path }: { path: string }): void;
   emitSecondInstance(): void;
 } {
   let secondInstanceListener: (() => void) | null = null;
@@ -30,6 +33,9 @@ export function createFakeElectronApp(_requiredArgs: Record<string, never>, opti
     getRecentDocuments() {
       return recentDocuments;
     },
+    addRecentDocument({ path }: { path: string }) {
+      recentDocuments.unshift(path);
+    },
   };
   return app;
 }
@@ -39,7 +45,7 @@ export function createFakeElectronDialog(_requiredArgs: Record<string, never>, s
 } {
   const fake = {
     lastShowOpenDialogOptions: undefined as unknown,
-    async showOpenDialog(_requiredArgs: Record<string, never>, options: import('../electron-surfaces.js').ElectronOpenDialogOptions = {}) {
+    async showOpenDialog(_requiredArgs: Record<string, never>, options: import('./electron-surfaces.js').ElectronOpenDialogOptions = {}) {
       fake.lastShowOpenDialogOptions = options;
       return script.openDialogResult ?? { canceled: true, filePaths: [] };
     },
@@ -47,7 +53,7 @@ export function createFakeElectronDialog(_requiredArgs: Record<string, never>, s
   return fake;
 }
 
-export interface FakeWindowScript {
+interface FakeWindowScript {
   failLoad?: { errorCode: number; errorDescription: string };
   hang?: boolean;
   pdfResult?: Buffer;
@@ -60,14 +66,14 @@ export function createFakeBrowserWindowFactory(_requiredArgs: Record<string, nev
 } {
   const windows: ElectronBrowserWindowLike[] = [];
 
-  const factory = (_requiredArgs: Record<string, never>, _options: ElectronBrowserWindowOptions = {}): ElectronBrowserWindowLike => createFakeBrowserWindow(script, windows);
+  const factory = (_requiredArgs: Record<string, never>, _options: ElectronBrowserWindowOptions = {}): ElectronBrowserWindowLike => createFakeBrowserWindow({ windows }, script);
   return { factory, windows };
 }
 
-function createFakeBrowserWindow(script: FakeWindowScript, windows: ElectronBrowserWindowLike[]): ElectronBrowserWindowLike {
+function createFakeBrowserWindow({ windows }: { windows: ElectronBrowserWindowLike[] }, script: FakeWindowScript = {}): ElectronBrowserWindowLike {
   let destroyed = false;
   const closedListeners: Array<() => void> = [];
-  const { webContents, loadURL, triggerBeforeRequest, triggerWillNavigate } = createFakeWindowContents(script);
+  const { webContents, loadURL, triggerBeforeRequest, triggerWillNavigate } = createFakeWindowContents({ script });
 
   const win: ElectronBrowserWindowLike & { triggerBeforeRequest(url: string): { cancel: boolean }; triggerWillNavigate(url: string): boolean } = {
     webContents,
@@ -95,7 +101,7 @@ function createFakeBrowserWindow(script: FakeWindowScript, windows: ElectronBrow
   return win;
 }
 
-function createFakeWindowContents(script: FakeWindowScript) {
+function createFakeWindowContents({ script }: { script: FakeWindowScript }, _options = {}) {
   let didFinishLoad: (() => void) | null = null;
   let didFailLoad: ((args: { event: unknown; errorCode: number; errorDescription: string }) => void) | null = null;
   const navigation = createFakeWindowNavigation();
@@ -155,6 +161,36 @@ function createFakeWindowNavigation() {
       let prevented = false;
       willNavigate?.({ event: { preventDefault: () => (prevented = true) }, url });
       return prevented;
+    },
+  };
+}
+
+export function createFakeElectronProtocol(_requiredArgs: Record<string, never>, _options = {}): ElectronProtocolLike & { handlers: Map<string, (args: { request: Request }) => Promise<Response>> } {
+  const handlers = new Map<string, (args: { request: Request }) => Promise<Response>>();
+  return {
+    handlers,
+    registerSchemesAsPrivileged() {},
+    handle({ scheme, handler }) {
+      handlers.set(scheme, handler);
+    },
+  };
+}
+
+export function createFakeElectronShell(_requiredArgs: Record<string, never>, options: { openPathError?: string } = {}): ElectronShellLike & {
+  openedExternalUrls: string[];
+  openedPaths: string[];
+} {
+  const openedExternalUrls: string[] = [];
+  const openedPaths: string[] = [];
+  return {
+    openedExternalUrls,
+    openedPaths,
+    async openExternal({ url }: { url: string }) {
+      openedExternalUrls.push(url);
+    },
+    async openPath({ path }: { path: string }) {
+      openedPaths.push(path);
+      return options.openPathError ?? '';
     },
   };
 }

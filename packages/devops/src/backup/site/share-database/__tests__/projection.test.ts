@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { sqliteKernel, sqliteClientOf, sqliteConnectionOf, closeSqliteConnection } from "@jini-ai/db/kernel/sqlite";
 import { createShareDatabaseProjection, sanitizeShareDatabase, type StagingSpacePort, type ShareProjectionHost } from "../projection.js";
-import { prepareSharePluginTables } from "../projection.tables.js";
+import { prepareSharePluginTables } from "../projection.js";
 import type { OwnedTempRootScope } from "../../owned-temp-root.js";
 
 it("refuses an unknown populated source table before portable projection or search backfill", async () => {

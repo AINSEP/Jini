@@ -263,3 +263,11 @@ describe('real profile folder', () => {
     expect(await readdir(path.join(dir, 'Partitions', '.removing'))).toEqual([`${NAME}.Cache.ab12`]);
   });
 });
+
+
+it('uses the host aside directory for a boot cache clear', async () => {
+  const fixture = bootRequired();
+  await expect(clearPartitionCacheOnce(fixture.required, { asideDirName: 'host-cache-aside' })).resolves.toMatchObject({ state: 'cleared' });
+  expect(fixture.fs.mkdirs).toContain(`${ROOT}/host-cache-aside`);
+  expect(fixture.fs.renamed).toEqual([[`${ROOT}/${NAME}/Cache`, `${ROOT}/host-cache-aside/${NAME}.Cache.ab12`]]);
+});

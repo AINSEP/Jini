@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { captureElectronUrl, createElectronUrlCapturePool } from '../electron-url-capture.js';
-import { createFakeBrowserWindowFactory } from './fixtures.js';
+import { createFakeBrowserWindowFactory } from '../testing.js';
 import type { ElectronBrowserWindowFactory } from '../electron-surfaces.js';
 import { URL_CAPTURE_MAX_BYTES, type UrlCaptureRequest } from '../../url-capture.js';
 

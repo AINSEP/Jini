@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test } from 'vitest';
 import { navigateTabList, nextTabListIndex, revealActiveTab, rovingTabIndex, tabOverflow } from '../scrollable.js';
-import { resolveTabBarKeyTarget } from '../react/components/TabBar.hooks.js';
+import { resolveTabBarKeyTarget } from '../index.js';
 
 function fixture() {
   const calls: string[] = [];

@@ -3,6 +3,13 @@ import type { SourceReaderPort } from '../ports.js';
 
 interface CoverageEntries { line: ReadonlyMap<string, number>; branch: ReadonlyMap<string, number>; funcs: ReadonlyMap<string, number> | undefined }
 export interface FileCoverage { file: string; lf: number; lh: number; brf: number; brh: number; fnf: number; fnh: number; entries?: CoverageEntries }
+interface SourceClassificationRules {
+  prefixes: readonly string[];
+  sourceExtensions: readonly string[];
+  excludedDirectories: readonly string[];
+  excludedBasenames: readonly string[];
+  testPattern: RegExp;
+}
 export type SourceClassifier = (args: { file: string }) => boolean;
 
 /** LCOV's empty denominator is vacuously 100%; area checks separately reject empty scopes. */
@@ -12,6 +19,12 @@ export type SourceClassifier = (args: { file: string }) => boolean;
  *  @complexity O(1). */
 // evaluateArea is the disk inventory owner, now evaluateDiskArea in ./disk.ts.
 export function pct({ hit, found }: { hit: number; found: number }, _optional: Record<string, never> = {}): number { return found === 0 ? 100 : 100 * hit / found; }
+
+/** Strip a path's trailing separators in one backward pass, including all-separator paths.
+ * @complexity O(path length) time, O(path length) for the returned slice. */
+export function withoutTrailingSlashes({ path }: { path: string }, _options: Record<string, never> = {}): string {
+  return trimCharsEnd({ text: path, chars: '/' });
+}
 
 /** Normalize paths with a directory boundary check, including Windows paths on non-Windows hosts. */
 export function toRepoRelative({ sourceFile, repoRoot }: { sourceFile: string; repoRoot: string }, _optional: Record<string, never> = {}): string {
@@ -28,6 +41,18 @@ export function isIntegrationTestFile({ file, suffixes, directories }: {
 }, _optional: Record<string, never> = {}): boolean {
   const normalized = file.replace(/\\/g, '/');
   return suffixes.some((suffix) => normalized.endsWith(suffix)) || directories.some((dir) => `/${normalized}`.includes(`/${trimCharsEnd({ text: dir.replace(/^\/+/, ''), chars: '/' })}/`));
+}
+
+/** Match source roots on directory boundaries and apply host-defined exclusions. */
+export function isMeasurableSourceFile({ file, rules }: { file: string; rules: SourceClassificationRules }, _optional: Record<string, never> = {}): boolean {
+  const normalized = file.replace(/\\/g, '/');
+  if (!rules.prefixes.some((prefix) => normalized.startsWith(`${withoutTrailingSlashes({ path: prefix })}/`))) return false;
+  if (!rules.sourceExtensions.some((extension) => normalized.endsWith(extension))) return false;
+  const parts = normalized.split('/');
+  if (parts.some((part) => rules.excludedDirectories.includes(part))) return false;
+  if (rules.excludedBasenames.includes(normalized.slice(normalized.lastIndexOf('/') + 1))) return false;
+  // Do not mutate a host's global/sticky regex or inherit its lastIndex.
+  return !new RegExp(rules.testPattern.source, rules.testPattern.flags.replace(/[gy]/g, '')).test(normalized);
 }
 
 function field(record: string, name: string): number { return Number(record.match(new RegExp(`^${name}:(\\d+)$`, 'm'))?.[1] ?? 0); }
@@ -92,6 +117,11 @@ export function parseLcov({ text, repoRoot }: { text: string; repoRoot: string }
 export function loadLcov({ lcovPath, repoRoot, reader }: { lcovPath: string; repoRoot: string; reader: SourceReaderPort }, _optional: Record<string, never> = {}): FileCoverage[] {
   return parseLcov({ text: reader.readText({ path: lcovPath }), repoRoot });
 }
+
+/** Load and classify coverage without repository-specific route knowledge. */
+export function loadRouteCoverage({ lcovPath, repoRoot, reader, isMeasurable }: {
+  lcovPath: string; repoRoot: string; reader: SourceReaderPort; isMeasurable: SourceClassifier;
+}, _optional: Record<string, never> = {}): FileCoverage[] { return loadLcov({ lcovPath, repoRoot, reader }).filter((record) => isMeasurable({ file: record.file })); }
 
 /** Union matching instrumentation; summaries alone cannot identify overlapping hits.
  * @throws When reports lack entries or use incompatible instrumentation.

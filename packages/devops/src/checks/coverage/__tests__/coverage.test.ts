@@ -1,12 +1,18 @@
 import { expect, test } from 'vitest';
 import {
-  parseLcov, loadLcov, pct, isIntegrationTestFile, toRepoRelative,
-  evaluateFileTiers, evaluateFloor, evaluateArea, resolveBaseRef, mergeCoverage,
+  parseLcov, loadLcov, pct, isIntegrationTestFile, isMeasurableSourceFile, toRepoRelative,
+  evaluateFileTiers, evaluateFloor, evaluateArea, checkCoverageDiff, resolveBaseRef, mergeCoverage,
 } from '../index.js';
 import type { FileCoverage } from '../index.js';
+type SourceClassificationRules = Parameters<typeof isMeasurableSourceFile>[0]['rules'];
 
-// Coverage decisions use one explicit fixture file, independent of a host classifier.
-const measurable = ({ file }: { file: string }) => file === 'services/api/routes/example.ts';
+// Generalized route classifiers and two-tier regression cases from the original suites.
+const rules: SourceClassificationRules = {
+  prefixes: ['services/api/routes/', 'services/api/public/'], sourceExtensions: ['.ts'],
+  excludedDirectories: ['__tests__', '__measurements__'], excludedBasenames: ['types.ts', 'deps.ts', 'execution-deps.ts'],
+  testPattern: /\.(test|spec)\.tsx?$/,
+};
+const measurable = ({ file }: { file: string }) => isMeasurableSourceFile({ file, rules });
 const rec = (overrides: Partial<FileCoverage> = {}): FileCoverage => ({ file: 'services/api/routes/example.ts', lf: 10, lh: 9, brf: 100, brh: 99, fnf: 2, fnh: 2, ...overrides });
 const thresholds = { unit: 99, integration: 95 };
 
@@ -18,6 +24,14 @@ test.each<[string, boolean]>([
   ['src\\server\\__tests__\\integration\\boot.test.ts', true],
 ])('classifies integration tests with caller-supplied naming conventions: %s', (file, expected) => {
   expect(isIntegrationTestFile({ file, suffixes: ['.integration.test.ts'], directories: ['__tests__/integration'] })).toBe(expected);
+});
+
+test.each<[string, boolean]>([
+  ['services/api/public/pages.ts', true], ['services/api/routes/list.ts', true],
+  ['services/api/public/__tests__/pages.test.ts', false], ['services/api/routes/types.ts', false],
+  ['services/api/routes-legacy/list.ts', false], ['services\\api\\public\\pages.ts', true],
+])('classifies measurable sources using required roots and exclusions: %s', (file, expected) => {
+  expect(measurable({ file })).toBe(expected);
 });
 
 test('normalizes absolute paths without stripping a sibling repository prefix', () => {
@@ -164,7 +178,25 @@ test('base-ref precedence uses supplied values and handles a new-branch zero SHA
   expect(resolveBaseRef(required, { eventBefore: '0'.repeat(40) })).toBe('upstream/trunk');
 });
 
-// --- L060b characterization pins: evaluateFileTiers / resolveBaseRef ---------
+test('diff orchestration filters changed files and reads both supplied coverage artifacts', async () => {
+  const reads: string[] = [];
+  const result = await checkCoverageDiff({
+    baseRef: 'fixture-base', repoRoot: '/repo', sourceRoots: rules.prefixes, thresholds,
+    unitCoveragePath: '/repo/unit.lcov', integrationCoveragePath: '/repo/integration.lcov',
+    isMeasurable: measurable,
+    diff: { changedFiles: async (args) => {
+      expect(args).toEqual({ baseRef: 'fixture-base', repoRoot: '/repo', sourceRoots: rules.prefixes });
+      return [rec().file, 'README.md', 'services/api/routes/__tests__/ignored.test.ts'];
+    } },
+    reader: { readText: ({ path }) => { reads.push(path); return `SF:${rec().file}\nBRF:100\nBRH:${path.includes('unit') ? 98 : 95}\nend_of_record\n`; } },
+  });
+  expect(reads).toEqual(['/repo/unit.lcov', '/repo/integration.lcov']);
+  expect(result.ok).toBe(false);
+  expect(result.files).toHaveLength(1);
+  expect(result.files[0]?.unit.pctValue).toBe(98);
+});
+
+// --- L060b characterization pins: evaluateFileTiers / resolveBaseRef / checkCoverageDiff ---------
 
 test.each<[string, number]>([
   ['unit', Number.NaN], ['unit', -0.01], ['unit', 100.01], ['unit', Number.POSITIVE_INFINITY],
@@ -219,11 +251,37 @@ test('no inputs at all falls back to the supplied ref', () => {
   expect(resolveBaseRef({ fallbackRef: 'upstream/trunk', remote: 'upstream' })).toBe('upstream/trunk');
 });
 
+test('no measurable changed files passes without reading any coverage artifact', async () => {
+  const reads: string[] = [];
+  const result = await checkCoverageDiff({
+    baseRef: 'b', repoRoot: '/repo', sourceRoots: rules.prefixes, thresholds,
+    unitCoveragePath: '/repo/unit.lcov', integrationCoveragePath: '/repo/integration.lcov', isMeasurable: measurable,
+    diff: { changedFiles: async () => ['README.md'] },
+    reader: { readText: ({ path }) => { reads.push(path); return ''; } },
+  });
+  expect(result).toEqual({ ok: true, files: [] });
+  expect(reads).toEqual([]);
+});
+
+test('a changed file reported twice by the diff is evaluated once', async () => {
+  const result = await checkCoverageDiff({
+    baseRef: 'b', repoRoot: '/repo', sourceRoots: rules.prefixes, thresholds,
+    unitCoveragePath: '/repo/unit.lcov', integrationCoveragePath: '/repo/integration.lcov', isMeasurable: measurable,
+    diff: { changedFiles: async () => [rec().file, rec().file] },
+    reader: { readText: () => `SF:${rec().file}\nBRF:10\nBRH:10\nend_of_record\n` },
+  });
+  expect(result.ok).toBe(true);
+  expect(result.files.map((f) => f.file)).toEqual([rec().file]);
+});
+
+
 test('classifiers strip long separator runs without changing directory boundaries', () => {
   const slashes = '/'.repeat(100_000);
   expect(toRepoRelative({ sourceFile: '/repo/services/api/routes/page.ts', repoRoot: `/repo${slashes}` })).toBe('services/api/routes/page.ts');
   expect(toRepoRelative({ sourceFile: '/repo-other/page.ts', repoRoot: `/repo${slashes}` })).toBe('/repo-other/page.ts');
   expect(isIntegrationTestFile({ file: 'src/integration/plain.test.ts', suffixes: [], directories: [`${slashes}integration${slashes}`] })).toBe(true);
+  expect(isMeasurableSourceFile({ file: 'services/api/routes/page.ts', rules: { ...rules, prefixes: [`services/api/routes${slashes}`] } })).toBe(true);
+  expect(isMeasurableSourceFile({ file: 'services/api/routes-other/page.ts', rules: { ...rules, prefixes: [`services/api/routes${slashes}`] } })).toBe(false);
 });
 
 test('unions a declared but uncounted function as an unhit entry rather than dropping it', () => {

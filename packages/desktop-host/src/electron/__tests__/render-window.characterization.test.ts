@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { withRenderWindow } from '../render-window.js';
-import { createFakeBrowserWindowFactory } from './fixtures.js';
+import { createFakeBrowserWindowFactory } from '../testing.js';
 import type { ElectronBrowserWindowFactory, ElectronBrowserWindowOptions } from '../electron-surfaces.js';
 import type { RenderOptions } from '../../render-service.js';
 

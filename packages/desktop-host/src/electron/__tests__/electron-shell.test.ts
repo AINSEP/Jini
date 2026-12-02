@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createElectronShellPort } from '../electron-shell.js';
-import { createFakeElectronApp, createFakeElectronDialog } from './fixtures.js';
+import { createFakeElectronApp, createFakeElectronDialog } from '../testing.js';
 
 function fakeSurfaces(overrides: {
   app?: ReturnType<typeof createFakeElectronApp>;

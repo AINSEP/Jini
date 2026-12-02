@@ -1,21 +1,31 @@
-import type { RenderService } from '../render-service.js';
-import { RenderServiceError, type CaptureOptions, type RenderToPdfOptions } from '../render-service.js';
-import { withRenderWindow } from './render-window.js';
-/** Bounded URL capture through the host's native window factory and shared session pool. */
-import { captureElectronUrl, type ElectronUrlCaptureOptions, type ElectronUrlCapturePoolPort } from './electron-url-capture.js';
+/**
+ * `RenderService` backed by a hidden `BrowserWindow` and Electron's native
+ * `webContents.printToPDF`/`capturePage` — per the task brief, this
+ * package must NOT reimplement PDF/PNG rendering, only wire up what
+ * Electron already does natively. Not a port of OD's `deck-capture.ts`/
+ * `pdf-export.ts` (those are design/slide-specific business logic that
+ * would layer on top of this same port OD-side).
+ */
+import {
+  RenderServiceError,
+  type CaptureOptions,
+  type RenderService,
+  type RenderToPdfOptions,
+} from '../render-service.js';
 import type { ElectronBrowserWindowFactory } from './electron-surfaces.js';
+import { withRenderWindow } from './render-window.js';
+import { captureElectronUrl, type ElectronUrlCaptureOptions, type ElectronUrlCapturePoolPort } from './electron-url-capture.js';
 import type { UrlCaptureRequest, UrlCaptureResult } from '../url-capture.js';
 
-/** Bind bounded URL capture to an injected native window factory.
+/** Bind HTML exports and bounded URL capture to an injected native window factory.
  * @example const service = createElectronRenderService({ createBrowserWindow, capturePool });
  * @complexity O(1) setup; each operation owns one temporary native window.
  */
-export function createElectronRenderService({ createBrowserWindow, capturePool }: { createBrowserWindow: ElectronBrowserWindowFactory; capturePool?: ElectronUrlCapturePoolPort }, _options = {}): RenderService & {
+export function createElectronRenderService({ createBrowserWindow, capturePool }: { createBrowserWindow: ElectronBrowserWindowFactory; capturePool: ElectronUrlCapturePoolPort }, _options = {}): RenderService & {
   captureUrl(request: UrlCaptureRequest, options?: ElectronUrlCaptureOptions): Promise<UrlCaptureResult>;
 } {
   return {
-    captureUrl(request, options = {}) {
-      if (!capturePool) throw new RenderServiceError({ code: 'not-implemented', message: 'URL capture requires an injected capture pool' });
+    captureUrl(request: UrlCaptureRequest, options: ElectronUrlCaptureOptions = {}): Promise<UrlCaptureResult> {
       return captureElectronUrl({ createBrowserWindow, capturePool, request }, options);
     },
     async renderToPdf({ html }: { html: string }, options: RenderToPdfOptions = {}): Promise<Uint8Array> {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateArea, evaluateFloor } from '../floors.js';
-import { isIntegrationTestFile, mergeCoverage, parseLcov, toRepoRelative } from '../lcov.js';
+import { isIntegrationTestFile, isMeasurableSourceFile, loadRouteCoverage, mergeCoverage, parseLcov, toRepoRelative } from '../lcov.js';
 import type { FileCoverage } from '../lcov.js';
+type SourceClassificationRules = Parameters<typeof isMeasurableSourceFile>[0]['rules'];
 
 /** L9 §8.10: a coverage gate must not accept NaN/negative/>100 floors, and path grammar
  *  (backslashes, trailing slashes, directory boundaries, anchors) is pinned case by case. */
@@ -61,6 +62,26 @@ describe('isIntegrationTestFile', () => {
   });
 });
 
+describe('isMeasurableSourceFile', () => {
+  const rules: SourceClassificationRules = { prefixes: ['packages/a/src/', 'packages/b/src'], sourceExtensions: ['.ts', '.tsx'], excludedDirectories: ['__tests__', 'fixtures'], excludedBasenames: ['index.ts'], testPattern: /\.test\.tsx?$/g };
+  it.each([
+    ['packages/a/src/x.ts', true], ['packages\\b\\src\\y.tsx', true], ['packages/b/src/deep/z.ts', true],
+    ['packages/a/srcx/x.ts', false], ['other/packages/a/src/x.ts', false], ['packages/a/src/x.js', false], ['packages/a/src/x.ts.map', false],
+    ['packages/a/src/__tests__/x.ts', false], ['packages/a/src/fixtures/x.ts', false], ['packages/a/src/fixturesx/x.ts', true],
+    ['packages/a/src/index.ts', false], ['packages/a/src/sub/index.ts', false], ['packages/a/src/myindex.ts', true],
+    ['packages/a/src/x.test.ts', false], ['packages/a/src/x.test.tsx', false],
+  ])('%j → %s', (name, expected) => {
+    expect(isMeasurableSourceFile({ file: name, rules })).toBe(expected);
+  });
+  it('a sticky/global testPattern is not mutated and gives the same answer twice', () => {
+    const pattern = /\.test\.ts$/gy;
+    const sticky = { ...rules, testPattern: pattern };
+    expect(isMeasurableSourceFile({ file: 'packages/a/src/x.test.ts', rules: sticky })).toBe(false);
+    expect(isMeasurableSourceFile({ file: 'packages/a/src/x.test.ts', rules: sticky })).toBe(false);
+    expect(pattern.lastIndex).toBe(0);
+  });
+});
+
 describe('parseLcov anchors', () => {
   it('splits only on whole end_of_record lines and reads only line-anchored SF/LF fields', () => {
     const text = [
@@ -81,7 +102,11 @@ describe('parseLcov anchors', () => {
   });
 });
 
-describe('mergeCoverage', () => {
+describe('loadRouteCoverage + mergeCoverage', () => {
+  it('filters by the classifier', () => {
+    const reader = { readText: () => 'SF:/r/keep.ts\nLF:1\nLH:1\nend_of_record\nSF:/r/drop.ts\nend_of_record' };
+    expect(loadRouteCoverage({ lcovPath: 'l', repoRoot: '/r', reader: reader as never, isMeasurable: ({ file: name }) => name === 'keep.ts' }).map(r => r.file)).toEqual(['keep.ts']);
+  });
   // UPDATED (b6b7e9b7d): mergeCoverage now unions matching entries instead of keeping the higher
   // line-hit image, so records without per-line entries can no longer be merged across reports.
   it('unmeasurable files are dropped; a file seen once passes through; entry-less records refuse a union', () => {

@@ -17,6 +17,7 @@ export type ShareDatabaseProjection<TParams extends ArchiveMediaTransformParams 
 
 import { prepareSharePluginTables, refuseUnknownShareTables, copyPortableTables } from "./projection.tables.js";
 import { documentReferences, archiveMediaSources, rewriteMediaRows } from "./projection.media.js";
+export { prepareSharePluginTables, refuseUnknownShareTables } from "./projection.tables.js";
 export type Row = Record<string, unknown>;
 
 /** Raw SQL statement built by the host's injected {@link ShareSqlTag}; `R` is the row type it yields. */
