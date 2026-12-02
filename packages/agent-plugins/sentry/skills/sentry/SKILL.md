@@ -38,7 +38,7 @@ the host-provided saved-key reuse picker FIRST. Its picker lists Shared Keys and
 and includes **Enter a new key**. Open the secure connection card directly only if
 the host-provided saved-key reuse picker is unavailable. Never tell the person to create a new token before
 they have seen the picker. Give key-creation steps only after they choose **Enter a new key**,
-or if the picker tool is unavailable. The new-key card instructions below apply only then.
+or if the picker tool is unavailable. The new-key card instructions above apply only then.
 Keep working keys and browser sign-in flows; this rule applies to secure credential cards.
 
 ## Rules
