@@ -4,6 +4,8 @@ import * as root from '../index.js';
 import * as manifest from '../lifecycle/manifest.js';
 import * as lifecycle from '../lifecycle/index.js';
 import * as zip from '../lifecycle/yauzl-archive-reader.js';
+import { bindAgentPluginMemoryHost } from '../site/plugin-memory.js';
+import { createPluginExportSource } from '../site/exports/source.js';
 
 test('runtime metadata and export targets agree for every code entry', async () => {
   const packageRoot = new URL('../../', import.meta.url);
@@ -11,6 +13,8 @@ test('runtime metadata and export targets agree for every code entry', async () 
   for (const [subpath, entry, runtime] of [
     ['.', 'index', 'universal'],
     ['./manifest', 'lifecycle/manifest', 'universal'],
+    ['./site/plugin-memory', 'site/plugin-memory', 'node'],
+    ['./site/exports/source', 'site/exports/source', 'universal'],
     ['./lifecycle', 'lifecycle/index', 'node'],
     ['./lifecycle/yauzl', 'lifecycle/yauzl-archive-reader', 'node'],
     ['./lifecycle/tools', 'lifecycle/tools/index', 'node'],
@@ -28,6 +32,8 @@ test('runtime metadata and export targets agree for every code entry', async () 
 
 test('barrels expose callable facades without leaking internal composition factories', () => {
   expect(typeof root.validatePluginManifest).toBe('function');
+  expect(typeof bindAgentPluginMemoryHost).toBe('function');
+  expect(typeof createPluginExportSource).toBe('function');
   expect(typeof root.validateMcpManifest).toBe('function');
   expect(typeof manifest.parseAgentPluginManifest).toBe('function');
   expect(typeof manifest.parseAgentPluginMcpConfig).toBe('function');
