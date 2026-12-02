@@ -27,7 +27,7 @@ export interface RunHomeSeams {
   /**
    * Staged-home delivery only. Creates a fresh, randomly-named directory the `mcpHome` slot stages
    * as a run's scratch home. **Must be non-deterministic (a real `mkdtemp`, not a
-   * caller-computed path)** — unlike `buildClaudeMcpDelivery`'s deterministic path inside the run's own
+   * caller-computed path)** — unlike the config-file delivery strategy's deterministic path inside the run's own
    * `cwd`, this directory holds a copy of the operator's real login credential, and
    * `os.tmpdir()` is a shared location on a multi-user host: a guessable name there is a real
    * pre-plant/symlink target for another local user. `fs.mkdtemp`'s random suffix plus its `0700`
