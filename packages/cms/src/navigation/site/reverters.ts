@@ -87,7 +87,6 @@ export function createMenuReverters(deps: MenuReverterDeps): { update: EntityRev
  * change-set item (post, menu, …) through it.
  */
 export function registerMenuReverters({ registry, deps }: { registry: RevertRegistry; deps: MenuReverterDeps }, _optional: Record<string, never> = {}): RevertRegistry {
-  const reverters = createMenuReverters(deps);
-  registry.register("menu", "update", reverters.update);
+  registry.register("menu", "update", createMenuUpdateReverter(deps));
   return registry;
 }

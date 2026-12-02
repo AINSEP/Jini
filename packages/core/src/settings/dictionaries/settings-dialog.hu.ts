@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_HU: Record<string, string> = {
   "Skills": "Képességek",
   "Version and runtime details.": "Verzió- és futásidő-részletek.",
   "Version": "Verzió",
-  "Open as dialog": "Megnyitás párbeszédablakként",
-  "All changes saved": "Minden módosítás mentve",
 };

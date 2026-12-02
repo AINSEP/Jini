@@ -1,4 +1,4 @@
-import type { Clock } from "@jini-ai/core/primitives";
+import { errorMessageOf, type Clock } from "@jini-ai/core/primitives";
 /**
  * @file `collectPageEvidence()` — the bounded orchestration behind the `site_collect_page_evidence`
  * agent tool. Resolves the workspace's own verified origin, normalizes each requested path, drives
@@ -255,7 +255,7 @@ async function attemptPage(
     return { kind: "observed", page: { ...outcome.page, observation: policy.redactObservation({ observation: outcome.page.observation }) } };
   } catch (error) {
     const reason = error instanceof PageWorkTimeout && remainingMs <= SITE_EVIDENCE_LIMITS.maxPageLoadMs ? "deadline" : "navigation-failed";
-    return { kind: "skipped", skipped: skip(path, reason, policy.redactMessage({ message: messageOf(error) })) };
+    return { kind: "skipped", skipped: skip(path, reason, policy.redactMessage({ message: errorMessageOf({ error }) })) };
   }
 }
 
@@ -379,12 +379,6 @@ function redactToOrigin(url: string): string {
 
 function skip(path: string, reason: SkippedPageReason, message: string): SkippedPage {
   return { path, reason, message };
-}
-
-/** Same tiny helper as `playwright-browser.ts`'s own — duplicated rather than imported, matching
- *  this feature's existing convention for a helper this small. */
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** Re-exported so a caller building a report has the phase vocabulary without importing the port

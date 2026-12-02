@@ -8,7 +8,7 @@ import type { UUID } from "@jini-ai/core/primitives";
 import { MediaConflictError, type AssetRenditionRecord, type MediaRecord } from "./types.js";
 import { mediaFileReplacementRecord, type MediaFileReplacementRepoPort, type MediaFileReplacementInput } from "./replace-media-file.js";
 import { preserveMediaCreator } from "./created-by.js";
-import { InMemoryAssetRenditionRepo } from "./repo.memory.js";
+import { InMemoryAssetRenditionRepo, InMemoryMediaRepo } from "./repo.memory.js";
 
 /** Atomic compare-and-set and create-only writes for media import/apply. */
 export interface VersionedMediaRepoPort extends MediaFileReplacementRepoPort {
@@ -50,9 +50,9 @@ export interface VersionedMediaRepoPort extends MediaFileReplacementRepoPort {
  * It stays separate from the plain memory adapter because renames change its read/write contract.
  * Like the plain adapter, it does not enforce live-slug uniqueness; durable adapters own that
  * constraint. Retired names remain reserved until the owning asset reclaims or removes them.
+ * Seed storage, ID lookup and listing use the plain adapter; all history-sensitive writes stay here.
  */
-export class InMemoryVersionedMediaRepo implements VersionedMediaRepoPort {
-  private rows: MediaRecord[];
+export class InMemoryVersionedMediaRepo extends InMemoryMediaRepo implements VersionedMediaRepoPort {
   /** One row per retired slug (persistent public references) — see {@link VersionedMediaRepoPort.listRetiredSlugs}'s
    *  own doc. Mirrors the durable repository's `retired-slug history` table shape exactly (same
    *  `(workspaceId, slug)` uniqueness the real UNIQUE index enforces on the sqlite adapter — kept
@@ -63,13 +63,9 @@ export class InMemoryVersionedMediaRepo implements VersionedMediaRepoPort {
   private readonly renditionRepo: InMemoryAssetRenditionRepo;
 
   constructor(_required: Record<string, never>, { initialRows = [], renditionRepo = new InMemoryAssetRenditionRepo({}) }: { initialRows?: MediaRecord[]; renditionRepo?: InMemoryAssetRenditionRepo } = {}) {
+    super({}, { initialRows });
     this.renditionRepo = renditionRepo;
-    this.rows = [...initialRows];
     this.retired = [];
-  }
-
-  async findById(required: { workspaceId: UUID; id: UUID }): Promise<MediaRecord | null> {
-    return this.rows.find((row) => row.workspaceId === required.workspaceId && row.id === required.id) ?? null;
   }
 
   /** Falls back to {@link retired} when no LIVE row currently holds `slug` — see this class's file
@@ -80,10 +76,6 @@ export class InMemoryVersionedMediaRepo implements VersionedMediaRepoPort {
     const retired = this.retired.find((row) => row.workspaceId === required.workspaceId && row.slug === required.slug);
     if (!retired) return null;
     return this.rows.find((row) => row.workspaceId === required.workspaceId && row.id === retired.mediaId) ?? null;
-  }
-
-  async list(required: { workspaceId: UUID }): Promise<MediaRecord[]> {
-    return this.rows.filter((row) => row.workspaceId === required.workspaceId);
   }
 
   /** Reclaiming its own old slug removes it from {@link retired} (an asset may take back its

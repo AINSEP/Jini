@@ -75,6 +75,17 @@ export interface RegisterDefinitionsRequired {
   };
 }
 
+/** Internal literal defaults only; each operation owns its transaction, clock and revision facts. */
+export const DEFINITION_REVISION_DEFAULTS = Object.freeze({
+  entityKind: "definition" as const,
+  scope: null,
+  principalId: null,
+  beforeJson: null,
+  afterJson: null,
+  originPluginId: null,
+  changeSetId: null,
+});
+
 /** One definition, one transaction: the row and its `register` revision commit together. Returns the new setting id. */
 async function saveRegisteredDefinition(
   { deps, definitionInput, callerPrincipalId }: { deps: SettingsWriteServiceDeps; definitionInput: DefinitionInput; callerPrincipalId: UUID },
@@ -102,18 +113,12 @@ async function saveRegisteredDefinition(
       updatedAt: now,
     });
     await deps.repo.appendRevision({
-      entityKind: "definition",
+      ...DEFINITION_REVISION_DEFAULTS,
       settingId,
-      scope: null,
       workspaceId: definitionInput.workspaceId,
-      principalId: null,
       op: "register",
-      beforeJson: null,
-      afterJson: null,
       defVersion: 1,
       actor: callerPrincipalId,
-      originPluginId: null,
-      changeSetId: null,
       createdAt: now,
     });
     return settingId;
@@ -181,4 +186,3 @@ export async function resolveActiveDefinitionOrThrow(
   }
   return current;
 }
-export type ActiveDefinition = Awaited<ReturnType<typeof resolveActiveDefinitionOrThrow>>;

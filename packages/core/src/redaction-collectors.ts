@@ -1,7 +1,7 @@
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
 import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
-import { collectLabeledSecrets, emptyAssignmentRanges, collectEmptyQuotedAssignments } from './redaction-labels.js';
+import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
 import { collectExactSecrets } from './redaction-exact-secrets.js';
 
 // The length guard and the per-digit `d < 0 || d > 9` guard from the origin
@@ -39,11 +39,11 @@ export function collectSpans({ text }: { text: string }, options: SecretRedactio
   }
   collectExactSecrets({ text, add, secrets: options.exactSecrets ?? [] });
   // Whole PEM blocks use the existing shared vocabulary; every rule sees their original delimiters.
-  collectEmptyQuotedAssignments({ text, add });
+  const hints = collectEmptyQuotedAssignments({ text, add });
   collectUrlCredentials({ text, add });
   collectPatterns({ text, add, patterns: credentialPatterns(options.extraPatterns ?? []) });
-  collectKeyedCredentials({ text, add });
-  collectLabeledSecrets({ text, add }, spans);
+  collectKeyedCredentials({ text, add, hints });
+  collectLabeledSecrets({ text, add, hints, earlier: spans });
   if (options.policy === 'aggressive') collectOpaqueTokens({ text, add }, new Set(options.diagnosticToolIds));
   if (options.redactPii !== false) collectPii({ text, add }, spans);
   return spans;
@@ -87,7 +87,7 @@ function collectUrlCredentials(pass: SpanPass): void {
 /** Values named by a header, query parameter or bearer prefix. Each rule matches the original
  * text, so overlapping rules (the provider query rule includes a fragment the core rule stops
  * before) merge into one span instead of one leaving a credential suffix beside the other's marker. */
-function collectKeyedCredentials(pass: SpanPass): void {
+function collectKeyedCredentials(pass: SpanPass & { hints: ReadonlySet<number> }): void {
   collectApiKeyHeaders(pass);
   collectCustomAuthHeaders(pass);
   collectMatches({ pass, regex: PROVIDER_API_KEY_QUERY, spanOf: trailingValue({ category: CATEGORY.apiKeyQuery, group: 2 }) });
@@ -112,8 +112,7 @@ function collectKeyedCredentials(pass: SpanPass): void {
 }
 
 /** Keep quotes and neighboring fields intact when masking a credential-named custom header. */
-function collectCustomAuthHeaders({ text, add }: SpanPass, _optional = {}): void {
-  const hints = emptyAssignmentRanges({ text });
+function collectCustomAuthHeaders({ text, add, hints }: SpanPass & { hints: ReadonlySet<number> }, _optional = {}): void {
   collectMatches({
     pass: { text, add }, regex: CUSTOM_AUTH_HEADER_RE,
     spanOf: (match, index) => {
@@ -133,8 +132,8 @@ function collectCustomAuthHeaders({ text, add }: SpanPass, _optional = {}): void
 
 /** Header values stop at their quotes; an empty quoted hint cannot borrow the next field.
  * @complexity O(n) over input characters, no I/O. */
-function collectApiKeyHeaders(pass: SpanPass): void {
-  const hints = emptyAssignmentRanges({ text: pass.text });
+function collectApiKeyHeaders(pass: SpanPass & { hints: ReadonlySet<number> }): void {
+  const { hints } = pass;
   collectMatches({
     pass, regex: API_KEY_HEADER,
     spanOf: (match, index) => {

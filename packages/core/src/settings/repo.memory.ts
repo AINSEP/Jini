@@ -250,12 +250,7 @@ export class InMemorySettingsRepo implements SettingsRepoPort {
     try {
       result = await fn();
     } catch (error) {
-      this.definitions = snapshot.definitions;
-      this.globalValues = snapshot.globalValues;
-      this.workspaceValues = snapshot.workspaceValues;
-      this.userValues = snapshot.userValues;
-      this.revisions = snapshot.revisions;
-      this.nextSeq = snapshot.nextSeq;
+      Object.assign(this, snapshot);
       this.inTransaction = false;
       throw error;
     }

@@ -104,13 +104,6 @@ export async function resolveChatAttachmentBytes(
   return { bytes, name: resolved.name };
 }
 
-/** Falls back to a non-empty placeholder — `media_upload_asset`'s own schema requires `filename`
- *  to be non-empty, and a stored attachment's `name` is normally already sanitized/non-empty
- *  (`sanitizeAttachmentName`'s own fallback), but this stays defensive rather than assuming that. */
-function defaultFilename({ attachmentName }: { attachmentName: string }, _optional: Record<string, never> = {}): string {
-  return attachmentName.length > 0 ? attachmentName : "attachment";
-}
-
 /**
  * `media_promote_chat_attachment`'s JSON Schema, published via `ToolDescriptor.inputSchema` —
  * mirrors `media_upload_asset`'s optional editorial fields (`alt`/`caption`/`credit`) but never
@@ -171,15 +164,12 @@ export function buildPromoteChatAttachmentTool({ getStore, mediaUploadHandler, r
   const handler: ToolHandler = async (ctx: ToolExecutionContext, optional = {}) => {
     const attachmentRef = requireAttachmentRef({ input: ctx.input });
     const store = getStore();
-    if (!store) {
-      // Structurally unreachable once the daemon has finished starting — see `agent-daemon-server.ts`'s
-      // own `attachmentStore` doc for why this is still handled rather than asserted non-null.
-      throw new Error("attachment store is not ready");
-    }
+    // Guard calls made before daemon startup supplies its attachment store.
+    if (!store) throw new Error("attachment store is not ready");
     const { bytes, name } = await resolveChatAttachmentBytes({ store, readFile, isAttachmentRejected, ref: attachmentRef, runId: ctx.run.id });
     const input = ctx.input as Record<string, unknown>;
     const uploadInput: Record<string, unknown> = {
-      filename: typeof input.filename === "string" && input.filename.length > 0 ? input.filename : defaultFilename({ attachmentName: name }),
+      filename: typeof input.filename === "string" && input.filename.length > 0 ? input.filename : (name.length > 0 ? name : "attachment"),
       // Sniffed, never the caller's — see this file's header ("Design").
       contentType: sniffContentType({ bytes }),
       dataBase64: encodeBase64({ bytes }),

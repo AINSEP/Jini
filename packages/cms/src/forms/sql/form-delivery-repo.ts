@@ -96,10 +96,7 @@ function assertSameIdentity(required: { requested: { workspaceId: string; submis
 
 /** Plans (plan-once with child jobs) and per-binding status reads. */
 export class SqlFormDeliveryRepo implements FormDeliveryPlanPort {
-  private readonly required: { kernel: StorageKernel<Kysely<unknown>, unknown>; tables: { plans: string; jobs: string; outboxEvents: string }; outboxRow: (event: DomainEvent<object>) => Insertable<OutboxRow> };
-  constructor(required: { kernel: StorageKernel<Kysely<unknown>, unknown>; tables: { plans: string; jobs: string; outboxEvents: string }; outboxRow: (event: DomainEvent<object>) => Insertable<OutboxRow> }, _optional: Record<string, never> = {}) {
-    this.required = required;
-  }
+  constructor(private readonly required: { kernel: StorageKernel<Kysely<unknown>, unknown>; tables: { plans: string; jobs: string; outboxEvents: string }; outboxRow: (event: DomainEvent<object>) => Insertable<OutboxRow> }, _optional: Record<string, never> = {}) {}
 
   /**
    * Returns the stored plan, or runs `build` and stores the plan row, every child outbox job and

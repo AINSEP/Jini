@@ -16,19 +16,8 @@ import { WIDGET_CONTENT_TYPE, type WidgetInstanceEntry, type WidgetTypeKey } fro
 import { toWhereUsedResponse } from "./where-used.js";
 import { createWidgetInstance, trashWidgetInstance, updateWidgetInstance } from "./write-service.js";
 
-/** What a Widgets instance tool returns to the model — see {@link toWidgetInstanceToolView}. */
-interface WidgetInstanceToolView {
-  id: string;
-  slug: string;
-  title: string;
-  status: WidgetInstanceEntry["status"];
-  widgetType: WidgetInstanceEntry["widgetType"];
-  config: Record<string, unknown>;
-  version: number;
-}
-
 /** Projects a `WidgetInstanceEntry` into an explicit model-facing shape — `config` is copied so a tool caller cannot mutate domain state through the returned object. */
-function toWidgetInstanceToolView(instance: WidgetInstanceEntry): WidgetInstanceToolView {
+function toWidgetInstanceToolView(instance: WidgetInstanceEntry) {
   return {
     id: instance.id,
     slug: instance.slug,

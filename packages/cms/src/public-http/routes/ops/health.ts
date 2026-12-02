@@ -1,4 +1,4 @@
-import { defineJsonRoute, ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
+import { ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 
 /**
  * @file The public liveness probes `GET /health` and `GET /healthz`: unauthenticated, root-level
@@ -18,14 +18,14 @@ function livenessRoute(
   required: { path: string },
   _optional: Record<string, never> = {},
 ): JsonRouteSpec<Empty, LivenessBody, Empty> {
-  return defineJsonRoute<Empty, LivenessBody, Empty>({
+  return {
     method: "get",
     path: required.path,
     parse: () => ok({ value: {} }),
     // No dependency checks and no authorization: liveness only says the process answers. A
     // dependency failure belongs to the host's readiness probe, never here.
     handle: async () => ok({ value: { ok: true } }),
-  });
+  };
 }
 
 /** `GET /health` — process liveness, `{ ok: true }`. */

@@ -110,17 +110,13 @@ const nonRegisterDefinitionOps = {
   deprecate: async ({ ctx, item }) => {
     await deprecateDefinition({
       deps: ctx.deps,
-      input: {
-        ...definitionWriteInput({ ctx, item }),
-      },
+      input: definitionWriteInput({ ctx, item }),
     });
   },
   tombstone: async ({ ctx, item }) => {
     await tombstoneDefinition({
       deps: ctx.deps,
-      input: {
-        ...definitionWriteInput({ ctx, item }),
-      },
+      input: definitionWriteInput({ ctx, item }),
     });
   },
 } satisfies Record<NonRegisterDefinitionOp, DefinitionOpHandler>;

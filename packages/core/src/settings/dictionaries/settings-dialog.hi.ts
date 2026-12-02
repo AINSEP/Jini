@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_HI: Record<string, string> = {
   "Skills": "स्किल्स",
   "Version and runtime details.": "संस्करण और रनटाइम विवरण.",
   "Version": "संस्करण",
-  "Open as dialog": "डायलॉग के रूप में खोलें",
-  "All changes saved": "सभी बदलाव सहेजे गए",
 };

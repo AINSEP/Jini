@@ -134,7 +134,7 @@ export {
   type SettingsToolDeps,
 } from "./tool-registrations.js";
 
-/** The settings-dialog chrome copy (17 generic tab labels/subtitles), shared across every host. */
+/** The settings-dialog chrome copy (15 generic tab labels/subtitles), shared across every host. */
 export { SETTINGS_DIALOG_DICTIONARIES } from "./dictionaries/index.js";
 export { AGENT_WRITE_CONFIRMATION_SETTINGS, type AgentSettingWriteRule } from "./agent-write-denylist.js";
 export type { SettingsWriteConfirmation } from "./agent-value-write-tools.js";

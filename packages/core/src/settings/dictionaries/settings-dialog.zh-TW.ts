@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_ZH_TW: Record<string, string> = {
   "Skills": "技能",
   "Version and runtime details.": "版本與執行環境詳細資料。",
   "Version": "版本",
-  "Open as dialog": "以對話方塊開啟",
-  "All changes saved": "所有變更皆已儲存",
 };

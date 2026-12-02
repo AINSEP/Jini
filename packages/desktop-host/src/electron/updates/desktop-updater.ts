@@ -151,16 +151,14 @@ function setAutomaticUpdates<U extends DesktopNativeUpdater>({ ports, state, ena
 }): void {
   ports.saveAutomaticUpdates({ enabled });
   if (enabled) startInBackground();
-  else stopUpdater({ state });
-}
-
-function stopUpdater<U extends DesktopNativeUpdater>({ state }: { state: DesktopUpdaterState<U> }): void {
-  state.controller?.willQuit();
-  state.controller = null;
-  // A late download cannot prompt through a stopped controller or install on Windows quit.
-  if (state.native) {
-    state.native.autoDownload = false;
-    state.native.autoInstallOnAppQuit = false;
+  else {
+    state.controller?.willQuit();
+    state.controller = null;
+    // A late download cannot prompt through a stopped controller or install on Windows quit.
+    if (state.native) {
+      state.native.autoDownload = false;
+      state.native.autoInstallOnAppQuit = false;
+    }
   }
 }
 

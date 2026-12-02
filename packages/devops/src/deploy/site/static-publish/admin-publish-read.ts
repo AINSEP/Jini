@@ -51,9 +51,9 @@ function publicCredentialSpec(spec: DeployTargetCredentialSpec): {
   };
 }
 
-export function credentialChoice({ value }: { value: unknown }, _options = {}): { credentialId?: string } {
+export function credentialChoice({ value }: { value: unknown }, { message = "credentialId must be a non-empty string naming the selected connection. Reload and choose it again." }: { message?: string } = {}): { credentialId?: string } {
   if (value === undefined) return {};
-  if (typeof value !== "string" || !value.trim()) throw new ToolInputError({ message: "credentialId must be a non-empty string naming the selected connection. Reload and choose it again." });
+  if (typeof value !== "string" || !value.trim()) throw new ToolInputError({ message });
   return { credentialId: value };
 }
 

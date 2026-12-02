@@ -1,5 +1,5 @@
 /**
- * @file Settings-dialog chrome dictionary — the 17 generic tab labels/subtitles for the Settings
+ * @file Settings-dialog chrome dictionary — the 15 generic tab labels/subtitles for the Settings
  * screen (Instructions, Notifications, Privacy, MCP server, Memory, Skills, Version, etc.).
  *
  * Relocated here from Jini's `@jini-ai/ui` (2026-08-08): these keys aren't UI-rendering logic,

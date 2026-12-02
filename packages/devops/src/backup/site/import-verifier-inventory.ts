@@ -118,16 +118,15 @@ function stripArchiveWrapper(required: { path: string; wrapper: string; host: Im
   return path;
 }
 
-/** Claims one entry; returns it when it is a file, `undefined` for a directory. */
-function claimEntry(required: { claims: EntryClaims; entry: AgentPluginArchiveEntry; host: ImportInventoryHost }): FileEntry | undefined {
+/** Claims one entry, preserving the file/directory collision and size checks. */
+function claimEntry(required: { claims: EntryClaims; entry: AgentPluginArchiveEntry; host: ImportInventoryHost }): void {
   const { claims, entry, host } = required;
   if (entry.kind !== "file" && entry.kind !== "directory") refuseArchive({ message: "ZIP links and special entries are forbidden." });
   if (entry.kind === "directory") {
     claimDirectory({ claims, name: entry.entryPath.replace(/\/$/, ""), host });
-    return undefined;
+    return;
   }
   claimFile({ claims, entry, host });
-  return entry;
 }
 
 function claimDirectory(required: { claims: EntryClaims; name: string; host: ImportInventoryHost }): void {

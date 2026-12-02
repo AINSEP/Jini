@@ -3,7 +3,7 @@ import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
 import { createRunEventQueue, createRawChannelListener, attachMessageRelay } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, reportPostCloseFailure } from './event-cleanup.js';
-import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects, translateAcpError } from './event-translation.js';
+import { createRpcAgentEventSender, translateAcpError } from './event-translation.js';
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
@@ -193,22 +193,10 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}): Parameters<WireAcpLifecycleContext['attachAcpSession']>[0]['send'] {
   const { runId, lifecycle } = ctx;
+  const sendAgent = createRpcAgentEventSender({ runId, lifecycle, state, modelReceipt, enqueueEmit });
   return ({ event, payload }) => {
     if (event === 'agent') {
-      const translation = translateAgentRuntimeEvent({ rawEvent: payload });
-      if (translation.kind === 'agent') {
-          const receipt = modelReceipt(translation.payload);
-          if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
-        applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {
-          onSessionId: ({ sessionId }) => { state.capturedSessionId = sessionId; },
-          onToolCall: () => { state.toolCallSeen = true; },
-          onUserVisibleOutput: () => { state.userVisibleOutputSeen = true; },
-        } });
-        enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'agent', data: translation.payload } }));
-      }
-      if (translation.kind === 'error') {
-        enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'error', data: translation.payload } }));
-      }
+      sendAgent({ payload });
       return;
     }
     if (event === 'error') {
@@ -217,69 +205,25 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
   };
 }
 
-interface RunAcpDispatchInput {
-  readonly runId: string;
-  readonly agentId: string;
-  readonly child: ChildProcess;
-  readonly prompt: string;
-  readonly cwd: string;
-  readonly permissionMode: 'bypass' | 'restricted' | undefined;
-  readonly cliParity?: boolean | undefined;
-  readonly model: string | undefined;
-  readonly resumeSessionId?: string | null | undefined;
-  readonly resumesViaAcpLoad?: boolean | undefined;
-  readonly effort?: string | undefined;
-  readonly modelCatalog?: ModelCatalogSnapshot;
-  readonly imagePaths: readonly string[];
-  readonly envFormat: 'array' | 'map' | undefined;
-  readonly mcpBridge: McpBridgeDelivery | null;
-}
+type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
+  'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'permissionMode' | 'cliParity' | 'model' |
+  'resumeSessionId' | 'resumesViaAcpLoad' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat'
+> & { readonly mcpBridge: McpBridgeDelivery | null };
 
-interface RunAcpDispatchDeps extends TerminateChildTreeDeps {
-  readonly registerMessageRelay?: (relay: RunMessageRelay) => void;
-  readonly lifecycle: RunLifecycle;
-  readonly attachAcpSession: AgentRuntimePort['sessions']['attachAcp'];
-  readonly identityKind: AgentRuntimePort['models']['identityKind'];
-  readonly onPermissionRequest: NonNullable<CreateAgentExecutorOptions['acpPermissionHandler']> | undefined;
-  readonly onCleanupFailure: (context: AgentCleanupFailureContext) => void;
-  readonly cleanupStagedFiles: () => Promise<void>;
-  readonly journal: RunByteJournal | undefined;
-  readonly classifyFailure: ClassifyFailure | undefined;
+type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,
+  keyof TerminateChildTreeDeps | 'registerMessageRelay' | 'lifecycle' | 'attachAcpSession' |
+  'identityKind' | 'onPermissionRequest' | 'onCleanupFailure' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure'
+> & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;
-}
+};
 
 /** Phase 15 (ACP branch): attaches the ACP session, escalating process-tree teardown and failing the run through `failBeforeSpawn` on an attach-time throw. */
 export async function runAcpDispatch({ input, deps }: { readonly input: RunAcpDispatchInput; readonly deps: RunAcpDispatchDeps }): Promise<void> {
   try {
-    wireAcpLifecycle({
-      ...(deps.registerMessageRelay ? { registerMessageRelay: deps.registerMessageRelay } : {}),
-      runId: input.runId,
-      agentId: input.agentId,
-      child: input.child,
-      lifecycle: deps.lifecycle,
-      prompt: input.prompt,
-      cwd: input.cwd,
-      permissionMode: input.permissionMode,
-      cliParity: input.cliParity,
-      model: input.model,
-      resumeSessionId: input.resumeSessionId, resumesViaAcpLoad: input.resumesViaAcpLoad, effort: input.effort,
-      ...(input.modelCatalog ? { modelCatalog: input.modelCatalog } : {}),
-      imagePaths: input.imagePaths,
-      envFormat: input.envFormat,
-      // Mechanism 2 of 5 — see `WireAcpLifecycleContext.mcpServers`. `undefined` for any def that
-      // did not declare `'acp-merge'` and for an unconfigured host.
+    // The private context only reads named fields; session-option builders still own omission.
+    wireAcpLifecycle({ ...input, ...deps,
       mcpServers: input.mcpBridge?.kind === 'acp-merge' ? input.mcpBridge.mcpServers : undefined,
-      onPermissionRequest: deps.onPermissionRequest,
-      attachAcpSession: deps.attachAcpSession,
-      identityKind: deps.identityKind,
-      listProcessSnapshots: deps.listProcessSnapshots,
-      collectProcessTreePids: deps.collectProcessTreePids,
-      stopProcesses: deps.stopProcesses,
-      onCleanupFailure: deps.onCleanupFailure,
-      cleanupStagedFiles: deps.cleanupStagedFiles,
-      journal: deps.journal,
-      classifyFailure: deps.classifyFailure,
     });
   } catch (err) {
     // Unlike the cancellation-listener call sites, we are already in an async function about to

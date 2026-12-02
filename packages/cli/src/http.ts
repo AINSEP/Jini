@@ -13,15 +13,11 @@ import { DEFAULT_CLI_EXIT_CODES, exitWithStructuredError, structuredErrorData, t
 import { defaultWriteErr } from './daemon-call-deps.js';
 import { sanitizeDaemonUrlForDisplay } from './daemon-url.js';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 
 export interface SurfaceFetchErrorOptions {
   /** Defaults to `process.stderr.write`; inject for tests. */
   write?: (requiredArgs: { text: string }) => void;
-}
-
-/** `err.message` for an `Error`, `String(err)` for anything else. */
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /** `value[key]` when `value` is an object whose `key` field is a string; `null` otherwise. */
@@ -38,7 +34,7 @@ function describeFetchFailure(err: unknown): { code: string | null; detail: stri
   const causeMessage = stringField(cause, 'message') ?? '';
   // Stringified up front, before the cause-based choice below, exactly as the original did — so a
   // value whose String() throws still throws even when a cause code is present.
-  const ownText = errorText(err);
+  const ownText = errorMessageOf({ error: err });
   if (code !== null) return { code, detail: causeMessage.length > 0 ? `${code} — ${causeMessage}` : code };
   return { code, detail: causeMessage.length > 0 ? causeMessage : ownText };
 }
@@ -225,7 +221,7 @@ function exitForReadFailure({ err, base, route, controller }: { err: unknown; ba
     controller.abort(err);
     return exitWithStructuredError({ code: 'response-too-large', message: `response from ${sanitizeDaemonUrlForDisplay({ url: base })}${route} exceeded the ${err.limitBytes}-byte limit; aborting.` }, structured);
   }
-  return exitWithStructuredError({ code: 'request-failed', message: sanitizeUntrustedText({ text: errorText(err) }) }, structured);
+  return exitWithStructuredError({ code: 'request-failed', message: sanitizeUntrustedText({ text: errorMessageOf({ error: err }) }) }, structured);
 }
 
 /**

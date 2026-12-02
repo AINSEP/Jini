@@ -127,9 +127,8 @@ export class SqlRedirectRepo implements RedirectRepoPort, RedirectDbHandle {
     const candidates = (await this.rowsOf(required.workspaceId, { activeOnly: true })).filter(
       (r) => r.fromPattern === required.fromPattern
     );
-    if (candidates.length === 0) return null;
     candidates.sort((a, b) => compareSamePatternExactFirst({ a, b }, {}));
-    return candidates[0]!;
+    return candidates[0] ?? null;
   }
 
   async save(required: { record: RedirectRecord; revision: RedirectRevision }, _optional: Record<string, never> = {}): Promise<void> {

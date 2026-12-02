@@ -98,7 +98,7 @@ const MAX_DISTINCT_COLLECTION_MARKERS_PER_PAGE = 10;
  * never reach here — `listPublishedForDisplay` only returns published entries — but a defensive
  * fallback costs nothing and matches `formatDateLabel`'s own "degrade, don't throw" posture).
  *
- * @complexity O(f) over `fields`' length — one `collectionEntryFieldValue` lookup per displayed
+ * @complexity O(f) over `fields`' length — one namespaced field lookup per displayed
  * field, f being the content type's own declared/authored field count, never user-collection-sized.
  */
 function toCollectionEntryListItem({ row, fields, timeZone, collaborators }: { row: EntryRecord; fields: readonly ContentTypeFieldDef[]; timeZone: string; collaborators: CollectionListsCollaborators }, _optional = {}): EntryListItem {
@@ -115,7 +115,7 @@ function toCollectionEntryListItem({ row, fields, timeZone, collaborators }: { r
         name: field.name,
         label: humanizeFieldName({ name: field.name }),
         kind: field.kind,
-        value: collectionEntryFieldValue({ row, field: field.name }),
+        value: (row.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null | undefined)?.ext?.site?.[field.name],
       })
     ),
   };

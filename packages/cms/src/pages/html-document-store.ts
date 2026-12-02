@@ -91,6 +91,29 @@ export function reindexPageHtmlEntryRefs({ html, scope, deps }: {
   });
 }
 
+/** Snapshot the row at this call's position in the adapter's transaction, using its explicit
+ * sequence and timestamp (the pre-conversion snapshot deliberately uses the conversion time).
+ * No ledger means no read; a missing row means no append. Errors propagate to the caller.
+ * @complexity O(1): one scoped read and at most one ledger insert.
+ */
+export async function appendPageHtmlRevision({ revisions, scope, seq, recordedAt }: {
+  revisions: Pick<PostRepoPort, "findById" | "appendRevision"> | undefined;
+  scope: PagesHtmlDocumentStoreScope; seq: number; recordedAt: string;
+}, _options = {}): Promise<void> {
+  if (!revisions) return;
+  const row = await revisions.findById({ workspaceId: scope.workspaceId, id: scope.postId });
+  if (!row) return;
+  await revisions.appendRevision({
+    postId: scope.postId,
+    workspaceId: scope.workspaceId,
+    seq,
+    op: "update",
+    stateJson: row,
+    actorId: scope.actorId ?? SYSTEM_ACTOR_ID,
+    recordedAt,
+  });
+}
+
 type GoLiveColumns = Pick<PageHtmlStatementRow, "id" | "workspace_id" | "kind" | "status" | "publish_at" | "updated_at" | "deleted_at">;
 
 /**
@@ -276,7 +299,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
           postId: this.scope.postId,
         });
         if (!existing.some((revision) => revision.seq === row.version)) {
-          await this.appendRevision({ seq: row.version, recordedAt: updatedAt });
+          await appendPageHtmlRevision({ revisions: this.deps.revisions, scope: this.scope, seq: row.version, recordedAt: updatedAt });
         }
       }
 
@@ -302,7 +325,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
       }
 
       // The POST-conversion snapshot — the row's first ever html-format state.
-      await this.appendRevision({ seq: nextVersion, recordedAt: updatedAt });
+      await appendPageHtmlRevision({ revisions: this.deps.revisions, scope: this.scope, seq: nextVersion, recordedAt: updatedAt });
       await this.emitUpdated({ status: row.status, version: nextVersion, occurredAt: updatedAt });
       await this.catchUpGoLive({ row, nowIso: updatedAt });
   }
@@ -329,36 +352,6 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
       aggregateId: this.scope.postId,
       workspaceId: this.scope.workspaceId,
       payload: { entryId: this.scope.postId, contentType: "page" },
-    });
-  }
-
-  /**
-   * S1 (fix plan 2026-09-24 row 14) — appends one `post_revisions` row capturing this row's state AS
-   * OF RIGHT NOW under `seq`, when {@link PagesHtmlDocumentStoreDeps.revisions} was supplied. A no-op
-   * (not an error) when it wasn't, matching {@link replacePageEntryRefs}'s own optional-dependency shape.
-   *
-   * Always re-reads the row through `revisions.findById` rather than accepting a caller-built
-   * snapshot — the two write paths that call this ({@link write}'s post-write state and {@link
-   * ensureHtmlFormat}'s pre- AND post-conversion states) each need a DIFFERENT moment's row, and
-   * "read whatever is there right now" is the one implementation that is correct for all three
-   * without the caller having to hand-assemble a `PostRecord`.
-   *
-   * @complexity O(1) — one indexed lookup plus one ledger insert.
-   */
-  private async appendRevision({ seq, recordedAt }: { seq: number; recordedAt: string }, _optional = {}): Promise<void> {
-    if (!this.deps.revisions) return;
-    const row = await this.deps.revisions.findById({ workspaceId: this.scope.workspaceId, id: this.scope.postId });
-    // Cannot happen on either call site's success path (each call follows a write that just matched
-    // this exact row) — a defensive no-op, not a silent swallow of a real failure.
-    if (!row) return;
-    await this.deps.revisions.appendRevision({
-      postId: this.scope.postId,
-      workspaceId: this.scope.workspaceId,
-      seq,
-      op: "update",
-      stateJson: row,
-      actorId: this.scope.actorId ?? SYSTEM_ACTOR_ID,
-      recordedAt,
     });
   }
 
@@ -408,7 +401,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
       // this back too — though there is nothing to roll back on this path, unlike `ensureHtmlFormat`'s
       // two-append converting branch).
       if (changes > 0) {
-        await this.appendRevision({ seq: nextVersion, recordedAt: updatedAt });
+        await appendPageHtmlRevision({ revisions: this.deps.revisions, scope: this.scope, seq: nextVersion, recordedAt: updatedAt });
         await this.emitUpdated({ status: current.status, version: nextVersion, occurredAt: updatedAt });
         await this.catchUpGoLive({ row: current, nowIso: updatedAt });
       }
@@ -458,7 +451,7 @@ export class SqlPagesHtmlDocumentStore implements PagesHtmlDocumentStorePort {
       if (inverse.format === "html" && current.body_format === "html" && current.body_html === inverse.html) return "unchanged";
       const changes = await this.updateThisRow({ ...body, version: nextVersion, updated_at: updatedAt }, { version: expectedVersion, liveHtmlOnly: true });
       if (changes === 0) return "conflict";
-      await this.appendRevision({ seq: nextVersion, recordedAt: updatedAt });
+      await appendPageHtmlRevision({ revisions: this.deps.revisions, scope: this.scope, seq: nextVersion, recordedAt: updatedAt });
       await this.emitUpdated({ status: current.status, version: nextVersion, occurredAt: updatedAt });
       return "restored";
     };

@@ -1,6 +1,4 @@
 import type { agentHandle } from "@jini-ai/core/agent-handles";
-import type { DockerfileSourceSnapshot } from "../site/dockerfile.js";
-
 import { LayersIcon } from "./deployment-visuals.js";
 import type { DockerfileSourceController } from "./hooks/use-dockerfile-source.hooks.js";
 
@@ -74,7 +72,7 @@ function countLines({ draft }: { draft: string }, _options = {}): number {
  *  second pass: still a composed block rather than the default `.empty-state`'s two centered grey
  *  sentences, because this remains a durable, truthful state of the product ("nothing here yet"),
  *  not a transient one. What changed is that this block no longer speaks for the whole empty case by
- *  itself — `dockerfileTabBody` now renders the editor card right below it, so the reader's very
+ *  itself — `DockerfileTab` renders the editor card right below it, so the reader's very
  *  next move can be "write one." */
 function DockerfileEmptyState({ t, agentHandle, lineIcon }: Pick<DockerfileTabProps, "agentHandle" | "lineIcon"> & { t: Translate }) {
   return (
@@ -155,7 +153,7 @@ function DockerfileConflictBanner({
  *  why the hook already resets that error state itself on a conflict, so in practice the two are
  *  never simultaneously set; this precedence is the belt to that suspenders). A flat dispatch
  *  function rather than a ternary chain inline in `DockerfileEditorCard`'s own JSX, same
- *  complexity-gate reasoning `dockerfileTabBody` already documents for its own two-shape dispatch. */
+ *  complexity-gate reasoning as the other status dispatchers in this screen. */
 function DockerfileSaveStatus({
   saveConflict,
   saveError,
@@ -185,13 +183,13 @@ function DockerfileSaveStatus({
   return null;
 }
 
-interface DockerfileEditorState extends Pick<DockerfileTabProps, "download" | "dockerfileLineCountLabel" | "agentHandle" | "lineIcon"> {
+interface DockerfileEditorState extends Pick<DockerfileTabProps, "download" | "dockerfileLineCountLabel" | "agentHandle"> {
   controller: Pick<DockerfileSourceController, 'draft' | 'setDraft' | 'isDirty' | 'saving' | 'saveError' | 'saveConflict' | 'saved' | 'copied' | 'copy' | 'save' | 'reloadAfterConflict' | 't'>;
 }
 
 /** The editable Dockerfile card: Copy/Download/Save actions, the line count, an "unsaved changes"
  *  pill, and the textarea itself — the one card that renders in BOTH the "exists" and "doesn't exist
- *  yet" cases (see `dockerfileTabBody`), since the write route makes both cases the same underlying
+ *  yet" cases, since the write route makes both cases the same underlying
  *  action (replace the file's bytes with `draft`). */
 function DockerfileEditorCard({ exists, controller, download, dockerfileLineCountLabel, agentHandle }: DockerfileEditorState & { exists: boolean }) {
   const { draft, setDraft, saveConflict, saveError, reloadAfterConflict, t } = controller;
@@ -296,20 +294,8 @@ export function DockerfileTab(props: DockerfileTabProps) {
   return (
     <div className="deployment-tab">
       {errorNotice}
-      {dockerfileTabBody({ snapshot, editor: { controller, download, dockerfileLineCountLabel, agentHandle, lineIcon } })}
+      {!snapshot.exists ? <DockerfileEmptyState t={t} agentHandle={agentHandle} lineIcon={lineIcon} /> : null}
+      <DockerfileEditorCard exists={snapshot.exists} controller={controller} download={download} dockerfileLineCountLabel={dockerfileLineCountLabel} agentHandle={agentHandle} />
     </div>
-  );
-}
-
-/** Dispatches the loaded snapshot's two shapes (missing vs. present) as a flat function rather than
- *  a ternary inline in `DockerfileTab`'s own JSX — same complexity-gate reasoning
- *  `Deployment.tsx`'s `deploymentTabPanel` documents. The editor card renders in BOTH shapes now (see
- *  `DockerfileEditorCard`'s own doc); only the illustrated empty-state block is conditional. */
-function dockerfileTabBody({ snapshot, editor }: { snapshot: DockerfileSourceSnapshot; editor: DockerfileEditorState }) {
-  return (
-    <>
-      {!snapshot.exists ? <DockerfileEmptyState t={editor.controller.t} agentHandle={editor.agentHandle} lineIcon={editor.lineIcon} /> : null}
-      <DockerfileEditorCard exists={snapshot.exists} {...editor} />
-    </>
   );
 }

@@ -1,5 +1,5 @@
 export { buildPublishHostCredentialHandler } from './publish-tool-credential.js';
-import { requireStaticPublishTarget, mapPublishOutcomeToToolResult, previewStaticPublish, executeStaticPublish } from './publish-tool-execution.js';
+import { requireStaticPublishTarget, publishOutcomeToolResult, previewStaticPublish, executeStaticPublish } from './publish-tool-execution.js';
 import { getStaticPublishCapabilities } from './publish-tool-capabilities.js';
 import { readCredentialHints } from './publish-tool-credential.js';
 import { ToolInputError, buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, type ToolContributor } from '@jini-ai/core';
@@ -65,8 +65,8 @@ export function buildStaticPublishRegistrations(deps: StaticPublishToolDeps, sur
       await deps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: DEPLOYMENTS_READ_PERMISSION }, { entityType: SITE_PUBLISH_ENTITY });
       const snapshot = getPublishJobSnapshot({ deps: deps.staticPublishPorts, workspaceId: deps.workspaceId, jobId, requestId });
       if (!snapshot) return { code: "PUBLISH_JOB_NOT_FOUND", message: "No retained publish job was found for this site. A restart clears job snapshots. Check the hosting dashboard before starting another publish." };
-      const mapped = snapshot.result ? mapPublishOutcomeToToolResult({ deps, outcome: snapshot.result, exchange: { id: snapshot.jobId }, config: { target: snapshot.target }, detailRows: [], projectName: "" }) : undefined;
-      return { ...snapshot, ...(mapped ? { result: mapped.result } : {}),
+      const mapped = snapshot.result ? publishOutcomeToolResult({ outcome: snapshot.result }) : undefined;
+      return { ...snapshot, ...(mapped ? { result: mapped } : {}),
         message: publishJobRecoveryMessage({ job: snapshot, statusToolId: "deployment_get_static_publish_status" }) };
     },
 

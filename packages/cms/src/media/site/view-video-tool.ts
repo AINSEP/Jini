@@ -65,10 +65,8 @@ function readSource({ record }: { record: Record<string, unknown> }, _optional: 
   const refs = ['mediaId', 'attachmentRef'].filter(key => record[key] !== undefined);
   const key = refs.length === 1 ? refs[0]! : '';
   const value = record[key];
-  if (!key || typeof value !== 'string' || !value) {
-    throw refusal({ message: 'pass exactly one mediaId or attachmentRef (attachment:<uuid>); filesystem paths are refused.' });
-  }
-  if (/[/\\\0]/u.test(value) || (key === 'attachmentRef' && !CHAT_ATTACHMENT_REF_PATTERN.test(value))) {
+  if (!key || typeof value !== 'string' || !value ||
+    /[/\\\0]/u.test(value) || (key === 'attachmentRef' && !CHAT_ATTACHMENT_REF_PATTERN.test(value))) {
     throw refusal({ message: 'pass exactly one mediaId or attachmentRef (attachment:<uuid>); filesystem paths are refused.' });
   }
   return { key, value };

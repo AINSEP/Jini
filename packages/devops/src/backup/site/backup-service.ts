@@ -20,7 +20,7 @@ import type { SiteBackupPushJobs, SiteBackupPushProgress } from "../push-jobs.js
 import { type formatByteSize, type skipOversizedFiles, type SiteBackupSources, type SiteBackupHostLimit, type SiteBackupInclude, type PlannedDiskFile, type SkippedSiteBackupFile, type SiteBackupScope, type DatabaseSnapshotResult, type CollectedSiteBackupFiles, type SiteBackupLimitsResult, type ReadPlannedFileResult } from "./sources.js";
 import type { CredentialWarning } from "./credential-warnings.js";
 
-import { PLAN_TOOL_ID, SITE_BACKUP_PUSH_TOOL_ID, PUSH_WAIT_MS, inspect } from "./backup-service.shared.js";
+import { PLAN_TOOL_ID, PUSH_WAIT_MS, inspect } from "./backup-service.shared.js";
 export { PLAN_TOOL_ID, SITE_BACKUP_PUSH_TOOL_ID, PUSH_WAIT_MS } from "./backup-service.shared.js";
 import { backupTarget, resolveBackupCredential } from "./backup-service.credentials.js";
 import { requireUnreservedFolder, parsePlanInput, planResult, savePlan, prepareContent } from "./backup-service.plan.js";
@@ -67,7 +67,6 @@ import { runObservedBackupPush, PLAN_TAKE_MESSAGES, inProgressResult } from "./b
  */
 
 export const SITE_BACKUP_DOMAIN = "site-backup";
-const DOMAIN = SITE_BACKUP_DOMAIN;
 /** The one permission that names this feature. Not in any built-in role but the owner's `*`. */
 export const PUSH_PERMISSION = "site-backup.push";
 /** Also required: the push sends a saved credential's token to its provider, which is exactly what
@@ -157,7 +156,7 @@ export interface SiteBackupRepositoryPlanContent {
 export type SiteBackupPlan<TContent extends SiteBackupRepositoryPlanContent = SiteBackupRepositoryPlanContent> = BaseBackupPlan<TContent>;
 
 async function requireBackupPermissions<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(deps: SiteBackupToolDeps<TSource, TContent, TRequest>, ctx: SiteBackupCall): Promise<void> {
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.request.authorize }), workspaceId: deps.request.workspaceId, principalId: ctx.principal.id, permission: PUSH_PERMISSION }, { entityType: DOMAIN });
+  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.request.authorize }), workspaceId: deps.request.workspaceId, principalId: ctx.principal.id, permission: PUSH_PERMISSION }, { entityType: SITE_BACKUP_DOMAIN });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.request.authorize }), workspaceId: deps.request.workspaceId, principalId: ctx.principal.id, permission: CREDENTIAL_WRITE_PERMISSION }, { entityType: "custom-credentials" });
 }
 

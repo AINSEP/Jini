@@ -16,6 +16,4 @@ export const SETTINGS_DIALOG_BN: Record<string, string> = {
   "Skills": "দক্ষতা",
   "Version and runtime details.": "সংস্করণ ও রানটাইম বিবরণ।",
   "Version": "সংস্করণ",
-  "Open as dialog": "ডায়ালগ হিসেবে খুলুন",
-  "All changes saved": "সমস্ত পরিবর্তন সংরক্ষিত হয়েছে",
 };

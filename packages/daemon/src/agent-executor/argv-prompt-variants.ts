@@ -82,10 +82,6 @@ function acceptsArgvPromptVariants({ def }: { readonly def: RuntimeAgentDef }, _
   return def.argvPromptPosition === 'last' && def.promptViaStdin !== true && def.promptViaFile !== true && def.subagentStartHook === undefined;
 }
 
-function isBudgetError(value: SelectedArgvPrompt | RuntimePromptBudgetError): value is RuntimePromptBudgetError {
-  return !('args' in value);
-}
-
 /**
  * Launch-side wrapper: selects (pure), and on no fit follows the existing `AGENT_PROMPT_TOO_LARGE`
  * before-spawn path. Returns the argv to hand to the final Windows guard. `variants` absent or a def
@@ -105,7 +101,7 @@ export async function fitArgvPromptVariant({ runId, def, resolvedBin, baseArgs, 
 }, _optional = {}): Promise<{ readonly args: string[]; readonly selectedId: ArgvPromptVariant['id'] | null }> {
   if (variants === undefined || !acceptsArgvPromptVariants({ def })) return { args: baseArgs, selectedId: null };
   const selected = selectArgvPromptVariant({ def, resolvedBin, baseArgs, baseComposedPrompt, candidates: variants.candidates, compose, budget });
-  if (isBudgetError(selected)) {
+  if (!('args' in selected)) {
     await releaseStagedResources();
     return failBeforeSpawn({ runId, code: 'AGENT_PROMPT_TOO_LARGE', message: selected.message });
   }

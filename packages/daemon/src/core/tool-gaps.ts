@@ -124,24 +124,16 @@ function scanDelta(
   return { explanation, tail, discardingLine: discarding };
 }
 
-/** Pure: the audit entry for a native/MCP tool that is not a fallback gap. */
-function nativeToolEntry(
-  { identity, tool, ts, safe }: { readonly identity: GapIdentity; readonly tool: ToolUse; readonly ts: number; readonly safe: (text: string) => string },
+/** Null summary means native/MCP: never store its input or redact the fixed summary.
+ * Both kinds redact the tool name first; only a gap then redacts its command/path summary.
+ */
+function toolUseEntry(
+  { identity, tool, summary, ts, safe, gapLine }: { readonly identity: GapIdentity; readonly tool: ToolUse; readonly summary: string | null; readonly ts: number; readonly safe: (text: string) => string; readonly gapLine: string | null },
 ): ToolGapEntry {
-  // Never store native/MCP inputs: they may contain prompts, credentials or document bodies.
-  return { id: `${identity.runId}:native:${tool.id}`, type: 'native_tool_used',
-    at: new Date(ts).toISOString(), site: identity.site, chatId: identity.chatId,
-    runId: identity.runId, provider: identity.provider, toolUsed: safe(tool.name),
-    summary: 'Native tool used', gapLine: null };
-}
-
-/** Pure: the audit entry for a fallback gap, carrying any explanation read so far. */
-function gapEntry(
-  { identity, tool, summary, ts, safe, gapLine }: { readonly identity: GapIdentity; readonly tool: ToolUse; readonly summary: string; readonly ts: number; readonly safe: (text: string) => string; readonly gapLine: string | null },
-): ToolGapEntry {
-  return { id: `${identity.runId}:gap:${tool.id}`, type: 'tool_gap', at: new Date(ts).toISOString(),
+  const native = summary === null;
+  return { id: `${identity.runId}:${native ? 'native' : 'gap'}:${tool.id}`, type: native ? 'native_tool_used' : 'tool_gap', at: new Date(ts).toISOString(),
     site: identity.site, chatId: identity.chatId, runId: identity.runId,
-    provider: identity.provider, toolUsed: safe(tool.name), summary: safe(summary), gapLine };
+    provider: identity.provider, toolUsed: safe(tool.name), summary: native ? 'Native tool used' : safe(summary), gapLine };
 }
 
 /** The collector's line-reading state; every transition below returns the next one. */
@@ -215,12 +207,9 @@ export function createToolGapCollector(required: {
     state = end.state;
     if (end.revision) append(end.revision);
   };
-  const recordNativeTool = (tool: ToolUse, ts: number) => {
-    append(nativeToolEntry({ identity: required, tool, ts, safe }));
-  };
   const recordGap = (tool: ToolUse, summary: string, ts: number) => {
     state = { ...settleTail({ state, safe }), tail: '', discardingLine: false };
-    const entry = gapEntry({ identity: required, tool, summary, ts, safe, gapLine: state.explanation });
+    const entry = toolUseEntry({ identity: required, tool, summary, ts, safe, gapLine: state.explanation });
     state = { ...state, explanation: null, lastGap: entry };
     append(entry);
   };
@@ -230,7 +219,7 @@ export function createToolGapCollector(required: {
     if (CATALOG_BRIDGE_TOOLS.has(tool.name.replace(/^(?:mcp__jini__|functions\.)/, ''))) return;
     seen.add(tool.id);
     const summary = nativeFallbackSummary({ name: tool.name, input: tool.input }, {});
-    if (summary === null) recordNativeTool(tool, ts);
+    if (summary === null) append(toolUseEntry({ identity: required, tool, summary, ts, safe, gapLine: null }));
     else recordGap(tool, summary, ts);
   };
   return {

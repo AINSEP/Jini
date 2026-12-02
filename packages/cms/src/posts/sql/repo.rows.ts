@@ -68,12 +68,6 @@ export type PostTables = { posts: PostsTable; post_revisions: PostRevisionsTable
 export type PostRow = Selectable<PostTables["posts"]>;
 export type PostRevisionRow = Selectable<PostTables["post_revisions"]>;
 
-/** `{}` (the column default, and every pre-SPEC-005 row) reads back as no `ext` at all — AC-14. */
-function parseExt({ rawExt }: { rawExt: string }, _optional: Record<string, never> = {}): JsonObject | undefined {
-  const parsed = JSON.parse(rawExt) as JsonObject;
-  return Object.keys(parsed).length > 0 ? parsed : undefined;
-}
-
 /** SQL nullable metadata and boolean representations normalized at the row boundary. */
 function readPostMetadata({ row }: { row: PostRow }, _options: Record<string, never> = {}) {
   return {
@@ -106,7 +100,9 @@ function readPostMetadata({ row }: { row: PostRow }, _options: Record<string, ne
  * of `bodyJson` must check `bodyFormat` the same way before trusting it.
  */
 export function toRecord({ row }: { row: PostRow }, _optional: Record<string, never> = {}): PostRecord {
-  const ext = parseExt({ rawExt: row.ext });
+  // `{}` (the column default) reads back as no `ext` at all — AC-14.
+  const parsedExt = JSON.parse(row.ext) as JsonObject;
+  const ext = Object.keys(parsedExt).length > 0 ? parsedExt : undefined;
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -126,8 +122,13 @@ export function toRecord({ row }: { row: PostRow }, _optional: Record<string, ne
   };
 }
 
-function writePostAccessAndAttribution({ record }: { record: PostRecord }, _options: Record<string, never> = {}) {
+/** Persist nullable metadata, including restore markers and insert-only attribution. */
+function writePostMetadata({ record }: { record: PostRecord }, _options: Record<string, never> = {}) {
   return {
+    seo_ext_json: record.seoExtJson ?? null,
+    // A restore writes its captured marker through save; ordinary trash uses softDelete/remove.
+    deleted_at: record.deletedAt ?? null,
+    template_choice: record.templateChoice ?? null,
     // Tri-state (2026-08-15) — `record.overridesThemePage` is `undefined` on every row a caller
     // never set an opinion on (every `createPost` call today: `CreatePostInput` has no field for
     // this, deliberately — see its own doc). Coalescing to `null`, NOT `false`, is the entire fix
@@ -145,28 +146,6 @@ function writePostAccessAndAttribution({ record }: { record: PostRecord }, _opti
     // Same write-once rule: an unset kind is "person" (the column default), never an agent.
     created_by_kind: record.createdByKind ?? "person",
     created_at: record.createdAt ?? null,
-  };
-}
-
-/** Persist nullable metadata, including restore markers and insert-only attribution. */
-function writePostMetadata({ record }: { record: PostRecord }, _options: Record<string, never> = {}) {
-  return {
-    seo_ext_json: record.seoExtJson ?? null,
-    // Persisted from the record like any other field, so `postDeleteReverter`'s restore — which
-    // writes a record with `deletedAt: null` through `save()` — actually clears the marker.
-    // SETTING a marker still goes through `softDelete` alone (see `PostRepoPort`'s own doc).
-    deleted_at: record.deletedAt ?? null,
-    template_choice: record.templateChoice ?? null,
-    ...writePostAccessAndAttribution({ record }),
-  };
-}
-
-function writePostPublication({ record }: { record: PostRecord }, _options: Record<string, never> = {}) {
-  return {
-    publish_at: record.publishAt ?? null,
-    featured_media_id: record.featuredMediaId ?? null,
-    author: record.author ?? null,
-    show_author: record.showAuthor ?? false,
   };
 }
 
@@ -203,7 +182,10 @@ export function toRow({ record }: { record: PostRecord }, _optional: Record<stri
     updated_at: record.updatedAt,
     version: record.version,
     ...writePostMetadata({ record }),
-    ...writePostPublication({ record }),
+    publish_at: record.publishAt ?? null,
+    featured_media_id: record.featuredMediaId ?? null,
+    author: record.author ?? null,
+    show_author: record.showAuthor ?? false,
     ext: JSON.stringify(record.ext ?? {}),
   } satisfies Insertable<PostTables["posts"]>;
 }

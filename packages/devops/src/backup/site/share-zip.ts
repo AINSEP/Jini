@@ -164,16 +164,10 @@ async function buildShareZipContent(required: { plan: ShareZipPlan; zip: ZipFold
  * capture for omission diagnostics; its render/scan/size failures must never block the backup.
  * Reuses the existing collector and encoder, including every path, secret and archive limit check. */
 export async function buildShareZip(required: { plan: ShareZipPlan; zip: ZipFolderFiles; host: ShareZipHost }, optional: ShareZipProgressOptions & { packageFiles?: PackageFileInventory; staticCopy?: StaticSiteCopy } = {}): Promise<Buffer> {
-  const omitted = staticCopyOmission({ copy: optional.staticCopy });
+  const copy = optional.staticCopy;
+  const omitted = copy && "reason" in copy ? copy.reason : undefined;
   const plan = omitted ? { ...required.plan, staticSiteOmitted: omitted } : required.plan;
   return buildShareZipContent({ ...required, plan }, optional);
-}
-
-/** Preserve older callers' omission explanations without adding any rendered file or inventory row. */
-function staticCopyOmission({ copy }: { copy?: StaticSiteCopy | undefined }, _options = {}): string | undefined {
-  if (!copy) return undefined;
-  if ("reason" in copy) return copy.reason;
-  return undefined;
 }
 
 /** Static-only ZIP uses the same picked-file path/scanning pipeline and Jini encoder, without a backup manifest. */

@@ -14,7 +14,7 @@
  * Host policy is bound by the host, not here: the host's tool metadata (search vocabulary,
  * approval/confirmation policy) is applied around these registrations with `withToolMetadata`.
  */
-import { buildDomainRegistrations, indexCatalogById, isRecord, optionalBoolean, optionalNumber, optionalOneOf, optionalString, requireInputRecord, requireNumber, requireString, ToolInputError, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, resolveHostReadRefs, type HostReadVocabulary } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, isRecord, optionalBoolean, optionalNumber, optionalOneOf, optionalString, requireInputRecord, requireNumber, requireString, ToolInputError, type AgentToolSideEffect, type ToolHandler, type ToolExecutionContext, type ToolRegistration, resolveHostReadRefs, type HostReadVocabulary } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { forbiddenRule, withModelFacingErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
 import { ForbiddenError } from "../core/commands/command.js";
@@ -134,21 +134,42 @@ const redirectsListHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => as
   return { rules: rules.map(toRedirectToolView) };
 };
 
-const redirectsGetHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => async (ctx) => {
+/** Keep input validation, permission and the scoped read in that order for all three ID tools. */
+async function requireScopedRedirect(
+  { deps, ctx }: RedirectsHandlerArgs & { ctx: ToolExecutionContext },
+  _optional: Record<string, never> = {},
+): Promise<{ id: string; rule: RedirectRecord }> {
   const id = requireString({ input: requireInputRecord({ input: ctx.input }), key: "id" });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: MANAGE_REDIRECTS_PERMISSION }, { entityType: "redirect", entityId: id });
-
   const rule = await deps.redirectRepo.findById({ workspaceId: deps.workspaceId, id });
   if (!rule) throw new RedirectNotFoundError(`redirect '${id}' was not found`);
+  return { id, rule };
+}
+
+/** Read create/import fields with the same readers and first-error order; PATCH stays separate. */
+function readRedirectCreateInput(
+  { deps, input, ctx }: RedirectsHandlerArgs & { input: Record<string, unknown>; ctx: ToolExecutionContext },
+  _optional: Record<string, never> = {},
+): CreateRedirectInput {
+  return {
+    workspaceId: deps.workspaceId,
+    matchType: requireString({ input, key: "matchType" }) as RedirectMatchType,
+    fromPattern: requireString({ input, key: "fromPattern" }),
+    toTarget: requireString({ input, key: "toTarget" }),
+    statusCode: requireNumber({ input, key: "statusCode" }) as RedirectStatusCode,
+    override: optionalBoolean({ input, key: "override" }),
+    priority: optionalNumber({ input, key: "priority" }),
+    actorId: ctx.principal.id,
+  };
+}
+
+const redirectsGetHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => async (ctx) => {
+  const { rule } = await requireScopedRedirect({ deps, ctx });
   return { rule: toRedirectToolView(rule) };
 };
 
 const redirectsGetHitsHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => async (ctx) => {
-  const id = requireString({ input: requireInputRecord({ input: ctx.input }), key: "id" });
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: MANAGE_REDIRECTS_PERMISSION }, { entityType: "redirect", entityId: id });
-
-  const rule = await deps.redirectRepo.findById({ workspaceId: deps.workspaceId, id });
-  if (!rule) throw new RedirectNotFoundError(`redirect '${id}' was not found`);
+  const { id } = await requireScopedRedirect({ deps, ctx });
 
   const stats = await deps.redirectHitSink.getStats({ workspaceId: deps.workspaceId, redirectId: id });
   return { stats: stats ?? { redirectId: id, workspaceId: deps.workspaceId, hitCount: 0, lastHitAt: undefined } };
@@ -161,16 +182,7 @@ const redirectsCreateHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => 
   ctx.signal.throwIfAborted();
   const { record } = await createRedirect({
     deps: deps.redirectsWriteDeps,
-    input: {
-      workspaceId: deps.workspaceId,
-      matchType: requireString({ input: input, key: "matchType" }) as RedirectMatchType,
-      fromPattern: requireString({ input: input, key: "fromPattern" }),
-      toTarget: requireString({ input: input, key: "toTarget" }),
-      statusCode: requireNumber({ input: input, key: "statusCode" }) as RedirectStatusCode,
-      override: optionalBoolean({ input: input, key: "override" }),
-      priority: optionalNumber({ input: input, key: "priority" }),
-      actorId: ctx.principal.id,
-    },
+    input: readRedirectCreateInput({ deps, input, ctx }),
   });
   return { rule: toRedirectToolView(record) };
 };
@@ -201,11 +213,7 @@ const redirectsUpdateHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => 
 
 /** Moves the redirect to the Trash after authorization; removing one already there is a no-op. */
 const redirectsTombstoneHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => async (ctx) => {
-  const id = requireString({ input: requireInputRecord({ input: ctx.input }), key: "id" });
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: MANAGE_REDIRECTS_PERMISSION }, { entityType: "redirect", entityId: id });
-
-  const rule = await deps.redirectRepo.findById({ workspaceId: deps.workspaceId, id });
-  if (!rule) throw new RedirectNotFoundError(`redirect '${id}' was not found`);
+  const { id } = await requireScopedRedirect({ deps, ctx });
 
   const { record } = await tombstoneRedirect({
     deps: deps.redirectsWriteDeps,
@@ -229,16 +237,7 @@ const redirectsImportHandler = ({ deps }: RedirectsHandlerArgs): ToolHandler => 
     const candidate = { value: raw };
     if (!isRecord(candidate)) throw new ToolInputError({ message: `rules[${index}] must be an object` });
     const rule = candidate.value;
-    return {
-      workspaceId: deps.workspaceId,
-      matchType: requireString({ input: rule, key: "matchType" }) as RedirectMatchType,
-      fromPattern: requireString({ input: rule, key: "fromPattern" }),
-      toTarget: requireString({ input: rule, key: "toTarget" }),
-      statusCode: requireNumber({ input: rule, key: "statusCode" }) as RedirectStatusCode,
-      override: optionalBoolean({ input: rule, key: "override" }),
-      priority: optionalNumber({ input: rule, key: "priority" }),
-      actorId: ctx.principal.id,
-    };
+    return readRedirectCreateInput({ deps, input: rule, ctx });
   });
 
   ctx.signal.throwIfAborted();

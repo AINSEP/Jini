@@ -172,14 +172,13 @@ async function settlePendingStart(record: RunRecord | undefined): Promise<void> 
 }
 
 export function createRunLookup({ runs }: { runs: Map<string, RunRecord> }) {
-  function requireRun(runId: string): RunRecord {
+  return function requireRun(runId: string): RunRecord {
     const record = runs.get(runId);
     if (!record) {
       throw new Error(`RunLifecycle: unknown run "${runId}"`);
     }
     return record;
-  }
-  return requireRun;
+  };
 }
 
 export function createRunGetMethod({ runs }: { runs: Map<string, RunRecord> }): RunLifecycle["get"] {

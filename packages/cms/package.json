@@ -1132,6 +1132,8 @@
         "src/publish/content/media-references.ts",
         "src/widgets/entry-refs-extractor.ts",
         "src/widgets/widget-slug-normalization.ts",
+        "src/widgets/widget-slug-lookup.ts",
+        "src/widgets/document-walk.ts",
         "src/widgets/types.ts",
         "src/posts/post.ts",
         "src/media/content-type-sniffer.ts",

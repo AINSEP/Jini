@@ -3,7 +3,8 @@
  * the Users/Roles/Members screen ports and the owner TOTP/passkey ports. Moved from
  * `@jini-ai/user-management` (`react/models.ts`, `react/ports.ts`, `react/auth/*`, `core/types.ts`),
  * which re-exports them. Types only (XP4): the screen controllers stay in the package because they
- * carry React state setters.
+ * carry React state setters. Keep these DTO declarations self-contained so universal passkey
+ * consumers need no other module.
  */
 
 /** WebAuthn ceremony JSON shared by server issuance and browser execution. */
@@ -78,12 +79,10 @@ export interface AdminMember {
 }
 
 /** One screen loads users, roles and policies together, so splitting the port would leave full-screen fakes with the same dependencies. */
-export interface UsersPort {
+export interface UsersPort extends Pick<RolesPort, "listRoles" | "listPolicies"> {
   listUsers(required: Record<string, never>): Promise<{ users: AdminIdentityUser[] }>;
 
   me(required: Record<string, never>): Promise<{ user: { id: string }; canManageUserTrash: boolean; effectivePermissions?: string[] | undefined }>;
-  listRoles(required: Record<string, never>): Promise<{ roles: AdminRole[] }>;
-  listPolicies(required: Record<string, never>): Promise<{ policies: AdminPolicy[] }>;
   createUser(
     input: { username: string; password: string },
     options?: { email?: string  | undefined},

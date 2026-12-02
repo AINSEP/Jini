@@ -59,16 +59,21 @@ function toDeliveryStatusView(row: FormsToolDeliveryStatusRow): FormsToolDeliver
     status: row.status, attempts: row.attempts, nextRetryAt: row.nextRetryAt, errorCode: row.errorCode };
 }
 
+/** List, detail and delivery reads share a policy; a supplied id narrows its entity scope. */
+function requireSubmissionRead(
+  { deps, principalId }: { deps: FormsHandlerArgs["deps"]; principalId: string },
+  { submissionId }: { submissionId?: string | undefined } = {},
+): Promise<void> {
+  return requireToolPermission({
+    authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
+    workspaceId: deps.workspaceId, principalId, permission: "admin.forms.submissions.read",
+  }, { entityType: "form_submission", ...(submissionId ? { entityId: submissionId } : {}) });
+}
 
 export const formsListSubmissionsHandler = ({ deps }: FormsHandlerArgs, _optional = {}): ToolHandler => async (ctx) => {
     const input = requireInputRecord({ input: ctx.input });
     const formId = requireString({ input, key: "formId" });
-    await requireToolPermission({
-      authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
-      workspaceId: deps.workspaceId,
-      principalId: ctx.principal.id,
-      permission: "admin.forms.submissions.read",
-    }, { entityType: "form_submission" });
+    await requireSubmissionRead({ deps, principalId: ctx.principal.id });
 
     const definition = await deps.formDefinitionRepo.findById({ workspaceId: deps.workspaceId, id: formId });
     // The shared typed class reaches the model through the host's explicit not-found allowlist.
@@ -90,12 +95,7 @@ export const formsGetSubmissionHandler = ({ deps }: FormsHandlerArgs, _optional 
     const input = requireInputRecord({ input: ctx.input });
     const formId = requireString({ input, key: "formId" });
     const submissionId = requireString({ input, key: "submissionId" });
-    await requireToolPermission({
-      authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
-      workspaceId: deps.workspaceId,
-      principalId: ctx.principal.id,
-      permission: "admin.forms.submissions.read",
-    }, { entityType: "form_submission", entityId: submissionId });
+    await requireSubmissionRead({ deps, principalId: ctx.principal.id }, { submissionId });
 
     const submission = await findSubmissionScopedToDefinition({ deps, definitionId: formId, submissionId });
     if (!submission) {
@@ -112,12 +112,7 @@ export const formsDeliveryStatusHandler = ({ deps }: FormsHandlerArgs, _optional
     const input = requireInputRecord({ input: ctx.input });
     const submissionId = optionalString({ input, key: "submissionId" });
     const limit = requireStrictLimit({ limit: input.limit ?? DELIVERY_STATUS_MAX_LIMIT, max: DELIVERY_STATUS_MAX_LIMIT });
-    await requireToolPermission({
-      authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
-      workspaceId: deps.workspaceId,
-      principalId: ctx.principal.id,
-      permission: "admin.forms.submissions.read",
-    }, { entityType: "form_submission", ...(submissionId ? { entityId: submissionId } : {}) });
+    await requireSubmissionRead({ deps, principalId: ctx.principal.id }, { submissionId });
     const status = deps.formDeliveryStatus;
     if (!status) throw new ToolInputError({ message: "Form delivery status is not available on this site's server. Restart the site, then try again." });
     const workspaceId = deps.workspaceId;

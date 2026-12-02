@@ -12,6 +12,7 @@ import { toolMetadata } from '@jini-ai/core/tool-metadata/deployments';
 import { getPublishRunSnapshot, getPublishJobSnapshot, startPublishRun } from './static-publish/publish-run.js';
 import { planStaticPublish, readStaticPublishConfig, unknownTargetMessage } from './static-publish/adapter.js';
 import { inspectStaticPublish } from './static-publish/inspection.js';
+import { credentialChoice } from './static-publish/admin-publish-read.js';
 import { domainPublishTool } from './static-publish/domain-publish-tool.js';
 import type { PublishHistoryStore } from './static-publish/publish-history.js';
 import type { PublishCredentialSource, StaticPublishConfig, StaticPublishOutcome, StaticPublishTargetId } from './static-publish/types.js';
@@ -44,12 +45,7 @@ function planToolPublish(
 /** The publish request's own keys; every other input key must be one of the host's config fields. */
 const PUBLISH_REQUEST_KEYS: ReadonlySet<string> = new Set(["target", "projectName", "credentialId"]);
 
-/** Only the explicit, non-secret connection choice crosses into the publish input. */
-function toolCredentialChoice({ raw }: { raw: Readonly<Record<string, unknown>> }, _options = {}): { credentialId?: string } {
-  if (raw.credentialId === undefined) return {};
-  if (typeof raw.credentialId !== "string" || !raw.credentialId.trim()) throw new ToolInputError({ message: "credentialId must be a non-empty string naming the person's selected connection. Choose it again before previewing or executing." });
-  return { credentialId: raw.credentialId };
-}
+const TOOL_CREDENTIAL_CHOICE_ERROR = "credentialId must be a non-empty string naming the person's selected connection. Choose it again before previewing or executing.";
 
 /** Refuses an input key the chosen host does not declare, so nothing (a token included) reaches a
  *  publish except the host's own config fields. The schemas allow any string key because the fields
@@ -191,51 +187,34 @@ export function mapPublishOutcomeToToolResult(
   },
   _options = {},
 ): { result: unknown; outcome: SurfaceEmission } {
-  if (!outcome.ok) {
-    return {
-      result: { published: false, cancelled: false, code: outcome.code, message: outcome.message, ...(outcome.credentialSetup ? { credentialSetup: outcome.credentialSetup } : {}) },
-      outcome: {
-        channel: "mcp-ui",
-        payload: { resource: buildPublishOutcomeResource({ deps, exchangeId: exchange.id, config, detailRows, projectName, state: "failure", message: outcome.message }) },
-      },
-    };
-  }
-  const published = publishedOutcomeFields({ outcome });
-  if (outcome.ok === "partial") {
-    return {
-      result: { ...published, reachable: false, message: outcome.message },
-      outcome: {
-        channel: "mcp-ui",
-        payload: {
-          resource: buildPublishOutcomeResource({ deps, exchangeId: exchange.id, config, detailRows, projectName, state: "partial", message: [outcome.message, outcome.consentWarning].filter(Boolean).join(" "), url: outcome.url }),
-        },
-      },
-    };
-  }
+  const state = !outcome.ok ? "failure" : outcome.ok === "partial" ? "partial" : "success";
+  const message = !outcome.ok ? outcome.message : [
+    outcome.ok === "partial" ? outcome.message : `Published live at ${outcome.url}.`, outcome.consentWarning,
+  ].filter(Boolean).join(" ");
   return {
-    result: { ...published, reachable: true },
-    outcome: {
-      channel: "mcp-ui",
-      payload: {
-        resource: buildPublishOutcomeResource({ deps,
-          exchangeId: exchange.id, config, detailRows, projectName, state: "success",
-          message: [`Published live at ${outcome.url}.`, outcome.consentWarning].filter(Boolean).join(" "),
-          url: outcome.url,
-        }),
-      },
-    },
+    result: publishOutcomeToolResult({ outcome }),
+    outcome: { channel: "mcp-ui", payload: { resource: buildPublishOutcomeResource({
+      deps, exchangeId: exchange.id, config, detailRows, projectName, state, message,
+      ...(outcome.ok ? { url: outcome.url } : {}),
+    }) } },
   };
 }
 
-function publishedOutcomeFields({ outcome }: { outcome: Exclude<StaticPublishOutcome, { ok: false }> }) {
-  const published = {
+/** Agent-facing publication result, also used by polling without constructing a UI card.
+ * @returns The existing failed, uploaded or reachable result; optional fields retain their omission rules.
+ * @complexity O(1); no ports, I/O or rendering.
+ */
+export function publishOutcomeToolResult({ outcome }: { outcome: StaticPublishOutcome }, _options = {}): unknown {
+  if (!outcome.ok) return { published: false, cancelled: false, code: outcome.code, message: outcome.message,
+    ...(outcome.credentialSetup ? { credentialSetup: outcome.credentialSetup } : {}) };
+  return {
     published: true, target: outcome.targetId, url: outcome.url, status: outcome.status,
     ...(outcome.providerMetadata ? { providerMetadata: outcome.providerMetadata } : {}),
     ...(outcome.deploymentId !== undefined ? { deploymentId: outcome.deploymentId } : {}),
     ...(outcome.basePath !== undefined ? { basePath: outcome.basePath } : {}),
     ...(outcome.consentWarning ? { consentWarning: outcome.consentWarning } : {}),
+    ...(outcome.ok === "partial" ? { reachable: false, message: outcome.message } : { reachable: true }),
   };
-  return published;
 }
 
 /** All blocked assistant publishes report the same event and product source. */
@@ -257,7 +236,7 @@ export async function previewStaticPublish({ deps, credentialSource, ctx }: { de
       const basePath = plan.ok ? plan.basePath : undefined;
       // Local readiness stays non-decrypting. A provider inspection below is an explicit
       // authenticated read; its server-side credential never enters this tool result.
-      const choice = toolCredentialChoice({ raw });
+      const choice = credentialChoice({ value: raw.credentialId }, { message: TOOL_CREDENTIAL_CHOICE_ERROR });
       const credential = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target, ...choice });
 
       const inspected = plan.ok && credential.configured ? await inspectStaticPublish({
@@ -290,7 +269,7 @@ async function startApprovedStaticPublish({ deps, approvedCtx, target, credentia
           const job = startPublishRun({
             deps: { ...deps.staticPublishPorts, credentialSource, loadDeployTargets: deps.loadDeployTargets, ...optionalPublishPorts({ deps }) },
             input: { requestId: approvedCtx.executionId, productEvent: { userId: approvedCtx.principal.id, source: "assistant" }, workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen, exportSiteBound: deps.exportSiteBound, config, projectName,
-              ...toolCredentialChoice({ raw }) },
+              ...credentialChoice({ value: raw.credentialId }, { message: TOOL_CREDENTIAL_CHOICE_ERROR }) },
             clock: { nowIso: () => clockNowIso({ clock: deps.clock }) },
             historyStore,
           }, { triggeredBy: "agent_tool", onSettled });
@@ -333,12 +312,12 @@ export async function executeStaticPublish({ deps, surfaces, credentialSource, h
       };
       if (config.customDomain && loaded.module.preview) {
         return domainPublishTool({ deps, surfaces, credentialSource, historyStore, config, projectName, onSettled,
-          ...toolCredentialChoice({ raw }) })(ctx, optional);
+          ...credentialChoice({ value: raw.credentialId }, { message: TOOL_CREDENTIAL_CHOICE_ERROR }) })(ctx, optional);
       }
 
       // Never decrypts (same `isConfigured()` contract the preview/capabilities handlers use above).
       // Refuse unavailable credentials before starting an export.
-      const readiness = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target, ...toolCredentialChoice({ raw }) });
+      const readiness = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target, ...credentialChoice({ value: raw.credentialId }, { message: TOOL_CREDENTIAL_CHOICE_ERROR }) });
       if (!readiness.configured) {
         trackBlockedToolPublish({ deps, principalId: ctx.principal.id, target, reasonClass: "config" });
         return {

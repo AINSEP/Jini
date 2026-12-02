@@ -3,7 +3,7 @@ import { DefinitionNotFoundError, DefinitionTombstonedError, PrincipalNotFoundEr
 import { resolveDefinitionRaw, validateValueAgainstSchema } from "./settings.js";
 import { SCOPE_BIT, type SettingScope } from "./types.js";
 import type { SettingsWriteServiceDeps } from './write-service.js';
-import { type SettingsValueWriteOptions, assertTargetWorkspaceMatchesAuth, authorizeValueWrite, writeValueRevision } from './write-value-revisions.js';
+import { type SettingsValueWriteOptions, authorizeValueWrite, writeValueRevision } from './write-value-revisions.js';
 export interface SetValueRequired {
   deps: SettingsWriteServiceDeps;
   input: {

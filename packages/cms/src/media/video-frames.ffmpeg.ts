@@ -157,7 +157,6 @@ function createExtractionRun(
 interface OutputPlan {
   readonly sheetLayouts: readonly ContactSheetLayout[] | undefined;
   readonly edge: number;
-  readonly perImageLimit: number;
   readonly fileLimit: number;
   readonly paths: readonly string[];
   readonly tilePaths: readonly string[];
@@ -170,7 +169,7 @@ function planFrameOutputs({ directory, times }: { directory: string; times: read
   // Preallocate a fair share for each output, so all file limits together fit the total budget.
   const fileLimit = Math.min(VIDEO_MAX_FRAME_BYTES, Math.floor(VIDEO_MAX_OUTPUT_BYTES / times.length));
   const paths = imagePaths({ directory, count: times.length, prefix: 'image' });
-  return { sheetLayouts: undefined, edge: getVideoFrameEdge({ frameCount: times.length }, {}), perImageLimit: VIDEO_MAX_FRAME_BYTES, fileLimit, paths, tilePaths: paths, tileLimit: fileLimit };
+  return { sheetLayouts: undefined, edge: getVideoFrameEdge({ frameCount: times.length }, {}), fileLimit, paths, tilePaths: paths, tileLimit: fileLimit };
 }
 
 function planSheetOutputs({ directory, times }: { directory: string; times: readonly number[] }): OutputPlan {
@@ -179,7 +178,6 @@ function planSheetOutputs({ directory, times }: { directory: string; times: read
     sheetLayouts,
     // planVideoContactSheets throws on no timestamps, so there is always a first sheet.
     edge: sheetLayouts[0]!.tileEdgePx,
-    perImageLimit: VIDEO_MAX_SHEET_BYTES,
     fileLimit: Math.min(VIDEO_MAX_SHEET_BYTES, Math.floor(VIDEO_MAX_OUTPUT_BYTES / sheetLayouts.length)),
     paths: imagePaths({ directory, count: sheetLayouts.length, prefix: 'image' }),
     tilePaths: imagePaths({ directory, count: times.length, prefix: 'tile' }),
@@ -279,7 +277,7 @@ async function assembleSheets(
     const inputs = plan.tilePaths.slice(offset, offset + sheet.tiles.length);
     const path = plan.paths[index]!;
     await extraction.run({ binary: ffmpeg, args: sheetArgs({ inputs, sheet, edge: plan.edge, path, limit: plan.fileLimit }) }, { maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES });
-    const image = await readImage({ path, perImageLimit: plan.perImageLimit, fileLimit: plan.fileLimit }, extraction);
+    const image = await readImage({ path, perImageLimit: VIDEO_MAX_SHEET_BYTES, fileLimit: plan.fileLimit }, extraction);
     outputBytes += image.byteLength;
     if (outputBytes > VIDEO_MAX_OUTPUT_BYTES) throw new VideoProcessError('invalid', TOTAL_OUTPUT_LIMIT);
     images.push(image);

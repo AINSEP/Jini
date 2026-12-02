@@ -19,7 +19,7 @@ import { publishContentItemIdempotencyKey } from "./idempotency.js";
 import { entityKey } from "./plan-rows.js";
 import type { PublishContentOutcomeRow, PublishContentReport } from "./plan-rows.js";
 import { NO_PUBLISH_CONTENT_SEED_HASH } from "./seed-hash.js";
-import type { EntityReplacement, PublishContentHandler, PublishContentTypeRegistry } from "./type-registry.js";
+import type { EntityReplacement, PublishContentTypeRegistry } from "./type-registry.js";
 
 /**
  * What the host binds into the apply loop. All three are REQUIRED and never defaulted, because the
@@ -343,9 +343,16 @@ async function runVerifyPass<P>({ run }: { run: ApplyRun<P> }, _optional = {}): 
       const entity = run.entityByKey.get(key);
       return entity && outcome !== "blocked" && outcome !== "conflict" ? [entity] : [];
     });
-    if (entities.length > 0) {
-      problems.push(...(await verifyPublishedEntities({ entityType: handler.entityType, verify, entities })));
+    if (entities.length === 0) continue;
+    const entityType = handler.entityType;
+    let verified: readonly string[];
+    try {
+      verified = await verify({ entities });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      verified = [`${capitalize({ value: entityType })} could not be checked after publishing: ${message}`];
     }
+    problems.push(...verified);
   }
   return problems;
 }
@@ -557,18 +564,4 @@ function backstopAuditItems(
     }
     return { ...item, beforeHash };
   });
-}
-
-/** Verification reports a problem after committed writes; it never aborts the published run. */
-async function verifyPublishedEntities(
-  { entityType, verify, entities }: { entityType: string; verify: NonNullable<PublishContentHandler["verifyApplied"]>; entities: readonly PackedEntity[] },
-  _optional = {},
-): Promise<readonly string[]> {
-  try {
-    // runVerifyPass supplies a bound verifier only after checking that the handler has one.
-    return await verify({ entities });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return [`${capitalize({ value: entityType })} could not be checked after publishing: ${message}`];
-  }
 }

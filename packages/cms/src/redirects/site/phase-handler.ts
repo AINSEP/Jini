@@ -61,9 +61,12 @@ export function registerRedirectsPhaseHandlers(
   optional: Pick<RedirectPhaseHandlerDeps, "hits"> = {},
 ): () => void {
   const { registerResolvePhase } = required;
-  const resolver = "resolver" in required
-    ? required.resolver
-    : createRedirectResolver(withoutRegistration(required), optional);
+  let resolver: RedirectResolver;
+  if ("resolver" in required) resolver = required.resolver;
+  else {
+    const { registerResolvePhase: _registration, ...ports } = required;
+    resolver = createRedirectResolver(ports, optional);
+  }
 
   // onError: "skip" (t91 F4.3 — routing.ts's default changed to "fail"): a redirect lookup
   // failure can only DECLINE to redirect (INV-03, toOutcome above never fabricates one), so one
@@ -76,14 +79,6 @@ export function registerRedirectsPhaseHandlers(
     }, { owner: REDIRECTS_PHASE_OWNER, onError: "skip" }),
   );
   return () => { for (const dispose of disposers) dispose(); };
-}
-
-/** The resolver's own ports only — the routing registration is this module's, not the resolver's. */
-function withoutRegistration(
-  required: Omit<RedirectPhaseHandlerDeps, "hits"> & { registerResolvePhase: RegisterRedirectsResolvePhase },
-): Omit<RedirectPhaseHandlerDeps, "hits"> {
-  const { registerResolvePhase: _registration, ...ports } = required;
-  return ports;
 }
 
 function toOutcome(resolution: RedirectResolution): RouteResolvePhaseOutcome | null {

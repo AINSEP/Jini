@@ -9,7 +9,6 @@ import type { usePublishLifecycle } from "./publish-lifecycle.hooks.js";
 export function usePublishPlanState(required: ReturnType<typeof usePublishLifecycle>, _optional = {}) {
   const { phase, onCancel } = required;
   const state = usePublishOverwriteState({});
-  const { deselectedKeys, setDeselectedKeys, overwriteKeys, setOverwriteKeys, overwriteMismatch, setOverwriteMismatch, basePlanRef, basePlanStaleRef, overwriteKeysRef, overwriteReplanPendingRef, overwriteReplanPending, setReplanPending } = state;
 
   const dismissible = !publishInFlight(phase);
   const onDismiss = (): void => {
@@ -23,7 +22,7 @@ export function usePublishPlanState(required: ReturnType<typeof usePublishLifecy
   // `await`, where a state read would be the stale closure value.
   const planPeerRef = useRef<string | null>(null);
 
-  return { deselectedKeys, setDeselectedKeys, overwriteKeys, setOverwriteKeys, overwriteMismatch, setOverwriteMismatch, basePlanRef, basePlanStaleRef, overwriteKeysRef, overwriteReplanPendingRef, overwriteReplanPending, setReplanPending, dismissible, onDismiss, planPeerRef };
+  return { ...state, dismissible, onDismiss, planPeerRef };
 }
 
 export function usePublishPlan(required: ReturnType<typeof usePublishLifecycle> & ReturnType<typeof usePublishPeers> & ReturnType<typeof usePublishPlanState>, _optional = {}) {

@@ -35,12 +35,6 @@ export default defineConfig({
       // expanded run-lifecycle/event-log/agent-executor/delegated-tool-bridge
       // coverage (see
       // ADS-memory/reports/code-review/CR-backend-coverage-push-2026-07-20.md, R4).
-      // `src/run/core/failure-taxonomy.ts` is a genuinely zero-executable-
-      // statement file (`export type`/`export interface` only, verified via
-      // `grep -nE '^(export )?(const|function|class|let|var) '` finding no
-      // runtime declarations) — left in `include` rather than excluded so a
-      // future non-type addition to that file is still gated, same
-      // reasoning as packages/core/vitest.config.ts's principal.ts carve-out.
       include: ['src/**'],
       exclude: ['src/**/*.test.ts'],
       thresholds: {

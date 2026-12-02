@@ -22,12 +22,7 @@ import { WIDGET_AREA_CONTENT_TYPE, type WidgetAreaEntry, type WidgetPlacementNod
 
 
 /** What a Widgets region tool returns to the model — see {@link toWidgetAreaToolView}. `doc`/`workspaceId` are dropped: placements are returned separately, already resolved. */
-interface WidgetAreaToolView {
-  id: string;
-  regionKey: string;
-  version: number;
-  updatedAt: string;
-}
+type WidgetAreaToolView = Pick<WidgetAreaEntry, "id" | "regionKey" | "version" | "updatedAt">;
 
 function toWidgetAreaToolView(area: Pick<WidgetAreaEntry, "id" | "regionKey" | "version" | "updatedAt">): WidgetAreaToolView {
   return { id: area.id, regionKey: area.regionKey, version: area.version, updatedAt: area.updatedAt };

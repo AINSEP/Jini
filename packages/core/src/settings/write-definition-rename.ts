@@ -3,7 +3,7 @@ import type { UUID } from "../primitives/index.js";
 import { AliasDepthExceededError, DefinitionInvalidError } from "./errors.js";
 import { invalidateDefinitionNamespaceCache } from "./settings.js";
 import { type SettingDefinitionRecord } from "./types.js";
-import { type SettingsWriteServiceDeps, authorizeDefinitionsManage, resolveActiveDefinitionOrThrow } from './write-service.js';
+import { DEFINITION_REVISION_DEFAULTS, type SettingsWriteServiceDeps, authorizeDefinitionsManage, resolveActiveDefinitionOrThrow } from './write-service.js';
 export interface RenameDefinitionRequired {
   deps: SettingsWriteServiceDeps;
   input: {
@@ -101,18 +101,12 @@ async function applyRenameInTransaction({ deps, input, current }: { deps: Settin
   const markerSettingId = await insertRenameAliasMarker({ deps, input, current, now });
 
   await deps.repo.appendRevision({
-    entityKind: "definition",
+    ...DEFINITION_REVISION_DEFAULTS,
     settingId: current.settingId,
-    scope: null,
     workspaceId: input.workspaceId,
-    principalId: null,
     op: "alias",
-    beforeJson: null,
-    afterJson: null,
     defVersion: current.version,
     actor: input.callerPrincipalId,
-    originPluginId: null,
-    changeSetId: null,
     createdAt: now,
   });
 
