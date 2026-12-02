@@ -2,7 +2,7 @@ import { createRepoPublishHandler } from "../../../publish/content/repo-handler.
 import { bytesMatchSha256, isValidSha256Hex } from "../../../publish/transfer/blob-staging.js";
 import { expect, it, vi } from "vitest";
 import { contributeMediaPublish } from "../publish-content.js";
-import { bindMediaPublishContributor, MediaApplyBlockedError, MediaApplyConflictError } from "../publish-content.js";
+import { bindMediaPublishContributor, createBoundMediaPublishContributor, MediaApplyBlockedError, MediaApplyConflictError } from "../publish-content.js";
 import { createHash } from "node:crypto";
 import { InMemoryAssetBlobRepo, InMemoryBlobStore, InMemoryVersionedMediaRepo, computeBlobStorageKey, type MediaRecord } from "../../index.js";
 import { createHostBlobWriteBindings } from "../blob-write-bindings.js";
@@ -37,8 +37,9 @@ async function boundFixture() {
   const record: MediaRecord = { id: "video", workspaceId: "site", kind: "media", title: "Video", slug: "video", alt: "", caption: "", credit: "",
     source: { sha256 }, status: "active", createdAt: "now", updatedAt: "now", version: 1, width: null, height: null, cssClass: null, htmlAttributes: null };
   const entity = { entityType: "media", id: "video", schemaVersion: 1, hashVersion: 1, contentHash: "hash", requiredBlobs: [sha256], state: { ...record } };
-  const { contributeMediaPublish: bound } = bindMediaPublishContributor({ createRepoPublishHandler, sha256: { bytesMatchSha256, isValidSha256Hex }, createHash, createBlobWriteBindings, uploadCaps });
-  const handler = bound().build(deps);
+  const contributor = createBoundMediaPublishContributor({ createRepoPublishHandler,
+    sha256: { bytesMatchSha256, isValidSha256Hex }, createHash, createBlobWriteBindings, uploadCaps });
+  const handler = contributor.build(deps);
   return { deps, media, repo, blobStore, contentTypeStore, record, entity, handler, createBlobWriteBindings, uploadCaps };
 }
 

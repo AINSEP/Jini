@@ -303,15 +303,27 @@ export const contributeMediaPublish = (required: { createRepoPublishHandler: typ
     }),
   });
 
-export function bindMediaPublishContributor(required: Pick<MediaPorts, "sha256" | "createHash" | "createBlobWriteBindings" | "uploadCaps"> & Parameters<typeof contributeMediaPublish>[0], _optional: Record<string, never> = {}) {
+/** Dependencies chosen by the host, kept separate from each publish operation's media ports. */
+export type MediaPublishBindings = Pick<MediaPorts, "sha256" | "createHash" | "createBlobWriteBindings" | "uploadCaps">
+  & Parameters<typeof contributeMediaPublish>[0];
+
+/**
+ * Build a contributor directly from host bindings. Keep missing media ports absent: an export-only
+ * host must not appear wired just because it supplied the hashing and blob-write adapters.
+ */
+export function createBoundMediaPublishContributor(
+  required: MediaPublishBindings,
+  _optional: Record<string, never> = {},
+): PublishContentContributor<Pick<CmsPublishPorts, "media">> {
   const { createRepoPublishHandler, ...bindings } = required;
-  return {
-    contributeMediaPublish: (): PublishContentContributor<Pick<CmsPublishPorts, "media">> => {
-      const contributor = contributeMediaPublish({ createRepoPublishHandler });
-      return { ...contributor, build: deps => {
-        const { media, ...ports } = deps.ports;
-        return contributor.build({ ...deps, ports: { ...ports, ...(media ? { media: { ...media, ...bindings } } : {}) } });
-      } };
-    },
-  };
+  const contributor = contributeMediaPublish({ createRepoPublishHandler });
+  return { ...contributor, build: deps => {
+    const { media, ...ports } = deps.ports;
+    return contributor.build({ ...deps, ports: { ...ports, ...(media ? { media: { ...media, ...bindings } } : {}) } });
+  } };
+}
+
+/** Compatibility for hosts that bind once and request fresh contributors at registration time. */
+export function bindMediaPublishContributor(required: MediaPublishBindings, _optional: Record<string, never> = {}) {
+  return { contributeMediaPublish: () => createBoundMediaPublishContributor(required) };
 }
