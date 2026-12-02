@@ -158,6 +158,7 @@
       "./identity/sql/kernel-user-trash-store": "universal",
       "./admin-http/owner/passkey-routes": "universal",
       "./react/auth/RecoveryCodesCard": "browser",
+      "./mail/status/host-bindings": "universal",
       "./mail/status/provider-operations": "universal",
       "./mail/status/provider-tool-registrations": "universal",
       "./mail/status/delivery-tool-registrations": "universal",
@@ -938,6 +939,11 @@
       "types": "./dist/react/auth/RecoveryCodesCard.d.ts",
       "import": "./dist/react/auth/RecoveryCodesCard.js",
       "default": "./dist/react/auth/RecoveryCodesCard.js"
+    },
+    "./mail/status/host-bindings": {
+      "types": "./dist/mail/status/host-bindings.d.ts",
+      "import": "./dist/mail/status/host-bindings.js",
+      "default": "./dist/mail/status/host-bindings.js"
     },
     "./mail/status/provider-operations": {
       "types": "./dist/mail/status/provider-operations.d.ts",

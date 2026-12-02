@@ -531,6 +531,7 @@ user-management · [README](packages/user-management/README.md)
 | `@jini-ai/user-management/admin/adapters/http` | HTTP adapters for roles, users, members and authentication. | `createHttpRolesApi`, `createHttpUsersApi`, `createHttpMembersApi` | universal | none yet |
 | `@jini-ai/user-management/admin/adapters/memory` | In-memory identity admin APIs and safety fixtures. | `createMemoryRolesApi`, `createMemoryUsersSafety`, `createMemoryUsersApi` | universal | none yet |
 | `@jini-ai/user-management/admin/conformance` | Roles/users/members/auth API conformance scenarios. | `runRolesApiConformance`, `runUsersApiConformance`, `runMembersApiConformance` | universal | none yet |
+| `@jini-ai/user-management/mail/status/host-bindings` | Bind mail tool contributors and provider credentials to injected host operations, category and stores. | `bindMailStatusTools`, `bindMailDeliveryTools`, `bindMailProviderCredentials` | universal | Tovu: website |
 
 ## capability · `@jini-ai/vibecoding`
 
