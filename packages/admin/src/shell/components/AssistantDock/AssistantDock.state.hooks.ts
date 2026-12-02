@@ -41,7 +41,7 @@ type DockProps = {
     useDockAgentPermissions: (required: { t: (key: string) => string; openSettings: () => void }) => KitChatPermissionsPort & { nativeToolPolicy: KitChatPaneProps["nativeToolPolicy"]; onMoreSettings: (() => void) | undefined };
     useExecutionConfig: NonNullable<AssistantDockProps["useExecutionConfig"]>;
     useDockExecutionPolicy: (required: { controller: UseExecutionConfig; locale: string }, optional: { usePolicy: AssistantDockProps["useExecutionPolicy"] }) => UseExecutionConfig & { visibility: string; note: string | null; runtimeAccess: (port: ChatPaneRuntimeAccess) => ChatPaneRuntimeAccess; agents: (required: { agents: readonly ChatPaneAgent[] | undefined }) => readonly ChatPaneAgent[] | undefined; selectionChange: (required: { change: (selection: ChatPaneAgentSelection) => void }) => (selection: ChatPaneAgentSelection) => void };
-    usePrewarm: typeof useLocalCliDaemonPrewarm;
+    usePrewarm: (requiredArgs: Omit<Parameters<typeof useLocalCliDaemonPrewarm>[0], "activate">, optionalArgs?: Record<string, never>) => string | null;
     useByokRuntimeSeam: (required: { override: AssistantDockProps["useByokRuntime"]; input: Parameters<NonNullable<AssistantDockProps["useByokRuntime"]>>[0] }) => ReturnType<NonNullable<AssistantDockProps["useByokRuntime"]>>;
     useLocalCliSelectionSeam: (required: { override: AssistantDockProps["useLocalCliSelection"]; input: Parameters<NonNullable<AssistantDockProps["useLocalCliSelection"]>>[0] }) => ReturnType<NonNullable<AssistantDockProps["useLocalCliSelection"]>>;
     useChatsSeam: (required: { override: AssistantDockProps["useChats"] }, optional: { principalId: string | undefined }) => UseAssistantChats;

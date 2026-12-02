@@ -67,9 +67,9 @@ export function executionChatPaneProps(input: ExecutionChatPanePropsInput, _opti
  * The composer footer's push-to-talk slot. When voice input is switched off the slot is empty —
  * owner, 2026-10-30 ~5 PM: "just hide it", reversing the same day's grayed placeholder
  * (`VoiceInputPlaceholder`, kept for later). See the `footerLeadingAccessory` comment in
- * `AssistantDock.tsx` and `voice-input-config.ts`.
+ * `dock-pane-props.tsx` and the host's injected voice policy.
  *
- * @param input.enabled `VOICE_INPUT_ENABLED` at the call site.
+ * @param input.enabled The host voice-input policy supplied at the call site.
  * @param input.onTranscript Where a finished transcript is appended (`useComposerVoiceInput`).
  * @returns The mic button, or `undefined` (no mic) when voice input is off.
  * @complexity O(1).

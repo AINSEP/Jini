@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { describePushToTalkIndicator, INITIAL_PUSH_TO_TALK_STATE, nextPushToTalkState, type PushToTalkEvent, type PushToTalkState, type PushToTalkStatus } from "../push-to-talk-state.hooks.js";
-import { VOICE_INPUT_ENABLED } from "../../voice-input-config.js";
 
 const at = (status: PushToTalkStatus): PushToTalkState => ({ status });
 const run = (events: PushToTalkEvent[]) => events.reduce(nextPushToTalkState, INITIAL_PUSH_TO_TALK_STATE);
@@ -57,12 +56,5 @@ describe("push-to-talk indicator", () => {
   it("announces the error reason assertively, with honest copy when no reason was given", () => {
     expect(describePushToTalkIndicator({ status: "error", errorReason: "blocked" })).toEqual({ label: "blocked", ariaLive: "assertive", isRecording: false });
     expect(describePushToTalkIndicator(at("error"))).toEqual({ label: "Voice input failed", ariaLive: "assertive", isRecording: false });
-  });
-});
-
-describe("voice input switch", () => {
-  // Owner ruling 2026-09-13 / 2026-10-30: the composer mounts no mic button until this flag is flipped back.
-  it("keeps the push-to-talk button unmounted", () => {
-    expect(VOICE_INPUT_ENABLED).toBe(false);
   });
 });

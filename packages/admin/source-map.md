@@ -46,3 +46,7 @@ from the host's `use-posts.unit.test.ts` into
 through the existing injection seam. Host route, locale, transport/ApiError, and full-kit
 integration cases remain with the host. No new runtime entry or production export is introduced.
 The two reused subpaths gain missing exact `typesVersions` mappings to match their existing exports.
+
+## Dock host composition
+
+`src/shell/components/AssistantDock/AssistantDock.binding.tsx` owns the reusable composition of the existing dock state, chat pane, cleanup header, and admin defaults. Hosts inject external chat components and all product IO, policy, translations, and identity. Existing component props and binding options can replace hooks. The state/effects extraction rationale is preserved in `src/shell/components/AssistantDock/execution-config-extraction-notes.md`.

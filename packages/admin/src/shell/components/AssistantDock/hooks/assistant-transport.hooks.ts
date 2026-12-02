@@ -1,4 +1,4 @@
-import { activateAssistantDaemon, prepareAssistantPageBinding } from "../../../lib/assistant-daemon-activation.js";
+import { type AssistantDaemonActivation, prepareAssistantPageBinding } from "../../../lib/assistant-daemon-activation.js";
 import { getAssistantDockOpen, subscribeToAssistantDock } from "../../../lib/assistant-dock-bus.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChatMessage, ChatPaneAgentSelection, ChatTransport, FrontendSessionBridge, StartRunInput } from "../../../../react/kit.js";
@@ -16,9 +16,10 @@ export interface AssistantTransportFactoryOptions {
 export type AssistantTransportFactory = (options: AssistantTransportFactoryOptions) => ChatTransport;
 
 /** The host collaborators every send needs, all required: the transport factory, its two flag reads, and the
- *  host's saved-selection readers. `prepareBinding` is the shell's own and stays an optional test seam. */
+ *  host's saved-selection readers and activation callback. `prepareBinding` is the shell's own and stays an optional test seam. */
 export interface AssistantTransportOptions {
   createTransport: AssistantTransportFactory;
+  activate: AssistantDaemonActivation;
   getAgUiEnabled: () => boolean;
   getResumeCapableAgentIds: () => ReadonlySet<string>;
   selectedLocalCliReasoning: (config: ExecutionConfig) => string | undefined;
@@ -66,7 +67,7 @@ function createAssistantStartRun(
     if (fresh.executionConfigRef.current.mode === "local-cli") {
       const signals = [runInput.cancelSignal, runInput.signal].filter((signal): signal is AbortSignal => Boolean(signal));
       const signal = AbortSignal.any(signals);
-      await pageBindToken({ bridge: fresh.agentBridge, signal }, {
+      await pageBindToken({ bridge: fresh.agentBridge, signal, activate: io.current.options.activate }, {
         prepareBinding: io.current.prepareBinding,
         onDaemonStartingChange: ({ starting }) => io.current.input.onDaemonStartingChange?.({ starting }),
       });
@@ -105,7 +106,7 @@ function createAssistantStartRun(
  * @param input.onDaemonStartingChange - Reports a send's activation still pending after 500 ms;
  *   clears on activation settlement or Stop, independently of page attachment and run acceptance.
  * @example
- * const transport = useAssistantTransport({ executionConfigRef, ensureConversationId: chats.ensureConversationId });
+ * const transport = useAssistantTransport({ executionConfigRef, ensureConversationId: chats.ensureConversationId }, hostTransportOptions);
  */
 export function useAssistantTransport(
   input: AssistantTransportInput,
@@ -150,8 +151,8 @@ export function useAssistantTransport(
  * before the saved one has loaded. Return a failed wake for the dock's visible status; first send retries it.
  * @complexity O(1), one activation per open/config/bridge change; no polling. */
 export function useLocalCliDaemonPrewarm(
-  { mode, configLoaded, agentBridge }: { mode: ExecutionConfig["mode"]; configLoaded: boolean; agentBridge?: FrontendSessionBridge | null },
-  { activate = activateAssistantDaemon }: { activate?: typeof activateAssistantDaemon } = {},
+  { mode, configLoaded, agentBridge, activate }: { mode: ExecutionConfig["mode"]; configLoaded: boolean; agentBridge?: FrontendSessionBridge | null; activate: AssistantDaemonActivation },
+  _optionalArgs: Record<string, never> = {},
 ): string | null {
   const dockOpen = useSyncExternalStore(subscribeToAssistantDock, getAssistantDockOpen);
   const [error, setError] = useState<string | null>(null);
@@ -161,7 +162,7 @@ export function useLocalCliDaemonPrewarm(
     if (!dockOpen || !configLoaded || mode !== "local-cli") return;
     const controller = new AbortController();
     setError(null);
-    void prepareAssistantPageBinding({ bridge: agentBridge, signal: controller.signal }, { activate: wake.current }).catch((failure: unknown) => {
+    void prepareAssistantPageBinding({ bridge: agentBridge, signal: controller.signal, activate: wake.current }).catch((failure: unknown) => {
       if (controller.signal.aborted) return;
       setError(failure instanceof Error ? failure.message : "The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.");
     });
@@ -177,7 +178,7 @@ export function useLocalCliDaemonPrewarm(
  * @complexity O(1), one timer and one abort listener, both released when the wait ends.
  */
 async function pageBindToken(
-  { bridge, signal }: { bridge?: FrontendSessionBridge | null | undefined; signal?: AbortSignal | undefined },
+  { bridge, signal, activate }: { bridge?: FrontendSessionBridge | null | undefined; signal?: AbortSignal | undefined; activate: AssistantDaemonActivation },
   { prepareBinding, onDaemonStartingChange }: {
     prepareBinding: typeof prepareAssistantPageBinding;
     onDaemonStartingChange: (input: { starting: boolean }, options?: Record<string, never>) => void;
@@ -195,7 +196,7 @@ async function pageBindToken(
   };
   signal?.addEventListener("abort", finishActivation, { once: true });
   try {
-    await prepareBinding({ bridge, signal }, { onActivationSettled: finishActivation });
+    await prepareBinding({ bridge, signal, activate }, { onActivationSettled: finishActivation });
     signal?.throwIfAborted();
   }
   catch (error) {

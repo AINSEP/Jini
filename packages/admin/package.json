@@ -786,7 +786,8 @@
       "./screens/settings/external-mcp-settings-binding": "browser",
       "./pages/page-editor-host": "browser",
       "./pages/hooks/page-editor-host.hooks": "browser",
-      "./security/react/live/security-panel-bindings": "browser"
+      "./security/react/live/security-panel-bindings": "browser",
+      "./shell/components/AssistantDock/AssistantDock.binding": "browser"
     },
     "isolation": {
       "shared": [
@@ -1124,7 +1125,8 @@
         "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
         "./screens/settings/settings-ui-bindings": "browser",
         "./pages/page-editor-host": "pages",
-        "./pages/hooks/page-editor-host.hooks": "pages"
+        "./pages/hooks/page-editor-host.hooks": "pages",
+        "./shell/components/AssistantDock/AssistantDock.binding": "browser"
       }
     },
     "optionalPeers": {
@@ -4930,6 +4932,11 @@
       "types": "./dist/security/react/live/security-panel-bindings.d.ts",
       "import": "./dist/security/react/live/security-panel-bindings.js",
       "default": "./dist/security/react/live/security-panel-bindings.js"
+    },
+    "./shell/components/AssistantDock/AssistantDock.binding": {
+      "types": "./dist/shell/components/AssistantDock/AssistantDock.binding.d.ts",
+      "import": "./dist/shell/components/AssistantDock/AssistantDock.binding.js",
+      "default": "./dist/shell/components/AssistantDock/AssistantDock.binding.js"
     }
   },
   "files": [
