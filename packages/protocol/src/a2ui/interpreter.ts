@@ -79,6 +79,7 @@ interface PendingAction {
 interface SurfaceState {
   readonly surfaceId: string;
   readonly catalogId: string;
+  readonly surfaceProperties?: Record<string, unknown>;
   readonly components: Map<string, ComponentInstance>;
   dataModel: unknown;
   readonly sendDataModel: boolean;
@@ -86,8 +87,10 @@ interface SurfaceState {
 }
 
 export interface SurfaceSnapshot {
+  readonly sendDataModel?: boolean;
   readonly surfaceId: string;
   readonly catalogId: string;
+  readonly surfaceProperties?: Record<string, unknown>;
   readonly components: ReadonlyMap<string, ComponentInstance>;
   readonly dataModel: unknown;
 }
@@ -252,6 +255,7 @@ function handleCreateSurface(ctx: InterpreterCtx, message: Extract<AgentToRender
     surfaceId,
     catalogId,
     components: new Map(),
+    ...(message.createSurface.surfaceProperties === undefined ? {} : { surfaceProperties: message.createSurface.surfaceProperties }),
     dataModel: dataModel ?? {},
     sendDataModel: message.createSurface.sendDataModel ?? false,
     pendingActions: new Map(),
@@ -346,7 +350,10 @@ function applyAgentMessage(ctx: InterpreterCtx, { raw }: { raw: unknown }): Appl
 function getSurface(ctx: InterpreterCtx, { surfaceId }: { surfaceId: string }): SurfaceSnapshot | undefined {
   const surface = ctx.surfaces.get(surfaceId);
   if (!surface) return undefined;
-  return { surfaceId: surface.surfaceId, catalogId: surface.catalogId, components: surface.components, dataModel: surface.dataModel };
+  return { surfaceId: surface.surfaceId, catalogId: surface.catalogId, components: surface.components, dataModel: surface.dataModel,
+    ...(surface.surfaceProperties === undefined ? {} : { surfaceProperties: surface.surfaceProperties }),
+    ...(surface.sendDataModel ? { sendDataModel: true } : {}),
+  };
 }
 
 function getRoot(ctx: InterpreterCtx, { surfaceId }: { surfaceId: string }): ComponentInstance | undefined {

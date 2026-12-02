@@ -1,3 +1,5 @@
+import { writeNumericBinding, type ComponentInstance, type UpdateDataModelMessage } from '@jini-ai/protocol/a2ui';
+import type { ChangeEvent } from 'react';
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import { parseDynamicValue, type A2uiInterpreter } from '@jini-ai/protocol/a2ui';
 import type { RenderComponentProps } from './A2uiSurfaceCard.hooks.js';
@@ -26,4 +28,41 @@ export function createA2uiCardNodeHelpers({ interpreter, surfaceId, childProps, 
   }
 
   return { resolveText, renderChildList };
+}
+
+interface PrimitiveProps {
+  component: ComponentInstance; componentId: string; interpreter: A2uiInterpreter; surfaceId: string;
+  resolveText: (value: unknown) => string; renderChildList: (value: unknown) => ReactNode;
+  renderChild: (id: string) => ReactNode; onAction: (id: string) => void;
+  onDataModelChange?: (message: UpdateDataModelMessage) => void;
+}
+
+/** Numeric fields write only to existing bound values; scripts and tool execution are excluded. */
+function renderNumericField({ component, interpreter, surfaceId, resolveText, onDataModelChange }: PrimitiveProps, _options = {}): ReactNode {
+  if (component.props.variant !== 'number') return undefined;
+  const onChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const result = writeNumericBinding({ interpreter, surfaceId, binding: component.props.value, value: event.currentTarget.value },
+      onDataModelChange ? { onChange: onDataModelChange } : {});
+    event.currentTarget.setCustomValidity(result.ok ? '' : result.reason);
+    if (!result.ok) event.currentTarget.reportValidity();
+  };
+  return createElement('label', {}, resolveText(component.props.label), createElement('input', {
+    type: 'number', step: 'any', value: component.props.value === undefined ? '' : resolveText(component.props.value), onChange,
+  }));
+}
+
+/** Shared basic-node rendering decisions stay below the host's registry fallback. */
+export function renderA2uiPrimitive(props: PrimitiveProps, _options = {}): ReactNode {
+  const { component, componentId, resolveText, renderChildList, renderChild, onAction } = props;
+  const attributes = { 'data-a2ui-component-id': componentId };
+  switch (component.component) {
+    case 'TextField': return renderNumericField(props);
+    case 'Text': return createElement('span', { ...attributes, className: `a2ui-text a2ui-text-${String(component.props.variant)}` }, resolveText(component.props.text));
+    case 'Column': return createElement('div', { ...attributes, className: 'a2ui-column' }, renderChildList(component.props.children));
+    case 'Row': return createElement('div', { ...attributes, className: 'a2ui-row' }, renderChildList(component.props.children));
+    case 'Card': return createElement('div', { ...attributes, className: 'a2ui-card' }, renderChild(String(component.props.child)));
+    case 'Button': return createElement('button', { ...attributes, type: 'button', className: `a2ui-button a2ui-button-${String(component.props.variant)}`,
+      onClick: () => onAction(componentId) }, renderChild(String(component.props.child)));
+    default: return undefined;
+  }
 }
