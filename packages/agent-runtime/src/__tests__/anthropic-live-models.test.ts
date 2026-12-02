@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  createAnthropicLiveModelCache,
   loadAnthropicLiveModels,
   mergeLiveModels,
   resetAnthropicLiveModelCacheForTesting,
@@ -47,6 +48,11 @@ describe('resolveAnthropicCredential', () => {
       apiKey: 'sk-test',
       baseUrl: 'https://proxy.example.com',
     });
+  });
+
+  it('uses an injected default base URL when the env names none', () => {
+    expect(resolveAnthropicCredential({ env: { ANTHROPIC_API_KEY: 'sk-test' } }, { defaultBaseUrl: 'https://gateway.example.com' }))
+      .toEqual({ apiKey: 'sk-test', baseUrl: 'https://gateway.example.com' });
   });
 
   it('returns null for an absent or whitespace-only key', () => {
@@ -134,6 +140,23 @@ describe('loadAnthropicLiveModels', () => {
     await loadAnthropicLiveModels({ env, fallbackModels: FALLBACK }, { now: () => 2_000 });
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('an injected cache is isolated from the default cache and from other injected caches', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => anthropicCatalog('claude-fable-5-1'));
+    const env = { ANTHROPIC_API_KEY: 'sk-a' };
+    const first = createAnthropicLiveModelCache();
+    const second = createAnthropicLiveModelCache();
+
+    await loadAnthropicLiveModels({ env, fallbackModels: FALLBACK }, { now: () => 1_000, cache: first });
+    await loadAnthropicLiveModels({ env, fallbackModels: FALLBACK }, { now: () => 2_000, cache: first });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    await loadAnthropicLiveModels({ env, fallbackModels: FALLBACK }, { now: () => 2_000, cache: second });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    await loadAnthropicLiveModels({ env, fallbackModels: FALLBACK }, { now: () => 2_000 });
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 
   it('re-issues the request once the TTL has elapsed', async () => {

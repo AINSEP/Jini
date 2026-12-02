@@ -224,7 +224,8 @@ export interface AnthropicTurnResult {
   readonly toolTurns: number;
 }
 
-const DEFAULT_ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
+/** The vendor's public API origin; live model discovery and the messages client both default to it. */
+export const DEFAULT_ANTHROPIC_BASE_URL = 'https://api.anthropic.com';
 const DEFAULT_ANTHROPIC_VERSION = '2023-06-01';
 const DEFAULT_MAX_TOOL_TURNS = 8;
 
