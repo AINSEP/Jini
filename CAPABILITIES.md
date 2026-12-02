@@ -263,6 +263,7 @@ state · [README](packages/admin/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/admin/shell/lib/durable-run-subscription` | Bind an injected durable follower and host notices to shared run bindings with page activity tracking. | `bindDurableRunSubscription` | browser | Tovu: admin |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config-ledger.hooks` | Injected dock execution/discovery behavior. | `EXECUTION_CONFIG_MAX_AGE_MS`, `useExecutionConfigLedger` | browser | none yet |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks` | Injected dock execution/discovery behavior. | `UseExecutionConfig`, `DockExecutionConfigPort`, `ExecutionWrite`, `useStoredAdminKey`, `useExecutionConfig` | browser | none yet |
 | `@jini-ai/admin/shell/components/AssistantDock/hooks/byok-runtime.hooks` | Injected dock execution/discovery behavior. | `UseByokRuntime`, `useByokModels`, `useByokRuntime` | browser | none yet |
