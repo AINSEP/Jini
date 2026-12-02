@@ -499,7 +499,9 @@ it("passes the explicit host content projection and seed reader into fresh pull 
   f.deps.makePublishContentDeps = makePublishContentDeps;
   f.deps.publishContentSeedHash = async () => "seed-hash";
   await f.handler("publish_content_plan_pull")(ctx({}));
-  expect(makePublishContentDeps).toHaveBeenCalledExactlyOnceWith();
+  // pullHooks resolves the projection lazily (3aa76b27a): building the hooks reads no content ports,
+  // only reading `publishContentDeps` does, and that read is memoized per hook set.
+  expect(makePublishContentDeps).not.toHaveBeenCalled();
   expect(f.deps.buildPublishContentImportHooks).toHaveBeenCalledExactlyOnceWith({
     workspaceId: "w", bundleId: "bundle", actorId: "agent", actor: { id: "agent", kind: "agent" }, clock: f.deps.clock, idGen: f.deps.idGen,
     planHashOf: f.deps.planHashOf, resolveActorClassIdentity: f.deps.resolveActorClassIdentity, catalog: { build: f.deps.buildPublishContentCatalog },
@@ -507,6 +509,9 @@ it("passes the explicit host content projection and seed reader into fresh pull 
     baselineRepo: f.deps.publishContentBaselineRepo, blobStore: f.deps.blobStore, dbOps: f.deps.dbOps,
     restorePointsRepo: f.deps.restorePointsRepo, applyPort: f.deps.publishContentApplyPort, getSeedHash: f.deps.publishContentSeedHash,
   });
+  const hookArgs = vi.mocked(f.deps.buildPublishContentImportHooks).mock.calls[0]![0] as { publishContentDeps: unknown };
+  expect(hookArgs.publishContentDeps).toBe(hookArgs.publishContentDeps);
+  expect(makePublishContentDeps).toHaveBeenCalledExactlyOnceWith();
 });
 
 it("builds fallback pull hooks with the host ports, before-save hook and outbox", async () => {
