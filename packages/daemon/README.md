@@ -378,6 +378,17 @@ connection-health receipt. For a host that already owns a scoped descriptor snap
 the pure `describeEngineCapabilities({ def }, { toolIds, visibleToolIds })` helper
 provides the same projection without creating a run or another catalog.
 
+### Opt-in pending review contribution
+
+`buildReviewQueueTools` from `@jini-ai/daemon/host` adds a read-only list tool only
+when `enabled: true`. Supply a host-selected tool ID, current authorization and a
+read-only provider scoped by `{ principal, run, signal }`. The provider returns
+pending items with a source link and explicit nullable owner/date; the result adds
+`state: 'pending'`. Register with `tools.build` and let the existing `catalogFor`
+hide it outside the selected review scope. Calls use the usual ToolExecutor,
+run cancellation and attempt audit. The contribution cannot approve or create tasks.
+Authorization is rechecked after the provider returns, before disclosure.
+
 ## Conversation references and one-chat grants
 
 `@jini-ai/daemon/conversation-references` supplies framework-neutral references to existing

@@ -27,7 +27,7 @@ import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 export interface ToolCatalogSearchHit {
   /** Host-reviewed approval metadata is descriptive, never an execution grant. */
-  readonly metadata?: Pick<ToolMetadata, 'approval'>;
+  readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
   readonly readOnly?: boolean;
   readonly sideEffects?: AgentToolSideEffect | 'unknown';
   readonly id: string;
@@ -37,7 +37,7 @@ export interface ToolCatalogSearchHit {
 }
 
 export interface ToolCatalogEntry {
-  readonly metadata?: Pick<ToolMetadata, 'approval'>;
+  readonly metadata?: Pick<ToolMetadata, 'approval' | 'connector'>;
   readonly readOnly?: boolean;
   readonly sideEffects?: AgentToolSideEffect | 'unknown';
   readonly id: string;
