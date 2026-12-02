@@ -203,3 +203,6 @@ function clearLegacyCookie(required: {
 }, _optional = {}): void {
   if (new RegExp(`(?:^|;\\s*)${required.name}=`).test(required.cookieHeader ?? '')) required.clearCookie(required.name, { path: '/', httpOnly: true, sameSite: 'lax' });
 }
+
+// Public helpers share the same decisions used by the mounted routes.
+export { matchConsentPluginHttp, collectorDecision, readVisitorConsent, receiptAllowsAnalytics, analyticsProof } from './http-decisions.js';

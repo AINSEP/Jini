@@ -186,9 +186,9 @@ describe('region resolvers', () => {
     expect(malformed.resolve({ request: request({ 'x-country': 'US-evil' }) })).toBe('strict');
   });
 
-  test('REGION_SLOT accepts the data form and refuses callback-only contributions', () => {
+  test('REGION_SLOT accepts live resolvers and the data form; refuses anything else', () => {
     const resolver = live(() => 'us');
-    expect(REGION_SLOT.accept({ contribution: resolver as never })).toBe('a region resolver needs resolve() or a header name');
+    expect(REGION_SLOT.accept({ contribution: resolver as never })).toBe(resolver);
     const data = REGION_SLOT.accept({ contribution: { id: 'd', kind: REGION_KIND, header: 'x-country-code', usValues: ['US', 'PR'] } }) as RegionResolver;
     expect(data.resolve({ request: request({ 'x-country-code': 'PR' }) })).toBe('us');
     expect(REGION_SLOT.accept({ contribution: { id: 'd', kind: REGION_KIND, header: 'bad header' } })).toMatch(/resolve\(\) or a header name/);

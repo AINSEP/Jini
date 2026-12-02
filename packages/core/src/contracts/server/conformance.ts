@@ -2,7 +2,7 @@
  * @file Conformance checks any `Server` adapter must pass: the contract's path syntax, precedence,
  * decoding and HEAD rules. The caller supplies its test runner, so core imports none.
  */
-import type { Server } from '../../server.js';
+import type { Server } from '../server.js';
 
 /** The test-runner functions the suite needs (vitest, jest and node:test all fit). */
 export interface ConformanceRunner {

@@ -2651,7 +2651,8 @@
   "types": "./dist/screens/dashboard/dashboard-i18n.d.ts",
   "symbols": {
    "DASHBOARD_DICT": "variable:51671fa773",
-   "t": "variable:7041b7f41f"
+   "t": "variable:7041b7f41f",
+   "createDashboardTranslator": "function:8d285970dd"
   }
  },
  "./screens/dashboard/dashboard-view.types": {

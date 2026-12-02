@@ -14,6 +14,11 @@ import { isNonArrayRecord } from '../../records.js';
 import { err, ok, validationError, type Result } from '../server.js';
 import type { ServerApiError as ApiError } from '../server/api-error.js';
 
+// Keep the published spelling on the shared object predicate.
+export const isRecord = isNonArrayRecord;
+
+export const isArray = ({ value }: { value: unknown }, _optional: Record<string, never> = {}): boolean => Array.isArray(value);
+
 export function nonEmptyString({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }

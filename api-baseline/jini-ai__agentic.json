@@ -54,7 +54,8 @@
    "toWebMcpTool": "function:d91662733c",
    "toWebMcpTools": "function:47dd95e91f",
    "validatePageLink": "function:657ea053d6",
-   "withPageNavigateErrorRewrap": "function:f6c4a504da"
+   "withPageNavigateErrorRewrap": "function:f6c4a504da",
+   "isValidWebMcpToolName": "function:25b3ebed51"
   }
  },
  "./core": {
@@ -112,7 +113,8 @@
    "toWebMcpTool": "function:d91662733c",
    "toWebMcpTools": "function:47dd95e91f",
    "validatePageLink": "function:657ea053d6",
-   "withPageNavigateErrorRewrap": "function:f6c4a504da"
+   "withPageNavigateErrorRewrap": "function:f6c4a504da",
+   "isValidWebMcpToolName": "function:25b3ebed51"
   }
  },
  "./dom": {

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { findCapabilityInputError, type CapabilityDef } from '../capabilities.js';
+import { availableCapabilities, findCapability, findCapabilityInputError, type CapabilityDef } from '../capabilities.js';
 
 const server: CapabilityDef = {
   id: 'deliver-summary', description: 'Deliver a summary', risk: 'write', surface: 'server',
@@ -12,6 +12,14 @@ const session: CapabilityDef = {
   id: 'highlight-summary', description: 'Highlight a summary', risk: 'read', surface: 'session',
   inputSchema: { type: 'object', properties: {} },
 };
+
+it('exposes headless capabilities without a session and looks up an exact id', () => {
+  const capabilities = [session, server];
+  expect(availableCapabilities({ capabilities, hasSession: false })).toEqual([server]);
+  expect(availableCapabilities({ capabilities, hasSession: true })).toEqual([session, server]);
+  expect(findCapability({ capabilities, id: 'deliver-summary' })).toBe(server);
+  expect(findCapability({ capabilities, id: 'deliver' })).toBeUndefined();
+});
 
 it.each([
   { input: { target: undefined }, error: '"target" is required' },

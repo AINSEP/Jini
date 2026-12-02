@@ -1,10 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { createApprovalProposalStore } from '../approval.js';
 import { AdminApiError, describeApiError } from '../admin-runtime/admin-api-error.js';
 import { createConsoleLogger } from '../primitives/logger.js';
+import { fakeScheduler, fixedIds } from './approval-fakes.js';
 
 const sentinel = 'lilac otter private orchard';
 const failure = () => Object.assign(new Error(sentinel), { stack: sentinel });
 afterEach(() => vi.restoreAllMocks());
+
+it.each([failure(), sentinel])('approval publishes fixed copy and rejects with the original value', async error => {
+  const store = createApprovalProposalStore({ responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' }, ids: fixedIds('proposal'), scheduler: fakeScheduler() });
+  store.propose({ description: 'approved action', signal: new AbortController().signal, execute: async () => { throw error; } });
+  await expect(store.respond({ approvalId: 'proposal', approved: true })).rejects.toBe(error);
+  expect(store.getSnapshot()).toEqual({ pending: null, error: `The approved action stopped with an error (${error instanceof Error ? 'Error' : 'string'}).` });
+  expect(JSON.stringify(store.getSnapshot())).not.toContain(sentinel);
+});
 
 it.each([[failure(), 'Error'], [sentinel, 'string']])('reports a throwing diagnostics sink once without repeating the original message', (error, label) => {
   const output = vi.spyOn(console, 'error').mockImplementation(() => {});

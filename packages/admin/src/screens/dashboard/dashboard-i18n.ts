@@ -1,4 +1,5 @@
 import { ADMIN_COMMON_I18N } from "../../core/i18n-common.js";
+import type { LocaleDictionary, DictionaryTranslator } from '@jini-ai/core/text';
 import { createDictionaryTranslator } from '@jini-ai/core/text';
 import { DASHBOARD_LOCALES_A } from "./dashboard-i18n.locales-a.js";
 import { DASHBOARD_LOCALES_B } from "./dashboard-i18n.locales-b.js";
@@ -28,5 +29,14 @@ export const DASHBOARD_DICT: Record<string, Record<string, string>> = {
   ...DASHBOARD_LOCALES_D, ...DASHBOARD_LOCALES_E, ...DASHBOARD_LOCALES_F,
 };
 
+/**
+ * `DASHBOARD_DICT[locale]?.[key] ?? commonDictionary[locale]?.[key] ?? key` — a shared word this
+ * dict doesn't carry for a locale still renders translated instead of falling straight to English.
+ * @example const translateDashboard = createDashboardTranslator({ commonDictionary: HOST_COMMON_I18N });
+ */
+export function createDashboardTranslator({ commonDictionary }: { commonDictionary: LocaleDictionary }, _optional = {}): DictionaryTranslator {
+  return createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary });
+}
+
 /** Product-neutral default; hosts compose the same feature dictionary with their own common copy. */
-export const t = createDictionaryTranslator({ featureDictionary: DASHBOARD_DICT }, { commonDictionary: ADMIN_COMMON_I18N });
+export const t = createDashboardTranslator({ commonDictionary: ADMIN_COMMON_I18N });

@@ -130,7 +130,9 @@ export interface CredentialSetProjectScope<C extends string = string> {
   readonly inventoryRepo?: Pick<CredentialSetRepoPort<C>, "listByWorkspace">;
   readonly createRepo?: CredentialSetRepoPort<C>;
   readonly sealer: SecretSealerPort;
-  /** One shared vault keyring; activeKey({}) returns handles, never key bytes. */
+  /** The store keyring is the vault contract's KeyringPort itself (one owner, ./vault/ports),
+   * so a host passes its one keyring object unadapted and calls activeKey({}). A zero-argument
+   * redeclaration split the two (XM-01/PK-02). Only key handles cross this port, never key bytes. */
   readonly keyring: KeyringPort;
 }
 

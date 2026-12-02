@@ -1,7 +1,15 @@
 import { humanConfirmedHandler, requireInputRecord, type HumanConfirmationAnswer, type HumanConfirmer } from './registration-kit.js';
 import { ToolInputError } from './tool-registry.js';
 import type { ToolExecutionContext, ToolExecutionOptions, ToolHandler, ToolRegistration } from './tool-registry.js';
+import { describeErrorForLog } from './model-facing-tool-errors.js';
+import type { IdGenerator } from './primitives/ids.js';
 import { isNonArrayRecord } from './records.js';
+
+/** Host-supplied timer port so the approval wait never touches ambient timers. */
+export interface ApprovalSchedulerPort {
+  schedule(required: { callback: () => void; delayMs: number }): unknown;
+  cancel(required: { handle: unknown }): void;
+}
 
 /** Maximum human approval wait for one invocation, independent of execution time. */
 export const APPROVAL_WAIT_TIMEOUT_MS = 120_000;
@@ -174,6 +182,24 @@ export function createApprovalHandler<TPrepared, TDescription>(
   });
 }
 
+/** Prepare a complete direct batch before effects, reusing the approval owner's input snapshot,
+ * cap, duplicate detection and cancellation lifecycle. No review description or transport exists.
+ * @returns A handler preserving scalar results and ordered batch results.
+ * @throws ToolInputError on cancellation or invalid batches; preparation/effect failures propagate.
+ * @complexity Same bounds as createBatchApprovalHandler: O(input bytes) plus bounded port effects.
+ * @example createPreparedBatchHandler({ prepare, run });
+ */
+export function createPreparedBatchHandler<TPrepared>(
+  steps: Pick<ApprovalSteps<TPrepared, undefined>, 'prepare' | 'run'>,
+  options: { maxItems?: number } = {},
+): ToolHandler {
+  return createBatchApprovalHandler({ steps: { ...steps,
+    describe: () => ({ ask: false, description: undefined }),
+    askHuman: async () => { throw new Error('Direct batches have no approval transport'); },
+    notConfirmed: ({ reason }) => { throw new ToolInputError({ message: `This tool call was ${reason} before the next change. Retry the remaining changes when ready.` }); },
+  }, combineDescriptions: () => undefined }, options);
+}
+
 /** Expand `items` into one context per item (shared fields as defaults), validating cap, nesting and duplicates. */
 export function expandBatchContexts(
   { ctx, input, maxItems }: { ctx: ToolExecutionContext; input: ReturnType<typeof requireInputRecord>; maxItems: number },
@@ -246,6 +272,94 @@ export function createBatchApprovalHandler<TPrepared, TDescription>(
     },
     notConfirmed: ({ reason, prepared }) => steps.notConfirmed({ reason, prepared: prepared?.batch ? undefined : prepared?.entries[0]?.prepared }),
   });
+}
+
+type ProposalSnapshot<TDescription> = { pending: { approvalId: string; description: TDescription } | null; error: string | null };
+type ProposedAction = { approvalId: string; execute: () => Promise<unknown>; signal: AbortSignal; humanOnly: boolean; decide?: (answer: ApprovalAnswer) => void };
+
+/** Park a call on a proposal store without publishing any assistant reply capability. The app
+ * dialog alone may decide it. Expiry/abort consume the proposal before resolving the waiter. */
+async function requestAppDialogDecision<TDescription>(
+  { proposer, scheduler, description, signal }: {
+    proposer: { propose(required: { description: TDescription; execute: () => Promise<unknown>; signal: AbortSignal }, optional: { humanOnly?: boolean; decide?: (answer: ApprovalAnswer) => void }): unknown };
+    scheduler: ApprovalSchedulerPort;
+    description: TDescription;
+    signal: AbortSignal;
+  },
+  { timeoutMs = APPROVAL_WAIT_TIMEOUT_MS }: { timeoutMs?: number } = {},
+): Promise<ApprovalAnswer> {
+  const lifetime = new AbortController();
+  const abort = () => lifetime.abort();
+  if (signal.aborted) return { confirmed: false, reason: 'abandoned' };
+  signal.addEventListener('abort', abort, { once: true });
+  let expired = false;
+  const handle = scheduler.schedule({ callback: () => { expired = true; lifetime.abort(); }, delayMs: timeoutMs });
+  try {
+    return await resolveApproval({ signal: lifetime.signal, askHuman: () => new Promise<ApprovalAnswer>(resolve => {
+      proposer.propose({ description, signal: lifetime.signal, execute: async () => undefined }, { humanOnly: true, decide: resolve });
+    }) }).then(answer => expired ? { confirmed: false, reason: 'expired' } as const : answer);
+  } finally {
+    scheduler.cancel({ handle });
+    signal.removeEventListener('abort', abort);
+    lifetime.abort();
+  }
+}
+
+/** Page-local proposal transport for a browser that must return before its explicit reply arrives.
+ * It carries no principal or tool authorization: the host's execute port must re-check access.
+ * The private action is independent of the rendered snapshot; replies consume it before awaiting
+ * so double clicks/replayed replies cannot execute twice. Abort clears the proposal and listener.
+ * @returns An observable transport for an app dialog and its authenticated reply entry point.
+ * @complexity O(description size) to detach the proposal; O(listeners) to publish a change.
+ */
+export function createApprovalProposalStore<TDescription>(
+  { responseTool, messages, ids, scheduler }: { responseTool: string; messages: { closed: string; pending: string; missing: string }; ids: IdGenerator; scheduler: ApprovalSchedulerPort },
+  _optional = {},
+) {
+  let snapshot: ProposalSnapshot<TDescription> = { pending: null, error: null };
+  let action: ProposedAction | null = null;
+  let detach: (() => void) | null = null;
+  const listeners = new Set<() => void>();
+  const publish = (next: ProposalSnapshot<TDescription>) => { snapshot = next; for (const listener of listeners) listener(); };
+  const clear = (answer: ApprovalAnswer = { confirmed: false, reason: 'abandoned' }) => {
+    const decide = action?.decide;
+    detach?.(); detach = null; action = null; publish({ pending: null, error: null });
+    decide?.(answer);
+  };
+  /** Resolve authority before consuming the single-use action; model input cannot set source. */
+  const actionForReply = ({ approvalId, source }: { approvalId: string; source: 'human' | undefined }) => {
+    if (!action || action.approvalId !== approvalId) throw new Error(messages.missing);
+    if (action.humanOnly && source !== 'human') throw new Error('This decision requires the app dialog');
+    return action;
+  };
+  const store = {
+    getSnapshot: (_required = {}, _optional = {}) => snapshot,
+    subscribe: ({ listener }: { listener: () => void }, _optional = {}) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    propose({ description, execute, signal }: { description: TDescription; execute: () => Promise<unknown>; signal: AbortSignal }, { humanOnly = false, decide }: { humanOnly?: boolean; decide?: (answer: ApprovalAnswer) => void } = {}) {
+      if (signal.aborted) throw new Error(messages.closed);
+      if (snapshot.pending) throw new Error(messages.pending);
+      const frozenDescription = structuredClone(description);
+      const approvalId = ids.newId();
+      action = { approvalId, execute, signal, humanOnly, ...(decide ? { decide } : {}) };
+      const abort = () => clear();
+      signal.addEventListener('abort', abort, { once: true });
+      detach = () => signal.removeEventListener('abort', abort);
+      publish({ pending: { approvalId, description: structuredClone(frozenDescription) }, error: null });
+      return { status: 'approval_required' as const, approvalId, description: frozenDescription, responseTool };
+    },
+    async respond({ approvalId, approved }: { approvalId: string; approved: boolean }, { source }: { source?: 'human' } = {}) {
+      const prepared = actionForReply({ approvalId, source });
+      clear(approved === true ? { confirmed: true } : { confirmed: false, reason: 'declined' });
+      // An awaiting caller owns execution after this decision; do not start a second lifecycle.
+      if (prepared.decide) return { status: approved === true ? 'approved' : 'declined' };
+      const answer = await resolveApproval({ signal: prepared.signal, askHuman: async () => approved === true ? { confirmed: true } : { confirmed: false, reason: 'declined' } });
+      if (!answer.confirmed) return { status: 'declined' };
+      try { return await prepared.execute(); }
+      catch (error) { publish({ ...snapshot, error: `The approved action stopped with an error (${describeErrorForLog({ err: error })}).` }); throw error; }
+    },
+  };
+  const request = (required: { description: TDescription; signal: AbortSignal }, optional: { timeoutMs?: number } = {}) => requestAppDialogDecision({ proposer: store, scheduler, ...required }, optional);
+  return { ...store, request };
 }
 
 /** Apply a host classification through the same handler owner used by domain plans.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   apiTokenFromEnv,
+  isApiAuthDisabled,
   isApiTokenMiddlewareEnabled,
   isTruthyEnvFlag,
   type ApiTokenAuthEnvConfig,
@@ -26,10 +27,10 @@ describe('@jini-ai/core — api-token-auth — isTruthyEnvFlag', () => {
   });
 });
 
-describe('@jini-ai/core — api-token-auth — isApiTokenMiddlewareEnabled disable flag', () => {
-  it('is enabled by default and disabled when the disable flag is set', () => {
-    expect(isApiTokenMiddlewareEnabled({ config: CONFIG, env: { [CONFIG.tokenEnvVar]: 'secret' } })).toBe(true);
-    expect(isApiTokenMiddlewareEnabled({ config: CONFIG, env: { [CONFIG.tokenEnvVar]: 'secret', [CONFIG.disableEnvVar]: '1' } })).toBe(false);
+describe('@jini-ai/core — api-token-auth — isApiAuthDisabled', () => {
+  it('is false by default and true when the disable flag is set', () => {
+    expect(isApiAuthDisabled({ config: CONFIG, env: {} })).toBe(false);
+    expect(isApiAuthDisabled({ config: CONFIG, env: { [CONFIG.disableEnvVar]: '1' } })).toBe(true);
   });
 });
 
@@ -53,5 +54,12 @@ describe('@jini-ai/core — api-token-auth — isApiTokenMiddlewareEnabled', () 
     expect(
       isApiTokenMiddlewareEnabled({ config: CONFIG, env: { [CONFIG.tokenEnvVar]: 'secret', [CONFIG.disableEnvVar]: 'true' } }),
     ).toBe(false);
+  });
+});
+
+describe('@jini-ai/core — api-token-auth — isApiTokenMiddlewareEnabled disable flag', () => {
+  it('is enabled by default and disabled when the disable flag is set', () => {
+    expect(isApiTokenMiddlewareEnabled({ config: CONFIG, env: { [CONFIG.tokenEnvVar]: 'secret' } })).toBe(true);
+    expect(isApiTokenMiddlewareEnabled({ config: CONFIG, env: { [CONFIG.tokenEnvVar]: 'secret', [CONFIG.disableEnvVar]: '1' } })).toBe(false);
   });
 });

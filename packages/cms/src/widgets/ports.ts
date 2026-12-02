@@ -59,6 +59,9 @@ export interface WidgetRegionBindingRepoPort {
     updatedAt: ISODateTime;
   }): Promise<WidgetRegionBindingRow>;
 
+  /** Mark a region binding inactive (theme switch orphaned the region key — REQ-14). Never deletes the underlying `widget_area` entry. */
+  markInactive(required: { workspaceId: UUID; regionKey: WidgetRegionKey }): Promise<void>;
+
   /**
    * Rebuild the whole workspace's index from the authoritative `widget_area`
    * entries. The index is derived + rebuildable, so this is always safe.

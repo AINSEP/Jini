@@ -23,3 +23,6 @@ import type { JsonObject } from "@jini-ai/core/primitives";
 export function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+// Defensive prop readers share the navigation/template implementation.
+export { str, arr, obj } from '../../../../core/value-readers.js';

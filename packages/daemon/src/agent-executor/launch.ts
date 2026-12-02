@@ -67,11 +67,14 @@ import { JINI_MCP_SERVER_KEY, defaultRemoveMcpJsonFile } from './mcp-json-file.j
 import { prepareRunHomeIfNeeded } from './run-home.js';
 import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
 
+import { acquireRuntimeLockIfConfigured, armHandoffWatcher } from './handoff.js';
+
 type NoOptions = Record<string, never>;
 type RunRequired = Parameters<AgentExecutor['run']>[0];
 type RunOptions = NonNullable<Parameters<AgentExecutor['run']>[1]>;
 type StagedPromptFile = Awaited<ReturnType<typeof stagePromptFile>>;
 type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
+type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>>;
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
 type RunRuntimeContext = ReturnType<typeof withHttpMcpJsonPath>;
 type PreparedOverlayFile = Awaited<ReturnType<typeof prepareSystemPromptOverlayFileIfNeeded>>;
@@ -124,12 +127,21 @@ interface LaunchResources {
   preparedSystemPromptOverlayFile: PreparedOverlayFile;
 }
 
+interface LaunchLock {
+  readonly hold: RuntimeLockHold;
+  readonly selectedModel: string | undefined;
+  readonly processExited: AbortSignal;
+  readonly releaseRuntimeLock: () => void;
+  readonly releaseStagedResources: () => Promise<void>;
+}
+
 interface PreparedLaunch {
   readonly admitted: AdmittedLaunch;
   readonly resources: LaunchResources;
   readonly cleanupStagedFiles: () => Promise<void>;
   readonly mcpBridge: McpBridgeDelivery | null;
   readonly runtimeContext: RunRuntimeContext;
+  readonly lock: LaunchLock;
 }
 
 interface StagedLaunch {
@@ -1281,6 +1293,29 @@ function createLaunchCleanup({ resources, cleanupFilesystemTemp, removeMcpJsonFi
   };
 }
 
+function createLaunchLock({ hold, selectedModel, cleanupStagedFiles }: { hold: RuntimeLockHold; selectedModel: string | undefined; cleanupStagedFiles: () => Promise<void> }, _optional: NoOptions = {}): LaunchLock {
+
+  // Aborts once the spawned process is gone — or immediately, on a path where no process ever
+  // ran — so a def's own handoff watcher can never outlive the run it was polling for.
+  const processExitedController = new AbortController();
+  /**
+   * Releases the runtime lock and cancels any handoff watcher. Safe to call from any number of
+   * paths: `AbortController.abort()` after the first is a no-op, and `RuntimeLockHold.release`
+   * is idempotent by contract.
+   */
+  const releaseRuntimeLock = (): void => {
+    processExitedController.abort();
+    hold?.release();
+  };
+  /** Both staged-file and lock release, for the pre-spawn/spawn-failure paths that own neither a child nor a close handler. */
+  const releaseStagedResources = async (): Promise<void> => {
+    releaseRuntimeLock();
+    await cleanupStagedFiles();
+  };
+
+  return { hold, selectedModel, processExited: processExitedController.signal, releaseRuntimeLock, releaseStagedResources };
+}
+
 async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; admitted: AdmittedLaunch }, _optional: NoOptions = {}): Promise<PreparedLaunch> {
   const { input, def, overlay: { overlayDelivery } } = admitted;
 
@@ -1316,31 +1351,19 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   const baseRuntimeContext = computeRuntimeContext({ preparedPromptFile: resources.preparedPromptFile, preparedLogFile: resources.preparedLogFile, mcpBridge }, sessionRuntimeContext(input, {}));
   const runtimeContext = withHttpMcpJsonPath({ runtimeContext: baseRuntimeContext, preparedHttpMcp: resources.preparedHttpMcp });
 
-  return { admitted, resources, cleanupStagedFiles, mcpBridge, runtimeContext };
+  // A `runtimeLock` def's buildArgs mutates process-global state its own CLI reads back at
+  // startup, so the mutex must be held from before buildArgs until the spawned child has
+  // demonstrably consumed it — see `RuntimeLock`'s own doc for the concrete race. Undefined for
+  // 23 of 24 defs, in which case nothing below waits on anything.
+  const selectedModel = input.model;
+  const hold = await acquireRuntimeLockIfConfigured({ def, model: selectedModel });
+  const lock = createLaunchLock({ hold, selectedModel, cleanupStagedFiles });
+  return { admitted, resources, cleanupStagedFiles, mcpBridge, runtimeContext, lock };
 }
 
-async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorScope; prepared: PreparedLaunch }, _optional: NoOptions = {}) {
-  const { admitted: { input, def, imageDelivery, spawnEnv, overlay: { systemPromptOverlay, overlayDelivery } }, resources, mcpBridge, runtimeContext, cleanupStagedFiles: releaseStagedResources } = prepared;
-
-  // Argument construction may throw; preserve staged-file cleanup and the typed launch failure.
-  const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
-
-  // Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
-  // `buildClaudeMcpDelivery`) before spawn so the `--mcp-config <path>` argv buildArgs just produced
-  // points at a real file. Skipped entirely for the other four mechanisms and whenever no bridge
-  // was resolved at all. `writtenMcpJsonPath` is set only once the write actually happens, so
-  // `cleanupStagedFiles` knows there is a live-token file to remove afterward.
-  resources.writtenMcpJsonPath = await writeMcpJsonIfNeeded({ input: { runId: input.runId, cwd: input.cwd, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge }, deps: { mcpJsonInjection: scope.options.mcpJsonInjection, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, ...mcpDeliveryDep({ agentRuntime: scope.agentRuntime, def }) } }
-  );
-
-  // Mechanism 5 of 5's one effect — stage this run's scratch `CODEX_HOME` directory. Skipped
-  // entirely for the other four mechanisms and whenever no bridge was resolved at all.
-  // `codex.ts`'s `buildArgs` needs no argv change for this (CODEX_HOME is an env var, not a flag),
-  // so — unlike the `.mcp.json` staging above — this can run after `buildArgs` with no ordering
-  // constraint of its own; it is placed here only to keep the two staging steps adjacent.
-  const { mcpHome } = scope.agentRuntime.strategies.for({ def });
-  resources.preparedRunHome = await prepareRunHomeIfNeeded({ input: { runId: input.runId, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge, ...homeHttpMcpInput({ mcpHome, preparedHttpMcp: resources.preparedHttpMcp }) }, deps: { mcpHome, mcpJsonInjection: scope.options.mcpJsonInjection, hostEnv: input.cliParity ? spawnEnv : scope.hostEnv, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } }
-  );
+/** Stage independent isolation files after the MCP home, before computing the child environment. */
+async function stageIsolatedLaunchConfiguration({ scope, prepared }: { scope: ExecutorScope; prepared: PreparedLaunch }, _optional: NoOptions = {}): Promise<void> {
+  const { admitted: { input, def, overlay: { systemPromptOverlay } }, resources, lock: { releaseStagedResources } } = prepared;
   // Finding 1 of SEC-assistant-env-isolation-2026-09-07's one effect — stage this run's scratch
   // `CLAUDE_CONFIG_DIR` directory. Unconditional for a `claude`-id run (unlike CODEX_HOME above,
   // this does not depend on `mcpJsonInjection` being configured at all — see
@@ -1363,6 +1386,37 @@ async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorSc
   // requirement between them.
   resources.preparedSystemPromptOverlayFile = await prepareSystemPromptOverlayFileIfNeeded({ input: { runId: input.runId, def, overlay: systemPromptOverlay }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } }
   );
+}
+
+async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorScope; prepared: PreparedLaunch }, _optional: NoOptions = {}) {
+  const { admitted: { input, def, imageDelivery, spawnEnv, overlay: { systemPromptOverlay, overlayDelivery } }, resources, mcpBridge, runtimeContext, lock: { releaseStagedResources } } = prepared;
+
+  // Guarded, like every other step between staging and spawn: a `runtimeLock` def's `buildArgs` is
+  // guarded precisely *because* it performs real filesystem writes (antigravity writes its model
+  // choice into a shared settings file), so EACCES on a read-only home, ENOSPC, or a malformed
+  // existing settings file all reach here as a throw. Unguarded, that escaped `run()` as a bare
+  // `Error` — breaking this driver's "never a bare throw, always an `AgentExecutorError`" contract
+  // — and left the run `'running'` forever while still holding the process-global mutex and both
+  // staged files, so no later run of that def could ever acquire the lock either.
+  const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
+
+  // Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
+  // `buildClaudeMcpDelivery`) before spawn so the `--mcp-config <path>` argv buildArgs just produced
+  // points at a real file. Skipped entirely for the other four mechanisms and whenever no bridge
+  // was resolved at all. `writtenMcpJsonPath` is set only once the write actually happens, so
+  // `cleanupStagedFiles` knows there is a live-token file to remove afterward.
+  resources.writtenMcpJsonPath = await writeMcpJsonIfNeeded({ input: { runId: input.runId, cwd: input.cwd, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge }, deps: { mcpJsonInjection: scope.options.mcpJsonInjection, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, ...mcpDeliveryDep({ agentRuntime: scope.agentRuntime, def }) } }
+  );
+
+  // Mechanism 5 of 5's one effect — stage this run's scratch `CODEX_HOME` directory. Skipped
+  // entirely for the other four mechanisms and whenever no bridge was resolved at all.
+  // `codex.ts`'s `buildArgs` needs no argv change for this (CODEX_HOME is an env var, not a flag),
+  // so — unlike the `.mcp.json` staging above — this can run after `buildArgs` with no ordering
+  // constraint of its own; it is placed here only to keep the two staging steps adjacent.
+  const { mcpHome } = scope.agentRuntime.strategies.for({ def });
+  resources.preparedRunHome = await prepareRunHomeIfNeeded({ input: { runId: input.runId, nativeToolAccess: input.nativeToolAccess, ...nativeCapabilityInput({ input }, {}), def, mcpBridge, ...homeHttpMcpInput({ mcpHome, preparedHttpMcp: resources.preparedHttpMcp }) }, deps: { mcpHome, mcpJsonInjection: scope.options.mcpJsonInjection, hostEnv: input.cliParity ? spawnEnv : scope.hostEnv, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn } }
+  );
+  await stageIsolatedLaunchConfiguration({ scope, prepared });
   // Computed only now, not right after `mcpBridge` resolution: mechanism 5's directory path is
   // not known until the staging step directly above actually runs `mkdtemp` (see
   // `McpBridgeDelivery`'s `'codex-toml'` variant doc for why it cannot be pre-computed the way
@@ -1378,7 +1432,7 @@ async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorSc
 }
 
 async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv }: { scope: ExecutorScope; prepared: PreparedLaunch; baseArgs: string[]; childEnv: NodeJS.ProcessEnv }, _optional: NoOptions = {}): Promise<StagedLaunch> {
-  const { admitted: { input, def, launch, overlay: { overlayDelivery, composePrompt } }, cleanupStagedFiles: releaseStagedResources } = prepared;
+  const { admitted: { input, def, launch, overlay: { overlayDelivery, composePrompt } }, lock: { releaseStagedResources } } = prepared;
 
   // Argv prompt variants are fitted here, after the single `buildArgs` call and its staging: only
   // the verified last argument of that one argv is swapped, using pure budget predicates, because
@@ -1404,8 +1458,8 @@ async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv }: 
 
 async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }, _optional: NoOptions = {}): Promise<void> {
   const { prepared, childEnv, invocation } = staged;
-  const { admitted: { input, def, streamFormat, modelCatalog, imageDelivery, overlay: { overlayDelivery } }, resources, cleanupStagedFiles, mcpBridge } = prepared;
-  const releaseStagedResources = cleanupStagedFiles;
+  const { admitted: { input, def, streamFormat, modelCatalog, imageDelivery, overlay: { overlayDelivery } }, resources, cleanupStagedFiles, mcpBridge, lock } = prepared;
+  const { releaseRuntimeLock, releaseStagedResources, selectedModel } = lock;
 
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
@@ -1420,6 +1474,14 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
   }
   const child = spawnResult.child;
 
+  // Registered before the spawn-confirmation await below, for the same reason
+  // `wireChildLifecycle` is: a child that exits immediately must not slip past the listener.
+  // `'exit'` rather than `'close'` on purpose — a `runtimeLock` guards state the *process* reads,
+  // so the process being gone is the release condition, not its stdio pipes draining (which a
+  // grandchild inheriting them can delay arbitrarily). A spawn that never produced a process at
+  // all emits no `'exit'`, and is covered instead by `releaseStagedResources` on the reject path.
+  child.once('exit', releaseRuntimeLock);
+
   const stdinHandle = wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath, mcpBridge, httpMcp: resources.preparedHttpMcp !== null }, {});
   const runId = input.runId;
 
@@ -1430,6 +1492,14 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
     scope.liveRunRelays.delete(runId);
     throw error;
   }
+
+  // Now — and only now — is there a live process that could consume the locked side effect, so
+  // this is where a def's handoff watcher starts. Deliberately not awaited: the whole point is to
+  // release the lock as soon as the child confirms the handoff, in parallel with this run
+  // continuing. Rejection releases too — a lock stuck open because a watcher threw is strictly
+  // worse than releasing early (see `RuntimeLockHold.waitForHandoff`'s own doc).
+  armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
+  );
 
   await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
 }

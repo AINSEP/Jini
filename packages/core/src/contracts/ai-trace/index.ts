@@ -6,5 +6,7 @@
  */
 export type * from './types.js';
 export { createAiTraceRecorder, type AiTraceRecorder, type AiTraceRecorderOptions } from './recorder.js';
-export { createRecordingAiTraceSink, createFanOutAiTraceSink, type RecordingAiTraceSink } from './sinks.js';
+export { noopAiTraceSink, createRecordingAiTraceSink, createFanOutAiTraceSink, createLazyAiTraceSink, type RecordingAiTraceSink } from './sinks.js';
+export { captureText } from './capture.js';
+export { classifyToolError } from './classify.js';
 export { normalizeAiUsage } from './usage.js';

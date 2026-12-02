@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PAGE_CAPABILITIES } from '../index.js';
-import { findCapabilityInputError, type CapabilityDef } from '@jini-ai/core/contracts/capabilities';
+import { availableCapabilities, findCapability, findCapabilityInputError, type CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 
 /**
  * A synthetic destructive, server-surface capability standing in for a product's own manifest
@@ -10,7 +10,7 @@ import { findCapabilityInputError, type CapabilityDef } from '@jini-ai/core/cont
  * same two invariants below against the real combined manifest). This package ships no
  * product-specific capability of its own — PAGE_CAPABILITIES alone has no `requiresConfirmation`
  * entry and no `surface: 'server'` entry — so a synthetic fixture is what proves
- * the shape checks generalize to ANY manifest, not just this package's.
+ * `availableCapabilities`/the shape checks generalize to ANY manifest, not just this package's.
  */
 const DESTRUCTIVE_SERVER_CAPABILITY: CapabilityDef = {
   id: 'test.destructive_server_capability',
@@ -78,6 +78,28 @@ describe('capability manifests', () => {
       expect(properties).not.toContain('js');
       expect(capability.surface).toBe('session');
     }
+  });
+});
+
+describe('availableCapabilities', () => {
+  it('hides session-only capabilities when no frontend is connected', () => {
+    const withoutSession = availableCapabilities({ capabilities: ALL, hasSession: false });
+    expect(withoutSession.every((capability) => capability.surface === 'server')).toBe(true);
+    expect(withoutSession.map((capability) => capability.id)).toEqual([DESTRUCTIVE_SERVER_CAPABILITY.id]);
+    // No page verb is reachable without a live session — that must fail closed with a distinct
+    // "no eligible frontend" answer rather than hanging until a timeout.
+    expect(withoutSession.some((capability) => capability.id.startsWith('page.'))).toBe(false);
+  });
+
+  it('returns everything when a session is connected', () => {
+    expect(availableCapabilities({ capabilities: ALL, hasSession: true })).toHaveLength(ALL.length);
+  });
+});
+
+describe('findCapability', () => {
+  it('resolves a known id and returns undefined for an unknown one', () => {
+    expect(findCapability({ capabilities: ALL, id: 'page.highlight' })?.risk).toBe('read');
+    expect(findCapability({ capabilities: ALL, id: 'page.evaluate' })).toBeUndefined();
   });
 });
 
@@ -219,9 +241,9 @@ describe('findCapabilityInputError', () => {
 
   it('accepts every shipped capability with valid input', () => {
     expect(
-      findCapabilityInputError({ capability: ALL.find(capability => capability.id === DESTRUCTIVE_SERVER_CAPABILITY.id)!, input: { confirm: true } }),
+      findCapabilityInputError({ capability: findCapability({ capabilities: ALL, id: DESTRUCTIVE_SERVER_CAPABILITY.id })!, input: { confirm: true } }),
     ).toBeNull();
-    expect(findCapabilityInputError({ capability: ALL.find(capability => capability.id === 'page.fill')!, input: { handle: 'x', text: 'y' } })).toBeNull();
-    expect(findCapabilityInputError({ capability: ALL.find(capability => capability.id === 'page.click')!, input: { handle: 'add-task-button' } })).toBeNull();
+    expect(findCapabilityInputError({ capability: findCapability({ capabilities: ALL, id: 'page.fill' })!, input: { handle: 'x', text: 'y' } })).toBeNull();
+    expect(findCapabilityInputError({ capability: findCapability({ capabilities: ALL, id: 'page.click' })!, input: { handle: 'add-task-button' } })).toBeNull();
   });
 });

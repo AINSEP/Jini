@@ -301,7 +301,8 @@
       "./contracts/env": "universal",
       "./env/parse-env": "universal",
       "./env/format-env-issue": "universal",
-      "./env/describe-env-for-diagnostics": "universal"
+      "./env/describe-env-for-diagnostics": "universal",
+      "./contracts/server/conformance": "universal"
     },
     "isolation": {
       "entries": {
@@ -1818,6 +1819,11 @@
       "types": "./dist/env/describe-env-for-diagnostics.d.ts",
       "import": "./dist/env/describe-env-for-diagnostics.js",
       "default": "./dist/env/describe-env-for-diagnostics.js"
+    },
+    "./contracts/server/conformance": {
+      "types": "./dist/contracts/server/conformance.d.ts",
+      "import": "./dist/contracts/server/conformance.js",
+      "default": "./dist/contracts/server/conformance.js"
     }
   },
   "files": [

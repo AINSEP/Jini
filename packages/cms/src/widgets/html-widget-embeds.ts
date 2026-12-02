@@ -47,6 +47,7 @@ function collectWidgetIdsToLoad(
       widgetReport({ context }).warn({ message: 'resolveHtmlPageEmbeds: unresolved "widget" reference — missing or invalid "id"/"slug" in data-embed-config' }, { meta: { workspaceId: context.workspaceId } });
     }
   }
+  // Slug-addressed references are added from the shared batched lookup below.
   for (const id of idBySlug.values()) ids.add(id);
   return ids;
 }
