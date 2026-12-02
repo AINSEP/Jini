@@ -867,7 +867,8 @@
       "./admin-http/routes/posts/revision-thinning": "universal",
       "./admin-http/routes/external-mcp/provider-refusal": "universal",
       "./core/tools": "universal",
-      "./public-http/http/site/render/value-readers": "universal"
+      "./public-http/http/site/render/value-readers": "universal",
+      "./forms/destinations/select": "universal"
     },
     "isolation": {
       "domains": {
@@ -5710,6 +5711,11 @@
       "types": "./dist/core/tools/index.d.ts",
       "import": "./dist/core/tools/index.js",
       "default": "./dist/core/tools/index.js"
+    },
+    "./forms/destinations/select": {
+      "types": "./dist/forms/destinations/select.d.ts",
+      "import": "./dist/forms/destinations/select.js",
+      "default": "./dist/forms/destinations/select.js"
     }
   },
   "files": [

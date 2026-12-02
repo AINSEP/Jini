@@ -47,6 +47,7 @@ export {
  * binding owns transport and host access.
  */
 export {
+  isValidWebMcpToolName,
   toWebMcpTool,
   toWebMcpTools,
   isValidWebMcpToolName,

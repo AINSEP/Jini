@@ -5,6 +5,7 @@ import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 
+import type { ToolContributor } from "@jini-ai/core";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 
 import {
@@ -210,4 +211,13 @@ export function buildFsFilesRegistrations(
     inputNormalizers: { [FS_READ_FILE_TOOL_ID]: normalizeFsReadInput },
     derivedRisk: fsFilesDerivedRisk,
   });
+}
+
+/**
+ * Contributes the `fs-files` domain's AI tools to the assistant's catalog — called once by
+ * `server/runtime/composition/tool-catalog-manifest.ts`'s `installFirstPartyToolContributors()`, not
+ * by importing this module.
+ */
+export function contributeFsFilesTools(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): ToolContributor<FsFilesToolDeps, AssistantSurfaceDeps> {
+  return { domain: "fs-files", build: buildFsFilesRegistrations, risk: fsFilesDerivedRisk };
 }

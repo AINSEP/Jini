@@ -1,4 +1,5 @@
 /** @module note-upsert
+ * Pure validation for a host-defined note taxonomy.
  * The host-injected input-validity decision behind `NoteStore.upsertEntry`, testable
  * without the filesystem-backed store.
  */

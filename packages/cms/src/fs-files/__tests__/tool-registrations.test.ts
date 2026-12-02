@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { test, vi } from 'vitest';
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import { createApprovalHandler, ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
-import { buildFsFilesRegistrations, describeWriteBatch, preparePickedFolderBatch, resolvePickedFolder, type FsFilesToolDeps } from '../tool-registrations.js';
+import { buildFsFilesRegistrations, contributeFsFilesTools, describeWriteBatch, preparePickedFolderBatch, resolvePickedFolder, type FsFilesToolDeps } from '../tool-registrations.js';
 import { writePreparedFiles } from '../write-files.js';
 import { getFsFilesAgentToolCatalog } from '../agent-tools.js';
 
@@ -61,7 +61,7 @@ test('read registration uses the authorized root, projects exact file contents a
   const resolveSiteFileRequest = vi.fn(deps.resolveSiteFileRequest);
   const readFsFile = vi.fn(deps.readFsFile);
   const routed = { ...deps, authorize, resolveSiteFileRequest, readFsFile };
-  const tool = buildFsFilesRegistrations(routed).find(item => item.descriptor.id === 'fs_read_file')!;
+  const tool = contributeFsFilesTools().build(routed, deps.surfaces).find(item => item.descriptor.id === 'fs_read_file')!;
   for (const root of [undefined, '', 7]) {
     await assert.rejects(tool.handler(ctx({ root, path: 'folder/README.md' })), (error: unknown) =>
       error instanceof ToolInputError && error.message.includes("'root' (non-empty string) is required. Choose one of: site, custom."));

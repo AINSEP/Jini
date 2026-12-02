@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "vitest";
 
 import type { BlobJournalIdentity, BlobPurgeReason } from "@jini-ai/core/contracts/blob-gc";
-import { planRenditionJournal } from "../blob-gc-journal.js";
+import { classifyJournalEntry, planRenditionJournal } from "../blob-gc-journal.js";
 import { computeBlobStorageKey } from "../blob-key.js";
 import { purgeMedia, rollbackUploadedMedia, trashMedia, uploadMedia } from "../media-service.js";
 import { resolveMediaRendition } from "../rendition-service.js";
@@ -85,7 +85,7 @@ test("a rendition row without its own digest is reported unverified, never journ
   assert.deepEqual(payload!.unverifiedRenditionKeys, ["legacy-thumb-key"]);
 });
 
-test("purge without a reason omits it from the journal payload", async () => {
+test("purge without a reason omits it and the verifier keeps every entry", async () => {
   const { deps } = makeDeps();
   const media = await uploadOne(deps, "no-reason");
   const thumbSha = sha("t2");
@@ -93,9 +93,10 @@ test("purge without a reason omits it from the journal payload", async () => {
   const [payload] = await purgeCapturing(deps, media.id);
   assert.equal("reason" in payload!, false);
   assert.equal("reason" in payload!.renditions[0]!, false);
+  assert.deepEqual(classifyJournalEntry({ entry: payload!.renditions[0]!, storageKeyFor: keyFor }), { verdict: "keep", why: "legacy-no-reason" });
 });
 
-test("upload rollback journals renditions as upload-rollback", async () => {
+test("upload rollback journals renditions as upload-rollback and the verifier keeps them", async () => {
   const { deps } = makeDeps();
   const media = await uploadOne(deps, "rolled");
   const thumbSha = sha("t3");
@@ -103,6 +104,25 @@ test("upload rollback journals renditions as upload-rollback", async () => {
   const payloads: JournalPayload[] = [];
   await rollbackUploadedMedia({ deps: { ...deps, cleanupJournal: async (input: JournalPayload) => { payloads.push(input); } }, input: { workspaceId: WS, media } });
   assert.equal(payloads[0]!.reason, "upload-rollback");
+  assert.deepEqual(classifyJournalEntry({ entry: payloads[0]!.renditions[0]!, storageKeyFor: keyFor }), { verdict: "keep", why: "upload-rollback" });
+});
+
+test("legacy tombstone without reason is never unlinked; trash-ttl stays dark by default", () => {
+  const s = sha("x");
+  const base = { workspaceId: WS, storageKey: keyFor({ workspaceId: WS, sha256: s }), sha256: s, role: "original" as const };
+  assert.deepEqual(classifyJournalEntry({ entry: base, storageKeyFor: keyFor }), { verdict: "keep", why: "legacy-no-reason" });
+  assert.deepEqual(classifyJournalEntry({ entry: { ...base, reason: "trash-ttl" }, storageKeyFor: keyFor }), { verdict: "keep", why: "trash-ttl-disabled" });
+  assert.deepEqual(classifyJournalEntry({ entry: { ...base, reason: "trash-ttl" }, storageKeyFor: keyFor }, { allowTrashTtl: true }), { verdict: "candidate" });
+  assert.deepEqual(classifyJournalEntry({ entry: { ...base, reason: "owner-purge" }, storageKeyFor: keyFor }), { verdict: "candidate" });
+  assert.deepEqual(classifyJournalEntry({ entry: { ...base, reason: "manual" as never }, storageKeyFor: keyFor }), { verdict: "keep", why: "unknown-reason" });
+  assert.deepEqual(classifyJournalEntry({ entry: { ...base, role: undefined as never, reason: "owner-purge" }, storageKeyFor: keyFor }), { verdict: "keep", why: "unknown-role" });
+});
+
+test("an entry whose digest is invalid or disagrees with its key is kept", () => {
+  const s = sha("y");
+  const entry = { workspaceId: WS, storageKey: keyFor({ workspaceId: WS, sha256: s }), sha256: s, role: "rendition" as const, reason: "owner-purge" as const };
+  assert.deepEqual(classifyJournalEntry({ entry: { ...entry, sha256: "short" }, storageKeyFor: keyFor }), { verdict: "keep", why: "invalid-digest" });
+  assert.deepEqual(classifyJournalEntry({ entry: { ...entry, sha256: sha("other") }, storageKeyFor: keyFor }), { verdict: "keep", why: "key-digest-mismatch" });
 });
 
 test("plan keeps conflicting digests for one key out of the journal", () => {

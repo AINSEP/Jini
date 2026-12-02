@@ -2,6 +2,11 @@
  * @file Permission catalog and domain events for the
  * `navigation` library.
  *
+ * All mutation runs through the command gateway (`core/commands`) so
+ * menus inherit the single write chokepoint, same-transaction revisions,
+ * `pluginId`/actor attribution, and revert — no bespoke write path. Handler bodies
+ * live in `navigation/menu-service.ts`, outside this catalog.
+ *
  * INTERFACES + DATA CATALOGS ONLY. No feature logic.
  */
 import type { UUID } from "@jini-ai/core/primitives";

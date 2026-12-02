@@ -43,21 +43,30 @@ export const NAV_DOC_TYPE = "menu" as const;
 // Link targets
 // ---------------------------------------------------------------------------
 
-/** Integrity-tracked content link. Hints never override a known unavailable target. */
+/** A link to another content entry (page/post/media/…). Integrity-tracked.
+ * Hints never override a known unavailable target. */
 export type NavEntryTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuEntryTargetDto;
 
+/** A link to a taxonomy term (category/tag archive). Integrity-tracked. */
 export type NavTermTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuTermTargetDto;
 
+/** An absolute or site-relative external URL. Validated, not ref-tracked. */
 export type NavUrlTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuUrlTargetDto;
 
+/** A named core route (e.g. `home`, `search`), resolved by the routing lib. */
 export type NavRouteTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuRouteTargetDto;
 
+/** v1 discriminated union of link targets. */
 export type NavTarget = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuTargetDto;
 
 // ---------------------------------------------------------------------------
 // The stored item tree (lives in entry `bodyJson`)
 // ---------------------------------------------------------------------------
 
+/**
+ * Presentational attributes carried on an item, kept separate from identity and
+ * target so the render model can pass them through without interpreting them.
+ */
 export type NavItemAttrs = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuAttrsDto;
 
 /**
@@ -95,6 +104,7 @@ export interface NavMenuDoc {
   readonly html?: string | undefined;
 }
 
+/** `"items"` renders the item tree; `"html"` renders the author's own markup (`menu-html.ts`). */
 export type NavMenuMode = import("@jini-ai/core/contracts/site/cms-menus").AdminMenuMode;
 
 // ---------------------------------------------------------------------------
@@ -147,7 +157,8 @@ export type NavLocationKey = string;
 export type NavLocationBindingRow = Readonly<import("@jini-ai/core/contracts/site/cms-menus").AdminMenuBindingDto>;
 
 /**
- * A named navigation location declared by a theme or plugin. Location metadata is data; a menu may be bound to
+ * A theme/plugin-registered navigation location (registered via
+ * `navigation.locations.register`). Registration is data; a menu may be bound to
  * an **unregistered** key so assignments survive a theme switch (fixes WP's
  * "lose your menus on theme change" sin).
  */

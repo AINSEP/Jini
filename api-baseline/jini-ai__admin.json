@@ -2695,6 +2695,7 @@
   "types": "./dist/screens/dashboard/dashboard-i18n.d.ts",
   "symbols": {
    "DASHBOARD_DICT": "variable:51671fa773",
+   "createDashboardTranslator": "function:8d285970dd",
    "t": "variable:7041b7f41f"
   }
  },

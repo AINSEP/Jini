@@ -66,4 +66,4 @@ export type {
 } from './extract-facts.js';
 export { DEFAULT_MAX_FACTS, DEFAULT_SYSTEM_PROMPT, extractFacts, factToNoteDraft } from './extract-facts.js';
 
-export { isValidUpsertInput } from "./note-upsert.js";
+export { isValidUpsertInput } from './note-upsert.js';

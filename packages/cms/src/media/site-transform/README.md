@@ -16,21 +16,21 @@ bytes out. Rationale for the split lives in
 - The optional peer `@cfworker/json-schema`, which validates `OUTPUT_SCHEMA`.
 
 **What it provides** (single subpath, no barrel).
-- `normalizeOutputs`, `renderOutputs`, `inspectImage`
-- `OUTPUT_SCHEMA` (a JSON Schema the host can reuse as its tool's input schema), `IMAGE_LIMITS`
+- `normalizeOutputs`, `renderOutputs`, `inspectImage`, `encodeIco`
+- `OUTPUT_SCHEMA` (a JSON Schema the host can reuse as its tool's input schema), `IMAGE_LIMITS`,
+  `IMAGE_FORMATS`, `IMAGE_CONTENT_TYPES`
 - `ImageTransformError` and the type `RenderedImage`
 
-It writes nothing. The example returns the rendered files; the registered tool below handles
-approved persistence through the injected asset destination.
+It writes nothing. The host decides where each `RenderedImage.path` goes and persists the bytes.
 
 ```ts
-import { ImageTransformError, normalizeOutputs, renderOutputs }
+import { IMAGE_CONTENT_TYPES, ImageTransformError, normalizeOutputs, renderOutputs }
   from "@jini-ai/cms/media/site-transform/image-ops";
 
 try {
   const outputs = normalizeOutputs({ outputs: args.outputs }); // validates before any decode
   const rendered = await renderOutputs({ source: Buffer.from(bytes), outputs, imageCodec });
-  return rendered;
+  for (const { path, bytes: out, format } of rendered) await hostStore.save({ path, bytes: out, contentType: IMAGE_CONTENT_TYPES[format] });
 } catch (error) {
   if (error instanceof ImageTransformError) return hostToolRefusal(error.message); // a caller-fixable input
   throw error;
