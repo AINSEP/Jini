@@ -116,7 +116,7 @@ function mergeInputSchema({ fromDescription, intoDescription }: { fromDescriptio
 /** The Taxonomy domain's fixed agent-tool catalog: 7 wired (1 read, 5 ordinary writes, 1 gated-plan
  * read) + 1 declared-but-never-wired destructive tool — see this file's header for the full
  * `mergeTerm` safety analysis. */
-const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
+export const taxonomyAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "taxonomy_list",
     description: "Lists every taxonomy in the workspace together with its terms — the Categories & Tags screen's own two-pane source.",

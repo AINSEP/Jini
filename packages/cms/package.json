@@ -874,7 +874,9 @@
       "./public-http/http/site/render/doc/nodes-media": "universal",
       "./public-http/http/site/render/media-playback-copy": "universal",
       "./public-http/http/site/render/widgets/media": "universal",
-      "./publish/trust/provisioning-status": "universal"
+      "./publish/trust/provisioning-status": "universal",
+      "./settings": "universal",
+      "./react/widgets/WidgetConfigFields/media-content-rules": "universal"
     },
     "isolation": {
       "domains": {
@@ -5709,9 +5711,9 @@
       "default": "./dist/admin-http/routes/posts/revision-thinning.js"
     },
     "./public-http/http/site/render/value-readers": {
-      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
-      "import": "./dist/public-http/http/site/render/value-readers.js",
-      "default": "./dist/public-http/http/site/render/value-readers.js"
+      "types": "./dist/core/value-readers.d.ts",
+      "import": "./dist/core/value-readers.js",
+      "default": "./dist/core/value-readers.js"
     },
     "./core/tools": {
       "types": "./dist/core/tools/index.d.ts",
@@ -5752,6 +5754,16 @@
       "types": "./dist/publish/trust/provisioning-status.d.ts",
       "import": "./dist/publish/trust/provisioning-status.js",
       "default": "./dist/publish/trust/provisioning-status.js"
+    },
+    "./settings": {
+      "types": "./dist/settings/index.d.ts",
+      "import": "./dist/settings/index.js",
+      "default": "./dist/settings/index.js"
+    },
+    "./react/widgets/WidgetConfigFields/media-content-rules": {
+      "types": "./dist/react/widgets/WidgetConfigFields/media-content-rules.d.ts",
+      "import": "./dist/react/widgets/WidgetConfigFields/media-content-rules.js",
+      "default": "./dist/react/widgets/WidgetConfigFields/media-content-rules.js"
     }
   },
   "files": [

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { isValidUpsertInput } from '../index.js';
 import { assertSafeSubdir } from '../note-subdir.js';
 import { createNoteStore, type NoteChangeEvent, type NoteStore } from '../note-store.js';
 

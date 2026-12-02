@@ -81,7 +81,29 @@ export function useExistingInstances(
   return { instances, error };
 }
 
-function useWidgetPickerDraft({ props, instances, deps }: {
+/**
+ * `useId()`, not string literals — this component is conditionally mounted per caller
+ * (`WidgetAddControl`'s `{pickerType ? <WidgetPickerDialog .../> : null}`), and only one
+ * `WidgetAddControl` exists per screen today, so two instances can't currently coexist in the
+ * DOM to collide. Fixed anyway (same `ConfirmDialog.tsx` id-collision class of bug, found live
+ * there via `Roles.tsx`'s two always-mounted dialogs) because the cost is a three-line diff and
+ * the alternative is a landmine for whoever adds a second widget control to one screen later —
+ * `aria-labelledby`/`htmlFor` both resolve via `getElementById`, which silently returns the
+ * first DOM match rather than erroring on a duplicate id.
+ * Found live in a real browser, not in this file's own jsdom suite: `instances` starts `null`
+ * (the `listWidgets` fetch is still in flight) on the Title input's very first paint, so
+ * `hasExisting` always reads `false` at that instant regardless of the real answer — a plain
+ * `autoFocus={!hasExisting}` on the `<input>` below therefore focused Title unconditionally on
+ * EVERY open, including widget types that already have existing instances (verified: "Live test
+ * footer note" already existed for `text`, yet Title still carried the visible focus ring).
+ * `autoFocus` only ever fires once, at that initial DOM insertion — by the time the fetch
+ * resolves and `hasExisting` flips to its real value a moment later, the element is not
+ * remounted, so nothing re-evaluates the decision. This effect defers the decision until
+ * `instances` has actually resolved, matching what `ui.spec.md` §5 (quoted in this file's own
+ * header) asks for: no pre-selected default when existing instances are real options.
+ * Derive the focus decision from the resolved instances, so it cannot run before they load.
+ */
+export function useWidgetPickerDraft({ props, instances, deps }: {
   props: WidgetPickerDialogProps;
   instances: AdminWidget[] | null;
   deps: Pick<Parameters<typeof useWidgetPickerDialog>[0]["deps"], "defaultWidgetConfig" | "widgetTypeLabel" | "WIDGET_TYPE_OPTIONS" | "translateWidgets" | "useEffect" | "useId" | "useRef" | "useState"> & { locale: string };
@@ -91,14 +113,6 @@ function useWidgetPickerDraft({ props, instances, deps }: {
   const [newTitle, setNewTitle] = useState("");
   const [newConfig, setNewConfig] = useState<Record<string, unknown>>(() => defaultWidgetConfig({ widgetType: props.widgetType }));
   const [error, setError] = useState<string | null>(null);
-  // `useId()`, not string literals — this component is conditionally mounted per caller
-  // (`WidgetAddControl`'s `{pickerType ? <WidgetPickerDialog .../> : null}`), and only one
-  // `WidgetAddControl` exists per screen today, so two instances can't currently coexist in the
-  // DOM to collide. Fixed anyway (same `ConfirmDialog.tsx` id-collision class of bug, found live
-  // there via `Roles.tsx`'s two always-mounted dialogs) because the cost is a three-line diff and
-  // the alternative is a landmine for whoever adds a second widget control to one screen later —
-  // `aria-labelledby`/`htmlFor` both resolve via `getElementById`, which silently returns the
-  // first DOM match rather than erroring on a duplicate id.
   const existingSelectId = useId();
   const newTitleInputId = useId();
   const newTitleInputRef = useRef<HTMLInputElement | null>(null);
@@ -106,18 +120,6 @@ function useWidgetPickerDraft({ props, instances, deps }: {
   const typeLabel = widgetTypeLabel({ widgetType: props.widgetType, types: WIDGET_TYPE_OPTIONS }, { t: key => translateWidgets({ locale, key }) });
   const hasExisting = (instances?.length ?? 0) > 0;
 
-  // Found live in a real browser, not in this file's own jsdom suite: `instances` starts `null`
-  // (the `listWidgets` fetch is still in flight) on the Title input's very first paint, so
-  // `hasExisting` always reads `false` at that instant regardless of the real answer — a plain
-  // `autoFocus={!hasExisting}` on the `<input>` below therefore focused Title unconditionally on
-  // EVERY open, including widget types that already have existing instances (verified: "Live test
-  // footer note" already existed for `text`, yet Title still carried the visible focus ring).
-  // `autoFocus` only ever fires once, at that initial DOM insertion — by the time the fetch
-  // resolves and `hasExisting` flips to its real value a moment later, the element is not
-  // remounted, so nothing re-evaluates the decision. This effect defers the decision until
-  // `instances` has actually resolved, matching what `ui.spec.md` §5 (quoted in this file's own
-  // header) asks for: no pre-selected default when existing instances are real options.
-  // Derive the focus decision from the resolved instances, so it cannot run before they load.
   useEffect(() => {
     if (instances === null) return;
     if (instances.length === 0) newTitleInputRef.current?.focus();

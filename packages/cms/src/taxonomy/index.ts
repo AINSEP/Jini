@@ -32,6 +32,7 @@ export {
 } from "./validation-chain.js";
 
 export {
+  TAXONOMY_ALLOWED_CONTENT_TYPES,
   isContentTypeOnAllowList,
   assignTerms,
   unassignTerms,
@@ -135,6 +136,7 @@ export {
  */
 export {
   createPostBackedContentLookup,
+  createEntryBackedContentLookup,
   createContentLookup,
   type ContentRecordLookupPort,
   type EntryRecordLookupPort,
@@ -142,6 +144,7 @@ export {
 
 /** The agent-tool surface for this domain (see `agent-tools.ts` for what is deliberately omitted). */
 export {
+  taxonomyAgentToolCatalog,
   createTaxonomyAgentToolCatalog,
 } from "./agent-tools.js";
 

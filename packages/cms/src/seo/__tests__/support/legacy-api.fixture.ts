@@ -17,6 +17,7 @@ import type { GetEntryMetaInput } from "../../seo.js";
 import { buildFeed as readFeed, renderRssXml as renderRss } from "../../feed.js";
 import type { Feed } from "../../feed.js";
 import { toAbsoluteUrl as absolute, resolveWorkspaceOrigin as workspaceOrigin } from "../../absolute-url.js";
+import { resolveSeoImageRef as imageRef } from "../../media.js";
 import { buildHeadElements } from "../../page-head.js";
 import { setEntrySeoOverrides as writeOverrides } from "../../write-service.js";
 import type { SetEntrySeoOverridesDeps, SetEntrySeoOverridesInput } from "../../write-service.js";
@@ -171,3 +172,5 @@ export function registerSitemapCollectHook(hook: SitemapCollectHook) {
 }
 export function resetSitemapCollectHooksForTests() { hooks.length = 0; for (const item of services) item.service.resetSitemapCollectHooksForTests({}); }
 afterEach(() => { services.length = 0; hooks.length = 0; });
+
+export function resolveSeoImageRef(deps: LegacyMedia, input: { workspaceId: string; ref: string }) { return imageRef({ deps: mediaPort(deps), input }); }

@@ -217,6 +217,7 @@ function buildOpenGraph(
     url: canonical,
     image: ogImage?.url,
     ...openGraphImageFields({ post, overrides }, { ogImage }),
+    siteName: undefined,
   };
 }
 

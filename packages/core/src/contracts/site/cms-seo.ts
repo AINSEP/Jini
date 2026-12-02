@@ -55,6 +55,7 @@ export interface AdminSeoOpenGraphDto {
   imageWidth?: number | undefined;
   imageHeight?: number | undefined;
   imageType?: string | undefined;
+  siteName?: string | undefined;
 }
 
 /** The resolved Twitter/X card block of an entry's meta (CMS `TwitterCard`). */
