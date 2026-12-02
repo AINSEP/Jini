@@ -137,6 +137,7 @@ test('publishes user management from its canonical folder and preserves runtime 
     './identity/user-purge': 'universal',
     './mail/site/capture-clear': 'universal',
     './mail/status/delivery-tool-registrations': 'universal',
+    './mail/status/host-bindings': 'universal',
     './mail/status/provider-operations': 'universal',
     './mail/status/provider-tool-registrations': 'universal',
     './mail/status/tool-registrations': 'universal',
