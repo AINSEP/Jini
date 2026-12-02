@@ -22,7 +22,8 @@
         "./site/service": "render",
         "./site/tool-registrations": "render",
         "./site/document-state": "render",
-        "./site/document-assets": "render"
+        "./site/document-assets": "render",
+        "./site/runtime": "render"
       },
       "shared": [
         "src/site/config.ts",
@@ -64,7 +65,8 @@
       "./site/revisions.repo": "node",
       "./site/document-state": "universal",
       "./site/document-assets": "universal",
-      "./contract": "universal"
+      "./contract": "universal",
+      "./site/runtime": "universal"
     },
     "optionalPeers": {
       "react": "opt-in: react consent settings; import @jini-ai/cookie-consent/react — React consent settings could not load react. Install react to enable this feature, or check its installed version.",
@@ -211,6 +213,11 @@
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js",
       "default": "./dist/contract.js"
+    },
+    "./site/runtime": {
+      "types": "./dist/site/runtime.d.ts",
+      "import": "./dist/site/runtime.js",
+      "default": "./dist/site/runtime.js"
     }
   },
   "files": [

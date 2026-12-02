@@ -12,6 +12,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 
 | Need | Entry point to reuse | Start with |
 |---|---|---|
+| Public consent lifecycle with injected transport/storage/theme/diagnostics | `@jini-ai/cookie-consent/site/runtime` | `createSiteConsentRuntime` |
 | Human-only secret card | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
 | Approval or confirmation card in chat | `@jini-ai/ui/mcp-ui/surfaces` | `buildConfirmationSurface` |
 | Human answer lifecycle / exchange store | `@jini-ai/daemon/surface-exchanges` | `askThenReport`, `createSurfaceExchangeStore` |
@@ -61,6 +62,7 @@ kernel · [README](packages/core/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
+| `@jini-ai/core/contracts/site/site-serving-gate` | Mount recovery gating through host middleware and response ports. | `mountSiteServingGate`, `dispatchSiteServingGate` | universal | Tovu: website |
 | `@jini-ai/core` | Compose typed packs and register tools; shared auth, redaction and tool-registration rules. | `token`, `bindings`, `definePack`, `createDaemon`, `createToolRegistry` | universal | Tovu: desktop, website; Jini: agent-runtime, artifacts, capability-providers, cli, cms, commerce, daemon, db, desktop-host, devops, diagnostics, http-kit, integrations, mcp, server, sidecar, ui, user-management, vibecoding |
 | `@jini-ai/core/composition` | Internal authorization gate for daemon/server only; external hosts must use ToolExecutor. | `authorizeToolInvocation`, `RequiredTokenIds`, `MissingTokenIds` | universal | Jini: daemon, server |
 | `@jini-ai/core/gated-mutations` | Plan, confirm and execute mutations with bound, expiring, single-use approvals. | `authorizeForHooks`, `plan`, `confirm` | universal | Tovu: website |
@@ -397,6 +399,8 @@ content-model · [README](packages/cms/README.md)
 | `@jini-ai/cms/admin-http/routes/publish-content/peer-transport` | Resolve per-request peer calls and mount plan, confirm and execute with live-site preflight. | `createPeerCallResolver`, `registerPublishContentPeerPushRoutes`, `respondWithPeerActionError` | universal | Tovu: website |
 | `@jini-ai/cms/admin-http/routes/system/publish-site/trigger` | Gate publish config, consent, domain changes and the shared run slot. | `registerPublishTriggerRoute` | universal | Tovu: website |
 | `@jini-ai/cms/admin-http/routes/system/publish-site/destinations` | List destinations with request-scoped publishing-trust authorization. | `registerPublishDestinationsRoute` | universal | Tovu: website |
+| `@jini-ai/cms/public-http/routes/members/route-binding` | Bind host registration and request preflight without a server framework dependency. | `memberPreflightApp` | universal | Tovu: website |
+| `@jini-ai/cms/public-http/routes/site/media-serving-binding` | Bind live media repositories, access evidence and hashing to the shared public media handlers. | `createPublicMediaRouteBinding`, `PublicMediaBindingDeps` | node | Tovu: website |
 | `@jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields` | Injected widget/entry editor view. | `WidgetConfigFieldsProps`, `WidgetConfigFields` | browser | none yet |
 | `@jini-ai/cms/react/collections/CollectionEntryEditor` | Injected widget/entry editor view. | `CollectionEntryEditorProps`, `CollectionEntryViewController`, `CollectionEntryEditor` | browser | none yet |
 | `@jini-ai/cms` | Content kernel contracts and services; same framework-free owner as core. | `executeCommand`, `EventBusPort`, `OutboxPort` | universal | none yet |
@@ -440,6 +444,12 @@ commerce · [README](packages/commerce/README.md) · [source map](packages/comme
 | `@jini-ai/commerce/http` | Mount explicitly opted-in raw-byte signed payment webhooks before JSON parsing. | `registerPaymentsWebhookRoute` | node | none yet |
 | `@jini-ai/commerce/react` | Unregistered read-only Payments overview with host-injected locale. | `Payments` | browser | none yet |
 | `@jini-ai/commerce/tools` | Explicit opt-in read-only commerce status tool contributor. | `contributeCommerceGetStatusTools` | universal | none yet |
+
+## capability · `@jini-ai/cookie-consent`
+
+| Entry point | What it does | Key exports / assets | Runtime | Used by |
+|---|---|---|---|---|
+| `@jini-ai/cookie-consent/site/runtime` | Shared publication, document assets, public consent routes, receipts and collectors through injected host ports. | `createSiteConsentRuntime` | universal | Tovu: website |
 
 ## capability · `@jini-ai/devops`
 
@@ -506,6 +516,8 @@ user-management · [README](packages/user-management/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/user-management/admin-http/owner/passkey-routes` | Bind owner passkey enrollment/login/status to host transport, store, MFA and WebAuthn ports. | `bindOwnerPasskeyRoutes`, `registerOwnerPasskeyRoutes` | universal | Tovu: website |
+| `@jini-ai/user-management/member-login/oidc-request` | Complete callback/email-proof requests with deferred host session cookies and analytics. | `completeMemberOidcCallbackRequest`, `verifyMemberOidcEmailRequest`, `MemberOidcRequestPorts` | node | Tovu: website |
+| `@jini-ai/user-management/member-login/unlink-identity` | Bind live session readers to identity unlink, locked revalidation and session reissue. | `createMemberIdentityUnlinkRequests`, `unlinkMemberIdentity` | node | Tovu: website |
 | `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` | universal | Tovu: website |
 | `@jini-ai/user-management/newsletter/delivery/tool-bindings` | Bind newsletter delivery adapters, product copy and an exchange-store factory to the existing delivery registrations. | `bindNewsletterDeliveryTools`, `BoundNewsletterDeliveryToolDeps`, `NewsletterDeliveryHostBindings`, `NewsletterDeliveryBindingPorts` | universal | Tovu: website |
 | `@jini-ai/user-management/server` | Authentication, sessions, authorization, administration, hashing, seeding and tool registrations. | `login`, `validateSession`, `buildIdentityRegistrations`, `Argon2PasswordHasher` | node | Tovu: website |
