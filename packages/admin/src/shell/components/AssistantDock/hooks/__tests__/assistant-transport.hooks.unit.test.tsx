@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import type { ChatMessage, ChatTransport, FrontendSessionBridge, RunHandlers, StartRunInput } from "../../../../../react/kit.js";
 import { publishAssistantDockState, resetAssistantDockBus } from "../../../../lib/assistant-dock-bus.js";
-import type { prepareAssistantPageBinding } from "../../../../lib/assistant-daemon-activation.js";
+import { activateAssistantDaemon, type prepareAssistantPageBinding } from "../../../../lib/assistant-daemon-activation.js";
 import { useAssistantTransport, useAssistantTransportSeam, useLocalCliDaemonPrewarm, type AssistantTransportFactoryOptions, type AssistantTransportInput } from "../assistant-transport.hooks.js";
 
 afterEach(() => { cleanup(); resetAssistantDockBus(); vi.useRealTimers(); });
@@ -23,7 +23,7 @@ function ports() {
   const startRun = vi.fn<ChatTransport["startRun"]>(async () => ({ runId: "run-42" }));
   const transport: ChatTransport = { startRun, reattachRun: async () => {}, stopRun: async () => {}, fetchRunStatus: async () => null };
   const createTransport = vi.fn((_options: AssistantTransportFactoryOptions) => transport);
-  const options = { createTransport, getAgUiEnabled: () => false, getResumeCapableAgentIds: () => new Set(["resume-cli"]),
+  const options = { createTransport, activate: vi.fn(async () => {}), getAgUiEnabled: () => false, getResumeCapableAgentIds: () => new Set(["resume-cli"]),
     selectedLocalCliReasoning: vi.fn((_config: ExecutionConfig) => "ledger-effort"),
     localCliSelectionFromConfig: vi.fn(() => ({ agentId: "ledger-cli" })) };
   const handlers: RunHandlers = { onDone: vi.fn(), onError: vi.fn(), onEvent: vi.fn() };
@@ -165,7 +165,7 @@ it("does not dispatch when Stop arrives during binding, or when a required page 
 it("prewarms only after the open dock loads local config and aborts the wake on close before allowing a retry", async () => {
   const requests: AbortSignal[] = [];
   let rejectFirst!: (error: unknown) => void;
-  const activate = vi.fn<typeof import("../../../../lib/assistant-daemon-activation.js").activateAssistantDaemon>()
+  const activate = vi.fn<import("../../../../lib/assistant-daemon-activation.js").AssistantDaemonActivation>()
     .mockImplementationOnce(({ signal } = {}) => {
       if (!signal) throw new Error("Expected cancellable wake");
       requests.push(signal);
@@ -174,7 +174,7 @@ it("prewarms only after the open dock loads local config and aborts the wake on 
     .mockRejectedValueOnce(new Error("Service offline"))
     .mockResolvedValueOnce(undefined);
   const { result, rerender } = renderHook((props: { mode: ExecutionConfig["mode"]; configLoaded: boolean }) =>
-    useLocalCliDaemonPrewarm(props, { activate }), { initialProps: { mode: "local-cli", configLoaded: false } });
+    useLocalCliDaemonPrewarm({ ...props, activate }), { initialProps: { mode: "local-cli", configLoaded: false } });
   act(() => publishAssistantDockState({ open: true }));
   expect(activate).not.toHaveBeenCalled();
   rerender({ mode: "byok", configLoaded: true });
@@ -191,4 +191,26 @@ it("prewarms only after the open dock loads local config and aborts the wake on 
   await act(async () => publishAssistantDockState({ open: true }));
   expect(result.current).toBeNull();
   expect(activate).toHaveBeenCalledTimes(3);
+});
+
+it.each(["/host-one/wake", "/host-two/attach"])("uses the host activation endpoint %s for both prewarm and first send", async (endpoint) => {
+  const request = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const activate = vi.fn((required: { signal?: AbortSignal | undefined }, _optional = {}) =>
+    activateAssistantDaemon({ ...required, endpoint }, { request }));
+  const { options, startRun, handlers } = ports();
+  const page = pageBridge();
+  page.attach("host-token");
+  const { result } = renderHook(() => {
+    useLocalCliDaemonPrewarm({ mode: "local-cli", configLoaded: true, agentBridge: page.bridge, activate });
+    return useAssistantTransport({ executionConfigRef: { current: local }, agentBridge: page.bridge }, { ...options, activate });
+  });
+  await act(async () => publishAssistantDockState({ open: true }));
+  expect(request).toHaveBeenCalledTimes(1);
+  await act(async () => { await result.current.startRun(run(), handlers); });
+  expect(request).toHaveBeenCalledTimes(2);
+  for (const [url, init] of request.mock.calls) {
+    expect(url).toBe(endpoint);
+    expect(init).toEqual(expect.objectContaining({ method: "POST", credentials: "same-origin", signal: expect.any(AbortSignal) }));
+  }
+  expect(startRun).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ context: expect.objectContaining({ frontendBindToken: "host-token" }) }), handlers);
 });

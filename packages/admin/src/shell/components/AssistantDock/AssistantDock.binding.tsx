@@ -19,7 +19,7 @@ import { useMessagesChangeHandler } from "./hooks/messages-change.hooks.js";
 import { useRunContext } from "./hooks/run-context.hooks.js";
 import { resolveSkillsAvailable, useSkillAwareAttachmentUploader } from "./hooks/composer-files.hooks.js";
 import { useSelectedAgentPlugins, useSelectedPluginChips } from "./hooks/selected-agent-plugins.hooks.js";
-import { useAssistantTransportSeam, useLocalCliDaemonPrewarm } from "./hooks/assistant-transport.hooks.js";
+import { useAssistantTransportSeam } from "./hooks/assistant-transport.hooks.js";
 import { DockCleanupHeader } from "./DockCleanupHeader.js";
 import { DockHeader } from "./DockHeader.js";
 import { DockLeadingAccessory } from "./DockLeadingAccessory.js";
@@ -28,14 +28,13 @@ import { dockSettingsMenuSections } from "./dock-header-rules.js";
 import { CHAT_TOOL_CALL_OPTIONS, chatPaneDisplayProps } from "./chat-display-preferences.js";
 import { REPLY_LENGTH_OPTIONS, visibleAssistantRuntimePreferences } from "./assistant-runtime-preferences.js";
 import { SkillInstallConfirmation } from "../../../screens/skills/SkillInstallConfirmation.js";
-import { VOICE_INPUT_ENABLED } from "../../../screens/voice-input/voice-input-config.js";
 import { useAssistantPromptRequests } from "../../lib/assistant-prompt-bus.js";
 
 type StateBinding = Parameters<typeof bindAssistantDockState>[0];
 type PaneBinding = Parameters<typeof bindDockChatPane>[0];
 
 const stateHooks = {
-  useConfirmRequest, usePrewarm: useLocalCliDaemonPrewarm, useAssistantTransportSeam,
+  useConfirmRequest, useAssistantTransportSeam,
   useSkillUploader: useSkillAwareAttachmentUploader, useSelectedAgentAuthWarning,
   usePins: useSelectedAgentPlugins, useSelectedSkills, useComposerDiscoveryDraft,
   useComposerSendStopGuard, useChips: useSelectedPluginChips, useAssistantPromptRequests,
@@ -53,12 +52,12 @@ const paneKit = {
 } satisfies Partial<PaneBinding["kit"]>;
 const paneDeps = {
   dockSettingsMenuSections, toolCallOptions: CHAT_TOOL_CALL_OPTIONS, replyLengthOptions: REPLY_LENGTH_OPTIONS,
-  chatPaneDisplayProps, subscribeToAdminPageSurfaces, voiceInputEnabled: VOICE_INPUT_ENABLED, hasUsableAdminKey,
+  chatPaneDisplayProps, subscribeToAdminPageSurfaces, hasUsableAdminKey,
 } satisfies Partial<PaneBinding["deps"]>;
 
 type Defaulted<Binding, Defaults> = Omit<Binding, keyof Defaults> & Partial<Pick<Binding, Extract<keyof Binding, keyof Defaults>>>;
 
-/** Host IO, translations, product identity and external components stay explicit ports. */
+/** Host IO, translations, product identity, prewarm and voice policy stay explicit ports. */
 export interface AssistantDockBinding {
   state: {
     kit: StateBinding["kit"];

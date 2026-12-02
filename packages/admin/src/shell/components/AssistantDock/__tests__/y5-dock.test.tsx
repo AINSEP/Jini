@@ -495,3 +495,17 @@ test("composition retains the default message publisher and the component's exec
   expect(input.deps.publishMessages).toHaveBeenCalledExactlyOnceWith(messages);
   expect(chats.onMessagesChange).toHaveBeenCalledExactlyOnceWith({ messages });
 });
+
+test.each([false, true])("composition uses the host prewarm hook and voice policy (voice=%s)", (voiceInputEnabled) => {
+  const usePrewarm = vi.fn(() => "Host page service unavailable");
+  const PushToTalkMicButton = () => <button>Host microphone</button>;
+  const ChatPane = ({ composerSlots }: KitChatPaneProps) => <>{composerSlots?.footerLeadingAccessory}</>;
+  const Dock = bindAssistantDockShell({
+    state: { ...input, hooks: { ...input.hooks, usePrewarm } },
+    pane: { ...paneInput, kit: { ...paneInput.kit, PushToTalkMicButton }, deps: { ...paneInput.deps, voiceInputEnabled } },
+  });
+  render(<Dock {...input.props} ChatPane={ChatPane} />);
+  expect(usePrewarm).toHaveBeenCalledExactlyOnceWith({ mode: "byok", configLoaded: true, agentBridge: null });
+  expect(screen.getByRole("alert").textContent).toBe("Host page service unavailable");
+  expect(screen.queryByRole("button", { name: "Host microphone" }) !== null).toBe(voiceInputEnabled);
+});
