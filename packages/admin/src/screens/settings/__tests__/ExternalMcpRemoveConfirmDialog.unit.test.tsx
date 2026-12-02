@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AdminKitProvider, useFocusTrap } from "../../../react/kit.js";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
+import { createExternalMcpSettingsKit } from "../external-mcp-settings-binding.js";
 import { useExternalMcpRemoveConfirm } from "../hooks/use-external-mcp-remove-confirm.hooks.js";
 import { ExternalMcpRemoveConfirmDialog, type ExternalMcpRemoveConfirmFrameProps } from "../ExternalMcpRemoveConfirmDialog.js";
 
@@ -43,8 +44,11 @@ describe("ExternalMcpRemoveConfirmDialog (host dialog + copy injected)", () => {
   it("delivers Confirm and Cancel to their own callbacks", () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
-    render(<ExternalMcpRemoveConfirmDialog name="Atlas" isOAuth={false} cardHandle="atlas" onConfirm={onConfirm} onCancel={onCancel}
-      t={(key) => key} ConfirmDialog={FakeFrame} useExternalMcpRemoveConfirmHook={useExternalMcpRemoveConfirm} useFocusTrapHook={useFocusTrap} buildCopy={() => ({ title: "T", body: "B" })} />, { wrapper });
+    const kit = createExternalMcpSettingsKit({ ConfirmActionDialog: FakeFrame });
+    expect(kit.ConfirmActionDialog).toBe(FakeFrame);
+    const Dialog = kit.ExternalMcpRemoveConfirmDialog;
+    render(<Dialog name="Atlas" isOAuth={false} cardHandle="atlas" onConfirm={onConfirm} onCancel={onCancel}
+      t={(key) => key} ConfirmDialog={kit.ConfirmActionDialog} useExternalMcpRemoveConfirmHook={useExternalMcpRemoveConfirm} useFocusTrapHook={useFocusTrap} buildCopy={() => ({ title: "T", body: "B" })} />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onCancel).not.toHaveBeenCalled();

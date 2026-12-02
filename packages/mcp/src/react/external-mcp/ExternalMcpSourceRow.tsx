@@ -223,6 +223,7 @@ function ExternalMcpSourceTools({ toolsOpen, setToolsOpen, rowLabel, cardHandle,
 }, _optional = {}) {
   const { ExternalMcpToolsModal } = kit;
   return <>
+      {/* Mount only on request: the picker probes the remote server when mounted. */}
       {toolsOpen ? (
         <ExternalMcpToolsModal
           name={rowLabel}

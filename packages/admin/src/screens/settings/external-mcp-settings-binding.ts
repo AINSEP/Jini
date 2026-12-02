@@ -1,5 +1,5 @@
 import { useT } from "../../react/kit.js";
-import { ConfirmActionDialog } from "../../shell/components/ConfirmActionDialog.js";
+import type { ConfirmActionDialog } from "../../shell/components/ConfirmActionDialog.js";
 import { ExternalMcpSharedChoice } from "./ExternalMcpSharedChoice.js";
 import { ExternalMcpRemoveConfirmDialog } from "./ExternalMcpRemoveConfirmDialog.js";
 import { ExternalMcpToolsModal } from "./ExternalMcpToolsModal.js";
@@ -17,8 +17,8 @@ export function createExternalMcpSettingsHooks<THooks extends object>(required: 
 }
 
 /** The MCP panel implementation and UI primitives are host-injected, with no cross-package runtime imports. */
-export function createExternalMcpSettingsKit<TKit extends object>(required: TKit, _optional = {}) {
-  return { ...required, ExternalMcpSharedChoice, ExternalMcpToolsModal, ExternalMcpRemoveConfirmDialog, ConfirmActionDialog };
+export function createExternalMcpSettingsKit<TKit extends { ConfirmActionDialog: typeof ConfirmActionDialog }>(required: TKit, _optional = {}) {
+  return { ...required, ExternalMcpSharedChoice, ExternalMcpToolsModal, ExternalMcpRemoveConfirmDialog };
 }
 
 /** Keep the rules and their drift dictionary paired; product vars and picker collaborators belong to the host. */

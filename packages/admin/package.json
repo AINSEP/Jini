@@ -869,6 +869,8 @@
         ]
       },
       "entries": {
+        "./screens/plugins/agent-plugins-binding": "browser",
+        "./screens/plugins/plugins-binding": "browser",
         "./shell/components/AssistantDock/agent-failure-scanners": "browser",
         "./shell/components/AssistantDock/hooks/use-composer-send-stop-guard.hooks": "browser",
         "./shell/components/AssistantDock/hooks/useOverflowDetection.hooks": "browser",
