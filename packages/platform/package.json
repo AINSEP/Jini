@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/platform",
-  "version": "0.7.4",
+  "version": "0.7.5-next.1",
   "description": "Generic OS/platform primitives: process exec and lifecycle, filesystem containment, HTTP readiness polling, toolchain discovery, and public URL and DNS guards.",
   "license": "Apache-2.0",
   "repository": {
