@@ -27,10 +27,10 @@ it('BUG Q-JB05-17: preserves literal dollar text in site key refusal copy', asyn
     parseSiteKeyHex: parseRootKeyHex, fingerprintSiteKeyHex: fingerprintRootKeyHex,
     prepareDirectory: unexpected, generateFileSiteKey: unexpected,
     copy: {
-      envVarName: 'KEY', fileWarningSubject: 'the file', envWarningSubject: 'the value',
+      envVarName: 'KEY',
       rejectionDetail: { empty: () => 'empty', 'not-hex': () => 'not hex', 'odd-length': () => 'odd', 'too-short': () => 'short' },
       refusal: ({ subject, detail }) => `${subject}: ${detail}`,
-      sealedWarning: ({ subject }) => `Sealed using ${subject}.`,
+      recoveryWarning: ({ source, reason }, _optional = {}) => source.kind !== 'env' ? 'Sealed using the file.' : reason === 'too-short' ? 'Sealed using the value.' : '',
       alreadyExists: ({ keyFilePath }) => `${keyFilePath} already exists`,
       rootRefusal: 'The keyring refuses', siteRefusal: 'Cash $& Carry refuses',
     },
