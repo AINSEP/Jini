@@ -33,7 +33,7 @@ function readinessReason({ agent, selection, apiModeConfigured }: {
   const modelReason = modelReadinessReason({ agent, selection });
   if (modelReason) return modelReason;
   if (agent.reasoningInModelId) return null;
-  const model = pickerModelOptions({ ...agent, id: selection.agentId, name: '' }).find(option => option.id === selection.model);
+  const model = pickerModelOptions(agent).find(option => option.id === selection.model);
   const efforts = modelReasoningOptions({ agent, model });
   if (efforts.length && !efforts.some(option => option.id === selection.reasoning)) return 'effort-unresolved';
   return null;
