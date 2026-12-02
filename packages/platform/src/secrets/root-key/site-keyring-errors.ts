@@ -7,9 +7,9 @@ export function createSiteKeyringErrors(required: {
   copy: {
     envVarName: string; fileWarningSubject: string; envWarningSubject: string;
     rejectionDetail: Record<RootKeyRejection, (required: { hexDigits: number }) => string>;
-    refusal(required: { subject: string; detail: string }): string;
-    sealedWarning(required: { subject: string }): string;
-    alreadyExists(required: { keyFilePath: string }): string;
+    refusal(required: { subject: string; detail: string }, optional?: Record<string, never>): string;
+    sealedWarning(required: { subject: string }, optional?: Record<string, never>): string;
+    alreadyExists(required: { keyFilePath: string }, optional?: Record<string, never>): string;
     rootRefusal: string; siteRefusal: string;
   };
 }, _optional = {}) {
