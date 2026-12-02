@@ -629,3 +629,10 @@ Legacy owner credentials: `@jini-ai/server/owner-store` reads an old owner store
 import (`countLegacyOwnerStore`, `readLegacyOwnerStore`: file wiring only). `@jini-ai/platform/secrets/legacy-owner`
 decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyring and authorization policy.
 `@jini-ai/db/owner-store` owns the pinned SQL history and its row queries.
+
+## Admin HTTP host policy
+
+| Entry | Runtime | Capability |
+|---|---|---|
+| `@jini-ai/http-kit/admin/request-ports` | universal | `bindAdminRequestPorts`: framework-neutral workspace/auth order, request-local grants, phased failures and forwarding; all host services injected. |
+| `@jini-ai/http-kit/admin/request-auth` | universal | `bindAdminRequestAuth`: authenticated principal and credential-kind readers over injected request storage. |
