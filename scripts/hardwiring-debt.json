@@ -191,13 +191,6 @@
       "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
     },
     {
-      "rule": "HW3-module-state",
-      "file": "packages/platform/src/terminal.ts",
-      "line": 139,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "19af8b4311d68ef4faf49b062b05dd181679344461ff169886d89bb955c74acd"
-    },
-    {
       "rule": "HW1-env-default",
       "file": "packages/platform/src/terminal.ts",
       "line": 367,
