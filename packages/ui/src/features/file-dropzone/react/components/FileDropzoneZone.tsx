@@ -5,9 +5,11 @@ import { useFileDropzoneZone } from './FileDropzoneZone.hooks.js';
 
 interface FileDropzoneZoneProps {
   dropzone: UseFileDropzoneResult;
-  /** Prompt shown inside the zone. */
+  /** Text shown inside the zone (the prompt, or the staged names for the simple variant without remove chips). */
   zoneText: string;
   accept?: string | undefined;
+  directory?: boolean | undefined;
+  enablePaste?: boolean | undefined;
   /** Already-translated hint shown inside the zone under the prompt. */
   hint?: string | undefined;
   useTHook?: typeof useT;
@@ -15,10 +17,10 @@ interface FileDropzoneZoneProps {
 }
 
 /** The keyboard-activatable drag/drop/click zone of `FileDropzone`, with its nested native file input. Internal to the file-dropzone feature. */
-export function FileDropzoneZone({ dropzone, zoneText, accept, hint, useTHook = useT, useFileDropzoneZoneHook = useFileDropzoneZone }: FileDropzoneZoneProps) {
+export function FileDropzoneZone({ dropzone, zoneText, accept, directory, enablePaste, hint, useTHook = useT, useFileDropzoneZoneHook = useFileDropzoneZone }: FileDropzoneZoneProps) {
   const t = useTHook();
 
-  const { onZoneKeyDown, onInputClick } = useFileDropzoneZoneHook({ dropzone });
+  const { onZoneKeyDown, onInputClick, directoryInputProps } = useFileDropzoneZoneHook({ dropzone, directory });
 
   return (
     <div
@@ -26,7 +28,7 @@ export function FileDropzoneZone({ dropzone, zoneText, accept, hint, useTHook = 
       role="button"
       tabIndex={0}
       aria-label={t('Add files — drag and drop{paste}, or click to browse', {
-        paste: '',
+        paste: enablePaste ? t(', paste') : '',
       })}
       data-testid="file-dropzone-zone"
       onClick={dropzone.openPicker}
@@ -44,6 +46,7 @@ export function FileDropzoneZone({ dropzone, zoneText, accept, hint, useTHook = 
         className="jini-file-dropzone__input"
         onClick={onInputClick}
         onChange={dropzone.onInputChange}
+        {...directoryInputProps}
       />
       <span className="jini-file-dropzone__icon">
         <Icon name="upload" size={19} />

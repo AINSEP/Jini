@@ -36,7 +36,7 @@ describe('interactive-ui manifests entry point', () => {
       ['shadcnButtonManifest', 'shadcnButtonPropsSchema'], ['shadcnCheckboxManifest', 'shadcnCheckboxPropsSchema'],
       ['shadcnRadioGroupManifest', 'shadcnRadioGroupPropsSchema'], ['shadcnTextInputManifest', 'shadcnTextInputPropsSchema'],
       ['shadcnSelectManifest', 'shadcnSelectPropsSchema'], ['shadcnCardManifest', 'shadcnCardPropsSchema'],
-      ['rechartsBarChartManifest', 'rechartsBarChartPropsSchema'], ['rechartsLineChartManifest', 'rechartsBarChartPropsSchema'],
+      ['rechartsBarChartManifest', 'rechartsBarChartPropsSchema'], ['rechartsLineChartManifest', 'rechartsLineChartPropsSchema'],
       ['rechartsPieChartManifest', 'rechartsPieChartPropsSchema'],
     ];
     for (const [manifest, schema] of pairs) {

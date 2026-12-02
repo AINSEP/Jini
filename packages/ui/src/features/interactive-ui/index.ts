@@ -1,4 +1,36 @@
-export { InteractiveUiRegistry } from './registry.js';
+export type { InteractiveComponentManifest } from './types.js';
+export { InteractiveUiRegistry, type InteractiveComponentEntry } from './registry.js';
+
+export { nativeDataTableManifest, nativeDataTablePropsSchema } from './providers/native/data-table.manifest.js';
+export { DataTable as NativeDataTable } from './providers/native/data-table.js';
+export {
+  shadcnDataTableManifest,
+  shadcnDataTablePropsSchema,
+  DataTable as ShadcnDataTable,
+  shadcnButtonManifest,
+  shadcnButtonPropsSchema,
+  ActionButton,
+  shadcnCheckboxManifest,
+  shadcnCheckboxPropsSchema,
+  CheckboxField,
+  shadcnRadioGroupManifest,
+  shadcnRadioGroupPropsSchema,
+  RadioGroupField,
+  shadcnTextInputManifest,
+  shadcnTextInputPropsSchema,
+  TextInputField,
+  shadcnSelectManifest,
+  shadcnSelectPropsSchema,
+  SelectField,
+  shadcnCardManifest,
+  shadcnCardPropsSchema,
+  ContentCard,
+} from './providers/shadcn/index.js';
+export {
+  rechartsBarChartManifest, rechartsBarChartPropsSchema,
+  rechartsLineChartManifest, rechartsLineChartPropsSchema,
+  rechartsPieChartManifest, rechartsPieChartPropsSchema,
+} from '../charts/wire.js';
 
 import type { ComponentType } from 'react';
 import { InteractiveUiRegistry, type InteractiveComponentEntry } from './registry.js';

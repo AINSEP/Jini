@@ -31,8 +31,44 @@ import { useInteractiveHtmlEditor, type InteractiveEditorOptions } from '../hook
  * get right once — not something every host integrating it should have to rediscover and patch in
  * its own stylesheet.
  *
- * Host predicates and labels identify protected embeds; canvas styling and decoration are
- * applied after source preparation. See `canvas-content-wrapper.ts` for the model/DOM boundary.
+ * **This component has zero knowledge of any host's embed/placeholder conventions.** `isProtectedElement`
+ * is an optional predicate the caller supplies to turn specific elements (identified however the
+ * caller likes) into atomic blocks: their content can never be edited, dropped into or styled, but a
+ * click selects the element itself (never the block around it), and it can be deliberately moved,
+ * copied or deleted. Runtime/native and author-opted blocks are always protected; the predicate
+ * adds host-owned embed recognition.
+ * `describeEmbedPlaceholder` is the same idea for a second, independent concern: recognizing an
+ * unresolved embed marker and labeling it for `../../canvas-embed-placeholders.ts`'s explicit
+ * placeholder card. See `@jini-ai/admin/react`'s `InteractiveHtmlEditor` for a worked example of both:
+ * it composes this primitive with a predicate recognizing the host product's legacy `data-embed-type` convention
+ * for the first, and a describer recognizing the current `data-embed-config` convention for the
+ * second.
+ *
+ * ## Styling contract
+ *
+ * This component imports GrapesJS's own vendor stylesheet (`grapesjs/dist/css/grapes.min.css`),
+ * because GrapesJS's canvas/RTE chrome does not render usably without it. This is not authored
+ * product styling a host would want to override — it is a third-party editor's own required CSS, the
+ * same category of dependency as shipping a `<video>` element would carry the browser's native
+ * controls chrome. The host's own `.interactive-html-editor` wrapper class is still available for
+ * layout (sizing, borders) it wants to apply.
+ *
+ * Styling the EDITED DOCUMENT is a separate concern, and the host's: `canvasStyling` supplies the
+ * stylesheets and raw CSS the canvas document itself renders against, so `html` is edited looking
+ * the way it will publish instead of against browser defaults. Neither half reaches `onChange` —
+ * GrapesJS keeps `canvas.styles`/`canvas.frameStyle` out of its exported code, and
+ * `useInteractiveHtmlEditor`'s `serializeEditorContent` builds its output from the component tree
+ * and the `CssComposer`, neither of which these touch. Omit it to edit against browser defaults on
+ * GrapesJS's white canvas, which is what every caller got before the option existed. See
+ * `../../canvas-style.ts` for why supplying it also has to displace GrapesJS's own default canvas
+ * background.
+ *
+ * `canvasStyling.contentWrapper` adds a third half to that same contract: the real DOM ancestor chain
+ * (e.g. `<main><article class="post-detail wrap">`) the host's own page template wraps `html` in, so
+ * the canvas centers/pads content the same way the published page does instead of full-bleed. Also
+ * never reaches `onChange` — see `../../canvas-content-wrapper.ts`'s file header for why that is
+ * guaranteed by WHEN it is applied (against the live canvas, after GrapesJS has already parsed
+ * `html`), not by a strip-on-export step.
  */
 export interface InteractiveHtmlEditorProps extends InteractiveEditorOptions {
   /** The document to load into the editor. Read once, at mount — see this file's header and
@@ -44,13 +80,22 @@ export interface InteractiveHtmlEditorProps extends InteractiveEditorOptions {
    *  session that is still open — see `InteractiveHtmlEditorHandle`. */
   onChange: (html: string) => void;
   className?: string;
-  /** Adds host-owned atomic blocks to runtime protection. Read once at mount; blocks remain
-   * selectable for deliberate move/copy/delete and HTML navigation. */
+  /** Identifies elements whose content must never be edited or dropped into inside the editor. Each
+   *  one is selectable as a single block that can be deliberately moved, copied or deleted. Read once, at mount, same as `html`. Predicates that check attributes should use
+   *  `hasAttributeOnAnyNodeShape` from `@jini-ai/core/primitives` rather than `el.hasAttribute`
+   *  directly: it reads attributes on both live DOM elements and parser node shapes. Omit for runtime/native blocks only. */
   isProtectedElement?: (el: Element) => boolean;
-  /** Host document styles and wrapper, read once at mount and excluded from saved HTML. */
+  /** CSS to render the edited document against inside the editing canvas, so the operator sees
+   *  roughly what the document publishes as rather than browser defaults. Read once, at mount, same
+   *  as `html`. Never part of `onChange`'s output — see this file's "Styling contract" section. */
   canvasStyling?: CanvasStyling;
-  /** Labels host-owned embed markers for canvas cards. Undefined leaves a marker untouched.
-   * Read once at mount; runtime/native cards work without it. */
+  /** Identifies elements that are unresolved embed markers, so the canvas can decorate each one with
+   *  an explicit placeholder card instead of leaving it an empty, unlabeled element (or whatever
+   *  fallback content it authored) — see `../../canvas-embed-placeholders.ts`'s own file header for
+   *  the export-safety argument. Read once, at mount, same as `isProtectedElement`. Returning
+   *  `undefined` for an element means "not a marker this host owns" — left completely untouched.
+   *  Omit for runtime/native cards only. This component has the same zero knowledge
+   *  of any host's marker convention that `isProtectedElement` documents above. */
   describeEmbedPlaceholder?: (el: Element) => CanvasEmbedPlaceholderDescriptor | undefined;
 }
 

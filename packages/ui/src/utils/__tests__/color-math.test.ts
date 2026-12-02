@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hexToRgb, luminance, normalizeHex, readableTextColor } from '../color-math.js';
+import { hexToRgb, luminance, mixHex, normalizeHex, readableTextColor, toHexByte } from '../color-math.js';
 
 describe('normalizeHex', () => {
   it('returns null for undefined', () => {
@@ -67,6 +67,54 @@ describe('luminance', () => {
     expect(luminance({ hex: '#00ff00' })).toBeCloseTo(0.7152, 4);
     expect(luminance({ hex: '#ff0000' })).toBeCloseTo(0.2126, 4);
     expect(luminance({ hex: '#0000ff' })).toBeCloseTo(0.0722, 4);
+  });
+});
+
+describe('toHexByte', () => {
+  it('formats a mid-range value as a padded 2-digit hex byte', () => {
+    expect(toHexByte({ value: 128 })).toBe('80');
+  });
+
+  it('pads single-hex-digit values with a leading zero', () => {
+    expect(toHexByte({ value: 5 })).toBe('05');
+  });
+
+  it('clamps negative values to 0', () => {
+    expect(toHexByte({ value: -50 })).toBe('00');
+  });
+
+  it('clamps values above 255 to 255', () => {
+    expect(toHexByte({ value: 999 })).toBe('ff');
+  });
+});
+
+describe('mixHex', () => {
+  it('returns the first color at weight 1', () => {
+    expect(mixHex({ hex: '#ff0000', other: '#0000ff', weight: 1 })).toBe('#ff0000');
+  });
+
+  it('returns the second color at weight 0', () => {
+    expect(mixHex({ hex: '#ff0000', other: '#0000ff', weight: 0 })).toBe('#0000ff');
+  });
+
+  it('returns the midpoint at weight 0.5', () => {
+    expect(mixHex({ hex: '#000000', other: '#ffffff', weight: 0.5 })).toBe('#808080');
+  });
+
+  it('clamps a weight above 1 to 1', () => {
+    expect(mixHex({ hex: '#ff0000', other: '#0000ff', weight: 5 })).toBe('#ff0000');
+  });
+
+  it('clamps a negative weight to 0', () => {
+    expect(mixHex({ hex: '#ff0000', other: '#0000ff', weight: -5 })).toBe('#0000ff');
+  });
+
+  it('falls back to black when the first color fails to decode', () => {
+    expect(mixHex({ hex: 'nope', other: '#ffffff', weight: 1 })).toBe('#000000');
+  });
+
+  it('falls back to white when the second color fails to decode', () => {
+    expect(mixHex({ hex: '#000000', other: 'nope', weight: 0 })).toBe('#ffffff');
   });
 });
 

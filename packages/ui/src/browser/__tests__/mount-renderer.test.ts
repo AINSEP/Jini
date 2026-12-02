@@ -1,6 +1,6 @@
 /**
  * @file Coverage for `mount-renderer.ts`: the app is rendered into the element the page ships
- * (id `root`), and a missing host element is an error naming that
+ * (default id `root`, or a caller-chosen id), and a missing host element is an error naming that
  * element, with no root created. Small fakes for `document` and `createRoot`; no module mocks.
  */
 import { test } from 'vitest';
@@ -36,14 +36,24 @@ function fakeHost(elements: Record<string, Element>): FakeHost {
 }
 
 const rootElement = { id: 'root' } as unknown as Element;
+const otherElement = { id: 'shell' } as unknown as Element;
 const app = { type: 'App' };
 
-test('renders the app into #root', () => {
-  const host = fakeHost({ root: rootElement });
-  mountRenderer({ document: host.document, createRoot: host.createRoot, app: app as never });
+test('renders the app into #root by default and returns the root it created', () => {
+  const host = fakeHost({ root: rootElement, shell: otherElement });
+  const root = mountRenderer({ document: host.document, createRoot: host.createRoot, app: app as never });
   assert.deepEqual(host.lookups, ['root']);
   assert.equal(host.created.length, 1);
   assert.equal(host.created[0], rootElement);
+  assert.deepEqual(host.rendered, [app]);
+  assert.equal(typeof root.render, 'function');
+});
+
+test('a caller-chosen rootId selects that element instead', () => {
+  const host = fakeHost({ root: rootElement, shell: otherElement });
+  mountRenderer({ document: host.document, createRoot: host.createRoot, app: app as never }, { rootId: 'shell' });
+  assert.deepEqual(host.lookups, ['shell']);
+  assert.equal(host.created[0], otherElement);
   assert.deepEqual(host.rendered, [app]);
 });
 
@@ -52,6 +62,10 @@ test('a missing host element throws an error naming it, and no root is created',
   assert.throws(
     () => mountRenderer({ document: host.document, createRoot: host.createRoot, app: app as never }),
     { message: 'renderer: #root missing from index.html' },
+  );
+  assert.throws(
+    () => mountRenderer({ document: host.document, createRoot: host.createRoot, app: app as never }, { rootId: 'shell' }),
+    { message: 'renderer: #shell missing from index.html' },
   );
   assert.deepEqual(host.created, []);
   assert.deepEqual(host.rendered, []);

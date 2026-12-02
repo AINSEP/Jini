@@ -10,26 +10,27 @@ export interface HtmlPreviewState { document: string; loading: boolean; error: s
  */
 export function useDebouncedHtmlPreview(
   { source, render }: { source: string; render: HtmlPreviewPort },
-  { delayMs = 400 }: { delayMs?: number } = {},
+  { revision = '', delayMs = 400 }: { revision?: string; delayMs?: number } = {},
 ): HtmlPreviewState {
-  // `settled` names the source the stored result belongs to, so `loading` and a stale
+  // `settled` names the source+revision the stored result belongs to, so `loading` and a stale
   // error are derived during render. Setting state from the effect on every keystroke left a
   // pending update after each commit, and ~50 fast keystrokes then tripped React's nested-update
   // limit, which dropped that keystroke from the host's controlled input.
+  const key = JSON.stringify([source, revision]);
   const [state, setState] = useState<{ document: string; error: string | null; settled: string | null }>({ document: '', error: null, settled: null });
   useEffect(() => {
     let current = true;
     const controller = new AbortController();
-    const fail = () => { if (current) setState(previous => ({ ...previous, error: 'Preview unavailable.', settled: source })); };
+    const fail = () => { if (current) setState(previous => ({ ...previous, error: 'Preview unavailable.', settled: key })); };
     const timer = setTimeout(() => {
       // Promise.resolve also maps a synchronously throwing host adapter to the error state.
       void Promise.resolve().then(() => render({ source }, { signal: controller.signal })).then(
-        document => { if (current) setState({ document, error: null, settled: source }); },
+        document => { if (current) setState({ document, error: null, settled: key }); },
         fail,
       );
     }, delayMs);
     return () => { current = false; clearTimeout(timer); controller.abort(); };
-  }, [source, render, delayMs]);
-  const settled = state.settled === source;
+  }, [key, source, render, delayMs]);
+  const settled = state.settled === key;
   return { document: state.document, loading: !settled, error: settled ? state.error : null };
 }

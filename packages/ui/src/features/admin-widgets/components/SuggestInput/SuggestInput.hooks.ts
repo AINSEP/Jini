@@ -30,18 +30,19 @@ export interface SuggestInputController {
   handleKey: (key: string) => { consumed: boolean; picked?: string | undefined };
 }
 
-/** Suggestions containing `typed` (case-insensitive), in their given order. */
-export function matchSuggestions({ typed, suggestions }: { typed: string; suggestions: readonly string[] }, _optional: Record<string, never> = {}): string[] {
+/** Suggestions containing `typed` (case-insensitive), in their given order; capped at `limit` only when one is given. */
+export function matchSuggestions({ typed, suggestions }: { typed: string; suggestions: readonly string[] }, { limit }: { limit?: number | undefined } = {}): string[] {
   const needle = typed.trim().toLowerCase();
-  return needle ? suggestions.filter((s) => s.toLowerCase().includes(needle)) : [...suggestions];
+  const hits = needle ? suggestions.filter((s) => s.toLowerCase().includes(needle)) : [...suggestions];
+  return limit === undefined ? hits : hits.slice(0, limit);
 }
 
 /** @complexity O(n) over `suggestions` per render. */
-export function useSuggestInput({ value, suggestions }: { value: string; suggestions: readonly string[] }, _optional: Record<string, never> = {}): SuggestInputController {
+export function useSuggestInput({ value, suggestions }: { value: string; suggestions: readonly string[] }, { limit }: { limit?: number | undefined } = {}): SuggestInputController {
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(-1);
   const [scrollTarget, setScrollTarget] = useState<{ index: number } | null>(null);
-  const matches = matchSuggestions({ typed: value, suggestions });
+  const matches = matchSuggestions({ typed: value, suggestions }, { limit });
   const visible = open && matches.length > 0;
   const current = highlighted < matches.length ? highlighted : -1;
   const close = () => { setOpen(false); setHighlighted(-1); };

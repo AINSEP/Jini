@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createKit } from '../kit.js';
-import { runKitConformance } from './support/driver.js';
+import { runKitConformance } from '../testing/driver.js';
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 describe('native kit conformance', () => {
   it('passes every non-browser case, with every implemented component represented', async () => {

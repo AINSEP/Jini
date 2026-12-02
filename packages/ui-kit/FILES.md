@@ -2,7 +2,7 @@
 
 All paths below are relative to `packages/ui-kit/`. Authored files are listed individually. `dist/` is generated and gitignored; package-local dependency links are temporary development setup. The only authored edit outside this directory is `scripts/check-package-layers.ts`: add ui-kit at L1.
 
-## Authored files (47)
+## Authored files (50)
 
 - `DELIVERY.md`
 - `FILES.md`
@@ -43,6 +43,9 @@ All paths below are relative to `packages/ui-kit/`. Authored files are listed in
 - `src/react/native/Navigation.tsx`
 - `src/react/native/index.ts`
 - `src/react/native/styles.css`
+- `src/react/testing/driver.ts`
+- `src/react/testing/index.ts`
+- `src/testing/scenarios.ts`
 - `src/react/types.ts`
 - `tsconfig.build.json`
 - `tsconfig.json`

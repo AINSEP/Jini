@@ -268,7 +268,7 @@ describe('scriptblocks use the existing card and bounded canvas-only geometry', 
     const original = marker.outerHTML;
     applyCanvasEmbedPlaceholders({ body, describe: el => el === marker ? {
       kindLabel: 'Animation · Kuinetic', identityLabel: '#ring', presentation: 'runtime',
-      guidanceLabel: 'Locked · Edit in HTML · Preview plays it',
+      guidanceLabel: 'Locked · Edit in HTML · Preview plays it', declaredHeight: 4000,
     } : undefined });
     const card = marker.parentElement!;
     expect(card.textContent).toBe('Animation · Kuinetic#ringLocked · Edit in HTML · Preview plays it');
@@ -367,14 +367,14 @@ describe('W5 placeholder characterization', () => {
   });
 
   it('leaves runtime geometry intact when re-description returns no runtime presentation', () => {
-    const body = bodyWith('<canvas height="300"></canvas>');
+    const body = bodyWith('<canvas></canvas>');
     const marker = body.firstElementChild!;
-    const runtime: CanvasEmbedPlaceholderDescriptor = { kindLabel: 'Canvas', identityLabel: 'c', presentation: 'runtime' };
+    const runtime: CanvasEmbedPlaceholderDescriptor = { kindLabel: 'Canvas', identityLabel: 'c', presentation: 'runtime', declaredHeight: 300 };
     applyCanvasEmbedPlaceholders({ body, describe: el => el === marker ? runtime : undefined });
     const card = marker.parentElement!;
     applyCanvasEmbedPlaceholders({ body, describe: () => undefined });
     expect(card.style.height).toBe('300px');
-    applyCanvasEmbedPlaceholders({ body, describe: el => el === marker ? { ...runtime, presentation: 'embed' } : undefined });
+    applyCanvasEmbedPlaceholders({ body, describe: el => el === marker ? { ...runtime, presentation: 'embed', declaredHeight: 500 } : undefined });
     expect(card.style.height).toBe('300px');
     expect(marker.parentElement).toBe(card);
   });

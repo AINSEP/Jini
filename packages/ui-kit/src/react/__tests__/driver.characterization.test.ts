@@ -6,10 +6,10 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createKit } from '../kit.js';
 import type { AgentAttrsPort } from '../../attrs.js';
-import type { ConformanceExpectation, KitScenario } from './support/scenarios.js';
-import { kitConformanceScenarios } from './support/scenarios.js';
-import { reactConformanceDriver, runKitConformance } from './support/driver.js';
-import type { KitConformanceDriver } from './support/driver.js';
+import type { ConformanceExpectation, KitScenario } from '../../testing/scenarios.js';
+import { kitConformanceScenarios } from '../../testing/scenarios.js';
+import { reactConformanceDriver, runKitConformance } from '../testing/driver.js';
+import type { KitConformanceDriver } from '../testing/driver.js';
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 afterEach(() => vi.unstubAllGlobals());

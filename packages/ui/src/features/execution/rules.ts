@@ -2,6 +2,7 @@ import { isAllowedEndpointUrl } from '../../utils/endpoint-policy.js';
 import {
   API_KEY_CROSS_VENDOR_WARNING,
   API_KEY_TOO_SHORT_WARNING,
+  CUSTOM_PRESET_ID,
   MIN_PLAUSIBLE_API_KEY_LENGTH,
 } from './constants.js';
 import type {
@@ -757,4 +758,41 @@ export function modelIdForReasoningLevel({ group, level }: { group: ReasoningMod
   if (group.bareModelId !== undefined) return group.bareModelId;
   const first = group.levels[0];
   return first ? (group.modelIdByLevel[first.id] ?? group.baseId) : group.baseId;
+}
+
+/** The synthetic "Custom" preset, so the picker always has a manual escape
+ *  hatch even when a host supplies zero presets. */
+export function customPreset({ protocol }: { protocol: ByokConfig['protocol'] }, { title = 'Custom' }: { title?: string | undefined } = {}): ProviderPreset {
+  return {
+    id: CUSTOM_PRESET_ID,
+    title,
+    protocol,
+    baseUrl: '',
+    preferredModels: [],
+    custom: true,
+  };
+}
+
+/** Presets that speak the given protocol, excluding the custom entry. */
+export function presetsForProtocol(
+  { presets, protocol }: { presets: readonly ProviderPreset[]; protocol: ByokConfig['protocol'] },
+  _optional: Record<string, never> = {},
+): readonly ProviderPreset[] {
+  return presets.filter((preset) => !preset.custom && preset.protocol === protocol);
+}
+
+/** Switching protocol by hand drops the preset selection (the old preset no
+ *  longer speaks this protocol) and keeps operator-entered endpoints. Hosts
+ *  seed endpoints through presets; protocol selection never chooses a vendor. */
+export function nextConfigForProtocolSelect(
+  { config, protocol }: { config: ByokConfig; protocol: ByokConfig['protocol'] },
+  _optional: Record<string, never> = {},
+): ByokConfig {
+  if (config.protocol === protocol) return config;
+  return {
+    ...config,
+    protocol,
+    providerId: null,
+    baseUrl: config.baseUrl.trim() ? config.baseUrl : '',
+  };
 }
