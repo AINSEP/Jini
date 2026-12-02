@@ -1,3 +1,4 @@
+import type { UserManagementMessages } from "../messages.js";
 import { describe, expect, test } from "vitest";
 
 import { createSessionForPrincipal, login, logout, validateSession } from "../auth-service.js";
@@ -13,6 +14,8 @@ import { buildTraceHarness, WORKSPACE, type TraceHarness } from "./identity-call
  * port-call trace, so a refactor that reorders a lookup, short-circuits differently, or leaks a
  * different message per failure (a user-enumeration signal) fails here.
  */
+
+const CUSTOM: UserManagementMessages = { invalidCredentials: "custom-bad-creds", invalidSessionTtl: "custom-bad-ttl" };
 
 function depsOf(h: TraceHarness): AuthServiceDeps {
   return { repos: h.repos, hasher: h.hasher, clock: h.clock, idGen: h.idGen, tokens: h.tokens };
@@ -36,8 +39,9 @@ async function addUser(h: TraceHarness, options: { status?: PrincipalStatus; wit
 async function loginRefusal(
   h: TraceHarness,
   input: { username: string; password: string },
+  optional: { messages?: UserManagementMessages } = {},
 ): Promise<unknown> {
-  return login({ deps: depsOf(h), input: { workspaceId: WORKSPACE, ...input } }).then(
+  return login({ deps: depsOf(h), input: { workspaceId: WORKSPACE, ...input } }, optional).then(
     () => "resolved",
     (error: unknown) => error,
   );
@@ -61,6 +65,14 @@ describe("login refusals", () => {
       expect(error).toBeInstanceOf(AuthInvalidCredentialsError);
       expect((error as Error).message).toBe("invalid username or password");
       expect(h.calls).toEqual(c.trace);
+    });
+
+    test(`${c.name}: host-supplied message is used`, async () => {
+      const h = buildTraceHarness();
+      if (c.setup) await addUser(h, c.setup);
+      const error = await loginRefusal(h, c.input, { messages: CUSTOM });
+      expect(error).toBeInstanceOf(AuthInvalidCredentialsError);
+      expect((error as Error).message).toBe("custom-bad-creds");
     });
   }
 });
@@ -101,12 +113,12 @@ describe("login success", () => {
   test("an invalid sessionTtlMs refuses AFTER credentials verify and before any session write", async () => {
     const h = buildTraceHarness();
     await addUser(h);
-    const error = await login({ deps: depsOf(h), input: { workspaceId: WORKSPACE, username: "ed", password: "pw" } }, { sessionTtlMs: 0 }).then(
+    const error = await login({ deps: depsOf(h), input: { workspaceId: WORKSPACE, username: "ed", password: "pw" } }, { sessionTtlMs: 0, messages: CUSTOM }).then(
       () => "resolved",
       (e: unknown) => e,
     );
     expect(error).toBeInstanceOf(RangeError);
-    expect((error as Error).message).toBe("sessionTtlMs must be positive and finite");
+    expect((error as Error).message).toBe("custom-bad-ttl");
     expect(h.calls).toEqual(["users.findByUsername", "principals.findById", "hasher.verify"]);
   });
 });
@@ -152,14 +164,12 @@ describe("validateSession", () => {
   test("expiry is exclusive: valid 1ms before expiresAt, null exactly at it", async () => {
     const h = buildTraceHarness("2026-07-10T00:00:00.000Z");
     const rawToken = await withSession(h);
-    h.setNow("2026-07-10T00:00:00.999Z");
-    const before = await validateSession({ deps: depsOf(h), input: { workspaceId: WORKSPACE, rawToken } });
+    const before = await validateSession({ deps: depsOf(h), input: { workspaceId: WORKSPACE, rawToken } }, { nowIso: "2026-07-10T00:00:00.999Z" });
     expect(before?.principal.id).toBe("p-1");
-    h.setNow("2026-07-10T00:00:01.000Z");
-    expect(await validateSession({ deps: depsOf(h), input: { workspaceId: WORKSPACE, rawToken } })).toBeNull();
+    expect(await validateSession({ deps: depsOf(h), input: { workspaceId: WORKSPACE, rawToken } }, { nowIso: "2026-07-10T00:00:01.000Z" })).toBeNull();
   });
 
-  test("uses the injected clock", async () => {
+  test("uses the clock when nowIso is omitted", async () => {
     const h = buildTraceHarness("2026-07-10T00:00:00.000Z");
     const rawToken = await withSession(h);
     h.setNow("2026-07-10T00:00:05.000Z");
@@ -169,15 +179,13 @@ describe("validateSession", () => {
   test("a disabled bound principal resolves null", async () => {
     const h = buildTraceHarness();
     const rawToken = await withSession(h, "disabled");
-    h.setNow("2026-07-10T00:00:00.500Z");
-    expect(await validateSession({ deps: depsOf(h), input: { workspaceId: WORKSPACE, rawToken } })).toBeNull();
+    expect(await validateSession({ deps: depsOf(h), input: { workspaceId: WORKSPACE, rawToken } }, { nowIso: "2026-07-10T00:00:00.500Z" })).toBeNull();
   });
 
   test("a missing bound principal resolves null", async () => {
     const h = buildTraceHarness();
     const { rawToken } = await createSessionForPrincipal({ deps: depsOf(h), input: { workspaceId: WORKSPACE, principalId: "ghost" } }, { sessionTtlMs: 1000 });
-    h.setNow("2026-07-10T00:00:00.500Z");
-    expect(await validateSession({ deps: depsOf(h), input: { workspaceId: WORKSPACE, rawToken } })).toBeNull();
+    expect(await validateSession({ deps: depsOf(h), input: { workspaceId: WORKSPACE, rawToken } }, { nowIso: "2026-07-10T00:00:00.500Z" })).toBeNull();
   });
 });
 

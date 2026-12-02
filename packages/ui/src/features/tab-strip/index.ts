@@ -31,7 +31,7 @@ export { TabStrip } from './react/components/TabStrip.js';
 export type { TabStripProps } from './react/components/TabStrip.js';
 export { TabBar } from './react/components/TabBar.js';
 export type { TabBarProps, TabBarTab } from './react/components/TabBar.js';
-export { useTabBarKeyboard, resolveTabBarTabIndex } from './react/components/TabBar.hooks.js';
+export { useTabBarKeyboard, resolveTabBarTabIndex, resolveTabBarKeyTarget } from './react/components/TabBar.hooks.js';
 
 export { tabOverflow, revealActiveTab, navigateTabList } from './scrollable.js';
 export { useScrollableTabStrip } from './react/hooks/useScrollableTabStrip.js';

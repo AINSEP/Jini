@@ -1,8 +1,9 @@
-// Retain exact scanner metadata and location diagnostics after retiring the strict parser wrapper.
+// Scan additions: exact region expectations now include tag/outer offsets. Comment/script examples
+// intentionally succeed after the binding review raw-mention fix; all other strict refusals remain.
 import { defaultTreeAdapter, html as parse5Html, parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { scanHtmlRegions } from "../parse5-region-parser.js";
+import { createParse5RegionParser, scanHtmlRegions } from "../parse5-region-parser.js";
 
 // Real parse5 handles ordinary fixtures; only location-defense cases replace its tree output.
 vi.mock("parse5", async (importOriginal) => {
@@ -12,23 +13,22 @@ vi.mock("parse5", async (importOriginal) => {
 
 afterEach(() => vi.mocked(parseFragment).mockReset());
 
-function expectDiagnostic(
+function expectRejected(
   { html, reason }: { readonly html: string; readonly reason: string },
   _options: Record<string, never> = {},
 ): void {
-  const scan = scanHtmlRegions({ html });
-  expect(scan.regions.find(region => region.problem !== undefined)?.problem ?? scan.documentProblem).toBe(reason);
+  const parser = createParse5RegionParser();
+  expect(() => parser.findRegions({ html })).toThrow(new Error(reason));
+  expect(parser.checkWellFormed({ html })).toEqual({ ok: false, reason });
 }
 
 describe("L189 — region analysis characterization", () => {
   test.each(["", "text<!-- comment --><div>untagged<span>child</span></div>"])(
-    "returns an empty list without diagnostics for a fragment with no handle: %j",
+    "returns an empty list and accepts a fragment with no handle: %j",
     (html) => {
-      const scan = scanHtmlRegions({ html });
-      expect(scan.regions).toEqual([]);
-      expect(scan.parseErrorReasons).toEqual([]);
-      expect(scan.documentProblem).toBeUndefined();
-      expect(scan.regions.every(region => region.problem === undefined)).toBe(true);
+      const parser = createParse5RegionParser();
+      expect(parser.findRegions({ html })).toEqual([]);
+      expect(parser.checkWellFormed({ html })).toEqual({ ok: true });
     },
   );
 
@@ -39,21 +39,21 @@ describe("L189 — region analysis characterization", () => {
     { attributes: ' data-agent-role="" data-agent-label=""', metadata: { role: "", label: "" } },
     { attributes: ' data-agent-role="region" data-agent-label="Hero"', metadata: { role: "region", label: "Hero" } },
   ])("preserves metadata presence and empty values: $attributes", ({ attributes, metadata }) => {
+    const parser = createParse5RegionParser();
     const html = `<section data-agent-element="hero"${attributes}>😀&amp;</section>`;
     const innerStart = html.indexOf("😀");
-    expect(scanHtmlRegions({ html }).regions).toEqual([
+    expect(parser.findRegions({ html })).toEqual([
       { handle: "hero", tag: "section", start: 0, end: html.length, innerStart, innerEnd: innerStart + "😀&amp;".length, ...metadata },
     ]);
-    expect(scanHtmlRegions({ html }).parseErrorReasons).toEqual([]);
-    expect(scanHtmlRegions({ html }).documentProblem).toBeUndefined();
-    expect(scanHtmlRegions({ html }).regions.every(region => region.problem === undefined)).toBe(true);
+    expect(parser.checkWellFormed({ html })).toEqual({ ok: true });
   });
 
   test("walks nested template content and preserves duplicate, invalid and empty handles", () => {
+    const parser = createParse5RegionParser();
     const html = '<template data-agent-element="outer"><div data-agent-element="dup">A</div>' +
       '<template><span data-agent-element="dup">B</span></template></template>' +
       '<div data-agent-element="Not Valid!">C</div><div data-agent-element="">D</div>';
-    const regions = scanHtmlRegions({ html }).regions;
+    const regions = parser.findRegions({ html });
     expect(regions.map((region) => ({ handle: region.handle, content: html.slice(region.innerStart, region.innerEnd) })))
       .toEqual([
         { handle: "outer", content: '<div data-agent-element="dup">A</div><template><span data-agent-element="dup">B</span></template>' },
@@ -62,18 +62,15 @@ describe("L189 — region analysis characterization", () => {
         { handle: "Not Valid!", content: "C" },
         { handle: "", content: "D" },
       ]);
-    expect(scanHtmlRegions({ html }).parseErrorReasons).toEqual([]);
-    expect(scanHtmlRegions({ html }).documentProblem).toBeUndefined();
-    expect(scanHtmlRegions({ html }).regions.every(region => region.problem === undefined)).toBe(true);
+    expect(parser.checkWellFormed({ html })).toEqual({ ok: true });
   });
 
   test("reports an empty-valued bare handle attribute even though the raw scan counts no assignment", () => {
+    const parser = createParse5RegionParser();
     const html = "<div data-agent-element>x</div>";
     const innerStart = html.indexOf(">") + 1;
-    expect(scanHtmlRegions({ html }).regions).toEqual([{ handle: "", tag: "div", start: 0, end: html.length, innerStart, innerEnd: innerStart + 1 }]);
-    expect(scanHtmlRegions({ html }).parseErrorReasons).toEqual([]);
-    expect(scanHtmlRegions({ html }).documentProblem).toBeUndefined();
-    expect(scanHtmlRegions({ html }).regions.every(region => region.problem === undefined)).toBe(true);
+    expect(parser.findRegions({ html })).toEqual([{ handle: "", tag: "div", start: 0, end: html.length, innerStart, innerEnd: innerStart + 1 }]);
+    expect(parser.checkWellFormed({ html })).toEqual({ ok: true });
   });
 
   test.each([
@@ -81,22 +78,21 @@ describe("L189 — region analysis characterization", () => {
     "<div data-agent-element='hero'>x</div>",
     "<div data-agent-element=hero>x</div>",
   ])("matches raw attributes regardless of case, spacing and quoting: %s", (html) => {
+    const parser = createParse5RegionParser();
     const innerStart = html.indexOf(">") + 1;
-    expect(scanHtmlRegions({ html }).regions).toEqual([{ handle: "hero", tag: "div", start: 0, end: html.length, innerStart, innerEnd: innerStart + 1 }]);
-    expect(scanHtmlRegions({ html }).parseErrorReasons).toEqual([]);
-    expect(scanHtmlRegions({ html }).documentProblem).toBeUndefined();
-    expect(scanHtmlRegions({ html }).regions.every(region => region.problem === undefined)).toBe(true);
+    expect(parser.findRegions({ html })).toEqual([{ handle: "hero", tag: "div", start: 0, end: html.length, innerStart, innerEnd: innerStart + 1 }]);
+    expect(parser.checkWellFormed({ html })).toEqual({ ok: true });
   });
 
-  test("diagnoses a tagged void element with its specific diagnostic", () => {
-    expectDiagnostic({
+  test("refuses a tagged void element with its specific diagnostic", () => {
+    expectRejected({
       html: '<img data-agent-element="pic">',
       reason: '"pic" tags a <img> element, which is void and has no inner content — void elements cannot be a data-agent-element region',
     });
   });
 
-  test("retains the first location diagnostic alongside later tagged nodes and parse errors", () => {
-    expectDiagnostic({
+  test("keeps the first location problem ahead of later tagged nodes, raw mismatch and parse errors", () => {
+    expectRejected({
       html: '<div data-agent-element="good">ok</div><img data-agent-element="first">' +
         '<br data-agent-element="later"><span>untagged</span><div data-agent-element="last">ok</div id="oops">' +
         '<!-- data-agent-element="example" -->',
@@ -104,16 +100,16 @@ describe("L189 — region analysis characterization", () => {
     });
   });
 
-  test("diagnoses an unclosed tagged container with its boundary diagnostic", () => {
-    expectDiagnostic({
+  test("refuses an unclosed tagged container with its boundary diagnostic", () => {
+    expectRejected({
       html: '<div data-agent-element="hero">unclosed',
       reason: 'a "data-agent-element" region ("hero") has no closing tag the parser could ' +
         "locate — its content boundaries cannot be determined safely. Close the tag explicitly.",
     });
   });
 
-  test("diagnoses a dropped table-only region even after an otherwise valid region", () => {
-    expectDiagnostic({
+  test("refuses a dropped table-only region even after an otherwise valid region", () => {
+    expectRejected({
       html: '<div data-agent-element="good">ok</div><td data-agent-element="lost">bad</td>',
       reason: "the source mentions data-agent-element 2 time(s) but only 1 could be located in the parsed document — the parser's error-recovery " +
         "rules likely dropped one entirely (a common cause: a table-only tag, such as <td>, used " +
@@ -128,20 +124,23 @@ describe("L189 — region analysis characterization", () => {
   ])("ignores a raw attribute example without a tagged element: %s", (html) => {
     // The old conservative false positive broke reads of pages containing authoring examples.
     // parse5 locations now blank comments/script text before checking for genuinely dropped nodes.
-    expect(scanHtmlRegions({ html }).regions).toEqual([]);
-    expect(scanHtmlRegions({ html }).parseErrorReasons).toEqual([]);
-    expect(scanHtmlRegions({ html }).documentProblem).toBeUndefined();
-    expect(scanHtmlRegions({ html }).regions.every(region => region.problem === undefined)).toBe(true);
+    const parser = createParse5RegionParser();
+    expect(parser.findRegions({ html })).toEqual([]);
+    expect(parser.checkWellFormed({ html })).toEqual({ ok: true });
   });
 
-  test("returns located regions alongside parse errors", () => {
+  test("findRegions still returns located regions when checkWellFormed reports a parse error", () => {
+    const parser = createParse5RegionParser();
     const html = '<div data-agent-element="hero">hi</div id="oops">';
-    expect(scanHtmlRegions({ html }).regions).toEqual([{ handle: "hero", tag: "div", start: 0, end: html.length, innerStart: 31, innerEnd: 33 }]);
-    expect(scanHtmlRegions({ html }).parseErrorReasons).toEqual(["end tag with attributes near character 48"]);
+    expect(parser.findRegions({ html })).toEqual([{ handle: "hero", tag: "div", start: 0, end: html.length, innerStart: 31, innerEnd: 33 }]);
+    expect(parser.checkWellFormed({ html })).toEqual({
+      ok: false,
+      reason: "the document does not parse cleanly: end tag with attributes near character 48",
+    });
   });
 
   test.each(["null", "undefined", "missing start tag"] as const)(
-    "diagnoses a parser-provided tagged element with %s location",
+    "refuses a parser-provided tagged element with %s location",
     (kind) => {
       // These are legal shapes in parse5's public tree types, not a claim about a recovery fixture.
       const fragment = defaultTreeAdapter.createDocumentFragment();
@@ -154,9 +153,9 @@ describe("L189 — region analysis characterization", () => {
       if (kind === "null") element.sourceCodeLocation = null;
       if (kind === "missing start tag") element.sourceCodeLocation = location;
       defaultTreeAdapter.appendChild(fragment, element);
-      vi.mocked(parseFragment).mockReturnValueOnce(fragment);
+      vi.mocked(parseFragment).mockReturnValueOnce(fragment).mockReturnValueOnce(fragment);
 
-      expectDiagnostic({
+      expectRejected({
         html: '<div data-agent-element="lost"></div>',
         reason: 'a "data-agent-element" region ("lost") could not be located in the document — ' +
           "the parser's error-recovery rules likely dropped or repositioned it. Rewrite the document " +

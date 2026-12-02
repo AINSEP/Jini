@@ -35,3 +35,11 @@ export { RecoveryCodesCard } from './auth/RecoveryCodesCard.js';
 export { useOwnerRecoveryKit, createOwnerRecoveryKitDownload, useDesktopOwnerReset } from './auth/RecoveryCodesCard.hooks.js';
 export type { OwnerRecoveryHookArgs } from './auth/RecoveryCodesCard.hooks.js';
 export type { OwnerRecoveryPort } from './auth/owner-recovery-api.js';
+
+export { useChangeUsername } from './users/hooks/use-change-username.hooks.js';
+export { ChangeUsernameDialog } from './users/ChangeUsernameDialog.js';
+export { createUsersControllerHook } from './users/UsersPanel.hooks.js';
+export { useResetPasswordFields } from './users/hooks/use-reset-password-fields.hooks.js';
+export { passwordResetNotice } from './users/password-reset-notice.js';
+export { runPasskeyCeremony } from './auth/passkey-browser.js';
+export { saveTextFileViaDom } from './auth/RecoveryCodesCard.hooks.js';

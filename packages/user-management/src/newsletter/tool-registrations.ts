@@ -18,6 +18,7 @@ import { type AuthorizeFn, type EventBusPort, type OutboxPort } from "@jini-ai/c
 import type { PositionalMailer as MailerPort } from "@jini-ai/core/contracts/mail";
 import type { MailSenderIdentityPort } from "@jini-ai/core/contracts/site/platform-mail";
 import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
+import type { ToolContributor } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { ToolPermissionDeniedError as ForbiddenError } from "@jini-ai/core";
 import { forbiddenRule, withModelFacingErrors, type ModelFacingErrorRule } from "@jini-ai/core/model-facing-tool-errors";
@@ -182,4 +183,16 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, _surfaces
     handlers: withModelFacingErrors({ handlers, rules: NEWSLETTER_MODEL_FACING_ERRORS }),
     derivedRisk: newsletterDerivedRisk,
   });
+}
+
+/**
+ * Contributes Newsletter's AI tools to the assistant's catalog — called once by
+ * `host src/server/runtime/composition/tool-catalog-manifest.ts`'s `installFirstPartyToolContributors()`, not by importing this
+ * module. `assistant/tool-registrations.ts` no longer imports `buildNewsletterRegistrations`/
+ * `newsletterDerivedRisk` by name; this is the seam that replaced it (2026-08-17 — see
+ * `tool-contribution-registry.ts`'s header for why: this edge used to close a module cycle with
+ * `assistant`, and a one-directional `newsletter -> assistant` registration call does not).
+ */
+export function contributeNewsletterTools(_optional: Record<string, never> = {}): ToolContributor<NewsletterToolDeps, AssistantSurfaceDeps> {
+  return { domain: "newsletter", build: buildNewsletterRegistrations, risk: newsletterDerivedRisk };
 }

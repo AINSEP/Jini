@@ -25,7 +25,11 @@ export interface CampaignCounters extends JsonObject {
   unsubscribed: number;
 }
 
-/** Campaign envelope persisted by `campaign-write-service.ts`, with editorial state in revisions. */
+/**
+ * The REAL campaign row (state.spec.md §1) — the bespoke Drizzle table pair's shape
+ * (ADR-PIPE-011 Decision §2). This is what `campaign-write-service.ts`'s chokepoint persists;
+ * `CampaignFields` is the superseded ADR-034-draft shape, kept only for compile-compat.
+ */
 export interface CampaignRecord {
   id: UUID;
   workspaceId: UUID;

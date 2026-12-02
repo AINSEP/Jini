@@ -155,6 +155,9 @@ export interface UsersController {
   canManageUserTrash: boolean;
   rowCapabilities: (user: AdminIdentityUser) => UserAccountCapabilities;
   ownProfile?: AdminIdentityUser | null;
+  canRenameUser?: ((user: AdminIdentityUser) => boolean) | undefined;
+  canRenameOwnProfile?: boolean | undefined;
+  openOwnRename?: (() => void) | undefined;
   renameUserHandler?: ((required: { user: AdminIdentityUser }) => ((user: AdminIdentityUser) => void) | undefined) | undefined;
   changeUsername?: ReturnType<typeof useChangeUsername> | undefined;
   /** The user a `RowMenu` "Delete" selection is asking to confirm; `null` when the dialog is shut.

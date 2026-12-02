@@ -1,3 +1,4 @@
+import { defaultUserManagementMessages, type UserManagementMessages } from "./messages.js";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { inIdentityTransaction } from "./identity-transaction.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
@@ -53,12 +54,12 @@ function isoPlusMs(nowIso: ISODateTime, ms: number): ISODateTime {
 export async function createSessionForPrincipal(required: {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; principalId: UUID; };
-}, optional: { ip?: string | undefined; userAgent?: string | undefined; sessionTtlMs?: number | undefined } = {}): Promise<{ session: SessionRecord; rawToken: string }> {
+}, optional: { ip?: string | undefined; userAgent?: string | undefined; sessionTtlMs?: number | undefined; messages?: UserManagementMessages | undefined } = {}): Promise<{ session: SessionRecord; rawToken: string }> {
   const { deps } = required;
   const input = { ...required.input, ...optional };
   const nowIso = kernelNowIso({ clock: deps.clock });
   const sessionTtlMs = optional.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
-  if (!Number.isFinite(sessionTtlMs) || sessionTtlMs <= 0) throw new RangeError("sessionTtlMs must be positive and finite");
+  if (!Number.isFinite(sessionTtlMs) || sessionTtlMs <= 0) throw new RangeError((optional.messages ?? defaultUserManagementMessages).invalidSessionTtl);
   const rawToken = deps.tokens.newToken({});
   const session: SessionRecord = {
     id: deps.idGen.newId(),
@@ -90,9 +91,10 @@ function isActivePrincipal(principal: PrincipalRecord | null): principal is Prin
 export async function verifyCredentials(required: {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; username: string; password: string };
+  invalidCredentialsMessage: string;
 }, _options: Record<string, never> = {}): Promise<{ userRow: UserRecord; principal: PrincipalRecord }> {
-  const { deps, input } = required;
-  const refuse = (): AuthInvalidCredentialsError => new AuthInvalidCredentialsError({ message: "invalid username or password" });
+  const { deps, input, invalidCredentialsMessage } = required;
+  const refuse = (): AuthInvalidCredentialsError => new AuthInvalidCredentialsError({ message: invalidCredentialsMessage });
   const username = normalizeUsername({ raw: input.username });
   if (!username || !input.password) throw refuse();
 
@@ -124,16 +126,17 @@ export async function verifyCredentials(required: {
 export async function login(required: {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; username: string; password: string; };
-}, optional: { ip?: string; userAgent?: string; sessionTtlMs?: number } = {}): Promise<{ principal: PrincipalRecord; session: SessionRecord; rawToken: string }> {
+}, optional: { ip?: string; userAgent?: string; sessionTtlMs?: number; messages?: UserManagementMessages } = {}): Promise<{ principal: PrincipalRecord; session: SessionRecord; rawToken: string }> {
   const { deps } = required;
   const execute = async () => {
     const input = { ...required.input, ...optional };
-    const { userRow, principal } = await verifyCredentials({ deps, input });
+    const invalidCredentialsMessage = (optional.messages ?? defaultUserManagementMessages).invalidCredentials;
+    const { userRow, principal } = await verifyCredentials({ deps, input, invalidCredentialsMessage });
     if (await deps.mfaStore?.factor({ workspaceId: input.workspaceId, principalId: principal.id })) {
       throw new IdentityValidationError({ message: "This owner requires an authenticator code. Use the two-step sign-in flow to continue." });
     }
 
-    const { session, rawToken } = await createSessionForPrincipal({ deps, input: { workspaceId: input.workspaceId, principalId: principal.id } }, { ip: input.ip, userAgent: input.userAgent, sessionTtlMs: optional.sessionTtlMs });
+    const { session, rawToken } = await createSessionForPrincipal({ deps, input: { workspaceId: input.workspaceId, principalId: principal.id } }, { ip: input.ip, userAgent: input.userAgent, sessionTtlMs: optional.sessionTtlMs, messages: optional.messages });
     // Reuses the session's own `createdAt` rather than a second `kernelNowIso({ clock: clock })` call — both are
     // meant to be the same instant, and reading one avoids two clock reads ever disagreeing.
     // Targeted write, not `save({ ...userRow })`: a stale snapshot would revert a concurrent password reset.
@@ -161,9 +164,10 @@ export async function login(required: {
 export async function validateSession(required: {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; rawToken: string; };
-}): Promise<{ principal: PrincipalRecord; session: SessionRecord } | null> {
-  const { deps, input } = required;
-  const nowIso = kernelNowIso({ clock: deps.clock });
+}, optional: { nowIso?: ISODateTime } = {}): Promise<{ principal: PrincipalRecord; session: SessionRecord } | null> {
+  const { deps } = required;
+  const input = { ...required.input, ...optional };
+  const nowIso = input.nowIso ?? kernelNowIso({ clock: deps.clock });
 
   const session = await deps.repos.sessions.findByTokenHash({
     workspaceId: input.workspaceId,

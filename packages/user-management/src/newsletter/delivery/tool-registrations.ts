@@ -8,6 +8,7 @@ import { ToolInputError, type ToolHandler } from "@jini-ai/core";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import type { UserRepoPort } from "@jini-ai/core/contracts/site/user-management";
+import type { ToolContributor } from "@jini-ai/core";
 import { ToolPermissionDeniedError as ForbiddenError } from "@jini-ai/core";
 import { forbiddenRule } from "@jini-ai/core/model-facing-tool-errors";
 import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
@@ -231,4 +232,9 @@ export function buildNewsletterDeliveryRegistrations(deps: NewsletterDeliveryToo
     }
   };
   return buildDomainRegistrations({ metadata: toolMetadata, domain: "newsletter-delivery", catalogModule: "newsletter/delivery/tool-registrations.ts", catalog: indexCatalogById({ catalog: newsletterDeliveryAgentToolCatalog }), handlers: withModelFacingErrors({ handlers: guarded, rules: [forbiddenRule({ domainPrefix: "NEWSLETTER", error: ForbiddenError }), { error: NewsletterCampaignNotFoundError, code: "NEWSLETTER_CAMPAIGN_NOT_FOUND" }, { error: NewsletterCampaignNotEditableError, code: "NEWSLETTER_CAMPAIGN_NOT_EDITABLE" }, { error: NewsletterValidationError, code: "NEWSLETTER_VALIDATION_FAILED" }] }), derivedRisk: newsletterDeliveryDerivedRisk });
+}
+
+/** Registers delivery under its own key so it cannot replace the existing newsletter catalog. */
+export function contributeNewsletterDeliveryTools(_optional: Record<string, never> = {}): ToolContributor<NewsletterDeliveryToolDeps, AssistantSurfaceDeps> {
+  return { domain: "newsletter-delivery", build: buildNewsletterDeliveryRegistrations, risk: newsletterDeliveryDerivedRisk };
 }
