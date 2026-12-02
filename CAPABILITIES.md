@@ -277,6 +277,8 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/admin` | Framework-free admin panel/route/transport contracts; same owner as core. | `AdminPanel`, `resolvePanels`, `buildNav` | universal | none yet |
 | `@jini-ai/admin/core` | Panel registry, navigation, route matching, permission display rules and HTTP transport. | `AdminPanel`, `resolvePanels`, `buildNav`, `createHttpTransport` | universal | Tovu: admin |
 | `@jini-ai/admin/browser` | Browser navigation, internal-link interception and shell History API wiring. | `installInternalLinkInterceptor`, `navigate`, `readRoutePath` | browser | none yet |
+| `@jini-ai/admin/pages/page-editor-host` | Assemble page editor chrome and rules with injected UI/CMS, theme and host hooks. | `bindPageEditorHost`, `PageEditorHostBinding` | browser | Tovu: admin |
+| `@jini-ai/admin/pages/hooks/page-editor-host.hooks` | Bind page editor shell hooks and rules with injected API, theme, locale, browser and navigation ports. | `bindPageEditorHostHooks`, `PageEditorHostHooksBinding` | browser | Tovu: admin |
 | `@jini-ai/admin/react` | Admin React hooks, primitives and screens; shared controls use ui-kit. | `AdminShell`, `Sidebar`, `ConfirmButton` | browser | Tovu: admin; Jini: user-management |
 | `@jini-ai/admin/browser/shell-navigation` | Query-preserving browser navigation for the admin shell. | `createAdminShellNavigation` | browser | Tovu: admin |
 | `@jini-ai/admin/core/module` | Declare composable modules, required ports, routes and controller ownership. | `adminPort`, `defineAdminModule`, `createAdmin` | universal | Tovu: admin; Jini: user-management |

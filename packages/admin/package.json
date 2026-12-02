@@ -783,7 +783,9 @@
       "./screens/plugins/agent-plugins-binding": "browser",
       "./screens/plugins/plugins-binding": "browser",
       "./screens/providers/providers-binding": "browser",
-      "./screens/settings/external-mcp-settings-binding": "browser"
+      "./screens/settings/external-mcp-settings-binding": "browser",
+      "./pages/page-editor-host": "browser",
+      "./pages/hooks/page-editor-host.hooks": "browser"
     },
     "isolation": {
       "shared": [
@@ -1119,7 +1121,9 @@
         "./react/shell/Placeholder": "browser",
         "./react/shell/appearance": "browser",
         "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
-        "./screens/settings/settings-ui-bindings": "browser"
+        "./screens/settings/settings-ui-bindings": "browser",
+        "./pages/page-editor-host": "pages",
+        "./pages/hooks/page-editor-host.hooks": "pages"
       }
     },
     "optionalPeers": {
@@ -4910,6 +4914,16 @@
       "types": "./dist/screens/settings/external-mcp-settings-binding.d.ts",
       "import": "./dist/screens/settings/external-mcp-settings-binding.js",
       "default": "./dist/screens/settings/external-mcp-settings-binding.js"
+    },
+    "./pages/page-editor-host": {
+      "types": "./dist/pages/page-editor-host.d.ts",
+      "import": "./dist/pages/page-editor-host.js",
+      "default": "./dist/pages/page-editor-host.js"
+    },
+    "./pages/hooks/page-editor-host.hooks": {
+      "types": "./dist/pages/hooks/page-editor-host.hooks.d.ts",
+      "import": "./dist/pages/hooks/page-editor-host.hooks.js",
+      "default": "./dist/pages/hooks/page-editor-host.hooks.js"
     }
   },
   "files": [
@@ -5526,6 +5540,12 @@
       ],
       "screens/settings/external-mcp-settings-binding": [
         "./dist/screens/settings/external-mcp-settings-binding.d.ts"
+      ],
+      "pages/page-editor-host": [
+        "./dist/pages/page-editor-host.d.ts"
+      ],
+      "pages/hooks/page-editor-host.hooks": [
+        "./dist/pages/hooks/page-editor-host.hooks.d.ts"
       ]
     }
   },
