@@ -65,7 +65,7 @@ export interface MediaDependencies {
     useGridPages: (required: { port: MediaDependencies["port"]; tab: MediaGridTab; orderBy: MediaOrderBy; useFetchQuery: FetchQueryAdapter["useFetchQuery"]; listKey: QueryKey; useCallback: typeof useCallback; useState: typeof useState }, optional?: { itemId?: string | null | undefined }) => {
       items: AdminMedia[] | null; exactItem: AdminMedia | null; counts: MediaGridPage["counts"] | null; retentionDays: number | null;
       hasUntypedActive: boolean; error: Error | null; hasMore: boolean; loadingMore: boolean;
-      loadMoreError: Error | null; loadMore: () => Promise<void>;
+      loadMoreError: Error | null; loadMore: () => Promise<void>; retryLoadMore: () => Promise<void>;
     };
     useMediaWrites: (required: { port: MediaDependencies["port"]; locale: string; useFetchMutation: FetchQueryAdapter["useFetchMutation"]; useState: typeof useState; deps: { KEYS: { list: QueryKey }; translate: MediaDependencies["deps"]["translate"] } }, optional?: Record<string, never>) => {
       uploadMutation: MutationResult<{ filename: string; contentType: string; dataBase64: string; alt?: string | undefined }, MediaUploadResult<AdminMedia>>;
@@ -280,7 +280,7 @@ export function useMedia({ port, locale, t, tab, itemId, hooks, deps }: MediaDep
     upload: event => upload({ event, uploadInFlight, fileInputRef, setUploading, setReadError, setConversionNotice, clearOtherWriteErrors, uploadMutation, altDraft, setAltDraft, setSelectedFileName, setUploadOpen, deps }),
     editingId, setEditingId, lookupMedia, counts: list.counts, retentionDays: list.retentionDays, hasUntypedActive: list.hasUntypedActive,
     hasMore: list.hasMore, loadingMore: list.loadingMore, loadMoreError: list.loadMoreError ? deps.translate({ locale, key: "more media could not be loaded" }) : null,
-    loadMore: list.loadMore, editingItem: findEditingItem({ media: lookupMedia, editingId }),
+    loadMore: list.loadMoreError ? list.retryLoadMore : list.loadMore, editingItem: findEditingItem({ media: lookupMedia, editingId }),
     toggleEditing: item => setEditingId((id) => (id === item.id ? null : item.id)), onMetadataSaved: () => setEditingId(null),
     trash, restore, pendingPurge, setPendingPurge, rowSavingId, purge, lightboxIndex, setLightboxIndex, orderBy, setOrderBy, t, locale,
   };

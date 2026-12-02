@@ -135,6 +135,8 @@ export function createMediaApi({ request, siteUrl }: MediaApiDeps, _optional: Re
   return {
     listMedia: () => request<{ media: AdminMedia[] }>({ path: `/workspaces/${WORKSPACE_ID}/media` }),
     ...createMediaProviderCalls({ request }),
+    /** One bounded page of a tab in the server's order, or one exact asset (`itemId`, no cursor), with workspace-wide
+     *  counts. Never reads the whole library; `cursor` is the previous page's opaque `nextCursor`. */
     listMediaGrid: (view: MediaGridView, page: Partial<MediaGridPageRequest> = {}) => listMediaGrid({ request, view, page }),
     /** Byte-serving URL for an asset's original file (MSG-05) — authenticated, same-origin, so a
      *  plain `<img src>`/`<video src>` sends the session cookie automatically with no `crossorigin`

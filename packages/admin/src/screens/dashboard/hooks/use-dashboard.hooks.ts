@@ -119,6 +119,8 @@ export interface DashboardController {
   showSiteKeyBanner: boolean;
   /** The banner's own copy for the current state (`rules.ts`'s `siteKeyBanner`) — `""` whenever
    *  {@link showSiteKeyBanner} is `false`. */
+  /** The banner's own copy for the current state (`rules.ts`'s `siteKeyBannerCopy`) — `""` whenever
+   *  {@link showSiteKeyBanner} is `false`. */
   siteKeyBannerMessage: string;
 }
 
@@ -297,4 +299,3 @@ export function useDashboard({ port, locale, t, describeError, passwordBannerDis
   const stats = deriveStats({ queries: useStatQueries({ port, locale, describeError }), locale });
   return { ...stats, t, ...useDefaultPasswordBanner({ port, storageKey: passwordBannerDismissedKey }), ...useSiteKeyBanner({ port, t }) };
 }
-

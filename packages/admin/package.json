@@ -798,7 +798,18 @@
       "./screens/collections/collections-i18n/collections-entries-i18n": "universal",
       "./screens/collections/collections-i18n/collections-hooks-i18n": "universal",
       "./screens/collections/collections-i18n/collections-lifecycle-i18n": "universal",
-      "./screens/collections/collections-i18n/collections-list-i18n": "universal"
+      "./screens/collections/collections-i18n/collections-list-i18n": "universal",
+      "./screens/database/Database.hooks": "browser",
+      "./screens/email/EmailTemplateEditor": "browser",
+      "./screens/email/EmailTemplateEditor.hooks": "universal",
+      "./screens/email/EmailSegments": "browser",
+      "./screens/import-export/import-export-links": "universal",
+      "./screens/plugins/add-plugin-tab-soon": "universal",
+      "./screens/menus/menus-i18n/menus-editor-i18n": "universal",
+      "./screens/menus/menus-i18n/menus-item-advanced-i18n": "universal",
+      "./screens/menus/menus-i18n/menus-item-fields-i18n": "universal",
+      "./screens/menus/menus-i18n/menus-list-i18n": "universal",
+      "./screens/menus/menus-i18n/menus-page-link-i18n": "universal"
     },
     "isolation": {
       "shared": [
@@ -4995,7 +5006,61 @@
     "./screens/collections/collections-i18n/collections-list-i18n": {
       "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
       "import": "./dist/screens/collections/collections-i18n/collections-list-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-list-i18n.js"
+      "default": "./dist/screens/collections/collections-i18n/collections-list-i18n.js"    },
+    "./screens/database/Database.hooks": {
+      "types": "./dist/screens/database/Database.hooks.d.ts",
+      "import": "./dist/screens/database/Database.hooks.js",
+      "default": "./dist/screens/database/Database.hooks.js"
+    },
+    "./screens/email/EmailTemplateEditor": {
+      "types": "./dist/screens/email/EmailTemplateEditor.d.ts",
+      "import": "./dist/screens/email/EmailTemplateEditor.js",
+      "default": "./dist/screens/email/EmailTemplateEditor.js"
+    },
+    "./screens/email/EmailTemplateEditor.hooks": {
+      "types": "./dist/screens/email/EmailTemplateEditor.hooks.d.ts",
+      "import": "./dist/screens/email/EmailTemplateEditor.hooks.js",
+      "default": "./dist/screens/email/EmailTemplateEditor.hooks.js"
+    },
+    "./screens/email/EmailSegments": {
+      "types": "./dist/screens/email/EmailSegments.d.ts",
+      "import": "./dist/screens/email/EmailSegments.js",
+      "default": "./dist/screens/email/EmailSegments.js"
+    },
+    "./screens/import-export/import-export-links": {
+      "types": "./dist/screens/import-export/import-export-links.d.ts",
+      "import": "./dist/screens/import-export/import-export-links.js",
+      "default": "./dist/screens/import-export/import-export-links.js"
+    },
+    "./screens/plugins/add-plugin-tab-soon": {
+      "types": "./dist/screens/plugins/add-plugin-tab-soon.d.ts",
+      "import": "./dist/screens/plugins/add-plugin-tab-soon.js",
+      "default": "./dist/screens/plugins/add-plugin-tab-soon.js"
+    },
+    "./screens/menus/menus-i18n/menus-editor-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-editor-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js"
+    },
+    "./screens/menus/menus-i18n/menus-item-advanced-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js"
+    },
+    "./screens/menus/menus-i18n/menus-item-fields-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js"
+    },
+    "./screens/menus/menus-i18n/menus-list-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-list-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-list-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-list-i18n.js"
+    },
+    "./screens/menus/menus-i18n/menus-page-link-i18n": {
+      "types": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.d.ts",
+      "import": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js",
+      "default": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js"
     }
   },
   "files": [
@@ -5597,6 +5662,12 @@
       ],
       "react/settings/SettingsPageLayout": [
         "./dist/react/settings/SettingsPageLayout.d.ts"
+      ],
+      "screens/email/EmailTemplateEditor": [
+        "./dist/screens/email/EmailTemplateEditor.d.ts"
+      ],
+      "screens/email/EmailSegments": [
+        "./dist/screens/email/EmailSegments.d.ts"
       ]
     }
   },

@@ -15,7 +15,7 @@ import { MediaCard } from "./MediaCards.js";
  * instead.
  */
 export function MediaGridOrEmpty({ useMediaCardDetailsHook, useMediaPreviewHook, useMediaCardMetadataHook, activeTab, visibleMedia, mediaExpandHandles, gridSize, editingId, locale, viewerTimeZone, t, onExpand, onToggleEdit, onTrash, onRestore, rowSavingId, onRequestPurge, kit, deps }: { useMediaCardDetailsHook: typeof useMediaCardDetails; useMediaPreviewHook: MediaProps["hooks"]["useMediaPreviewHook"]; useMediaCardMetadataHook: typeof useMediaCardMetadata; gridSize: MediaGridSize; activeTab: MediaContentTabId; visibleMedia: AdminMedia[]; mediaExpandHandles: string[]; editingId: string | null; locale: string; viewerTimeZone: string; t: (key: string) => string; onExpand: (index: number) => void; onToggleEdit: (item: AdminMedia) => void; onTrash: (item: AdminMedia) => void; onRestore: (item: AdminMedia) => void; rowSavingId: string | null; onRequestPurge: (item: AdminMedia | null) => void; } & Pick<MediaProps, "kit" | "deps">, _optional = {}) {
-  const { isPhone } = useMediaCardDetailsHook({});
+  const { isPhone, openDetails } = useMediaCardDetailsHook({ onToggleEdit });
   if (visibleMedia.length === 0) return <MediaEmptyState tab={activeTab} t={t} />;
 
   return (
@@ -29,7 +29,7 @@ export function MediaGridOrEmpty({ useMediaCardDetailsHook, useMediaPreviewHook,
           showTrashCountdown={activeTab === "trash"}
           handle={mediaExpandHandles[index]}
           onExpand={() => onExpand(index)}
-          menu={{ editingId, locale, viewerTimeZone, rowSavingId, isPhone, onToggleEdit, onTrash, onRestore, onRequestPurge }}
+          menu={{ editingId, locale, viewerTimeZone, rowSavingId, isPhone, onOpenDetails: openDetails, onToggleEdit, onTrash, onRestore, onRequestPurge }}
           t={t}
         />
       ))}

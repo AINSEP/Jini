@@ -198,7 +198,7 @@ function MediaEditCopyRow(props: {
   );
 }
 
-function MediaEditCopyFields({ publicUrl, t, urlCopied, copyUrl, embedCopied, copyEmbedCode, embedSnippet, hashCopied, copyHash, item }: { publicUrl: EditMediaPanelController["publicUrl"]; t: (key: string) => string; urlCopied: EditMediaPanelController["urlCopied"]; copyUrl: EditMediaPanelController["copyUrl"]; embedCopied: EditMediaPanelController["embedCopied"]; copyEmbedCode: EditMediaPanelController["copyEmbedCode"]; embedSnippet: EditMediaPanelController["embedSnippet"]; hashCopied: EditMediaPanelController["hashCopied"]; copyHash: EditMediaPanelController["copyHash"]; item: AdminMedia }, _optional = {}) {
+export function MediaEditCopyFields({ publicUrl, t, urlCopied, copyUrl, embedCopied, copyEmbedCode, embedSnippet, hashCopied, copyHash, item }: { publicUrl: EditMediaPanelController["publicUrl"]; t: (key: string) => string; urlCopied: EditMediaPanelController["urlCopied"]; copyUrl: EditMediaPanelController["copyUrl"]; embedCopied: EditMediaPanelController["embedCopied"]; copyEmbedCode: EditMediaPanelController["copyEmbedCode"]; embedSnippet: EditMediaPanelController["embedSnippet"]; hashCopied: EditMediaPanelController["hashCopied"]; copyHash: EditMediaPanelController["copyHash"]; item: AdminMedia }, _optional = {}) {
   return (<>
         {/* A missing public URL hides its row; visible values remain selectable if copying fails. */}
         {publicUrl !== null && (
@@ -238,7 +238,7 @@ function MediaEditCopyFields({ publicUrl, t, urlCopied, copyUrl, embedCopied, co
   </>);
 }
 
-function MediaEditActions({ save, saving, t, onCancel }: { save: EditMediaPanelController["save"]; saving: EditMediaPanelController["saving"]; t: (key: string) => string; onCancel: () => void }, _optional = {}) {
+export function MediaEditActions({ save, saving, t, onCancel }: { save: EditMediaPanelController["save"]; saving: EditMediaPanelController["saving"]; t: (key: string) => string; onCancel: () => void }, _optional = {}) {
   return (
 <span className="editor-actions">
           <button
@@ -261,4 +261,3 @@ function MediaEditActions({ save, saving, t, onCancel }: { save: EditMediaPanelC
         </span>
   );
 }
-

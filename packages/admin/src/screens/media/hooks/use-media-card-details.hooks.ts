@@ -6,9 +6,10 @@ const matchViewport = (query: string) =>
 
 /** Phone card bodies share the existing metadata action. Preview/play and row-menu controls
  * remain independent; a real title button supplies keyboard access and the CSS stretches its hit area.
+ * `Item` is the host's media item, passed through untouched to the host's own edit action.
  */
-export function useMediaCardDetails(
-  _required: Record<string, never>,
+export function useMediaCardDetails<Item>(
+  { onToggleEdit }: { onToggleEdit: (item: Item) => void },
   { matchMedia = matchViewport }: { matchMedia?: (query: string) => MediaQueryList | undefined } = {},
 ) {
   // Viewport detection enhances the desktop card; an unavailable query must not block the grid.
@@ -21,5 +22,5 @@ export function useMediaCardDetails(
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, [matchMedia]);
-  return { isPhone };
+  return { isPhone, openDetails: onToggleEdit };
 }

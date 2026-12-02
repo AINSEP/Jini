@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activeThemeName, activityRowHref, commentsStatMeta, mergeRecent, pagesStatMeta, postsStatMeta, shouldShowDefaultPasswordBanner, siteKeyBanner } from "../rules.js";
+import { activeThemeName, activityRowHref, commentsStatMeta, mergeRecent, pagesStatMeta, postsStatMeta, shouldShowDefaultPasswordBanner, shouldShowSiteKeyBanner, siteKeyBannerCopy, siteKeyBanner } from "../rules.js";
 import type { DashboardActivityRow } from "../dashboard-view.types.js";
 
 /**
@@ -90,41 +90,37 @@ describe("shouldShowDefaultPasswordBanner", () => {
   });
 });
 
-describe("siteKeyBanner visibility (site-key plan §A.6)", () => {
+describe("shouldShowSiteKeyBanner (site-key plan §A.6)", () => {
   it("shows for missing-with-data — a site key can't be found but this site has saved credentials", () => {
-    expect(siteKeyBanner({ state: "missing-with-data", t: identityT }).showSiteKeyBanner).toBe(true);
+    expect(shouldShowSiteKeyBanner({ state: "missing-with-data" })).toBe(true);
   });
 
   it("shows for mismatch — the active key's fingerprint disagrees with the site's stamped one", () => {
-    expect(siteKeyBanner({ state: "mismatch", t: identityT }).showSiteKeyBanner).toBe(true);
+    expect(shouldShowSiteKeyBanner({ state: "mismatch" })).toBe(true);
   });
 
   it("shows for invalid — a source was found but fails hex validation", () => {
-    expect(siteKeyBanner({ state: "invalid", t: identityT }).showSiteKeyBanner).toBe(true);
+    expect(shouldShowSiteKeyBanner({ state: "invalid" })).toBe(true);
   });
 
   it("hides for active — the normal case", () => {
-    expect(siteKeyBanner({ state: "active", t: identityT }).showSiteKeyBanner).toBe(false);
+    expect(shouldShowSiteKeyBanner({ state: "active" })).toBe(false);
   });
 
   it("hides for plain missing — a fresh site before its first key is minted at boot", () => {
-    expect(siteKeyBanner({ state: "missing", t: identityT }).showSiteKeyBanner).toBe(false);
+    expect(shouldShowSiteKeyBanner({ state: "missing" })).toBe(false);
   });
 
   it("hides while the state is unknown (undefined) — fail closed, same default shouldShowDefaultPasswordBanner uses", () => {
-    expect(siteKeyBanner({ state: undefined, t: identityT }).showSiteKeyBanner).toBe(false);
+    expect(shouldShowSiteKeyBanner({ state: undefined })).toBe(false);
   });
 });
 
-describe("siteKeyBanner copy (site-key plan §A.6)", () => {
-  it.each(["missing-with-data", "mismatch", "invalid"] as const)("keeps %s visible when translation is empty", state => {
-    expect(siteKeyBanner({ state, t: () => "" })).toEqual({ showSiteKeyBanner: true, siteKeyBannerMessage: "" });
-  });
-
+describe("siteKeyBannerCopy (site-key plan §A.6)", () => {
   it("has non-empty, distinct copy for each of the three bannered states", () => {
-    const missingWithData = siteKeyBanner({ state: "missing-with-data", t: identityT }).siteKeyBannerMessage;
-    const mismatch = siteKeyBanner({ state: "mismatch", t: identityT }).siteKeyBannerMessage;
-    const invalid = siteKeyBanner({ state: "invalid", t: identityT }).siteKeyBannerMessage;
+    const missingWithData = siteKeyBannerCopy({ state: "missing-with-data", t: identityT });
+    const mismatch = siteKeyBannerCopy({ state: "mismatch", t: identityT });
+    const invalid = siteKeyBannerCopy({ state: "invalid", t: identityT });
     expect(missingWithData.length).toBeGreaterThan(0);
     expect(mismatch.length).toBeGreaterThan(0);
     expect(invalid.length).toBeGreaterThan(0);
@@ -132,9 +128,9 @@ describe("siteKeyBanner copy (site-key plan §A.6)", () => {
   });
 
   it("returns empty string for a non-bannered state — Dashboard.tsx never renders it for these", () => {
-    expect(siteKeyBanner({ state: "active", t: identityT }).siteKeyBannerMessage).toBe("");
-    expect(siteKeyBanner({ state: "missing", t: identityT }).siteKeyBannerMessage).toBe("");
-    expect(siteKeyBanner({ state: undefined, t: identityT }).siteKeyBannerMessage).toBe("");
+    expect(siteKeyBannerCopy({ state: "active", t: identityT })).toBe("");
+    expect(siteKeyBannerCopy({ state: "missing", t: identityT })).toBe("");
+    expect(siteKeyBannerCopy({ state: undefined, t: identityT })).toBe("");
   });
 });
 
@@ -173,4 +169,8 @@ describe("activityRowHref", () => {
     expect(activityRowHref(row({ id: "p1", kind: "post", slug: "post-one" }))).toBe("/admin/posts/post-one");
     expect(activityRowHref(row({ id: "pg1", kind: "page", slug: "page-one" }))).toBe("/admin/pages");
   });
+});
+
+  it.each(["missing-with-data", "mismatch", "invalid"] as const)("keeps %s visible when translation is empty", state => {
+  expect(siteKeyBanner({ state, t: () => "" })).toEqual({ showSiteKeyBanner: true, siteKeyBannerMessage: "" });
 });

@@ -60,7 +60,7 @@ function mediaHookSetup({ deps = {} }: { deps?: Partial<MediaDependencies["deps"
   const list: ReturnType<MediaDependencies["hooks"]["useGridPages"]> = {
     items: [], exactItem: null, counts: { all: 4, images: 3, videos: 1, trash: 2 }, retentionDays: 30,
     hasUntypedActive: false, error: null, hasMore: true, loadingMore: false, loadMoreError: new Error("Grid page unavailable"),
-    loadMore: vi.fn(async () => {}),
+    loadMore: vi.fn(async () => {}), retryLoadMore: vi.fn(async () => {}),
   };
   const useBoundMedia = bindMedia({
     hooks: {
@@ -72,7 +72,7 @@ function mediaHookSetup({ deps = {} }: { deps?: Partial<MediaDependencies["deps"
       translate: ({ key }) => key, describeApiError: ({ fallback, e }) => e instanceof Error ? e.message : fallback, ...deps },
   });
   const mounted = renderHook(() => useBoundMedia({ tab: "all" }), { wrapper: FetchQueryProvider });
-  return { ...mounted, store, uploadMedia, readFileAsBase64, sizeRefusalFromError };
+  return { ...mounted, store, uploadMedia, readFileAsBase64, sizeRefusalFromError, list };
 }
 
 it("ignores fileless submits, keeps the file and alt through Cancel, and reports a conversion notice on success", async () => {
@@ -213,4 +213,16 @@ it.each([
   expect(result.current.uploadError).toBe(expected);
   expect(result.current.uploadError).not.toContain("UPLOAD_CANARY");
   expect(uploadMedia).toHaveBeenCalledTimes(1);
+});
+
+it("uses the injected page retry after failure and the ordinary loader otherwise", async () => {
+  const { result, rerender, list } = mediaHookSetup({});
+  await act(async () => { await result.current.loadMore(); });
+  expect(list.retryLoadMore).toHaveBeenCalledTimes(1);
+  expect(list.loadMore).not.toHaveBeenCalled();
+  list.loadMoreError = null;
+  rerender();
+  await act(async () => { await result.current.loadMore(); });
+  expect(list.loadMore).toHaveBeenCalledTimes(1);
+  expect(list.retryLoadMore).toHaveBeenCalledTimes(1);
 });

@@ -346,3 +346,12 @@ it.each(["settings", "remove"] as const)("fails with the missing %s identity rat
   expect(() => renderWithAdminKit(<Plugins {...props} hooks={{ ...props.hooks, usePluginsHook }} />))
     .toThrow(`plugin vanished has no ${kind} handle`);
 });
+
+it("lets each bound screen supply its own controller hook", () => {
+  const defaultHook = vi.fn(() => controller);
+  const overrideHook = vi.fn(() => ({ ...controller, plugins: [] }));
+  const Bound = bindPlugins({ ...props, hooks: { ...props.hooks, usePluginsHook: defaultHook } });
+  renderWithAdminKit(<Bound usePluginsHook={overrideHook} />);
+  expect(overrideHook).toHaveBeenCalled();
+  expect(defaultHook).not.toHaveBeenCalled();
+});

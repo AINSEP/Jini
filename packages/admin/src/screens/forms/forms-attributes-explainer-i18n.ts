@@ -1,5 +1,5 @@
 /**
- * @file Forms screens dictionary slice — field attributes labels and loading states, in every locale. Merged over the main slices by
+ * @file Forms screens dictionary slice — the field attributes dialog's `<SeeMore>` explainer, in every locale. Merged over the main slices by
  * `create-forms-dictionary.ts`, so an entry here wins on a key collision.
  */
 export const FORMS_ATTRIBUTES_EXPLAINER_I18N: Record<string, Record<string, string>> = {

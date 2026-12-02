@@ -17,7 +17,7 @@ import { type Translate } from '@jini-ai/core/text';
 export const LINKED_PLUGIN_TIP = "This is both an agent plugin and a regular plugin. It can only be turned on in the Plugins page.";
 
 /** The Plugins page, Installed tab (it lists every installed plugin, on or off), at that plugin's row. */
-function linkedPluginHref({ providerPlugin }: { providerPlugin: string }, _options = {}): string {
+export function linkedPluginHref({ providerPlugin }: { providerPlugin: string }, _options = {}): string {
   return `/addons/plugins?tab=installed&plugin=${encodeURIComponent(providerPlugin)}`;
 }
 

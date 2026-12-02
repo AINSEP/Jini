@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canPublishConsent, canResetConsentCss, consentProblemTab, consentStatusKey, resolveConsentTabId } from '../rules.js';
+import { canPublishConsent, canResetConsentCss, consentProblemTab, consentStatusKey, pausedByCategory, resolveConsentTabId } from '../rules.js';
 
 describe('resolveConsentTabId', () => {
   it('opens the named tab, and Overview for an absent or unknown one', () => {
@@ -21,6 +21,16 @@ describe('consentProblemTab', () => {
   it('gives no tab for problems that are not a setting on this page', () => {
     expect(consentProblemTab({ problem: { code: 'RECEIPT_STORAGE_UNAVAILABLE', message: '' } })).toBeNull();
     expect(consentProblemTab({ problem: { field: 'somethingNew', message: '' } })).toBeNull();
+  });
+});
+
+describe('pausedByCategory', () => {
+  it('counts repeated categories once each, in the engine order, unknown ones last by name', () => {
+    const item = (category: string) => ({ tag: 'script', category, source: null });
+    expect(pausedByCategory({ detected: [item('marketing'), item('zeta'), item('analytics'), item('marketing'), item('blocked'), item('functional')] })).toEqual([
+      { category: 'functional', count: 1 }, { category: 'analytics', count: 1 }, { category: 'marketing', count: 2 }, { category: 'blocked', count: 1 }, { category: 'zeta', count: 1 },
+    ]);
+    expect(pausedByCategory({ detected: [] })).toEqual([]);
   });
 });
 

@@ -118,7 +118,7 @@ function truncate({ text }: { text: string }, _optional = {}): string {
  * home directory. Anything else is returned unchanged. A `:line:col` suffix is kept.
  * @example shortenSourcePath({ path: "/Users/me/my-site/apps/server/src/a.ts:2:4" }) // "apps/server/src/a.ts:2:4"
  */
-function shortenSourcePath({ path }: { path: string }): string {
+export function shortenSourcePath({ path }: { path: string }): string {
   const bare = path.startsWith("file://") ? path.slice("file://".length) : path;
   const nodeModules = bare.lastIndexOf("/node_modules/");
   if (nodeModules !== -1) return bare.slice(nodeModules + 1);
@@ -181,7 +181,7 @@ const LABELED_REQUEST_ID = /\b((?:request|req|trace|correlation)[-_ ]?id\b["']?\
  * the headline, ports, paths outside stack frames, and the `[cause]` block (`code: 'ECONNREFUSED'`).
  * @complexity O(n) in the message length.
  */
-function normalizeErrorMessage({ message }: { message: string }): string {
+export function normalizeErrorMessage({ message }: { message: string }): string {
   return message
     .split(/\r?\n/)
     .filter((line) => !STACK_FRAME.test(line))

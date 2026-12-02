@@ -3,6 +3,7 @@ import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { resolveActiveTabId } from "@jini-ai/core/text";
 import type { TabBarTab, TabBarProps } from "../../react/kit.js";
+import { addPluginTabSoonTag, marketplaceTabSoonTag } from "./add-plugin-tab-soon.js";
 import { UploadIcon } from "./agent-plugins-visuals.js";
 import type { DownloadedTabIcon, InstalledTabIcon, MarketplaceTabIcon, PluginTrashIcon } from "./plugins-visuals.js";
 import type { PluginRulesProvider } from "./rules-context.js";
@@ -17,6 +18,45 @@ import type { PluginProviderSettingsController } from "./hooks/use-plugin-provid
 import type { AdminPluginProviderSettings } from "./api/plugins-api.types.js";
 import { PLUGINS_TAB_PANELS } from "./PluginLists.js";
 import { PluginsOverlays } from "./PluginsOverlays.js";
+/*
+ * The row shell and the package-files viewer this screen renders moved to Jini (`PluginRow`, `PluginPackageFilesModal`),
+ * which cannot name this product's package format. Their original rationale stays here beside the host code that
+ * supplies the format, the translator and the listing hook:
+ */
+/**
+ * @file One `host-format plugin package` plugin, as a ROW — the shared shell both the Installed and Downloaded
+ * tabs render through. Structurally mirrors `AgentPluginRow.tsx` (icon, name + version chip, a
+ * one-line subline, an expander, then right-aligned controls), the sibling screen's own
+ * plain-table-to-row redesign from the same night, but is not byte-for-byte identical and imports
+ * nothing from that file: `AdminPluginDto` has no free-text description (its subline is
+ * `source · tier · status` instead, via `pluginSubline`) and a `host-format plugin package` row exposes exactly
+ * ONE tab-specific control at a time (after the eye button every row carries, 2026-09-13) — the
+ * Enabled toggle on Installed, or Remove on Downloaded —
+ * never both, since that split is what replaced the single unified table `Plugins.tsx` used to
+ * render (see that file's own header for the tab-by-tab rationale).
+ *
+ * The action area itself is a caller-supplied slot (`action`) rather than a `tab` enum branching
+ * inside this component: `Plugins.tsx` already knows which tab it is rendering and builds the
+ * right control (a plain toggle button, or the Remove icon button) itself, so this file's only job
+ * stays the row's shell — identity, expansion, and the quarantine/errors detail panel — the same
+ * single-responsibility split `AgentPluginListPanel`'s own slot props establish for its sibling.
+ *
+ * Accessibility decisions carried over verbatim from `AgentPluginRow`'s own header (not
+ * re-litigated here):
+ *  - The expander is the row's own summary button (`aria-expanded`/`aria-controls`), not a separate
+ *    chevron competing with the action control for a hit target.
+ *  - The detail panel is ALWAYS rendered and hidden via the `hidden` attribute, so `aria-controls`
+ *    always resolves; `styles.css` carries the matching `[hidden] { display: none; }` guard.
+ *  - The summary's accessible name is the heading text alone (`aria-labelledby`), not the whole
+ *    button's content — the row's built-in-plugin note or long error list must not become part of
+ *    the expander's own announced name.
+ */
+/**
+ * @file The Plugins screen's read-only package-files viewer — the same `PackageFilesModal` the Agent
+ * Plugins screen opens, fed by the server's `PLUGIN_FILES` listing rather than a build-time catalog
+ * (a `host-format plugin package` lands in the install directory at runtime, so no catalog could know its files).
+ * Opened from a row's eye button on the Installed and Downloaded tabs (`PluginRow`'s `onInspect`).
+ */
 /**
  * @file `Plugins` — the admin `host-format plugin package` list screen (SPEC-005 REQ-12..18, ui.spec.md), rebuilt
  * from a single flat `DataTable` into the row-based, tabbed shape `AgentPlugins.tsx` (a sibling
@@ -150,12 +190,11 @@ function deriveRowHandles(
 function buildPluginTabs({ t, locale, canInstall, deps, kit }: { t: PluginsController["t"]; locale: PluginsController["locale"]; canInstall: boolean; deps: PluginsProps["deps"]; kit: PluginsProps["kit"] }, _options: Record<string, never> = {}): TabBarTab[] {
   const { translateAdminNavLabel } = deps;
   const { InstalledTabIcon, DownloadedTabIcon, MarketplaceTabIcon } = kit;
-  const soon = translateAdminNavLabel({ locale, key: "Soon" });
   return [
     { id: "installed", label: t("Installed"), icon: <InstalledTabIcon />, handle: "plugins-tab-installed", handleLabel: "Switch to the Installed tab — every plugin installed for this site, on or off" },
     { id: "downloaded", label: t("Downloaded"), icon: <DownloadedTabIcon />, handle: "plugins-tab-downloaded", handleLabel: "Switch to the Downloaded tab — every plugin on disk for this site, regardless of whether it's turned on" },
-    { id: "add", label: t("Add a plugin"), tag: canInstall ? undefined : soon, disabled: !canInstall, icon: <UploadIcon />, handle: "plugins-tab-add", handleLabel: "Switch to the Add a plugin tab — install a plugin from a folder on this server or a .zip" },
-    { id: "marketplace", label: t("Marketplace"), tag: soon, icon: <MarketplaceTabIcon />, handle: "plugins-tab-marketplace", handleLabel: "Switch to the Marketplace tab — a future place to discover plugins" },
+    { id: "add", label: t("Add a plugin"), tag: addPluginTabSoonTag({ locale, translateAdminNavLabel }, canInstall ? {} : { enabled: true }), disabled: !canInstall, icon: <UploadIcon />, handle: "plugins-tab-add", handleLabel: "Switch to the Add a plugin tab — install a plugin from a folder on this server or a .zip" },
+    { id: "marketplace", label: t("Marketplace"), tag: marketplaceTabSoonTag({ locale, translateAdminNavLabel }), icon: <MarketplaceTabIcon />, handle: "plugins-tab-marketplace", handleLabel: "Switch to the Marketplace tab — a future place to discover plugins" },
   ];
 }
 
@@ -199,8 +238,10 @@ export function Plugins(props: PluginsProps, _optional = {}) {
 }
 
 export function bindPlugins({ kit, hooks, deps }: Pick<PluginsProps, "kit" | "hooks" | "deps">, _optional = {}) {
-  return function BoundPlugins(props: Pick<PluginsProps, "tabId" | "focusPluginId">, _optional = {}) {
-    return <Plugins {...props} kit={kit} deps={deps} hooks={hooks} />;
+  return function BoundPlugins({ usePluginsHook = hooks.usePluginsHook, ...props }: Pick<PluginsProps, "tabId" | "focusPluginId"> & {
+    usePluginsHook?: PluginsProps["hooks"]["usePluginsHook"];
+  }, _optional = {}) {
+    return <Plugins {...props} kit={kit} deps={deps} hooks={{ ...hooks, usePluginsHook }} />;
   };
 }
 
