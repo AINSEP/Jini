@@ -2,12 +2,30 @@ import { createElement as h, createRef } from 'react';
 import { render, renderHook, fireEvent, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { nativeKit } from '../native/index.js';
-import { useNativeNotice, useNativeSpinner } from '../native/Controls.hooks.js';
+import { useNativeCheckbox, useNativeNotice, useNativeSpinner } from '../native/Controls.hooks.js';
 import { useNativeDialog } from '../native/Dialog.hooks.js';
-import type { ConfirmController, DialogProps } from '../types.js';
+import type { ConfirmController, DialogProps, SwitchProps } from '../types.js';
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); document.body.innerHTML = ''; });
+
+it('defaults an omitted role to checkbox addressing and delivers checked changes', () => {
+  function Checkbox(required: SwitchProps) {
+    const vm = useNativeCheckbox(required);
+    return h('label', { htmlFor: vm.id }, h('input', vm.props), vm.label);
+  }
+  const onCheckedChange = vi.fn();
+  const props = { label: 'Include archived reports', checked: false, onCheckedChange };
+  const view = render(h(Checkbox, props));
+  const checkbox = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Include archived reports' });
+  expect(checkbox.getAttribute('data-agent-element')).toMatch(/^kit-.*-checkbox$/);
+  expect(checkbox.getAttribute('role')).toBeNull();
+  expect(checkbox.checked).toBe(false);
+  fireEvent.click(checkbox);
+  expect(onCheckedChange.mock.calls).toEqual([[{ checked: true }]]);
+  view.rerender(h(Checkbox, { ...props, checked: true }));
+  expect(checkbox.checked).toBe(true);
+});
 
 describe('native status controls', () => {
   it('a danger notice maps to the error class and alert role', () => {
