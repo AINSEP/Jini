@@ -2483,6 +2483,7 @@
  "./contracts/site/routines": {
   "types": "./dist/contracts/site/routines.d.ts",
   "symbols": {
+   "RoutineAvailability": "type:fa8f711766",
    "RoutineRow": "interface:b635b916d0",
    "RoutineRunSummary": "interface:1599e58ed0",
    "RoutineSchedule": "type:808e25b68d",

@@ -44,3 +44,6 @@ export interface RoutineRow {
   updatedAt: number;
   lastRun: RoutineRunSummary | null;
 }
+
+/** Consumers import this shared readiness contract independently of any host or UI. */
+export type RoutineAvailability = { state: 'ready' | 'desktop-only' | 'assistant-off' | 'other-window' | 'error' };
