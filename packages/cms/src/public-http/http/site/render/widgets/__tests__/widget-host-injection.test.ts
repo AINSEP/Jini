@@ -7,6 +7,7 @@ import { renderWidgetContactForm } from "../../contact-form-widget.js";
 import type { WidgetRenderHost, WidgetEntriesHost, WidgetMediaHost, WidgetPostContentHost } from "../widget-render-contract.js";
 import { renderFormCollection } from "../../../../../../forms/html-render.js";
 import { isCollectionListLayout } from "../../../../../../entries/site/contracts.js";
+import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 
 /** Every host collaborator is a recording stub with a distinctive output, so each assertion proves
  *  the widget renderer routed through the INJECTED value rather than any built-in of its own. */
@@ -310,4 +311,170 @@ it("collection-backed forms send authored HTML only in HTML mode and keep embed 
   expect(renderWidgetContactForm({ props: { ...props, collectionPlan: embed }, host })).toContain('<iframe data-src="https://forms.example.test/embed"');
   expect(renderWidgetContactForm({ props: { ...props, collectionPlan: embed, collectionConsentOff: true }, host }))
     .toContain('<iframe src="https://forms.example.test/embed"');
+});
+
+function contactFixture(_required: Record<string, never>): WidgetRenderHost["contactForm"] {
+  const unexpected = () => { throw new Error("unexpected collection mode"); };
+  return {
+    newOccurrenceId: () => "gap",
+    presentation: {
+      formClass: "h-form", errorClass: "h-error", widgetClass: "h-widget", contactFormClass: "h-contact",
+      successExtraClass: "h-success", errorExtraClass: "h-failure", submitLabel: "Send",
+      successMessageFallback: "Host thanks", baselineStyle: "<style>base</style>", rangeReadoutScript: "<script>range</script>",
+      fieldClasses: { fieldClass: "h-field", fieldHelpClass: "h-help", errorClass: "h-inline-error", fieldCheckboxClass: "h-check" },
+      hooks: { field: "data-h-field", form: "data-h-form", success: "data-h-success", error: "data-h-error" },
+    },
+    forms: {
+      renderFormCollection: unexpected, fieldMaxChars: () => 80,
+      renderHtmlForm: () => "<form>Generated</form>", renderHtmlFormBody: () => "<input name=\"message\">",
+      stampFormFieldMaxLengths: ({ html }) => html,
+      renderFormSuccessSlot: ({ message }) => `<aside>${message}</aside>`, renderFormErrorSlot: () => "<aside>Error</aside>",
+      renderFormSchemaHash: () => "",
+    },
+  };
+}
+
+it.each<JsonValue>([null, 7, {}])("HTML forms omit non-string authored markup (%j) and retain generated controls", html => {
+  const base = contactFixture({});
+  const renderHtmlForm = vi.fn(base.forms.renderHtmlForm);
+  const host = { ...base, forms: { ...base.forms, renderHtmlForm } };
+  expect(renderWidgetContactForm({ host, props: { slug: "request/quote", mode: "html", html, fields: [] } })).toBe(
+    "<style>base</style><form>Generated</form>",
+  );
+  expect(renderHtmlForm.mock.calls).toEqual([[{
+    slug: "request/quote", action: "/forms/request%2Fquote/submit", fields: [], hooks: base.presentation.hooks,
+  }, { idPrefix: "widget-contact-gap", successMessage: "Host thanks", className: "h-form", ...base.presentation.fieldClasses }]]);
+});
+
+it("escapes an authored built-in success message and enables multipart only for file fields", () => {
+  const host = contactFixture({});
+  const html = renderWidgetContactForm({ host, props: { slug: "upload", successMessage: "Saved <file> & done",
+    fields: [null, { type: "text" }, { type: "file" }] } });
+  expect(html).toContain("<aside>Saved &lt;file&gt; &amp; done</aside>");
+  expect(html).toContain('method="post" enctype="multipart/form-data" action="/forms/upload/submit"');
+  expect(html).toContain('<input name="message">');
+  expect(html).not.toContain("<script>range</script>");
+  const plain = renderWidgetContactForm({ host, props: { slug: "plain", fields: [{ type: "text" }] } });
+  expect(plain).toContain('<aside>Host thanks</aside>');
+  expect(plain).toContain('method="post" action="/forms/plain/submit"');
+  expect(plain).not.toContain('enctype=');
+});
+
+it("rejects an implausible media asset before calling URL or tag ports", () => {
+  const base = mediaHost();
+  const unexpected = () => { throw new Error("invalid asset reached media ports"); };
+  expect(renderWidgetMediaImage({ props: { assetId: "../private", transformName: "public", version: 1 }, host: {
+    ...base, media: { ...base.media, mediaUrlKey: unexpected, mediaPublicPath: unexpected, renderImageTag: unexpected, renderVideoTag: unexpected },
+  } })).toBe('<div class="widget widget-placeholder" aria-hidden="true"></div>');
+});
+
+it("routes a Raw HTML media callback back through the managed image renderer", () => {
+  const base = mediaHost();
+  const props = { assetId: "a7", transformName: "public", version: 2 };
+  const host: WidgetMediaHost = { ...base,
+    renderGallery: ({ renderRawHtml }) => {
+      if (!renderRawHtml) throw new Error("raw HTML renderer not provided");
+      return renderRawHtml({ html: '<img data-media="ridge">', media: { ridge: props } });
+    },
+    renderMediaRawHtml: ({ html, media, renderMedia }, options) => {
+      expect({ html, media }).toEqual({ html: '<img data-media="ridge">', media: { ridge: props } });
+      expect(options).toEqual({ report: base.report });
+      return renderMedia({ props: media.ridge! });
+    },
+  };
+  expect(renderMediaWidget({ host, ir: { componentId: "media", props: {} }, docRendering: {
+    renderDocNode: () => { throw new Error("unexpected legacy image"); }, renderNodes: () => "",
+  } })).toBe('<stub-img src="/stub/key(a7)/transform" responsive="false"/>');
+});
+
+it("drops malformed social links and refuses unsafe hrefs without losing labels", () => {
+  expect(renderWidgetSocialLinks({ host: { classes: ENTRIES_CLASSES }, props: { links: [null, 7,
+    { platform: "<News>", url: "javascript:alert(1)" }, { platform: "Office & team", url: "/team" }] } })).toBe(
+    '<ul class="h-social"><li><a class="h-social-a" href="#">&lt;News&gt;</a></li><li><a class="h-social-a" href="/team">Office &amp; team</a></li></ul>',
+  );
+});
+
+it.each(["", "/evil.example", "a".repeat(121)])("keeps an entry title but refuses an invalid slug %s", slug => {
+  expect(renderWidgetEntrySummary({ host: { classes: ENTRIES_CLASSES }, props: { slug, title: "<Title>" } })).toBe(
+    '<li class="h-entry"><a href="#">&lt;Title&gt;</a></li>',
+  );
+});
+
+it("accepts a maximum-length entry slug", () => {
+  const slug = "a".repeat(120);
+  expect(renderWidgetEntrySummary({ host: { classes: ENTRIES_CLASSES }, props: { slug, title: "Title" } })).toBe(
+    `<li class="h-entry"><a href="/${slug}">Title</a></li>`,
+  );
+});
+
+it("normalizes malformed list fields and forwards explicit false and zero values to cards", () => {
+  const renderEntryList = vi.fn<WidgetEntriesHost["renderEntryList"]>(() => "<section>Cards</section>");
+  const host: WidgetEntriesHost = { classes: ENTRIES_CLASSES, renderEntryList, isCollectionListLayout,
+    renderEntryListStructuredData: () => "", collectionListFaqPage: "faq-page", entryListAttribute: "data-h-list" };
+  expect(renderWidgetRecentEntries({ host, ir: { componentId: "recent-entries", props: { layout: "cards" }, children: [
+    { componentId: "entry-summary", props: { title: "Question", fields: [null, {}, { name: "count", value: 0 }, { name: "active", value: false }] } },
+  ] } })).toBe("<section>Cards</section>");
+  expect(renderEntryList.mock.calls).toEqual([[{ attribute: "data-h-list", options: { layout: "cards", columns: 3, typeKey: "recent-entries" }, items: [{
+    title: "Question", href: null, dateIso: "", dateLabel: "", fields: [
+      { name: "", label: "", kind: "", value: null }, { name: "", label: "", kind: "", value: null },
+      { name: "count", label: "", kind: "", value: 0 }, { name: "active", label: "", kind: "", value: false },
+    ],
+  }] }]]);
+});
+
+it("renders linked and unlinked recent entries with safe escaped targets", () => {
+  const items = [{ title: "<Linked>", href: "/news?a=1&b=2" }, { title: "Unsafe", href: "javascript:alert(1)" }, { title: "Offline", href: null }];
+  const renderEntryListStructuredData = vi.fn<WidgetEntriesHost["renderEntryListStructuredData"]>(() => "<script>FAQ</script>");
+  const host: WidgetEntriesHost = { classes: ENTRIES_CLASSES, isCollectionListLayout, collectionListFaqPage: "faq-page", entryListAttribute: "data-h-list",
+    renderEntryList: () => { throw new Error("unexpected cards"); }, renderEntryListStructuredData };
+  expect(renderWidgetRecentEntries({ host, ir: { componentId: "recent-entries", props: { layout: "list", structuredData: "faq-page" },
+    children: items.map(props => ({ componentId: "entry-summary", props })) } })).toBe(
+    '<ul class="h-recent"><li class="h-entry"><a href="/news?a=1&amp;b=2">&lt;Linked&gt;</a></li><li class="h-entry"><a href="#">Unsafe</a></li><li class="h-entry">Offline</li></ul><script>FAQ</script>',
+  );
+  expect(renderEntryListStructuredData.mock.calls).toEqual([[{ items: items.map(item => ({ ...item, dateIso: "", dateLabel: "", fields: [] })) }, { structuredData: "faq-page" }]]);
+});
+
+it.each<JsonObject>([{ title: 7, bodyJson: {} }, { title: "Title" }])("refuses incomplete post content without invoking document or date ports (%j)", props => {
+  const unexpected = () => { throw new Error("invalid post reached a collaborator"); };
+  expect(renderWidgetPostContent({ props, docRendering: { renderDocNode: unexpected, renderNodes: unexpected },
+    host: { classes: POST_CLASSES, postDisplayDateIso: unexpected, formatDateLabel: unexpected } })).toBe(
+    '<div class="widget widget-placeholder" aria-hidden="true"></div>',
+  );
+});
+
+it.each<JsonValue>([null, {}, { content: false }, { content: [null] }])("falls back to an escaped legacy title for an unstructured body (%j)", bodyJson => {
+  const postDisplayDateIso = vi.fn<WidgetPostContentHost["postDisplayDateIso"]>(() => "");
+  const renderDocNode = vi.fn<WidgetDocRendering["renderDocNode"]>(() => "<p>Body</p>");
+  const unexpected = () => { throw new Error("unexpected title nodes or date label"); };
+  expect(renderWidgetPostContent({ props: { title: "<Legacy>", bodyJson, publishAt: 4, updatedAt: false, timeZone: 7 },
+    docRendering: { renderDocNode, renderNodes: unexpected }, host: { classes: POST_CLASSES, postDisplayDateIso, formatDateLabel: unexpected } })).toBe(
+    '<div class="h-post-head"><h1>&lt;Legacy&gt;</h1></div><div class="h-post-body"><p>Body</p></div>',
+  );
+  expect(postDisplayDateIso.mock.calls).toEqual([[{ publishAt: null, updatedAt: "" }]]);
+});
+
+it.each<JsonValue>([{ type: "title" }, { type: "title", attrs: { textAlign: 4 }, content: false }])(
+  "renders an empty authored title without alignment or a synthetic byline separator (%j)", first => {
+    const renderNodes = vi.fn<WidgetDocRendering["renderNodes"]>(() => "");
+    const postDisplayDateIso = vi.fn<WidgetPostContentHost["postDisplayDateIso"]>(() => "");
+    expect(renderWidgetPostContent({ props: { title: "Legacy", bodyJson: { type: "doc", content: [first] }, postAuthorByline: "<span>Ada</span>" },
+      docRendering: { renderNodes, renderDocNode: () => "<p>Body</p>" }, host: { classes: POST_CLASSES, postDisplayDateIso, formatDateLabel: () => "" } })).toBe(
+      '<div class="h-post-head"><h1></h1><div class="h-post-meta"><span>Ada</span></div></div><div class="h-post-body"><p>Body</p></div>',
+    );
+    expect(renderNodes.mock.calls).toEqual([[{ nodes: undefined, inlineResolved: new Map(), mediaTransformVersions: new Map(), mediaAssetMetadata: new Map(), depth: 0 }]]);
+  },
+);
+
+it("normalizes all supported metadata fields and drops malformed inline widget records", () => {
+  const renderDocNode = vi.fn<WidgetDocRendering["renderDocNode"]>(() => "<p>Body</p>");
+  const bodyJson = { type: "doc", content: [] };
+  expect(renderWidgetPostContent({ props: { title: "Title", bodyJson,
+    inlineWidgets: { valid: { componentId: "text", props: { body: "Live" } }, nullish: null, missingProps: { componentId: "text" }, numericId: { componentId: 7, props: {} } },
+    mediaAssetMetadata: { sized: { width: "bad", height: 480, cssClass: "wide", htmlAttributes: 'title="View"', contentType: 7, slug: false, sha256: 4 } },
+  }, docRendering: { renderDocNode, renderNodes: () => "" },
+    host: { classes: POST_CLASSES, postDisplayDateIso: () => "", formatDateLabel: () => "" } })).toBe(
+    '<div class="h-post-head"><h1>Title</h1></div><div class="h-post-body"><p>Body</p></div>',
+  );
+  expect(renderDocNode.mock.calls).toEqual([[{ node: bodyJson }, { inlineResolved: new Map([["valid", { componentId: "text", props: { body: "Live" } }]]),
+    mediaTransformVersions: new Map(), mediaAssetMetadata: new Map([["sized", { width: null, height: 480, cssClass: "wide", htmlAttributes: 'title="View"', contentType: null, slug: null }]]) }]]);
 });

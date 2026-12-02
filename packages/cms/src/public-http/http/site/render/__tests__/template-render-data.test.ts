@@ -65,3 +65,16 @@ it("publishes the selected product price ID alongside its independently formatte
   });
   expect(formatMoney.mock.calls).toEqual([[{ money: { minorUnits: 1750, currency: "GBP" } }], [{ money: { minorUnits: 2100, currency: "GBP" } }]]);
 });
+
+it("defaults undirected post dates to UTC and preserves explicit author visibility", () => {
+  const post: PostRecord = { id: "p", workspaceId: "ws", title: "Night", slug: "night", kind: "post", bodyFormat: "doc", bodyHtml: null,
+    bodyJson: { type: "doc", content: [] }, status: "published", publishAt: "2026-04-03T00:30:00Z", updatedAt: "2026-03-01T00:00:00Z", version: 1,
+    author: "  Ada  ", showAuthor: true };
+  const ctx: SiteRenderContext = { siteTitle: "Atlas", route: "post", posts: [post], post, products: [], themeName: null,
+    widgetRegions: {}, widgetInlineResolved: new Map(), mediaTransformVersions: new Map(), mediaAssetMetadata: new Map(), assignedTerms: [] };
+  const renderPostBody = vi.fn(() => "<p>Body</p>");
+  const data = buildTemplateRenderData({ ctx, renderPostBody, formatMoney: () => { throw new Error("unexpected product"); } });
+  expect(data.posts).toEqual([{ title: "Night", slug: "night", date: "2026-04-03T00:30:00Z", dateShort: "2026-04-03", featuredImage: null, author: "Ada", showAuthor: true }]);
+  expect(data.post).toEqual({ title: "Night", slug: "night", date: "2026-04-03T00:30:00Z", dateShort: "2026-04-03", featuredImage: null, author: "Ada", showAuthor: true, content: "<p>Body</p>" });
+  expect(renderPostBody.mock.calls).toEqual([[{ ctx, post }]]);
+});

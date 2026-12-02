@@ -154,3 +154,95 @@ it('offers a retire only when the holder is outside the bundle and lists links n
   expect(referencesTo.mock.calls).toEqual([[{ ids: ['live-about'] }], [{ ids: ['live-about'] }]]);
   expect(f.apply).not.toHaveBeenCalled();
 });
+
+it.each(['no history', 'missing destination', 'unchanged destination'])(
+  'keeps a replacement offer unforced and without a drift warning for %s', async state => {
+    const f = fixture();
+    const sourceReplacement = { version: 4, sourceSha256: 'reviewed-source' };
+    f.precheck.mockResolvedValue({ reason: 'Review this replacement.', sourceReplacement });
+    if (state !== 'no history') f.getBaseline.mockResolvedValue({ hashAtLastSync: 'baseline', hashVersion: CONTENT_HASH_VERSION });
+    if (state === 'unchanged destination') f.inspect.mockResolvedValue({ version: 3, hash: 'baseline' });
+    expect((await f.run([pack('file')])).rows).toEqual([{
+      entityType: 'page', entityId: 'file', entityLabel: 'Title file', outcome: 'blocked', writes: false,
+      reason: 'Review this replacement.', canOverwrite: true, retires: null, sourceReplacement,
+    }]);
+    expect(f.inspect.mock.calls).toEqual(state === 'no history' ? [] : [[{ id: 'file' }]]);
+    expect(f.apply).not.toHaveBeenCalled();
+  },
+);
+
+it('keeps a refusal blocked when the handler has no retirement capability', async () => {
+  const f = fixture();
+  const { planRetire: _planRetire, ...withoutRetire } = f.page;
+  const registry = createPublishContentTypeRegistry<Ports>();
+  registry.register({ contributor: { entityType: 'page', dependsOn: [], build: () => withoutRetire } });
+  f.precheck.mockResolvedValue('Cannot use this address.');
+  const report = await f.run([pack('incoming')], { catalog: { build: deps => registry.buildCatalog(deps) }, forcedEntityKeys: new Set(['page:incoming']) });
+  expect(report.rows).toEqual([{
+    entityType: 'page', entityId: 'incoming', entityLabel: 'Title incoming', outcome: 'blocked', writes: false,
+    reason: 'Cannot use this address.', canOverwrite: false, retires: null,
+  }]);
+  expect(f.inspect).not.toHaveBeenCalled();
+  expect(f.apply).not.toHaveBeenCalled();
+});
+
+it('offers retirement without forcing and tolerates handlers with no reference readers or no holders', async () => {
+  const f = fixture();
+  const target = { entityType: 'page', entityId: 'live', entityLabel: 'Live', hash: 'live-hash' };
+  f.precheck.mockResolvedValue('Address is held.');
+  f.planRetire.mockResolvedValue(target);
+  const expected = [{ entityType: 'page', entityId: 'incoming', entityLabel: 'Title incoming', outcome: 'blocked', writes: false,
+    reason: 'Address is held.', canOverwrite: true, retires: target }];
+  expect((await f.run([pack('incoming')])).rows).toEqual(expected);
+  const referencesTo = vi.fn<NonNullable<PublishContentHandler['referencesTo']>>(async () => []);
+  f.registry.register({ contributor: { entityType: 'menu', dependsOn: ['page'], build: () => ({ ...f.page, entityType: 'menu', dependsOn: ['page'], referencesTo }) } });
+  const second = await f.run([pack('incoming')]);
+  expect(second.rows).toEqual(expected);
+  expect(second.applyOrder).toEqual(['page', 'menu']);
+  expect(referencesTo.mock.calls).toEqual([[{ ids: ['live'] }]]);
+  expect(f.apply).not.toHaveBeenCalled();
+});
+
+it('omits all retirement references when every referring row will be written by the bundle', async () => {
+  const f = fixture();
+  const retire = { entityType: 'page', entityId: 'live', entityLabel: 'Live', hash: 'live-hash' };
+  f.precheck.mockImplementation(async ({ entity }) => entity.id === 'incoming' ? 'Address is held.' : null);
+  f.planRetire.mockResolvedValue(retire);
+  const referencesTo = vi.fn<NonNullable<PublishContentHandler['referencesTo']>>(async () => [
+    { entityType: 'menu', entityId: 'rewritten', entityLabel: 'Rewritten', referencedId: 'live' },
+  ]);
+  f.registry.register({ contributor: { entityType: 'menu', dependsOn: ['page'], build: () => ({ ...f.page, entityType: 'menu', dependsOn: ['page'], referencesTo }) } });
+  expect((await f.run([pack('incoming'), pack('rewritten', 'menu')])).rows).toEqual([
+    { entityType: 'page', entityId: 'incoming', entityLabel: 'Title incoming', outcome: 'blocked', writes: false,
+      reason: 'Address is held.', canOverwrite: true, retires: retire },
+    { entityType: 'menu', entityId: 'rewritten', entityLabel: 'Title rewritten', outcome: 'created', writes: true, reason: null, canOverwrite: false, retires: null },
+  ]);
+  expect(referencesTo.mock.calls).toEqual([[{ ids: ['live'] }]]);
+  expect(f.apply).not.toHaveBeenCalled();
+});
+
+it('attaches all surviving holders only to the retirement target they reference', async () => {
+  const f = fixture();
+  const first = { entityType: 'page', entityId: 'live-first', entityLabel: 'First live', hash: 'first-hash' };
+  const second = { entityType: 'page', entityId: 'live-second', entityLabel: 'Second live', hash: 'second-hash' };
+  const holders = [
+    { entityType: 'menu', entityId: 'unchanged', entityLabel: 'Unchanged menu', referencedId: 'live-first' },
+    { entityType: 'menu', entityId: 'outside', entityLabel: 'External menu', referencedId: 'live-first' },
+  ];
+  const referencesTo = vi.fn<NonNullable<PublishContentHandler['referencesTo']>>(async () => holders);
+  f.registry.register({ contributor: { entityType: 'menu', dependsOn: ['page'], build: () => ({ ...f.page, entityType: 'menu', dependsOn: ['page'], referencesTo }) } });
+  f.precheck.mockImplementation(async ({ entity }) => entity.entityType === 'page' ? 'Address is held.' : null);
+  f.planRetire.mockImplementation(async ({ entity }) => entity.id === 'first' ? first : second);
+  f.inspect.mockImplementation(async ({ id }) => id === 'unchanged' ? { version: 1, hash: 'unchanged-incoming' } : null);
+  const report = await f.run([pack('first'), pack('second'), pack('unchanged', 'menu')]);
+  expect(report.rows).toEqual([
+    { entityType: 'page', entityId: 'first', entityLabel: 'Title first', outcome: 'blocked', writes: false,
+      reason: 'Address is held.', canOverwrite: true, retires: first, referencedBy: holders },
+    { entityType: 'page', entityId: 'second', entityLabel: 'Title second', outcome: 'blocked', writes: false,
+      reason: 'Address is held.', canOverwrite: true, retires: second },
+    { entityType: 'menu', entityId: 'unchanged', entityLabel: 'Title unchanged', outcome: 'unchanged', writes: false,
+      reason: null, canOverwrite: false, retires: null },
+  ]);
+  expect(referencesTo.mock.calls).toEqual([[{ ids: ['live-first', 'live-second'] }]]);
+  expect(f.apply).not.toHaveBeenCalled();
+});
