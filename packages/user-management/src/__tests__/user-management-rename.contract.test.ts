@@ -151,6 +151,7 @@ test('publishes user management from its canonical folder and preserves runtime 
     './newsletter/agent-tools': 'universal',
     './newsletter/confirmation': 'universal',
     './newsletter/delivery/tool-registrations': 'universal',
+    './newsletter/delivery/tool-bindings': 'universal',
     './newsletter/http-error-responses': 'universal',
     './newsletter/subscriptions': 'universal',
     './newsletter/tool-registrations': 'universal',

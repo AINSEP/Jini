@@ -18,6 +18,15 @@ Every public function/factory takes a required argument object and, where needed
 a second optional argument object. Repository `save` accepts a complete record.
 React props, event handlers, state setters and translation callbacks retain their
 framework contracts. See [invocation and migration examples](./args-convention.md).
+
+`@jini-ai/user-management/newsletter/delivery/tool-bindings` exports
+`bindNewsletterDeliveryTools({ bindings, createSurfaces }, {})`. Supply the host's
+newsletter catalog/read vocabulary, service builders, approval handler, product
+messages and redacted diagnostic reporter through `bindings`. The result exposes
+`buildNewsletterDeliveryRegistrations` and `contributeNewsletterDeliveryTools`.
+Pass the shared `AssistantSurfaceDeps` as the builder's second argument in production;
+omitting it calls the injected `createSurfaces({})` for a fresh isolated store.
+
 Hosts provide repositories, `clock.nowMs()`, `idGen.newId()`, hashing and
 session-token ports. The Node token adapter preserves the original bearer/digest
 formats. Native Argon2 is optional; construct its adapter with
