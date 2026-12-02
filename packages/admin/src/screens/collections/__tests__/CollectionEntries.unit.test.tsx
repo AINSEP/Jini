@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { CollectionEntries as CollectionEntriesScreen, type CollectionEntriesProps } from "../CollectionEntries.js";
 import type { CollectionEntriesController } from "../hooks/use-collection-entries.hooks.js";
@@ -123,4 +123,26 @@ it("does not expose the create action while entry data is still pending for a kn
   expect(container).toHaveTextContent(/^Loading entries…$/);
   expect(container.querySelectorAll("a, button")).toHaveLength(0);
   expect(screen.queryByRole("link", { name: "New entry" })).not.toBeInTheDocument();
+});
+
+it("renders entry timestamps in UTC when the runtime supplies no viewer time zone", async () => {
+  const resolved = Intl.DateTimeFormat().resolvedOptions();
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValue({ ...resolved, timeZone: "" });
+  vi.resetModules();
+  try {
+    const { CollectionEntries: FreshEntries } = await import("../CollectionEntries.js");
+    render(<FreshEntries contentTypeKey="recipe" StatusLabel={StatusLabel} publishButton={null} useCollectionEntriesHook={() => ({
+      contentType: { workspaceId: "w1", key: "recipe", label: "Recipe", status: "active", version: 1, fields: [] },
+      entries: [{
+        id: "utc-1", workspaceId: "w1", type: "recipe", slug: "utc-recipe", title: "UTC recipe", status: "draft", version: 1,
+        bodyJson: null, fieldsJson: null, publishedAt: null,
+        createdAt: "2026-08-01T03:04:00+02:00", updatedAt: "2026-08-01T03:04:00+02:00",
+      }], error: null, t: ({ key }) => key,
+    })} />);
+    expect(screen.getByRole("cell", { name: "2026-08-01 01:04" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "UTC recipe" })).toHaveAttribute("href", "/admin/collections/recipe/utc-recipe");
+  } finally {
+    spy.mockRestore();
+    vi.resetModules();
+  }
 });

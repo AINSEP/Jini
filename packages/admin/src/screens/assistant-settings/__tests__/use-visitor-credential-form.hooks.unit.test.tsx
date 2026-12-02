@@ -171,3 +171,50 @@ it("keeps a successful connection result when refreshing model discovery fails",
   expect(result.current.connectionTest).toEqual({ status: "error", message: "connection refused" });
   expect(listModels.mock.calls).toEqual([[custom]]);
 });
+
+it("does not describe a hydration failure after the form unmounts", async () => {
+  let settle!: () => void;
+  const pending = new Promise<{ data: SiteAssistantCredential }>((_resolve, reject) => {
+    settle = () => reject(new Error("late failure"));
+  });
+  const { port } = fakePort();
+  const describeApiError = vi.fn(deps(port).rules.describeApiError);
+  const d = deps({ ...port, getAssistantSiteCredential: () => pending });
+  d.rules = { ...d.rules, describeApiError };
+  const { result, unmount } = renderHook(() => useVisitorCredentialForm(d));
+  expect(result.current.loadState).toEqual({ status: "loading" });
+  const before = result.current;
+  unmount();
+  await act(async () => { settle(); await pending.catch(() => undefined); });
+  expect(result.current).toBe(before);
+  expect(describeApiError.mock.calls).toEqual([]);
+});
+
+it("blocks both explicit probes when the stored credential belongs to another endpoint", async () => {
+  const { port } = fakePort(credential({ isSet: true }));
+  const listModels = vi.fn<NonNullable<ExecutionPort["listModels"]>>(async () => ["private-model"]);
+  const testConnection = vi.fn<ExecutionPort["testConnection"]>(async () => ({ ok: true }));
+  const d = deps(port, { createExecutionPort: () => ({ listModels, testConnection }) });
+  d.rules = { ...d.rules, storedKeyIsForOtherEndpoint: () => true, storedKeyBlocksProbe: () => true };
+  const { result } = await mount(d);
+  await act(async () => { await result.current.runKeyTest(); await result.current.runTestConnection(); });
+  expect(result.current.discovery).toEqual({ status: "idle" });
+  expect(result.current.connectionTest).toEqual({ status: "idle" });
+  expect(listModels.mock.calls).toEqual([]);
+  expect(testConnection.mock.calls).toEqual([]);
+});
+
+it("supports connection testing without an optional model-discovery port", async () => {
+  const { port } = fakePort();
+  const testConnection = vi.fn<ExecutionPort["testConnection"]>(async () => ({ ok: true, message: "Connected without discovery" }));
+  const { result } = await mount(deps(port, { createExecutionPort: () => ({ testConnection }) }));
+  const custom = { ...result.current.config, baseUrl: "https://manual-provider.test/v1", apiKey: "fixture-key", model: "keep-my-model" };
+  act(() => result.current.editConfig(custom));
+  await act(() => result.current.runKeyTest());
+  expect(result.current.discovery).toEqual({ status: "ok", models: [] });
+  expect(result.current.config.model).toBe("keep-my-model");
+  await act(() => result.current.runTestConnection());
+  expect(result.current.connectionTest).toEqual({ status: "ok", message: "Connected without discovery" });
+  expect(result.current.discovery).toEqual({ status: "ok", models: [] });
+  expect(testConnection.mock.calls).toEqual([[custom]]);
+});

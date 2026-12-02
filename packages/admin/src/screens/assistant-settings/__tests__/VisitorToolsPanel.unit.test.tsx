@@ -279,3 +279,34 @@ it("resets a quota draft to server truth without sending a write", async () => {
   expect(result.current.dirty).toBe(false);
   expect(configure.mock.calls).toEqual([]);
 });
+
+it("ignores writes before loading and while another revisioned write is pending", async () => {
+  let deliver!: (value: VisitorToolsView) => void;
+  let save!: (value: VisitorToolsView) => void;
+  const list = vi.fn<VisitorToolsPort["list"]>(() => new Promise(resolve => { deliver = resolve; }));
+  const configure = vi.fn<VisitorToolsPort["configure"]>(() => new Promise(resolve => { save = resolve; }));
+  const { result } = renderHook(() => useVisitorTools({ ...DEPENDENCIES, port: { list, configure }, t }));
+  await act(async () => { expect(await result.current.configure({ toolId: "list_posts", mode: "off" })).toBe(false); });
+  expect(configure.mock.calls).toEqual([]);
+  await act(async () => { deliver(view()); });
+  expect(result.current.view?.revisionSeq).toBe(7);
+  let writing!: Promise<boolean>;
+  act(() => { writing = result.current.configure({ toolId: "list_posts", mode: "ask" }); });
+  expect(result.current.busyToolId).toBe("list_posts");
+  await act(async () => { expect(await result.current.configure({ toolId: "site_guide", mode: "auto" })).toBe(false); });
+  expect(configure.mock.calls).toEqual([[{ toolId: "list_posts", mode: "ask", expectedRevisionSeq: 7 }]]);
+  const accepted = view({ revisionSeq: 8, tools: [tool("list_posts", { mode: "ask" })] });
+  await act(async () => { save(accepted); expect(await writing).toBe(true); });
+  expect(result.current.view).toEqual(accepted);
+  expect(result.current.busyToolId).toBeNull();
+});
+
+it("reloads the visitor catalog on a settings refresh with no namespace restriction", async () => {
+  const fake = fakePort();
+  const { result } = renderHook(() => useVisitorTools({ ...DEPENDENCIES, port: fake.port, t }));
+  await waitFor(() => expect(result.current.view?.revisionSeq).toBe(7));
+  const latest = view({ revisionSeq: 15 });
+  fake.changeElsewhere(latest);
+  act(() => publishSettingsRefresh());
+  await waitFor(() => expect(result.current.view).toEqual(latest));
+});
