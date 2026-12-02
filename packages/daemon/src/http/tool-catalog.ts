@@ -18,7 +18,7 @@
  * gate is still `ToolExecutor`, reached only via `execute_delegated_tool`
  * (`packages/daemon/src/delegated-tool-bridge.ts`) — finding a tool id here grants nothing.
  */
-import type { AgentToolSideEffect } from '@jini-ai/core';
+import type { AgentToolSideEffect, ToolMetadata } from '@jini-ai/core';
 import { createApiError } from '@jini-ai/protocol';
 import { defineJsonRoute, err, ok, type JsonRoutePorts } from '@jini-ai/core/contracts/server';
 import { parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
@@ -26,6 +26,8 @@ import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 export interface ToolCatalogSearchHit {
+  /** Host-reviewed approval metadata is descriptive, never an execution grant. */
+  readonly metadata?: Pick<ToolMetadata, 'approval'>;
   readonly readOnly?: boolean;
   readonly sideEffects?: AgentToolSideEffect | 'unknown';
   readonly id: string;
@@ -35,6 +37,7 @@ export interface ToolCatalogSearchHit {
 }
 
 export interface ToolCatalogEntry {
+  readonly metadata?: Pick<ToolMetadata, 'approval'>;
   readonly readOnly?: boolean;
   readonly sideEffects?: AgentToolSideEffect | 'unknown';
   readonly id: string;

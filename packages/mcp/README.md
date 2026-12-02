@@ -9,6 +9,13 @@ store with host-owned OAuth orchestration, and installation planning that regist
 here assumes a product layout — a caller injects the daemon URL, the tool list, and the fetch
 implementation.
 
+`assembleRunToolHost(input, { componentCatalog: false })` omits `search_components` and
+`describe_component` from both stdio and HTTP MCP surfaces when the daemon has no component
+catalog. Omission of this option preserves the existing tool list. The stdio binary accepts the
+equivalent trusted launch flag `JINI_COMPONENT_CATALOG=0` (disabled) or `1` (enabled); an unset
+flag preserves existing hosts, and any other value rejects startup. The simplified daemon host
+sets this flag from its injected `componentCatalog` port. It never probes routes to infer availability.
+
 ## Install
 
 ```sh
@@ -231,3 +238,43 @@ Permanent deletion always needs a fresh one-call confirmation. Destructive cards
 chat nor always approval; matching remembered grants cannot skip them, and forged remember choices
 are discarded. Write-shaped protected calls also remain unrememberable. The host must keep its
 persisted fingerprint domain stable when adopting federation; changing it invalidates saved grants.
+
+## Inherited MCP delivery preparation
+
+`createInheritedMcpPreparation` from `@jini-ai/mcp` creates the existing
+`@jini-ai/daemon/host` `mcp.prepare` hook for engines declaring
+`externalMcpInjection: 'env-passthrough'`, including Antigravity (`agy`). It extracts
+the reusable registration step from Tovu's `prepareCliLaunch` and reuses
+`installOwnedJsonAgent`; there is no second installer, catalog, or execution gateway.
+
+```ts
+const prepare = createInheritedMcpPreparation({
+  getDef: ({ id }) => agentRuntime.defs.get({ id }),
+  launch: { command: nodeExecutable, args: [jiniMcpServePath] },
+  ctx: { home: hostHome, platform: hostPlatform },
+  files: { fileLock, writer },
+});
+// Supply mcp: { launch, prepare } to createAssistantHost.
+```
+
+The host supplies the runtime lookup, static launch, selected home/platform, file
+lock, and atomic writer. Tests or alternate hosts can inject `install` as the second
+argument. Preparation awaits installation and propagates refusal/failure before
+the existing host starts a run. Temporary-config engines need no persistent setup.
+Inherited delivery requires the host's explicit `allowed` policy. That policy must
+also allow `nativeCapabilities.userMcp` when launching; the executor retains its
+existing consent gate and runtime-owned MCP permission preparation.
+
+The static registration contains command/args only, with the existing optional
+`ELECTRON_RUN_AS_NODE: '1'` switch for Electron hosts. Never include run identity,
+URLs, tokens, or other run environment values in this registration. Existing config
+ownership, first-backup, locking, symlink refusal, and credential checks remain in
+the owned installer. The factory snapshots its launch/context at creation.
+
+For each run the existing executor builds the bridge entry, resolves its run
+credential, and places `JINI_RUN_ID`, `JINI_DAEMON_URL`, `JINI_DAEMON_TOKEN`, and
+catalog availability on the CLI's child environment. Antigravity passes this
+environment to its static stdio MCP child. `assembleRunToolHost` and the run-scoped
+catalog/ToolExecutor own discovery, publication, and calls for that run. The
+operator's HOME and authentication stay in place; no per-run global registry edits
+or credentials are needed. Hosts retain their own UI and server-framework wiring.

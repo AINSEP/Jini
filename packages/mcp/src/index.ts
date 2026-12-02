@@ -119,6 +119,7 @@ export {
   planAgentInstall,
   verifyJsonAgentInstall,
   installOwnedJsonAgent,
+  createInheritedMcpPreparation,
   applyJsonInstall,
   removeJsonInstall,
 } from './agent-install/index.js';
@@ -131,6 +132,7 @@ export type {
   ManualInstallPlan,
   InstallPlan,
   OwnedJsonInstallFiles,
+  InheritedMcpPreparation,
 } from './agent-install/index.js';
 
 // Object-argument contracts and injected ports.

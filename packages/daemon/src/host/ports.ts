@@ -5,12 +5,18 @@ import type { AgentExecutor, createAgentExecutor } from '../agent-executor.js';
 import type { EventLog } from '../event-log.js';
 import type { DaemonRouteHost } from '../http/route-host.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
+import type { ComponentCatalogQuery } from '../http/component-catalog.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
 import type { BridgeAuthDecision, CredentialCryptoPort } from '../run-credentials.js';
 import type { RunLifecycle, createRunLifecycle } from '../run-lifecycle.js';
 import type { createToolExecutor } from '../tool-executor.js';
+import type { PrepareRunTools } from './run-tools.js';
+import type { RunToolCatalogFor } from './run-tool-catalog.js';
+import type { ReviewFederatedToolApproval } from './run-tool-approval.js';
+import type { HostToolAttemptAudit } from './tool-attempt-audit.js';
 import type { ConversationStorePort } from './conversation-store.js';
+import type { EngineCapabilities, EngineCapabilityToolIds } from './engine-capabilities.js';
 
 export type Pad = Record<string, never>;
 type Awaitable<T> = T | Promise<T>;
@@ -55,6 +61,9 @@ export interface AssistantBridgeAppPort {
 
 export interface AssistantHostRequired<Scope, Signals, Message> {
   app: AssistantBridgeAppPort;
+  /** Renderer-owned wire manifests. Omission leaves component routes unmounted and disables
+   * component discovery in the run's MCP launch. Schema conversion belongs to the host. */
+  componentCatalog?: ComponentCatalogQuery;
   identity: { principal: Principal; contextRef: string; auditWorkspaceId: string };
   run: {
     workDir: string;
@@ -67,10 +76,25 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
     executorOptions: Omit<ExecutorOptions, 'mcpJsonInjection'>;
   };
   tools: {
+    /** Semantic feature ids for capability queries, intersected with each run's authoritative view. */
+    capabilityToolIds?: EngineCapabilityToolIds;
     build(required: { scopeOf: ScopeLookup<Scope> }, optional?: Pad): readonly ToolRegistration[];
     catalog(required: { registry: Pick<ToolRegistry, 'list'> }, optional?: Pad): ToolCatalogQuery;
+    /** Authoritative per-run visibility over local and prepared tools. Null describe hides a tool
+     * from discovery and the run view; execution still requires its owning executor's policy.
+     * Replaces catalog for this run. A rejection fails preparation closed, without fallback. */
+    catalogFor?: RunToolCatalogFor<Scope>;
     executorOptions: ToolOptions;
     auditListDescription: string;
+    /** Optional durable attempt sink for execution and run-scoped discovery. The host owns
+     * storage and its lifetime; failures are reported but never change tool outcomes. */
+    attemptAudit?: HostToolAttemptAudit;
+    /** Capture remote descriptors/executor for this run. A rejected preparation owns its partial cleanup. */
+    prepareRun?: PrepareRunTools<Scope>;
+    /** Classify captured remote tools before catalogFor. When supplied, remote approval metadata
+     * is replaced by this host's result and unclassified calls are refused before forwarding.
+     * Local tools keep their own policy. Omission preserves the existing owning-executor policy. */
+    reviewFederatedApproval?: ReviewFederatedToolApproval<Scope>;
   };
   conversations: ConversationStorePort<Message>;
   credentials: Pick<CredentialCryptoPort, 'mintToken' | 'digest'>;
@@ -99,6 +123,9 @@ export interface AssistantHost<Scope> {
   readonly lifecycle: Pick<RunLifecycle, 'get' | 'stream' | 'cancel' | 'waitForTerminal'>;
   scopeOf: ScopeLookup<Scope>;
   toolIds(required: Pad, optional?: Pad): readonly string[];
+  /** Without runId, host features remain unknown until scoped tools are prepared. Null for an
+   * unknown engine, closed host, or a run that is missing, retired or belongs to another engine. */
+  capabilities(required: { agentId: string }, optional?: { runId?: string }): EngineCapabilities | null;
   startTurn(required: TurnInput, optional?: TurnOptions<Scope>): Promise<{ runId: string }>;
   close(required: Pad, optional?: Pad): Promise<void>;
 }
