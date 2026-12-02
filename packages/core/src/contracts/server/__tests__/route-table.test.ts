@@ -127,3 +127,14 @@ it('does not report bad encoding if a later literal rules the route out', () => 
     kind: 'route', route: { method: 'GET', path: '/files/%ZZ/details', handler: literal }, params: {},
   });
 });
+
+it.each([false, true])('prefers the first literal segment across competing patterns (reverse registration: %s)', (reverse) => {
+  const table = createRouteTable();
+  const preferred = { method: 'GET', path: '/public/:page', handler: text('public page') } as const;
+  const other = { method: 'GET', path: '/:workspace/settings', handler: text('workspace settings') } as const;
+  const routes = reverse ? [other, preferred] : [preferred, other];
+  for (const route of routes) table.route(route);
+  expect(table.match({ method: 'GET', pathname: '/public/settings' })).toEqual({
+    kind: 'route', route: preferred, params: { page: 'settings' },
+  });
+});
