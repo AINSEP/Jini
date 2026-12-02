@@ -214,3 +214,21 @@ test('a second domain publish is refused while another job is running', async ()
   expect(getPublishJobSnapshot({ deps: f.deps, workspaceId: 'workspace-7' })).toMatchObject({ jobId: 'first', status: 'running' });
   expect(f.publish).not.toHaveBeenCalled();
 });
+
+test('the execute tool routes a custom domain and selected key through authenticated domain review', async () => {
+  const { executeStaticPublish } = await import('../../publish-tool-execution.js');
+  const f = domainFixture();
+  const target: LoadedDeployTarget = { ...f.target,
+    descriptor: { ...f.target.descriptor, configFields: [...f.target.descriptor.configFields, { name: 'customDomain', label: 'Domain', required: false }] },
+    module: { ...f.target.module, preview: f.preview },
+  };
+  f.loadDeployTargets.mockResolvedValue({ ...f.registry, get: id => id === 'host' ? target : undefined, list: () => [target] });
+  f.preview.mockResolvedValueOnce({ ...f.inspection, domains: { ...f.domains, inventoryStatus: 'unknown', message: 'Zone permission missing' } });
+  await expect(executeStaticPublish({ ...f.required, inputCtx: { ...f.ctx, input: { ...f.required.config, projectName: 'Studio', credentialId: 'studio-row' } }, optional: {} }))
+    .rejects.toThrow('DOMAIN_INVENTORY_UNKNOWN: Zone permission missing');
+  expect(f.resolve).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'workspace-7', target: 'host', credentialId: 'studio-row' });
+  expect(f.preview).toHaveBeenCalledExactlyOnceWith({ kit: f.kit, config: f.required.config, projectName: 'Studio', credential: { token: 'studio-key' } });
+  expect(f.isConfigured).not.toHaveBeenCalled();
+  expect(f.cards).toEqual([]);
+  expect(f.publish).not.toHaveBeenCalled();
+});

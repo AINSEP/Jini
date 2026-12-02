@@ -1,6 +1,58 @@
 import { expect, it, vi } from "vitest";
 import { createDeployHostKit } from "../host-kit.js";
 
+it("polling uses the host clock and sleep and closes its shared transport", async () => {
+  vi.useFakeTimers();
+  try {
+    let time = 100;
+    const close = vi.fn(async () => {});
+    const sleep = vi.fn(async ({ ms }: { ms: number }) => { time += ms; });
+    const fetchPort = vi.fn(async () => new Response(null, { status: 503 }));
+    const kit = createDeployHostKit({ fetchFn: vi.fn(), now: () => time, sleep,
+      createReachability: () => ({ guard: { assertSafeUrl: ({ raw }) => new URL(raw) }, fetch: fetchPort, close }),
+      createSigV4Client: () => ({ fetch: vi.fn(), sign: vi.fn() }),
+    });
+    expect(await kit.waitForReachableDeploymentUrl(["docs.example.test"], { timeoutMs: 12, intervalMs: 5, providerLabel: "Docs" }))
+      .toMatchObject({ status: "link-delayed", url: "https://docs.example.test" });
+    expect(sleep.mock.calls).toEqual([[{ ms: 5 }], [{ ms: 5 }], [{ ms: 2 }]]);
+    expect(time).toBe(112);
+    expect(fetchPort.mock.calls.length).toBeGreaterThan(0);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+it("plugin naming and redirect adapters preserve normalization, length and caller input", () => {
+  const kit = createDeployHostKit({ fetchFn: vi.fn(), now: () => 0, sleep: async () => {},
+    createReachability: () => { throw new Error("pure adapters must not open a transport"); },
+    createSigV4Client: () => ({ fetch: vi.fn(), sign: vi.fn() }),
+  });
+  expect(kit.normalizeDeploymentUrl(" docs.example.test/path ")).toBe("https://docs.example.test/path");
+  expect(kit.safeDnsLabel(" A___B ")).toBe("a-b");
+  expect(kit.safeDnsLabel("a".repeat(64))).toBe("a".repeat(63));
+  expect(kit.safeProjectLabel("Hello World", 7)).toBe("hello-w");
+  const init: RequestInit = { method: "POST", redirect: "follow", headers: { Authorization: "Bearer fixture" } };
+  expect(kit.redirectGuardInit(init)).toEqual({ ...init, redirect: "manual" });
+  expect(init.redirect).toBe("follow");
+  expect(new kit.DeployError("refused")).toMatchObject({ message: "refused", status: 400 });
+});
+
+it("a timed-out transport still returns the caller's reason when both signals abort", async () => {
+  const timeout = new AbortController();
+  timeout.abort(new Error("deadline"));
+  const caller = new AbortController();
+  const reason = new Error("cancelled by owner");
+  caller.abort(reason);
+  const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
+  try {
+    const kit = createDeployHostKit({ fetchFn: async () => { throw reason; }, now: () => 0, sleep: async () => {},
+      createReachability: () => { throw new Error("not a probe"); },
+      createSigV4Client: () => ({ fetch: vi.fn(), sign: vi.fn() }),
+    });
+    await expect(kit.fetch("https://docs.example.test", { signal: caller.signal }, { timeoutMs: 5 })).rejects.toBe(reason);
+  } finally { timeoutSpy.mockRestore(); }
+});
+
 it("caller abort identity wins and reachability closes on refusal", async () => {
   const reason = new Error("caller cancelled");
   const caller = new AbortController(); caller.abort(reason);
@@ -104,4 +156,17 @@ it("host fetch reports only its timeout with an origin-only error and maintains 
   } finally {
     timeout.mockRestore();
   }
+});
+
+it("a ready poll uses default options and returns the normalized URL and host timestamp", async () => {
+  const close = vi.fn(async () => {});
+  const fetchPort = vi.fn(async () => new Response(null, { status: 200 }));
+  const kit = createDeployHostKit({ fetchFn: vi.fn(), now: () => 812, sleep: async () => { throw new Error("a ready deployment must not sleep"); },
+    createReachability: () => ({ guard: { assertSafeUrl: ({ raw }) => new URL(raw) }, fetch: fetchPort, close }),
+    createSigV4Client: () => ({ fetch: vi.fn(), sign: vi.fn() }),
+  });
+  expect(await kit.waitForReachableDeploymentUrl(["docs.example.test"]))
+    .toEqual({ status: "ready", url: "https://docs.example.test", statusMessage: "Public link is ready.", reachableAt: 812 });
+  expect(fetchPort).toHaveBeenCalledExactlyOnceWith({ url: "https://docs.example.test/" }, { init: { method: "HEAD", redirect: "manual", signal: expect.any(AbortSignal) } });
+  expect(close).toHaveBeenCalledTimes(1);
 });

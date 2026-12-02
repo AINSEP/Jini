@@ -3,6 +3,24 @@ import { test } from 'vitest';
 import type { LoadedDeployTarget } from '../types.js';
 import { loadDeployTargetRegistry, loadInstalledDeployTargets, loadBundledDeployTargetRegistry, loadDeployTargetRegistryFromSource } from '../registry.js';
 
+test('installed metadata parses descriptors and reads activation in the requested workspace', async () => {
+  const descriptor = { id: 'docs', label: 'Docs', module: 'docs.mjs', configFields: [] };
+  const calls: unknown[] = [];
+  const inventory = await loadInstalledDeployTargets({ workspaceId: 'site-9',
+    readEnabled: async input => { calls.push(input); return null; },
+    loadContributions: async ({ workspaceId, definition }, options) => {
+      assert.equal(workspaceId, 'site-9');
+      assert.deepEqual(options, { requireActive: false, orderByPluginId: true });
+      assert.deepEqual(definition.parse({ raw: JSON.stringify({ schemaVersion: 1, targets: [descriptor] }) }),
+        { ok: true, descriptors: [descriptor] });
+      assert.deepEqual(definition.parse({ raw: '{' }), { ok: false, reason: 'not valid JSON' });
+      return { items: [await definition.load({ plugin: { pluginId: 'docs-plugin', packageRoot: '/docs' }, descriptor })], refusals: [] };
+    },
+  });
+  assert.deepEqual(inventory, { items: [{ descriptor, pluginId: 'docs-plugin', enabled: null }], refusals: [] });
+  assert.deepEqual(calls, [{ workspaceId: 'site-9', pluginId: 'docs-plugin' }]);
+});
+
 test('disabled metadata is discoverable without executable registry admission', async () => {
   const descriptor = { id: 'host', label: 'Host' } as LoadedDeployTarget['descriptor'];
   const inventory = await loadInstalledDeployTargets({ workspaceId: 'ws', readEnabled: async () => false,

@@ -276,3 +276,133 @@ it("authenticated preview gives the plugin the exact saved connection but return
   });
   expect(result).toEqual({ target: "docs", valid: true, basePath: "/docs/guide", credentialsConfigured: true, providerInspection: inspection });
 });
+
+it("registered preview, capabilities and execute use the composed database credential source", async () => {
+  const { deps: base, grants } = fixture();
+  const { deps: store, repo } = storeFixture([host]);
+  const { describeCredential } = await import("../publish-credentials/store.js");
+  const resolution = await import("../publish-credentials/store-resolution.js");
+  const { InMemoryPublishCredentialVerificationCache } = await import("../static-publish/verify.js");
+  const { credentialSource: _source, ...withoutSource } = base;
+  const deps: StaticPublishToolDeps = { ...withoutSource, vendorCredentialSetRepo: repo,
+    credentialStorePorts: store, credentialSourceStorePorts: {
+      describeCredential: (_ports, input) => describeCredential(store, input),
+      hasDefaultForPublish: (_ports, input) => resolution.hasDefaultForPublish(store, input),
+      resolveForPublish: (_ports, input) => resolution.resolveForPublish(store, input),
+      resolveDefaultForPublish: (_ports, input) => resolution.resolveDefaultForPublish(store, input),
+    },
+    siteAssistantSecretSealer: store.sealer, publishExecutionMode: "hosted-api-only", env: {},
+    publishCredentialVerificationCache: new InMemoryPublishCredentialVerificationCache(),
+  };
+  const registrations = contributeStaticPublishTools().build(deps, surfaces);
+  const invoke = (id: string, input: unknown) => {
+    const tool = registrations.find(item => item.descriptor.id === id);
+    if (!tool) throw new Error(`missing tool ${id}`);
+    return tool.handler(context(input));
+  };
+  expect(await invoke("deployment_preview_static_publish", { target: "docs", repo: "guide" })).toMatchObject({
+    target: "docs", valid: true, credentialsConfigured: false,
+  });
+  expect(await invoke("deployment_get_static_publish_capabilities", {})).toMatchObject({
+    providers: [{ providerId: "docs", credentialConfigured: false, credentialOrigin: null, ready: false }],
+  });
+  expect(await invoke("deployment_execute_static_publish", { target: "docs", repo: "guide", projectName: "Guide" })).toMatchObject({
+    published: false, reason: "no-credential", credentialSetup: { setupToolId: "credential_save" },
+  });
+  expect(grants.map(grant => (grant as typeof readGrant).permission)).toEqual(["deployments.read", "deployments.read", "deployments.publish"]);
+});
+
+it("status with absent input reads the latest local job without requiring a selector", async () => {
+  const { deps, publishJobs } = fixture();
+  publishJobs.begin({ scopeId: "site", jobId: "local", target: "docs", startedAtIso: "2026-10-01T00:00:00Z" });
+  const status = contributeStaticPublishTools().build(deps, surfaces).find(item => item.descriptor.id === "deployment_get_static_publish_status");
+  if (!status) throw new Error("status tool missing");
+  expect(await status.handler(context(undefined))).toMatchObject({ jobId: "local", status: "running", target: "docs" });
+});
+
+it("hosting setup refuses hosts without steps and keeps Error messages caller safe", async () => {
+  const missing = fixture();
+  const tool = contributeStaticPublishTools().build(missing.deps, surfaces).find(item => item.descriptor.id === "deployment_generate_bucket_hosting_setup");
+  if (!tool) throw new Error("setup tool missing");
+  await expect(tool.handler(context({ target: "docs" }))).rejects.toThrow("docs has no hosting-setup steps: publishing to it serves the site.");
+  const failing = fixture({ ...host, module: { ...host.module, hostingSetup: () => { throw new Error("Use region west"); } } });
+  const failed = contributeStaticPublishTools().build(failing.deps, surfaces).find(item => item.descriptor.id === "deployment_generate_bucket_hosting_setup");
+  if (!failed) throw new Error("setup tool missing");
+  await expect(failed.handler(context({ target: "docs" }))).rejects.toThrow("Use region west");
+  expect(missing.grants).toEqual([]);
+  expect(failing.grants).toEqual([readGrant]);
+});
+
+it("custom domains require the shared approval gateway before ordinary credential readiness", async () => {
+  const target: LoadedDeployTarget = { ...host,
+    descriptor: { ...host.descriptor, configFields: [...host.descriptor.configFields, { name: "customDomain", label: "Domain", required: false }] },
+    module: { ...host.module, preview: async () => ({ targetId: "docs", resourceName: "guide", hostingChanges: [] }) },
+  };
+  const { deps, credentialSource, historyStore, grants } = fixture(target);
+  await expect(executeStaticPublish({ deps, surfaces, credentialSource, historyStore, optional: {},
+    inputCtx: context({ target: "docs", repo: "guide", projectName: "Guide", customDomain: "docs.example.test", credentialId: "chosen" }),
+  })).rejects.toThrow("DOMAIN_APPROVAL_UNAVAILABLE: The shared mutation gateway is not configured. Contact the installation owner; no domain changes were made.");
+  expect(credentialSource.isConfigured).not.toHaveBeenCalled();
+  expect(grants).toEqual([{ ...readGrant, permission: "deployments.publish" }]);
+});
+
+it("an abandoned ordinary publish never opens approval or starts a job", async () => {
+  const { deps, historyStore, publishJobs } = fixture();
+  const controller = new AbortController(); controller.abort();
+  const credentialSource: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis: { kind: "env" } }), resolve: async () => { throw new Error("must not resolve"); } };
+  expect(await executeStaticPublish({ deps, surfaces, credentialSource, historyStore, optional: {},
+    inputCtx: { ...context({ target: "docs", repo: "guide", projectName: "Guide" }), signal: controller.signal },
+  })).toEqual({ published: false, cancelled: false, reason: "abandoned" });
+  expect(publishJobs.latest()).toBeUndefined();
+});
+
+it("a host taking no configuration refuses undeclared fields with an actionable schema message", async () => {
+  const target = { ...host, descriptor: { ...host.descriptor, configFields: [] } };
+  const { deps, credentialSource } = fixture(target);
+  await expect(previewStaticPublish({ deps, credentialSource, ctx: context({ target: "docs", repo: "guide" }) }))
+    .rejects.toThrow("'repo' is not a field of docs. It takes no config fields.");
+  expect(credentialSource.isConfigured).not.toHaveBeenCalled();
+});
+
+it("a failed publish carries its outcome app and omits credential setup and open-link fields", () => {
+  const { deps, buildOutcomeSurface } = fixture();
+  const app = { appName: "publish-result", appVersion: "1" };
+  const mapped = mapPublishOutcomeToToolResult({ deps: { ...deps, publishOutcomeApp: app },
+    outcome: { ok: false, code: "PROVIDER_ERROR", message: "Quota exceeded" }, exchange: { id: "failed-7" }, config: { target: "docs" }, detailRows: [], projectName: "Guide" });
+  expect(mapped.result).toEqual({ published: false, cancelled: false, code: "PROVIDER_ERROR", message: "Quota exceeded" });
+  expect(buildOutcomeSurface).toHaveBeenCalledExactlyOnceWith({
+    uri: "ui://test.host/deployment-execute-static-publish/failed-7", title: "Publish failed", state: "failure", message: "Quota exceeded", app,
+    details: [{ label: "Target", value: "docs" }, { label: "Project name", value: "Guide" }], preferredFrameSize: ["100%", "360px"],
+  });
+});
+
+it.each(["config", "consent"] as const)("a %s refusal records the blocked publish with its initiating actor", async reasonClass => {
+  const { deps: base, credentialSource, historyStore, publishJobs } = fixture();
+  const capture = vi.fn();
+  const tracker: NonNullable<StaticPublishToolDeps["tracker"]> = { capture, trace: async () => { throw new Error("blocked request must not publish"); }, error: vi.fn(), metric: vi.fn() };
+  const deps = { ...base, tracker, checkToolPublishConsent: async () => reasonClass === "consent" ? { code: "CONSENT_REQUIRED" } : null };
+  const request = executeStaticPublish({ deps, surfaces, credentialSource, historyStore, optional: {},
+    inputCtx: context({ target: "docs", projectName: "Guide", ...(reasonClass === "consent" ? { repo: "guide" } : {}) }),
+  });
+  if (reasonClass === "config") await expect(request).rejects.toThrow("'repo' (non-empty string) is required for target 'docs'");
+  else expect(await request).toEqual({ published: false, cancelled: false, code: "CONSENT_REQUIRED" });
+  expect(capture).toHaveBeenCalledExactlyOnceWith({ name: "site_publish_blocked", userId: "operator" }, { properties: { target: "docs", reasonClass, source: "assistant" } });
+  expect(publishJobs.latest()).toBeUndefined();
+});
+
+it("cancellation during approval prevents the approved request from starting a job", async () => {
+  const { deps: base, historyStore, publishJobs } = fixture();
+  const controller = new AbortController();
+  const source: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis: { kind: "env" } }), resolve: async () => { throw new Error("abandoned approval must not resolve"); } };
+  const approvalToolHandler: StaticPublishToolDeps["approvalToolHandler"] = (steps) => async (ctx, options = {}) => {
+    const prepared = await steps.prepare({ ctx }, options); controller.abort();
+    return steps.run({ ctx, prepared, confirmer: { id: "person", kind: "user" } }, options);
+  };
+  const deps = { ...base, approvalToolHandler, resolveOperatorLocale: async () => "en", toolApprovalConfirmation: () => ({
+    toolId: "deployment_execute_static_publish", errorCode: "PUBLISH", title: "Publish?", details: [], confirmLabel: "Publish",
+  }) };
+  expect(await executeStaticPublish({ deps, surfaces, credentialSource: source, historyStore, optional: {},
+    inputCtx: { ...context({ target: "docs", projectName: "Guide", repo: "guide" }), signal: controller.signal },
+  })).toEqual({ published: false, cancelled: false, reason: "abandoned" });
+  expect(publishJobs.latest()).toBeUndefined();
+});
