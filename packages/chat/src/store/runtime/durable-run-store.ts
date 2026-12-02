@@ -86,13 +86,17 @@ function acceptedUserMessage(
  * the same text (the user message and the prompt built from it), so it is masked before it is serialized at all.
  * A request with nothing to mask is returned as it came. */
 function maskedRequest({ request }: { request: DurableRun["request"] }, _optional = {}): DurableRun["request"] {
-  const context = JSON.parse(request.contextRef) as { userMessage?: { content?: unknown }; prompt?: unknown };
+  const context = JSON.parse(request.contextRef) as { userMessage?: ChatMessage; prompt?: unknown };
   const mask = (text: unknown) => typeof text === "string" ? redactUserText({ text }) : null;
   const content = mask(context.userMessage?.content);
   const prompt = mask(context.prompt);
-  if (!content?.secretRedacted && !prompt?.secretRedacted) return request;
+  const receipts = context.userMessage ? acceptedReceiptFields({ message: context.userMessage }) : {};
+  const receiptsChanged = JSON.stringify(receipts.events) !== JSON.stringify(context.userMessage?.events);
+  if (!content?.secretRedacted && !prompt?.secretRedacted && !receiptsChanged) return request;
+  // Recovery/replay must use the same sanitized receipts as the accepted user's chat row.
+  const { events: _events, ...userMessage } = context.userMessage ?? {};
   return { ...request, contextRef: JSON.stringify({ ...context,
-    ...(content ? { userMessage: { ...context.userMessage, content: content.text } } : {}),
+    ...(context.userMessage ? { userMessage: { ...userMessage, ...receipts, ...(content ? { content: content.text } : {}) } } : {}),
     ...(prompt ? { prompt: prompt.text } : {}) }) };
 }
 

@@ -2,7 +2,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import { toolMetadata } from '@jini-ai/core/tool-metadata/deployments';
 import { type Clock } from "@jini-ai/core/primitives";
 import { adaptLegacyAuthorize } from "@jini-ai/core";
-import { buildDomainRegistrations, indexCatalogById, isRecord, optionalBoolean, optionalString, requireInputRecord, requireNoInput, requireString, type AgentToolSideEffect, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, isNonArrayRecord, optionalBoolean, optionalString, requireInputRecord, requireNoInput, requireString, type AgentToolSideEffect, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { requireToolPermission } from "@jini-ai/core";
 // `ToolInputError` specifically — see `features/post/tool-registrations.ts`'s identical import for
 // why: the marker `@jini-ai/daemon`'s `ToolExecutor` reads to classify a rejection 400 rather than
@@ -102,8 +102,8 @@ export function pickExportSiteOptions({ outputDir, clean, basePath }: { outputDi
 async function triggerExportTool(required: { routeDeps: DeploymentsToolDeps; engine: ExportEngine<DeploymentsToolDeps>; ctx: ToolExecutionContext }, _optional = {}): Promise<unknown> {
   const { routeDeps, engine, ctx } = required;
   const candidate = { value: ctx.input };
-  if (ctx.input !== undefined && !isRecord(candidate)) throw new ToolInputError({ message: "input must be an object" });
-  const input = isRecord(candidate) ? candidate.value : {};
+  if (ctx.input !== undefined && !isNonArrayRecord(candidate)) throw new ToolInputError({ message: "input must be an object" });
+  const input = isNonArrayRecord(candidate) ? candidate.value : {};
   await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "system.export" }, { entityType: "site-export" });
 
   // No `await` between this check and `startExportRun` below — matches `export-site.ts`'s own

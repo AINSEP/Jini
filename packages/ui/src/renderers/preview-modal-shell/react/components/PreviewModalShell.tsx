@@ -87,7 +87,7 @@ function ShellHeader({ title, subtitle, views, controller, icons, headerExtras, 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }} data-preview-modal-actions="">
         {headerExtras}
       </div>
-      <button type="button" onClick={onClose} title={t('Close preview')} aria-label={t('Close')} data-preview-modal-close="">
+      <button type="button" onClick={() => onClose()} title={t('Close preview')} aria-label={t('Close')} data-preview-modal-close="">
         {icons.close()}
       </button>
     </header>

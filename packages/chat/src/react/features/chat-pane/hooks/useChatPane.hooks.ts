@@ -754,8 +754,12 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     const attachments = latestAttachmentsRef.current;
     const folders = latestFoldersRef.current;
     for (const path of folders) latestComposerRef.current.removeFolder({ path });
+    // A host may refuse before React commits the cleared composer. Keep the refs in step so
+    // refusal restoration sees the taken inputs, while a later render still owns new typing.
+    latestDraftRef.current = '';
     latestComposerRef.current.setDraft('');
     for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
+    latestAttachmentsRef.current = [];
     const redaction = guard.redact({ text: prompt.trim() }, {});
     try {
       await sendGuardedPrompt({ redaction, attachments, folders, composerDraft: draft });
