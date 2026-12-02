@@ -165,17 +165,6 @@ export function resolveDaemonPluginPreviewsDir(
 
 export interface ResolveDataDirOptions {
   requireExplicit?: boolean;
-  /** Environment consulted for the current user's name in diagnostics; defaults to `process.env`. */
-  env?: NodeJS.ProcessEnv;
-}
-
-/** Best-effort user name for a permission diagnostic; never throws. */
-function currentUserName({ env }: { env: NodeJS.ProcessEnv }): string {
-  try {
-    return os.userInfo().username;
-  } catch {
-    return env.USER ?? env.LOGNAME ?? 'unknown';
-  }
 }
 
 /**
@@ -186,11 +175,11 @@ function currentUserName({ env }: { env: NodeJS.ProcessEnv }): string {
  */
 export function resolveDataDir(
   { config, raw, projectRoot }: { config: ResourcePathsConfig; raw: string | undefined; projectRoot: string },
-  { requireExplicit, env = process.env }: ResolveDataDirOptions = {},
+  options: ResolveDataDirOptions = {},
 ): string {
   const value = raw?.trim();
   if (!value) {
-    if (requireExplicit) {
+    if (options.requireExplicit) {
       throw new Error(`${config.dataDirEnvVar} is required when sandboxing is enabled`);
     }
     return path.join(projectRoot, config.defaultDataDirName);
@@ -202,7 +191,13 @@ export function resolveDataDir(
     fs.accessSync(resolved, fs.constants.W_OK);
   } catch (err) {
     const e = err as Error;
-    const currentUser = currentUserName({ env });
+    const currentUser = (() => {
+      try {
+        return os.userInfo().username;
+      } catch {
+        return process.env.USER ?? process.env.LOGNAME ?? 'unknown';
+      }
+    })();
     const parentDir = path.dirname(resolved);
     throw new Error(
       [
