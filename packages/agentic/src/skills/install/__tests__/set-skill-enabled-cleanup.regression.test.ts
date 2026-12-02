@@ -22,6 +22,7 @@ for (const failurePoint of ['partial write', 'rename'] as const) {
       const failure = new Error(`injected ${failurePoint} failure`);
       let failOnce = true;
       let sequence = 0;
+      let notifications = 0;
       const filesystem: SkillFilesystemPort = {
         ...native,
         async writeFile(input) {
@@ -46,22 +47,28 @@ for (const failurePoint of ['partial write', 'rename'] as const) {
         filesystem,
         layout: { resolve: () => ({ workspaceRoot: root, stagingRoot: path.join(root, 'staging'), stateFileName }) },
         ids: { next: () => `id-${++sequence}` },
+        toolId: ({ name }) => `skill_${name.replace(/-/g, '_')}`,
         toolSourceLoader: { load: async () => [{
           id: 'skill_incident_response', skillName: 'incident-response',
           description: 'Respond to outages.', directory: 'incident-response',
         }] },
-      });
+        archiveReader: { open: async () => { throw new Error('unexpected archive'); } },
+        yamlReader: { read: () => { throw new Error('unexpected YAML'); } },
+        fetch: async () => { throw new Error('unexpected fetch'); },
+      }, { onChanged: () => { notifications++; } });
       const input = { workspaceId: 'workspace-local', toolId: 'skill_incident_response', enabled: false };
 
       await assert.rejects(api.setSkillEnabled(input), error => error === failure);
       assert.deepEqual(await readdir(directory), [stateFileName]);
       assert.equal(await readFile(statePath, 'utf8'), original);
+      assert.equal(notifications, 0);
 
       // The rejected mutation must release its queue, leaving the original state available
       // for the next attempt and preserving provenance when the replacement finally lands.
       await api.setSkillEnabled(input);
       assert.deepEqual(JSON.parse(await readFile(statePath, 'utf8')), { enabled: false, source });
       assert.deepEqual(await readdir(directory), [stateFileName]);
+      assert.equal(notifications, 1);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
