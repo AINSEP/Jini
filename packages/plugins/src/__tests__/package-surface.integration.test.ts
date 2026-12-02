@@ -39,6 +39,22 @@ test('host entries publish independent runtime surfaces with optional host peers
   assert.equal(Object.hasOwn(manifest.jini.optionalPeers ?? {}, '@jini-ai/db'), false);
 });
 
+test('the archive-reader entry publishes its injected Node factory and runtime metadata', async () => {
+  const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.exports['./host/node/archive-reader'], {
+    types: './dist/host/node/archive-reader.d.ts',
+    import: './dist/host/node/archive-reader.js',
+    default: './dist/host/node/archive-reader.js',
+  });
+  assert.equal(manifest.jini.entries['./host/node/archive-reader'], 'node');
+  const entry = await import('../host/node/archive-reader.js');
+  const node = await import('../host/node/index.js');
+  assert.equal(typeof entry.createPluginArchiveReader, 'function');
+  assert.equal(node.createPluginArchiveReader, entry.createPluginArchiveReader);
+  const catalog = readFileSync(new URL('../../../../CAPABILITIES.md', import.meta.url), 'utf8');
+  assert.ok(catalog.includes('`@jini-ai/plugins/host/node/archive-reader`'));
+});
+
 test('each host entry barrel re-exports the runtime APIs its package.json entry promises', async () => {
   const host = await import('../host/index.js');
   for (const name of ['validateManifest', 'createHookRegistry', 'resolvePluginConflicts', 'uninstallPlugin', 'previewUninstallPlugin', 'canonicalizePluginManifest', 'pluginCapabilitySet', 'InMemoryPluginActivationRepo', 'PluginHookFailedError']) {

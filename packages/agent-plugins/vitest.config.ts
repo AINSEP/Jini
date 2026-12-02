@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   // The tools subpath projects into @jini-ai/plugins/host; test against its source, not a stale dist.
   resolve: { alias: [
-    { find: '@jini-ai/plugins/host', replacement: fileURLToPath(new URL('../plugins/src/host/index.ts', import.meta.url)) },
+    { find: /^@jini-ai\/plugins\/host\/node\/archive-reader$/, replacement: fileURLToPath(new URL('../plugins/src/host/node/archive-reader.ts', import.meta.url)) },
+    { find: /^@jini-ai\/plugins\/host\/node$/, replacement: fileURLToPath(new URL('../plugins/src/host/node/index.ts', import.meta.url)) },
+    { find: /^@jini-ai\/plugins\/host$/, replacement: fileURLToPath(new URL('../plugins/src/host/index.ts', import.meta.url)) },
     // site/customize-tool self-imports the node zipper and checks its FolderZipError by class; resolve
     // the zipper from source so both sides share src/core/folder-zip-error.ts as they share dist in a build.
     { find: /^@jini-ai\/agent-plugins\/folder-zip\/node$/, replacement: fileURLToPath(new URL('./src/folder-zip-node.ts', import.meta.url)) },
