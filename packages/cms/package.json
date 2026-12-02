@@ -792,6 +792,7 @@
       "./asset-transfer/copy-tool": "node",
       "./media/site-transform/tool": "node",
       "./media/site-generation/tool-registrations": "node",
+      "./media/site-generation/bindings-contracts": "universal",
       "./react/posts/editor/header/PostEditorActions": "browser",
       "./react/posts/editor/header/PostEditorHeader": "browser",
       "./react/posts/editor/view-bar/PostEditorViewBar": "browser",
@@ -5350,6 +5351,11 @@
       "types": "./dist/media/site-transform/tool.d.ts",
       "import": "./dist/media/site-transform/tool.js",
       "default": "./dist/media/site-transform/tool.js"
+    },
+    "./media/site-generation/bindings-contracts": {
+      "types": "./dist/media/site-generation/bindings-contracts.d.ts",
+      "import": "./dist/media/site-generation/bindings-contracts.js",
+      "default": "./dist/media/site-generation/bindings-contracts.js"
     },
     "./media/site-generation/tool-registrations": {
       "types": "./dist/media/site-generation/tool-registrations.d.ts",

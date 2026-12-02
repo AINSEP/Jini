@@ -1,3 +1,4 @@
+import type { MediaGenerationHostToolDeps } from "./bindings-contracts.js";
 import { captureMediaUploaded } from "../site/analytics.js";
 import { withChatPreview } from "../site/chat-preview.js";
 import { sniffContentType } from "../content-type-sniffer.js";
@@ -9,12 +10,9 @@ import { toolMetadata } from "@jini-ai/core/tool-metadata/media-generation";
 import { buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
 import { buildMediaGenerationAgentToolCatalog } from "./agent-tools.js";
 import { adaptLegacyAuthorize } from "@jini-ai/core";
-import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { uploadMedia, UploadMediaDeps } from "../media-service.js";
+import type { uploadMedia } from "../media-service.js";
 import type { getMediaProviderCredentials, resolveMediaProviderCredential, MediaProviderCredentialResolveDeps } from "../site/provider-credential-store.js";
-import type { MediaProviderCredentialRepoPort } from "../site/provider-credential-contracts.js";
-import type { MediaContentTypeStorePort } from "../site/content-type-store.js";
 import type { MediaPublicUrlDeps } from "../site/contracts.js";
 
 export interface MediaGenerationToolDeps {
@@ -338,13 +336,7 @@ export function bindMediaGenerationTools<TRegistry extends object = object>(requ
   issueCredentialSetup(required: { setupToolId: string; prefill: { kind: string; target: string } }, optional: Record<string, never>): ToolFailureDiagnostic;
   defaultGenerateMedia(required: { request: { surface: "image"; model: string; prompt: string }; credentials: ImageGenerationCredential; options: { providerId: string; allowStubFallback: boolean; httpClient: HttpClientPort; registry: TRegistry } }, optional: { signal: AbortSignal }): Promise<GeneratedImageBytes>;
 }, _optional: Record<string, never> = {}) {
-  const bind = ({ deps: routeDeps, resolvePublicUrls }: { deps: Omit<UploadMediaDeps, "blobRepo" | "renditionRepo"> & {
-    authorize: AuthorizeFn; tracker?: Tracker; imageCodec?: ImageCodecPort; mediaGenerationHttpClient: HttpClientPort;
-    mediaProviderRegistry: TRegistry | undefined; assetBlobRepo: UploadMediaDeps["blobRepo"]; assetRenditionRepo: UploadMediaDeps["renditionRepo"];
-    mediaContentTypeStore: MediaContentTypeStorePort; mediaProviderCredentialRepo: MediaProviderCredentialRepoPort; siteAssistantSecretSealer: MediaProviderCredentialResolveDeps["sealer"];
-    workspaceId: string; env?: Record<string, string | undefined>;
-    generateMedia?(input: Parameters<typeof required.defaultGenerateMedia>[0], optional: { signal: AbortSignal }): Promise<GeneratedImageBytes>;
-  }; resolvePublicUrls: (required: { deps: MediaPublicUrlDeps & { workspaceId: string }; assets: readonly MediaRecord[] }, optional?: Record<string, never>) => Promise<Map<string, string | null>> }): { deps: MediaGenerationToolDeps; catalogInput: MediaGenerationCatalogInput } => {
+  const bind = ({ deps: routeDeps, resolvePublicUrls }: { deps: MediaGenerationHostToolDeps<TRegistry>; resolvePublicUrls: (required: { deps: MediaPublicUrlDeps & { workspaceId: string }; assets: readonly MediaRecord[] }, optional?: Record<string, never>) => Promise<Map<string, string | null>> }): { deps: MediaGenerationToolDeps; catalogInput: MediaGenerationCatalogInput } => {
     const registry = routeDeps.mediaProviderRegistry;
     return { catalogInput: { imageModelIds: registry === undefined ? required.imageModelIds : required.imageModelIdsFrom({ catalog: registry }), defaultModelId: required.defaultModelId, mediaAssetReadToolId: required.mediaAssetReadToolId }, deps: {
       get workspaceId() { return routeDeps.workspaceId; }, get authorize() { return adaptLegacyAuthorize({ authorize: routeDeps.authorize }); },
