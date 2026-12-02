@@ -278,3 +278,34 @@ test('an expired or attempt-exhausted password proof cannot begin a passkey logi
   await expect(beginOwnerPasskeyLogin({ deps: f.deps, input: { workspaceId: 'a', pendingToken: exhausted.pendingToken } })).rejects.toThrow(passkeyRefusal);
   expect(f.pending().filter(p => p.purpose === 'passkey-login')).toHaveLength(0);
 });
+
+
+test('registration refuses if the authenticator fallback is removed while its challenge is open', async () => {
+  const f = await fixture(); await f.enroll();
+  const started = await beginOwnerPasskeyEnrollment({ deps: f.deps, input: { ...f.scope, password: 'old', code: '123456' } });
+  // Clear only the factor through the port: retain the issued challenge to exercise the completion recheck.
+  const factor = f.deps.mfa.store.factor;
+  f.deps.mfa.store.factor = async () => null;
+  try {
+    await expect(confirmOwnerPasskeyEnrollment({ deps: f.deps, input: { ...f.scope, pendingToken: started.pendingToken, response: 'valid' } }))
+      .rejects.toThrow(passkeyRefusal);
+    expect(await f.deps.credentials.list(f.scope)).toEqual([]);
+    expect(f.pending().find(proof => proof.purpose === 'passkey-enroll')?.attempts).toBe(5);
+    expect(await f.sessions()).toEqual([]);
+  } finally { f.deps.mfa.store.factor = factor; }
+});
+
+test('a sealed passkey login challenge without a password-proof link cannot mint a session', async () => {
+  const f = await fixture(); await f.enroll(); await f.register();
+  const started = await f.begin();
+  const challenge = f.pending().find(proof => proof.purpose === 'passkey-login');
+  if (!challenge) throw new Error('missing issued challenge');
+  const sealedSecret = await f.deps.mfa.secrets.seal({ ...f.scope,
+    secret: JSON.stringify({ challenge: 'login-challenge', origin: 'http://localhost:3000', rpId: 'localhost' }) });
+  await f.deps.mfa.store.savePending({ ...challenge, sealedSecret });
+  await expect(f.complete(started.pendingToken)).rejects.toThrow(passkeyRefusal);
+  expect(await f.sessions()).toEqual([]);
+  expect(f.pending().find(proof => proof.purpose === 'login')?.attempts).toBe(0);
+  expect(f.pending().find(proof => proof.purpose === 'passkey-login')?.attempts).toBe(5);
+  expect(await f.deps.credentials.list(f.scope)).toEqual([{ ...f.scope, id: 'key', publicKey: 'public', counter: 0, rpId: 'localhost' }]);
+});
