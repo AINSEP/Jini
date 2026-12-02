@@ -147,7 +147,8 @@
       "./react/AgentPluginDetailsModal": "browser",
       "./site/automatic-agent-plugins": "node",
       "./connect/host-deps": "universal",
-      "./connect/installed-plugin": "universal"
+      "./connect/installed-plugin": "universal",
+      "./site/tool-catalog": "universal"
     },
     "isolation": {
       "entries": {
@@ -561,6 +562,11 @@
       "types": "./dist/connect/installed-plugin.d.ts",
       "import": "./dist/connect/installed-plugin.js",
       "default": "./dist/connect/installed-plugin.js"
+    },
+    "./site/tool-catalog": {
+      "types": "./dist/site/tool-catalog.d.ts",
+      "import": "./dist/site/tool-catalog.js",
+      "default": "./dist/site/tool-catalog.js"
     }
   },
   "files": [
