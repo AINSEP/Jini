@@ -1,9 +1,14 @@
 import { expect, it, vi } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { createPermanentDeleteAgentToolCatalog, createPermanentDeleteSpecs } from "../agent-tools.js";
-import { buildPermanentDeleteRegistrations, contributePermanentDeleteTools, type PermanentDeleteToolDeps } from "../tool-registrations.js";
+import { buildPermanentDeleteRegistrations, bindPermanentDeleteTools, contributePermanentDeleteTools, type PermanentDeleteToolDeps } from "../tool-registrations.js";
 
 const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: {}, signal: new AbortController().signal };
+
+function bindDeleteDeps({ deps }: { deps: PermanentDeleteToolDeps }, _optional = {}) {
+  const { specs, catalog, refuseUnexpectedKeys, notConfirmedResult, approvalToolHandler } = deps;
+  return bindPermanentDeleteTools({ host: { specs, catalog, refuseUnexpectedKeys, notConfirmedResult, approvalToolHandler } });
+}
 
 it.each(["dismissed", "stale", "denied"] as const)("%s selection performs no permanent delete", async mode => {
   const deleted = vi.fn();
@@ -21,14 +26,16 @@ it.each(["dismissed", "stale", "denied"] as const)("%s selection performs no per
       return run({ ctx, prepared, confirmer: { id: "owner", kind: "user" } }, options);
     },
   };
-  const tool = buildPermanentDeleteRegistrations(deps, { surfaceExchanges: {} as never }).find(item => item.descriptor.id === "trash_empty")!;
+  const binding = bindDeleteDeps({ deps });
+  const tool = binding.buildPermanentDeleteRegistrations(deps, { surfaceExchanges: {} as never }).find(item => item.descriptor.id === "trash_empty")!;
   if (mode === "dismissed") expect(await tool.handler(ctx)).toEqual({ removed: false, cancelled: true });
   else await expect(tool.handler(ctx)).rejects.toThrow(mode === "stale" ? "selection changed" : "not authorized");
   expect(deleted).not.toHaveBeenCalled();
 });
 
-it("holds a fixed row through the card and does not execute after a confirmation-time abort", async () => {
+it.each(["direct", "bound"] as const)("%s contributor holds a fixed row and does not execute after a confirmation-time abort", async mode => {
   const controller = new AbortController();
+  const surfaces = { surfaceExchanges: {} as never };
   const specs = createPermanentDeleteSpecs({ customCredentialIdSource: "read_key" });
   const details = [{ label: "Selection", value: "Asset 7" }];
   const execute = vi.fn(async () => ({ removed: true }));
@@ -42,6 +49,7 @@ it("holds a fixed row through the card and does not execute after a confirmation
     },
     notConfirmedResult: ({ reason }) => ({ cancelled: true, reason }),
     approvalToolHandler: (contract, options) => async (ctx, executionOptions = {}) => {
+      expect(contract.surfaces).toBe(surfaces);
       const prepared = await contract.prepare({ ctx }, executionOptions);
       cards.push(await contract.describe({ ctx, prepared }));
       expect(options).toEqual({ flag: "removed", batch: true });
@@ -49,9 +57,13 @@ it("holds a fixed row through the card and does not execute after a confirmation
       return contract.run({ ctx, prepared, confirmer: { id: "owner", kind: "user" } }, executionOptions);
     },
   };
-  const buildDeps = vi.fn((_route: { site: string }) => deps);
+  const binding = bindDeleteDeps({ deps });
+  const buildDeps = vi.fn((_route: { site: string }) => ({ ...deps,
+    approvalToolHandler: mode === "bound" ? () => { throw new Error("runtime confirmation override must not run"); } : deps.approvalToolHandler,
+  }));
   const route = { site: "composed" };
-  const tools = contributePermanentDeleteTools({ buildDeps }).build(route, { surfaceExchanges: {} as never });
+  const contributor = mode === "bound" ? binding.contributePermanentDeleteTools({ buildDeps }) : contributePermanentDeleteTools({ buildDeps });
+  const tools = contributor.build(route, surfaces);
   const tool = tools.find(item => item.descriptor.id === "media_purge_asset")!;
   await expect(tool.handler({ ...ctx, input: { mediaId: " asset-7 " }, signal: controller.signal }))
     .resolves.toEqual({ removed: false, cancelled: true, reason: "abandoned" });

@@ -113,3 +113,13 @@ export interface PostToolDeps {
    *  `resolveRuntimeMode()` (the host runtime setting); tests pass a fake. */
   runtimeMode?: () => RuntimeMode;
 }
+
+/** Ports and vocabulary fixed by the host binding, separate from each request's repositories. */
+export type PostToolHost = Pick<PostToolDeps,
+  "reservedSegments" | "postPublicPath" | "isDeepStrictEqual" | "copyBodyJsonWithFreshEmbedPlacements" |
+  "contentPostReadToolId" | "contentReadPermission" | "contentWritePermission" | "assistantActorPluginId" |
+  "catalog" | "executeCommand" | "processOutbox" | "withPluginHookRefusals" | "postToolViewDeps" |
+  "headerNavigationView" | "readPostTemplateOptions" | "findMediaByIdOrSlug" | "featuredImageRefusals"
+>;
+
+export type PostToolRuntimeDeps = Omit<PostToolDeps, keyof PostToolHost>;

@@ -20,7 +20,7 @@ import { toPostToolView, toPostToolViewWithPublicUrl, toPostWriteResultView } fr
 import { clampPostListLimit, optionalPostListFields, matchesPostListFilters, projectPostListRow, toPostListRow, excerptCharsFor } from "./post-tool-list.js";
 import { loadDeletablePost, assertFreshVersion } from "./post-tool-delete.js";
 
-import type { PostToolDeps } from "./post-tool-deps.js";
+import type { PostToolDeps, PostToolHost, PostToolRuntimeDeps } from "./post-tool-deps.js";
 import { buildPostHandlers } from "./tool-registrations.handlers.js";
 
 export async function listPostToolPosts({ routeDeps, ctx }: { routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0] }) {
@@ -264,4 +264,18 @@ export function buildPostRegistrations(routeDeps: PostToolDeps, surfaces: Assist
 // moving it into PostRepoPort would trade a correctness boundary for a dependency-graph shortcut.
 export function contributePostTools(): ToolContributor<PostToolDeps, AssistantSurfaceDeps> {
   return { domain: "post", build: buildPostRegistrations, risk: postDerivedRisk };
+}
+
+/** Bind host ports once; contributors and direct builders share the same catalog and risk map. */
+export function bindPostTools<D extends PostToolRuntimeDeps = PostToolRuntimeDeps>(
+  { host }: { host: PostToolHost },
+  _optional: Record<string, never> = {},
+) {
+  const build = (routeDeps: D, surfaces: AssistantSurfaceDeps): ToolRegistration[] =>
+    buildPostRegistrations({ ...routeDeps, ...host }, surfaces);
+  return {
+    buildPostRegistrations: build,
+    contributePostTools: (_required = {}, _optional = {}): ToolContributor<D, AssistantSurfaceDeps> =>
+      ({ domain: "post", build, risk: postDerivedRisk }),
+  };
 }

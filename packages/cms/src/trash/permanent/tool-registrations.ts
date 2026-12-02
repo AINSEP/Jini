@@ -106,3 +106,26 @@ export function buildPermanentDeleteRegistrations(deps: PermanentDeleteToolDeps,
 export function contributePermanentDeleteTools<TDeps>(spec: { buildDeps: (routeDeps: TDeps) => PermanentDeleteToolDeps }): ToolContributor<TDeps, ChatDeleteSurfaceDeps> {
   return { domain: "permanent-delete", build: (routeDeps, surfaces) => buildPermanentDeleteRegistrations(spec.buildDeps(routeDeps), surfaces), risk: permanentDeleteDerivedRisk };
 }
+
+/** Host policy and confirmation adapters are fixed once; preparation remains request-specific. */
+export type PermanentDeleteToolHost = Pick<PermanentDeleteToolDeps,
+  "specs" | "catalog" | "refuseUnexpectedKeys" | "notConfirmedResult" | "approvalToolHandler"
+>;
+export type PermanentDeleteRuntimeDeps = Omit<PermanentDeleteToolDeps, keyof PermanentDeleteToolHost>;
+
+/** Keep host confirmation ports authoritative even when a caller supplies a larger dependency bag. */
+export function bindPermanentDeleteTools(
+  { host }: { host: PermanentDeleteToolHost },
+  _optional: Record<string, never> = {},
+) {
+  const build = (deps: PermanentDeleteRuntimeDeps, surfaces: ChatDeleteSurfaceDeps) =>
+    buildPermanentDeleteRegistrations({ ...deps, ...host }, surfaces);
+  return {
+    buildPermanentDeleteRegistrations: build,
+    contributePermanentDeleteTools: <D>(
+      { buildDeps }: { buildDeps: (routeDeps: D) => PermanentDeleteRuntimeDeps },
+      _optional: Record<string, never> = {},
+    ): ToolContributor<D, ChatDeleteSurfaceDeps> =>
+      ({ domain: "permanent-delete", build: (routeDeps, surfaces) => build(buildDeps(routeDeps), surfaces), risk: permanentDeleteDerivedRisk }),
+  };
+}
