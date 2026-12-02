@@ -171,7 +171,10 @@ it('rollback does not remove a non-directory at the failed publication destinati
   function lstat(target: PathLike, opts: StatOptions & { bigint: true }): Promise<BigIntStats>;
   function lstat(target: PathLike, opts?: StatOptions): Promise<Stats | BigIntStats>;
   async function lstat(_target: PathLike, opts?: StatOptions): Promise<Stats | BigIntStats> {
-    return statSync(new URL(import.meta.url), { ...opts, throwIfNoEntry: true });
+    // A literal bigint value selects a non-optional statSync overload.
+    return opts?.bigint
+      ? statSync(new URL(import.meta.url), { ...opts, bigint: true, throwIfNoEntry: true })
+      : statSync(new URL(import.meta.url), { ...opts, bigint: false, throwIfNoEntry: true });
   }
   await expect(installUploadedAgentPlugin({ ...f.input, replace: true }, { ...f.options, lstat })).rejects.toBe(failure);
   expect(f.lifecycle.removeFrozenPackageTree).not.toHaveBeenCalled();
