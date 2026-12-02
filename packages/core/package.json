@@ -42,6 +42,8 @@
       "./primitives": "universal",
       "./fetch": "universal",
       "./text": "universal",
+      "./dev-tools/i18n-check": "node",
+      "./dev-tools/i18n-check-node": "node",
       "./agent-handles": "universal",
       "./settings": "universal",
       "./native-approval-memory": "universal",
@@ -379,9 +381,22 @@
   },
   "type": "module",
   "sideEffects": false,
+  "bin": {
+    "jini-i18n-check": "./dist/dev-tools/i18n-check-bin.js"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./dev-tools/i18n-check": {
+      "types": "./dist/dev-tools/i18n-check.d.ts",
+      "import": "./dist/dev-tools/i18n-check.js",
+      "default": "./dist/dev-tools/i18n-check.js"
+    },
+    "./dev-tools/i18n-check-node": {
+      "types": "./dist/dev-tools/i18n-check-node.d.ts",
+      "import": "./dist/dev-tools/i18n-check-node.js",
+      "default": "./dist/dev-tools/i18n-check-node.js"
+    },
     "./contracts/standing-draft": {
       "types": "./dist/contracts/standing-draft.d.ts",
       "import": "./dist/contracts/standing-draft.js",

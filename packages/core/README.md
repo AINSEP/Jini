@@ -42,6 +42,127 @@ The settings Express adapter lives in `@jini-ai/http-kit/settings`; core declare
   loopback classification), each genericized to take env-var names as config rather than hardcoded
   product constants.
 
+## Translation checks for Tovu, DoItForMe and Open Marketing
+
+`@jini-ai/core/text` provides the same framework-free checker for all three hosts.
+It accepts `{ locale: { englishKey: translatedValue } }` catalogs and returns
+`{ issues: [{ rule, locale, key, expected?, actual? }] }`. It checks missing keys,
+blank values, values identical to English, mismatched `{name}` placeholder sets,
+dead keys and optional source hashes. Identical-value allowances never suppress other rules.
+Repeated placeholders are allowed; names are case-sensitive and order does not matter.
+Placeholder syntax matches `interpolate` (`{word}`, including digits and underscores).
+
+```ts
+import { checkTranslations } from '@jini-ai/core/text';
+
+const report = checkTranslations({
+  catalogs: { en: { Save: 'Save', URL: 'URL' }, es: { Save: 'Guardar', URL: 'URL' } },
+}, {
+  locales: ['es', 'fr'], // Include the host's entire inventory to detect absent locales.
+  allowSameAsEnglish: { URL: ['es', 'fr'] },
+});
+// report.issues: missing Save and URL in fr; neither is hidden by the allowlist.
+```
+
+English is authoritative: pass `english: { Save: 'Save' }` in the first argument
+when the catalog omits `en`. Otherwise its own `en` block is used. No union of
+translations is inferred: that would retain removed keys forever and miss keys
+absent from every translation. An injected English map overrides an old `en` block.
+Keys absent from that map are dead *within that catalog*; detecting unused source
+code strings still requires a host-owned source inventory. The checker does not
+judge translation quality or extract rendered JSX copy.
+
+Turn a catalog into a Vitest test in one call:
+
+```ts
+import { it } from 'vitest';
+import { defineTranslationTest } from '@jini-ai/core/text';
+import { COPY } from './feature-i18n';
+import { ENGLISH, LOCALES, SAME_AS_ENGLISH } from './translation-policy';
+
+defineTranslationTest({ it, catalogs: COPY, english: ENGLISH }, { locales: LOCALES, allowSameAsEnglish: SAME_AS_ENGLISH });
+```
+
+`it` is injected; Jini never imports Vitest. Use one call per independently scoped
+catalog. Tovu can pass its existing `SAME_AS_ENGLISH` unchanged. If Tovu's common
+copy rescues missing feature translations, the host must assemble the effective
+feature catalog first, preserving its explicit active English inventory. Check
+common copy separately. Existing Tovu checks for unused allowances, unrecognized
+modules and package-owned dictionaries remain host policy; this helper does not
+discover dependencies or replace those checks automatically.
+
+### CLI (Node built-ins only)
+
+The installed package supplies `jini-i18n-check`. Use Node **22.18+** for native
+loading of strip-safe `.ts` catalogs. Native Node import rules apply: extensionless
+imports, `.tsx`, TypeScript path aliases and host-specific module formats need an
+injected host loader. No parser, transpiler, glob library or test runner is bundled.
+
+```sh
+jini-i18n-check --root . --glob '**/*-i18n.ts' --locales es,id,de,zh-CN,zh-TW,pt-BR,ru,fa,ar,ja,ko,pl,hu,fr,uk,tr,th,it,hi,ur,bn --english i18n-english.json --allowlist i18n-allowlist.json
+```
+
+Run the command in each host repository; share the checker through the package:
+
+| Host | Catalog scope and policy |
+| --- | --- |
+| Tovu | Use `--root apps/admin`; manifest and loader paths are relative to that root. Pass the non-English `ADMIN_LOCALES` codes and a JSON representation of `SAME_AS_ENGLISH`. Use the Vitest helper for modules that already load through the admin's Vite setup. Explicitly include imported Jini dictionaries in host tests or a loader, as the old suite does. |
+| DoItForMe | Run from the host root with its own `--glob`, English inventory, locale inventory and reviewed allowance JSON. Use `defineTranslationTest` with its exported feature catalogs in Vitest. |
+| Open Marketing | Run from the host root with its own `--glob`, English inventory, locale inventory and reviewed allowance JSON. Use `defineTranslationTest` with its exported feature catalogs in Vitest. |
+
+The default glob is `**/*-i18n.ts`; repeat `--glob` for additional patterns such as
+`'**/*-i18n.tsx'`. Native discovery excludes `node_modules`, `.git`, `dist`, `build`,
+`coverage` and `__tests__`. It inspects exported dictionaries and translator
+`.dictionary` properties, including default exports, deduplicating object aliases.
+It does not invoke exported factories. A matched module without an inspectable
+catalog, a failed import, malformed policy or missing English authority is an error.
+For helpers/factories matching the pattern, narrow the glob or provide a loader
+that returns an inspectable dictionary bound with the host's dependencies.
+
+Allowlist JSON uses English keys, then reviewed locale codes:
+
+```json
+{ "URL": ["es", "fr"], "Plugin": ["es", "de"] }
+```
+
+`--english FILE` maps every checked catalog ID (`relative/path-i18n.ts#exportName`,
+using `/` on every platform) to its authoritative English block:
+
+```json
+{ "src/feature-i18n.ts#COPY": { "Save": "Save", "URL": "URL" } }
+```
+
+Omit `--english` only when every inspected dictionary has its own `en` block.
+When a manifest is supplied it must have an entry for every checked catalog;
+the CLI does not silently omit checks for missing entries. Catalog aliases use
+the first export name in alphabetical order as their ID.
+
+Optionally pass `--hashes FILE` with `{ "catalogId": { "locale": { "englishKey":
+"sourceHash" } } }`. In code, pass this inner locale map as `sourceHashes`.
+Generate hashes with `hashEnglishSource({ source: englishValue })` **when a
+translation is reviewed**; regenerating them during checking would hide staleness.
+The default fingerprint is versioned FNV-1a over UTF-16 code units
+(`fnv1a32-utf16:…`), a drift detector rather than a security hash. Hosts with an
+existing fingerprint format can inject `hashSource` into the pure function.
+Missing hash records fail as stale when hash checking is enabled. A changed
+English key ordinarily produces both a missing key and a dead key; hashes also
+detect edited source values under a stable key.
+
+`--loader FILE.mjs` imports a trusted host adapter exporting
+`async loadCatalogModule({ file })`, which receives an absolute catalog path and
+returns its module exports. Connect the host's existing module runner there for
+aliases, composed factories or injected UI bindings. Catalog modules and loaders
+execute as ordinary host code. For fully injected tooling use
+`runTranslationCheckCli({ argv, ports })` from `@jini-ai/core/dev-tools/i18n-check`;
+the Node adapter is `createNodeTranslationCheckPorts({ write })` from
+`@jini-ai/core/dev-tools/i18n-check-node`.
+
+Exit codes: **0** clean, **1** translation issues, **2** configuration/loading
+failure. Reports continue after per-file failures. `--locale CODE` chooses report
+labels in English or any of the 21 translation locales above; `--locales` chooses
+which catalogs to check. `--help` lists flags. `formatTranslationReport({ report },
+{ locale })` exposes the same plain formatter to hosts.
+
 ## Usage
 
 The root exports baseline security vocabulary: `AGENT_FAILURE_SECRET_SHAPE_RE`,
