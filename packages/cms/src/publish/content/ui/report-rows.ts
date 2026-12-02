@@ -1,4 +1,4 @@
-import { entityKey } from "../plan-rows.js";
+import { entityKey } from "./entity-key.js";
 import type { PublishContentOutcomeRow, PublishContentReport } from "./contract.js";
 import { publishEntityTypeLabel, type PublishSection } from "./sections.js";
 

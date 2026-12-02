@@ -88,9 +88,10 @@ export class SqlNewsletterListRepo implements NewsletterListRepoPort {
         .where("workspace_id", "=", row.workspaceId).where("id", "=", row.id)
         .where("status", "=", optional.expected.status).where("updated_at", "=", optional.expected.updatedAt)
         .returning("id").executeTakeFirst();
+      // Postgres exposes both the stored row and excluded here; guard the stored status.
       return connection.insertInto(this.tables.lists).values(values)
         .onConflict((oc) => oc.column("id").doUpdateSet(updatableListColumns(values))
-          .where("status", "in", guard.statuses))
+          .where(`${this.tables.lists}.status`, "in", guard.statuses))
         .returning("id").executeTakeFirst();
     });
     if (!saved) throw newsletterSaveConflict({ row, entity: "list" });
@@ -189,9 +190,10 @@ export class SqlNewsletterSubscriptionRepo implements NewsletterSubscriptionRepo
         .where("workspace_id", "=", row.workspaceId).where("id", "=", row.id)
         .where("status", "=", optional.expected.status).where("updated_at", "=", optional.expected.updatedAt)
         .returning("id").executeTakeFirst();
+      // Postgres exposes both the stored row and excluded here; guard the stored status.
       return connection.insertInto(this.tables.subscriptions).values(values)
         .onConflict((oc) => oc.column("id").doUpdateSet(updatableSubscriptionColumns(values))
-          .where("status", "in", guard.statuses))
+          .where(`${this.tables.subscriptions}.status`, "in", guard.statuses))
         .returning("id").executeTakeFirst();
     });
     if (!saved) throw newsletterSaveConflict({ row, entity: "subscription" });

@@ -1,4 +1,4 @@
-import { DummyDriver, Kysely, SqliteDialect, type Driver, type KyselyPlugin } from "kysely";
+import { DummyDriver, Kysely, PostgresDialect, SqliteDialect, type Driver, type KyselyPlugin } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 
 /**
@@ -13,6 +13,11 @@ class CompileOnlySqliteDialect extends SqliteDialect {
   }
 }
 
+/** Compile real Postgres SQL without opening a server connection. */
+class CompileOnlyPostgresDialect extends PostgresDialect {
+  override createDriver(): Driver { return new DummyDriver(); }
+}
+
 export interface SqlHarness {
   kernel: StorageKernel<Kysely<unknown>, unknown>;
   statements: Array<{ sql: string; parameters: readonly unknown[] }>;
@@ -20,7 +25,7 @@ export interface SqlHarness {
   queue: Array<Array<Record<string, unknown>>>;
 }
 
-export function createSqlHarness(_required = {}, _optional = {}): SqlHarness {
+export function createSqlHarness(_required = {}, { dialect = "sqlite" }: { dialect?: "sqlite" | "postgres" } = {}): SqlHarness {
   const statements: SqlHarness["statements"] = [];
   const queue: SqlHarness["queue"] = [];
   const answer: KyselyPlugin = {
@@ -28,12 +33,14 @@ export function createSqlHarness(_required = {}, _optional = {}): SqlHarness {
     transformResult: async () => ({ rows: queue.shift() ?? [] }),
   };
   const db = new Kysely<unknown>({
-    dialect: new CompileOnlySqliteDialect({ database: {} as never }),
+    dialect: dialect === "postgres"
+      ? new CompileOnlyPostgresDialect({ pool: {} as never })
+      : new CompileOnlySqliteDialect({ database: {} as never }),
     plugins: [answer],
     log: (event) => { statements.push({ sql: event.query.sql, parameters: event.query.parameters }); },
   });
   const kernel = {
-    dialect: "sqlite",
+    dialect,
     ready: Promise.resolve(),
     run: async <T>(fn: (handle: Kysely<unknown>) => T | Promise<T>) => fn(db),
   } as unknown as StorageKernel<Kysely<unknown>, unknown>;

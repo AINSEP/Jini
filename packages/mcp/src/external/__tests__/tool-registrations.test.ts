@@ -207,13 +207,12 @@ test('live connection checks report only the requested server probe result', asy
   expect(externalMcpProbe.mock.calls).toStrictEqual(Array.from({ length: 3 }, () => [{ serverId: 'server' }]));
 });
 
-test('B199: a resolvable saved server cannot pass Test connection without a live probe', async () => {
+test('a saved server uses the configuration check when its host supplies no live probe', async () => {
   const readEnabledExternalMcpConfigs = vi.fn<ExternalMcpToolDeps['readEnabledExternalMcpConfigs']>()
     .mockResolvedValue({ configs: [{ serverId: 'server' }], failures: [] });
   const f = await savedProbeFixture({ overrides: { readEnabledExternalMcpConfigs } });
-  expect(await f.invoke('external_mcp_test_connection', { id: 'server' })).toStrictEqual({ ok: false,
-    reason: 'Live Test connection is unavailable in this session. Ask the operator to enable live probing or test the server in settings.' });
-  expect(readEnabledExternalMcpConfigs.mock.calls).toEqual([]);
+  expect(await f.invoke('external_mcp_test_connection', { id: 'server' })).toStrictEqual({ ok: true });
+  expect(readEnabledExternalMcpConfigs).toHaveBeenCalledExactlyOnceWith({ deps: { repo: f.repo, sealer: f.routeDeps.siteAssistantSecretSealer, oauth: f.routeDeps.externalMcpOAuth?.tokenResolver }, workspaceId: 'ws' });
   expect(await f.repo.findByServerId({ workspaceId: 'ws', serverId: 'server' })).toStrictEqual(f.record);
 });
 
@@ -559,4 +558,16 @@ test('a management denial during submission overrides an already rendered card',
   expect(f.rendered).toHaveBeenCalledTimes(1);
   expect(requireToolPermission).toHaveBeenCalledTimes(2);
   expect(writer).not.toHaveBeenCalled();
+});
+
+
+test.each([
+  { failures: [{ serverId: 'other', reason: 'wrong server' }, { serverId: 'server', reason: 'stored token is unreadable' }], reason: 'stored token is unreadable' },
+  { failures: [], reason: "this server's connection could not be resolved" },
+])('configuration fallback reports the selected server failure: $reason', async ({ failures, reason }) => {
+  const readEnabledExternalMcpConfigs = vi.fn<ExternalMcpToolDeps['readEnabledExternalMcpConfigs']>()
+    .mockResolvedValue({ configs: [{ serverId: 'other' }], failures });
+  const f = registrationsFixture(accessRecord(), { readEnabledExternalMcpConfigs });
+  expect(await f.invoke('external_mcp_test_connection', { id: 'server' })).toStrictEqual({ ok: false, reason });
+  expect(readEnabledExternalMcpConfigs).toHaveBeenCalledOnce();
 });

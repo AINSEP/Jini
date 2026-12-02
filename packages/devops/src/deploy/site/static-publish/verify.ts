@@ -350,7 +350,11 @@ export interface VerifyPublishCredentialByIdDeps extends Omit<VerifyPublishCrede
  */
 export async function verifyPublishCredentialById(
   deps: VerifyPublishCredentialByIdDeps,
-  input: { workspaceId: UUID; id: UUID }
+  input: { workspaceId: UUID; id: UUID },
+  optionalArgs: {
+    /** Reports best-effort metadata healing failures; omitted by default. */
+    readonly onHealError?: (error: unknown) => void;
+  } = {}
 ): Promise<PublishCredentialVerificationResult | null> {
   const checkpoint = deps.cache.checkpoint({});
   const resolved = await deps.resolveForPublish(deps, input);
@@ -362,7 +366,7 @@ export async function verifyPublishCredentialById(
   const result = projected?.ok
     ? await computeVerificationResult({ context, target: resolved.providerId, credential: toDeployTargetCredential(projected) })
     : cannotVerify({ reason: projected?.reason ?? noCheckReason(resolved.providerId), clock: deps.clock });
-  const basis = await verifiedAccountBasis({ deps, input, resolved, result });
+  const basis = await verifiedAccountBasis({ deps, input, resolved, result }, optionalArgs);
   if (resolved.isDefault) {
     deps.cache.setIfCurrent({ workspaceId: input.workspaceId, target: resolved.providerId, basis, checkpoint, result });
   }
@@ -374,7 +378,7 @@ async function verifiedAccountBasis({ deps, input, resolved, result }: {
   deps: VerifyPublishCredentialByIdDeps; input: { workspaceId: UUID; id: UUID };
   resolved: NonNullable<Awaited<ReturnType<VerifyPublishCredentialByIdDeps["resolveForPublish"]>>>;
   result: PublishCredentialVerificationResult;
-}, _optional = {}): Promise<{ id: UUID; revision: number }> {
+}, { onHealError }: { onHealError?: (error: unknown) => void } = {}): Promise<{ id: UUID; revision: number }> {
   const basis = { id: input.id, revision: resolved.revision };
   if (result.status !== "valid" || result.accountLabel === undefined) return basis;
   try {
@@ -382,7 +386,8 @@ async function verifiedAccountBasis({ deps, input, resolved, result }: {
     // Legacy custom rows cannot store account labels; their original basis remains usable.
     // A stale basis also remains safe: it cannot match a replacement row's revision.
     return healed ?? basis;
-  } catch {
+  } catch (error) {
+    onHealError?.(error);
     // A metadata failure must not turn an accepted key or a committed save into a failed response.
     // Retain only the original basis; never re-read and bless a potentially replaced credential.
     return basis;

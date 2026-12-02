@@ -154,3 +154,19 @@ it('does not probe a saved connection that cannot be projected onto a host crede
   });
   expect(f.verifyCredential).not.toHaveBeenCalled();
 });
+
+it.each([false, true])('retains the accepted verdict and original cache basis when healing fails (hook: %s)', async report => {
+  const f = verificationFixture();
+  const failure = new Error('account label write failed');
+  const onHealError = vi.fn();
+  const updateAccountLabelIfRevision = vi.fn().mockRejectedValue(failure);
+  const deps = { ...f.deps, ...f.dbDeps, repo: { ...f.dbDeps.repo, updateAccountLabelIfRevision } };
+  f.resolveForPublish.mockResolvedValue({ providerId: 'host', vendorId: 'studio-vendor', label: 'Saved', revision: 3,
+    isDefault: true, connection: { providerId: 'host', apiKey: 'submitted-key', account: 'news' } });
+  const verdict = await verifyPublishCredentialById(deps, { workspaceId: input.workspaceId, id: 'saved-row' }, report ? { onHealError } : {});
+  expect(verdict).toEqual({ status: 'valid', message: 'Studio vendor accepted this credential.', checkedAt, accountLabel: 'public-account' });
+  expect(updateAccountLabelIfRevision).toHaveBeenCalledExactlyOnceWith({ workspaceId: input.workspaceId, id: 'saved-row', accountLabel: 'public-account', expectedRevision: 3 });
+  expect(onHealError.mock.calls).toEqual(report ? [[failure]] : []);
+  expect(f.cache.get({ ...input, basis: { id: 'saved-row', revision: 3 } })).toEqual(verdict);
+  expect(f.cache.get({ ...input, basis: { id: 'saved-row', revision: 4 } })).toBeUndefined();
+});

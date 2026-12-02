@@ -38,11 +38,13 @@ export interface ProjectKeysPort {
   savedResult(required: { result: unknown }, optional?: Record<string, never>): Promise<unknown>;
 }
 
-function createProjectKeyUse({ siteId, siteName, siteKeys, transaction, bindOAuth, references, attachments, reapply, permissionForRow, copy }: Parameters<typeof createProjectKeys>[0], { find, usage, isSiteKey }: { find: (input: { keyId: string }) => Promise<VaultRecord>; usage: (input: { keyId: string }) => Promise<Pick<ProjectKeyRow, 'keyId' | 'usedByThisSite' | 'usedBy'>>; isSiteKey: (input: { keyId: string }) => boolean }) {
+function createProjectKeyAttachment({ siteId, siteName, siteKeys, transaction, bindOAuth, references, attachments, permissionForRow, copy, find, isSiteKey }: CreateProjectKeysRequired & {
+  find: (input: { keyId: string }) => Promise<VaultRecord>; isSiteKey: (input: { keyId: string }) => boolean;
+}, _optional = {}) {
   /** Shared attachment lifecycle for a submitted card or an explicit project-key choice.
    * Commit the reference before reapplying a provider; restart/failure status retains the reference.
    */
-  const use: ProjectKeysPort["use"] = async (selected, _optional: Record<string, never> = {}) => {
+  return async (selected: { keyId: string; use: boolean }, _optional: Record<string, never> = {}) => {
     if (!siteId) throw new ToolInputError({ message: copy.missingSite });
     // Adoption runs after the card's approval and before the grant; a site key becomes a Shared Key here.
     let input = selected;
@@ -64,14 +66,24 @@ function createProjectKeyUse({ siteId, siteName, siteKeys, transaction, bindOAut
         await attachments.attach({ siteId, keyId: input.keyId, siteName });
       } else await attachments.detach({ siteId, keyId: input.keyId });
     } });
-    // References are portable-site metadata only; the owner grant remains the authority after revoke.
+    return input;
+  };
+}
+
+function createProjectKeyUse({ attach, usage, reapply, copy }: {
+  attach: ReturnType<typeof createProjectKeyAttachment>;
+  usage: (input: { keyId: string }) => Promise<Pick<ProjectKeyRow, 'keyId' | 'usedByThisSite' | 'usedBy'>>;
+  reapply: CreateProjectKeysRequired['reapply']; copy: CreateProjectKeysRequired['copy'];
+}, _optional = {}): ProjectKeysPort['use'] {
+  return async (selected, _options = {}) => {
+    const input = await attach(selected);
+    // Explicit key choices apply after the grant; successful saves already applied their provider.
     const pluginId = providerPluginOf(input);
     const result = pluginId ? await reapply({ pluginId }) : "now";
     return { ...(await usage(input)), appliesAt: typeof result === "string" ? result : result.appliesAt,
       ...(input.use ? {} : { message: copy.revoked }),
       ...(typeof result === "string" ? {} : { message: `${result.reason} ${result.action}` }) };
   };
-  return use;
 }
 
 function createProjectKeyListing({ vault, inventory, describeOAuth, owner: ownerScope }: Pick<Parameters<typeof createProjectKeys>[0], 'vault' | 'inventory' | 'describeOAuth' | 'owner'>, { granted, usage }: { granted: ReturnType<typeof attachedOnlyVault>; usage: (input: { keyId: string }) => Promise<Pick<ProjectKeyRow, 'keyId' | 'usedByThisSite' | 'usedBy'>> }) {
@@ -88,7 +100,10 @@ function createProjectKeyListing({ vault, inventory, describeOAuth, owner: owner
   }
   return listRows;
 }
-function createProjectKeySavedResult(vault: VaultRepoPort, usage: (input: { keyId: string }) => Promise<Pick<ProjectKeyRow, 'keyId' | 'usedByThisSite' | 'usedBy'>>, use: ProjectKeysPort['use'], owner: { workspaceId: string; ownerKey: string }): ProjectKeysPort['savedResult'] {
+function createProjectKeySavedResult({ vault, usage, attach, owner }: {
+  vault: VaultRepoPort; usage: (input: { keyId: string }) => Promise<Pick<ProjectKeyRow, 'keyId' | 'usedByThisSite' | 'usedBy'>>;
+  attach: ReturnType<typeof createProjectKeyAttachment>; owner: { workspaceId: string; ownerKey: string };
+}, _optional = {}): ProjectKeysPort['savedResult'] {
   return async ({ result }, _optional: Record<string, never> = {}) => {
       const identity = savedKeyIdentity({ result });
       if (!identity) return result;
@@ -98,7 +113,10 @@ function createProjectKeySavedResult(vault: VaultRepoPort, usage: (input: { keyI
       // Provider ids also exist in site vaults; a site-only save must never attach its project sibling.
       if (value.store === "site" || value.scope === "site" || (value.credential as { scope?: string } | undefined)?.scope === "site") return result;
       const current = await usage({ keyId });
-      return { ...value, ...(current.usedByThisSite ? current : await use({ keyId, use: true })) };
+      if (current.usedByThisSite) return { ...value, ...current };
+      // The save owns provider application, including restart/failure copy. Only add the grant here.
+      await attach({ keyId, use: true });
+      return { ...value, appliesAt: value.appliesAt ?? "now", ...(await usage({ keyId })) };
     };
 }
 
@@ -139,7 +157,8 @@ export function createProjectKeys(required: CreateProjectKeysRequired, _optional
     const effective = pluginId ? await providerUsage({ pluginId }) : undefined;
     return { keyId, usedByThisSite: effective ? effective.store === "project" && effective.usedByThisSite : users.some(user => user.siteId === siteId), usedBy: users.map(user => user.siteName) };
   }
-  const use = createProjectKeyUse(required, { find, usage, isSiteKey: input => isSiteKey(input) });
+  const attach = createProjectKeyAttachment({ ...required, find, isSiteKey: input => isSiteKey(input) });
+  const use = createProjectKeyUse({ attach, usage, reapply: required.reapply, copy });
   const isSiteKey = ({ keyId }: { keyId: string }) => Boolean(siteKeys) && keyId.startsWith(SITE_KEY_ID_PREFIX);
   const granted = attachedOnlyVault({ vault, attachments, siteId, policy: attachedPolicy });
   const listRows = createProjectKeyListing({ vault, ...(inventory ? { inventory } : {}), ...(describeOAuth ? { describeOAuth } : {}), owner }, { granted, usage });
@@ -156,7 +175,7 @@ export function createProjectKeys(required: CreateProjectKeysRequired, _optional
       return permissionForRow({ row });
     },
     use,
-    savedResult: createProjectKeySavedResult(vault, usage, use, owner),
+    savedResult: createProjectKeySavedResult({ vault, usage, attach, owner }),
   };
 }
 

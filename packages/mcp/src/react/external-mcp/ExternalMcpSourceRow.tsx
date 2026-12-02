@@ -38,8 +38,10 @@ function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
       removing={list.isPending(source.id, "remove")}
       testing={list.isPending(source.id, "test")}
       updating={list.isPending(source.id, "update")}
+      refreshing={list.isPending(source.id, "refresh")}
       onRemove={() => onRequestRemove(source.id)}
       onTest={() => void list.test(source.id)}
+      onRefresh={() => void list.refresh(source.id)}
       onUpdate={(patch) => void list.update(source.id, patch)}
       {...(testResult ? { testResult } : {})}
     />

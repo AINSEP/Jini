@@ -32,7 +32,7 @@ The names in the argument columns are fields of their respective objects. `http`
 | `assertSafeUserFacingUrl` | `raw, guard` | — |
 | `discoverAuthorizationServer` | `http, resourceUrl` | `wwwAuthenticate, timeoutMs, metadataPolicy` |
 | `discoverProtectedResourceMetadata` | `http, resourceUrl` | `wwwAuthenticate, timeoutMs` |
-| `fetchAuthorizationServerMetadata` | `http, issuer` | `timeoutMs, metadataPolicy` |
+| `fetchAuthorizationServerMetadata` | `http, issuer` | `timeoutMs, metadataPolicy, allowOriginFallback` |
 | `parseResourceMetadataUrl`, `parseWwwAuthenticateScopes` | `wwwAuthenticate` | — |
 | `registerOAuthClientDynamically` | `http, options, registrationEndpoint, scopes` | `grantTypes, responseTypes, tokenEndpointAuthMethod, authMethodsSupported, initialAccessToken, timeoutMs` |
 | `createOAuthClientRegistrar` | `http, options, cache, clock` | — |

@@ -105,6 +105,10 @@ const LEGACY = { mode: 'legacy' } as const;
 
 function classifyOpenError<H>({ error }: { error: unknown }): Opened<H> {
   if ((error as { code?: string } | null)?.code === 'ENOENT') return { kind: 'untrusted', reason: 'missing' };
+  // An existing index that SQLite cannot open is untrusted, just like unreadable database bytes.
+  if ((error as { code?: string } | null)?.code === 'SQLITE_CANTOPEN') {
+    error = new ImportHistoryUnavailable({ code: 'IMPORT_HISTORY_DAMAGED', status: 503, message: SQLITE_MESSAGES.damaged }, { cause: error });
+  }
   let mapped: unknown = error;
   try { mapSqliteError({ error, messages: SQLITE_MESSAGES }); } catch (thrown) { mapped = thrown; }
   if (!(mapped instanceof ImportHistoryUnavailable)) throw error;

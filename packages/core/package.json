@@ -39,6 +39,7 @@
       "./list-page": "universal",
       "./keyset-cursor": "universal",
       "./primitives": "universal",
+      "./primitives/trim-chars": "universal",
       "./fetch": "universal",
       "./text": "universal",
       "./agent-handles": "universal",
@@ -308,6 +309,7 @@
     "isolation": {
       "entries": {
         "./primitives": "core",
+        "./primitives/trim-chars": "core",
         "./fetch": "fetch",
         "./settings": "settings",
         "./operator-locale": "settings",
@@ -521,6 +523,11 @@
       "types": "./dist/keyset-cursor.d.ts",
       "import": "./dist/keyset-cursor.js",
       "default": "./dist/keyset-cursor.js"
+    },
+    "./primitives/trim-chars": {
+      "types": "./dist/primitives/trim-chars.d.ts",
+      "import": "./dist/primitives/trim-chars.js",
+      "default": "./dist/primitives/trim-chars.js"
     },
     "./primitives": {
       "types": "./dist/primitives/index.d.ts",

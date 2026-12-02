@@ -90,7 +90,7 @@ function panelFixture() {
     capabilities: { canTest: true, canUpdate: true },
     isPending: vi.fn<List["isPending"]>(() => false), reload: vi.fn(async () => {}), addSourceToList: vi.fn(),
     remove: vi.fn(async () => {}), test: vi.fn(async () => {}),
-    update: vi.fn(async () => {}),
+    update: vi.fn(async () => {}), refresh: vi.fn(async () => {}),
   };
   const noop = () => null;
   const unusedHook = () => { throw new Error("unmounted collaborator"); };
@@ -634,4 +634,18 @@ test("a device sign-in URI that cannot be parsed stays readable and cancel still
   expect(cancel).not.toHaveBeenCalled();
   act(() => status.getByRole("button", { name: "Cancel" }).click());
   expect(cancel).toHaveBeenCalledExactlyOnceWith();
+});
+
+
+test("connection cards expose Refresh and forward the pending state for that source", () => {
+  const { collaborators, dependencies, list } = panelFixture();
+  list.isPending.mockImplementation((id, action) => id === "saved" && action === "refresh");
+  collaborators.kit.SourceConfigItemCard = ({ refreshing, onRefresh }) =>
+    <button onClick={onRefresh} aria-busy={refreshing}>{refreshing ? "Refreshing…" : "Refresh"}</button>;
+  const Bound = bindExternalMcpSettingsPanel(collaborators);
+  render(<Bound dependencies={dependencies} />);
+  const refresh = screen.getByRole("button", { name: "Refreshing…" });
+  expect(refresh.getAttribute("aria-busy")).toBe("true");
+  fireEvent.click(refresh);
+  expect(list.refresh).toHaveBeenCalledExactlyOnceWith("saved");
 });

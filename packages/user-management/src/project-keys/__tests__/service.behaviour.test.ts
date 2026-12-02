@@ -162,3 +162,20 @@ test("savedResult attaches only successful, identifiable, project-scoped saves",
   expect(await keys.savedResult({ result: { saved: true, keyId: "k1" } })).toEqual({ saved: true, keyId: "k1", usedByThisSite: true, usedBy: ["Site One"] });
   expect(attachments.attach).toHaveBeenCalledTimes(3);
 });
+
+test.each(["now", "restart", "failed"] as const)("a provider save applies once and retains its %s outcome when attaching", async appliesAt => {
+  const keyId = providerKeyId({ pluginId: "mail-x" });
+  const reapply = vi.fn<CreateProjectKeysRequired['reapply']>().mockResolvedValue(appliesAt === "failed"
+    ? { appliesAt, reason: "Provider rejected it.", action: "Check the key." } : appliesAt);
+  const row = rec(keyId, { kind: "api-connection" });
+  const providerUsage = vi.fn().mockResolvedValueOnce({ store: "project", usedByThisSite: false, usedBy: [] })
+    .mockResolvedValue({ store: "project", usedByThisSite: true, usedBy: [] });
+  const f = setup([row], { reapply, providerUsage });
+  // The provider save applies before the result hook attaches its project key.
+  await reapply({ pluginId: "mail-x" });
+  const saved = { saved: true, keyId, appliesAt, message: "save outcome" };
+  expect(await f.keys.savedResult({ result: saved })).toEqual({ ...saved, usedByThisSite: true, usedBy: ["Site One"] });
+  expect(reapply).toHaveBeenCalledExactlyOnceWith({ pluginId: "mail-x" });
+  expect(f.attachments.attach).toHaveBeenCalledExactlyOnceWith({ siteId: "s1", keyId, siteName: "Site One" });
+  expect(f.required.permissionForRow).toHaveBeenCalledWith({ row });
+});

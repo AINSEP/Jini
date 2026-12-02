@@ -205,7 +205,7 @@ function externalMcpSaveSafeError({ error, locale, onField, routeDeps }: { route
   return routeDeps.credentialText({ id: "storage", locale });
 }
 
-/** A saved configuration alone cannot establish reachability; only the injected live probe can. */
+/** Prefer a live probe; hosts without one retain the configuration check used during token setup. */
 async function testExternalMcpConnection(
   { routeDeps, ctx }: { routeDeps: ExternalMcpToolDeps; ctx: ToolExecutionContext }, _optional = {},
 ): Promise<unknown> {
@@ -218,12 +218,25 @@ async function testExternalMcpConnection(
   // OAuth resolution inside a live probe may persist a grant, so cancellation must precede it.
   ctx.signal.throwIfAborted();
   if (!routeDeps.externalMcpProbe) {
-    return { ok: false, reason: "Live Test connection is unavailable in this session. Ask the operator to enable live probing or test the server in settings." };
+    return resolveExternalMcpConfigurationCheck({ routeDeps, id });
   }
   const probe = await routeDeps.externalMcpProbe({ serverId: id });
   return !probe.ok && probe.body.code === "MCP_AUTH_REJECTED" && record.authMode === "static_env"
     ? { ...probe, credentialSetup: routeDeps.issueCredentialSetup({ setupToolId: "external_mcp_save", prefill: { id } }, {}) }
     : probe;
+}
+
+/** Resolving a saved configuration is the fallback contract, not a claim of live reachability. */
+async function resolveExternalMcpConfigurationCheck(
+  { routeDeps, id }: { routeDeps: ExternalMcpToolDeps; id: string }, _optional = {},
+): Promise<{ ok: boolean; reason?: string }> {
+  const { configs, failures } = await routeDeps.readEnabledExternalMcpConfigs(
+    { deps: { repo: routeDeps.externalMcpServerRepo, sealer: routeDeps.siteAssistantSecretSealer, oauth: routeDeps.externalMcpOAuth?.tokenResolver },
+    workspaceId: routeDeps.workspaceId },
+  );
+  if (configs.some((config) => config.serverId === id)) return { ok: true };
+  const failure = failures.find((candidate) => candidate.serverId === id);
+  return { ok: false, reason: failure?.reason ?? "this server's connection could not be resolved" };
 }
 
 /**
@@ -237,7 +250,7 @@ export const externalMcpDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = 
   // -> routeDeps.saveExternalMcpServer(): repo.upsert() plus a seal, gated behind the human's own form
   //    confirmation (ADR-055-style held-open exchange, same shape as content_post_delete).
   ["external_mcp_save", "mutates-durable-state"],
-  // -> routeDeps.externalMcpProbe(): live connection and OAuth resolution may persist a refreshed grant.
+  // -> live probe or configuration resolution: either may persist a refreshed OAuth grant.
   ["external_mcp_test_connection", "mutates-durable-state"],
   // -> externalMcpOAuth.beginConnect(): writes oauthStatus 'pending' (and, for a self-configuring
   //    connection, persists a minted client identity) before returning the authorization/device

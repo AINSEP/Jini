@@ -84,13 +84,7 @@ export interface PublishContentReport {
   readonly rows: readonly PublishContentOutcomeRow[];
 }
 
-/** The natural key an entity is addressed by everywhere in this module: baselines, forced
- *  selections, and grouping. Exported so a caller building {@link PlanImportDeps.forcedEntityKeys}
- *  (an operator's row selection in Task 7/11) constructs the identical string, rather than
- *  re-deriving the `${type}:${id}` convention by hand and risking a mismatch. */
-export function entityKey({ entityType, entityId }: { entityType: string; entityId: string }, _optional = {}): string {
-  return `${entityType}:${entityId}`;
-}
+export { entityKey } from "./ui/entity-key.js";
 
 /** The packed-state fields a human identifier may live under, most identifying first. `slug` leads
  *  because every type that has one guarantees it unique per workspace and derives it from the

@@ -1,4 +1,4 @@
-import { mediaFileExtension } from "../import/index.js";
+import { mediaFileExtension } from "../file-extension.js";
 import { isValidMediaSlugFormat } from "../slug.js";
 import type { MediaRepoPort } from "../ports.js";
 import type { MediaCaptionsTrack } from "../types.js";

@@ -53,7 +53,7 @@ These are also the operations re-exported internally by `src/api.ts`; that file 
 | `invalidPendingAuthorizationState` | `({}) => OAuthError`; constructs, does not throw. |
 | `parseResourceMetadataUrl` | `({wwwAuthenticate: string}) => string \| null`. |
 | `parseWwwAuthenticateScopes` | `({wwwAuthenticate: string}) => readonly string[]`. |
-| `fetchAuthorizationServerMetadata` | `({fetchFn, guard, issuer}, {timeoutMs?, metadataPolicy?} = {}) => Promise<DiscoveredAuthorizationServer>`. |
+| `fetchAuthorizationServerMetadata` | `({fetchFn, guard, issuer}, {timeoutMs?, metadataPolicy?, allowOriginFallback?} = {}) => Promise<DiscoveredAuthorizationServer>`. |
 | `discoverProtectedResourceMetadata` | `({fetchFn, guard, resourceUrl}, {wwwAuthenticate?, timeoutMs?} = {}) => Promise<DiscoveredProtectedResource \| null>`. |
 | `discoverAuthorizationServer` | `({fetchFn, guard, resourceUrl}, {wwwAuthenticate?, timeoutMs?, metadataPolicy?} = {}) => Promise<{server: DiscoveredAuthorizationServer, resourceScopes: readonly string[]}>`. |
 | `registerOAuthClientDynamically` | `({fetchFn, guard, options, registrationEndpoint, scopes}, {grantTypes?, responseTypes?, tokenEndpointAuthMethod?, authMethodsSupported?, initialAccessToken?, timeoutMs?, messages?} = {}) => Promise<RegisteredOAuthClient>`. |

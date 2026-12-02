@@ -88,3 +88,8 @@ describe("plugin memory copy", () => {
     expect(memoryT({ locale: "en", key: "Note saved." })).toBe("Note saved.");
   });
 });
+
+
+it("translates the Arabic install-plugin action", () => {
+  expect(t({ locale: "ar", key: "Install plugin" })).toBe("تثبيت إضافة");
+});

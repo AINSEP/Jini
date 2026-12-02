@@ -136,6 +136,8 @@ export interface OAuthDiscoveryPolicy {
 export interface OAuthDiscoveryDeps extends OAuthHttpPorts {}
 /** @agent-note Moved from `@jini-ai/oauth` unchanged (it re-exports this name); part of the `OAuthFlowOperations` signature closure, fulfilled by `@jini-ai/oauth` or a conforming host implementation. */
 export interface DiscoverAuthorizationServerInput {
+    /** Permit origin metadata only after exhausting path-scoped discovery candidates. */
+    readonly allowOriginFallback?: boolean;
     readonly resourceUrl: string;
     readonly wwwAuthenticate?: string;
     readonly timeoutMs?: number;

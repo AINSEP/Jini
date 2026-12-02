@@ -1,4 +1,4 @@
-import { trimCharsEnd } from "@jini-ai/core/primitives";
+import { trimCharsEnd } from "@jini-ai/core/primitives/trim-chars";
 import { toSlug } from "../html/site/slug.js";
 
 /** api.spec.md §4 / behavior.spec.md §4: caller-supplied `slug` maxLength. Exported for the same

@@ -79,11 +79,13 @@ async function fetchMetadataDocument({ deps, candidate, timeoutMs }: {
             operatorAction: 'Check that this server publishes OAuth metadata, or type its endpoints by hand.' });
     }
 }
-function authorizationServerMetadataCandidates({ issuer }: { issuer: URL }): readonly URL[] {
+function authorizationServerMetadataCandidates({ issuer }: { issuer: URL }, { allowOriginFallback = false }: { allowOriginFallback?: boolean } = {}): readonly URL[] {
     const suffix = trimCharsEnd({ text: issuer.pathname, chars: '/' });
     // Keep discovery within the requested issuer path across RFC 8414 and both OIDC layouts.
     const paths = [`/.well-known/oauth-authorization-server${suffix}`, `/.well-known/openid-configuration${suffix}`];
     if (suffix) paths.push(`${suffix}/.well-known/openid-configuration`);
+    // Tenant-scoped discovery must exhaust its candidates before an explicitly permitted origin fallback.
+    if (suffix && allowOriginFallback === true) paths.push('/.well-known/oauth-authorization-server', '/.well-known/openid-configuration');
     return paths.map(path => new URL(path, issuer));
 }
 function readDiscoveredEndpoint(document: Record<string, unknown>, key: string, guard: OAuthUrlGuard): string | null {
@@ -126,12 +128,13 @@ export async function fetchAuthorizationServerMetadata(requiredArgs: OAuthDiscov
     readonly issuer: string;
 }, optionalArgs: {
     readonly timeoutMs?: number;
+    readonly allowOriginFallback?: boolean;
     /** Issuer binding is enabled by default; hosts can inject their metadata policy. */
     readonly metadataPolicy?: OAuthDiscoveryPolicy;
 } = {}): Promise<DiscoveredAuthorizationServer> {
     const issuer = requiredArgs.guard.assertSafeUrl({ raw: requiredArgs.issuer, label: 'authorization server issuer' });
     const policy = optionalArgs.metadataPolicy ?? createIssuerBoundDiscoveryPolicy({});
-    for (const candidate of authorizationServerMetadataCandidates({ issuer })) {
+    for (const candidate of authorizationServerMetadataCandidates({ issuer }, optionalArgs)) {
         let document: Record<string, unknown>;
         try {
             document = await fetchMetadataDocument({ deps: requiredArgs, candidate, timeoutMs: optionalArgs.timeoutMs ?? DISCOVERY_TIMEOUT_MS });

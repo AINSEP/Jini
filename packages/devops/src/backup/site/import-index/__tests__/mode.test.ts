@@ -318,3 +318,21 @@ it('binds indexed authority to the recorded cutover even when the database ident
   expect(run.backfill).not.toHaveBeenCalled();
   expect(run.writes).toEqual([]);
 });
+
+it('treats SQLITE_CANTOPEN as damaged history and retries before cutover', () => {
+  const cause = Object.assign(new Error('unable to open database file'), { code: 'SQLITE_CANTOPEN' });
+  const run = resolve({ read: valid(cutover), open: () => { throw cause; } });
+  expect(run.retries).toEqual(['damaged']);
+  expect(run.result).toEqual({ mode: 'legacy' });
+  expect(run.backfill).toHaveBeenCalledOnce();
+});
+
+it('refuses SQLITE_CANTOPEN after indexed writes without rebuilding history', () => {
+  const cause = Object.assign(new Error('unable to open database file'), { code: 'SQLITE_CANTOPEN' });
+  const run = resolve({ read: valid(indexed), witness: true, open: () => { throw cause; } });
+  expect(run.result).toEqual(refusedWith('IMPORT_HISTORY_DAMAGED'));
+  if (run.result.mode !== 'refused') throw new Error('expected history refusal');
+  expect(run.result.error.cause).toBe(cause);
+  expect(run.retries).toEqual([]);
+  expect(run.backfill).not.toHaveBeenCalled();
+});
