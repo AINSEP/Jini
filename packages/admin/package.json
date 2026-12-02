@@ -809,7 +809,9 @@
       "./screens/menus/menus-i18n/menus-item-advanced-i18n": "universal",
       "./screens/menus/menus-i18n/menus-item-fields-i18n": "universal",
       "./screens/menus/menus-i18n/menus-list-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-page-link-i18n": "universal"
+      "./screens/menus/menus-i18n/menus-page-link-i18n": "universal",
+      "./screens/settings/UserInterfaceSettingsPanel.hooks": "universal",
+      "./screens/skills/skills-visuals": "browser"
     },
     "isolation": {
       "shared": [
@@ -5006,7 +5008,8 @@
     "./screens/collections/collections-i18n/collections-list-i18n": {
       "types": "./dist/screens/collections/collections-i18n/collections-list-i18n.d.ts",
       "import": "./dist/screens/collections/collections-i18n/collections-list-i18n.js",
-      "default": "./dist/screens/collections/collections-i18n/collections-list-i18n.js"    },
+      "default": "./dist/screens/collections/collections-i18n/collections-list-i18n.js"
+    },
     "./screens/database/Database.hooks": {
       "types": "./dist/screens/database/Database.hooks.d.ts",
       "import": "./dist/screens/database/Database.hooks.js",
@@ -5061,6 +5064,16 @@
       "types": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.d.ts",
       "import": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js",
       "default": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js"
+    },
+    "./screens/settings/UserInterfaceSettingsPanel.hooks": {
+      "types": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts",
+      "import": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js",
+      "default": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js"
+    },
+    "./screens/skills/skills-visuals": {
+      "types": "./dist/screens/skills/skills-visuals.d.ts",
+      "import": "./dist/screens/skills/skills-visuals.js",
+      "default": "./dist/screens/skills/skills-visuals.js"
     }
   },
   "files": [
@@ -5668,6 +5681,9 @@
       ],
       "screens/email/EmailSegments": [
         "./dist/screens/email/EmailSegments.d.ts"
+      ],
+      "screens/settings/UserInterfaceSettingsPanel.hooks": [
+        "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts"
       ]
     }
   },

@@ -3,6 +3,7 @@ import { SeeMore, useT } from "../../react/kit.js";
 
 
 import {
+  toolPickerHandle,
   describeToolCount,
   describeToolRowBadges,
   describeToolRowLock,
@@ -345,7 +346,7 @@ export function ExternalMcpToolPicker({ useExternalMcpDriftCopyHook, useTHook, u
   const t = useExternalMcpDriftCopyHook();
   const tUi = useTHook();
   const picker = useWiredExternalMcpToolPickerHook({ serverId, active, allowedToolNames, writeAllowedToolNames, t });
-  const base = `${cardHandle}-tools`;
+  const base = toolPickerHandle({ cardHandle });
   const handles = useToolRowHandlesHook({ base, rows: picker.rows });
   const filter = useToolPickerFilterHook(picker.rows, { handles, base, setEnabled: picker.setEnabled });
   const countLabel = describeToolCount({ enabled: picker.enabledCount, total: picker.advertisedCount || picker.rows.length, t });

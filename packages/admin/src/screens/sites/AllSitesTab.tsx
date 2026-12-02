@@ -2,7 +2,7 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import { interpolate, type Translate } from '@jini-ai/core/text';
 import { SiteCardView, type SiteCardBindings } from "./SiteCardView.js";
 import type {
-  SitesCardKit, SitesLifecycleController, SitesListPrefsState, SitesListView, SitesScreenSite, SitesScreenSnapshot, UseSitesListViewHook,
+  SitesLifecycleController, SitesListPrefsState, SitesListView, SitesScreenSite, SitesScreenSnapshot, UseSitesListViewHook,
 } from "./sites-screen-ports.js";
 
 /**
@@ -145,8 +145,7 @@ function CreatedTokensLine({ createdTokens }: { createdTokens: CreatedTokens | n
   );
 }
 
-export interface AllSitesTabProps<TPrefs, TList extends SitesListView> extends SiteCardBindings {
-  cardKit: SitesCardKit<TList>;
+export interface AllSitesTabProps<TPrefs, TList extends SitesListView> extends SiteCardBindings<TList> {
   sites: SitesScreenSite[];
   snapshot: SitesScreenSnapshot;
   switchingEnabled: boolean;

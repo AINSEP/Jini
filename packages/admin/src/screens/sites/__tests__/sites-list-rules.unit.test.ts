@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   resolveSiteListItems, resolveSiteSubtitle, resolveSitesEmpty, resolveSitesRowHandles,
-  resolveTrashCardActions,
+  resolveTrashCardActions, resolveTrashDeleteDisabled,
 } from "../sites-list-rules.js";
 
 /**
@@ -35,10 +35,10 @@ it("resolveTrashCardActions exposes delete only after selection and blocks both 
   expect(resolveTrashCardActions({ id: "x", checked: { x: true }, busyName: "y" })).toEqual({ selected: true, restoreDisabled: true, deleteDisabled: true });
 });
 
-it("resolveTrashCardActions deleteDisabled needs the row's own checkbox and an idle controller", () => {
-  expect(resolveTrashCardActions({ id: "x", checked: { x: true }, busyName: "y" }).deleteDisabled).toBe(true);
-  expect(resolveTrashCardActions({ id: "x", checked: { y: true }, busyName: null }).deleteDisabled).toBe(true);
-  expect(resolveTrashCardActions({ id: "x", checked: { x: true }, busyName: null }).deleteDisabled).toBe(false);
+it("resolveTrashDeleteDisabled needs the row's own checkbox and an idle controller", () => {
+  expect(resolveTrashDeleteDisabled({ id: "x", checked: { x: true }, busyName: "y" })).toBe(true);
+  expect(resolveTrashDeleteDisabled({ id: "x", checked: { y: true }, busyName: null })).toBe(true);
+  expect(resolveTrashDeleteDisabled({ id: "x", checked: { x: true }, busyName: null })).toBe(false);
 });
 
 describe("resolveSitesRowHandles", () => {

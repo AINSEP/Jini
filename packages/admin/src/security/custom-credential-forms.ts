@@ -1,4 +1,4 @@
-import { isValidHttpUrl, parseAdditionalHosts, invalidAdditionalHosts } from "./credential-forms.rules.js";
+import { isValidHttpUrl as sharedIsValidHttpUrl, parseAdditionalHosts, invalidAdditionalHosts } from "./credential-forms.rules.js";
 import type { AdminCustomConnectionInput } from "./api/security-api.types.js";
 import type { AccessTokenFormFields } from "./access-token-providers.js";
 import type { AccessTokenRow, AccessTokenRowCategoryId } from "./access-token-rows.js";
@@ -31,7 +31,7 @@ export interface CustomCredentialFormFields {
 export function customCredentialReadyToSave(fields: CustomCredentialFormFields, _optional: Record<string, never> = {}): boolean {
   if (fields.name.trim() === "") return false;
   if (fields.token.trim() === "") return false;
-  if (!isValidHttpUrl({ value: fields.baseUrl.trim() })) return false;
+  if (!sharedIsValidHttpUrl({ value: fields.baseUrl.trim() })) return false;
   return invalidAdditionalHosts({ raw: fields.additionalHosts }).length === 0;
 }
 
@@ -146,4 +146,19 @@ export function buildCustomCredentialUpdatePatch(
 export function buildAdditionalHostsInput({ raw }: { raw: string }, _options = {}): readonly string[] | undefined {
   const parsed = parseAdditionalHosts({ raw });
   return parsed.length > 0 ? parsed : undefined;
+}
+
+/** Accept only absolute HTTP(S) URLs; the shared rules own validation. */
+export function isValidHttpUrl(required: { value: string }, _optional = {}): boolean {
+  return sharedIsValidHttpUrl(required);
+}
+
+/** Split newline/comma input without validating, for callers building a wire payload. */
+export function parseAdditionalHostsInput(required: { raw: string }, _optional = {}): string[] {
+  return parseAdditionalHosts(required);
+}
+
+/** An optional blank list is valid; retain invalid entries for field-level errors. */
+export function invalidAdditionalHostsEntries(required: { raw: string }, _optional = {}): string[] {
+  return invalidAdditionalHosts(required);
 }

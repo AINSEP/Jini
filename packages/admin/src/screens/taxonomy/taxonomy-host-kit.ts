@@ -6,15 +6,21 @@
  * every hook.
  */
 
-import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
 import type { useFetchMutation, useFetchQuery, useInvalidate } from "../../react/kit.js";
 import type { useTaxonomyHtmlEmbed } from "./hooks/use-taxonomy-html-embed.hooks.js";
+
+/** The fields the taxonomy rules read off a failed admin request. */
+export interface TaxonomyApiErrorLike extends Error {
+  readonly status: number;
+  readonly code?: string | undefined;
+  readonly body?: Record<string, unknown> | undefined;
+}
 
 /** The host's request-error knowledge the pure taxonomy rules need. */
 export interface TaxonomyErrorKit {
   /** Whether `e` is the error class the host's admin `request` throws. The blocked/already-gone
    *  classifiers narrow on this, so a plain `Error` with the same fields must answer `false`. */
-  isApiError: (e: unknown) => e is AdminHttpError;
+  isApiError: (e: unknown) => e is TaxonomyApiErrorLike;
   /** The host's shared base-case copy for a thrown request error, falling back to `fallback`. */
   describeApiError: (required: { e: unknown; fallback: string }) => string;
 }

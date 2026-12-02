@@ -28,7 +28,8 @@ const describeFailure = (failure: unknown): string => failure instanceof Error ?
 
 /** Shared local settings effects stay here, including explicit sync-warning remedies. Saving
  * placement affects new DBs; the manual stopped-site mover applies it to existing databases.
- * Extra folders are edited per row; whitespace and blank rows are dropped on save.
+ * Extra folders are a row list (add/remove per row, 2026-10-09 settings redesign); `roots`/`setRoots`
+ * keep the one-per-line text view of the same list, and blank rows are dropped on save.
  * @complexity O(n) root strings; one API operation per action.
  */
 export function useSitesConfig({ port, listKey, useAsyncActionHook }: SitesConfigDeps, _optional = {}) {
@@ -60,6 +61,7 @@ export function useSitesConfig({ port, listKey, useAsyncActionHook }: SitesConfi
     ...(!config?.overrides.siteRoots ? { siteRoots: rootList.map((root) => root.trim()).filter(Boolean) } : {}),
   }), [change, config, home, rootList, databases]);
   return { open, show: () => setOpen(true), close: () => setOpen(false), config, home, setHome,
+    roots: rootList.join("\n"), setRoots: ({ text }: { text: string }, _optional = {}) => setRootList(text.split("\n")),
     rootList, addedIndex,
     setRootAt: ({ index, value }: { index: number; value: string }, _optional = {}) => setRootList((list) => list.map((root, at) => at === index ? value : root)),
     addRoot: () => { setAddedIndex(rootList.length); setRootList((list) => [...list, ""]); },

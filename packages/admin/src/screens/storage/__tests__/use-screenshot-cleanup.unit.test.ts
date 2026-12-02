@@ -36,6 +36,8 @@ it("reports a refused apply, discards its grant and retries with a fresh preview
   expect(result.current.state).toEqual({ status: "error", message: "Preview expired" });
   await act(async () => { await result.current.confirm(); });
   expect(client.apply).toHaveBeenCalledTimes(1);
+  act(() => result.current.reset());
+  expect(result.current.state).toEqual({ status: "idle" });
   const fresh = { ...PREVIEW, previewToken: "t2" };
   vi.mocked(client.preview).mockResolvedValueOnce(fresh);
   await act(async () => { await result.current.preview({ before: 90 }); });
@@ -44,4 +46,20 @@ it("reports a refused apply, discards its grant and retries with a fresh preview
   await act(async () => { await result.current.confirm(); });
   expect(client.apply).toHaveBeenCalledTimes(2);
   expect(client.apply).toHaveBeenLastCalledWith({ previewToken: "t2" });
+});
+
+it("retains the accepted preview during deletion and lets the caller return to idle", async () => {
+  let finish!: (result: { deleted: string[]; kept: string[] }) => void;
+  const client: ScreenshotCleanupClient = {
+    preview: async () => PREVIEW,
+    apply: vi.fn(() => new Promise<{ deleted: string[]; kept: string[] }>(resolve => { finish = resolve; })),
+  };
+  const { result } = renderHook(() => useScreenshotCleanup({ client, describeError: () => "failure" }));
+  await act(async () => { await result.current.preview({ before: 5 }); });
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.confirm(); });
+  expect(result.current.state).toEqual({ status: "deleting", preview: PREVIEW });
+  await act(async () => { finish({ deleted: PREVIEW.items, kept: [] }); await pending; });
+  act(() => result.current.reset());
+  expect(result.current.state).toEqual({ status: "idle" });
 });

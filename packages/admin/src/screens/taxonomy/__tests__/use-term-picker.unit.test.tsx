@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
 import { act, renderHook, waitFor } from "../../../__tests__/fetch-query-support.js";
 import { describe, expect, it, vi } from "vitest";
 import type { AdminTaxonomyWithTerms, AdminTerm } from "../api/taxonomy-api.types.js";
@@ -7,7 +6,7 @@ import { useTermPicker } from "../hooks/use-term-picker.hooks.js";
 import type { TermPickerPort } from "../hooks/term-picker-port.hooks.js";
 import { useTaxonomyHtmlEmbed } from "../hooks/use-taxonomy-html-embed.hooks.js";
 import { TAXONOMY_MANAGE_PERMISSION } from "../rules.js";
-import type { TaxonomyHostKit } from "../taxonomy-host-kit.js";
+import type { TaxonomyApiErrorLike, TaxonomyHostKit } from "../taxonomy-host-kit.js";
 import { useFetchMutation, useFetchQuery, useInvalidate } from "../../../react/kit.js";
 
 /**
@@ -40,7 +39,7 @@ function memoryPort(options: { groups?: AdminTaxonomyWithTerms[]; assigned?: str
 }
 
 const kit: TaxonomyHostKit = {
-  isApiError: (_e: unknown): _e is AdminHttpError => false,
+  isApiError: (_e: unknown): _e is TaxonomyApiErrorLike => false,
   describeApiError: ({ e, fallback }) => `${(e as Error).message}|${fallback}`,
   translate: ({ key }) => `tr(${key})`,
   failures: { getGeneration: () => 0, isClipboardRefusal: () => false, publishLocalFailure: vi.fn() },
