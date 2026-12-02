@@ -19,7 +19,7 @@
       "README.md": "sha256-a5e9d3d8dd1079cb2c9fc5150aed5540ac147de64d0417cb83dd7eb5363470b9",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
       "licenses/langfuse/LICENSE": "sha256-500dc50774b3a1b58900bf28e03f63906d6e910a56da147ef154cddb5c1619b3",
       "licenses/langfuse/LICENSE-SOURCE": "sha256-86e467e07d45cff307b1b33738dea99cf2ae2a22fbe5fb571ae3a03819d41f54",
       "licenses/langfuse/SOURCE": "sha256-7828b8d9c40401be34ccf1682306881431fd1ee6d86a3b5ad10f4104c217ce0a",
@@ -30,7 +30,7 @@
       "licenses/langfuse-core/package-license.json": "sha256-ddcfec5e1d2d66f0fa8747045c7318fadec83d68721520abfd8c9f45f3a545f5",
       "licenses/mustache/LICENSE": "sha256-e60b280838180a70cbb4b934f825c8119cdcf8912259ff4c6da20b284231c832",
       "licenses/mustache/package-license.json": "sha256-288d7af593a0809e08ead527831b7bd2dff0bd84fef7a5bbb61b0b9c812720ab",
-      "server/index.mjs": "sha256-dcdbc8a29b34c48a507397a8b2dcb9a4a08a7b574a31e60d7b3b2a1ce691e939"
+      "server/index.mjs": "sha256-a6ed1ac664cacccd5b5995dc71951e812009dbea347d4ae7cfc94ffe6a2a2d35"
     }
   },
   {
@@ -50,10 +50,10 @@
       "CHANGELOG.md": "sha256-24133b66cc1aa98538cb8b5120843ba24d9f26a26fa7b133b3667672bfde4838",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-75da95e7c5263160f874d3eb197e3010f2196378b40df69cedc6ff3247261cf3",
-      "README.md": "sha256-6fd8b198696d7074249cbe72f4c70500970b0260c8fa8d242a7e5012c270d703",
+      "README.md": "sha256-82ab180c7189196c0640ae51727eddaba22989db0d82f9bf16ae5e8cd56cf206",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
       "licenses/_posthog_core/LICENSE": "sha256-d3fb92ac01f0bef4078f89aac9f20f76da3383ad45becf6204abdf5495f43f8f",
       "licenses/_posthog_core/package-license.json": "sha256-51e1e60575cebc489313e9ffe4c5b9c08582bdefa071de03cf4c0772df66ccc5",
       "licenses/posthog-js/LICENSE": "sha256-a3f86c7ac54e89e50df3f0944fd14ec8bb23d4350721fc6f59db0558d0d160b0",
@@ -61,7 +61,7 @@
       "licenses/posthog-node/LICENSE": "sha256-d3fb92ac01f0bef4078f89aac9f20f76da3383ad45becf6204abdf5495f43f8f",
       "licenses/posthog-node/package-license.json": "sha256-477479010682b08537c8ad318f1f71dc25b0e88a9b0f9f6b4cc90c168624c6be",
       "server/consent-adapter.mjs": "sha256-6e8b716c85f310b11cd714b483f48636bd6cc2e84f133eb6fecb5829dee68eff",
-      "server/index.mjs": "sha256-0ea7d5f48120f76094bb110301b96f15009f06644d848d96e36102ee0cb90639",
+      "server/index.mjs": "sha256-5012e3f18af75d5d442cbce09b794ac13586a5be45bcc9dbe56823436a320ac0",
       "server/posthog-browser.js": "sha256-42c78610e8c1a1ff3258259c13becb34699668a81f091af2e80146b3a006be2a"
     }
   },
@@ -123,7 +123,7 @@
       "client/styles.css": "sha256-be5e0483f8883b44bf2319beed8ceefc7f26f74c3f2389efafb4c09aaf901d08",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
       "licenses/echarts/LICENSE": "sha256-634293835b43a6dd2094fa39182a3d9a6b9ca43b7fdb9ac354e8037af2a3093a",
       "licenses/echarts/NOTICE": "sha256-d491d358344f842685c1b1585970999db65fe30ecf7ef3867af8814f4016c016",
       "licenses/echarts/package-license.json": "sha256-adef4e80c943177659d316c9b67cad6a7bacc06320d4b29984f3c0c1342ddd29",
@@ -170,7 +170,7 @@
       "client/styles.css": "sha256-8bf7290ed757364db0ab99e55f2ab682647f572fbdda622f1c39937727e8eb3c",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
       "licenses/_reduxjs_toolkit/LICENSE": "sha256-49784961ec6c4941437b7a2c54d8977d0528076a9e7c73dd40f7d0942b8f106d",
       "licenses/_reduxjs_toolkit/package-license.json": "sha256-841f76ddac88a780f1d16a201f72ad529d0b50148fcba84d103a65a8689f95b0",
       "licenses/clsx/license": "sha256-9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97",
@@ -233,7 +233,7 @@
   {
     "kind": "agent",
     "path": "cloudflare",
-    "pluginVersion": "0.3.4",
+    "pluginVersion": "0.3.5",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -262,8 +262,8 @@
       "lib/workers-upload.mjs": "sha256-544ad8b3398c74a1374411635f7bc3d126b9081cc1d71aef09ee25c9256ab468",
       "lib/zones.mjs": "sha256-53c3815db92dd7ede2255457f7af9ae3c1a1e3558e0cb723739bf1ea505d0988",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-bb1f91cdbfd8c4b3391cda562b85b342d851273754f6bc581c9cc0eb3557db4e",
-      "skills/cloudflare/SKILL.md": "sha256-71885edad9751a77391668f1b959fe33a6fb25e24bdfe35dbb515c14ea4d6074",
+      "plugin.json": "sha256-037f90897aa27f4110f675867dd2f2e44df89d6fb81485f23b210dd61944805c",
+      "skills/cloudflare/SKILL.md": "sha256-cabea67c37afe992cdf02c88f3912a6d70bfab024aa046e11171953bde023cef",
       "skills/cloudflare/references/domains.md": "sha256-33392b046b67b83e3b5d0008b4cb589399f0b2a4bca513e387ed0776e2200b80",
       "skills/cloudflare/references/pages.md": "sha256-f47935e4b5976d7ae366bc1a633bb651242fd957a0407c7085125733c6d122cd",
       "skills/cloudflare/references/permissions.md": "sha256-a72a21cf5582e2422ff4b795bd098cdadb9396b947fc12417e75859f24e50b89",
@@ -278,7 +278,7 @@
   {
     "kind": "agent",
     "path": "commerce",
-    "pluginVersion": "0.1.1",
+    "pluginVersion": "0.1.2",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -289,8 +289,8 @@
     "version": "0.7.5-next.1",
     "description": "One-time catalog and member checkout using the host's configured payment provider. Disabled until the host activates and configures it.",
     "expectedDigests": {
-      "plugin.json": "sha256-76aa43b33da1c721243f31163832b2108c323127f86a8f2a11c1aac1e6cf367d",
-      "skills/commerce/SKILL.md": "sha256-3ce122690655bfcf22b349daaa6bebf08d46ef1a09ebd22bc3e7208e214a32e4"
+      "plugin.json": "sha256-fd3895e0f9c9417733a4fee52a02b30e9df0f0b137600daaf686ac70ad546595",
+      "skills/commerce/SKILL.md": "sha256-0caafef850c299345ecbb4858be3bb2bfe24dde59ce6b1618bf8dd21ad825eb2"
     }
   },
   {
@@ -332,7 +332,7 @@
   {
     "kind": "agent",
     "path": "fly",
-    "pluginVersion": "1.0.2",
+    "pluginVersion": "1.0.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -349,9 +349,9 @@
       "jini-deploy-configs.json": "sha256-f4671bc0a96799f456feff97516428b07a7a0170e4b78de46efc3c6290c34e1a",
       "jini-deploy-ops.json": "sha256-200365349872c35fe5b5f0d925a0c8da10cf35a1e4782d6cf42db3f42379bbe4",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-80ad4df7c19835b9b6e43b5428f0570f0e7ec547c5ba1137e6af91c1e353c114",
+      "plugin.json": "sha256-d3292e904f5a9fabcccb8f6066c04dd0b44db1307ad4ba9765de0a0447fccb9c",
       "scripts/render-deploy-workflow.mjs": "sha256-1cc145afc1e121b65943a31005b99c2d2ddd5c0a7f77ef272214df39249d7247",
-      "skills/fly/SKILL.md": "sha256-bb07cf3cb0dd3e9ace0d4b443c68d6283af544061a238fadbaae1964de1eab39",
+      "skills/fly/SKILL.md": "sha256-9c5281618f7adfcd1d9bf50bbe8bc68cbdca6df948222a6c6084c4f846c28c14",
       "skills/fly/references/fly-deploy.template.yml": "sha256-459122945582cc4a2917cea070e11d3ae1d5dfcfde317ad77aed204dadb03214",
       "skills/fly/references/fly.template.toml": "sha256-729a0428931f236156751028b08636ba7d3f56303f667aa746b6256cc98f2c82"
     }
@@ -390,14 +390,14 @@
     "expectedDigests": {
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
       "server/index.mjs": "sha256-26b9e32337e867a5fa69096c4f52d9f5ecda2ca952c098808fe0bfb2e0bf5808"
     }
   },
   {
     "kind": "agent",
     "path": "github",
-    "pluginVersion": "1.1.2",
+    "pluginVersion": "1.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -412,12 +412,12 @@
       "jini-deploy-ops.json": "sha256-592ce3242c4dc5cc57a89ba5219bc7d4efabe153b4e8f5bc0ddbee38fabbb337",
       "jini-source-control.json": "sha256-8ec49b9790e7d681d5193ea2f87ff524ffbd9d1f37abb7ea773e95507807fb94",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-4a0e7bb39ad7bc4313d170747ee4bfe32abcd8c1a8018e7f3c15ad9752c73f1e",
-      "skills/github/SKILL.md": "sha256-29264275c1899ed09c817ac7fd361b19669d98a08aaefa57abb8a12916fce530",
+      "plugin.json": "sha256-f5027ce912b7a87f9ee0768deea5715d5c60fa21efdea08557ddcdd82f6dda63",
+      "skills/github/SKILL.md": "sha256-33198a5233eeaff483ff745b4f4539eb1e71e436adb48ada307c0e028b1b50da",
       "skills/github/references/actions.md": "sha256-fb55f3c10affc3fae9627bc3938b78515bd2e3963354cd858345e9e355346ad6",
       "skills/github/references/auth-and-tokens.md": "sha256-db3d6419affe82f08e2c7f5b945991c7f744650d94f440aa992d66bfb0e39375",
       "skills/github/references/repo-files.md": "sha256-d8e69fb992d9c3425d43fba4e07d71f1e312034476c64eda555cbadc19cc08e6",
-      "skills/github/references/site-backup.md": "sha256-542a2304414effd0240fb9d1b53bd46bd59ebdb3d83757997bdd4137f7f56793",
+      "skills/github/references/site-backup.md": "sha256-1b9ba3c5a7c44dd667d6af36916520bbee7d8f69713c1af18bebb8721ea8bc79",
       "skills/github/references/source-control.md": "sha256-e603e0c153e84cda8728512427516d0e0d81d3d7c3654ccf0d9ad5481118a90c",
       "source-control/backup-push.mjs": "sha256-f08cfa0204cc408bee806d8dd391bf9b98a116b4fa0643c30f128d207cc28732",
       "source-control/commit-site.mjs": "sha256-04207f5522b28d95d141b132cb0d3da17dc9b28101c61f393a04346d910c3dd9",
@@ -428,7 +428,7 @@
   {
     "kind": "agent",
     "path": "github-pages",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -442,8 +442,8 @@
       "NOTES.md": "sha256-203ec670780b90eb7087ceaf09675e32d254a507a2f5c8ac390e08a3f18793ae",
       "jini-deploy-targets.json": "sha256-367b99e28be360140446f2b920ffe0f310cd5a7e25309949cba7e17a9a51ec98",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-858aed3334e15bbfcf2eb760716087b132a2ff95be17902a52145c176bd0e91b",
-      "skills/github-pages/SKILL.md": "sha256-fc3436af85ad446b4768ede85f5310f3116d3b3329bc5fe36696bea4b1829d0e",
+      "plugin.json": "sha256-71dc72d169b39ec71aa7f82a39be137830c6c13658a8c0b92263ef45e715e50e",
+      "skills/github-pages/SKILL.md": "sha256-a315615f3f010eb70d1f1511eb6a6c833def905543b685fdc89e074ca459b7f7",
       "targets/github-pages.mjs": "sha256-583058ba819d44a5eda52beac063660306c64817864a3e6dd84341a5f57ac9d1"
     }
   },
@@ -481,14 +481,14 @@
     "expectedDigests": {
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
       "server/index.mjs": "sha256-4d2eddc17a0453489dada1936203d1320be1c9b8457707eb46d701defc067c72"
     }
   },
   {
     "kind": "agent",
     "path": "google-login",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -504,14 +504,14 @@
       "exports/sign-in-button.html": "sha256-b493a62c7d7d73f36d3930354ce0c8e035ae1cf11eea27afda521f66491f890b",
       "jini-login-providers.json": "sha256-52e5bb89a8fb5d604da458328e526610f0771e7f831589928c91c980a98cf786",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-e49ebed42d631fd153ae9244b1a2c2ea3771b56bcc393ad082cb2a7183f1b9d2",
-      "skills/google-login/SKILL.md": "sha256-359bf2e697fd02a62b52ff8111d0950b6ab1311798ddfa2001499428b4473b98"
+      "plugin.json": "sha256-af815e46622f725f71aa39012e5739f768983ddaae0c5ef9e1903e9a0d234c24",
+      "skills/google-login/SKILL.md": "sha256-f27a67cc4d46067ab997073d51919ef0776e3becec80dd31e3152468b2180db9"
     }
   },
   {
     "kind": "agent",
     "path": "google-workspace",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -546,9 +546,9 @@
       "lib/sheets-client.mjs": "sha256-becde804f58d07afffa8de44643a3313ea75c135fa1047e5339224dde988d34c",
       "lib/surface-actions.mjs": "sha256-3abe8693a0be3a7ce22e173908096d8ffb79fd3f836a8dc217c005aca60e35e0",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-0b2715d771ebbc68f11f083bca9bcef7985b501625ab2831ee37ecb1ffac74f9",
+      "plugin.json": "sha256-43250b02e95dcadd8f1e8ea793c4290b26b39ae2f93ce80ad89eb563d05ab1cb",
       "products.json": "sha256-66414614357e647b5d0efc9718634219bdebe732f80498926eb661e46c2c87dc",
-      "skills/google-workspace/SKILL.md": "sha256-fcd0c7a83b1b5197c070b14048713053dc3ea95f841b1a95e0da5979bbcf36fd",
+      "skills/google-workspace/SKILL.md": "sha256-55f944a03b121eb1be08b70eb1397ba4c19198e4033c62d1d38b0a96a08cf964",
       "skills/google-workspace/references/connection.md": "sha256-44156647a6fc7b62c4145b6e0b4e6803f08ed8449313acac3378c122216836f0",
       "skills/google-workspace/references/form-delivery.md": "sha256-c04a90ecbe4dfeb4ea8f0e3103b3133ebaf72db871b1a4744fdbc4920504b7fe",
       "skills/google-workspace/references/sheets.md": "sha256-c0bb3282414b5cb447eb5d5f5793a9cb01a91b6bd2a587a6762661aa5be9605c",
@@ -688,7 +688,7 @@
   {
     "kind": "agent",
     "path": "meilisearch",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -701,15 +701,15 @@
     "expectedDigests": {
       "jini-search-providers.json": "sha256-7828483352cf3161f85557fd1a3d05646701aa9367c093fe77260b2a0e68e0a0",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-2e68b8d64bcce7d3de39ee6bf36fa403b5668473e17faa0e3429e75290d64e7a",
+      "plugin.json": "sha256-2fe57ff55c75b2b3f8ecc4ce85001134be30bd8401ff3d863ea4a791f4473a76",
       "providers/meilisearch.mjs": "sha256-7171c66a9a0007019a6456df23ea5f56a944afab64ff3a56a9ffbd79b2b6f3d4",
-      "skills/meilisearch/SKILL.md": "sha256-8a37c38b69528682570f36b10c0c1ad334342070d7ab0f9949e2ae880f3ea9ff"
+      "skills/meilisearch/SKILL.md": "sha256-e207e0fa84062e1184f9835cc3b3821b250b654298047b4b0a377cfb64e849d9"
     }
   },
   {
     "kind": "agent",
     "path": "netlify",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -724,9 +724,9 @@
       "jini-consent.json": "sha256-131b61c5f6b3dd439519a431763bbd66cc94c4685d9da47f2ec0020b532cac0c",
       "jini-deploy-targets.json": "sha256-4808efb46250e65e867f28d37f5221fd2f969bc54aafe2b28dc441478388fc5c",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-d49e4e5c89157cca8406fca7d6a1154561e893853d021de407cbfaacbab0dac5",
-      "skills/netlify/SKILL.md": "sha256-5c9abecb9124abccb42c81edbc7b600d0a365589ccfa5299eb5445ea78c7243f",
-      "targets/netlify.mjs": "sha256-ff8cdbac8f1f2fb9a259ce3402d393744f214dfd003d4de49f43ee98fac7aff6"
+      "plugin.json": "sha256-0d37d4785569a58a5fb268712afeba6c9fc2d695e2611edd39d383dbc4a79e9e",
+      "skills/netlify/SKILL.md": "sha256-d3aed76b2b2b4900d3aa1e232f226b22d06c39becc830d429d1f1271d85779b5",
+      "targets/netlify.mjs": "sha256-1eb6c4ee3997e074aae0b8d36b48f5d356cdd4505848930312707ff0366350f5"
     }
   },
   {
@@ -746,12 +746,12 @@
       "CHANGELOG.md": "sha256-d5d0c8f094fe3eb3358a9041fb043e5753b83674eb730ddf414a31ddc04110ff",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-4a7f0e18c512c3a2d50e3c5072e8dcee983e4a5a904f189194310b1e1db3edc7",
-      "README.md": "sha256-8926d395b7759cf958a9308763ad358d532ea212cb708edb6a623cede342e2be",
+      "README.md": "sha256-f48835c7ea01976310b6021ad9f0e4e3cb071eda97c72a2e095b953bac9286e2",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-4ff4085a380a2ac111cd10f9dca53617dea29c9591f6ed83a263e2d252774141",
+      "licenses/_jini-ai_core/package-license.json": "sha256-37a5169d23341d5989a10e8b1bf4bf2b3e89b2b85a770d3790cc42738c1d59b7",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
       "licenses/_opentelemetry_api/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_api/package-license.json": "sha256-1535b30eb72144f96b0f2f473308b5a6239bd81c6346d9c151842b2e9b3cd3d1",
       "licenses/_opentelemetry_api-logs/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
@@ -776,7 +776,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-5d12890a647e5e812e8b38f1e031858da3eecb40f485dbac113b4e87aa0ce59e"
+      "server/index.mjs": "sha256-2f255d81a9db41b35068808d0ad939adcb873ef0acc8d0c9f95b26d7a0af637e"
     }
   },
   {
@@ -796,12 +796,12 @@
       "CHANGELOG.md": "sha256-32fc6ab34ab7c794f0117b266acfdf5583eaf08695252fafc203ce8ffa6a4d86",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-9b76d3e8027cefee5f9df2dbffd3f71e6d95d7b7c0a4f4e4e47a2eaae81b63d7",
-      "README.md": "sha256-6fe1bf62aaba761f6ccba9474716ef98315203ad8fd28743d35cf5f0f630130c",
+      "README.md": "sha256-d09d5bb779340768b4280e5751e88355e14b267ada3fb4d7a994a0828da2b58f",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-4ff4085a380a2ac111cd10f9dca53617dea29c9591f6ed83a263e2d252774141",
+      "licenses/_jini-ai_core/package-license.json": "sha256-37a5169d23341d5989a10e8b1bf4bf2b3e89b2b85a770d3790cc42738c1d59b7",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
       "licenses/_opentelemetry_api/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_api/package-license.json": "sha256-1535b30eb72144f96b0f2f473308b5a6239bd81c6346d9c151842b2e9b3cd3d1",
       "licenses/_sentry_conventions/LICENSE": "sha256-6c459083310e285797954222cc75bb33a56c04512d4f07c8b1b80258f99b0278",
@@ -818,13 +818,13 @@
       "licenses/_sentry_server-utils/LICENSE": "sha256-f3df0b92efcd9d8cc0de5a36c151569a12a647d65b851abbb696ef7b13dee10b",
       "licenses/_sentry_server-utils/LICENSE-SOURCE": "sha256-dabf27713f74b53ed1b4f6412fa417dfa1b757da97f94ea243bbdb05503c168d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-fc86dcf64159ae72833f6c8655f0841c714aed8b67a241e76ca00a2bfb0bd9b7",
-      "server/index.mjs": "sha256-8f1ff5b8e0892d601bb0f5ebb818d70ea9c5916812a8997c8f1747feaa29b5af"
+      "server/index.mjs": "sha256-d1f801db63c0099b044cca794d7e2452c8c223b684a12c5debe78b233ed4fb16"
     }
   },
   {
     "kind": "agent",
     "path": "opentelemetry",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -836,8 +836,8 @@
     "description": "Connects the site's traces to any OpenTelemetry (OTLP/HTTP) backend, such as Grafana Cloud or Honeycomb, through the OpenTelemetry provider plugin in the same package (observability-opentelemetry). Ships the know-how and a secure key card: the person enters the OTLP endpoint, an optional username or instance ID, and the token; the host saves it to your project, and you choose which sites use it. No vendor code here; the provider plugin exports the traces.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-2f94d40ff6ce9d78b4ed8e8b82f7388495a842b317cbe992ee6e1035d7c42cb5",
-      "skills/opentelemetry/SKILL.md": "sha256-36ad4ecaf96c1d3663db5867c8566ee34b607dc444c8de7765dc3c1793619a9d"
+      "plugin.json": "sha256-c4af64381a26c2bb09602c5675ccdaba3c6c945c6d5999b181ba63c5c45edefa",
+      "skills/opentelemetry/SKILL.md": "sha256-ab8609050f105ddd0fe1635f31c232f9395665bef6b4f4bc86804495b0b9e0e2"
     }
   },
   {
@@ -860,14 +860,14 @@
       "README.md": "sha256-61af4851370194e9b1a2e2c26227ccb43a3048416a683b348a6ed9ecf240ae13",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
-      "server/index.mjs": "sha256-7e073314c783773c0e5b3d09e3072b485884ae568226c0052aa770f827f5257b"
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
+      "server/index.mjs": "sha256-a274e2a6251c25971ab6f4979fa4283e914662f21fca81e6d6f38c57fd6b5cf2"
     }
   },
   {
     "kind": "agent",
     "path": "posthog",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -879,14 +879,14 @@
     "description": "Connects the site to PostHog product analytics through the PostHog provider plugin in the same package (analytics-posthog). Ships the know-how and a secure key card: the assistant opens the card, the person picks the region (US by default, EU or a self-hosted URL) and pastes the project API key, and the host saves it to your project, and you choose which sites use it. No PostHog code here; the provider plugin sends the events.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-ff005aefabd3cbbbca3fd7b884fec7c324edf8d1ec0146d16fee8588a7eb73c6",
-      "skills/posthog/SKILL.md": "sha256-954bd085059abd0a4427a8e3d62193148d754f896f2b908777731075089d3425"
+      "plugin.json": "sha256-d9ff812d2c771e157495c5635333e1d30a84d1347d887afaaf847dd5195b4512",
+      "skills/posthog/SKILL.md": "sha256-0c0df502b5501aa3920b323d9bb9fa5501d4063872bd7c305053a8f50fc55bbb"
     }
   },
   {
     "kind": "agent",
     "path": "railway",
-    "pluginVersion": "1.0.2",
+    "pluginVersion": "1.0.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -902,14 +902,14 @@
       "jini-deploy-configs.json": "sha256-fe91255d5c34ea545a56d28e1c37c661ec0062c6834dbb50828c45319b6e665c",
       "jini-deploy-ops.json": "sha256-be77a44326a9cdbd38c841c80f2e2b50c52bbe356f4450392dac2dfe654f445c",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-f07e84e29fd465fa983e89fabb28e02ea358e9f0b138752612a45ff1f7c4521a",
-      "skills/railway/SKILL.md": "sha256-f967ade1fc3d0e93aba48862b440f573f98aa3a79790d98b6f6ec04296c7582b"
+      "plugin.json": "sha256-f30b110df04903abb2e16bb2f3f2d803f811ae1a35f5267547e6a081abbc7f9e",
+      "skills/railway/SKILL.md": "sha256-19c3fdc81bd6ea8392fcda5aae9443de4fadddf16cc6ca4f34b9582ee23f4343"
     }
   },
   {
     "kind": "agent",
     "path": "render",
-    "pluginVersion": "1.0.2",
+    "pluginVersion": "1.0.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -925,14 +925,14 @@
       "jini-deploy-configs.json": "sha256-ca97e7381b662a8c0ae8083912a36f12319278487f5dab47eefc6dc9cab5e8f6",
       "jini-deploy-ops.json": "sha256-c3b4947dfadb79524066c30dbb69c7339636a91a9d229acdec145f42bed0cbf5",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-3cf71947824e3d52d5f4fecba87917acc4fe604c950b9efeee31485ab9570e81",
-      "skills/render/SKILL.md": "sha256-60ba576415cfebe8c304dd36d482a4cfea03d12d9de15670bf92cb242c4a78c6"
+      "plugin.json": "sha256-8bc8ee370b7fcd4b6d78e4be2933441cd4b652de5bfaeb3fd5e16bcdc3a0addd",
+      "skills/render/SKILL.md": "sha256-ef08c8eaa7dd72527620d2aeef9592f9b8a5cbad99cd3fc42367ebedf4a68e23"
     }
   },
   {
     "kind": "agent",
     "path": "resend",
-    "pluginVersion": "0.2.4",
+    "pluginVersion": "0.2.5",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -950,14 +950,14 @@
       "lib/errors.mjs": "sha256-28bb77a8727b6f83532f5748514076e939211c20ae21a475de4a9c4d87dde461",
       "lib/feedback.mjs": "sha256-b1051b2938e21ec8b55d04f2087482345a6354c5557ed3f56717079d36eb6642",
       "mcp.json": "sha256-68d4da10819e313ef2b1ce92fedf4c588932b6edd296f8537f26c51e83c8c823",
-      "plugin.json": "sha256-082b93cc03600b15625a677e46b8417a1149cfd62086b5c093701c93129e4a31",
-      "skills/resend/SKILL.md": "sha256-816ac3528b702bbcdb56c8236bd1c7c01ada77ec1c05edc67a142e5ce76cad6e"
+      "plugin.json": "sha256-3feaeb6bb0a1be574757efc2ec2f48d60c2fb351cdeb9571448d2e3856f77682",
+      "skills/resend/SKILL.md": "sha256-53e57e0db937f98768682c9c2a7c48cdc83ae44524fa23eddc43a5d3be318bbf"
     }
   },
   {
     "kind": "agent",
     "path": "s3-compatible",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -973,15 +973,15 @@
       "jini-object-stores.json": "sha256-2f792839557e3612f23bccb66aa91dfacb2ac510c829b82b62724ee73987fff5",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
       "object-stores/s3-compatible.mjs": "sha256-8ae6b1599cd32c29ba769549c1b11b2f4f22dfb6dd31e9b075d672b0c6bfd79f",
-      "plugin.json": "sha256-c5291956a776b9ee8be7d0d4c4c0ff41566bbfa8354f0a0d88931edb41dcd2eb",
-      "skills/s3-compatible/SKILL.md": "sha256-acee7ab89ebe50f7d78838c910a483ef823778b258e13fe2b944e1b59dcdbe4f",
+      "plugin.json": "sha256-8670e537dbca7744b4baeaa2da9dfe04a8853e2f9dc9c9a4cff75066bcdf6f53",
+      "skills/s3-compatible/SKILL.md": "sha256-8a08fb9ac31a01372b4f189be865321daf0ba651540d12fcc038f20648f2f19f",
       "targets/s3-compatible.mjs": "sha256-0625752aacaa3abd57a02ad9c693e9a0d8090873dd484a20864493b9b4206f4b"
     }
   },
   {
     "kind": "agent",
     "path": "sentry",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -993,8 +993,8 @@
     "description": "Connects the site's error tracking to Sentry through the Sentry provider plugin in the same package (observability-sentry). Ships the know-how and a secure key card: the person pastes the project's DSN and an optional environment name; the host saves it to your project, and you choose which sites use it. No Sentry code here; the provider plugin reports the errors.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "plugin.json": "sha256-ae61299c8670c927d708d4d331f55ba0994718126d0a91d5592c68f4fb6dad1f",
-      "skills/sentry/SKILL.md": "sha256-12231060121c7c1b1a9f781aef72531bbcf6d9cacc4629b74fb3871c69c18256"
+      "plugin.json": "sha256-923dbf85ee93c5b85c1fdba52267fb3e9140af949ffa6bc5b05dab47963b84ab",
+      "skills/sentry/SKILL.md": "sha256-77a0d21694fac536f705339e26e996c58c80fc756ce902352e63c624a5661761"
     }
   },
   {
@@ -1167,7 +1167,7 @@
   {
     "kind": "agent",
     "path": "supabase",
-    "pluginVersion": "1.1.2",
+    "pluginVersion": "1.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1179,8 +1179,8 @@
     "description": "Gives this site a hosted database (Supabase) for sign-ups, forms and app data, set up from chat with no setup steps for the person. Use it whenever someone says they need a database, want to store data, or want sign-ups or form entries saved. Always start by connecting the Supabase account: it shows a sign-in card (the person signs in or signs up at Supabase themselves), turns the connection on, and returns once connected. Then follow the supabase skill: find or create the database, handle Supabase's free limit of two active databases, and speak in plain words only.",
     "expectedDigests": {
       "mcp.json": "sha256-b511edc9f8d63dc7e327ad4f374c7ff37ead7f08a7d20760980efe1ff0e6c418",
-      "plugin.json": "sha256-28baecc944d0cc5270b32fa3c5612d59296f87f7d109a7c547ea4fffd62f2def",
-      "skills/supabase/SKILL.md": "sha256-080731164dbe6cbb1cafad2a6e0491573fcb8e76cc0c2cc4b834103e6a75d050",
+      "plugin.json": "sha256-7f7441fd133b42f5de54e3587c9241725b07c3b5491822faefb828f275bf41c4",
+      "skills/supabase/SKILL.md": "sha256-2fcd13d65509697af9ab12bc84a9b7a7d2c6691673c0844f348a8357792a2fb4",
       "skills/supabase/references/failure-modes.md": "sha256-b35f2bda84096f0dfcd81cd92fa110d3a1ad3cb0356d6f12700660d339022aae"
     }
   },
@@ -1247,7 +1247,7 @@
   {
     "kind": "agent",
     "path": "vercel",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1263,9 +1263,9 @@
       "jini-deploy-targets.json": "sha256-96bd6f2daa322095abc7a1e37887a845dca243c32983dd2343df4ed05daf5e7d",
       "jini-object-stores.json": "sha256-aeced733674d924fef5d7415879cbeefa765f8abe6969b80482706232de7197b",
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
-      "object-stores/vercel-blob.mjs": "sha256-1b39637a3fd9cdc9b776850c8e4e7fbf8e753aa4b7faf5f858bafbb655a99764",
-      "plugin.json": "sha256-5b44e6d1a22bbf9eab089b5e3b596f0f548af999879731b6fb224eef7383fa32",
-      "skills/vercel/SKILL.md": "sha256-43d108177e0dea6f3e5a6b120c3afc011331c4686803806139be72f57b17ebb5",
+      "object-stores/vercel-blob.mjs": "sha256-702674256f95674f125852eed6c8cc7c61d81698cbb129e9a8a60993ed7342d6",
+      "plugin.json": "sha256-1130db95f77e7812ad5483f300e7432349ddd486ba6967c5e0b7a43f148116d1",
+      "skills/vercel/SKILL.md": "sha256-b4db6a15b07e6caa2a11224e71974e86ad3b433e27a1b4e6e099fa1baae4d0eb",
       "targets/vercel.mjs": "sha256-ce513e843dd38eed49d5ada8509c39f36f230d3986b278b9c965b498053cbad7"
     }
   },
@@ -1305,15 +1305,15 @@
     "description": "xAI provider",
     "expectedDigests": {
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-4ff4085a380a2ac111cd10f9dca53617dea29c9591f6ed83a263e2d252774141",
+      "licenses/_jini-ai_core/package-license.json": "sha256-37a5169d23341d5989a10e8b1bf4bf2b3e89b2b85a770d3790cc42738c1d59b7",
       "licenses/_jini-ai_protocol/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_protocol/package-license.json": "sha256-f5474696acbfd9d87498c7524b6d0207e5ed184f44c95c4856b49594a44f48df",
+      "licenses/_jini-ai_protocol/package-license.json": "sha256-bde98dc476d27dcfe365c26e80d5fcd6175137ee212b27f4e2cd10ac2d8bd629",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-6a699a529f3442868aa6f64dc2c7da7cf1bdde16680357ac6779370d68ce7536",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-eee41d580d40559fefe5284a3f226870a784dfa7264b94e54db330df1b512c11"
+      "server/index.mjs": "sha256-f1e66db29de607e7b94158709e1dfa990029f30282aa62cc49a331c7a3dd14ce"
     }
   }
 ]
