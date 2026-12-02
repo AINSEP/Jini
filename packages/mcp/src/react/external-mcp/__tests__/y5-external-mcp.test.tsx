@@ -87,7 +87,7 @@ function panelFixture() {
   const dependencies = { port: { fetchSources: async () => [source], addSource: async () => ({ ok: false }), removeSource: async () => true } };
   type List = ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWiredSourceConfigListHook"]>;
   const list = { sources: [source], loading: false, error: null as List["error"], testResults: {} as List["testResults"],
-    capabilities: { canTest: true, canUpdate: true },
+    capabilities: { canRefresh: true, canTest: true, canUpdate: true },
     isPending: vi.fn<List["isPending"]>(() => false), reload: vi.fn(async () => {}), addSourceToList: vi.fn(),
     remove: vi.fn(async () => {}), test: vi.fn(async () => {}),
     update: vi.fn(async () => {}), refresh: vi.fn(async () => {}),

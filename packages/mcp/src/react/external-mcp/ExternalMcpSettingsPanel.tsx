@@ -30,6 +30,8 @@ export interface ExternalMcpSettingsPanelProps {
     removeSource: (id: string) => Promise<boolean>;
     updateSource?: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<SourceConfigItem | null>;
     testSource?: (id: string | undefined, draft?: Record<string, string>) => Promise<{ ok: boolean; message?: string; latencyMs?: number }>;
+    // Optional like the source-config-list port: a host without a re-probe leaves Refresh disabled.
+    refreshSource?: (id: string) => Promise<SourceConfigItem | null>;
   } };
   saveStatusLabel?: string | undefined;
   showTitle?: boolean;
@@ -38,11 +40,11 @@ export interface ExternalMcpSettingsPanelProps {
     useExternalMcpDriftCopyHook: () => Translate;
     useWiredSourceConfigListHook: (required: { dependencies: ExternalMcpSettingsPanelProps["dependencies"] }) => {
       sources: SourceConfigItem[]; loading: boolean; error: string | null;
-      capabilities: { canTest: boolean; canUpdate: boolean };
+      capabilities: { canRefresh: boolean; canTest: boolean; canUpdate: boolean };
       testResults: Record<string, { ok: boolean; message?: string; latencyMs?: number }>;
-      isPending: (id: string, kind: "remove" | "test" | "update") => boolean;
+      isPending: (id: string, kind: "refresh" | "remove" | "test" | "update") => boolean;
       reload: () => Promise<void>; addSourceToList: (source: SourceConfigItem) => void;
-      remove: (id: string) => Promise<void>;
+      remove: (id: string) => Promise<void>; refresh: (id: string) => Promise<void>;
       test: (id: string | undefined, draft?: Record<string, string>) => Promise<void>;
       update: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<void>;
     };
@@ -88,8 +90,8 @@ export interface ExternalMcpSettingsPanelProps {
     SourceConfigItemCard: ComponentType<{
       source: SourceConfigItem; agentHandle: string; fieldSpecs: SourceFieldSpec[];
       capabilities: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWiredSourceConfigListHook"]>["capabilities"];
-      removing: boolean; testing: boolean; updating: boolean;
-      onRemove: () => void; onTest: () => void;
+      removing: boolean; refreshing: boolean; testing: boolean; updating: boolean;
+      onRefresh: () => void; onRemove: () => void; onTest: () => void;
       onUpdate: (patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => void;
       testResult?: { ok: boolean; message?: string; latencyMs?: number };
     }>;
