@@ -58,6 +58,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { AppRendererHandle, AppRendererProps } from '@mcp-ui/client';
 import type { McpUiToolCall, McpUiToolCallHandler } from '@jini-ai/protocol/mcp-ui';
 
+/**
+ * Exported compatibility data, not an enforced deadline: `@mcp-ui/client` owns the teardown
+ * handshake and exposes no acknowledgement signal (see {@link McpUiHostResult.teardownAcknowledged}).
+ * Kept exported because existing consumers and the barrel test reference it.
+ */
+export const DEFAULT_TEARDOWN_TIMEOUT_MS = 3_000;
 /** How long {@link useMcpUiHost} waits for the View's first size report before giving up — see {@link McpUiHostState}. */
 export const DEFAULT_INITIALIZED_TIMEOUT_MS = 4_000;
 

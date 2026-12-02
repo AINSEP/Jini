@@ -214,7 +214,7 @@ export const SETTINGS_DIALOG_KEYS = [
   "notifications.sound.pluck",
   "notifications.sound.buzz",
   "notifications.sound.twoToneDown",
-  "notifications.sound.thud"
+  "notifications.sound.thud",
   "Folders ({count})",
   "Copy folder path: {path}",
   "Remove folder: {path}",

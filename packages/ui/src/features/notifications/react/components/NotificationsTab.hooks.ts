@@ -59,8 +59,8 @@ export function useNotificationsTab({ preferences, onChange, testNotificationTit
   const sendTestNotification = async () => {
     const result = await showCompletionNotification({
       status: 'succeeded',
-      title: labels?.title ?? t('Test successful'),
-      body: labels?.body ?? t('This is what a completion notification looks like.'),
+      title: testNotificationTitle ?? t('Test successful'),
+      body: testNotificationBody ?? t('This is what a completion notification looks like.'),
     });
     setPermission(notificationPermission());
     // Only 'shown' vs. everything-else is a distinction this component can
