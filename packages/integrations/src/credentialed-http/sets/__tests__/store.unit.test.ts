@@ -45,6 +45,21 @@ describe('read models', () => {
     expect((await describeCredentialSet({ host, deps: sets.deps, input: { workspaceId: WS, id: 'legacy-2' } }))?.tokenHint).toEqual({ length: 9, last4: null });
   });
 
+  it('inventory from a host repo without private vault context reports no hint and preserves public metadata', async () => {
+    const sets = makeSets();
+    await create(sets, { worksFor: ['agent-a'], connection: { token: 'tok-abcdefghijklmnop', username: 'ada' } });
+    // A host may expose only the enumerable DTO fields through its inventory port.
+    const repo = { listByWorkspace: async (query: { workspaceId: string }) =>
+      (await sets.repo.listByWorkspace(query)).map(record => ({ ...record })) };
+
+    expect(await listCredentialSetInventory({ host, deps: { repo }, workspaceId: WS })).toEqual([{
+      credentialType: 'custom', worksFor: ['agent-a'], id: 'id-1', label: 'Main', category: 'red',
+      baseUrl: 'https://api.second.test', additionalHosts: [], username: 'ada', configured: true,
+      tokenHint: null, createdAt: '2026-11-09T00:00:00.000Z', updatedAt: '2026-11-09T00:00:00.000Z',
+    }]);
+    expect(await sets.inner.find({ workspaceId: WS, id: 'id-1' })).toMatchObject({ tokenLength: 20, last4: 'mnop' });
+  });
+
   it('with a project attached, site rows override project rows of the same label and summaries report their scope', async () => {
     const sets = makeSets({ project: true });
     await create(sets, { label: 'Shared', scope: 'project' });
