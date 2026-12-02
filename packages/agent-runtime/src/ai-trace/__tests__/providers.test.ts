@@ -17,6 +17,7 @@ import { handleSessionUpdate } from '../../agent-protocol/acp/session.js';
 import { type AcpSessionEffects } from '../../agent-protocol/acp/session-types.js';
 import { createAcpSessionState } from '../../agent-protocol/acp/session-state.js';
 import { createToolCallTextSuppressor } from '../../agent-protocol/acp/text-suppression.js';
+import { noopAccountFailureClassifier } from '../../agent-protocol/acp/account-failure.js';
 import { formatUsage } from '../../agent-protocol/acp/rpc.js';
 import { runProviderToolTurn, providerTurnAdapters } from '../../providers/tool-turn.js';
 import { processOpenAiStreamFrame } from '../../providers/openai-chat-request.js';
@@ -115,9 +116,9 @@ describe('ACP agents (Gemini CLI / Codex / others over ACP) — real session-upd
         // Mirrors session.ts finishCleanPrompt: formatUsage(result.usage) → { type: 'usage', usage, durationMs }.
         finishCleanPrompt: (usage: unknown) => observe({ type: 'usage', usage: formatUsage({ usage }), durationMs: 10 }),
         emitVisibleTextDelta: (delta: string) => observe({ type: 'text_delta', delta }),
-        noteArtifactTextSuppression: vi.fn(), noteToolCallTextSuppression: vi.fn(),
-        toolCallTextSuppressor: createToolCallTextSuppressor(), runStartedAt: Date.now(),
-        model: undefined, resumeSessionId: undefined,
+        noteArtifactTextSuppression: vi.fn(), noteToolCallTextSuppression: vi.fn(), emitAcpRawShapeDiagnostic: vi.fn(),
+        toolCallTextSuppressor: createToolCallTextSuppressor(), runStartedAt: Date.now(), modelUnavailableErrorCode: undefined,
+        accountFailureClassifier: noopAccountFailureClassifier, model: undefined, onSessionInit: undefined, resumeSessionId: undefined,
         effectiveCwd: '/tmp/project', mcpServers: undefined, envFormat: 'array',
       } as unknown as AcpSessionEffects;
       const state = createAcpSessionState();
