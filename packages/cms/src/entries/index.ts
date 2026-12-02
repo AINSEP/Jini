@@ -18,13 +18,14 @@ export type {
 } from "./types.js";
 
 export type { EntryListPort } from "./list.js";
+export { listEntries } from "./list.js";
 export type { EntryPublishReadPort, TrashableEntryRecord } from "./publish-read-port.js";
 
 export type {
   FieldValidationError,
   ValidateFieldsResult,
 } from "./field-validation.js";
-export { validateFieldsAgainstSchema } from "./field-validation.js";
+export { validateFieldsAgainstSchema, selectVisibleEntryFields } from "./field-validation.js";
 
 /**
  * These are exported as **values**, not types: callers catch them with `instanceof`. Because this
@@ -98,6 +99,8 @@ export {
  * the shape is the contract, so no host type needs to be named here.
  */
 export {
+  buildEntriesRegistrations,
+  entriesDerivedRisk,
   entriesDeps,
   type EntriesToolDeps,
 } from "./tool-registrations.js";
@@ -109,4 +112,4 @@ export {
  * entry point exports the ports they compose against.
  */
 
-export { announcePendingGoLive, announceDueGoLives, type GoLiveRow, type GoLiveCandidatesPort } from "./go-live.js";
+export { wentLiveSinceSave, goLiveEvent, announcePendingGoLive, announceDueGoLives, type GoLiveRow, type GoLiveCandidatesPort } from "./go-live.js";

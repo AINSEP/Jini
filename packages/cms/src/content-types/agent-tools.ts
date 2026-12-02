@@ -4,10 +4,24 @@ import type { AgentToolDefinition } from "@jini-ai/core";
  * a naming/callability convention (mirrors `features/database/agent-tools.ts`'s
  * shape for this domain).
  *
- * The read tool requires `admin.collections.read`; schema and lifecycle mutations require
- * `admin.collections.manage`. Handlers enforce these declarations at call time.
- * Cleanup tools have been retired. Any future destructive cleanup confirmation remains human-UI-only;
- * no agent tool may perform that confirmation step.
+ * Purpose:
+ * A static, in-process catalog describing every agent-callable tool this domain exposes and the
+ * permission/actor-class rule each one carries. `collections_content_type_list` (admin-UI-backend-
+ * gap closure, mirroring the host app's `src/server/inbound/admin-http/routes/content-types/list.ts`) and `collections_plan_cleanup` are
+ * both free reads (`admin.collections.read`, `sideEffects:'none'`) — the former lists the registry,
+ * the latter only recomputes and returns an eligibility plan. `collections_execute_cleanup` is the
+ * one destructive tool, gated to
+ * `admin.collections.manage` and restricted to `confirmer-must-equal-own-delegatedBy`. There is
+ * deliberately no `collections_confirm_cleanup` tool and no tool description implying an agent can
+ * perform the confirm step — confirmation of a destructive cleanup is human-UI-only (mirrors
+ * the Database library's "Restore is a Recovery tool, not a Database tool" discipline: a lever an agent must
+ * never be handed directly).
+ *
+ * How it relates to the project:
+ * The server-side tool filter consumes this catalog to decide which tool names an agent
+ * session may even see; `authorize` and the confirmation-token gateway (`core/gated-mutations`)
+ * enforce the actual permission/actor-class checks at call time — this module only declares the
+ * catalog shape, it performs no I/O and no enforcement itself.
  *
  * Architectural role:
  * `features/content-types` domain logic. Performs no I/O and no enforcement. Depends only on this
@@ -30,8 +44,9 @@ const ADMIN_COLLECTIONS_MANAGE = "admin.collections.manage";
 
 /**
    * JSON Schema for this tool's `input`, published to the model via `ToolDescriptor.inputSchema`
-   * (`assistant/tool-registrations.ts`). Every supported tool has a schema;
-   * `tool-registrations.ts` asserts this when wiring each handler.
+   * (`assistant/tool-registrations.ts`). Optional because the two cleanup entries are not wired to
+   * handlers yet and their input shape is not designed; `tool-registrations.ts` asserts that every
+   * tool it DOES wire has one.
    *
    * These schemas are hand-authored, and enforcement lives elsewhere — `field-defs.ts` for
    * structure and `write-service.ts`'s chain for the domain rules. That is a
@@ -116,6 +131,19 @@ export const contentTypesAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: "none",
     authorization: { permission: "admin.collections.read" },
     inputSchema: NO_INPUT_SCHEMA,
+  },
+  {
+    name: "collections_plan_cleanup",
+    description: "Recomputes and returns the destructive-removal eligibility plan for a tombstoned content type. Read-only; performs no removal.",
+    sideEffects: "none",
+    authorization: { permission: "admin.collections.read" },
+  },
+  {
+    name: "collections_execute_cleanup",
+    description: "Executes the destructive, atomic removal of a tombstoned content type and all of its scoped rows, using a previously redeemed token.",
+    sideEffects: MUTATES_DURABLE_STATE,
+    authorization: { permission: ADMIN_COLLECTIONS_MANAGE },
+    actorClassRule: "confirmer-must-equal-own-delegatedBy",
   },
   {
     name: "collections_content_type_define",

@@ -18,7 +18,7 @@ interface SettingsClearRouteDeps extends SettingsWriteRouteBaseDeps {
 }
 
 /** The `catch` ladder `DELETE /settings/value` always had, in order. */
-const CLEAR_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [
+export const CLEAR_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [
   PRINCIPAL_NOT_FOUND,
   DEFINITION_NOT_FOUND,
   DEFINITION_TOMBSTONED,

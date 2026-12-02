@@ -1,10 +1,10 @@
 import { expect, it, vi } from "vitest";
-import { createPublishDestinationsRouteSpec, registerPublishDestinationsRoute } from "../destinations.js";
+import { createPublishDestinationsRoute, registerPublishDestinationsRoute } from "../destinations.js";
 
 it("missing peer capability never reads peer rows or identities", async () => {
   const calls: string[] = []; const listPeers = vi.fn(async () => [{ identity: "secret" }]);
   const deps = { loadRegistry: async () => { calls.push("registry"); return "registry"; }, mayReadPeers: async () => { calls.push("peer-grant"); return false; }, listPeers, listDestinations: async ({ peers }: { registry: string; peers: readonly { identity: string }[] }) => ({ peers }) };
-  const route = createPublishDestinationsRouteSpec<string, { identity: string }, { peers: readonly { identity: string }[] }>({});
+  const route = createPublishDestinationsRoute({ deps });
   const result = await route.handle({ input: undefined, deps, context: { id: "owner" }, authorize: async (request) => { expect(request).toEqual({ permission: "system.read", entityType: "site-publish" }); calls.push("authorize"); } });
   expect(result).toEqual({ ok: true, value: { peers: [] } });
   expect(calls).toEqual(["authorize", "registry", "peer-grant"]); expect(listPeers).not.toHaveBeenCalled();
@@ -52,7 +52,7 @@ it("routes a destination resolver failure to its configured incident operation",
 it("parses a body-less read and rejects a missing principal before loading a registry", async () => {
   const loadRegistry = vi.fn(async () => "registry");
   const deps = { loadRegistry, mayReadPeers: async () => true, listPeers: async () => ["backup"], listDestinations: async ({ peers }: { peers: readonly string[]; registry: string }) => [...peers] };
-  const route = createPublishDestinationsRouteSpec<string, string, string[]>({});
+  const route = createPublishDestinationsRoute({ deps });
   const parsed = await route.parse({ query: {}, params: { workspaceId: "ws-2" }, body: undefined });
   expect(parsed).toEqual({ ok: true, value: undefined });
   if (!parsed.ok) throw new Error("expected read parse");

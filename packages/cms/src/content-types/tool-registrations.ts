@@ -8,7 +8,11 @@ import type { Clock, Result } from "@jini-ai/core/primitives";
  * which domain function each tool id runs, and therefore what it actually costs — lives next to
  * those functions. `assistant/tool-registrations.ts` only assembles what every domain returns.
  *
- * Scope: the five schema/lifecycle mutations and the read-only listing are wired.
+ * Scope: 6 of 7 entries are wired — the 5 non-cleanup mutations plus the read-only
+ * `collections_content_type_list`. `collections_plan_cleanup`/`collections_execute_cleanup` are
+ * declared unwired — the destructive token-gated ceremony, whose mapping is deferred per this
+ * catalog's own deferred list. `ToolRegistry.list()` will not show them, which is intentional: no silent stub
+ * registrations that could look like a bug if ever actually invoked.
  *
  * `ToolPolicy.authorize` is a pass-through for every entry here (see `buildDomainRegistrations`).
  * For the five mutations, that is the "one evaluator" rule: each domain entrypoint —
@@ -31,7 +35,7 @@ import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistr
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
 import { contentTypesAgentToolCatalog } from "./agent-tools.js";
 import { parseContentTypeFieldDefs } from "./field-defs.js";
-import type { ContentTypeListPort } from "./list.js";
+import { listContentTypes, type ContentTypeListPort } from "./list.js";
 import { deprecateContentType, reactivateContentType, tombstoneContentType, type LifecycleTransitionInput, type TeardownIndexProvisionerPort } from "./lifecycle.js";
 import { toContentTypeOutbox } from "./repo.memory.js";
 import type { ContentTypeFieldDef, ContentTypeRecord } from "./types.js";
@@ -59,6 +63,9 @@ export interface ContentTypesToolDeps {
   /** The same host route policy applied to direct content-type registration. */
   reservedContentTypeKeys?: ReadonlySet<string>;
 }
+
+/** Descriptors for the 2 cleanup tools this pass does not wire — see file header. */
+const UNWIRED_CONTENT_TYPES_TOOL_IDS: ReadonlySet<string> = new Set(["collections_plan_cleanup", "collections_execute_cleanup"]);
 
 /**
  * This wiring layer's OWN risk classification, authored from what each handler below actually
@@ -203,7 +210,7 @@ export function buildContentTypesRegistrations(routeDeps: ContentTypesToolDeps):
     collections_content_type_list: async (ctx) => {
       requireNoInput({ input: ctx.input });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.collections.read" }, { entityType: "content-type" });
-      const items = await routeDeps.contentTypeRepo.listByWorkspace({ workspaceId: routeDeps.workspaceId });
+      const { items } = await listContentTypes({ repo: routeDeps.contentTypeRepo, workspaceId: routeDeps.workspaceId });
       return { contentTypes: items.map(toContentTypeView) };
     },
     collections_content_type_define: createContentTypeDefinitionHandler(routeDeps),
@@ -234,5 +241,5 @@ export function buildContentTypesRegistrations(routeDeps: ContentTypesToolDeps):
     catalog: CATALOG_BY_ID,
     handlers,
     derivedRisk: contentTypesDerivedRisk,
-  });
+  }, { unwiredToolIds: UNWIRED_CONTENT_TYPES_TOOL_IDS });
 }

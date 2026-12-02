@@ -219,7 +219,7 @@ function createChangeFeedTick({ workspaceId, ports }: Pick<Parameters<typeof set
  * @param req - the originating request; only `httpVersionMajor` is read.
  * @complexity O(1).
  */
-function sseWriteHeadHeaders({ httpVersionMajor }: { httpVersionMajor: number }, _optional = {}): Record<string, string> {
+export function sseWriteHeadHeaders({ httpVersionMajor }: { httpVersionMajor: number }, _optional = {}): Record<string, string> {
   return {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache, no-transform",

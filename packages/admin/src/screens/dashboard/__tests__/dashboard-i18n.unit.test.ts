@@ -93,7 +93,7 @@ describe("the Publish dialog's column names are translated in every locale", () 
   });
 });
 
-describe("shared translator: the host's common dictionary", () => {
+describe("createDashboardTranslator: the host's common dictionary", () => {
   it("falls back to the injected common dictionary, so a host's product-named entry translates", () => {
     const hostKey = "is on an older build of the product.";
     const translate = createDashboardTranslator({ commonDictionary: { es: { ...COMMON_I18N.es, [hostKey]: "host-es" } } });

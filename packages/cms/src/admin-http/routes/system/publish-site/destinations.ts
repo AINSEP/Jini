@@ -56,3 +56,7 @@ export function registerPublishDestinationsRoute<TRegistry, TPeer, TOutput, TTru
     failure: facts => facts.incident(facts.error, { operation: required.operation, code: "INTERNAL_ERROR" }),
   });
 }
+
+export function createPublishDestinationsRoute<TRegistry, TPeer, TOutput>(_required: { deps: PublishDestinationsDeps<TRegistry, TPeer, TOutput> }, _optional = {}) {
+  return createPublishDestinationsRouteSpec<TRegistry, TPeer, TOutput>({});
+}

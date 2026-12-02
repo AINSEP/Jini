@@ -38,7 +38,7 @@
  * `"Landing 2"` -> `["Landing 2", "Landing"]`. Requires at least one non-space character immediately
  * before the space, so a bare `"2"` (nothing to strip) does not match.
  */
-import { deriveDuplicateName as findDuplicateName } from "@jini-ai/core/naming";
+import { deriveDuplicateName as findDuplicateName, deriveAvailableName as findAvailableName, type NamingPolicy } from "@jini-ai/core/naming";
 
 /**
  * Bound on the suffix search, so a pathological workspace (or a buggy `isTaken`) can never spin
@@ -78,10 +78,7 @@ export function deriveDuplicateName(required: { sourceName: string }, options: C
   isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
 }): Promise<string> {
   return findDuplicateName({
-    ...required,
-    isTaken: ({ candidate }) => options.isTaken({ candidate }),
-    withSuffix: options.withSuffix,
-    exhaustionMessage: options.exhaustionMessage,
+    ...required, ...namingPolicy(options),
   }, { maxAttempts: MAX_SUFFIX_ATTEMPTS });
 }
 /** Naming search lives in Jini/packages/core/src/naming.ts. Numeric suffixes avoid recursive,
@@ -94,3 +91,47 @@ export type DuplicateNameSearch = (
   required: Parameters<typeof deriveDuplicateName>[0],
   options: Pick<Parameters<typeof deriveDuplicateName>[1], "isTaken">,
 ) => ReturnType<typeof deriveDuplicateName>;
+
+function namingPolicy(options: CopyNamingPolicy & {
+  isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
+}): NamingPolicy {
+  return {
+    isTaken: ({ candidate }) => options.isTaken({ candidate }),
+    withSuffix: options.withSuffix,
+    exhaustionMessage: options.exhaustionMessage,
+  };
+}
+
+/**
+ * Bounded suffix search over candidate names: tries `base` itself, then `withSuffix(base, 2)`,
+ * `withSuffix(base, 3)`, … until `isTaken` reports one free.
+ *
+ * @param required.base - The first candidate tried, unmodified.
+ * @param options.isTaken - Whether a candidate is already in use. This loop makes no distinction
+ * between "taken" and "otherwise unusable" — fold in any other skip rule (a reserved word, a format
+ * check) by also returning `true` for it, mirroring how `duplicate-slug.ts` folds in its reserved-slug
+ * and pattern checks.
+ * @param options.withSuffix - REQUIRED host policy: builds every candidate after the first (the owner's
+ * examples above use a plain space-separated number). A host with a differently-shaped candidate space
+ * (`duplicate-slug.ts` uses a hyphenated, length-capped one) injects its own.
+ * @param options.exhaustionMessage - REQUIRED host wording of the generic exhaustion error.
+ * @param options.onExhausted - Called instead of throwing the generic exhaustion error once every
+ * attempt is taken, so a caller can raise its own domain-specific message (e.g. "give the copy an
+ * explicit slug" rather than "...an explicit name"). Must throw; if it returns, the generic error is
+ * thrown anyway.
+ * @returns The first candidate `isTaken` reports free.
+ * @throws {Error} If {@link MAX_SUFFIX_ATTEMPTS} candidates are all taken and no `onExhausted` is
+ * given (or it returns without throwing).
+ * @complexity O(k) `isTaken` calls, where k is the number of colliding candidates, bounded at
+ * {@link MAX_SUFFIX_ATTEMPTS}.
+ */
+export function deriveAvailableName(required: { base: string }, options: CopyNamingPolicy & {
+  isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
+  onExhausted?: () => never;
+}): Promise<string> {
+  const onExhausted = options.onExhausted;
+  return findAvailableName({ ...required, ...namingPolicy(options) }, {
+    maxAttempts: MAX_SUFFIX_ATTEMPTS,
+    ...(onExhausted ? { onExhausted: () => onExhausted() } : {}),
+  });
+}

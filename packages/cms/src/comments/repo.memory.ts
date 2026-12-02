@@ -2,12 +2,13 @@
  * @file In-memory `CommentRepoPort` adapter (rule-of-two "test/dev" half;
  * `repo.sqlite.ts` is the durable half).
  */
+import { buildCommentThread } from "./thread.js";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
 import { upsertRecord } from "@jini-ai/core/records";
 
 import { createModerationLogEntry } from "./moderation-log.js";
 import type { CommentRepoPort } from "./ports.js";
-import type { CommentRecord, CommentStatus, ModerationLogEntry, ModerationQueuePage } from "./types.js";
+import type { CommentRecord, CommentStatus, CommentThreadNode, ModerationLogEntry, ModerationQueuePage } from "./types.js";
 
 export class InMemoryCommentRepo implements CommentRepoPort {
   private comments: CommentRecord[];
@@ -37,6 +38,18 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     upsertRecord({ records: this.comments, record, identity: { workspaceId: record.workspaceId, id: record.id } });
   }
 
+  async listThreadForEntry(required: {
+    workspaceId: string;
+    entryId: string;
+    includeStatuses?: readonly CommentStatus[];
+  }, _optional: Record<string, never> = {}): Promise<CommentThreadNode[]> {
+    const statuses = required.includeStatuses ?? ["approved"];
+    const scoped = this.comments.filter(
+      (c) => c.workspaceId === required.workspaceId && c.entryId === required.entryId && statuses.includes(c.status)
+    );
+    return buildCommentThread({ comments: scoped.sort((a, b) => a.createdAt.localeCompare(b.createdAt)), parentId: null });
+  }
+
   async listModerationQueue(required: {
     workspaceId: string;
     entryId?: string;
@@ -62,9 +75,9 @@ export class InMemoryCommentRepo implements CommentRepoPort {
     return { items: page, nextCursor };
   }
 
-  async countByStatus(required: { workspaceId: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
+  async countByStatus(required: { workspaceId: string; entryId?: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
     return this.comments.filter(
-      (c) => c.workspaceId === required.workspaceId && c.status === required.status
+      (c) => c.workspaceId === required.workspaceId && c.status === required.status && (required.entryId === undefined || c.entryId === required.entryId)
     ).length;
   }
 

@@ -19,8 +19,8 @@ it('keeps exports and entry runtime metadata synchronized', () => {
   expect(manifest.jini.entries['./forms/result-query']).toBe('universal');
   expect(manifest.jini.entries['./forms/result-flash']).toBe('universal');
   expect(manifest.jini.entries['./themes/preview/refresh']).toBe('node');
-  expect(Object.hasOwn(manifest.exports, './core/tools')).toBe(false);
-  expect(Object.hasOwn(manifest.jini.entries, './core/tools')).toBe(false);
+  expect(manifest.exports['./core/tools']).toEqual({ types: './dist/core/tools/index.d.ts', import: './dist/core/tools/index.js', default: './dist/core/tools/index.js' });
+  expect(manifest.jini.entries['./core/tools']).toBe('universal');
   expect(manifest.jini.entries['./media/import']).toBe('universal');
   expect(manifest.jini.entries['./media/cover-image']).toBe('node');
   // REGRESSION: fails if the removed server entry is restored in either manifest map.

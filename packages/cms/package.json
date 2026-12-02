@@ -865,7 +865,9 @@
       "./admin-http/routes/assistant/execution-request-fields": "universal",
       "./admin-http/http/forms-write-error": "universal",
       "./admin-http/routes/posts/revision-thinning": "universal",
-      "./admin-http/routes/external-mcp/provider-refusal": "universal"
+      "./admin-http/routes/external-mcp/provider-refusal": "universal",
+      "./core/tools": "universal",
+      "./public-http/http/site/render/value-readers": "universal"
     },
     "isolation": {
       "domains": {
@@ -5698,6 +5700,16 @@
       "types": "./dist/admin-http/routes/posts/revision-thinning.d.ts",
       "import": "./dist/admin-http/routes/posts/revision-thinning.js",
       "default": "./dist/admin-http/routes/posts/revision-thinning.js"
+    },
+    "./public-http/http/site/render/value-readers": {
+      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
+      "import": "./dist/public-http/http/site/render/value-readers.js",
+      "default": "./dist/public-http/http/site/render/value-readers.js"
+    },
+    "./core/tools": {
+      "types": "./dist/core/tools/index.d.ts",
+      "import": "./dist/core/tools/index.js",
+      "default": "./dist/core/tools/index.js"
     }
   },
   "files": [

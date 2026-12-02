@@ -1,9 +1,10 @@
+import { buildCommentThread } from "../thread.js";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { decodeKeysetCursor, encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
 import { createModerationLogEntry } from "../moderation-log.js";
 import type { CommentRepoPort } from "../ports.js";
-import { type CommentTables, type ModerationLogTables, toLogRow, toRecord, toRow } from "./repo.rows.js";
-import type { CommentRecord, CommentStatus, ModerationLogEntry, ModerationQueuePage } from "../types.js";
+import { type CommentTables, type ModerationLogTables, toLogEntry, toLogRow, toRecord, toRow } from "./repo.rows.js";
+import type { CommentRecord, CommentStatus, CommentThreadNode, ModerationLogEntry, ModerationQueuePage } from "../types.js";
 import type { Kysely } from "kysely";
 
 /**
@@ -49,6 +50,27 @@ export class SqlCommentRepo implements CommentRepoPort {
       .where("status", "=", scope.status);
   }
 
+  async listThreadForEntry(required: {
+    workspaceId: string;
+    entryId: string;
+    includeStatuses?: readonly CommentStatus[];
+  }, _optional: Record<string, never> = {}): Promise<CommentThreadNode[]> {
+    const statuses = [...(required.includeStatuses ?? ["approved"])];
+    if (statuses.length === 0) return [];
+    const rows = await this.kernel.run((db) =>
+      db
+        .withTables<CommentTables>()
+        .selectFrom(this.tables.comments)
+        .selectAll()
+        .where("workspace_id", "=", required.workspaceId)
+        .where("entry_id", "=", required.entryId)
+        .where("status", "in", statuses)
+        .orderBy("created_at", "asc")
+        .execute()
+    );
+    return buildCommentThread({ comments: rows.map((row) => toRecord(row)), parentId: null });
+  }
+
   /** Keyset page over `(created_at, id)`, fetching `limit + 1` rows to learn whether more follow.
    *  The cursor carries the last row's `(createdAt, id)` itself (`@jini-ai/core/keyset-cursor`), so
    *  a page resumes after that row even when it has since been moderated out of the queue or purged.
@@ -83,12 +105,12 @@ export class SqlCommentRepo implements CommentRepoPort {
     return { items: page, nextCursor: hasMore && last ? encodeKeysetCursor(last) : null };
   }
 
-  async countByStatus(required: { workspaceId: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
-    const row = await this.kernel.run((db) =>
-      this.selectByStatus({ db, scope: required })
-        .select((eb) => eb.fn.countAll().as("n"))
-        .executeTakeFirst()
-    );
+  async countByStatus(required: { workspaceId: string; entryId?: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
+    const row = await this.kernel.run((db) => {
+      let query = this.selectByStatus({ db, scope: required }).select((eb) => eb.fn.countAll().as("n"));
+      if (required.entryId !== undefined) query = query.where("entry_id", "=", required.entryId);
+      return query.executeTakeFirst();
+    });
     // Postgres returns a COUNT as a bigint string. An aggregate with no GROUP BY yields exactly
     // one row even over zero matches, so the row is always present.
     return Number(row!.n);
@@ -112,6 +134,21 @@ export class SqlCommentRepo implements CommentRepoPort {
         db.withTables<ModerationLogTables>().insertInto(this.tables.moderationLog).values(toLogRow(submitLog)).execute()
       );
     });
+  }
+
+  async listModerationLog(required: { workspaceId: string; commentId: string }, _optional: Record<string, never> = {}): Promise<ModerationLogEntry[]> {
+    const rows = await this.kernel.run((db) =>
+      db
+        .withTables<ModerationLogTables>()
+        .selectFrom(this.tables.moderationLog)
+        .selectAll()
+        .where("workspace_id", "=", required.workspaceId)
+        .where("comment_id", "=", required.commentId)
+        .orderBy("at", "asc")
+        .orderBy("id", "asc")
+        .execute()
+    );
+    return rows.map((row) => toLogEntry(row));
   }
 
   async applyModeration(required: Parameters<CommentRepoPort["applyModeration"]>[0], _optional: Record<string, never> = {}): ReturnType<CommentRepoPort["applyModeration"]> {
@@ -178,3 +215,5 @@ export class SqlCommentRepo implements CommentRepoPort {
 export function commentRepoFor(required: CommentSqlRequired, optional: Record<string, never> = {}): SqlCommentRepo {
   return new SqlCommentRepo(required, optional);
 }
+
+export { toLogEntry, toLogRow, toRecord, toRow } from "./repo.rows.js";

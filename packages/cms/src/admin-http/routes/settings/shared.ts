@@ -166,11 +166,23 @@ export async function resolveSettingsReadTarget(required: {
 }): Promise<string | undefined> {
   const { deps, principalId, requestedPrincipalId } = required;
   const target = await deps.resolveReadTarget({ requestedPrincipalId, callerPrincipalId: principalId });
-  if (!target.allowed) rejectRoute({
-    status: 403,
-    error: `principal '${principalId}' is not authorized to read another principal's user-layer value (${target.reason})`,
-    code: "FORBIDDEN",
-    details: { permission: deps.crossPrincipalReadPermission, reason: target.reason },
+  if (!target.allowed) rejectCrossPrincipalRead({
+    principalId, reason: target.reason, permission: deps.crossPrincipalReadPermission,
   });
   return target.principalId;
+}
+
+/**
+ * The 403 a read answers when the caller may not see another principal's user layer.
+ * @complexity O(1). */
+export function rejectCrossPrincipalRead(
+  { principalId, reason, permission }: { principalId: string; reason: string; permission: string },
+  _optional: Record<string, never> = {},
+): never {
+  rejectRoute({
+    status: 403,
+    error: `principal '${principalId}' is not authorized to read another principal's user-layer value (${reason})`,
+    code: "FORBIDDEN",
+    details: { permission, reason },
+  });
 }

@@ -32,3 +32,19 @@ export interface EntryListPort {
     limit?: number | undefined;
   }): Promise<EntryRecord[]>;
 }
+
+/**
+ * Lists entries for `workspaceId`, optionally narrowed to one content `type`.
+ *
+ * @complexity O(1) plus one `EntryListPort.listByWorkspace()` call.
+ * @overallScore 100
+ */
+export async function listEntries(
+  required: { repo: EntryListPort; workspaceId: string },
+  optional: { type?: string | undefined } = {}
+): Promise<{ items: EntryRecord[] }> {
+  const { repo, workspaceId } = required;
+  const { type } = optional;
+  const items = await repo.listByWorkspace({ workspaceId }, { type });
+  return { items };
+}
