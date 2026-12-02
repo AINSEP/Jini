@@ -194,3 +194,27 @@ test('an export with no host links or optional resources still renders when prov
   await expect(f.runtime.validateHtml({ workspaceId, html: JSON.stringify([config]) })).resolves.toEqual([]);
   expect((await f.runtime.catalog({ workspaceId })).get('login-card')).toMatchObject([{ component: 'card', minVersion: 1, availability: 'ready' }]);
 });
+
+test('static exports without artwork render their template without emitting preload links', async () => {
+  const minimal: AgentPluginExport = { template: 'exports/card.html', props: { type: 'object' },
+    consent: 'necessary', staticExport: 'full', version: 1 };
+  const f = rig([{ ...owner, exports: { card: minimal } }]);
+  const page = f.runtime.forRender({ mode: 'static' });
+  await expect(page.resolve({ workspaceId, config: { plugin: owner.id, component: 'card' } })).resolves.toEqual({
+    plugin: 'acme/login-card', component: 'card', version: 1, consent: 'necessary', consentOff: false,
+    frameHosts: [], scriptData: false, template, props: {}, host: { assets: {} },
+  });
+  expect(page.headHtml({})).toBe('');
+  expect(page.declaredHosts({})).toEqual({ script: [], frame: [], connect: [] });
+});
+
+test('catalog keeps unavailable owners visible without a snippet or invented display name', async () => {
+  const { displayName: _displayName, ...unnamed } = owner;
+  const f = rig([{ ...unnamed, enabled: false }]);
+  expect([...(await f.runtime.catalog({ workspaceId }))]).toStrictEqual([['login-card', [{
+    plugin: 'acme/login-card', component: 'card', version: 3, minVersion: 2, props: { type: 'object', properties: {} },
+    consent: 'functional', availability: 'PLUGIN_DISABLED', snippet: null,
+  }]]]);
+  expect(f.source.readFile).not.toHaveBeenCalled();
+  expect(f.memberLoginStart).not.toHaveBeenCalled();
+});

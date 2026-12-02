@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { expect, it, vi } from "vitest";
 import { FetchQueryProvider, useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "@jini-ai/ui/fetch-query";
 import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
-import { useWiredAgentPlugins, type AgentPluginListRow } from "../use-agent-plugins.hooks.js";
+import { useWiredAgentPlugins, type AgentPluginListRow, type AgentPluginsDependencies } from "../use-agent-plugins.hooks.js";
 
 it("does not let a late list read revert a confirmed toggle", async () => {
   const plugin: AgentPluginListRow = { pluginId: "plugin", version: "1", description: null, keywords: [], skills: [], mcpServerIds: [], enabled: false };
@@ -33,11 +33,11 @@ it("does not let a late list read revert a confirmed toggle", async () => {
 const firstRow: AgentPluginListRow = { pluginId: "alpha", version: "1.0.0", description: null, keywords: [], skills: [], mcpServerIds: [], enabled: false };
 const secondRow: AgentPluginListRow = { ...firstRow, pluginId: "beta", version: "3.0.0" };
 
-function renderPlugins(port: Parameters<typeof useWiredAgentPlugins>[0]["port"]) {
+function renderPlugins(port: Parameters<typeof useWiredAgentPlugins>[0]["port"], options: Pick<Partial<AgentPluginsDependencies>, "useContentRefreshSubscription"> = {}) {
   const wrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider>{children}</FetchQueryProvider>;
   return renderHook(() => useWiredAgentPlugins({
     port, useAdminLocaleHook: () => "fr", useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate,
-    useContentRefreshSubscription: () => {}, resource: "agent-plugins",
+    useContentRefreshSubscription: options.useContentRefreshSubscription ?? (() => {}), resource: "agent-plugins",
     translatePlugins: ({ locale, key }) => locale + ":" + key,
     describeApiError: ({ fallback }) => "fallback:" + fallback,
     isApiError: (error): error is AdminHttpError => error instanceof Error && "status" in error,
@@ -56,6 +56,87 @@ it("install adds a new row and replaces an existing revision in place", async ()
   act(() => result.current.onInstalled(updated));
   act(() => result.current.onInstalled(added));
   expect(result.current.agentPlugins).toEqual([updated, secondRow, added]);
+});
+
+it("keeps expansion independent per row, closes the inspector and binds translation to the admin locale", async () => {
+  const view = renderPlugins({ listAgentPlugins: async () => ({ agentPlugins: [firstRow, secondRow] }),
+    setAgentPluginEnabled: vi.fn(), getAgentPluginFiles: vi.fn() });
+  await waitFor(() => expect(view.result.current.agentPlugins).toEqual([firstRow, secondRow]));
+  expect(view.result.current.t("Plugin settings")).toBe("fr:Plugin settings");
+  act(() => view.result.current.onToggleExpanded({ pluginId: "alpha" }));
+  act(() => view.result.current.onToggleExpanded({ pluginId: "beta" }));
+  expect([...view.result.current.expandedIds]).toEqual(["alpha", "beta"]);
+  act(() => view.result.current.onToggleExpanded({ pluginId: "alpha" }));
+  expect([...view.result.current.expandedIds]).toEqual(["beta"]);
+  const inspected = { id: "beta", displayName: "Beta tools" };
+  act(() => view.result.current.inspectPlugin(inspected));
+  expect(view.result.current.inspectedPlugin).toEqual(inspected);
+  act(() => view.result.current.closeInspector());
+  expect(view.result.current.inspectedPlugin).toBeNull();
+  view.unmount();
+});
+
+it("refresh notifications reconcile the list through the shared query", async () => {
+  const listAgentPlugins = vi.fn().mockResolvedValueOnce({ agentPlugins: [firstRow] })
+    .mockResolvedValueOnce({ agentPlugins: [secondRow] });
+  let refresh!: () => void;
+  const subscription = vi.fn<AgentPluginsDependencies["useContentRefreshSubscription"]>(({ onRefresh }) => { refresh = onRefresh; });
+  const view = renderPlugins({ listAgentPlugins, setAgentPluginEnabled: vi.fn(), getAgentPluginFiles: vi.fn() },
+    { useContentRefreshSubscription: subscription });
+  await waitFor(() => expect(view.result.current.agentPlugins).toEqual([firstRow]));
+  expect(subscription.mock.calls[0]?.[0].resource).toBe("agent-plugins");
+  await act(async () => refresh());
+  await waitFor(() => expect(view.result.current.agentPlugins).toEqual([secondRow]));
+  expect(listAgentPlugins).toHaveBeenCalledTimes(2);
+  view.unmount();
+});
+
+it("a second toggle of a saving row is ignored until the confirmed response arrives", async () => {
+  const confirmed = { ...firstRow, enabled: true };
+  let finish!: (value: { agentPlugin: AgentPluginListRow }) => void;
+  const pending = new Promise<{ agentPlugin: AgentPluginListRow }>(resolve => { finish = resolve; });
+  const setAgentPluginEnabled = vi.fn(() => pending);
+  const listAgentPlugins = vi.fn().mockResolvedValueOnce({ agentPlugins: [firstRow, secondRow] })
+    .mockResolvedValue({ agentPlugins: [confirmed, secondRow] });
+  const view = renderPlugins({ listAgentPlugins,
+    setAgentPluginEnabled, getAgentPluginFiles: vi.fn() });
+  await waitFor(() => expect(view.result.current.agentPlugins).toEqual([firstRow, secondRow]));
+  let saving!: Promise<void>;
+  act(() => { saving = view.result.current.onToggleEnabled(firstRow); });
+  expect([...view.result.current.togglingIds]).toEqual(["alpha"]);
+  expect(view.result.current.agentPlugins).toEqual([firstRow, secondRow]);
+  await act(async () => { await view.result.current.onToggleEnabled(firstRow); });
+  expect(setAgentPluginEnabled.mock.calls).toEqual([[{ pluginId: "alpha", input: { enabled: true } }]]);
+  await act(async () => { finish({ agentPlugin: confirmed }); await saving; });
+  expect(view.result.current.agentPlugins).toEqual([confirmed, secondRow]);
+  expect([...view.result.current.togglingIds]).toEqual([]);
+  view.unmount();
+});
+
+it("a toggle before the first list settles preserves loading until the list can publish", async () => {
+  const confirmed = { ...firstRow, enabled: true };
+  let finish!: (response: { agentPlugins: AgentPluginListRow[] }) => void;
+  const pending = new Promise<{ agentPlugins: AgentPluginListRow[] }>(resolve => { finish = resolve; });
+  const listAgentPlugins = vi.fn(() => pending);
+  const view = renderPlugins({ listAgentPlugins,
+    setAgentPluginEnabled: async () => ({ agentPlugin: confirmed }), getAgentPluginFiles: vi.fn() });
+  await waitFor(() => expect(listAgentPlugins).toHaveBeenCalledTimes(1));
+  await act(async () => { await view.result.current.onToggleEnabled(firstRow); });
+  expect(view.result.current.agentPlugins).toBeNull();
+  await act(async () => finish({ agentPlugins: [confirmed] }));
+  await waitFor(() => expect(view.result.current.agentPlugins).toEqual([confirmed]));
+  view.unmount();
+});
+
+it("an API error without a refusal code uses the localized fallback and releases its saving row", async () => {
+  const view = renderPlugins({ listAgentPlugins: async () => ({ agentPlugins: [firstRow] }),
+    setAgentPluginEnabled: async () => { throw Object.assign(new Error("transport failed"), { status: 502 }); }, getAgentPluginFiles: vi.fn() });
+  await waitFor(() => expect(view.result.current.agentPlugins).toEqual([firstRow]));
+  await act(async () => { await view.result.current.onToggleEnabled(firstRow); });
+  expect(view.result.current.toggleError).toBe("fallback:fr:failed to update agent plugin");
+  expect(view.result.current.agentPlugins).toEqual([firstRow]);
+  expect([...view.result.current.togglingIds]).toEqual([]);
+  view.unmount();
 });
 
 it("install while the first list is pending does not let an earlier empty result hide the new plugin", async () => {
