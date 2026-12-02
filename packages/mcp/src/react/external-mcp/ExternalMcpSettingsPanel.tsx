@@ -6,6 +6,23 @@ import { ExternalMcpAdmissionsBanner } from "./ExternalMcpAdmissionsBanner.js";
 import { ExternalMcpSourcesSection } from "./ExternalMcpSourceRow.js";
 import { ExternalMcpAddFormSection, ExternalMcpRemoveConfirmSection, ExternalMcpSettingsHeader } from "./ExternalMcpPanelSections.js";
 
+/**
+ * Assemble a source roster with a reactive add form and injected host collaborators.
+ *
+ * The two-pass reactive field-spec sync follows the draft's effective transport and auth mode.
+ * The add-form hook owns the draft; its sync effect updates the last-known modes on the next
+ * render so validation and visible fields agree. Existing cards derive fields from saved values
+ * because their in-progress edit drafts remain private to the injected card component.
+ *
+ * Remove asks first: requesting removal stores only the source id, then resolves the current
+ * source before showing confirmation. Only Confirm calls the removal port; OAuth removal may
+ * discard credentials that the read API cannot return. Cancel leaves the connection intact.
+ *
+ * Per-server Tools modal: each row shows its saved tool count before any probe runs. The picker
+ * mounts only while its modal is open, deferring outbound discovery until the operator asks.
+ * The row owns the Tools action so each modal unambiguously targets one server.
+ */
+
 export interface ExternalMcpSettingsPanelProps {
   dependencies: { port: {
     fetchSources: () => Promise<SourceConfigItem[]>;

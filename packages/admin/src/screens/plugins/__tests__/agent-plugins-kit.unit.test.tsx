@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { renderWithAdminKit } from "../../../react/__tests__/render-with-admin-kit.js";
 import { AgentPlugins, bindAgentPlugins, type AgentPluginsProps, type AgentPluginsController } from "../AgentPlugins.js";
+import { createAgentPluginsBinding, type AgentPluginsBinding } from "../agent-plugins-binding.js";
 import { AgentPluginsOverlays } from "../AgentPluginsOverlays.js";
 import { agentPluginsTabs } from "../AgentPluginsTabs.js";
 import { PluginRulesProvider, usePluginRules } from "../rules-context.js";
@@ -295,4 +296,30 @@ it("does not open a confirmation for a plugin that disappeared from the current 
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(openConfirm).not.toHaveBeenCalled();
   expect(setPendingDisable).not.toHaveBeenCalled();
+});
+
+it("preserves host tab and confirmation hooks and renders the host memory pane in the inspector", () => {
+  const base = screenProps();
+  const MemoryPanel = () => <p>Host memory pane</p>;
+  const useHostAdminSurfaceFrame: AgentPluginsBinding["useHostAdminSurfaceFrame"] = () => {
+    throw new Error("this inspector does not open a surface");
+  };
+  const DetailsModal: AgentPluginsBinding["DetailsModal"] = ({ kit, useHostAdminSurfaceFrame: frame, surfacesPort }) => {
+    expect(frame).toBe(useHostAdminSurfaceFrame);
+    expect(surfacesPort).toBe(base.deps.defaultAgentPluginSurfacesPort);
+    expect(kit.AgentPluginMemoryPanel).toBe(MemoryPanel);
+    return <MemoryPanel />;
+  };
+  const hooks = { ...base.hooks, useAgentPluginTabHook: vi.fn(base.hooks.useAgentPluginTabHook),
+    useAgentPluginConfirmationHook: vi.fn(base.hooks.useAgentPluginConfirmationHook) };
+  const binding = createAgentPluginsBinding({ hooks, deps: base.deps,
+    kit: { AgentPluginMemoryPanel: MemoryPanel }, DetailsModal, useHostAdminSurfaceFrame });
+  expect(binding.hooks.useAgentPluginTabHook).toBe(hooks.useAgentPluginTabHook);
+  expect(binding.hooks.useAgentPluginConfirmationHook).toBe(hooks.useAgentPluginConfirmationHook);
+  const Inspector = binding.kit.AgentPluginDetailsModal;
+  renderWithAdminKit(<Inspector plugin={{ id: "example", displayName: "Example" }} onClose={() => {}}
+    t={controller.t} useDetails={base.hooks.useDetails} useAgentPluginMemoryHook={base.hooks.useAgentPluginMemoryHook}
+    useAgentPluginDetailsViewHook={base.hooks.useAgentPluginDetailsViewHook}
+    useAgentPluginSurfacesHook={base.hooks.useAgentPluginSurfacesHook} />);
+  expect(screen.getByText("Host memory pane")).toBeVisible();
 });
