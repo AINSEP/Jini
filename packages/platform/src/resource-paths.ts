@@ -102,6 +102,8 @@ export function resolveProcessResourcesPath(
 }
 
 export interface ResolveDaemonResourceRootOptions {
+  /** Environment the default `configured` value is read from; defaults to `process.env`. */
+  env?: NodeJS.ProcessEnv;
   configured?: string;
   safeBases?: Array<string | null | undefined>;
 }
@@ -113,7 +115,8 @@ export interface ResolveDaemonResourceRootOptions {
  */
 export function resolveDaemonResourceRoot(
   config: ResourcePathsConfig,
-  { configured = process.env[config.resourceRootEnvVar], safeBases }: ResolveDaemonResourceRootOptions = {},
+  // `configured` defaults from the injected `env` (bound first, so the default can read it).
+  { env = process.env, configured = env[config.resourceRootEnvVar], safeBases }: ResolveDaemonResourceRootOptions = {},
 ): string | null {
   if (!configured || configured.length === 0) return null;
 
@@ -162,6 +165,17 @@ export function resolveDaemonPluginPreviewsDir(
 
 export interface ResolveDataDirOptions {
   requireExplicit?: boolean;
+  /** Environment consulted for the current user's name in diagnostics; defaults to `process.env`. */
+  env?: NodeJS.ProcessEnv;
+}
+
+/** Best-effort user name for a permission diagnostic; never throws. */
+function currentUserName({ env }: { env: NodeJS.ProcessEnv }): string {
+  try {
+    return os.userInfo().username;
+  } catch {
+    return env.USER ?? env.LOGNAME ?? 'unknown';
+  }
 }
 
 /**
@@ -172,11 +186,11 @@ export interface ResolveDataDirOptions {
  */
 export function resolveDataDir(
   { config, raw, projectRoot }: { config: ResourcePathsConfig; raw: string | undefined; projectRoot: string },
-  options: ResolveDataDirOptions = {},
+  { requireExplicit, env = process.env }: ResolveDataDirOptions = {},
 ): string {
   const value = raw?.trim();
   if (!value) {
-    if (options.requireExplicit) {
+    if (requireExplicit) {
       throw new Error(`${config.dataDirEnvVar} is required when sandboxing is enabled`);
     }
     return path.join(projectRoot, config.defaultDataDirName);
@@ -188,13 +202,7 @@ export function resolveDataDir(
     fs.accessSync(resolved, fs.constants.W_OK);
   } catch (err) {
     const e = err as Error;
-    const currentUser = (() => {
-      try {
-        return os.userInfo().username;
-      } catch {
-        return process.env.USER ?? process.env.LOGNAME ?? 'unknown';
-      }
-    })();
+    const currentUser = currentUserName({ env });
     const parentDir = path.dirname(resolved);
     throw new Error(
       [

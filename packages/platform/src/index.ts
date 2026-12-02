@@ -17,6 +17,8 @@ export * from './resource-paths.js';
 export * from './sandbox-env.js';
 
 export { inspectManagedDownload, pruneManagedDownloads, removeManagedDownload } from "./download-maintenance.js";
+export { createManagedDownloadRegistry, defaultManagedDownloadRegistry } from './download-registry.js';
+export type { ManagedDownloadRegistry } from './download-registry.js';
 
 export { createCommandInvocation, createPackageManagerInvocation } from "./command.js";
 export { mergeProxyAwareEnv, parseMacosScutilProxyOutput, parseWindowsInternetSettingsProxyOutput, resolveSystemProxyEnv } from "./proxy-env.js";

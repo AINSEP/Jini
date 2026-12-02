@@ -9,15 +9,16 @@
  */
 import { resolve } from "node:path";
 import { atomicCopyFile } from "./fs.js";
-import { type ActiveTask, type CopyLeaseState, type ManagedDownloadOptions, type ManagedDownloadResult, ManagedDownloadError, MANAGED_DOWNLOAD_ERROR_CODES, type ManagedDownloadProgress, type NormalizedTarget, type CopyLease, type DownloadCopyAndClearOptions, type DownloadCopyAndClearResult } from './download-types.js';
-import { targetFromOptions, activeKey, targetActiveKey, activeTargets } from './download-target.js';
+import { type ActiveTask, type ManagedDownloadOptions, type ManagedDownloadResult, ManagedDownloadError, MANAGED_DOWNLOAD_ERROR_CODES, type ManagedDownloadProgress, type NormalizedTarget, type CopyLease, type DownloadCopyAndClearOptions, type DownloadCopyAndClearResult } from './download-types.js';
+import { targetFromOptions, activeKey, targetActiveKey } from './download-target.js';
+import { defaultManagedDownloadRegistry, type ManagedDownloadRegistry } from './download-registry.js';
 import { runManagedDownload } from './download-state.js';
 import { removeManagedDownload } from './download-maintenance.js';
 import { statFileSize, hashFile, errorMessage } from './download-store.js';
 const DEFAULT_MAX_ATTEMPTS = 3;
 
-const activeTasks = new Map<string, ActiveTask>();
-const copyLeases = new Map<string, CopyLeaseState>();
+/** Optional engine state; omit it to share the process-wide default registry (the historical behaviour). */
+export type ManagedDownloadRegistryOptions = { registry?: ManagedDownloadRegistry };
 
 function waitForTask(
   task: ActiveTask,
@@ -52,10 +53,14 @@ function waitForTask(
   });
 }
 
-export async function managedDownload(options: ManagedDownloadOptions): Promise<ManagedDownloadResult> {
+export async function managedDownload(
+  options: ManagedDownloadOptions,
+  { registry = defaultManagedDownloadRegistry }: ManagedDownloadRegistryOptions = {},
+): Promise<ManagedDownloadResult> {
   const target = targetFromOptions(options);
   const key = activeKey(target);
   const targetKey = targetActiveKey(target);
+  const { tasks: activeTasks, targets: activeTargets } = registry;
   const existingForTarget = activeTargets.get(targetKey);
   if (existingForTarget != null && existingForTarget !== key) {
     throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.TARGET_CONFLICT, `download target is already active with a different identity: ${target.bucket}/${target.fileName}`);
@@ -86,7 +91,7 @@ export async function managedDownload(options: ManagedDownloadOptions): Promise<
   return await waitForTask(task, options);
 }
 
-function acquireCopyLease(target: NormalizedTarget): CopyLease {
+function acquireCopyLease(target: NormalizedTarget, { copyLeases }: ManagedDownloadRegistry): CopyLease {
   const key = targetActiveKey(target);
   const state = copyLeases.get(key) ?? { clearRequested: false, count: 0, removeOptions: null };
   state.count += 1;
@@ -94,19 +99,20 @@ function acquireCopyLease(target: NormalizedTarget): CopyLease {
   return { key };
 }
 
-async function requestClearAfterCopy(target: NormalizedTarget): Promise<"deferred" | "removed"> {
+async function requestClearAfterCopy(target: NormalizedTarget, registry: ManagedDownloadRegistry): Promise<"deferred" | "removed"> {
   const key = targetActiveKey(target);
-  const state = copyLeases.get(key);
+  const state = registry.copyLeases.get(key);
   if (state != null && state.count > 1) {
     state.clearRequested = true;
     state.removeOptions = { basePath: target.basePath, bucket: target.bucket, fileName: target.fileName };
     return "deferred";
   }
-  await removeManagedDownload({ basePath: target.basePath, bucket: target.bucket, fileName: target.fileName });
+  await removeManagedDownload({ basePath: target.basePath, bucket: target.bucket, fileName: target.fileName }, { registry });
   return "removed";
 }
 
-async function releaseCopyLease(lease: CopyLease): Promise<void> {
+async function releaseCopyLease(lease: CopyLease, registry: ManagedDownloadRegistry): Promise<void> {
+  const { copyLeases } = registry;
   // `acquireCopyLease` always populates `copyLeases.get(key)` synchronously
   // before returning a lease, and this module's only caller
   // (`downloadCopyAndClear`) releases each lease exactly once, in its own
@@ -119,11 +125,31 @@ async function releaseCopyLease(lease: CopyLease): Promise<void> {
   if (state.count > 0) return;
   copyLeases.delete(lease.key);
   if (state.clearRequested && state.removeOptions != null) {
-    await removeManagedDownload(state.removeOptions).catch(() => undefined);
+    await removeManagedDownload(state.removeOptions, { registry }).catch(() => undefined);
   }
 }
 
-export async function downloadCopyAndClear(options: DownloadCopyAndClearOptions): Promise<DownloadCopyAndClearResult> {
+/** Copy the download to `outputPath` (or accept identical existing bytes) and verify the checksum. */
+async function copyVerifiedOutput({ target, sourcePath, outputPath }: { target: NormalizedTarget; sourcePath: string; outputPath: string }): Promise<void> {
+  const existingOutput = await statFileSize({ path: outputPath });
+  if (existingOutput != null) {
+    const existingDigest = await hashFile({ path: outputPath, algorithm: target.checksum.algorithm }).catch(() => null);
+    if (existingDigest !== target.checksum.value) {
+      throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.OUTPUT_CONFLICT, `output already exists with different bytes: ${outputPath}`);
+    }
+    return;
+  }
+  await atomicCopyFile({ sourcePath, destinationPath: outputPath });
+  const copiedDigest = await hashFile({ path: outputPath, algorithm: target.checksum.algorithm });
+  if (copiedDigest !== target.checksum.value) {
+    throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.CHECKSUM_MISMATCH, "copied output checksum did not match requested payload");
+  }
+}
+
+export async function downloadCopyAndClear(
+  options: DownloadCopyAndClearOptions,
+  { registry = defaultManagedDownloadRegistry }: ManagedDownloadRegistryOptions = {},
+): Promise<DownloadCopyAndClearResult> {
   const target = targetFromOptions(options);
   if (typeof options.outputPath !== "string" || options.outputPath.length === 0 || options.outputPath.includes("\0")) {
     throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.INVALID_TARGET, "outputPath must be a non-empty path");
@@ -132,26 +158,14 @@ export async function downloadCopyAndClear(options: DownloadCopyAndClearOptions)
   // guarantee `normalizeBasePath` above already relies on), so a follow-up
   // `isAbsolute` check here could never be false for any string input.
   const outputPath = resolve(options.outputPath);
-  const lease = acquireCopyLease(target);
+  const lease = acquireCopyLease(target, registry);
   try {
-    const downloaded = await managedDownload(options);
-    const existingOutput = await statFileSize({ path: outputPath });
-    if (existingOutput != null) {
-      const existingDigest = await hashFile({ path: outputPath, algorithm: target.checksum.algorithm }).catch(() => null);
-      if (existingDigest !== target.checksum.value) {
-        throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.OUTPUT_CONFLICT, `output already exists with different bytes: ${outputPath}`);
-      }
-    } else {
-      await atomicCopyFile({ sourcePath: downloaded.path, destinationPath: outputPath });
-      const copiedDigest = await hashFile({ path: outputPath, algorithm: target.checksum.algorithm });
-      if (copiedDigest !== target.checksum.value) {
-        throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.CHECKSUM_MISMATCH, "copied output checksum did not match requested payload");
-      }
-    }
+    const downloaded = await managedDownload(options, { registry });
+    await copyVerifiedOutput({ target, sourcePath: downloaded.path, outputPath });
     let cleanup: "deferred" | "removed" = "removed";
     let cleanupWarning: string | undefined;
     try {
-      cleanup = await requestClearAfterCopy(target);
+      cleanup = await requestClearAfterCopy(target, registry);
     } catch (error) {
       cleanupWarning = errorMessage({ error });
     }
@@ -164,6 +178,6 @@ export async function downloadCopyAndClear(options: DownloadCopyAndClearOptions)
       resumed: downloaded.resumed,
     };
   } finally {
-    await releaseCopyLease(lease);
+    await releaseCopyLease(lease, registry);
   }
 }

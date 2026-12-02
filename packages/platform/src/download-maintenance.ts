@@ -2,7 +2,8 @@ import { readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { removePathBestEffort } from "./fs.js";
 import { type RemoveManagedDownloadOptions, type ManagedDownloadInspection, type RemoveManagedDownloadResult, ManagedDownloadError, MANAGED_DOWNLOAD_ERROR_CODES, type PruneManagedDownloadsOptions, type PruneManagedDownloadsResult, STATE_DIR, PARTIAL_DIR, LOCK_DIR } from './download-types.js';
-import { targetWithoutPayload, activeTargets, targetActiveKey, normalizeBasePath } from './download-target.js';
+import { targetWithoutPayload, targetActiveKey, normalizeBasePath } from './download-target.js';
+import { defaultManagedDownloadRegistry, type ManagedDownloadRegistry } from './download-registry.js';
 import { ensureManagedBase, readManifest, pathExists } from './download-store.js';
 const DEFAULT_PRUNE_OLDER_THAN_MS = 24 * 60 * 60 * 1000;
 
@@ -20,9 +21,13 @@ export async function inspectManagedDownload(options: RemoveManagedDownloadOptio
   };
 }
 
-export async function removeManagedDownload(options: RemoveManagedDownloadOptions): Promise<RemoveManagedDownloadResult> {
+export async function removeManagedDownload(
+  options: RemoveManagedDownloadOptions,
+  { registry = defaultManagedDownloadRegistry }: { registry?: ManagedDownloadRegistry } = {},
+): Promise<RemoveManagedDownloadResult> {
   const target = targetWithoutPayload(options);
-  if (activeTargets.has(targetActiveKey(target))) {
+  // Only the registry that started a download knows it is in flight; pass the same one used for `managedDownload`.
+  if (registry.targets.has(targetActiveKey(target))) {
     throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.TARGET_LOCKED, `download target is active: ${target.bucket}/${target.fileName}`);
   }
   await ensureManagedBase({ basePath: target.basePath });

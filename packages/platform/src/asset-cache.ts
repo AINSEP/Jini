@@ -2,8 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { type LookupFunction } from 'node:net';
 import path from 'node:path';
-import type { Agent, Dispatcher } from 'undici';
-import { createUndiciAssetCacheDispatcher } from './asset-cache.adapter.js';
+import { createUndiciAssetCacheDispatcher, type AssetCacheAgent as Agent, type AssetCacheDispatcher as Dispatcher } from './asset-cache.adapter.js';
 /** Public URL and connection-time DNS guards for hosts opening outbound sockets. */
 import { lookup as dnsLookupCb } from 'node:dns';
 import { isIP } from 'node:net';
