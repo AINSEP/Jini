@@ -876,7 +876,9 @@
       "./core/days-remaining": "universal",
       "./admin-http/routes/external-mcp/provider-refusal": "universal",
       "./publish/content/peer-transport-error": "universal",
-      "./publish/trust/handshake-error": "universal"
+      "./publish/trust/handshake-error": "universal",
+      "./publish/content/tool-bindings": "universal",
+      "./site-inspection/tool-bindings": "universal"
     },
     "isolation": {
       "domains": {
@@ -5760,6 +5762,16 @@
       "types": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.d.ts",
       "import": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.js",
       "default": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.js"
+    },
+    "./publish/content/tool-bindings": {
+      "types": "./dist/publish/content/tool-bindings.d.ts",
+      "import": "./dist/publish/content/tool-bindings.js",
+      "default": "./dist/publish/content/tool-bindings.js"
+    },
+    "./site-inspection/tool-bindings": {
+      "types": "./dist/site-inspection/tool-bindings.d.ts",
+      "import": "./dist/site-inspection/tool-bindings.js",
+      "default": "./dist/site-inspection/tool-bindings.js"
     }
   },
   "files": [

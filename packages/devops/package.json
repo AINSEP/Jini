@@ -177,7 +177,8 @@
       "./backup/site/backup-service": "universal",
       "./backup/site/tool-registrations": "universal",
       "./deploy/react/hooks/use-publish-credentials.hooks": "browser",
-      "./deploy/react/hooks/use-static-publish.hooks": "browser"
+      "./deploy/react/hooks/use-static-publish.hooks": "browser",
+      "./source-control/site/credential-bindings": "universal"
     },
     "isolation": {
       "shared": [
@@ -1014,6 +1015,11 @@
       "types": "./dist/deploy/react/hooks/use-static-publish.hooks.d.ts",
       "import": "./dist/deploy/react/hooks/use-static-publish.hooks.js",
       "default": "./dist/deploy/react/hooks/use-static-publish.hooks.js"
+    },
+    "./source-control/site/credential-bindings": {
+      "types": "./dist/source-control/site/credential-bindings.d.ts",
+      "import": "./dist/source-control/site/credential-bindings.js",
+      "default": "./dist/source-control/site/credential-bindings.js"
     }
   },
   "typesVersions": {

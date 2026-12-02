@@ -1,3 +1,4 @@
+import { bindSourceControlCredentialStore } from "../credential-bindings.js";
 import { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken } from "@jini-ai/platform/secrets/credential-token";
 import { credentialScopes, credentialCreateTarget } from "@jini-ai/integrations/vendor-credentials/project-scope";
 import { expect, it, vi } from "vitest";
@@ -318,4 +319,25 @@ it("preserves a project-owner duplicate label refusal without publishing a crede
     await expect(attempted).rejects.toThrow("This project already has a key named 'First key'.");
     expect(await listSourceControlCredentials(deps, { workspaceId: "w" })).toEqual([]);
   } finally { put.mockRestore(); }
+});
+
+it("a bound credential writer keeps repositories request-scoped and refuses request policy overrides", async () => {
+  const first = fixture("first");
+  const second = fixture("second");
+  const { deps, assertCredentialFreeField, buildSourceControlProvider, isProjectKeyCreateConflictError, ...request } = first.deps;
+  const writes = bindSourceControlCredentialStore({ host: { deps, assertCredentialFreeField, buildSourceControlProvider, isProjectKeyCreateConflictError } });
+  const input = { workspaceId: "w", label: "Connection", connection: { providerId: "git", token: "original-token" } };
+  const policyOverride = vi.fn(() => { throw new Error("A request must not replace the bound validation policy"); });
+  const requestWithOverride = { ...request, assertCredentialFreeField: policyOverride };
+  const saved = await writes.createSourceControlCredential({ deps: requestWithOverride, input });
+  expect(saved.id).toBe("first");
+  expect(JSON.stringify(saved)).not.toContain("original-token");
+  const before = (await first.vault.find({ workspaceId: "w", id: "first" }))!.sealed;
+  await writes.updateSourceControlCredential({ deps: request, input: { workspaceId: "w", id: "first", connection: { token: "" } } });
+  expect((await first.vault.find({ workspaceId: "w", id: "first" }))!.sealed).toEqual(before);
+  const other = await writes.createSourceControlCredential({ deps: second.deps, input });
+  expect(other.id).toBe("second");
+  expect(await first.vault.find({ workspaceId: "w", id: "second" })).toBeNull();
+  expect(await second.vault.find({ workspaceId: "w", id: "first" })).toBeNull();
+  expect(policyOverride).not.toHaveBeenCalled();
 });

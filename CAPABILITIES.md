@@ -629,3 +629,11 @@ Legacy owner credentials: `@jini-ai/server/owner-store` reads an old owner store
 import (`countLegacyOwnerStore`, `readLegacyOwnerStore`: file wiring only). `@jini-ai/platform/secrets/legacy-owner`
 decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyring and authorization policy.
 `@jini-ai/db/owner-store` owns the pinned SQL history and its row queries.
+
+## Site operations host bindings
+
+| Need | Entry point | Host supplies |
+|---|---|---|
+| Publish-content tools and lazy contributors | `@jini-ai/cms/publish/content/tool-bindings` (`bindPublishContentTools`) | Route projection, gateway, trust protocol, content ports, readiness copy and optional HTTP importer projection. |
+| Inspection tools and lazy contributors | `@jini-ai/cms/site-inspection/tool-bindings` (`bindSiteInspectionTools`) | Inspection projection and optional guarded live-client/origin projection; origins stay fresh for each call. |
+| Source-control credential writes and setup | `@jini-ai/devops/source-control/site/credential-bindings` (`bindSourceControlCredentials`) | Credential validation/scoping, provider builder, secure-card transport, product URI and copy; repository/key/caller dependencies arrive per request. |

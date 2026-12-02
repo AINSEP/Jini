@@ -1,7 +1,8 @@
+import { bindPublishContentTools } from "../tool-bindings.js";
 import { PublishContentBundleNotFoundError } from "../gated-hooks.js";
 import { connectDestination, disconnectDestination, PublishTrustConnectError } from "../../trust/connect.js";
 import { expect, it, vi } from "vitest";
-import { publishContentAgentToolCatalog } from "../agent-tools.js";
+import { publishContentAgentToolCatalog, PUBLISH_BACKSTOP_GAPS_TOOL_ID, PUBLISH_CONTENT_PUBLISH_TOOL_ID } from "../agent-tools.js";
 import { humanConfirmedHandler, ToolInputError, type HumanConfirmer } from "@jini-ai/core";
 import { PlanStaleError } from "@jini-ai/core/gated-mutations";
 import { buildPublishContentRegistrations, contributePublishContentTools, requirePublishTrustProvisioning, type PublishContentToolDeps } from "../tool-registrations.js";
@@ -306,4 +307,42 @@ it.each([
   f.deps.connectDestination = async () => { throw error; };
   expect(await f.handler("publish_content_connect")(ctx({ siteUrl: "https://store.example" }))).toEqual({ connected: false, message, nextStep });
   expect(await f.deps.publishContentPeerRepo.listByWorkspace({ workspaceId: "w" })).toEqual([]);
+});
+
+it("bound publishing contributors preserve the caller's lazy HTTP content projection", async () => {
+  const f = fixture();
+  const host = { tools: f.deps, auditLabel: "Caller-owned gap" };
+  const resolveDeps = vi.fn(({ routeDeps }: { routeDeps: typeof host }) => routeDeps.tools);
+  const tools = bindPublishContentTools({ resolveDeps });
+  const readGaps = vi.fn(async () => [{ label: host.auditLabel, count: 1, lastReason: "Uncovered", lastAt: "2026-11-25T00:00:00Z" }]);
+  const buildPublishContentDeps = vi.fn((routeDeps: typeof host) => ({
+    workspaceId: routeDeps.tools.workspaceId, clock: routeDeps.tools.clock, idGen: routeDeps.tools.idGen, ports: {},
+    backstop: { coveredTables: [], coveredRoots: [], audit: {
+      ready: async () => true, gaps: readGaps, save: vi.fn(), get: async () => null,
+    } },
+  }));
+  const contributor = tools.contributePublishContentTools({ buildPublishContentDeps });
+  expect(resolveDeps).not.toHaveBeenCalled();
+  const registrations = contributor.build(host, { surfaceExchanges: {} as never });
+  expect(buildPublishContentDeps).not.toHaveBeenCalled();
+  const handler = registrations.find(tool => tool.descriptor.id === PUBLISH_BACKSTOP_GAPS_TOOL_ID)!.handler;
+  const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "agent" }, run: { id: "r" }, input: {}, signal: new AbortController().signal };
+  expect(await handler(ctx)).toEqual({ gaps: [{ label: "Caller-owned gap", count: 1, lastReason: "Uncovered", lastAt: "2026-11-25T00:00:00Z" }] });
+  expect(buildPublishContentDeps).toHaveBeenCalledExactlyOnceWith(host);
+  expect(resolveDeps).toHaveBeenCalledExactlyOnceWith({ routeDeps: { ...host, makePublishContentDeps: expect.any(Function) } });
+  const direct = tools.buildPublishContentRegistrations({ routeDeps: host, surfaces: { surfaceExchanges: {} as never } });
+  expect(direct.map(tool => tool.descriptor.id)).toEqual(registrations.map(tool => tool.descriptor.id));
+});
+
+it("host-bound publish callbacks capture the same content projection as pull hooks", async () => {
+  const f = fixture();
+  const tools = bindPublishContentTools({ resolveDeps: ({ routeDeps }: { routeDeps: PublishContentToolDeps }) => ({
+    ...routeDeps, publishContentFromTool: async () => routeDeps.makePublishContentDeps?.().ports,
+  }) });
+  const buildPublishContentDeps = vi.fn(() => ({ workspaceId: "w", clock: f.deps.clock, idGen: f.deps.idGen, ports: { marker: "HTTP importer" } }));
+  const registrations = tools.contributePublishContentTools({ buildPublishContentDeps }).build(f.deps, { surfaceExchanges: {} as never });
+  expect(buildPublishContentDeps).not.toHaveBeenCalled();
+  const handler = registrations.find(tool => tool.descriptor.id === PUBLISH_CONTENT_PUBLISH_TOOL_ID)!.handler;
+  expect(await handler(ctx({}))).toEqual({ marker: "HTTP importer" });
+  expect(buildPublishContentDeps).toHaveBeenCalledExactlyOnceWith(f.deps);
 });
