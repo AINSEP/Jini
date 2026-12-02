@@ -1,7 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, type useT } from '../../../../i18n/index.js';
-import type { TranslationDict } from '../../../../i18n/types.js';
+import { I18nProvider, type TranslationDict, type useT } from '../../../../i18n/index.js';
 import { MCP_CLIENTS } from '../../../constants.js';
 import { createFakeMcpIntegrationsPort } from '../../../dependencies.js';
 import { ClientPicker, defaultClientPickerHooks } from '../../../react/components/ClientPicker.js';

@@ -2,6 +2,7 @@ export { MemoryPortsProvider, useMemoryPorts, type MemoryPorts } from './react/M
 export { FIELD_LABEL_STYLE } from './react/styles.js';
 export { type AsyncCommitGuard, createAsyncCommitGuard } from './async-commit-guard.js';
 export {
+  CONNECTOR_CALLBACK_MESSAGE_TYPE,
   connectorAppLabel,
   DEFAULT_CONNECTOR_PROVIDER,
   EMPTY_DRAFT,
@@ -12,17 +13,22 @@ export {
   TYPES,
 } from './constants.js';
 export {
+  connectorAttemptDetail,
+  connectorAttemptName,
+  connectorAttemptTitle,
   describeConnectorReadIssue,
   describeExtractionFailure,
   describeRecord,
   extractionCardMeta,
   extractionCardTitle,
   formatAbsoluteTime,
+  formatConnectorContextBytes,
   formatDuration,
   formatRelativeTime,
   formatRelativeTimeAgo,
   memoryCountLabel,
   memoryFlashLabels,
+  memorySourceTabs,
   memoryTypeLabels,
   parseProviderError,
   providerDisplayName,
@@ -59,6 +65,8 @@ export type {
   MemoryExtractionSkipReason,
   MemoryExtractionsResponse,
   MemoryListResponse,
+  MemorySectionProps,
+  MemorySourceTab,
   MemorySuggestion,
   MemoryTab,
   MemoryTreeListResponse,
@@ -66,6 +74,7 @@ export type {
   MemoryTreeNodeKind,
   MemoryType,
   UpdateMemoryConfigRequest,
+  UpsertMemoryRequest,
 } from './types.js';
 
 export {
@@ -110,6 +119,7 @@ export {
   type MemoryConnectorsCoordination,
 } from './react/hooks/useMemoryConnectors.hooks.js';
 export { MemoryHooksPanel } from './react/components/MemoryHooksPanel.js';
+export type { MemoryHookKey } from './react/components/MemoryHooksPanel.js';
 export { MemoryHowPanel } from './react/components/MemoryHowPanel.js';
 export { MemoryEntryCard } from './react/components/MemoryEntryCard.js';
 export { MemoryExtractionCard } from './react/components/MemoryExtractionCard.js';

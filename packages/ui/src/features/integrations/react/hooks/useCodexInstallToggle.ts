@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createFakeMcpIntegrationsPort } from '../../dependencies.js';
 import type { McpIntegrationsPort } from '../../ports.js';
 
 export interface CodexInstallToggleController {
@@ -36,30 +37,7 @@ export function useCodexInstallToggle(
   const [error, setError] = useState<string | null>(null);
   const [successKind, setSuccessKind] = useState<'installed' | 'uninstalled' | null>(null);
 
-  const refresh = useCallback(async () => {
-    if (!port.fetchCodexInstallStatus) {
-      setAvailable(false);
-      setInstalled(false);
-      return;
-    }
-    try {
-      const status = await port.fetchCodexInstallStatus();
-      setAvailable(status.available);
-      setInstalled(status.installed);
-    } catch {
-      // Daemon unreachable or endpoint missing — hide the toggle entirely
-      // rather than surface a permanent error for an optional feature.
-      setAvailable(false);
-      setInstalled(false);
-    }
-    // `port` is host-supplied once; re-creating this callback per render
-    // would refetch on every parent re-render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshing only on mount avoids refetching for recreated ports.
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  const refresh = useCodexStatusRefresh({ port, setAvailable, setInstalled });
 
   const toggle = useCallback(() => {
     void (async () => {
@@ -85,4 +63,51 @@ export function useCodexInstallToggle(
   }, [installed, refresh]);
 
   return { available, installed, busy, error, successKind, toggle };
+}
+
+/**
+ * Zero-arg wirer: `useCodexInstallToggle` bound to this feature's own
+ * `dependencies.ts` concrete port. Per this repo's `useX`/`useWiredX`
+ * convention, this is the only export in this file allowed to import
+ * `dependencies.ts` — a host with its own daemon should call
+ * `useCodexInstallToggle` directly with its own `McpIntegrationsPort`
+ * instead. Since this feature ships no real transport (see `ports.ts`), the
+ * "concrete" port wired here is the same in-memory fake `useWiredMcpInstallInfo`
+ * wires in.
+ */
+export function useWiredCodexInstallToggle(): CodexInstallToggleController {
+  const port = useMemo(() => createFakeMcpIntegrationsPort(), []);
+  return useCodexInstallToggle(port);
+}
+
+function useCodexStatusRefresh({ port, setAvailable, setInstalled }: {
+  port: Pick<McpIntegrationsPort, 'fetchCodexInstallStatus'>;
+  setAvailable: (value: boolean) => void;
+  setInstalled: (value: boolean) => void;
+}, _options = {}) {
+  const refresh = useCallback(async () => {
+    if (!port.fetchCodexInstallStatus) {
+      setAvailable(false);
+      setInstalled(false);
+      return;
+    }
+    try {
+      const status = await port.fetchCodexInstallStatus();
+      setAvailable(status.available);
+      setInstalled(status.installed);
+    } catch {
+      // Daemon unreachable or endpoint missing — hide the toggle entirely
+      // rather than surface a permanent error for an optional feature.
+      setAvailable(false);
+      setInstalled(false);
+    }
+    // `port` is host-supplied once; re-creating this callback per render
+    // would refetch on every parent re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshing only on mount avoids refetching for recreated ports.
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  return refresh;
 }

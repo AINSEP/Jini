@@ -12,6 +12,7 @@ export interface FakeMcpIntegrationsPortOptions {
 const DEFAULT_FAKE_INFO: McpInstallInfo = {
   command: 'node',
   args: ['/path/to/cli.js', 'mcp'],
+  daemonUrl: 'http://localhost:0',
   platform: 'darwin',
   cliExists: true,
   nodeExists: true,

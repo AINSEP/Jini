@@ -184,6 +184,7 @@
       "./admin-http/sea-runtime": "node",
       "./public-http/http/site/render/value-readers": "universal",
       "./core/value-readers": "universal",
+      "./public-http/http/site/render/value-readers": "universal",
       "./public-http/http/site/render/doc/doc-render-contract": "universal",
       "./public-http/http/site/render/doc/doc-nodes": "universal",
       "./public-http/http/site/render/media-placeholder": "universal",

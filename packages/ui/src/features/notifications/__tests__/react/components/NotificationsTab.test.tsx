@@ -80,6 +80,40 @@ describe('NotificationsTab', () => {
     expect(screen.getByText(/blocked/)).toBeInTheDocument();
   });
 
+  it('renders host-supplied labels instead of the built-in defaults', () => {
+    vi.stubGlobal('Notification', undefined);
+    render(
+      <NotificationsTab
+        preferences={{ ...DEFAULT_NOTIFICATIONS_PREFERENCES, soundEnabled: true }}
+        onChange={() => {}}
+        labels={{
+          completionSoundTitle: 'Custom completion title',
+          completionSoundHint: 'Custom completion hint',
+          successSoundLabel: 'Custom success label',
+          failureSoundLabel: 'Custom failure label',
+          desktopTitle: 'Custom desktop title',
+          desktopHint: 'Custom desktop hint',
+          desktopUnsupported: 'Custom unsupported hint',
+          desktopBlocked: 'Custom blocked hint',
+          sendTestLabel: 'Custom send test',
+          testSentLabel: 'Custom sent',
+          testFailedLabel: 'Custom failed',
+          activeLabel: 'Custom on',
+          offLabel: 'Custom off',
+        }}
+      />,
+    );
+    expect(screen.getByText('Custom completion title')).toBeInTheDocument();
+    expect(screen.getByText('Custom completion hint')).toBeInTheDocument();
+    expect(screen.getByLabelText('Custom success label')).toBeInTheDocument();
+    expect(screen.getByLabelText('Custom failure label')).toBeInTheDocument();
+    expect(screen.getByText('Custom desktop title')).toBeInTheDocument();
+    expect(screen.getByText('Custom desktop hint')).toBeInTheDocument();
+    expect(screen.getByText('Custom unsupported hint')).toBeInTheDocument();
+    expect(screen.getByText('Custom on')).toBeInTheDocument();
+    expect(screen.getByText('Custom off')).toBeInTheDocument();
+  });
+
   it('renders every host translation through the injected translation hook', () => {
     vi.stubGlobal('Notification', undefined);
     render(

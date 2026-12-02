@@ -255,7 +255,7 @@ const STRUCTURED_DETAILS_CSS = `
 /**
  * The Content-Security-Policy every generated surface declares in its own `<head>`.
  *
- * A restrictive host sandbox can deny the frame an origin, forms, popups,
+ * The sandbox attribute (`MCP_UI_VIEW_SANDBOX`) already denies the frame an origin, forms, popups,
  * and top-level navigation. What it does not deny is *outbound network access*: a sandboxed frame
  * can still `fetch()`, load an image, or open a WebSocket, which is a working exfiltration channel
  * for whatever the surface was told — and a confirmation dialog is told, by design, a secret the
@@ -284,6 +284,8 @@ export interface SurfaceDocumentSpec {
   readonly lang?: string;
   /** Base design tokens to override — see `tokens.ts`. */
   readonly tokens?: Partial<Record<SurfaceTokenName, string>>;
+  /** Extra CSS, appended after SURFACE_BASE_CSS so it can override it. */
+  readonly extraCss?: string;
 }
 
 /**
@@ -295,6 +297,7 @@ export interface SurfaceDocumentSpec {
  * @complexity O(n) in the assembled length.
  */
 export function renderSurfaceDocument(spec: SurfaceDocumentSpec): string {
+  const extraCss = spec.extraCss === undefined ? '' : `\n${spec.extraCss}`;
   const hasDisclosures = spec.bodyHtml.includes('<details class="mcpui-detail-disclosure');
   const detailCss = hasDisclosures ? STRUCTURED_DETAILS_CSS : '';
   const detailScript = hasDisclosures ? `\n${DETAIL_DISCLOSURE_SCRIPT}` : '';
@@ -307,7 +310,7 @@ export function renderSurfaceDocument(spec: SurfaceDocumentSpec): string {
 <title>${escapeHtml({ text: spec.title })}</title>
 <style>
 ${renderTokenBlock(spec.tokens)}
-${SURFACE_BASE_CSS}${detailCss}
+${SURFACE_BASE_CSS}${detailCss}${extraCss}
 </style>
 </head>
 <body>
@@ -481,6 +484,16 @@ export interface SurfaceAction {
   readonly label: string;
   /** `primary` for the affirmative action, `danger` for a destructive one, `neutral` for cancel. */
   readonly variant?: 'primary' | 'danger' | 'neutral';
+  /**
+   * `submit` triggers native `<form>` submission on click — which every surface in this package
+   * avoids. In the sandbox these documents actually render in (`allow-scripts`, no `allow-forms`),
+   * a native form submission is blocked before the browser ever dispatches the `submit` event, so a
+   * `type="submit"` button inside a `<form>` there is inert by construction and any handler wired to
+   * `submit` is unreachable dead code — see `form.ts`'s `runSubmit`, which is called from `click`
+   * instead. Kept as an option here, not removed, for a caller embedding this HTML somewhere other
+   * than that sandbox; every current builder passes `button` (the default).
+   */
+  readonly type?: 'button' | 'submit';
   /** Renders the button `disabled`; the surface script decides when to enable it. */
   readonly disabled?: boolean;
 }
@@ -496,7 +509,7 @@ export interface SurfaceAction {
  * ({@link AGENT_ELEMENT_ATTRIBUTE} et al.) — but this tagging is advisory, not the thing that makes
  * a surface's actions reachable by `page.find_elements`/`page.click`. Those capabilities resolve a
  * handle by scanning `document`/`contentDocument`, and this document renders inside a `srcdoc`
- * iframe sandboxed to `allow-scripts` alone (no `allow-same-origin`,
+ * iframe sandboxed to `allow-scripts` alone (`MCP_UI_VIEW_SANDBOX` — no `allow-same-origin`,
  * deliberately), which gives it an opaque origin no ancestor document can read into. So this tagging
  * is real for a driver that reaches INTO the frame directly — `frameLocator` in Playwright, proven
  * end to end against exactly this markup — and inert for anything scanning the parent page. Making an
@@ -527,7 +540,7 @@ export function renderActions({ actions }: { actions: readonly SurfaceAction[] }
       // markup for a reason that can never matter to the one consumer that can actually query it.
       const addressing = humanOnly ? AGENT_PRIVATE_ATTRIBUTE
         : `${AGENT_ELEMENT_ATTRIBUTE}="mcpui-action-${escapeHtml({ text: action.id })}" ${AGENT_ROLE_ATTRIBUTE}="button" ${AGENT_LABEL_ATTRIBUTE}="${label}"`;
-      return `  <button type="button" class="mcpui-button${variantClass}" data-mcpui-action="${escapeHtml({ text: action.id })}" ${addressing}${action.disabled === true ? ' disabled' : ''}>${label}</button>`;
+      return `  <button type="${action.type ?? 'button'}" class="mcpui-button${variantClass}" data-mcpui-action="${escapeHtml({ text: action.id })}" ${addressing}${action.disabled === true ? ' disabled' : ''}>${label}</button>`;
     })
     .join('\n');
   return `<div class="mcpui-actions">\n${buttons}\n</div>`;

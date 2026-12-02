@@ -193,4 +193,55 @@ export { createFakeSkillsPort } from './features/skills/dependencies.js';
 export type { NotificationsPreferences } from './features/notifications/types.js';
 export { DEFAULT_NOTIFICATIONS_PREFERENCES } from './features/notifications/constants.js';
 export type { TestStatus } from './features/notifications/rules.js';
+
+// --- integrations ---
+export type {
+  CodexInstallStatus,
+  McpClientDescriptor,
+  McpClientId,
+  McpClientSnippet,
+  McpInstallInfo,
+  McpInstallPlatform,
+  McpSnippetLanguage,
+  McpStdioServerConfig,
+} from './features/integrations/types.js';
+export { DEFAULT_MCP_CLIENT_ID, DEFAULT_MCP_SERVER_NAME, MCP_CLIENTS } from './features/integrations/constants.js';
+export {
+  buildClaudeCliSnippet,
+  buildCodexEnvToml,
+  buildCodexTomlSnippet,
+  buildCursorDeeplink,
+  buildMcpStdioServerConfig,
+  buildSharedMcpJson,
+  buildVsCodeSnippet,
+  buildZedSnippet,
+  commandPaletteShortcut,
+  homeConfigPath,
+  isMcpInstallPrerequisiteMissing,
+  methodLabelForClient,
+  settingsShortcut,
+  snippetForClient,
+  utf8Btoa,
+} from './features/integrations/rules.js';
+export type { McpIntegrationsPort } from './features/integrations/ports.js';
+export { createFakeMcpIntegrationsPort } from './features/integrations/dependencies.js';
+export type { FakeMcpIntegrationsPortOptions } from './features/integrations/dependencies.js';
+
+
+// --- memory ---
+// Full surface of the memory domain logic. `export *`, matching the old ui-core memory barrel:
+// the React side imports these modules directly, so an omission here silently becomes a broken
+// import there.
+export * from './features/memory/async-commit-guard.js';
+export * from './features/memory/constants.js';
+export * from './features/memory/formatters.js';
+export * from './features/memory/ports.js';
+export * from './features/memory/rules.js';
+export * from './features/memory/types.js';
+
+
+export type { ImportHandoffBridge } from './features/import-handoff/use-import-handoff.js';
+export { createFakeMediaProviderRowsPort } from './features/media-providers/dependencies.js';
+export { DEFAULT_MEDIA_PROVIDER_CATALOG } from './features/media-providers/constants.js';
+
 export { testStatusLabel } from './features/notifications/rules.js';

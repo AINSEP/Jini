@@ -18,8 +18,17 @@ import {
   type ReactNode,
 } from 'react';
 import type { Locale, TranslationDict, TranslationVars } from './types.js';
+import {
+  detectInitialLocale,
+  resolveSystemLocale,
+  type LocalePersistencePort,
+  type SystemLocaleDetector,
+} from './locale.js';
 import { useI18nProvider } from './context.hooks.js';
-import { translateKey } from './interpolate.js';
+import { interpolate } from './interpolate.js';
+
+export { detectInitialLocale, resolveSystemLocale };
+export type { LocalePersistencePort, SystemLocaleDetector };
 
 /** Locale codes rendered right-to-left when no `rtlLocales` override is given. */
 const DEFAULT_RTL_LOCALES: readonly Locale[] = ['ar', 'fa', 'he', 'ur'];
@@ -32,17 +41,17 @@ export interface I18nContextValue {
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
-export interface I18nProviderProps {
+export interface I18nProviderProps<D extends TranslationDict = TranslationDict> {
   /** Dictionaries keyed by locale. The host owns the actual translated
    *  copy; omit entirely to run in passthrough mode (`t(key)` returns
    *  `key`). */
-  dictionaries?: Partial<Record<Locale, TranslationDict>>;
+  dictionaries?: Partial<Record<Locale, D>>;
   /** Locale used when nothing else resolves, and as the last-resort
    *  dictionary lookup when a key is missing from the active locale.
    *  Defaults to `'en'`. */
   fallbackLocale?: Locale;
   /**
-   * Seeds the initial locale; defaults to `fallbackLocale` when omitted.
+   * Skips detection and pins the initial locale.
    *
    * **Read exactly once, at mount.** It seeds a `useState` lazy initializer below, so this provider
    * is UNCONTROLLED: passing a different `initialLocale` on a later render changes nothing. After
@@ -69,11 +78,22 @@ export interface I18nProviderProps {
    * does exactly this, which is what lets a locale changed by its admin assistant — or pushed from
    * its server to an already-open tab — re-render the dialog in place instead of waiting for a
    * reload.
+   *
+   * A controlled `locale` prop would remove the shim, and is worth adding if a second host hits the
+   * same wall. It is not offered today because `setLocale` also writes through {@link
+   * I18nProviderProps.persistence}, so a controlled mode has to answer who owns the stored value —
+   * the prop or the port — and that belongs in a deliberate API change rather than an inferred one.
    */
   initialLocale?: Locale;
   /** Locale codes to render right-to-left. Defaults to a small built-in
    *  set of commonly RTL languages ({@link DEFAULT_RTL_LOCALES}). */
   rtlLocales?: readonly Locale[];
+  /** Host-supplied system-locale probe (desktop bridge, custom header,
+   *  etc.). Defaults to a browser `navigator.languages` check. */
+  detectSystemLocale?: SystemLocaleDetector;
+  /** Host-supplied locale persistence (e.g. localStorage-backed). Omit for
+   *  session-only locale state. */
+  persistence?: LocalePersistencePort;
   /** Sync `<html lang dir>` with the active locale. Defaults to `true`. */
   syncDocumentAttributes?: boolean;
   children: ReactNode;
@@ -86,15 +106,17 @@ export interface I18nProviderProps {
  *
  * @overallScore 100
  */
-export function I18nProvider({
+export function I18nProvider<D extends TranslationDict = TranslationDict>({
   dictionaries,
   fallbackLocale = 'en',
   initialLocale,
   rtlLocales = DEFAULT_RTL_LOCALES,
+  detectSystemLocale,
+  persistence,
   syncDocumentAttributes = true,
   children, useI18nProviderHook = useI18nProvider,
-}: I18nProviderProps & { useI18nProviderHook?: typeof useI18nProvider }) {
-  const value = useI18nProviderHook({ dictionaries, fallbackLocale, initialLocale, rtlLocales, syncDocumentAttributes });
+}: I18nProviderProps<D> & { useI18nProviderHook?: typeof useI18nProvider }) {
+  const value = useI18nProviderHook({ dictionaries, fallbackLocale, initialLocale, rtlLocales, detectSystemLocale, persistence, syncDocumentAttributes });
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }
@@ -105,7 +127,7 @@ const PASSTHROUGH_CONTEXT: I18nContextValue = {
   setLocale: () => {
     /* no-op: no provider to hold state */
   },
-  t: translateKey,
+  t: (key, vars) => interpolate({ template: key, vars }),
 };
 
 /**

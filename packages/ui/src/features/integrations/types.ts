@@ -20,6 +20,7 @@ export type McpInstallPlatform = 'darwin' | 'linux' | 'win32' | (string & {});
  *  `McpIntegrationsPort.fetchInstallInfo`, not fetched by this feature
  *  directly (no hardcoded transport). */
 export interface McpInstallInfo extends McpStdioServerConfig {
+  daemonUrl: string;
   platform: McpInstallPlatform;
   cliExists: boolean;
   nodeExists: boolean;
@@ -42,6 +43,12 @@ export interface McpClientDescriptor {
 export interface McpClientSnippet {
   snippet: string;
   language: McpSnippetLanguage;
+  /** Short install-method label ("CLI command" / "TOML config" / "One-click
+   *  install" / "JSON config") — shown as the picker trigger's subtitle and
+   *  next to every client in the dropdown list, origin `buildMethod` per
+   *  entry in `IntegrationsSection`'s `MCP_CLIENTS`. A plain i18n key (no
+   *  vars): pass to `t(method)`. */
+  method: string;
   /** i18n template with `{path}`/`{shortcut}` placeholders — pass to
    *  `t(instructionTemplate, instructionVars)`. */
   instructionTemplate: string;

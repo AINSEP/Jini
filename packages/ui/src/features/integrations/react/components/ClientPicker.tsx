@@ -13,6 +13,10 @@ export interface ClientPickerProps {
   clients: readonly McpClientDescriptor[];
   selectedClientId: McpClientId;
   onSelect: (clientId: McpClientId) => void;
+  /** Method sub-label shown under the selected client's name (e.g. "CLI
+   *  command" / "JSON config") — purely presentational, host-supplied so it
+   *  can vary by fetched install info. */
+  methodLabel?: string | undefined;
   /**
    * Per-client method sub-label shown next to every entry in the dropdown
    * list (not just the selected one) — origin: `info ? c.buildMethod(info)
@@ -37,17 +41,22 @@ export type ClientPickerHooks = typeof defaultClientPickerHooks;
  * Dropdown client picker. Origin: the `ds-picker` markup inline in
  * `IntegrationsSection` — closes on outside click or Escape.
  */
-export function ClientPicker({ clients, selectedClientId, onSelect, methodLabels, agentHandle, hooks = defaultClientPickerHooks }: ClientPickerProps) {
+export function ClientPicker({ clients, selectedClientId, onSelect, methodLabel, methodLabels, agentHandle, hooks = defaultClientPickerHooks }: ClientPickerProps) {
   const t = hooks.useT();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const selected = clients.find((c) => c.id === selectedClientId) ?? clients[0];
-  const methodLabel = selected ? methodLabels?.[selected.id] : undefined;
   const optionHandles = agentHandle
     ? buildAgentListHandles({ prefix: agentSubHandle({ base: agentHandle, action: 'option' }), ids: clients.map((c) => c.id) })
     : undefined;
 
-  // Keep bubbling Escape and the injected dismissal seam used by this picker.
+  // Close on outside click or Escape — routed through the shared
+  // `useDismissOnOutsideOrEscape` toolbox hook (packages/ui/src/browser/)
+  // instead of a hand-rolled listener pair; the origin used `mousedown`,
+  // the shared hook uses `pointerdown` (matching every other real
+  // popover/dropdown call site — see that hook's own doc comment), a
+  // behaviorally-equivalent upgrade for this same dismiss-on-outside-click
+  // pattern.
   hooks.useDismissOnOutsideOrEscape({ onDismiss: () => setOpen(false) }, { enabled: open, containerRef: rootRef });
 
   return (

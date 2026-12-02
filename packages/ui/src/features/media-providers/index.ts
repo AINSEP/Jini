@@ -1,4 +1,5 @@
-export { createFakeMediaProvidersPort, type FakeMediaProvidersPortOptions } from './dependencies.js';
+export { DEFAULT_MEDIA_PROVIDER_CATALOG } from './constants.js';
+export { createFakeMediaProviderRowsPort, createFakeMediaProvidersPort, type FakeMediaProvidersPortOptions } from './dependencies.js';
 export type { AnyMediaProvidersPort, MediaProviderFields, MediaProviderRowsPort, MediaProvidersPort, MediaProviderCatalogPolicy } from './ports.js';
 export {
   hasAnyConfiguredProvider,
@@ -28,4 +29,4 @@ export type {
   UseMediaProvidersTabResult,
 } from './react/hooks/useMediaProvidersTab.js';
 export { MediaProvidersTab } from './react/components/MediaProvidersTab.js';
-export type { MediaProvidersTabProps } from './react/components/MediaProvidersTab.js';
+export type { MediaProvidersTabLabels, MediaProvidersTabProps } from './react/components/MediaProvidersTab.js';

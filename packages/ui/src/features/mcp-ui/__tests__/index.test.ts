@@ -7,6 +7,13 @@ describe('@jini-ai/ui/mcp-ui/surfaces barrel', () => {
   it('exports the same secret-card owner as the dedicated universal entry', () => {
     expect(mcpUi.defineSecretCardTool).toBe(defineSecretCardTool);
   });
+  it('exports the srcdoc isolation sandbox', () => {
+    expect(mcpUi.MCP_UI_VIEW_SANDBOX).toBe('allow-scripts');
+  });
+  it('exports confirmation-token and early-message stores', () => {
+    expect(mcpUi.createConfirmationStore).toBeTypeOf('function');
+    expect(mcpUi.createEarlyMessageBuffer).toBeTypeOf('function');
+  });
   it('exports the protocol version', () => {
     expect(mcpUi.MCP_UI_PROTOCOL_VERSION).toBe('2026-01-26');
   });

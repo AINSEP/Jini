@@ -55,6 +55,7 @@ export interface SurfaceCardSecretDeps {
 }
 export interface SurfaceCardSecretTool<Prep, Result> {
   readonly toolId: string;
+  secretFieldNames(prep: Prep): string[];
   handler(deps: SurfaceCardSecretDeps): (required: ToolExecutionContext, optional?: ToolExecutionOptions) => Promise<Result>;
 }
 

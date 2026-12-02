@@ -437,7 +437,7 @@ export interface AdminKitValues extends AdminSurfaceProtocolKit {
   readonly createStandingDraftLocalBackup: (required: {
     keyPrefix: string; getStorage: (required: Record<string, never>, optional?: Record<string, never>) => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   }, optional?: Record<string, never>) => StandingDraftLocalBackup;
-  readonly createFailureChannel: (required: Record<string, never>, optional?: Record<string, never>) => FailureChannel;
+  readonly createFailureChannel: (required: Record<string, never>, optional?: { onPublish?: (input: { failure: UserFacingError }) => void }) => FailureChannel;
   /** The requested tab when it is present, else the first tab, else null. */
   readonly resolveInitialActiveTabId: <T extends SettingsDialogTab>(required: { tabs: readonly T[] }, optional?: { initialTabId?: string | null | undefined }) => string | null;
   readonly findActiveTab: <T extends SettingsDialogTab>(required: { tabs: readonly T[]; activeTabId: string | null }, optional?: Record<string, never>) => T | undefined;

@@ -50,3 +50,6 @@ export const SETTINGS_DIALOG_DICTIONARIES: Partial<Record<Locale, TranslationDic
   ur: SETTINGS_DIALOG_UR,
   bn: SETTINGS_DIALOG_BN,
 };
+
+export { SETTINGS_DIALOG_EN, SETTINGS_DIALOG_ES };
+export type { TranslationDict as SettingsDialogDict } from '../types.js';

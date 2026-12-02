@@ -17,6 +17,7 @@
  * integration) stay here.
  */
 export * from './McpUiHost.js';
+export * from './host-message-source.js';
 export * from './useMcpUiHost.js';
 
 // Re-exported so a React consumer needs one import for the whole feature: the Host takes an HTML

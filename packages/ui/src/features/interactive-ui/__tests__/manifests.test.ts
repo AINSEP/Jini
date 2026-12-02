@@ -6,17 +6,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as manifests from '../manifests.js';
-import * as native from '../providers/native/data-table.manifest.js';
-import * as table from '../providers/shadcn/data-table.manifest.js';
-import * as button from '../providers/shadcn/action-button.manifest.js';
-import * as checkbox from '../providers/shadcn/checkbox-field.manifest.js';
-import * as radio from '../providers/shadcn/radio-group-field.manifest.js';
-import * as text from '../providers/shadcn/text-input-field.manifest.js';
-import * as select from '../providers/shadcn/select-field.manifest.js';
-import * as card from '../providers/shadcn/content-card.manifest.js';
-import * as charts from '../../charts/wire.js';
-
-const providerExports = { ...native, ...table, ...button, ...checkbox, ...radio, ...text, ...select, ...card, ...charts };
 
 const EXPECTED_ORDER = [
   'shadcn.data-table', 'native.data-table', 'shadcn.button', 'shadcn.checkbox', 'shadcn.radio-group',
@@ -28,10 +17,10 @@ describe('interactive-ui manifests entry point', () => {
     expect(manifests.ALL_MANIFESTS.map((m) => m.id)).toEqual(EXPECTED_ORDER);
   });
 
-  it('lists the canonical provider manifests with their own props schemas', () => {
-    const exported = Object.entries(providerExports).filter(([name]) => name.endsWith('Manifest')).map(([, value]) => value);
+  it('re-exports each manifest it lists, with its own props schema', () => {
+    const exported = Object.entries(manifests).filter(([name]) => name.endsWith('Manifest')).map(([, value]) => value);
     expect(new Set(exported)).toEqual(new Set(manifests.ALL_MANIFESTS));
-    const pairs: Array<[keyof typeof providerExports, keyof typeof providerExports]> = [
+    const pairs: Array<[keyof typeof manifests, keyof typeof manifests]> = [
       ['nativeDataTableManifest', 'nativeDataTablePropsSchema'], ['shadcnDataTableManifest', 'shadcnDataTablePropsSchema'],
       ['shadcnButtonManifest', 'shadcnButtonPropsSchema'], ['shadcnCheckboxManifest', 'shadcnCheckboxPropsSchema'],
       ['shadcnRadioGroupManifest', 'shadcnRadioGroupPropsSchema'], ['shadcnTextInputManifest', 'shadcnTextInputPropsSchema'],
@@ -40,7 +29,7 @@ describe('interactive-ui manifests entry point', () => {
       ['rechartsPieChartManifest', 'rechartsPieChartPropsSchema'],
     ];
     for (const [manifest, schema] of pairs) {
-      expect((providerExports[manifest] as { propsSchema: unknown }).propsSchema, manifest).toBe(providerExports[schema]);
+      expect((manifests[manifest] as { propsSchema: unknown }).propsSchema, manifest).toBe(manifests[schema]);
     }
   });
 

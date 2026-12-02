@@ -43,8 +43,8 @@ describe('ClientPicker', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
-  it('uses the selected client method label on the trigger', () => {
-    render(<ClientPicker clients={MCP_CLIENTS} selectedClientId="claude" onSelect={() => {}} methodLabels={{ claude: 'Run a command' }} />);
+  it('renders the methodLabel sub-label when supplied', () => {
+    render(<ClientPicker clients={MCP_CLIENTS} selectedClientId="claude" onSelect={() => {}} methodLabel="Run a command" />);
     expect(screen.getByText('Run a command')).toBeInTheDocument();
   });
 

@@ -62,7 +62,7 @@ describe('renderSurfaceDocument', () => {
     expect(doc.querySelector('main.mcpui-surface')?.innerHTML.trim()).toBe('<p>body</p>');
   });
 
-  it('honors lang and token overrides', () => {
+  it('honors lang, token overrides and extra CSS', () => {
     const custom = renderSurfaceDocument({
       title: 't',
       bodyHtml: '',
@@ -70,11 +70,14 @@ describe('renderSurfaceDocument', () => {
       app: APP,
       lang: 'fr-CA',
       tokens: { '--jini-mcpui-accent': '#123456' },
+      extraCss: '.mcpui-title { font-size: 22px; }',
     });
     const customDoc = parse(custom);
     expect(customDoc.documentElement.getAttribute('lang')).toBe('fr-CA');
     const css = customDoc.querySelector('style')?.textContent ?? '';
     expect(css).toContain('--jini-mcpui-accent: #123456;');
+    // Appended after the base sheet so it wins the cascade on equal specificity.
+    expect(css.indexOf('.mcpui-title { font-size: 22px; }')).toBeGreaterThan(css.indexOf(SURFACE_BASE_CSS));
   });
 
   it('resolves every color and radius in the base stylesheet through a token', () => {
@@ -188,7 +191,7 @@ describe('renderActions', () => {
   it('renders each variant, defaults to a neutral button, and carries no inline handler', () => {
     const html = renderActions({ actions: [
       { id: 'confirm', label: 'Delete', variant: 'danger' },
-      { id: 'save', label: 'Save', variant: 'primary' },
+      { id: 'save', label: 'Save', variant: 'primary', type: 'submit' },
       { id: 'cancel', label: 'Cancel' },
     ] });
     const buttons = [...parse(html).querySelectorAll('button')];
@@ -197,7 +200,7 @@ describe('renderActions', () => {
       'mcpui-button mcpui-button-primary',
       'mcpui-button',
     ]);
-    expect(buttons.map((button) => button.getAttribute('type'))).toEqual(['button', 'button', 'button']);
+    expect(buttons.map((button) => button.getAttribute('type'))).toEqual(['button', 'submit', 'button']);
     expect(buttons.map((button) => button.getAttribute('data-mcpui-action'))).toEqual(['confirm', 'save', 'cancel']);
     expect(html).not.toContain('onclick');
   });

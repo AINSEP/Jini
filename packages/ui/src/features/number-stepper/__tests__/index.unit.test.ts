@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as entry from '../index.js';
+import * as rules from '../number-stepper.js';
 import * as view from '../NumberStepper.js';
 import * as stepperHook from '../use-number-stepper.hooks.js';
 import * as optimistic from '../use-optimistic-number-setting.hooks.js';
@@ -11,6 +12,10 @@ describe('number-stepper public entry', () => {
       NumberStepper: view.NumberStepper,
       useNumberStepper: stepperHook.useNumberStepper,
       useOptimisticNumberSetting: optimistic.useOptimisticNumberSetting,
+      acceptedSavedValue: rules.acceptedSavedValue,
+      clampToBounds: rules.clampToBounds,
+      numberFromTypedDigit: rules.numberFromTypedDigit,
+      stepperKeyTarget: rules.stepperKeyTarget,
     };
     expect(Object.keys(entry).sort()).toEqual(Object.keys(expected).sort());
     for (const [name, value] of Object.entries(expected)) {

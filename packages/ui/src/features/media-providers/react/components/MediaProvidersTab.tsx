@@ -9,6 +9,37 @@ import { MediaProviderCard } from './MediaProviderCard.js';
 import { useMediaProviderKeyVisibility } from './MediaProvidersTab.hooks.js';
 import { resolveMediaProvidersTabLabels, type ResolvedMediaProvidersTabLabels } from './media-providers-tab-labels.js';
 
+export interface MediaProvidersTabLabels {
+  title?: string;
+  description?: string;
+  reloadLabel?: string;
+  reloadingLabel?: string;
+  unreachableLabel?: string;
+  emptyStateLabel?: string;
+  apiKeyLabel?: string;
+  apiKeyPlaceholder?: string;
+  showKeyLabel?: string;
+  hideKeyLabel?: string;
+  baseUrlLabel?: string;
+  baseUrlPlaceholder?: string;
+  /** i18n template with a `{url}` placeholder. */
+  baseUrlDefaultHintTemplate?: string;
+  /** Shown under a base URL that is not an absolute http(s) endpoint, or that points into private address space. */
+  baseUrlInvalidLabel?: string;
+  modelLabel?: string;
+  modelPlaceholder?: string;
+  /** i18n template with a `{mask}` placeholder. Always rendered WITH a mask —
+   *  see `maskedLabel`'s doc comment below for why a plain "Saved" fallback
+   *  is never reachable and so has no separate label of its own. */
+  savedWithMaskTemplate?: string;
+  unsavedLabel?: string;
+  clearLabel?: string;
+  saveChangesLabel?: string;
+  savingLabel?: string;
+  savedNoticeLabel?: string;
+  saveErrorLabel?: string;
+}
+
 export interface MediaProvidersTabProps {
   /** A whole-map `MediaProvidersPort` or a per-provider `MediaProviderRowsPort`. */
   port: AnyMediaProvidersPort;
@@ -23,6 +54,7 @@ export interface MediaProvidersTabProps {
    *  own doc. Optional; omitted (every pre-existing caller) keeps the prior
    *  configured-first/alphabetical order unchanged. */
   pinnedProviderIds?: readonly string[];
+  labels?: MediaProvidersTabLabels;
   /** This tab's own agent handle. One distinct sub-handle per provider card, derived from the
    *  provider's own catalog id via `buildAgentListHandles`. */
   agentHandle?: string;
@@ -46,6 +78,7 @@ export function MediaProvidersTab({
   catalogPolicy,
   initialProviders,
   pinnedProviderIds,
+  labels,
   agentHandle,
   useTHook = useT,
   useMediaProvidersTabHook,
@@ -56,7 +89,7 @@ export function MediaProvidersTab({
     useMediaProvidersTabHook({ port, catalogPolicy, initialProviders });
   const { canonicalMediaProviderId } = catalogPolicy;
   const { visibleApiKeys, toggleKeyVisible } = useMediaProviderKeyVisibilityHook({});
-  const resolved = resolveMediaProvidersTabLabels({ t });
+  const resolved = resolveMediaProvidersTabLabels({ t }, { labels });
 
   const canonicalPinnedIds = pinnedProviderIds?.map((id) => canonicalMediaProviderId({ id }));
   const orderedCatalog = sortProvidersByConfigured({ catalog: catalog.map((entry) => ({ ...entry, id: canonicalMediaProviderId({ id: entry.id }) })), providers }, { pinnedIds: canonicalPinnedIds });
@@ -73,46 +106,11 @@ export function MediaProvidersTab({
   // whole button rather than being silently persisted alongside the good ones.
   const blockedByInvalidBaseUrl = invalidBaseUrlProviderIds({ providers }).length > 0;
 
-  return (
-    <section className="jini-settings-section jini-settings-media-providers">
-      <TabHead labels={resolved} loading={load.status === 'loading'} onReload={reload} agentHandle={agentHandle} />
-
-      {load.status === 'unreachable' ? (
-        <p className="jini-hint jini-hint-error" role="alert">
-          {resolved.unreachableLabel}
-        </p>
-      ) : null}
-
-      {!hasAnyConfigured ? <p className="jini-hint">{resolved.emptyStateLabel}</p> : null}
-
-      <div className="jini-media-provider-list">
-        {orderedCatalog.map((option, index) => (
-          <MediaProviderCard
-            key={option.id}
-            option={option}
-            entry={providers[option.id] ?? {}}
-            labels={resolved}
-            t={t}
-            pending={pendingProviderIds.has(option.id)}
-            keyVisible={visibleApiKeys.has(option.id)}
-            showDividerBefore={isDividerBefore({ option, previousOption: orderedCatalog[index - 1], pinnedIdSet })}
-            providerHandle={providerHandles?.[index]}
-            onUpdate={(patch) => updateProvider(option.id, patch)}
-            onClear={() => clearProvider(option.id)}
-            onToggleKeyVisible={() => toggleKeyVisible(option.id)}
-          />
-        ))}
-      </div>
-
-      <SaveRow
-        labels={resolved}
-        save={save}
-        disabled={!hasPendingChanges || blockedByInvalidBaseUrl}
-        onSave={saveChanges}
-        agentHandle={agentHandle}
-      />
-    </section>
-  );
+  return <MediaProvidersTabView labels={resolved} load={load} save={save} reload={reload} agentHandle={agentHandle}
+    hasAnyConfigured={hasAnyConfigured} orderedCatalog={orderedCatalog} providers={providers} t={t}
+    pendingProviderIds={pendingProviderIds} visibleApiKeys={visibleApiKeys} pinnedIdSet={pinnedIdSet} providerHandles={providerHandles}
+    updateProvider={updateProvider} clearProvider={clearProvider} toggleKeyVisible={toggleKeyVisible}
+    saveDisabled={!hasPendingChanges || blockedByInvalidBaseUrl} saveChanges={saveChanges} />;
 }
 
 /**
@@ -201,5 +199,46 @@ function SaveRow({
         </span>
       ) : null}
     </div>
+  );
+}
+
+type MediaProvidersTabViewProps = Pick<ReturnType<typeof useMediaProvidersTab>, 'providers' | 'load' | 'save' | 'hasAnyConfigured' | 'pendingProviderIds' | 'updateProvider' | 'clearProvider' | 'saveChanges' | 'reload'> & {
+  labels: ResolvedMediaProvidersTabLabels; agentHandle: string | undefined; t: ReturnType<typeof useT>;
+  orderedCatalog: readonly MediaProviderOption[]; visibleApiKeys: ReadonlySet<string>; pinnedIdSet: ReadonlySet<string>;
+  providerHandles: readonly string[] | undefined; toggleKeyVisible: (id: string) => void; saveDisabled: boolean;
+};
+
+function MediaProvidersTabView({ labels, load, save, reload, agentHandle, hasAnyConfigured, orderedCatalog, providers, t,
+  pendingProviderIds, visibleApiKeys, pinnedIdSet, providerHandles, updateProvider, clearProvider, toggleKeyVisible,
+  saveDisabled, saveChanges }: MediaProvidersTabViewProps) {
+  return (
+    <section className="jini-settings-section jini-settings-media-providers">
+      <TabHead labels={labels} loading={load.status === 'loading'} onReload={reload} agentHandle={agentHandle} />
+
+      {load.status === 'unreachable' ? <p className="jini-hint jini-hint-error" role="alert">{labels.unreachableLabel}</p> : null}
+
+      {!hasAnyConfigured ? <p className="jini-hint">{labels.emptyStateLabel}</p> : null}
+
+      <div className="jini-media-provider-list">
+        {orderedCatalog.map((option, index) => (
+          <MediaProviderCard
+            key={option.id}
+            option={option}
+            entry={providers[option.id] ?? {}}
+            labels={labels}
+            t={t}
+            pending={pendingProviderIds.has(option.id)}
+            keyVisible={visibleApiKeys.has(option.id)}
+            showDividerBefore={isDividerBefore({ option, previousOption: orderedCatalog[index - 1], pinnedIdSet })}
+            providerHandle={providerHandles?.[index]}
+            onUpdate={(patch) => updateProvider(option.id, patch)}
+            onClear={() => clearProvider(option.id)}
+            onToggleKeyVisible={() => toggleKeyVisible(option.id)}
+          />
+        ))}
+      </div>
+
+      <SaveRow labels={labels} save={save} disabled={saveDisabled} onSave={saveChanges} agentHandle={agentHandle} />
+    </section>
   );
 }

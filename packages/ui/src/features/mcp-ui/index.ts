@@ -1,7 +1,8 @@
 /**
  * @module features/mcp-ui
  *
- * The non-React half of MCP-UI support: the protocol vocabulary, the `ui://` resource shapes, and the
+ * The non-React half of MCP-UI support: the protocol vocabulary, the `ui://` resource shapes, the
+ * confirmation-token store, and the
  * surface builders that turn typed props into a self-contained HTML document.
  *
  * **Nothing in this subtree imports React or emits JSX, and nothing should.** Everything here
@@ -17,6 +18,8 @@
  * exactly that consumer: it hand-rolled resource builders, escaping, and a
  * delete-confirmation template because it had nothing to import.)
  */
+export * from './confirmation-store.js';
+export * from './early-message-buffer.js';
 export * from './escape.js';
 export * from './protocol.js';
 export * from './secret-card.js';

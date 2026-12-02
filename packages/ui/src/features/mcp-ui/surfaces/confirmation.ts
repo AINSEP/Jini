@@ -14,9 +14,9 @@ export type { ConfirmationToolAction } from '@jini-ai/core/contracts/cards';
  *
  * ## The property this builder is built around
  *
- * A confirmation whose secret the model can read is theater. The host owns confirmation state;
- * this builder keeps the token in `confirm.params`, which is interpolated into the surface's
- * inline script and nowhere else. The
+ * A confirmation whose secret the model can read is theater. `confirmation-store.ts` explains the
+ * arrangement; this builder is the half that keeps its end of it — the token is a value in
+ * `confirm.params`, which is interpolated into the surface's inline script and nowhere else. The
  * `ui://` URI, the title, the details, and the model-readable text block of the tool result are all
  * places a token must never go, and none of them are reachable from `confirm.params`.
  *

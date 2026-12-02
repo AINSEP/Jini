@@ -94,7 +94,8 @@ it("reports the clipboard adapter's latest result without using the real clipboa
 });
 
 it("clears failure notices and never delivers a stale publish or notifies an unsubscribed listener", () => {
-  const channel = fakeAdminKit().values.createFailureChannel({}, {});
+  const onPublish = vi.fn();
+  const channel = fakeAdminKit().values.createFailureChannel({}, { onPublish });
   const failure: UserFacingError = { message: "Could not save", step: "save", action: "Try again", cause: "", copyText: "Could not save" };
   const notice = vi.fn(() => channel.getSnapshot());
   const unsubscribe = channel.subscribe(notice);
@@ -108,7 +109,7 @@ it("clears failure notices and never delivers a stale publish or notifies an uns
   expect(notice.mock.results.map(item => item.value)).toEqual([failure, null]);
   unsubscribe();
   channel.publish({ failure });
-  expect(channel.getSnapshot()).toEqual(failure);
+  expect(onPublish.mock.calls).toEqual([[{ failure }], [{ failure }]]);
   expect(notice).toHaveBeenCalledTimes(2);
 });
 

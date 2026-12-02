@@ -273,8 +273,8 @@ ${hasAlternatives ? `    if (hasAlternative(field)) return false;
   }
 
   // NOT wired to the form's "submit" event. Per the WHATWG form submission algorithm, the
-  // sandboxed-forms browsing-context check runs BEFORE that event is ever dispatched, so in
-  // a restrictive target sandbox ("allow-scripts" without
+  // sandboxed-forms browsing-context check runs BEFORE that event is ever dispatched, so in the
+  // real target sandbox (MCP_UI_VIEW_SANDBOX grants "allow-scripts" and nothing else -- no
   // "allow-forms") clicking a type=submit button never fires "submit" at all: the browser blocks
   // the attempt at the point of activation and no listener sees it, cancelable or not. A
   // preventDefault() in a "submit" handler is consequently dead code here, unreachable no matter

@@ -29,8 +29,14 @@ it('isolates instances and rejects old in-flight failures after a scope reset', 
   expect(channel.getSnapshot()).toBe(failure);
   expect(other.getSnapshot()).toBeNull();
 });
-it('isolates failed subscribers from transport and reset', () => {
-  const channel = createFailureChannel({}, {});
+it('allows hosts to inject publication effects without retaining a history', () => {
+  const onPublish = vi.fn();
+  const channel = createFailureChannel({}, { onPublish });
+  channel.publish({ failure });
+  expect(onPublish).toHaveBeenCalledWith({ failure });
+});
+it('isolates failed subscribers and publication effects from transport and reset', () => {
+  const channel = createFailureChannel({}, { onPublish: () => { throw new Error('effect failed'); } });
   channel.subscribe(() => { throw new Error('subscriber failed'); });
   const listener = vi.fn();
   channel.subscribe(listener);

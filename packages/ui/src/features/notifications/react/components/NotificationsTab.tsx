@@ -6,14 +6,36 @@ import {
 } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
 import { FAILURE_SOUNDS, SUCCESS_SOUNDS } from '../../notifications-catalog.js';
+import { testStatusLabel } from '../../rules.js';
 import { playSound } from '../../../../utils/notifications.js';
 import { useNotificationsTab } from './NotificationsTab.hooks.js';
 import type { NotificationsPreferences } from '../../types.js';
 import type { SoundOption } from '../../notifications-catalog.js';
 
+export interface NotificationsTabLabels {
+  completionSoundTitle?: string;
+  completionSoundHint?: string;
+  successSoundLabel?: string;
+  failureSoundLabel?: string;
+  desktopTitle?: string;
+  desktopHint?: string;
+  desktopUnsupported?: string;
+  desktopBlocked?: string;
+  sendTestLabel?: string;
+  testSentLabel?: string;
+  testFailedLabel?: string;
+  activeLabel?: string;
+  offLabel?: string;
+}
+
 export interface NotificationsTabProps {
   preferences: NotificationsPreferences;
   onChange: (patch: Partial<NotificationsPreferences>) => void;
+  /** Title/body for the "send a test notification" action. Defaults to
+   *  plain-English copy wrapped through `useT()`. */
+  testNotificationTitle?: string;
+  testNotificationBody?: string;
+  labels?: NotificationsTabLabels;
   /** This tab's own agent handle — see other tabs' `agentHandle` doc for the split. */
   agentHandle?: string;
   /** Hooks the tab calls; defaults to the real ones, a test hands in fakes. */
@@ -44,9 +66,9 @@ export type NotificationsTabHooks = typeof defaultNotificationsTabHooks;
  * 'sent'/'failed' rather than carrying unreachable members (see its own doc
  * comment in this feature's `rules.ts`).
  */
-export function NotificationsTab({ preferences, onChange, agentHandle, hooks = defaultNotificationsTabHooks }: NotificationsTabProps) {
+export function NotificationsTab({ preferences, onChange, testNotificationTitle, testNotificationBody, labels, agentHandle, hooks = defaultNotificationsTabHooks }: NotificationsTabProps) {
   const t = hooks.useT();
-  const state = hooks.useNotificationsTab({ preferences, onChange, t });
+  const state = hooks.useNotificationsTab({ preferences, onChange, testNotificationTitle, testNotificationBody, labels, t });
   return (
     <section className="jini-settings-section jini-settings-notifications">
       <NotificationSoundSection preferences={preferences} onChange={onChange} agentHandle={agentHandle} state={state} />
@@ -106,7 +128,7 @@ function NotificationDesktopSection({ preferences, agentHandle, state }: Notific
             {...agentHandleProps({}, { base: agentHandle, action: 'send-test', role: 'button', label: sendTestLabel })}>
             {sendTestLabel}
           </button>
-          {testStatus ? <p className="jini-hint" role="status">{testStatus === 'sent' ? testSentLabel : testFailedLabel}</p> : null}
+          {testStatus ? <p className="jini-hint" role="status">{testStatusLabel({ result: testStatus, labels: { testSentLabel, testFailedLabel } })}</p> : null}
         </>
       ) : null}
     </div>

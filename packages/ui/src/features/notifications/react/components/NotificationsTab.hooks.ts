@@ -4,28 +4,37 @@ import { notificationPermission, playSound, requestNotificationPermission, showC
 import type { TestStatus } from '../../rules.js';
 import type { NotificationsPreferences } from '../../types.js';
 
-function notificationLabels({ t }: { t: ReturnType<typeof useT> }) {
-  return {
-    completionSoundTitle: t('Completion sound'),
-    completionSoundHint: t('Play a sound when a task finishes.'),
-    successSoundLabel: t('Success sound'),
-    failureSoundLabel: t('Failure sound'),
-    desktopTitle: t('Desktop notifications'),
-    desktopHint: t('Show a system notification when a task finishes.'),
-    desktopUnsupported: t('Desktop notifications are not supported in this browser.'),
-    desktopBlocked: t('Desktop notifications are blocked. Enable them in your browser settings.'),
-    sendTestLabel: t('Send test notification'),
-    testSentLabel: t('Test notification sent.'),
-    testFailedLabel: t('Could not send a test notification.'),
-    activeLabel: t('On'),
-    offLabel: t('Off'),
+import type { NotificationsTabLabels } from './NotificationsTab.js';
+
+/** Host-supplied copy is already translated; only missing labels go through t. */
+function notificationLabels({ t, labels }: { t: ReturnType<typeof useT>; labels: NotificationsTabLabels | undefined }) {
+  const defaults: Required<NotificationsTabLabels> = {
+    completionSoundTitle: 'Completion sound',
+    completionSoundHint: 'Play a sound when a task finishes.',
+    successSoundLabel: 'Success sound',
+    failureSoundLabel: 'Failure sound',
+    desktopTitle: 'Desktop notifications',
+    desktopHint: 'Show a system notification when a task finishes.',
+    desktopUnsupported: 'Desktop notifications are not supported in this browser.',
+    desktopBlocked: 'Desktop notifications are blocked. Enable them in your browser settings.',
+    sendTestLabel: 'Send test notification',
+    testSentLabel: 'Test notification sent.',
+    testFailedLabel: 'Could not send a test notification.',
+    activeLabel: 'On',
+    offLabel: 'Off',
   };
+  return Object.fromEntries(Object.entries(defaults).map(([key, value]) =>
+    [key, labels?.[key as keyof NotificationsTabLabels] ?? t(value)],
+  )) as Required<NotificationsTabLabels>;
 }
 
 /** Resolve copy and manage sound, browser permission, and test-notification actions. */
-export function useNotificationsTab({ preferences, onChange, t }: {
+export function useNotificationsTab({ preferences, onChange, testNotificationTitle, testNotificationBody, labels, t }: {
   preferences: NotificationsPreferences;
   onChange: (patch: Partial<NotificationsPreferences>) => void;
+  testNotificationTitle: string | undefined;
+  testNotificationBody: string | undefined;
+  labels: NotificationsTabLabels | undefined;
   t: ReturnType<typeof useT>;
 }, _options = {}) {
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(() => notificationPermission());
@@ -50,8 +59,8 @@ export function useNotificationsTab({ preferences, onChange, t }: {
   const sendTestNotification = async () => {
     const result = await showCompletionNotification({
       status: 'succeeded',
-      title: t('Test successful'),
-      body: t('This is what a completion notification looks like.'),
+      title: labels?.title ?? t('Test successful'),
+      body: labels?.body ?? t('This is what a completion notification looks like.'),
     });
     setPermission(notificationPermission());
     // Only 'shown' vs. everything-else is a distinction this component can
@@ -61,5 +70,5 @@ export function useNotificationsTab({ preferences, onChange, t }: {
     setTestStatus(result === 'shown' ? 'sent' : 'failed');
   };
 
-  return { permission, testStatus, ...notificationLabels({ t }), toggleSound, toggleDesktop, sendTestNotification };
+  return { permission, testStatus, ...notificationLabels({ t, labels }), toggleSound, toggleDesktop, sendTestNotification };
 }
