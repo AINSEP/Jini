@@ -5,7 +5,7 @@ import {
   beginAuthorizationCode, completeAuthorizationCode, invalidPendingAuthorizationState,
 } from '../src/index.js';
 import { createPendingAuthorizationStore } from '../src/pending-authorizations.js';
-import { createMemoryTokenStore } from './fixtures/token-store.js';
+import { createMemoryTokenStore } from '../src/testing/index.js';
 import { createFetchDouble, createTestClock, TEST_PROVIDER, TEST_CLIENT } from './helpers.js';
 import type { OAuthTokenSet, TokenRefreshPort } from '../src/index.js';
 

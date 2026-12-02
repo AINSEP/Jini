@@ -513,6 +513,7 @@ protocol-client · [README](packages/oauth/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/oauth` | OAuth discovery/registration, code+PKCE/device grants, refresh and token/cache orchestration. | `createPkcePair`, `beginAuthorizationCode`, `refreshAccessToken`, `discoverAuthorizationServer` | node | Tovu: website; Jini: agent-runtime |
+| `@jini-ai/oauth/testing` | Single-process memory token, registration, and pending-authorization stores. | `createMemoryTokenStore`, `createMemoryClientRegistrationCache`, `createPendingAuthorizationStore` | node | none yet |
 | `@jini-ai/oauth/discovery-policy` | Enforce exact issuer/origin binding on advertised OAuth endpoints. | `createIssuerBoundDiscoveryPolicy` | node | none yet |
 | `@jini-ai/oauth/dns-pinned-transport` | Validate resolved/literal IPs and pin guarded OAuth connections through host dispatcher ports. | `createDnsPinnedOAuthTransport` | node | none yet |
 

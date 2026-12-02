@@ -27,10 +27,12 @@ The returned store exposes `events: EventEmitter` and these methods:
 | Call | Return |
 |---|---|
 | `dir({ dataDir })` | `string` |
+| `deriveId({ type, name })` | `string`; deterministic ID without a write, invalid type uses the configured default |
 | `readConfig({ dataDir })`; `writeConfig({ dataDir, patch: Partial<NoteStoreOptions> })` | `Promise<{ enabled: boolean }>` |
 | `readIndex({ dataDir })` | `Promise<string>` |
 | `writeIndex({ dataDir, body }, { silent?: boolean })` | `Promise<void>` |
 | `listEntries({ dataDir })` | `Promise<NoteEntrySummary[]>` |
+| `listActiveEntries({ dataDir })` | `Promise<NoteEntrySummary[]>`; only valid note IDs linked in `INDEX.md` |
 | `readEntry({ dataDir, id })` | `Promise<NoteEntry \\| null>` |
 | `upsertEntry({ dataDir, input: NoteUpsertInput }, { silent?: boolean, source?: string })` | `Promise<NoteEntry>` |
 | `deleteEntry({ dataDir, id })` | `Promise<void>` |

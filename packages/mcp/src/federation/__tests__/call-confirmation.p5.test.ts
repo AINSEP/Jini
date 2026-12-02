@@ -17,12 +17,12 @@ const request: FederatedCallConfirmationRequest = {
 const context = { principal: { id: "person" }, run: { id: "chat-a/1" } };
 const cancelled = { confirmed: false, result: { ran: false, cancelled: true } } as const;
 
-function harness(options: { mayAlways?: boolean; failSave?: boolean; choice?: string } = {}) {
+function harness(options: { mayAlways?: boolean; failSave?: boolean; choice?: string; notifyFails?: boolean } = {}) {
   const always = new InMemoryExternalMcpToolApprovalRepo({});
   const chat = createInMemoryConversationToolApprovalStore({});
   if (options.failSave) always.upsert = async () => { throw new Error("store unavailable"); };
   const specs: FederatedConfirmationSpec[] = [];
-  const diagnostics: unknown[] = [];
+  const notifications: unknown[] = [], diagnostics: unknown[] = [];
   const exchanges = { identity: "host-exchanges" };
   let outcome: FederatedHumanConfirmOutcome = { confirmed: true, ...(options.choice ? { choice: options.choice } : {}) };
   const confirm = createFederatedCallConfirmer({ fingerprintDomain: "g3-approval-v2", errorCode: "EXTERNAL_MCP",
@@ -34,9 +34,10 @@ function harness(options: { mayAlways?: boolean; failSave?: boolean; choice?: st
   }, {
     scope: "workspace", approvals: { always, chat, clock: { nowMs: () => Date.parse("2026-01-01T00:00:00Z") },
       conversationIdForRun: ({ runId }) => runId.split("/")[0], mayAlwaysAllow: async () => options.mayAlways !== false },
+    webhooks: { approvalRemembered: async input => { notifications.push(input); if (options.notifyFails) throw new Error("delivery unavailable"); } },
     onPersistenceError: input => { diagnostics.push(input); },
   });
-  return { confirm, always, chat, specs, diagnostics, answer: (value: FederatedHumanConfirmOutcome) => { outcome = value; } };
+  return { confirm, always, chat, specs, notifications, diagnostics, answer: (value: FederatedHumanConfirmOutcome) => { outcome = value; } };
 }
 
 test("card preserves exact argument values and injects branding", () => {
@@ -81,6 +82,7 @@ test("allow once and cancel never save a remembered grant", async () => {
   h.answer(cancelled);
   assert.deepEqual(await h.confirm({ context, request }), cancelled);
   assert.equal(h.specs.length, 2); assert.deepEqual(await h.always.listByScope({}, { scope: "workspace" }), []);
+  assert.deepEqual(h.notifications, []);
 });
 
 test("chat grants bind principal, conversation, tool and fingerprint", async () => {
@@ -102,7 +104,7 @@ test("always grant crosses chats, pins the identity and is revoked by deletion",
   const row = (await h.always.listByScope({}, { scope: "workspace" }))[0]!;
   assert.equal(row.grantedAt, "2026-01-01T00:00:00.000Z"); assert.equal(row.grantedByPrincipalId, "person");
   await h.confirm({ context: { ...context, run: { id: "chat-b/1" } }, request });
-  assert.equal(h.specs.length, 1);
+  assert.equal(h.specs.length, 1); assert.equal(h.notifications.length, 1);
   await h.always.delete({ serverId: "service", toolName: "send" }, { scope: "workspace" });
   h.answer(cancelled); await h.confirm({ context, request }); assert.equal(h.specs.length, 2);
 });
@@ -119,7 +121,7 @@ test("write-shaped calls ignore matching remembered grants and forged remember c
   const h = harness({ choice: "always" }); await h.confirm({ context, request });
   await h.confirm({ context, request: { ...request, writeShapedInputs: ["sql"] } });
   assert.equal(h.specs.length, 2); assert.equal(h.specs[1]!.alternatives, undefined);
-
+  assert.equal(h.notifications.length, 1);
 });
 
 test("destructive, preset and unauthorized cards cannot save a forged always choice", async () => {
@@ -134,12 +136,13 @@ test("destructive, preset and unauthorized cards cannot save a forged always cho
   }
 });
 
-test("save failures retain explicit approval for this call", async () => {
-  const h = harness({ failSave: true, choice: "always" });
-  assert.deepEqual(await h.confirm({ context, request }), { confirmed: true });
-  assert.equal(h.diagnostics.length, 1);
-  await h.confirm({ context, request });
-  assert.equal(h.specs.length, 2);
+test("save and notification failures retain explicit approval for this call", async () => {
+  for (const options of [{ failSave: true }, { notifyFails: true }]) {
+    const h = harness({ ...options, choice: "always" });
+    assert.deepEqual(await h.confirm({ context, request }), { confirmed: true });
+    assert.equal(h.diagnostics.length, 1);
+    if (options.failSave) { await h.confirm({ context, request }); assert.equal(h.specs.length, 2); }
+  }
 });
 
 test("a matching always grant is invalid for a destructive call and is removed", async () => {
@@ -161,6 +164,7 @@ test("destructive calls ignore matching chat grants and ask on every invocation"
   assert.deepEqual(await h.confirm({ context, request: destructive }), cancelled);
   assert.equal(h.specs.length, 2);
   assert.ok(h.specs.every(spec => spec.alternatives === undefined && spec.danger));
+  assert.deepEqual(h.notifications, []);
 });
 
 // REGRESSION: fails if buildFederatedCallConfirmSpec restores the write-shaped-only alternatives guard.
@@ -173,6 +177,7 @@ test("a forged chat choice for permanent deletion never becomes a remembered gra
   await h.confirm({ context, request: destructive });
   assert.equal(h.specs.length, 2);
   assert.equal(h.specs[0]!.alternatives, undefined);
+  assert.deepEqual(h.notifications, []);
   assert.equal(await h.chat.has({ conversationId: "chat-a", principalId: "person", connectionId: "service", toolName: "send",
     fingerprint: federatedToolApprovalFingerprint({ identity: destructive, fingerprintDomain: "g3-approval-v2" }) }), false);
 });
@@ -181,7 +186,7 @@ test("remembered-store lookup failures fail closed before asking or granting", a
   const h = harness();
   h.always.find = async () => { throw new Error("lookup unavailable"); };
   await assert.rejects(() => h.confirm({ context, request }), /lookup unavailable/);
-  assert.equal(h.specs.length, 0);
+  assert.equal(h.specs.length, 0); assert.equal(h.notifications.length, 0);
 });
 
 test("missing stores or conversation never offer a scope the host cannot persist", async () => {
@@ -213,6 +218,22 @@ test("host error namespace and confirmation wording are used verbatim", () => {
   } });
   assert.equal(spec.errorCode, "HOST_APPROVAL"); assert.equal(spec.title, "Host approval"); assert.equal(spec.warning, "Host warning");
 });
+// REGRESSION: fails if approvalRemembered omits the optional opaque scope.
+test("remember events retain approval duration separately from the host partition", async () => {
+  const events: unknown[] = [];
+  const confirm = createFederatedCallConfirmer({ fingerprintDomain: "host-v2", errorCode: "HOST_APPROVAL",
+    messages: defaultFederationMessages, surfaceExchanges: {}, humanConfirm: { ask: async () => ({ confirmed: true, choice: "always" }) } }, {
+    scope: "tenant:/opaque", approvals: { always: new InMemoryExternalMcpToolApprovalRepo({}), clock: { nowMs: () => 0 },
+      mayAlwaysAllow: async (input, optional) => { assert.deepEqual(input, { principalId: "person" });
+        assert.deepEqual(optional, { scope: "tenant:/opaque" }); return true; } },
+    webhooks: { approvalRemembered: async (event, optional) => { events.push({ event, optional }); } },
+  });
+  await confirm({ context, request });
+  assert.deepEqual(events, [{ event: { principalId: "person", connectionId: "service", toolName: "send",
+    fingerprint: federatedToolApprovalFingerprint({ identity: request, fingerprintDomain: "host-v2" }), scope: "always", grantedAt: "1970-01-01T00:00:00.000Z" },
+    optional: { scope: "tenant:/opaque" } }]);
+});
+
 // The storage partition remains opaque and separate from the approval duration.
 test("remembered approval writes retain the host partition", async () => {
   const always = new InMemoryExternalMcpToolApprovalRepo({});

@@ -1,7 +1,7 @@
 import { defaultFederationMessages } from "../federation/messages.js";
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
-import { DaemonHttpError, getDaemonJson, postDaemonJson } from '../server/daemon-client.js';
+import { DaemonHttpError, getDaemonJson, postDaemonJson } from '../index.js';
 import { createAskChoiceTool, type AskChoicePolicy } from '../tools/ask-choice/index.js';
 import { messages, presentation, createSurfaceExchangeStore } from '../tools/ask-choice/__tests__/fixtures.js';
 import { createAskChoiceAnswerTicketStore } from '../tools/ask-choice/index.js';

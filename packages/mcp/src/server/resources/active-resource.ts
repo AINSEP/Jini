@@ -25,3 +25,6 @@ export const activeContextResource: McpResourceDef = {
     return { text: JSON.stringify(data, null, 2) };
   },
 };
+
+/** The full set of kernel resource defs this package ships, ready to pass as `createMcpToolServer`'s `resources` option. */
+export const KERNEL_RESOURCES: readonly McpResourceDef[] = [activeContextResource];

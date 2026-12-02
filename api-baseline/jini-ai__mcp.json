@@ -2,23 +2,57 @@
  ".": {
   "types": "./dist/index.d.ts",
   "symbols": {
+   "AGENT_SLUGS": "variable:80bacea3e4",
    "AgentSlug": "type:cdc44341c2",
+   "CHROME_DEVTOOLS_MCP_PRESET": "variable:5d30f9cc7f",
+   "COMPONENT_CATALOG_TOOLS": "variable:5231ae67db",
+   "DaemonHttpError": "class:774baa6db1",
+   "DaemonResponseTooLargeError": "class:d7795e8330",
+   "KERNEL_RESOURCES": "variable:f4c1f85909",
    "MCP_HTTP_SESSION_MODE_SUPPORTED": "variable:aa9ffe807a",
    "McpHttpToolServerHandle": "interface:1db6e333d4",
    "McpLaunchSpec": "interface:5c8508e741",
    "McpToolDef": "interface:80013ec6ef",
+   "RUN_TOOLS": "variable:919630cb9c",
+   "TOOL_CATALOG_TOOLS": "variable:5041300249",
+   "activeContextResource": "variable:2cd55e6e7f",
+   "applyJsonInstall": "function:dd729ad964",
    "assembleRunToolHost": "function:6b8caa2ff5",
+   "buildResourceIndex": "function:0189e28514",
    "buildToolIndex": "function:82956fdb0f",
+   "cancelRunTool": "variable:efbdaf69d1",
+   "createExecuteDelegatedToolTool": "function:58bc7c2d44",
+   "createExecuteReadonlyDelegatedToolTool": "function:02dd6f2cdb",
    "createMcpHttpToolServerRuntime": "function:ea6dfd6b8d",
+   "createMcpIdleExitController": "function:4c2796c8a3",
+   "createMcpToolServer": "function:c6f94ee2cf",
+   "createSiteGuideResource": "function:e64f65dc45",
+   "daemonCallOptions": "function:cb9971475d",
    "describeComponentTool": "variable:959d9e2cfc",
+   "describeToolTool": "variable:e98c64443d",
+   "errorResult": "function:9e3228ecf7",
+   "extractRelativeRefs": "function:b441b6cacb",
    "getActiveContextTool": "variable:d11d4917e6",
+   "getDaemonJson": "function:ad00ece4b9",
+   "getRunTool": "variable:d435a4b3d8",
+   "handleResourceRead": "function:051ed1f34a",
    "handleToolCall": "function:e9019590a0",
    "installOwnedJsonAgent": "function:585e7b8d79",
+   "isAgentSlug": "function:05fdfc83a1",
+   "isTextualMime": "function:92b0547010",
+   "listAgentsTool": "variable:6334aae230",
+   "okResult": "function:4d6387c4cb",
    "planAgentInstall": "function:bf40fb996c",
+   "postDaemonJson": "function:ea215622e1",
+   "removeJsonInstall": "function:fa7c6e2ea5",
+   "requireString": "function:f29a496927",
+   "resourcesToList": "function:80c9c2c56f",
    "searchComponentsTool": "variable:dfa413542c",
    "searchToolsTool": "variable:37f301f0c6",
    "startMcpHttpToolServer": "function:01b4dd0d74",
-   "createMcpToolServer": "function:c6f94ee2cf"
+   "startRunTool": "variable:541de1a229",
+   "toolsToList": "function:586bef585c",
+   "verifyJsonAgentInstall": "function:02cb389ddb"
   }
  },
  "./bin": {
@@ -444,7 +478,8 @@
    "createAskChoiceAnswerTicketStore": "function:5b54777add",
    "createAskChoiceTool": "function:cd5b98c577",
    "customAnswerExchanges": "function:e2fcbfc041",
-   "mergeCustomAnswer": "function:d060e8ab6a"
+   "mergeCustomAnswer": "function:d060e8ab6a",
+   "splitCustomAnswer": "function:d5c6b0f629"
   }
  }
 }

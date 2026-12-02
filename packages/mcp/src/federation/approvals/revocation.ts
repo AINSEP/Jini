@@ -52,7 +52,7 @@ export function rosterRefusalFor({ record, call }: { record: ConnectionRosterSna
  *  `"unverifiable"`, so the driver error never reaches the refusal. @complexity O(1). */
 async function readRosterRefusal(
   { roster, connectionId, call }: { roster: ConnectionRosterReader; connectionId: string; call: FederatedCallTarget },
-  { scope, report }: { scope: string | undefined; report: (required: FederatedRevocationDiagnostic) => void },
+  { scope, report }: { scope?: string | undefined; report?: (required: FederatedRevocationDiagnostic) => void } = {},
 ): Promise<{ record: ConnectionRosterSnapshot | null; reason: ExternalMcpRevocationReason | null }> {
   // A row that was read but cannot be judged keeps its label on the refusal.
   let record: ConnectionRosterSnapshot | null = null;
@@ -60,7 +60,7 @@ async function readRosterRefusal(
     record = await roster.findByServerId({ serverId: connectionId }, scopeOption({ scope }));
     return { record, reason: rosterRefusalFor({ record, call }) };
   } catch (error) {
-    report({ connectionId, stage: "store", error });
+    report?.({ connectionId, stage: "store", error });
     return { record, reason: "unverifiable" };
   }
 }

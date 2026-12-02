@@ -40,6 +40,7 @@
    "atomicCopyFile": "function:42f5c26dd4",
    "createCommandInvocation": "function:9b016d8d79",
    "createDeadlineSignal": "function:2cd572f392",
+   "createPackageManagerInvocation": "function:d003f8ef99",
    "createProcessStampArgs": "function:3a3d1c1a64",
    "createTerminalService": "function:dc42b02aff",
    "createValidatingLookup": "function:910a0f0f3f",
@@ -110,7 +111,8 @@
  "./command": {
   "types": "./dist/command.d.ts",
   "symbols": {
-   "createCommandInvocation": "function:9b016d8d79"
+   "createCommandInvocation": "function:9b016d8d79",
+   "createPackageManagerInvocation": "function:d003f8ef99"
   }
  },
  "./fetch-with-timeout": {

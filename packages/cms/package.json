@@ -868,7 +868,6 @@
       "./admin-http/routes/posts/revision-thinning": "universal",
       "./admin-http/routes/external-mcp/provider-refusal": "universal",
       "./core/tools": "universal",
-      "./public-http/http/site/render/value-readers": "universal",
       "./forms/destinations/select": "universal",
       "./public-http/http/shared/post": "universal",
       "./public-http/http/site/render/doc/media-ref": "universal",
@@ -5715,11 +5714,6 @@
       "types": "./dist/admin-http/routes/posts/revision-thinning.d.ts",
       "import": "./dist/admin-http/routes/posts/revision-thinning.js",
       "default": "./dist/admin-http/routes/posts/revision-thinning.js"
-    },
-    "./public-http/http/site/render/value-readers": {
-      "types": "./dist/public-http/http/site/render/value-readers.d.ts",
-      "import": "./dist/public-http/http/site/render/value-readers.js",
-      "default": "./dist/public-http/http/site/render/value-readers.js"
     },
     "./core/tools": {
       "types": "./dist/core/tools/index.d.ts",

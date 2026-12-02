@@ -28,8 +28,7 @@ import { resolveExternalMcpOAuthStatus } from "./auth.js";
 import { resolveExternalMcpAuthMode } from "./auth.js";
 import { type ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 import type { FederatedCallTarget } from "../ports.js";
-import { refusalForAdmittedToolUnderCurrentGrants } from "../trust.js";
-import { revocationReasonForToolRefusal } from "../approvals/revocation-reason.js";
+import { rosterRefusalFor as genericRosterRefusalFor } from "../approvals/revocation.js";
 
 /** What a revocation message may name: the connection, its operator label, the remote tool and why. */
 /** @agent-note Built by the host's connection gate from the admitted call and the current row; `label` is operator-entered display text. */
@@ -73,16 +72,6 @@ function isOAuthDisconnected(record: ExternalMcpServerRecord): boolean {
   return resolveExternalMcpAuthMode(record) === "oauth" && resolveExternalMcpOAuthStatus(record) === "disconnected";
 }
 
-/** {@link rosterRefusalFor}'s grant check: reapplies R2 and "may write" to the connection's CURRENT
- *  allowlist and write list — narrowing only, never granting, exactly as {@link refusalForAdmittedToolUnderCurrentGrants}
- *  documents. Maps the one grant-refusal reason that means "a write tool without a write grant" onto
- *  the write-specific D3 message; every other reason (today, only `not-in-operator-allowlist`) maps
- *  to the generic one. @complexity O(a + w) in the two list lengths. */
-function grantRefusalFor({ record, call }: { record: ExternalMcpServerRecord; call: FederatedCallTarget }): ExternalMcpRevocationReason | null {
-  const grants = readExternalMcpToolGrants(record);
-  return revocationReasonForToolRefusal({ refusal: refusalForAdmittedToolUnderCurrentGrants({ tool: call, grants }) });
-}
-
 /**
  * Re-checks one already-admitted roster tool against its connection's CURRENT row — steps 3-8 of the
  * design doc's D2. Pure: takes the row (already read by the caller) and the call's identity, and
@@ -98,10 +87,11 @@ function grantRefusalFor({ record, call }: { record: ExternalMcpServerRecord; ca
  */
 /** @agent-note Pure: the caller passes the row it already read (the store's repository, once per call) and the admitted call identity; no I/O and no state. */
 export function rosterRefusalFor({ record, call }: { record: ExternalMcpServerRecord | null; call: FederatedCallTarget }, _optional: Record<string, never> = {}): ExternalMcpRevocationReason | null {
-  if (call.origin === undefined || call.origin.kind === "preset") return "unverifiable";
-  if (record === null) return "removed";
-  if (externalMcpAdmissionRevision(record) !== call.origin.admissionRevision) return "changed";
-  if (!record.enabled) return "turned-off";
-  if (isOAuthDisconnected(record)) return "disconnected";
-  return grantRefusalFor({ record, call });
+  return genericRosterRefusalFor({ record: record && {
+    label: record.label, enabled: record.enabled,
+    // Lazy projections preserve identity/state-before-grants refusal ordering.
+    get admissionRevision() { return externalMcpAdmissionRevision(record); },
+    get disconnected() { return isOAuthDisconnected(record); },
+    get grants() { return readExternalMcpToolGrants(record); },
+  }, call });
 }

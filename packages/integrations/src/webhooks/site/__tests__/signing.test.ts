@@ -1,21 +1,7 @@
 import assert from "node:assert/strict";
 import { test, beforeEach, vi } from "vitest";
 
-import { SIGNATURE_VOCABULARY, verifySignature } from "../signing.js";
-import { signPayload as signWebhookPayload, type SignPayloadInput as JiniSignPayloadInput } from "../../signing.js";
-
-interface SignPayloadInput extends Omit<JiniSignPayloadInput, "vocabulary" | "timestampSeconds"> {
-  timestampSeconds?: number;
-}
-
-/** Supply the t/v1 protocol and wall-clock default for existing host callers.
- * @complexity O(raw body bytes), delegated to Jini HMAC-SHA256.
- */
-function signPayload(input: SignPayloadInput, _optional: Record<string, never> = {}): string {
-  return signWebhookPayload({ ...input, vocabulary: SIGNATURE_VOCABULARY,
-    timestampSeconds: input.timestampSeconds ?? Math.floor(Date.now() / 1000),
-  });
-}
+import { signPayload, verifySignature } from "../signing.js";
 
 const secret = Buffer.from("test-signing-secret");
 const rawBody = JSON.stringify({ topic: "post.published", data: { id: "post-1" } });

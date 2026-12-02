@@ -2,6 +2,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { WebhookSubscriptionRecord } from "./types.js";
 
+export const DEFAULT_SIGNATURE_TOLERANCE_SECONDS = 300;
+// Suggested five-minute replay window only: verification still requires an explicit caller choice.
+
 /** Required wire field names, supplied by the host to preserve its existing protocol. */
 export interface SignatureVocabulary { timestampField: string; signatureField: string; }
 export interface SignPayloadInput {
@@ -66,6 +69,8 @@ function parseSignatureHeader(
     if (eq === -1) continue;
     const key = part.slice(0, eq).trim();
     const value = part.slice(eq + 1).trim();
+    // A malformed timestamp fails immediately, regardless of part order; repeated valid timestamps
+    // intentionally let the last one win to preserve the receiver's parsing contract.
     if (key === vocabulary.timestampField) {
       const parsedTimestamp = Number(value);
       if (!Number.isFinite(parsedTimestamp)) return null;
@@ -73,6 +78,7 @@ function parseSignatureHeader(
     } else if (key === vocabulary.signatureField) {
       signatures.push(value);
     }
+    // Unknown keys are ignored.
   }
   if (timestamp === undefined || signatures.length === 0) return null;
   return { timestamp, signatures };

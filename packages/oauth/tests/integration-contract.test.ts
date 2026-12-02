@@ -11,6 +11,7 @@ import { createOAuthDispatcherStub } from './dispatcher-stub.js';
 
 const entries = {
   '.': 'index',
+  './testing': 'testing/index',
   './discovery-policy': 'discovery-policy',
   './dns-pinned-transport': 'dns-pinned-transport',
   './callback-page': 'callback-page',

@@ -44,9 +44,9 @@ uses is a Node built-in.
 ## What you get
 
 **The note store** — `createNoteStore(config)` returns a `NoteStore` whose every method takes the
-`dataDir` to operate in, so one store instance serves many workspaces: `listEntries`,
+`dataDir` to operate in, so one store instance serves many workspaces: `listEntries`, `listActiveEntries`,
 `readEntry`, `upsertEntry`, `deleteEntry`, `updateTreeNode`, `buildTree`,
-`readIndex`/`writeIndex`, `readConfig`/`writeConfig`, `dir`, and an `events` emitter
+`readIndex`/`writeIndex`, `readConfig`/`writeConfig`, `dir`, pure `deriveId`, and an `events` emitter
 carrying `NoteChangeEvent`. Types: `NoteEntry`, `NoteEntrySummary`, `NoteTreeNode`, `NoteStoreConfig`,
 `NoteStoreOptions`, `NoteChangeKind`. `NoteStoreConfigError` is thrown when on-disk config cannot be
 *trusted* (corrupt JSON, permission denied, a directory escaping its data root) — deliberately

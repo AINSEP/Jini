@@ -43,10 +43,18 @@ export interface FederatedApprovalDeps {
   readonly conversationIdForRun?: (required: { runId: string }) => string | undefined;
 }
 
+/** Host can enqueue durable webhooks; no transport or webhook package is imported here. */
+export interface FederatedApprovalWebhookPort {
+  approvalRemembered(required: {
+    principalId: string; connectionId: string; toolName: string;
+    fingerprint: string; scope: "chat" | "always"; grantedAt: string;
+  }, optional?: { scope?: string }): Promise<void>;
+}
+
 export interface FederatedApprovalDiagnostic {
   readonly toolId: string;
   readonly choice: string;
-  readonly stage: "store";
+  readonly stage: "store" | "webhook";
   readonly error: unknown;
 }
 
@@ -62,6 +70,7 @@ export interface FederatedCallConfirmerOptions {
   /** Opaque host storage partition; never interpreted by federation. */
   readonly scope?: string;
   readonly approvals?: FederatedApprovalDeps;
+  readonly webhooks?: FederatedApprovalWebhookPort;
   readonly onPersistenceError?: (required: FederatedApprovalDiagnostic) => void;
 }
 

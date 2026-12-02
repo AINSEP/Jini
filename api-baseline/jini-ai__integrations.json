@@ -737,6 +737,7 @@
    "AGENT_PAUSE_RECHECK_MS": "variable:fe420cdebb",
    "CreateSubscriptionInput": "interface:7919705b61",
    "CreateSubscriptionRequired": "interface:9ba6bf0053",
+   "DEFAULT_SIGNATURE_TOLERANCE_SECONDS": "variable:ae6b1c33c2",
    "DEFAULT_WEBHOOK_REQUEST_TOTAL_DEADLINE_MS": "variable:cfe3de3734",
    "DeleteSubscriptionInput": "interface:8cefaa3915",
    "DeleteSubscriptionRequired": "interface:7afc96cf90",
@@ -845,10 +846,13 @@
  "./webhooks/site/signing": {
   "types": "./dist/webhooks/site/signing.d.ts",
   "symbols": {
+   "DEFAULT_SIGNATURE_TOLERANCE_SECONDS": "variable:ae6b1c33c2",
    "SIGNATURE_VOCABULARY": "variable:d61d2b4f51",
+   "SignPayloadInput": "interface:94c142d44c",
    "VerifySignatureInput": "type:752c77d2a9",
    "WebhookSigner": "interface:d4f0744078",
    "createFixedSecretSigner": "function:3c5e50cdc2",
+   "signPayload": "function:25eb285620",
    "verifySignature": "function:7d799347ec"
   }
  },
@@ -903,6 +907,7 @@
    "WebhooksToolSurfaces": "interface:6cc3e4f1cc",
    "buildWebhooksToolRegistrations": "function:8a0a44a3ea",
    "getWebhooksAgentToolCatalog": "function:27a1ef3956",
+   "toWebhookDeliveryView": "function:5919d91c9f",
    "webhooksDerivedRisk": "variable:b058cd467f"
   }
  }

@@ -43,7 +43,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
 import { randomUUID } from 'node:crypto';
-import { isValidUpsertInput } from './note-upsert.js';
+import { buildUpsertChangeEvent, isValidUpsertInput, resolveUpsertEntryId } from './note-upsert.js';
 import { assertSafeSubdir } from './note-subdir.js';
 
 export interface NoteStoreConfig {
@@ -137,11 +137,14 @@ export class NoteStoreConfigError extends Error {
 export interface NoteStore {
   readonly events: EventEmitter;
   dir(required: { dataDir: string }): string;
+  deriveId(required: { type: string; name: string }): string;
   readConfig(required: { dataDir: string }): Promise<NoteStoreOptions>;
   writeConfig(required: { dataDir: string; patch: Partial<NoteStoreOptions> }): Promise<NoteStoreOptions>;
   readIndex(required: { dataDir: string }): Promise<string>;
   writeIndex(required: { dataDir: string; body: string }, optional?: { silent?: boolean }): Promise<void>;
   listEntries(required: { dataDir: string }): Promise<NoteEntrySummary[]>;
+  /** Active entries are those linked in the host-editable INDEX.md. */
+  listActiveEntries(required: { dataDir: string }): Promise<NoteEntrySummary[]>;
   readEntry(required: { dataDir: string; id: string }): Promise<NoteEntry | null>;
   upsertEntry(required: { dataDir: string; input: NoteUpsertInput }, optional?: { silent?: boolean; source?: string }): Promise<NoteEntry>;
   deleteEntry(required: { dataDir: string; id: string }): Promise<void>;
@@ -326,15 +329,15 @@ function dir(s: NoteStoreState, { dataDir }: { dataDir: string }): string {
   return path.join(dataDir, subdir);
 }
 
-function noteEntryId({ requested, type, name }: { requested: string | undefined; type: string; name: string }): string {
-  if (requested && isValidId(requested)) return requested;
+function deriveId({ state, type, name }: { state: NoteStoreState; type: string; name: string }): string {
+  const safeType = isValidType(state, type) ? type : state.config.defaultType;
   const raw = String(name || '');
   // Each run of non-slug characters becomes one underscore, so one at either end is enough.
   const cleaned = raw
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '').slice(0, 48);
-  if (cleaned.length > 0) return `${type}_${cleaned}`;
+  if (cleaned.length > 0) return `${safeType}_${cleaned}`;
   // FNV-1a 32-bit on the original name — deterministic, dependency-free,
   // and avoids colliding two purely-non-ASCII names on the same fallback slug.
   let h = 0x811c9dc5 >>> 0;
@@ -342,7 +345,7 @@ function noteEntryId({ requested, type, name }: { requested: string | undefined;
     h = (h ^ raw.charCodeAt(i)) >>> 0;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
-  return `${type}_n${h.toString(36)}`;
+  return `${safeType}_n${h.toString(36)}`;
 }
 
 async function containedEntryPath(s: NoteStoreState, { dataDir, id, create }: { dataDir: string; id: string; create: boolean }): Promise<string> {
@@ -447,6 +450,12 @@ async function listEntries(s: NoteStoreState, { dataDir }: { dataDir: string }):
   return out;
 }
 
+async function listActiveEntries({ state, dataDir }: { state: NoteStoreState; dataDir: string }): Promise<NoteEntrySummary[]> {
+  const [entries, indexBody] = await Promise.all([listEntries(state, { dataDir }), readIndex(state, { dataDir })]);
+  const linkedIds = parseIndexLinkIds(indexBody);
+  return entries.filter((entry) => linkedIds.has(entry.id));
+}
+
 async function readEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; id: string }): Promise<NoteEntry | null> {
   try {
     const filePath = await containedEntryPath(s, { dataDir, id, create: false });
@@ -457,6 +466,18 @@ async function readEntry(s: NoteStoreState, { dataDir, id }: { dataDir: string; 
   } catch {
     return null;
   }
+}
+
+function parseIndexLinkIds(indexBody: string): Set<string> {
+  const ids = new Set<string>();
+  for (const line of indexBody.split(/\r?\n/)) {
+    // Group 2 is `([^)]+)` (one-or-more, mandatory), so it is set whenever the line matches.
+    const target = INDEX_LINK_RE.exec(line)?.[2];
+    if (target === undefined || !target.endsWith('.md') || target === INDEX_FILE) continue;
+    const id = target.slice(0, -3);
+    if (isValidId(id)) ids.add(id);
+  }
+  return ids;
 }
 
 async function ensureIndexHasEntry(s: NoteStoreState, { dataDir, id, name, description }: { dataDir: string; id: string; name: string; description: string }): Promise<void> {
@@ -493,7 +514,7 @@ async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   if (!isValidUpsertInput({ name, type, isType: ({ type: candidate }) => isValidType(s, candidate) })) {
     throw new Error('note entry requires `name` and a valid `type`');
   }
-  const id = noteEntryId({ requested: input.id, type, name });
+  const id = resolveUpsertEntryId({ id: input.id, type, name, isId: ({ id }) => isValidId(id), deriveId: (required) => deriveId({ state: s, ...required }) });
   const filePath = await containedEntryPath(s, { dataDir, id, create: true });
   await atomicWriteFile(s, {
     filePath,
@@ -502,10 +523,7 @@ async function upsertEntry(s: NoteStoreState, { dataDir, input }: { dataDir: str
   await ensureIndexHasEntry(s, { dataDir, id, name, description });
   const entry = await readEntry(s, { dataDir, id });
   if (!entry) throw new Error('failed to read note entry after write');
-  if (!silent) emitChange(s, {
-    kind: 'upsert', id: entry.id, name: entry.name, description: entry.description, type: entry.type,
-    ...(source !== undefined ? { source } : {}),
-  });
+  if (!silent) emitChange(s, buildUpsertChangeEvent({ entry }, { source }));
   return entry;
 }
 
@@ -630,11 +648,13 @@ export function createNoteStore(config: NoteStoreConfig, optional: NoteStoreOpti
   return {
     events,
     dir: (required) => dir(s, required),
+    deriveId: (required) => deriveId({ state: s, ...required }),
     readConfig: (required) => readConfig(s, required),
     writeConfig: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => writeConfig(s, required) }),
     readIndex: (required) => readIndex(s, required),
     writeIndex: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => writeIndex(s, required, optional) }),
     listEntries: (required) => listEntries(s, required),
+    listActiveEntries: (required) => listActiveEntries({ state: s, ...required }),
     readEntry: (required) => readEntry(s, required),
     upsertEntry: (required, optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => upsertEntry(s, required, optional) }),
     deleteEntry: (required, _optional = {}) => serializeMutation(s, { dataDir: required.dataDir, operation: () => deleteEntry(s, required) }),

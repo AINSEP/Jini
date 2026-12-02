@@ -17,3 +17,5 @@ export * from './resource-paths.js';
 export * from './sandbox-env.js';
 
 export { inspectManagedDownload, pruneManagedDownloads, removeManagedDownload } from "./download-maintenance.js";
+
+export { createCommandInvocation, createPackageManagerInvocation } from "./command.js";

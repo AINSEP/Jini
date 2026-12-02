@@ -16,6 +16,7 @@ export {
   CUSTOM_CHOICE_VALUE,
   customAnswerExchanges,
   mergeCustomAnswer,
+  splitCustomAnswer,
 } from './custom-answer.js';
 
 function describeAnswer(params: Record<string, unknown>, messages: AskChoiceMessages): Record<string, unknown> {
@@ -168,3 +169,5 @@ function presentFallback({ question, toolId, principalId, pendingQuestions, pres
     throw error;
   }
 }
+
+export { SURFACE_EXCHANGE_ID_PARAM, SURFACE_DISMISSED_PARAM, SURFACE_TYPED_ANSWER_PARAM } from '@jini-ai/core';

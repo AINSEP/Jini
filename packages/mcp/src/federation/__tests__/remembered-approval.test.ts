@@ -24,40 +24,41 @@ function deps(writes: string[]): FederatedApprovalDeps {
 }
 
 function remember(call: FederatedCallConfirmationRequest, choice: "chat" | "always", approvals: FederatedApprovalDeps, { withKeys = true } = {}) {
+  const notified: string[] = [];
   const keys = approvalContext({ context, request: call, approvals: withKeys ? approvals : undefined, fingerprintDomain: "d" });
-  return { done: rememberApproval({ context, request: call, keys, approvals, choice,
-    options: {} }) };
+  return { notified, done: rememberApproval({ context, request: call, keys, approvals, choice,
+    options: { webhooks: { approvalRemembered: async ({ scope }) => { notified.push(scope); } } } }) };
 }
 
 describe("rememberApproval guards", () => {
   for (const choice of ["chat", "always"] as const) {
-    test(`a forged ${choice} choice for a destructive call saves nothing`, async () => {
+    test(`a forged ${choice} choice for a destructive call saves and notifies nothing`, async () => {
       const writes: string[] = [];
-      const { done } = remember({ ...request, destructive: true }, choice, deps(writes));
+      const { notified, done } = remember({ ...request, destructive: true }, choice, deps(writes));
       await done;
-      expect(writes).toEqual([]);
+      expect([writes, notified]).toEqual([[], []]);
     });
 
-    test(`a forged ${choice} choice for a write-shaped call saves nothing`, async () => {
+    test(`a forged ${choice} choice for a write-shaped call saves and notifies nothing`, async () => {
       const writes: string[] = [];
-      const { done } = remember({ ...request, writeShapedInputs: ["sql"] }, choice, deps(writes));
+      const { notified, done } = remember({ ...request, writeShapedInputs: ["sql"] }, choice, deps(writes));
       await done;
-      expect(writes).toEqual([]);
+      expect([writes, notified]).toEqual([[], []]);
     });
 
-    test(`a ${choice} choice without its key saves nothing`, async () => {
+    test(`a ${choice} choice without its key saves and notifies nothing`, async () => {
       const writes: string[] = [];
-      const { done } = remember(request, choice, deps(writes), { withKeys: false });
+      const { notified, done } = remember(request, choice, deps(writes), { withKeys: false });
       await done;
-      expect(writes).toEqual([]);
+      expect([writes, notified]).toEqual([[], []]);
     });
   }
 
-  test("a chat choice with its key saves", async () => {
+  test("a chat choice with its key saves and notifies", async () => {
     const writes: string[] = [];
-    const { done } = remember(request, "chat", deps(writes));
+    const { notified, done } = remember(request, "chat", deps(writes));
     await done;
-    expect(writes).toEqual(["chat.grant"]);
+    expect([writes, notified]).toEqual([["chat.grant"], ["chat"]]);
   });
 
   test("the keys carry the call's fingerprint", () => {

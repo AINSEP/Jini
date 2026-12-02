@@ -2,7 +2,7 @@
  * @module @jini-ai/mcp/agent-install/install
  * Plans and applies registration of a stdio MCP server into external coding
  * agents' own configs (`<cli> mcp install <agent>`): the agent-slug registry,
- * the CLI/JSON/manual install-plan shapes, and the JSON merge primitive.
+ * the CLI/JSON/manual install-plan shapes, and the JSON apply/remove primitives.
  * Pure planning logic; imports no sibling MCP subdirectory.
  */
 // Per-agent MCP registration planner.
@@ -10,7 +10,8 @@
 // `<cli> mcp install <agent>` (and any hosted bootstrap that calls it) wires
 // a stdio MCP server into a coding agent's own configuration. Each agent
 // stores MCP servers differently, so this module maps a single resolved
-// launch spec (command/args/env) onto one of three registration
+// launch spec (command/args/env — the same shape buildMcpInstallPayload
+// produces and the settings UI pastes) onto one of three registration
 // strategies:
 //
 //   - 'cli'    : the agent ships its own `<bin> mcp add/remove/get`. We
@@ -174,10 +175,10 @@ export function planAgentInstall(
   return AGENT_PLANNERS[slug]({ spec, ctx, appData: env.APPDATA });
 }
 
-// --- Pure JSON merge (the heart of the 'json' strategy) -------
+// --- Pure JSON merge / removal (the heart of the 'json' strategy) -------
 
-// CR-007: `JsonInstallPlan` and `applyJsonInstall` are public — a
-// caller-supplied `keyPath`/
+// CR-007: `JsonInstallPlan` is a public shape and `applyJsonInstall` /
+// `removeJsonInstall` are public functions — a caller-supplied `keyPath`/
 // `serverKey` containing `__proto__`, `prototype`, or `constructor` would
 // otherwise let bracket-notation traversal (`cursor[key]`) walk onto (and
 // then assign directly onto) `Object.prototype` or a constructor function,
@@ -249,6 +250,29 @@ function launchesJiniBridge({ entry }: { entry: unknown }): boolean {
   return launch.some(part => typeof part === 'string' && JINI_BRIDGE_SCRIPT.test(part.replaceAll('\\', '/')));
 }
 
+/**
+ * Remove the server entry. Returns the new text, or null when the file did
+ * not exist / had nothing to remove (caller treats null as a no-op). Throws
+ * if `plan.keyPath` / `plan.serverKey` contains a dangerous object-path
+ * segment (CR-007).
+ */
+export function removeJsonInstall({ existingText, plan }: { existingText: string | null; plan: JsonInstallPlan }): string | null {
+  assertSafeJsonInstallPlan(plan);
+  if (existingText == null || existingText.trim() === '') return null;
+  const root = parseJsonObject(existingText, plan.configPath);
+  let cursor: Record<string, unknown> = root;
+  for (const key of plan.keyPath) {
+    const next = cursor[key];
+    if (next == null || typeof next !== 'object' || Array.isArray(next)) {
+      return null;
+    }
+    cursor = next as Record<string, unknown>;
+  }
+  if (!(plan.serverKey in cursor)) return null;
+  delete cursor[plan.serverKey];
+  return `${JSON.stringify(root, null, 2)}\n`;
+}
+
 function parseJsonObject(text: string | null, where: string): Record<string, unknown> {
   if (text == null || text.trim() === '') return {};
   let parsed: unknown;
@@ -262,4 +286,50 @@ function parseJsonObject(text: string | null, where: string): Record<string, unk
     throw new Error(`existing config at ${where} is not a JSON object`);
   }
   return parsed as Record<string, unknown>;
+}
+
+/** Check the installed JSON entry using the installer’s own path and launch contract.
+ * Read failures and stale/disabled entries name the repair without exposing configuration values.
+ * This does not mutate global config or persist a run credential. O(config bytes).
+ */
+export async function verifyJsonAgentInstall(
+  { agentId, spec, ctx, readFile }: { agentId: string; spec: McpLaunchSpec; ctx: PlanContext;
+    readFile: (required: { path: string }) => Promise<string> },
+  _optional: Record<string, never> = {},
+): Promise<void> {
+  const slug = { value: agentId };
+  if (!isAgentSlug(slug)) throw new Error('Unknown MCP agent installation');
+  const plan = planAgentInstall({ slug: slug.value, spec, ctx });
+  if (plan.kind !== 'json') throw new Error('MCP installation does not use a JSON registry');
+  try {
+    assertSafeJsonInstallPlan(plan);
+    const root = parseJsonObject(await readFile({ path: plan.configPath }), plan.configPath);
+    const entry = installedJsonEntry({ root, plan });
+    if (!installedLaunchMatches({ entry, expected: plan.entry })) throw new Error('Invalid bridge entry');
+  } catch {
+    throw new Error(`The assistant's tools are not set up in ${agentId}. Run "mcp install ${agentId}" to repair the bridge entry in ${plan.configPath}, then try again.`);
+  }
+}
+
+function installedJsonEntry({ root, plan }: { root: Record<string, unknown>; plan: JsonInstallPlan }): unknown {
+  let value: unknown = root;
+  for (const key of [...plan.keyPath, plan.serverKey]) {
+    if (!value || typeof value !== 'object' || !Object.hasOwn(value, key)) return undefined;
+    value = (value as Record<string, unknown>)[key];
+  }
+  return value;
+}
+
+function installedLaunchMatches({ entry, expected }: { entry: unknown; expected: unknown }): boolean {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  const actual = entry as Record<string, unknown>;
+  const wanted = expected as Record<string, unknown>;
+  if (actual.disabled === true || actual.command !== wanted.command) return false;
+  return sameArgsAndEnv({ actual, wanted });
+}
+
+/** Args and env match by value; a missing list or map counts as empty. */
+function sameArgsAndEnv({ actual, wanted }: { actual: Record<string, unknown>; wanted: Record<string, unknown> }, _optional = {}): boolean {
+  if (JSON.stringify(actual.args ?? []) !== JSON.stringify(wanted.args ?? [])) return false;
+  return JSON.stringify(actual.env ?? {}) === JSON.stringify(wanted.env ?? {});
 }

@@ -16,7 +16,8 @@
       ".": "node",
       "./discovery-policy": "node",
       "./dns-pinned-transport": "node",
-      "./callback-page": "node"
+      "./callback-page": "node",
+      "./testing": "node"
     }
   },
   "type": "module",
@@ -41,6 +42,11 @@
       "types": "./dist/callback-page.d.ts",
       "import": "./dist/callback-page.js",
       "default": "./dist/callback-page.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
     }
   },
   "files": [

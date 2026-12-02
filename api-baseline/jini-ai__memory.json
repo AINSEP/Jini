@@ -29,14 +29,19 @@
    "VerifyScorecardRow": "interface:7dda891d08",
    "VerifyScorecardRowStatus": "type:c68acc8eca",
    "VerifyStatus": "type:290a89a78c",
+   "buildUpsertChangeEvent": "function:b9028f3fdb",
+   "containsPathSeparatorOrNul": "function:f8c27ef9fc",
    "createExtractionLog": "function:da836a7bfe",
    "createNoteStore": "function:1fb18c8d8e",
    "createVerifyLog": "function:9a3f017940",
    "enforceVerify": "function:1f407fe2ab",
+   "hasInvalidSubdirLength": "function:a4cad75dad",
+   "isMultiSegmentOrAbsoluteWin32Path": "function:2eba77c161",
+   "isReservedRelativeSegment": "function:f3f71deb00",
    "isValidUpsertInput": "function:a08bf4465e",
    "parseEntryFrontmatter": "function:871d235651",
    "renderEntryFrontmatter": "function:19b3463faf",
-   "isValidUpsertInput": "function:a08bf4465e"
+   "resolveUpsertEntryId": "function:de17291322"
   }
  }
 }
