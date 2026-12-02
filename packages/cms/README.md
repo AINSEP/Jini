@@ -36,6 +36,8 @@ Configuration writes only through the injected guarded settings writer; no deliv
 
 | subpath | runtime | contents |
 |---|---|---|
+| `./publish/content/tool-bindings` | universal | `bindPublishContentTools`: lazy tool contributors with a host gateway and the HTTP importer's content-port projection. |
+| `./site-inspection/tool-bindings` | universal | `bindSiteInspectionTools`: host inspection projections and optional guarded live-client bindings; live origin lookup stays request-time. |
 | `.` / `./core` | universal | Content contracts and types, ports, pure domain services, kernel registries. No Express, no `node:*`, no DOM. |
 | `./media` | node | Media services, transform ports and preview policies; versioned media repository and source-conditional rendition guard. |
 | `./media/cover-image` | universal | Read-only cover selection and iterative body projection with injected media metadata. |

@@ -590,3 +590,11 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 |---|---|---|
 | `@jini-ai/http-kit/admin/request-ports` | universal | `bindAdminRequestPorts`: framework-neutral workspace/auth order, request-local grants, phased failures and forwarding; all host services injected. |
 | `@jini-ai/http-kit/admin/request-auth` | universal | `bindAdminRequestAuth`: authenticated principal and credential-kind readers over injected request storage. |
+
+## Site operations host bindings
+
+| Need | Entry point | Host supplies |
+|---|---|---|
+| Publish-content tools and lazy contributors | `@jini-ai/cms/publish/content/tool-bindings` (`bindPublishContentTools`) | Route projection, gateway, trust protocol, content ports, readiness copy and optional HTTP importer projection. |
+| Inspection tools and lazy contributors | `@jini-ai/cms/site-inspection/tool-bindings` (`bindSiteInspectionTools`) | Inspection projection and optional guarded live-client/origin projection; origins stay fresh for each call. |
+| Source-control credential writes and setup | `@jini-ai/devops/source-control/site/credential-bindings` (`bindSourceControlCredentials`) | Credential validation/scoping, provider builder, secure-card transport, product URI and copy; repository/key/caller dependencies arrive per request. |

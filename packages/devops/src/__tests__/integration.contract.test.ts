@@ -6,6 +6,7 @@ import { expect, test } from 'vitest';
 import * as sourceControl from '../source-control/entry.js';
 import * as staticExport from '../static-export/entry.js';
 import * as electron from '../packaging/electron/entry.js';
+import { bindSourceControlCredentials, bindSourceControlCredentialStore } from '../source-control/site/credential-bindings.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const subpaths = {
@@ -16,6 +17,17 @@ const subpaths = {
   './packaging/electron': 'packaging/electron/entry',
   './packaging/electron/typescript': 'packaging/electron/typescript',
 };
+
+test('publishes the credential host binding factories with universal runtime metadata', () => {
+  expect(typeof bindSourceControlCredentials).toBe('function');
+  expect(typeof bindSourceControlCredentialStore).toBe('function');
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const entry = 'source-control/site/credential-bindings';
+  expect(manifest.jini.entries[`./${entry}`]).toBe('universal');
+  expect(manifest.exports[`./${entry}`]).toEqual({
+    types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js`,
+  });
+});
 
 test('each extracted subpath has matching declarations, ESM and runtime metadata', () => {
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));

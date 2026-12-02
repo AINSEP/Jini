@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { SqlFormDeliveryRepo, SqlFormPullLeaseRepo, SqlFormSubmissionReceiptRepo } from '../forms/sql/index.js';
+import { bindPublishContentTools } from '../publish/content/tool-bindings.js';
+import { bindSiteInspectionTools } from '../site-inspection/tool-bindings.js';
 
 const packageRoot = new URL('../../', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8')) as {
@@ -11,6 +13,17 @@ const manifest = JSON.parse(readFileSync(new URL('package.json', packageRoot), '
   peerDependencies: Record<string, string>;
   peerDependenciesMeta: Record<string, { optional: boolean }>;
 };
+
+it('publishes site operations host binding factories with universal runtime metadata', () => {
+  expect(typeof bindPublishContentTools).toBe('function');
+  expect(typeof bindSiteInspectionTools).toBe('function');
+  for (const entry of ['publish/content/tool-bindings', 'site-inspection/tool-bindings']) {
+    expect(manifest.jini.entries[`./${entry}`]).toBe('universal');
+    expect(manifest.exports[`./${entry}`]).toEqual({
+      types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js`,
+    });
+  }
+});
 
 it('keeps exports and entry runtime metadata synchronized', () => {
   expect(Object.keys(manifest.exports).sort()).toEqual(Object.keys(manifest.jini.entries).sort());

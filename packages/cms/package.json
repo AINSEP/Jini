@@ -863,7 +863,9 @@
       "./redirects/express": "node",
       "./redirects/spa": "universal",
       "./redirects/host-config": "universal",
-      "./seo/dom": "browser"
+      "./seo/dom": "browser",
+      "./publish/content/tool-bindings": "universal",
+      "./site-inspection/tool-bindings": "universal"
     },
     "isolation": {
       "domains": {
@@ -5685,6 +5687,16 @@
       "types": "./dist/seo/dom/index.d.ts",
       "import": "./dist/seo/dom/index.js",
       "default": "./dist/seo/dom/index.js"
+    },
+    "./publish/content/tool-bindings": {
+      "types": "./dist/publish/content/tool-bindings.d.ts",
+      "import": "./dist/publish/content/tool-bindings.js",
+      "default": "./dist/publish/content/tool-bindings.js"
+    },
+    "./site-inspection/tool-bindings": {
+      "types": "./dist/site-inspection/tool-bindings.d.ts",
+      "import": "./dist/site-inspection/tool-bindings.js",
+      "default": "./dist/site-inspection/tool-bindings.js"
     }
   },
   "files": [
