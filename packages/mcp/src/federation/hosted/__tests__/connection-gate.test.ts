@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { ToolInputError } from "@jini-ai/core";
 import { hostedGate, hostedOrigin, hostedRow } from "../../__tests__/hosted-gate.fixture.js";
 import { externalMcpAdmissionRevision } from "../access.js";
 import { rosterRefusalFor } from "../revocation.js";
@@ -48,4 +49,22 @@ test("unreadable rows fail closed and reveal driver detail only to diagnostics",
   const gate = hostedGate({ read: async () => { throw error; }, logUnreadableRow: event => { diagnostics.push(event); } });
   await expect(gate("service", call)).rejects.toMatchObject({ message: "refused:unverifiable", refusal: { label: null, reason: "unverifiable" } });
   expect(diagnostics).toEqual([{ connectionId: "service", error }]);
+});
+
+test("an active provisioning plugin offers access recovery until its source is enabled again", async () => {
+  let record = { ...hostedRow, provisionedByPluginId: "plugin-documents", enabled: false };
+  const reads: unknown[] = [];
+  const gate = hostedGate({ read: async input => { reads.push(input); return record; } });
+  const target = { ...call, origin: { kind: "roster" as const, admissionRevision: externalMcpAdmissionRevision(record) } };
+  await expect(gate("service", target)).rejects.toBeInstanceOf(ToolInputError);
+  await expect(gate("service", target)).rejects.toThrow(new Error("review plugin access"));
+  record = { ...record, enabled: true };
+  await expect(gate("service", target)).resolves.toBe("current-grants-checked");
+  expect(reads).toEqual(Array.from({ length: 3 }, () => ({ workspaceId: "workspace", serverId: "service" })));
+});
+
+test("preset provenance still refuses an OAuth source awaiting reauthorization", async () => {
+  const gate = hostedGate({ read: async () => ({ ...hostedRow, authMode: "oauth", oauthStatus: "needs_reauth" }) });
+  await expect(gate("service", { ...call, origin: { kind: "preset" } }))
+    .rejects.toThrow(new Error("reauth required"));
 });
