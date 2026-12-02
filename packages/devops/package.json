@@ -175,6 +175,7 @@
       "./source-control/site/tool-registrations": "universal",
       "./backup/site/share-database/projection": "node",
       "./backup/site/backup-service": "universal",
+      "./backup/site/service-bindings": "node",
       "./backup/site/tool-registrations": "universal",
       "./deploy/react/hooks/use-publish-credentials.hooks": "browser",
       "./deploy/react/hooks/use-static-publish.hooks": "browser"
@@ -996,6 +997,11 @@
     "./backup/site/share-database/projection": {
       "types": "./dist/backup/site/share-database/projection.d.ts",
       "import": "./dist/backup/site/share-database/projection.js"
+    },
+    "./backup/site/service-bindings": {
+      "types": "./dist/backup/site/service-bindings.d.ts",
+      "import": "./dist/backup/site/service-bindings.js",
+      "default": "./dist/backup/site/service-bindings.js"
     },
     "./backup/site/backup-service": {
       "types": "./dist/backup/site/backup-service.d.ts",

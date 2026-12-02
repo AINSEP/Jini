@@ -7,6 +7,8 @@ All subpaths declare the Node runtime. The root entry is a domain marker.
 
 | Subpath | Required dependencies and policy | Main exports |
 | --- | --- | --- |
+| `./backup/site/service-bindings` | Credential/provider ports; host archive and database policy; filesystem/key status; clock, logging and product copy | `createSiteBackupServiceBindings`, `SiteBackupServiceBindings` (node) |
+| `./backup/site/tool-registrations` | Host descriptions, metadata, parsers, service handlers and safe error constructors | `bindSiteBackupTools`, `createSiteBackupCatalog`, `createSiteBackupModelFacingErrors`, `siteBackupDerivedRisk` (universal) |
 | `./deploy` | Targets; reachability fetch; polling clock/sleep; host toolkit and credentials | `publishDeploy`, `createDeployPublishToolRegistration`, naming, redirect and reachability helpers; `DeployTargetModule`, `DeployHostKit` |
 | `./source-control` | Trusted catalog, descriptor filename/extensions, guarded HTTP/fetch, error descriptions, credentials, exporter, unique artifact layout and IDs | Provider registry/build/selection helpers, `createSourceControlProviderKit`, `repositoryTargetError`, `previewCommitExport`, `commitSiteToSourceControl` |
 | `./static-export` | Manifest, app session, artifact writer, object fetch, asset/theme inventory/layout, asset URL prefixes, request headers, security and error-page policies | `exportSite`, path/base-path/asset/redirect transforms, `firstExportFailure` |
