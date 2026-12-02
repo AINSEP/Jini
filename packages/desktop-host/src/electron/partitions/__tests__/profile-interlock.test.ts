@@ -84,7 +84,7 @@ describe('acquireSiteSession and siteSession', () => {
     const file = '/profile/partition-interlock/holders/200-c8ab.json';
     const record = JSON.parse(await w.fs.readFile({ path: file })) as Record<string, unknown>;
     w.fs.writeFileSync({ path: file, data: JSON.stringify({ ...record, intents: [DIR], held: [] }) });
-    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR, maintenance: 'skipped-other-holder' });
     expect(maintenance).toEqual([]);
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
   });
@@ -128,7 +128,7 @@ describe('acquireSiteSession and siteSession', () => {
       if (op === 'read' && file === target && ++reads === 2)
         w.fs.writeFileSync({ path: target, data: JSON.stringify({ v: 1, lockToken: 'x', target: null, seq: 2 }) });
     };
-    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR, maintenance: 'ran' });
     expect(reads).toBe(2);
     expect(w.clock.mono()).toBe(50);
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
@@ -141,7 +141,7 @@ describe('acquireSiteSession and siteSession', () => {
     w.fs.gate = async (op, file) => {
       if (op === 'read' && file === target && ++reads === 1) throw new Error('disk offline');
     };
-    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR, maintenance: 'ran' });
     expect(reads).toBe(2);
     expect(w.clock.mono()).toBe(50);
   });
@@ -153,7 +153,7 @@ describe('acquireSiteSession and siteSession', () => {
       v: 1, lockToken: 'old', target: scenario === 'other-target' ? 'site-other' : DIR, seq: 2,
     }) });
     if (scenario !== 'free-lock') w.lock.owners.set('/profile/partition-interlock/writer.lock', 'current');
-    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR, maintenance: 'ran' });
     expect(w.clock.mono()).toBe(0);
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
   });
@@ -181,7 +181,7 @@ describe('acquireSiteSession and siteSession', () => {
       if (op === 'rename' && target.endsWith('/100-64ab.json') && ++publishes === 2)
         throw Object.assign(new Error('full'), { code: 'ENOSPC' });
     };
-    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR });
+    expect(await self.interlock.acquireSiteSession({ partition: P, subjectDir: '/s' })).toEqual({ state: 'held', partition: DIR, maintenance: 'ran' });
     expect(self.interlock.siteSession({ partition: P })).toEqual({ partition: P });
     expect(await self.interlock.readHoldersStrict()).toMatchObject({ state: 'ok', value: [{ intents: [DIR], held: [] }] });
     expect(self.logs).toEqual([{ event: 'held-publish-failed', partition: DIR, detail: 'ENOSPC' }]);
@@ -201,7 +201,7 @@ describe('acquireSiteSession and siteSession', () => {
     expect(calls).toEqual([{ partition: DIR, subjectDir: '/first', reason: 'reacquired' }]);
     gate.resolve();
     await rejected;
-    expect(await second).toEqual({ state: 'held', partition: DIR });
+    expect(await second).toEqual({ state: 'held', partition: DIR, maintenance: 'ran' });
     expect(calls).toEqual([
       { partition: DIR, subjectDir: '/first', reason: 'reacquired' },
       { partition: DIR, subjectDir: '/retry', reason: 'reacquired' },
