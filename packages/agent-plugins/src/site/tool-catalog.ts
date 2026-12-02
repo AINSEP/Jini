@@ -16,7 +16,8 @@ export function createAgentPluginGuidanceCatalog(required: { permission: string;
   }];
 }
 
-export const agentPluginGuidanceRisk = new Map<string, AgentToolSideEffect>([["load_agent_plugin", "none"]]);
+/** Never mutated after construction; typed read-only like every other `derivedRisk` slice (`DerivedRiskByToolId`). */
+export const agentPluginGuidanceRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map([["load_agent_plugin", "none"]]);
 
 type InstallCatalogInput = {
   permission: string;
