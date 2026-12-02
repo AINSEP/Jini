@@ -3,6 +3,7 @@
  * `invalid` is always injected by the host, so wire codes and wording stay the host's;
  * this module mints no error class.
  */
+import { isAbsolute } from 'node:path';
 
 /** The host's refusal factory; its error is thrown for every rejected input. */
 export interface InvalidRequestPort {
@@ -24,7 +25,41 @@ export function parseRequestObject(
   return requireObject({ value: parsed }, { invalid });
 }
 
+/**
+ * Unknown fields fail before any file is opened; sensitive input cannot become an accidental
+ * future option.
+ */
+export function assertKnownFields(
+  { record, fields }: { record: Record<string, unknown>; fields: readonly string[] },
+  { invalid }: InvalidRequestPort,
+): void {
+  if (Object.keys(record).some(field => !fields.includes(field))) throw invalid();
+}
+
 export function requireObject({ value }: { value: unknown }, { invalid }: InvalidRequestPort): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
   return value as Record<string, unknown>;
+}
+
+/** Non-empty after trim and free of NUL bytes. */
+export function requireString({ value }: { value: unknown }, { invalid }: InvalidRequestPort): string {
+  if (typeof value !== 'string' || value.trim().length === 0 || value.includes('\0')) throw invalid();
+  return value;
+}
+
+/** Absolute and free of `..` segments on both separators, so a request cannot walk out of the
+ * directory it names (Windows accepts `/` and `\`; drive and UNC roots stay absolute).
+ */
+export function requireAbsolutePath(
+  { value }: { value: unknown },
+  { invalid, isAbsolute: absolute = isAbsolute }: InvalidRequestPort & { isAbsolute?: (path: string) => boolean },
+): string {
+  const path = requireString({ value }, { invalid });
+  if (!absolute(path) || path.split(/[\\/]/).includes('..')) throw invalid();
+  return path;
+}
+
+export function requirePositiveInt({ value }: { value: unknown }, { invalid }: InvalidRequestPort): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) throw invalid();
+  return value;
 }

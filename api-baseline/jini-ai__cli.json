@@ -63,7 +63,12 @@
    "structuredHttpFailure": "function:27fff7663f",
    "surfaceFetchError": "function:342fbbf3d3",
    "versionCommand": "function:5235307d3a",
-   "watchRunEvents": "function:396f7a92f2"
+   "watchRunEvents": "function:396f7a92f2",
+   "CommandRegistryToken": "variable:a9ee4127f2",
+   "coerceCliValue": "function:5cd6783363",
+   "introspectProgram": "function:f333b9ce96",
+   "parsePortValue": "function:84ae307cb5",
+   "toMcpTools": "function:f019e4ca20"
   }
  },
  "./introspection": {

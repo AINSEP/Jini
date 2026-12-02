@@ -94,3 +94,13 @@ export async function authorizeMenuHtml(
 export function menuIdParam({ params }: { params: Record<string, string | undefined> }, _options: Record<string, never> = {}): string {
   return String(params.menuId ?? "");
 }
+
+/**
+ * The authenticated principal's id, recorded as the write's actor.
+ *
+ * @complexity O(1).
+ */
+export function menuActorId({ context }: { context: MenuRoutePrincipal | undefined }, _options: Record<string, never> = {}): string {
+  if (!context) throw new Error("menus admin route has no authenticated principal");
+  return context.id;
+}

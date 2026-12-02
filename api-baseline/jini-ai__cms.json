@@ -92,7 +92,8 @@
    "toAdminMenuDto": "function:fce26a4af3",
    "toAdminMenuListResponse": "function:8e006c2f02",
    "toAdminMenuResponse": "function:e11707c207",
-   "toAdminTrashMenuResponse": "function:84a8a19808"
+   "toAdminTrashMenuResponse": "function:84a8a19808",
+   "toAdminMenuBindingDto": "function:03e0892771"
   }
  },
  "./admin-http/http/newsletter": {
@@ -103,7 +104,8 @@
    "NewsletterErrorMapper": "type:f35629b833",
    "NewsletterErrorResponse": "interface:18ec13bd17",
    "NewsletterList": "interface:4f95d2f746",
-   "NewsletterSubscription": "interface:288e33cb32"
+   "NewsletterSubscription": "interface:288e33cb32",
+   "toDataResponse": "function:abeca70a78"
   }
  },
  "./admin-http/http/plugin-hook-error": {
@@ -151,7 +153,8 @@
    "toAdminRedirectHitStatsResponse": "function:e39a836873",
    "toAdminRedirectImportResponse": "function:00ed99768f",
    "toAdminRedirectListResponse": "function:a3c5ea6d71",
-   "toAdminRedirectResponse": "function:6b9d17f992"
+   "toAdminRedirectResponse": "function:6b9d17f992",
+   "toAdminRedirectHitStatsDto": "function:9c6d7cdded"
   }
  },
  "./admin-http/http/trash": {
@@ -291,7 +294,8 @@
    "readProbeRequestFields": "function:976ff43992",
    "resolveProbeCredentialOrReject": "function:fccb33aad8",
    "resolveTestAgentOutcome": "function:a0fcd73fa0",
-   "supportedProtocolOrReject": "function:b5c812abf5"
+   "supportedProtocolOrReject": "function:b5c812abf5",
+   "probeCredentialRequest": "function:cb1821053d"
   }
  },
  "./admin-http/routes/assistant/get-chat-attachment": {
@@ -612,6 +616,13 @@
  "./admin-http/routes/external-mcp/oauth": {
   "types": "./dist/admin-http/routes/external-mcp/oauth.d.ts",
   "symbols": {
+   "createExternalMcpBrowserSignInRoute": "function:330ff7a06f",
+   "externalMcpBrowserSignInRoute": "variable:c76092eecb",
+   "externalMcpOAuthConnectRoute": "variable:7120d97c75",
+   "externalMcpOAuthPollRoute": "variable:30a5c0fa19",
+   "externalMcpSharedListRoute": "variable:8ac277540c",
+   "externalMcpSharedLocalRoute": "variable:23b8e62933",
+   "externalMcpSharedSelectRoute": "variable:75cff69357"
   }
  },
  "./admin-http/routes/external-mcp/oauth-disconnect": {
@@ -626,6 +637,7 @@
  "./admin-http/routes/external-mcp/probe": {
   "types": "./dist/admin-http/routes/external-mcp/probe.d.ts",
   "symbols": {
+   "externalMcpProbeRoute": "variable:8263b4a31c"
   }
  },
  "./admin-http/routes/external-mcp/put": {
@@ -722,7 +734,8 @@
   "types": "./dist/admin-http/routes/forms/write-error.d.ts",
   "symbols": {
    "FormsWriteErrorAnswer": "interface:95865ad6fe",
-   "rejectFormsWriteError": "function:14a7a0058a"
+   "rejectFormsWriteError": "function:14a7a0058a",
+   "formsWriteErrorAnswer": "function:6f55de8d9f"
   }
  },
  "./admin-http/routes/fs-files/custom-root": {
@@ -856,7 +869,8 @@
    "MediaGridRouteDeps": "interface:0c4fdb76b5",
    "MediaGridRouteInput": "interface:037cc7ff21",
    "MediaGridSummary": "interface:86662a44b2",
-   "mediaGridRoute": "variable:dc83e48bfd"
+   "mediaGridRoute": "variable:dc83e48bfd",
+   "parseMediaGridInput": "function:ea40d22a08"
   }
  },
  "./admin-http/routes/media/import-url": {
@@ -922,7 +936,8 @@
    "mediaActorId": "function:45258bdf92",
    "mediaIdParam": "function:b265d30368",
    "rejectMediaError": "function:33f5e50b09",
-   "rejectMediaNotFound": "function:fb2a29b890"
+   "rejectMediaNotFound": "function:fb2a29b890",
+   "principalOf": "function:8f9b6b6d03"
   }
  },
  "./admin-http/routes/media/stored-media-response": {
@@ -1071,7 +1086,8 @@
    "authorizeMenus": "function:f31ff58e06",
    "mapMenuError": "function:cd3be1e8f2",
    "menuIdParam": "function:9a7a808f8c",
-   "rejectMenuError": "function:05200eab32"
+   "rejectMenuError": "function:05200eab32",
+   "menuActorId": "function:44662c4008"
   }
  },
  "./admin-http/routes/menus/update-tree": {
@@ -1258,7 +1274,9 @@
    "folderPluginInstallPreviewRoute": "variable:0088a1d681",
    "folderPluginInstallRoute": "variable:244bf1f0a6",
    "zipPluginInstallPreviewRoute": "variable:b28bac4f57",
-   "zipPluginInstallRoute": "variable:93522f9a89"
+   "zipPluginInstallRoute": "variable:93522f9a89",
+   "pluginInstallErrorStatus": "function:35ddaedcc8",
+   "zipParserRefusal": "function:d17905ade3"
   }
  },
  "./admin-http/routes/plugins/list": {
@@ -8571,6 +8589,25 @@
    "WorkspaceTables": "interface:946ece707f",
    "WorkspacesTable": "interface:7ee61024eb",
    "workspaceRepoFor": "function:601af3e42b"
+  }
+ },
+ "./admin-http/http/forms-write-error": {
+  "types": "./dist/admin-http/http/forms-write-error.d.ts",
+  "symbols": {
+   "formsWriteErrorWire": "function:8644332265"
+  }
+ },
+ "./admin-http/routes/assistant/execution-request-fields": {
+  "types": "./dist/admin-http/routes/assistant/execution-request-fields.d.ts",
+  "symbols": {
+   "readOptionalString": "function:5be207b4f4",
+   "validateSupportedProtocol": "function:8a9f6350a4"
+  }
+ },
+ "./admin-http/routes/posts/revision-thinning": {
+  "types": "./dist/admin-http/routes/posts/revision-thinning.d.ts",
+  "symbols": {
+   "createRevisionThinningRoutes": "function:c59e8aa87e"
   }
  }
 }

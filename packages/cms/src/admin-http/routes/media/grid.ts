@@ -123,7 +123,7 @@ function readMode({ query }: { query: Record<string, unknown> }, _optional: Reco
  * decoded cursor or an exact `itemId`. Anything malformed is a plain 400 before any storage call.
  * @complexity O(n) in the bounded cursor length.
  */
-function parseMediaGridInput({ query }: { query: Record<string, unknown> }, _optional: Record<string, never> = {}): MediaGridInput {
+export function parseMediaGridInput({ query }: { query: Record<string, unknown> }, _optional: Record<string, never> = {}): MediaGridInput {
   const tab = oneOf({ value: query.tab, allowed: TABS, error: "tab must be all, images, videos or trash" });
   const orderBy = oneOf({ value: query.orderBy, allowed: ORDERS, error: "orderBy must be created or alphabetical" });
   return { tab, orderBy, limit: readLimit({ value: query.limit }), ...readMode({ query }) };

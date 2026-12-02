@@ -24,7 +24,7 @@ function readFolderSource({ source }: { source: unknown }, _optional = {}): { ok
   return { ok: true, sourceDir: folder.path };
 }
 
-function zipParserRefusal({ error, uploadLimitText }: { error: unknown; uploadLimitText: string }, _optional = {}): InstallRefusal {
+export function zipParserRefusal({ error, uploadLimitText }: { error: unknown; uploadLimitText: string }, _optional = {}): InstallRefusal {
   return error !== null && typeof error === 'object' && 'type' in error && error.type === 'entity.too.large'
     ? { status: 413, code: 'PLUGIN_PACKAGE_TOO_LARGE', error: uploadLimitText }
     : { status: 400, code: 'PLUGIN_ARCHIVE_INVALID', error: 'ZIP upload could not be read.' };
@@ -76,7 +76,7 @@ async function handleInstall({ raw, route, deps, context, authorize }: {
   return routeReply({ status: route.preview ? 200 : 201, body: { plugin: result } });
 }
 
-function pluginInstallErrorStatus({ code }: { code: string }, _optional = {}): number {
+export function pluginInstallErrorStatus({ code }: { code: string }, _optional = {}): number {
   if (code === 'PLUGIN_INSTALL_RECOVERY_REQUIRED') return 500;
   return conflicts.has(code) ? 409 : 400;
 }

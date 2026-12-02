@@ -16,6 +16,7 @@ describe('@jini-ai/cli barrel', () => {
     expect('sanitizeUntrustedText' in jiniCli).toBe(false);
     expect(typeof jiniCli.renderUsage).toBe('function');
     expect(typeof jiniCli.CommandRegistry).toBe('function');
+    expect(jiniCli.CommandRegistryToken).toBeDefined();
     expect(typeof jiniCli.registerRunCommands).toBe('function');
     expect(typeof jiniCli.runGetCommand).toBe('function');
     expect(typeof jiniCli.registerDaemonCommands).toBe('function');

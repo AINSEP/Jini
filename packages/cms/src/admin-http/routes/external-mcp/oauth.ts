@@ -45,7 +45,7 @@ export function registerExternalMcpOAuthConnectRoutes(required: {
  * @complexity O(1) plus the existing bounded connect/discovery work for one connection.
  */
 function registerExternalMcpBrowserSignInRoute(required: Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0], _optional = {}): void {
-  required.mountRaw({ spec: { ...externalMcpBrowserSignInRoute, path: required.browserPath }, authorization: "direct",
+  required.mountRaw({ spec: createExternalMcpBrowserSignInRoute({ path: required.browserPath }), authorization: "direct",
     before: async (facts, next) => {
       facts.noStore({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
       await runWithExternalMcpRateLimit({ deps: facts.rate, run: async () => {
@@ -109,4 +109,10 @@ function sendExternalMcpOAuthError({ error, json, incident, required }: {
   const reply = externalMcpErrorStatus({ error, deps: required.errors });
   if (reply) { json(reply.body, reply.status); return; }
   incident(error, { operation: required.operation, code: "INTERNAL_ERROR" });
+}
+
+export { externalMcpBrowserSignInRoute, externalMcpOAuthConnectRoute, externalMcpOAuthPollRoute, externalMcpSharedListRoute, externalMcpSharedLocalRoute, externalMcpSharedSelectRoute };
+
+export function createExternalMcpBrowserSignInRoute({ path }: { path: string }, _optional = {}): typeof externalMcpBrowserSignInRoute & { path: string } {
+  return { ...externalMcpBrowserSignInRoute, path };
 }

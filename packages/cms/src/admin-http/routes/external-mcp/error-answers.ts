@@ -5,7 +5,13 @@ export function invalidServerAnswer({ err }: { err: ExternalMcpFieldError }, _op
   return { status: 400, body: { error: err.message, code: 'INVALID_MCP_SERVER', details: { field: err.field } } };
 }
 
-/** Missing or rotated storage keys need an actionable refusal on every OAuth surface. */
+/**
+ * Same status and code `routes/external-mcp/put.ts` already answers with for this class, so an
+ * admin client has one contract to handle rather than two. It matters here because the routes
+ * that still surface it — connect and the callback, which must OPEN the blob to authenticate to
+ * the token endpoint — otherwise fall through to a bare 500 "internal error", which tells an
+ * operator whose site key has rotated nothing about the one thing they can act on.
+ */
 export function secretStoreAnswer({ err }: { err: { message: string } }, _optional = {}) {
   return { status: 503, body: { error: err.message, code: 'SECRET_STORE_UNCONFIGURED' } };
 }

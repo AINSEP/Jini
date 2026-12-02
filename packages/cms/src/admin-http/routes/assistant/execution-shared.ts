@@ -1,3 +1,4 @@
+import { readOptionalString, validateSupportedProtocol } from "./execution-request-fields.js";
 import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import type { RuntimeAgentDef, RuntimeModelOption } from "@jini-ai/core/contracts/agents";
 import type { AssistantProbeVerdictDto } from "@jini-ai/core/contracts/site/cms-assistant";
@@ -8,10 +9,6 @@ import type { ProbeCredentialResolution, ResolveProbeCredentialInput } from "./s
 const SUPPORTED_EXECUTION_PROTOCOLS = ["anthropic", "openai", "azure", "google"] as const;
 export type SupportedExecutionProtocol = (typeof SUPPORTED_EXECUTION_PROTOCOLS)[number];
 
-/** Non-string body values keep the caller's fallback, without trimming or coercion. */
-function readOptionalString<F>({ value, fallback }: { value: unknown; fallback: F }, _optional = {}): string | F {
-  return typeof value === "string" ? value : fallback;
-}
 
 /**
  * @file Shared guards, types and pure decisions for the four "Execution mode" probe route specs
@@ -104,9 +101,8 @@ export function readProbeRequestFields({ rawBody }: { rawBody: unknown }, _optio
 
 /** Refuses an unsupported provider protocol with the shared flat 400 body; narrows it otherwise. @complexity O(1). */
 export function supportedProtocolOrReject({ protocol }: { protocol: string }, _optional: Record<string, never> = {}): SupportedExecutionProtocol {
-  if (!SUPPORTED_EXECUTION_PROTOCOLS.includes(protocol as SupportedExecutionProtocol)) {
-    rejectRoute({ status: 400, error: `protocol must be one of ${SUPPORTED_EXECUTION_PROTOCOLS.join("|")}`, code: "VALIDATION_ERROR" });
-  }
+  const failure = validateSupportedProtocol({ protocol });
+  if (failure) rejectRoute({ status: 400, ...failure });
   return protocol as SupportedExecutionProtocol;
 }
 
@@ -117,13 +113,10 @@ export function supportedProtocolOrReject({ protocol }: { protocol: string }, _o
  * @complexity O(1) plus the injected chokepoint.
  */
 export async function resolveProbeCredentialOrReject(
-  { resolve, fields, principalId }: { resolve: ResolveProbeCredentialFn; fields: ProbeRequestFields; principalId: string },
+  { resolve, request }: { resolve: ResolveProbeCredentialFn; request: Required<ResolveProbeCredentialInput> },
   _optional: Record<string, never> = {},
 ): Promise<{ apiKey: string; baseUrl: string }> {
-  const credential = await resolve({
-    requestedBaseUrl: fields.baseUrl, typedKey: fields.typedKey,
-    useStoredCredential: fields.useStoredCredential, useAdminStoredCredential: fields.useAdminStoredCredential, principalId,
-  });
+  const credential = await resolve(request);
   if (!credential.ok) rejectRoute({ status: 400, error: credential.failure.error, code: credential.failure.code });
   return { apiKey: credential.apiKey, baseUrl: credential.baseUrl };
 }
@@ -187,5 +180,16 @@ export function resolveTestAgentOutcome({ agent, model }: { agent: ExecutionDete
   return {
     ok: true,
     message: describeAgent({ agent }) + (model ? ` is installed and authenticated, and offers '${model}'.` : " is installed and authenticated."),
+  };
+}
+
+/** The credential request a probe sends: body facts plus the SESSION principal, never one from the body. @complexity O(1). */
+export function probeCredentialRequest(
+  { fields, principalId }: { fields: ProbeRequestFields; principalId: string },
+  _optional: Record<string, never> = {},
+): Required<ResolveProbeCredentialInput> {
+  return {
+    requestedBaseUrl: fields.baseUrl, typedKey: fields.typedKey,
+    useStoredCredential: fields.useStoredCredential, useAdminStoredCredential: fields.useAdminStoredCredential, principalId,
   };
 }

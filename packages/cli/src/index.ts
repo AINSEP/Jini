@@ -8,7 +8,7 @@
  * This barrel itself registers nothing against `CommandRegistry` — see the
  * NOTE below for `main.ts`, this package's own bootable entrypoint, which does.
  */
-export { parseFlags, positionalArgs, type FlagValue, type ParsedFlags, type ParseFlagsOptions, type PositionalArgsOptions } from './flags.js';
+export { parseFlags, positionalArgs, type FlagValue, type ParsedFlags, type ParseFlagsOptions, type PositionalArgsOptions, coerceCliValue, parsePortValue } from './flags.js';
 export * from './request-fields.js';
 export * from './daemon-url.js';
 export * from './errors.js';
@@ -29,3 +29,6 @@ export * from './local-daemon-discovery.js';
 // imported for real (guarded so that merely importing its named `main` export does not trigger
 // that side effect — see `main.ts`'s own module doc) — bundling it into this barrel would mean
 // `import '@jini-ai/cli'` could start behaving like a CLI invocation.
+
+export { CommandRegistryToken } from "./tokens.js";
+export { introspectProgram, toMcpTools } from "./introspection.js";

@@ -861,7 +861,11 @@
       "./redirects/express": "node",
       "./redirects/spa": "universal",
       "./redirects/host-config": "universal",
-      "./seo/dom": "browser"
+      "./seo/dom": "browser",
+      "./admin-http/routes/assistant/execution-request-fields": "universal",
+      "./admin-http/http/forms-write-error": "universal",
+      "./admin-http/routes/posts/revision-thinning": "universal",
+      "./admin-http/routes/external-mcp/provider-refusal": "universal"
     },
     "isolation": {
       "domains": {
@@ -1410,7 +1414,8 @@
         "./react/posts/post-editor-input.rules": "posts",
         "./react/publish-content/hooks/publish-content-confirm.rules": "publish",
         "./react/publish-content/hooks/use-publish-content-confirm.hooks": "publish",
-        "./react/media": "media"
+        "./react/media": "media",
+        "./admin-http/http/forms-write-error": "forms"
       }
     },
     "optionalPeers": {
@@ -5673,6 +5678,26 @@
       "types": "./dist/seo/dom/index.d.ts",
       "import": "./dist/seo/dom/index.js",
       "default": "./dist/seo/dom/index.js"
+    },
+    "./admin-http/routes/external-mcp/provider-refusal": {
+      "types": "./dist/admin-http/routes/external-mcp/provider-refusal.d.ts",
+      "import": "./dist/admin-http/routes/external-mcp/provider-refusal.js",
+      "default": "./dist/admin-http/routes/external-mcp/provider-refusal.js"
+    },
+    "./admin-http/routes/assistant/execution-request-fields": {
+      "types": "./dist/admin-http/routes/assistant/execution-request-fields.d.ts",
+      "import": "./dist/admin-http/routes/assistant/execution-request-fields.js",
+      "default": "./dist/admin-http/routes/assistant/execution-request-fields.js"
+    },
+    "./admin-http/http/forms-write-error": {
+      "types": "./dist/admin-http/http/forms-write-error.d.ts",
+      "import": "./dist/admin-http/http/forms-write-error.js",
+      "default": "./dist/admin-http/http/forms-write-error.js"
+    },
+    "./admin-http/routes/posts/revision-thinning": {
+      "types": "./dist/admin-http/routes/posts/revision-thinning.d.ts",
+      "import": "./dist/admin-http/routes/posts/revision-thinning.js",
+      "default": "./dist/admin-http/routes/posts/revision-thinning.js"
     }
   },
   "files": [

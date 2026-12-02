@@ -58,7 +58,7 @@ export function printJsonResult({ deps, value }: { deps: DaemonCallDeps; value: 
 }
 
 /** Help anywhere in command arguments returns before resolving the daemon URL. */
-export function printUsageIfHelp({ args, usage, deps }: { args: readonly string[]; usage: string; deps: DaemonCallDeps }): boolean {
+export function printUsageIfHelp({ args, usage, deps }: { args: readonly string[]; usage: string; deps: Pick<DaemonCallDeps, 'write'> }): boolean {
   if (!args.includes('--help') && !args.includes('-h')) return false;
   (deps.write ?? defaultWrite)({ text: `${usage}\n` });
   return true;
