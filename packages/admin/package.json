@@ -5799,6 +5799,12 @@
       ],
       "shell/components/AssistantDock/assistant-dock-props": [
         "./dist/shell/components/AssistantDock/assistant-dock-props.d.ts"
+      ],
+      "posts/Posts": [
+        "./dist/posts/Posts.d.ts"
+      ],
+      "posts/hooks/use-posts.hooks": [
+        "./dist/posts/hooks/use-posts.hooks.d.ts"
       ]
     }
   },

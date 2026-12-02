@@ -31,6 +31,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Dirty guard / serialized writes | `@jini-ai/ui/panel-kit` | `useDirtyGuard`, `useSerialWrites` |
 | Theme and color scheme | `@jini-ai/ui/theme` | `applyAdminTheme`, `resolveColorScheme` |
 | Admin modules and required ports | `@jini-ai/admin/core/module` | `defineAdminModule`, `createAdmin` |
+| Posts list screen and controller | `@jini-ai/admin/posts/Posts`, `@jini-ai/admin/posts/hooks/use-posts.hooks` | `bindPosts`, `bindPostsHooks`; browser entries with host-injected ports, hooks, copy, paths, sorting, and component kit |
 | Admin shell and navigation | `@jini-ai/admin/react/shell` | `AdminShell` |
 | Schema-driven entity screens | `@jini-ai/admin/react/entities` | `createEntityPanel` |
 | Outbox contracts / delivery worker | `@jini-ai/cms/core` | OutboxPort; worker exists in infra/src/events but has no public export: resolve publication with Coordinator |
