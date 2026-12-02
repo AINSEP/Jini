@@ -28,6 +28,15 @@ function tools(deps: Partial<MailProviderToolDeps> = {}) {
 }
 
 describe("mail_list_providers", () => {
+  it.each([undefined, null, "A mail adapter"])("normalizes a plugin description of %s", async (description) => {
+    const { call } = tools({ mailProviderControl: control([]), loadAgentPluginSearchCandidates: async () => [
+      { pluginId: "mailer", description, enabled: false, mcpServerIds: [], provides: ["outbound-mail"] },
+    ] });
+    expect(await call("mail_list_providers", {})).toMatchObject({
+      availablePlugins: [{ pluginId: "mailer", description: description ?? "", enabled: false, mcpServers: [] }],
+    });
+  });
+
   it("returns the report and, with an inventory, only outbound-mail plugins", async () => {
     const smtp = provider("smtp");
     const { call } = tools({ mailProviderControl: control([smtp]), loadAgentPluginSearchCandidates: async ({ workspaceId }) => [

@@ -383,6 +383,11 @@ content-model · [README](packages/cms/README.md)
 | `@jini-ai/cms/taxonomy` | Terms, hierarchies and content associations with cycle/scope checks. | `wouldCreateCycle`, `validateContentJoin`, `validateHierarchyAssignment` | universal | Tovu: website |
 | `@jini-ai/cms/presentation` | Presentation/theme selection through host settings repositories. | `getPresentationSettings`, `setActiveTheme` | universal | Tovu: website |
 | `@jini-ai/cms/media/import` | Bound and validate outbound image downloads and sniffed content. | `parseImportUrl`, `buildImportFilename`, `validateImageBytes` | universal | Tovu: website |
+| `@jini-ai/cms/media/site-generation/tool-registrations` | Media generation tools over injected vendor, credential, HTTP and storage ports. | `bindMediaGenerationTools`, `buildMediaGenerationRegistrations`, `contributeMediaGenerationTools` | node | Tovu: website |
+| `@jini-ai/cms/media/site-generation/bindings-contracts` | Shared host dependency contract for media generation; contains no vendor implementation. | `MediaGenerationHostToolDeps` | universal | Tovu: website |
+| `@jini-ai/cms/media/site-import/bindings` | Bind guarded remote, local and staged imports with host limits and filesystem policy. | `bindMediaImportTools`, `MediaImportToolDeps` | universal | Tovu: website |
+| `@jini-ai/cms/media/site/import-video-conversion` | Keep originals and bind buffered/staged web copies to injected converter ports and host link copy. | `bindVideoImportUploaders`, `VideoImportHostOptions`, `withVideoConversionOnImport` | node | Tovu: website |
+| `@jini-ai/cms/media/site/publish-content` | Media publish planning, validation, application and undo with injected hash/blob bindings. | `bindMediaPublishContributor`, `contributeMediaPublish` | node | Tovu: website |
 | `@jini-ai/cms/http/settings` | Mount settings routes and resumable change feed with host paths/security. | `resolveTargetWorkspaceId`, `resolveUserLayerReadTarget`, `respondToSettingsError` | node | Tovu: website |
 | `@jini-ai/cms/posts/tool-registrations` | Bind post tool contributors to injected host policy, catalogs and runtime ports. | `bindPostTools`, `buildPostRegistrations` | universal | Tovu: website |
 | `@jini-ai/cms/posts/post-tool-deps` | Shared host/runtime dependency contracts for post tool bindings. | `PostToolHost`, `PostToolRuntimeDeps` | universal | Tovu: website |
@@ -471,6 +476,14 @@ user-management · [README](packages/user-management/README.md)
 |---|---|---|---|---|
 | `@jini-ai/user-management` | Identity records, repositories, grants, permission vocabulary and domain errors. | `PrincipalRecord`, `SessionRecord`, `permissionCatalog` | universal | Tovu: website |
 | `@jini-ai/user-management/server` | Authentication, sessions, authorization, administration, hashing, seeding and tool registrations. | `login`, `validateSession`, `buildIdentityRegistrations`, `Argon2PasswordHasher` | node | Tovu: website |
+| `@jini-ai/user-management/mail/status/tool-registrations` | Mail status and approval-gated test-send tools over host mail and confirmation ports. | `buildMailStatusRegistrations`, `contributeMailStatusTools` | universal | Tovu: website |
+| `@jini-ai/user-management/mail/status/provider-operations` | Plan and save provider credentials without activation, and recheck explicit provider changes. | `planMailProviderCredential`, `saveMailProviderCredential`, `activateMailProvider` | universal | Tovu: website |
+| `@jini-ai/user-management/mail/status/provider-tool-registrations` | Discover provider/plugin metadata and hand credential setup to the host's secure form. | `buildMailProviderRegistrations`, `contributeMailProviderTools` | universal | Tovu: website |
+| `@jini-ai/user-management/mail/status/delivery-tool-registrations` | Mail readiness, activity, suppressions and approval-gated capture removal. | `buildMailDeliveryRegistrations`, `contributeMailDeliveryTools` | universal | Tovu: website |
+| `@jini-ai/user-management/members/tool-registrations` | Members tools using injected host read vocabulary and mail transport. | `buildMembersRegistrations`, `contributeMembersTools` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/tool-registrations` | Newsletter tools with host read vocabulary and service dependency builders. | `buildNewsletterRegistrations`, `contributeNewsletterTools` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/tool-registrations.deps` | Assemble the send pipeline with the bound launch setting, defaulting to disabled. | `toNewsletterSendPipelineDeps` | universal | Tovu: website |
+| `@jini-ai/user-management/newsletter/delivery/tool-registrations` | Owner test sends and approval-gated campaign delivery with injected confirmation, copy and diagnostics. | `buildNewsletterDeliveryRegistrations`, `contributeNewsletterDeliveryTools` | universal | Tovu: website |
 | `@jini-ai/user-management/react` | Login/Users/Members screens and hooks with host session/workspace/API ports. | `Login`, `Users`, `Members`, `useUsers` | browser | Tovu: admin |
 | `@jini-ai/user-management/react/testing` | Fake login/users/roles/members ports for fixtures. | `createFakeLoginPort`, `createFakeUsersPort`, `createFakeRolesPort` | browser | none yet |
 

@@ -1,5 +1,6 @@
 import type { MediaToolSummary } from "@jini-ai/core/contracts/site/media-tool-ports";
 import { toMediaToolSummary } from "../tool-summary.js";
+import type { MediaGenerationHostToolDeps } from "./bindings-contracts.js";
 import { captureMediaUploaded } from "../site/analytics.js";
 import { withChatPreview } from "../site/chat-preview.js";
 import { sniffContentType } from "../content-type-sniffer.js";
@@ -11,12 +12,9 @@ import { toolMetadata } from "@jini-ai/core/tool-metadata/media-generation";
 import { buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
 import { buildMediaGenerationAgentToolCatalog } from "./agent-tools.js";
 import { adaptLegacyAuthorize } from "@jini-ai/core";
-import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { uploadMedia, UploadMediaDeps } from "../media-service.js";
+import type { uploadMedia } from "../media-service.js";
 import type { getMediaProviderCredentials, resolveMediaProviderCredential, MediaProviderCredentialResolveDeps } from "../site/provider-credential-store.js";
-import type { MediaProviderCredentialRepoPort } from "../site/provider-credential-contracts.js";
-import type { MediaContentTypeStorePort } from "../site/content-type-store.js";
 import type { MediaPublicUrlDeps } from "../site/contracts.js";
 
 export interface MediaGenerationToolDeps {
@@ -301,24 +299,17 @@ export function bindMediaGenerationTools<TRegistry extends object = object>(requ
   getMediaProviderCredentials: typeof getMediaProviderCredentials; resolveMediaProviderCredential: typeof resolveMediaProviderCredential;
   resolveProviderCredentialsFromEnv(required: { providerId: string; env: Record<string, string | undefined> }, optional: { envVars: Readonly<Record<string, readonly string[]>>; aliases: Readonly<Record<string, string>> }): ImageGenerationCredential;
   readEnvironment(): Record<string, string | undefined>; envVars: Readonly<Record<string, readonly string[]>>; aliases: Readonly<Record<string, string>>;
-  buildNoCredentialError(required: { providerId: string; registry: TRegistry }): { message: string };
-  issueCredentialSetup(required: { setupToolId: string; prefill: { kind: string; target: string } }, optional: Record<string, never>): ToolFailureDiagnostic;
+  missingCredential(required: { providerId: string; registry: TRegistry }, optional: Record<string, never>): ReturnType<MediaGenerationToolDeps["missingCredential"]>;
   defaultGenerateMedia(required: { request: { surface: "image"; model: string; prompt: string }; credentials: ImageGenerationCredential; options: { providerId: string; allowStubFallback: boolean; httpClient: HttpClientPort; registry: TRegistry } }, optional: { signal: AbortSignal }): Promise<GeneratedImageBytes>;
 }, _optional: Record<string, never> = {}) {
-  const bind = ({ deps: routeDeps, resolvePublicUrls }: { deps: Omit<UploadMediaDeps, "blobRepo" | "renditionRepo"> & {
-    authorize: AuthorizeFn; tracker?: Tracker; imageCodec?: ImageCodecPort; mediaGenerationHttpClient: HttpClientPort;
-    mediaProviderRegistry: TRegistry | undefined; assetBlobRepo: UploadMediaDeps["blobRepo"]; assetRenditionRepo: UploadMediaDeps["renditionRepo"];
-    mediaContentTypeStore: MediaContentTypeStorePort; mediaProviderCredentialRepo: MediaProviderCredentialRepoPort; siteAssistantSecretSealer: MediaProviderCredentialResolveDeps["sealer"];
-    workspaceId: string; env?: Record<string, string | undefined>;
-    generateMedia?(input: Parameters<typeof required.defaultGenerateMedia>[0], optional: { signal: AbortSignal }): Promise<GeneratedImageBytes>;
-  }; resolvePublicUrls: (required: { deps: MediaPublicUrlDeps & { workspaceId: string }; assets: readonly MediaRecord[] }, optional?: Record<string, never>) => Promise<Map<string, string | null>> }): { deps: MediaGenerationToolDeps; catalogInput: MediaGenerationCatalogInput } => {
+  const bind = ({ deps: routeDeps, resolvePublicUrls }: { deps: MediaGenerationHostToolDeps<TRegistry>; resolvePublicUrls: (required: { deps: MediaPublicUrlDeps & { workspaceId: string }; assets: readonly MediaRecord[] }, optional?: Record<string, never>) => Promise<Map<string, string | null>> }): { deps: MediaGenerationToolDeps; catalogInput: MediaGenerationCatalogInput } => {
     const registry = routeDeps.mediaProviderRegistry;
     return { catalogInput: { imageModelIds: registry === undefined ? required.imageModelIds : required.imageModelIdsFrom({ catalog: registry }), defaultModelId: required.defaultModelId, mediaAssetReadToolId: required.mediaAssetReadToolId }, deps: {
       get workspaceId() { return routeDeps.workspaceId; }, get authorize() { return adaptLegacyAuthorize({ authorize: routeDeps.authorize }); },
       get tracker() { return routeDeps.tracker; }, get imageCodec() { return routeDeps.imageCodec; },
       findModel: ({ id }) => required.findModel({ registry: registry!, id }),
-      missingCredential: ({ providerId }) => ({ generated: false, message: `${required.buildNoCredentialError({ providerId, registry: registry! }).message} Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind media-provider with credential_save.`,
-        credentialSetup: required.issueCredentialSetup({ setupToolId: "credential_save", prefill: { kind: "media-provider", target: providerId } }, {}) }),
+      // Credential guidance and recovery payload belong to the host that owns the setup flow.
+      missingCredential: ({ providerId }, optional = {}) => required.missingCredential({ providerId, registry: registry! }, optional),
       storage: { upload: ({ input }, optional = {}) => required.uploadMedia({ deps: { createHash: routeDeps.createHash, clock: routeDeps.clock, idGen: routeDeps.idGen, mediaRepo: routeDeps.mediaRepo, blobRepo: routeDeps.assetBlobRepo, renditionRepo: routeDeps.assetRenditionRepo, blobStore: routeDeps.blobStore, imageDescription: routeDeps.imageDescription }, input }, { ...required.uploadCaps, ...optional }),
         recordContentType: input => routeDeps.mediaContentTypeStore.set(input), resolvePublicUrls: input => resolvePublicUrls({ deps: routeDeps, ...input }) },
       providers: { readSavedSelections: input => required.getMediaProviderCredentials({ deps: { ...required.credentialBindings, repo: routeDeps.mediaProviderCredentialRepo }, ...input }),

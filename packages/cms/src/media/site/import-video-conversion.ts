@@ -4,6 +4,7 @@ import {
 } from "@jini-ai/cms/media";
 import type { MediaConversionNotice, MediaUploadResult, StagedMediaTranscoderPort } from "@jini-ai/core/contracts/site/cms-media";
 import type { MediaStagedUploadInput } from "@jini-ai/core/contracts/site/media-tool-ports";
+import { createDerivedMediaLink } from "./derived-media-link.js";
 
 
 /**
@@ -103,6 +104,30 @@ export interface VideoImportOptions {
   linkDerivedMedia: ConvertMediaVideoDeps["linkDerivedMedia"];
   /** Overrides Jini's 50 MiB import threshold. */
   thresholdBytes?: number | undefined;
+}
+
+/** The host supplies converter ports and copy; the uploader binds links to its own repository. */
+export type VideoImportHostOptions = Omit<VideoImportOptions, "linkDerivedMedia">;
+type DerivedMediaLinkDeps = Parameters<typeof createDerivedMediaLink>[0];
+type HostUploadRequired = Parameters<typeof createConvertingUploader>[0] & Pick<DerivedMediaLinkDeps, "mediaRepo" | "clock">;
+
+/** Bind both upload paths to the same derived-link policy so streaming imports cannot drift. */
+export function bindVideoImportUploaders(
+  { description, refusal }: Pick<DerivedMediaLinkDeps, "description" | "refusal">,
+  _optional: Record<string, never> = {},
+) {
+  const videoOptions = (
+    { mediaRepo, clock, video }: Pick<HostUploadRequired, "mediaRepo" | "clock"> & { video: VideoImportHostOptions | undefined },
+    _optional: Record<string, never> = {},
+  ): VideoImportOptions | undefined => video === undefined ? undefined : {
+    ...video, linkDerivedMedia: createDerivedMediaLink({ mediaRepo, clock, description, refusal }),
+  };
+  return {
+    createConvertingUploader: (required: HostUploadRequired, { video }: { video?: VideoImportHostOptions | undefined } = {}) =>
+      createConvertingUploader(required, { video: videoOptions({ ...required, video }) }),
+    createConvertingStagedUploader: (required: HostUploadRequired, { video }: { video?: VideoImportHostOptions | undefined } = {}) =>
+      createConvertingStagedUploader(required, { video: videoOptions({ ...required, video }) }),
+  };
 }
 
 /**

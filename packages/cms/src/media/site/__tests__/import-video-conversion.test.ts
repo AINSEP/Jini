@@ -1,8 +1,9 @@
 import { isoBmffVideoBytes } from "../../__tests__/iso-bmff-fixture.js";
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
+import type { StagedMediaFile, StagedMediaTranscoderPort } from "@jini-ai/core/contracts/site/cms-media";
 import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, uploadMedia } from "../../index.js";
-import { createConvertingStagedUploader, createConvertingUploader, operatorLogVideoNote, withVideoConversionOnImport, type ImportVideoConversion } from "../import-video-conversion.js";
+import { bindVideoImportUploaders, createConvertingStagedUploader, createConvertingUploader, operatorLogVideoNote, withVideoConversionOnImport, type ImportVideoConversion } from "../import-video-conversion.js";
 // The unit under test imports the error through the package entry, so the class identity must match it.
 import { VideoConversionError } from "@jini-ai/cms/media";
 
@@ -76,6 +77,49 @@ function stagedInput() {
   return { workspaceId: "w", filename: "Trip.mp4", contentType: "video/mp4", createdByPrincipal: "owner",
     staged: { path: "/staging/trip.mp4", root: "/staging", contentType: "video/mp4", byteLength: bytes.byteLength, sha256, openChunks } };
 }
+
+it("host-bound uploaders admit an absent video binding on both upload paths", async () => {
+  const uploadDeps = uploadDepsFixture();
+  const binding = bindVideoImportUploaders({ description: ({ title }) => `Derived from ${title}`, refusal: "Copy missing" });
+  const required = { uploadDeps, caps: { maxUploadBytes: 1024 }, mediaRepo: uploadDeps.mediaRepo, clock: uploadDeps.clock };
+  const staged = stagedInput();
+  const buffered = await binding.createConvertingUploader(required)({
+    workspaceId: "w", filename: "Trip.mp4", contentType: "video/mp4", createdByPrincipal: "owner", bytes: isoBmffVideoBytes("isom"),
+  });
+  expect(buffered).not.toHaveProperty("conversionNotice");
+  const streamed = await binding.createConvertingStagedUploader(required, { video: undefined })(staged);
+  expect(streamed).not.toHaveProperty("conversionNotice");
+  expect(streamed.media.source.sha256).toBe(staged.staged.sha256);
+});
+
+it("the host-bound staged uploader links the converted copy using the injected description", async () => {
+  const uploadDeps = uploadDepsFixture();
+  const description = vi.fn(({ title }: { title: string }) => `Converted from ${title}`);
+  const binding = bindVideoImportUploaders({ description, refusal: "Copy missing" });
+  const bytes = isoBmffVideoBytes("qt  ");
+  const staged = { ...stagedInput(), filename: "Holiday.mov", contentType: "video/quicktime",
+    staged: { ...stagedInput().staged, contentType: "video/quicktime", sha256: createHash("sha256").update(bytes).digest("hex"),
+      byteLength: bytes.byteLength, openChunks: async function* () { yield bytes; } } };
+  const stagedTranscoder: StagedMediaTranscoderPort = {
+    async transcodeStaged<T>({ consume }: { consume: (output: StagedMediaFile) => Promise<T> }, _optional = {}) {
+      const converted = isoBmffVideoBytes("isom");
+      return { ok: true as const, value: await consume({ ...stagedInput().staged, path: "/staging/web.mp4",
+        sha256: createHash("sha256").update(converted).digest("hex"), contentType: "video/mp4", byteLength: converted.byteLength,
+        openChunks: async function* () { yield converted; } }) };
+    },
+  };
+  const reportNote = vi.fn<ImportVideoConversion["reportNote"]>();
+  const store = binding.createConvertingStagedUploader({ uploadDeps, caps: { maxUploadBytes: 1024 }, mediaRepo: uploadDeps.mediaRepo, clock: uploadDeps.clock }, {
+    video: { ports: { stagedTranscoder }, reportNote, thresholdBytes: 1 },
+  });
+  const original = await store(staged);
+  expect(original).not.toHaveProperty("conversionNotice");
+  expect((await uploadDeps.mediaRepo.list({ workspaceId: "w" })).filter(row => row.id !== original.media.id)).toEqual([
+    expect.objectContaining({ description: "Converted from Holiday", source: expect.objectContaining({ contentType: "video/mp4" }) }),
+  ]);
+  expect(description).toHaveBeenCalledWith({ title: "Holiday" });
+  expect(reportNote).not.toHaveBeenCalled();
+});
 
 it("without a conversion the store is returned unwrapped", () => {
   const storeUpload = async (input: Parameters<typeof uploadMedia>[0]["input"]) => uploadMedia({ deps: uploadDepsFixture(), input });

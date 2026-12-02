@@ -22,6 +22,12 @@ it('keeps exports and entry runtime metadata synchronized', () => {
   expect(Object.hasOwn(manifest.exports, './core/tools')).toBe(false);
   expect(Object.hasOwn(manifest.jini.entries, './core/tools')).toBe(false);
   expect(manifest.jini.entries['./media/import']).toBe('universal');
+  expect(manifest.jini.entries['./media/site-generation/bindings-contracts']).toBe('universal');
+  expect(manifest.exports['./media/site-generation/bindings-contracts']).toEqual({
+    types: './dist/media/site-generation/bindings-contracts.d.ts',
+    import: './dist/media/site-generation/bindings-contracts.js',
+    default: './dist/media/site-generation/bindings-contracts.js',
+  });
   expect(manifest.jini.entries['./media/cover-image']).toBe('node');
   // REGRESSION: fails if the removed server entry is restored in either manifest map.
   expect(Object.hasOwn(manifest.exports, './server')).toBe(false);
