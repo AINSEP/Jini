@@ -5,7 +5,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as core from '@jini-ai/core';
 import { createToolRegistry, ToolInputError, type LegacyToolAuthorizeFn, type ToolRegistration } from '@jini-ai/core';
-import { authorizeToolInvocation } from '@jini-ai/core/composition';
 import { buildCapabilityScopedSdk } from '../../capability-sdk.js';
 import { createPluginContributionCapture, createPluginContributionRegistry } from '../../contributions.js';
 import { pluginSdkBinding } from '../support/fixture-bindings.js';
@@ -22,9 +21,18 @@ import {
 
 // Observe the catalog entries the registrar hands the core registration kit (the kit keeps them
 // internal), without changing what it does.
+// The registry keeps handlers unreachable once registered; only the daemon's ToolExecutor may
+// value-import `authorizeToolInvocation` (check-engine-boundaries R6). Record what each registration
+// scope hands the registry, so a test can drive a registration's own policy + handler — the same
+// objects ToolExecutor would — without changing what is registered.
+const scoped = vi.hoisted(() => ({ registrations: [] as ToolRegistration[] }));
 vi.mock('@jini-ai/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@jini-ai/core')>();
-  return { ...actual, buildDomainRegistrations: vi.fn(actual.buildDomainRegistrations) };
+  const createToolRegistrationScope: typeof actual.createToolRegistrationScope = (required, optional) => {
+    const scope = actual.createToolRegistrationScope(required, optional);
+    return { ...scope, replace: (args: Parameters<typeof scope.replace>[0]) => { scoped.registrations.push(...args.registrations); return scope.replace(args); } };
+  };
+  return { ...actual, buildDomainRegistrations: vi.fn(actual.buildDomainRegistrations), createToolRegistrationScope };
 });
 
 const WORKSPACE = 'ws-second';
@@ -272,16 +280,15 @@ describe('capability tools: field decoding and executable contribution ports', (
     // Host executable metadata reaches the descriptor: direct confirmation lifts the default confirm.
     expect(descriptor.metadata).toEqual({ approval: { class: 'publish', confirmation: 'direct' } });
     expect(descriptor.requiresConfirmation).toBe(false);
-    const call = { registry: executableRegistry, toolId: 'p_exec_plug__echo', principal: { id: 'p7' }, run: { id: 'r1' }, input: { a: 1 } } as never;
-    const granted = await authorizeToolInvocation(call);
-    expect(granted?.decision).toBe('allow');
+    const registration = scoped.registrations.find((r) => r.descriptor.id === 'p_exec_plug__echo')!;
+    const call = { principal: { id: 'p7' }, run: { id: 'r1' }, tool: registration.descriptor, input: { a: 1 } } as never;
+    expect(await registration.policy.authorize(call)).toBe('allow');
     expect(checks).toEqual([{ principalId: 'p7', permission: 'records.admin', workspaceId: WORKSPACE, entityType: 'extension', entityId: 'exec-plug' }]);
-    const handler = granted!.decision === 'allow' ? granted!.handler : undefined;
     const ctx = { executionId: 'e1', principal: { id: 'p7' }, run: { id: 'r1' }, input: { a: 1 }, signal: new AbortController().signal } as never;
-    expect(await handler!(ctx)).toEqual({ echoed: { a: 1 } });
+    expect(await registration.handler(ctx)).toEqual({ echoed: { a: 1 } });
     expect(seen).toEqual([{ access: 'admin', principalId: 'p7', workspaceId: WORKSPACE }]);
     await repo.save({ pluginId: 'exec-plug', workspaceId: WORKSPACE, version: '0.1.0', enabled: false, updatedAt: '2026-11-09T00:00:01.000Z' } as never);
-    expect((await authorizeToolInvocation(call))?.decision).toBe('deny');
+    expect(await registration.policy.authorize(call)).toBe('deny');
   });
 
   it('falls back to the capability registry when it can list, and attaches nothing to a register-only port', async () => {
