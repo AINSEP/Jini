@@ -255,20 +255,6 @@
     },
     {
       "rule": "HW8-provider-url",
-      "file": "packages/ui/src/features/i18n/dictionaries/settings-dialog.en.ts",
-      "line": 241,
-      "reason": "Vendor API URL belongs in a provider, adapter or catalog.",
-      "fingerprint": "137b9e5e4e13211ce3487cb1f3148ad0ef4147e2a4647ca12191bd2c8528b646"
-    },
-    {
-      "rule": "HW8-provider-url",
-      "file": "packages/ui/src/features/i18n/dictionaries/settings-dialog.en.ts",
-      "line": 241,
-      "reason": "Vendor API URL belongs in a provider, adapter or catalog.",
-      "fingerprint": "137b9e5e4e13211ce3487cb1f3148ad0ef4147e2a4647ca12191bd2c8528b646"
-    },
-    {
-      "rule": "HW8-provider-url",
       "file": "packages/ui/src/features/i18n/dictionaries/settings-dialog.es.ts",
       "line": 225,
       "reason": "Vendor API URL belongs in a provider, adapter or catalog.",

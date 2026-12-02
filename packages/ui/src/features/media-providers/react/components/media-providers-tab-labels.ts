@@ -1,5 +1,6 @@
 import type { MediaProvidersTabLabels } from './MediaProvidersTab.js';
 import type { I18nContextValue } from '../../../i18n/index.js';
+import { PLACEHOLDER_ENDPOINTS } from '../../../../utils/catalog/placeholder-endpoints.js';
 
 /** English defaults, keyed like MediaProvidersTabLabels; only absent host labels pass through t. */
 const DEFAULT_LABELS = {
@@ -14,7 +15,7 @@ const DEFAULT_LABELS = {
   showKeyLabel: 'Show',
   hideKeyLabel: 'Hide',
   baseUrlLabel: 'Base URL',
-  baseUrlPlaceholder: 'https://api.example.com',
+  baseUrlPlaceholder: PLACEHOLDER_ENDPOINTS.apiBaseUrl,
   baseUrlDefaultHintTemplate: 'Uses {url} by default.',
   baseUrlInvalidLabel: 'Enter an absolute http:// or https:// URL that is not a private or internal address.',
   modelLabel: 'Model',
