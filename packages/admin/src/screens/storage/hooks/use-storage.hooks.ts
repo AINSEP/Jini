@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { StoragePanel } from "../StoragePanel.js";
+import { storageSummary } from "../storage-summary.js";
 
 import type { RetentionPassResult, RetentionPolicyKind, RetentionPolicyOutcome, StorageClient, StoragePass, StorageReport } from "../api/storage-api.js";
 
@@ -60,6 +61,13 @@ function lastPassLabel({ report, locale, t }: { report: StorageReport | undefine
 interface StorageState { phase: Phase; report?: StorageReport | undefined; shown?: StoragePass | undefined; live?: RetentionPassResult | undefined; notice?: string | undefined }
 
 /**
+ * Only the runner's automatic kinds shown in the preview go to the live pass. "Yours"
+ * (chats, uploads, screenshots, revisions…) is removed only from its own screen through
+ * per-item preview and confirm. "Shown only" (database working files, exports, temporary
+ * files) belongs to live writers; deleting it here could break the site or lose work.
+ * The website also refuses any other class. The preview grant binds exactly that plan.
+ */
+/**
  * The Storage screen's state over the owner-only storage routes: load → ready → dry run → outcomes →
  * owner confirm → live → done. A live request is only ever built from a dry run already on screen.
  * `reportErrors` reports a failed request and answers the plain words the panel shows.
@@ -90,12 +98,7 @@ export function useWiredStorage(
 
   const cleanup = useCallback(async () => {
     if (state.phase !== "confirm" || state.shown === undefined) return;
-    // Only the runner's automatic kinds the owner was just shown go to the live pass. "Yours"
-    // (chats, uploads, screenshots, revisions…) is owner content: it is removed only from its own
-    // screen through a per-item preview and confirm, never by a bulk storage sweep. "Shown only"
-    // (database working files, exports, temporary files) is measured to explain the disk, but its
-    // lifetime belongs to a live writer — deleting it here could break the running site or lose
-    // work. The website refuses any other class as well; this keeps the request honest at the source.
+    // Only automatic kinds from the displayed preview are eligible for the live pass.
     const classes = [...new Set(policiesOf(state.shown).flatMap(policy => (policy.status === "measured" ? [policy.kind] : [])))];
     setState(previous => ({ ...previous, phase: "live" }));
     try {
@@ -107,16 +110,22 @@ export function useWiredStorage(
     } catch (error) { fail("outcomes", error); }
   }, [client, fail, load, state.phase, state.shown]);
 
+  return storageView({ state, locale, links, t, categoryLabels, kindLabels }, { dryRun: () => { void dryRun(); }, confirm, cleanup: () => { void cleanup(); } });
+}
+
+/** Presentation totals are additive; the report, cleanup requests and grants are unchanged. */
+function storageView({ state, locale, links, t, categoryLabels, kindLabels }: Pick<Parameters<typeof useWiredStorage>[0], 'locale' | 'links' | 't' | 'categoryLabels' | 'kindLabels'> & { state: StorageState }, actions: Pick<StorageView, 'dryRun' | 'confirm' | 'cleanup'>): StorageView {
   const outcomes = policiesOf(state.live ?? state.shown).map(policy => ({ id: policy.id, label: t({ locale, key: kindLabels[policy.kind] }), outcome: toOutcome({ policy, locale, t }) }));
   const lastAutomaticPass = lastPassLabel({ report: state.report, locale, t });
   return {
     phase: state.phase,
     classes: toClasses({ report: state.report, locale, links, t, categoryLabels }),
+    ...(state.report === undefined ? {} : { summary: storageSummary(state.report, bytes => formatBytes({ bytes, locale, t })) }),
     outcomes,
     canConfirm: policiesOf(state.shown).some(policy => policy.status === "measured"),
     ...(lastAutomaticPass === undefined ? {} : { lastAutomaticPass }),
     ...summarize({ live: state.live, locale, t }),
     ...(state.notice === undefined ? {} : { notice: state.notice }),
-    dryRun: () => { void dryRun(); }, confirm, cleanup: () => { void cleanup(); },
+    ...actions,
   };
 }

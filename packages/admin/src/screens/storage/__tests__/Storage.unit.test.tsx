@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createStorageClient, type RetentionPassResult, type StorageClient, type StorageReport } from "../api/storage-api.js";
 import { createScreenshotCleanupClient, type ScreenshotCleanupClient } from "../api/screenshot-cleanup-api.js";
 import { bindStorageScreen, createStorageReporter } from "../storage-screen-bindings.js";
 import { StorageScreen } from "../StorageScreen.js";
+import { renderWithAdminKit as render } from "../../../react/__tests__/render-with-admin-kit.js";
 import { useWiredStorage } from "../hooks/use-storage.hooks.js";
 import { useScreenshotCleanup } from "../hooks/use-screenshot-cleanup.hooks.js";
 
@@ -69,6 +70,7 @@ describe("StorageScreen", () => {
     const { client, seen } = harness();
     // Found outside `act`: awaiting inside it would hold back the report's own state update.
     const cleanUpNow = await screen.findByRole("button", { name: "Clean up now" });
+    expect(within(screen.getByRole("region", { name: "Storage breakdown" })).getByText("6 kB")).toBeVisible();
     await act(async () => { fireEvent.click(cleanUpNow); });
     expect(seen).toEqual([{ dryRun: true, listShown: false }]);
     expect(await screen.findByText(/Old copies: would free 1 kB/)).toBeTruthy();
@@ -96,7 +98,7 @@ it("uses the chosen base and sends preview and apply as distinct retention reque
   ]);
 });
 
-it("localizes the bound screen and previews old screenshots before spending their grant", async () => {
+function localizedScreenshotHarness() {
   const user = userEvent.setup();
   const offline = new Error("private stack context");
   const describeErrorForLog = vi.fn((_input: { err: unknown }) => ({ incident: "storage-8" }));
@@ -109,7 +111,7 @@ it("localizes the bound screen and previews old screenshots before spending thei
     .mockResolvedValueOnce(preview)
     .mockResolvedValueOnce({ deleted: ["old/second.png"], kept: [{ relPath: "old/first.png", reason: "changed" }] });
   const screenshotClient = createScreenshotCleanupClient({ request, workspaceId: "main office", path: ({ workspaceId }) => `/spaces/${encodeURIComponent(workspaceId)}/screenshots` });
-  const Button: Parameters<typeof bindStorageScreen>[0]["kit"]["Button"] = ({ type, disabled, onPress, children }) => <button type={type} disabled={disabled} onClick={onPress}>{children}</button>;
+  const Button: Parameters<typeof bindStorageScreen>[0]["kit"]["Button"] = ({ type, disabled, onPress, children, className, variant }) => <button type={type} disabled={disabled} className={className} data-variant={variant} onClick={onPress}>{children}</button>;
   const Bound = bindStorageScreen({
     hooks: { useWiredStorageHook: useWiredStorage, useScreenshotCleanupHook: useScreenshotCleanup },
     kit: { Button },
@@ -123,10 +125,19 @@ it("localizes the bound screen and previews old screenshots before spending thei
     },
   });
   render(<Bound useAdminLocaleHook={() => "en-GB"} />);
+  return { user, offline, describeErrorForLog, describeApiError, log, request };
+}
+
+it("localizes the bound screen and previews old screenshots before spending their grant", async () => {
+  const { user, offline, describeErrorForLog, describeApiError, log, request } = localizedScreenshotHarness();
   expect(screen.getByRole("heading", { name: "en-GB: Auto" })).toBeVisible();
   expect(screen.getByRole("link", { name: "en-GB: Media" })).toHaveAttribute("href", "/assets");
-  expect(await screen.findByText("en-GB: Uploads (en-GB: Media): 2 kB")).toBeVisible();
+  const uploads = await screen.findByText("en-GB: Uploads (en-GB: Media)");
+  expect(uploads).toBeVisible();
+  expect(uploads.closest("li")).toHaveTextContent(/^en-GB: Uploads \(en-GB: Media\)2 kB$/);
   const show = () => screen.getByRole("button", { name: "en-GB: Show what would be deleted" });
+  expect(show()).toHaveClass("jini-btn-secondary");
+  expect(show()).toHaveAttribute("data-variant", "secondary");
   await user.click(show());
   expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
   expect(describeErrorForLog.mock.calls).toEqual([[{ err: offline }]]);
@@ -139,7 +150,10 @@ it("localizes the bound screen and previews old screenshots before spending thei
   expect(screen.getByText("old/second.png")).toBeVisible();
   expect(screen.getByText("2 · 2 kB")).toBeVisible();
   expect(request).toHaveBeenCalledTimes(2);
-  await user.click(screen.getByRole("button", { name: "en-GB: Delete these screenshots" }));
+  const deleteScreenshots = screen.getByRole("button", { name: "en-GB: Delete these screenshots" });
+  expect(deleteScreenshots).toHaveClass("jini-btn-danger");
+  expect(deleteScreenshots).toHaveAttribute("data-variant", "danger");
+  await user.click(deleteScreenshots);
   expect(await screen.findByText("en-GB: Deleted: 1 · en-GB: Kept: 1")).toHaveAttribute("role", "status");
   expect(show()).toBeEnabled();
   expect(request.mock.calls).toEqual([
@@ -221,6 +235,7 @@ describe("useWiredStorage", () => {
     const failing = wired({ report: vi.fn().mockRejectedValue("disk unreadable"), cleanup: vi.fn() });
     await waitFor(() => expect(failing.result.current.phase).toBe("ready"));
     expect(failing.result.current.notice).toBe("reported: disk unreadable");
+    expect(failing.result.current.summary).toBeUndefined();
     expect(failing.reportErrors).toHaveBeenCalledExactlyOnceWith({ error: "disk unreadable" });
     failing.unmount();
 
@@ -232,6 +247,7 @@ describe("useWiredStorage", () => {
     await waitFor(() => expect(zero.result.current.classes.yours).toEqual([{ id: "uploads", label: "Uploads (Media)", bytes: "0 byte" }]));
     expect(zero.result.current.lastAutomaticPass).toMatch(/^Aug 1, 2026, \d{1,2}:05\s[AP]M$/);
     expect(zero.result.current.notice).toBeUndefined();
+    expect(zero.result.current.summary).toEqual({ total: "0 byte", groups: { yours: "0 byte", automatic: "0 byte", shown: "0 byte" } });
   });
 
   it("ignores confirm and clean outside their phases, sends only measured kinds without a grant, and keeps outcomes on failures", async () => {

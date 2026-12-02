@@ -24,7 +24,7 @@ export function createStorageReporter({ deps }: { deps: {
 
 export function bindStorageScreen({ hooks, kit, deps }: {
   hooks: Pick<StorageScreenProps, "useWiredStorageHook" | "useScreenshotCleanupHook">;
-  kit: { Button: ComponentType<{ type: "button" | "submit"; disabled: boolean; onPress: () => void; children: ReactNode }> };
+  kit: { Button: ComponentType<{ type: "button" | "submit"; disabled: boolean; onPress: () => void; children: ReactNode; className?: string; variant?: "secondary" | "danger" }> };
   deps: Omit<StorageScreenProps, "kit" | "links" | "copy" | "locale" | "useWiredStorageHook" | "useScreenshotCleanupHook"> & {
     links: Parameters<typeof localizeStorageLinks>[0]["deps"]["links"];
     copy: StorageScreenProps["copy"];
@@ -32,8 +32,8 @@ export function bindStorageScreen({ hooks, kit, deps }: {
 }, _optional = {}) {
   const { Button } = kit;
   /** `StoragePanel`'s kit takes a DOM-shaped button (`onClick`); this admin's kit Button presses via `onPress`. */
-  function KitButton({ onClick, children, type, disabled }: ButtonHTMLAttributes<HTMLButtonElement>) {
-    return <Button type={type === "submit" ? "submit" : "button"} disabled={disabled === true} onPress={() => { onClick?.(undefined as never); }}>{children}</Button>;
+  function KitButton({ onClick, children, type, disabled, className = "" }: ButtonHTMLAttributes<HTMLButtonElement>) {
+    return <Button className={className} variant={className.includes("jini-btn-danger") ? "danger" : "secondary"} type={type === "submit" ? "submit" : "button"} disabled={disabled === true} onPress={() => { onClick?.(undefined as never); }}>{children}</Button>;
   }
   function storageCopy({ locale }: { locale: string }) {
     const say = (key: string) => deps.t({ locale, key });

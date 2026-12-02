@@ -4,6 +4,7 @@ import type { StorageClient } from "./api/storage-api.js";
 import type { ScreenshotCleanupClient } from "./api/screenshot-cleanup-api.js";
 import type { useWiredStorage, StorageLink } from "./hooks/use-storage.hooks.js";
 import type { useScreenshotCleanup } from "./hooks/use-screenshot-cleanup.hooks.js";
+import { storageT } from "./storage-i18n.js";
 import { ScreenshotCleanupSection } from "./ScreenshotCleanupSection.js";
 
 /**
@@ -46,7 +47,7 @@ export function StorageScreen({ client, screenshotClient, reportErrors, now, loc
         <h1 className="jini-page-title">{t({ locale, key: "Storage" })}</h1>
       </div>
     </div>
-    <StoragePanel useStorage={useStorage} kit={{ Button: KitButton }} copy={copy} links={links} />
+    <StoragePanel translate={key => storageT({ locale, key })} useStorage={useStorage} kit={{ Button: KitButton }} copy={copy} links={links} />
     <ScreenshotCleanupSection client={screenshotClient} reportErrors={reportErrors} now={now} locale={locale} useScreenshotCleanupHook={useScreenshotCleanupHook} Button={KitButton} t={t} screenshotAgeDays={screenshotAgeDays} screenshotsAnchor={screenshotsAnchor} screenshotHeading={screenshotHeading} />
   </div>;
 }
