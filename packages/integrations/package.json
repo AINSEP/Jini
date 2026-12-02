@@ -529,6 +529,9 @@
       "vendor-credentials/project-scope": [
         "./dist/vendor-credentials/project-scope.d.ts"
       ],
+      "vendor-credentials/vault-adapter": [
+        "./dist/vendor-credentials/vault-adapter.d.ts"
+      ],
       "custom-credentials/card-token": [
         "./dist/custom-credentials/card-token.d.ts"
       ],
