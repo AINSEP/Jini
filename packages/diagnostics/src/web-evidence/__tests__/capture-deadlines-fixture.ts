@@ -1,4 +1,4 @@
-import { FakeCaptureClock } from "./fake-clock.js";
+import { FakeCaptureClock } from "../testing/fake-clock.js";
 
 import type { CaptureBrowser, CaptureBrowserLauncher, CapturePage } from "../playwright-page-capture.js";
 import type { PageCapture, PageCaptureRequest } from "@jini-ai/core/contracts/site/web-screenshot";

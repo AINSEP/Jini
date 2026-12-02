@@ -1,4 +1,44 @@
-/** Durable media tasks with transactional create/update and host-injected SQLite. */
+/**
+ * `createSqliteMediaTaskStore` — the durable `MediaTaskStore` adapter
+ * (added 2026-07-21, per the task brief's "durable task adapter" ask: many
+ * ported vendors are async submit-then-poll jobs, so a job's state must
+ * survive a process restart).
+ *
+ * Reuses this repo's existing durability pattern exactly —
+ * `packages/daemon/src/store/event-log/sqlite.ts`'s `createSqliteEventLog`, the durable
+ * adapter for `@jini-ai/daemon`'s `EventLog` port — rather than inventing a
+ * parallel one: `new Database(dbPath)`, `db.pragma('journal_mode = WAL')`,
+ * `CREATE TABLE IF NOT EXISTS` (idempotent — reopening the same file
+ * resumes from whatever was durably committed), `db.transaction()` for
+ * atomic multi-statement writes, every public method still `Promise`-
+ * returning despite `better-sqlite3` being fully synchronous under the
+ * hood (extraction-plan.md §2.6: "ports are async-only from day one... a
+ * real persistent adapter is a drop-in swap"), and a `close(): Promise<void>`
+ * addition beyond the port interface to release the file handle — the same
+ * shape `SqliteEventLog extends EventLog` already established.
+ *
+ * **Why this lives in `@jini-ai/media` itself, not a separate SQLite storage package** (the
+ * "natural" home per the `EventLog` precedent, where the durable adapter
+ * lives in a separate package from the port it implements): that package
+ * is one of `scripts/check-engine-boundaries.ts`'s 14 *locked* packages;
+ * `@jini-ai/media` is listed in `UNLOCKED.md` with `status: "incubating"`.
+ * `check-engine-boundaries.ts`'s R7 rule forbids a locked package from
+ * importing an unlocked, non-`"stable"` one — that package depending on
+ * `@jini-ai/media` for `MediaTaskStore`'s types would fail `pnpm guard`
+ * outright. Implementing the adapter inside `@jini-ai/media` (itself
+ * unlocked, so unrestricted in what it may depend on) keeps the exact same
+ * schema/transaction/WAL/`close()` conventions without a guard violation.
+ * See `ADS-memory/reports/proposals/PROP-media-durable-tasks-2026-07-21.md`
+ * for the open question of whether this should move beside the other SQLite stores (for example `@jini-ai/daemon/store/event-log/sqlite`) once
+ * `@jini-ai/media` is promoted to `"stable"`.
+ *
+ * Implements `task-store.ts`'s `MediaTaskStore` port exactly: same
+ * `queued -> running -> done|failed|interrupted` transition legality
+ * (`ALLOWED_TRANSITIONS`), same duplicate-id rejection, same
+ * `listByOwner` terminal-status filtering, same `reconcileOnBoot`
+ * two-phase boot reconciliation. See `createInMemoryMediaTaskStore` in
+ * `task-store.ts` for the reference behavior this mirrors.
+ */
 import type { SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { loadMediaSqliteOpener } from './sqlite-driver.adapter.js';
 import type {
@@ -7,11 +47,17 @@ import type {
   MediaTaskError,
   MediaTaskListOptions,
   MediaTaskPatch,
+  MediaTaskReconcileOptions,
+  MediaTaskReconcileResult,
   MediaTaskStatus,
   MediaTaskStore,
 } from './task-store.js';
 
-import { applyTaskPatch, buildNewTask } from './task-lifecycle.js';
+// Shared with task-store.ts's in-memory adapter (task-lifecycle.ts), so the
+// two cannot drift: CR-013's transition graph (enum membership alone doesn't
+// prove a transition is legal, e.g. done -> running), duplicate-free status
+// sets, and the create/patch/reconcile row arithmetic all live there once.
+import { applyTaskPatch, assertValidTerminalTtl, buildNewTask, reconcileAction } from './task-lifecycle.js';
 
 interface TaskRow {
   id: string;
@@ -30,7 +76,8 @@ interface TaskRow {
 
 /**
  * Reconstructs a `MediaTask` from a stored row. `surface`/`model` are
- * conditionally spread: the store never assigns `undefined` to an optional field (this package's
+ * conditionally spread — matching `task-store.ts`'s own in-memory adapter,
+ * which never assigns `undefined` to an optional field (this package's
  * `exactOptionalPropertyTypes: true` tsconfig would reject that) — a task
  * created without a `surface`/`model` has no key at all, not a key set to
  * `undefined`.
@@ -64,7 +111,10 @@ export interface SqliteMediaTaskStore extends MediaTaskStore {
  * without a file). Schema creation is idempotent (`CREATE TABLE IF NOT
  * EXISTS`), so re-opening the same file resumes from whatever was durably
  * committed — this is what makes an in-flight job's state survive a
- * process restart: reopening the same path sees the committed tasks.
+ * process restart: a fresh `createSqliteMediaTaskStore(dbPath)` call after
+ * the process comes back up sees every task exactly as it was left, and
+ * `reconcileOnBoot` can then mark anything still `queued`/`running` as
+ * `interrupted`.
  *
  * `better-sqlite3` (a native compiled addon) is dynamically imported by the default
  * adapter only when no host opener is supplied
@@ -78,10 +128,12 @@ export interface SqliteMediaTaskStore extends MediaTaskStore {
  * if the platform/environment lacks a usable prebuild.
  */
 export async function createSqliteMediaTaskStore(
-  { dbPath, open: suppliedOpen }: { dbPath: string; open?: SqliteSyncOpener },
-  _options: Record<string, never> = {},
+  required: { dbPath: string; open?: SqliteSyncOpener } | string,
+  options: { open?: SqliteSyncOpener } = {},
 ): Promise<SqliteMediaTaskStore> {
-  const open = suppliedOpen ?? await loadMediaSqliteOpener({});
+  // The string overload remains for published callers; new hosts supply an argument object.
+  const dbPath = typeof required === 'string' ? required : required.dbPath;
+  const open = (typeof required === 'string' ? undefined : required.open) ?? options.open ?? await loadMediaSqliteOpener({});
   const db = open(dbPath, {});
   db.pragma('journal_mode = WAL');
 
@@ -89,7 +141,8 @@ export async function createSqliteMediaTaskStore(
   const statements = prepareMediaTaskStatements(db);
   const writeRow = createMediaTaskRowWriter(statements);
   const transactions = createMediaTaskWriteTransactions(db, statements, writeRow);
-  return createMediaTaskMethods({ db, statements, transactions });
+  const reconcileTxn = createMediaTaskReconcileTransaction({ db, statements, writeRow });
+  return createMediaTaskMethods({ db, statements, transactions: { ...transactions, reconcileTxn } });
 }
 
 function initializeMediaTaskSchema(db: ReturnType<SqliteSyncOpener>) {
@@ -137,7 +190,8 @@ function prepareMediaTaskStatements(db: ReturnType<SqliteSyncOpener>) {
   const listInFlightForOwnerStmt = db.prepare<[string], TaskRow>(
     `SELECT * FROM jini_media_tasks WHERE owner_ref = ? AND status NOT IN ('done', 'failed', 'interrupted') ORDER BY started_at DESC`,
   );
-  return { getStmt, insertStmt, updateStmt, deleteStmt, listAllForOwnerStmt, listInFlightForOwnerStmt };
+  const selectAllStmt = db.prepare<[], TaskRow>('SELECT * FROM jini_media_tasks');
+  return { getStmt, insertStmt, updateStmt, deleteStmt, listAllForOwnerStmt, listInFlightForOwnerStmt, selectAllStmt };
 }
 
 function createMediaTaskRowWriter(statements: ReturnType<typeof prepareMediaTaskStatements>) {
@@ -171,8 +225,9 @@ function createMediaTaskRowWriter(statements: ReturnType<typeof prepareMediaTask
 }
 
 function createMediaTaskWriteTransactions(
-  db: ReturnType<SqliteSyncOpener>, statements: ReturnType<typeof prepareMediaTaskStatements>,
-  writeRow: ReturnType<typeof createMediaTaskRowWriter>,
+  { db, statements, writeRow }: { db: ReturnType<SqliteSyncOpener>; statements: ReturnType<typeof prepareMediaTaskStatements>;
+    writeRow: ReturnType<typeof createMediaTaskRowWriter> },
+  _optional: Record<string, never> = {},
 ) {
   const { getStmt } = statements;
   const createTxn = db.transaction((input: MediaTaskCreateInput): MediaTask => {
@@ -194,15 +249,46 @@ function createMediaTaskWriteTransactions(
   return { createTxn, updateTxn };
 }
 
+function createMediaTaskReconcileTransaction(
+  { db, statements, writeRow }: { db: ReturnType<SqliteSyncOpener>; statements: ReturnType<typeof prepareMediaTaskStatements>;
+    writeRow: ReturnType<typeof createMediaTaskRowWriter> },
+  _optional: Record<string, never> = {},
+) {
+  const { selectAllStmt, deleteStmt } = statements;
+  const reconcileTxn = db.transaction((options: MediaTaskReconcileOptions): MediaTaskReconcileResult => {
+    const now = options.now ?? Date.now();
+    const cutoff = now - options.terminalTtlMs;
+    let interrupted = 0;
+    let deleted = 0;
+    for (const row of selectAllStmt.all()) {
+      const task = rowToTask(row);
+      const action = reconcileAction({ task, now, cutoff });
+      switch (action.kind) {
+        case 'interrupt':
+          writeRow(action.next, false);
+          interrupted += 1;
+          break;
+        case 'delete':
+          deleteStmt.run(task.id);
+          deleted += 1;
+          break;
+        default:
+          // 'keep': the task stays as it is.
+          break;
+      }
+    }
+    return { interrupted, deleted };
+  });
+  return reconcileTxn;
+}
+
 function createMediaTaskMethods(
-  { db, statements, transactions }: {
-    db: ReturnType<SqliteSyncOpener>;
-    statements: ReturnType<typeof prepareMediaTaskStatements>;
-    transactions: ReturnType<typeof createMediaTaskWriteTransactions>;
-  },
+  { db, statements, transactions }: { db: ReturnType<SqliteSyncOpener>; statements: ReturnType<typeof prepareMediaTaskStatements>;
+    transactions: ReturnType<typeof createMediaTaskWriteTransactions> & { reconcileTxn: ReturnType<typeof createMediaTaskReconcileTransaction> } },
+  _optional: Record<string, never> = {},
 ): SqliteMediaTaskStore {
   const { getStmt, listAllForOwnerStmt, listInFlightForOwnerStmt, deleteStmt } = statements;
-  const { createTxn, updateTxn } = transactions;
+  const { createTxn, updateTxn, reconcileTxn } = transactions;
   return {
     async create(input: MediaTaskCreateInput): Promise<MediaTask> {
       return createTxn(input);
@@ -225,6 +311,11 @@ function createMediaTaskMethods(
 
     async delete(id: string): Promise<void> {
       deleteStmt.run(id);
+    },
+
+    async reconcileOnBoot(options: MediaTaskReconcileOptions): Promise<MediaTaskReconcileResult> {
+      assertValidTerminalTtl({ terminalTtlMs: options.terminalTtlMs });
+      return reconcileTxn(options);
     },
 
     async close(): Promise<void> {

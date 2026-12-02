@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
-import type { CaptureBudgetLimits } from "@jini-ai/core/contracts/site/web-evidence-capture-budget";
+import type { CaptureBudgetLimits } from "../capture-budget.js";
 import { PageWorkTimeout, type RenderBrowserPool } from "../playwright-browser.js";
 
 import type { HttpResponse } from "@jini-ai/core/primitives";

@@ -61,3 +61,16 @@ describe('@jini-ai/http-kit barrel', () => {
     expect(CoreServer.DEFAULT_MAX_QUEUED_SSE_EVENTS).toBe(1000);
   });
 });
+
+  it('re-exports the compat error helpers', () => {
+    expect(typeof HttpBarrel.createCompatApiError).toBe('function');
+    expect(typeof HttpBarrel.createCompatApiErrorResponse).toBe('function');
+    expect(typeof HttpBarrel.sendApiError).toBe('function');
+  });
+
+  it('re-exports the generic SSE primitive', () => {
+    expect(typeof HttpBarrel.createSseChannel).toBe('function');
+    expect(typeof HttpBarrel.requestedAfterCursor).toBe('function');
+    expect(typeof HttpBarrel.sendRawApiError).toBe('function');
+    expect(CoreServer.DEFAULT_MAX_QUEUED_SSE_EVENTS).toBe(1000);
+  });

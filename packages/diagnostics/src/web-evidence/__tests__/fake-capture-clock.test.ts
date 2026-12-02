@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FakeCaptureClock } from './fake-clock.js';
+import { FakeCaptureClock } from '../testing/fake-clock.js';
 
 describe('FakeCaptureClock', () => {
   it('moves only when advanced and fires timers at their own instants in time order', async () => {

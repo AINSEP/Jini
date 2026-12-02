@@ -8,6 +8,8 @@ import { parseServerLogFilters, readServerLogs, ServerLogFilterError, type Serve
 export interface ServerLogsToolDeps {
   authorize: AuthorizeFn;
   workspaceId: string;
+  /** Defaults to the log source the host bound on {@link contributeServerLogsTools}. */
+  serverLogs?: ServerLogSourcePort;
 }
 
 /** The log source a host binds once when contributing the tool (its own process log capture). */
@@ -46,5 +48,5 @@ export function buildServerLogsRegistrations(deps: ServerLogsToolDeps & ServerLo
 
 /** Keeps the diagnostic under its own contributor domain. */
 export function contributeServerLogsTools(required: ServerLogsContributorArgs, _optional: Record<string, never> = {}): ToolContributor<ServerLogsToolDeps, unknown> {
-  return { domain: "system-server-logs", build: deps => buildServerLogsRegistrations({ ...deps, serverLogs: required.serverLogs }), risk: serverLogsDerivedRisk };
+  return { domain: "system-server-logs", build: deps => buildServerLogsRegistrations({ ...deps, serverLogs: deps.serverLogs ?? required.serverLogs }), risk: serverLogsDerivedRisk };
 }

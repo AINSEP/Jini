@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { statusForError } from '@jini-ai/core/contracts/server';
-import { sendApiError } from '../response.js';
+import { sendApiError, sendJson } from '../response.js';
 
 function makeRes() {
   return {
@@ -8,6 +8,15 @@ function makeRes() {
     json: vi.fn().mockReturnThis(),
   };
 }
+
+describe('sendJson', () => {
+  it('writes the given status and body', () => {
+    const res = makeRes();
+    sendJson({ res: res as any, status: 201, body: { id: 1 } });
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith({ id: 1 });
+  });
+});
 
 describe('sendApiError', () => {
   it('writes the given status and the error wrapped in the standard envelope', () => {
