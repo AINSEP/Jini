@@ -6,9 +6,9 @@
  * error output into auth/rate-limit/upstream failure classes.
  *
  * Ported from OD's `apps/daemon/src/runtimes/auth.ts` with one
- * de-branding change: the guidance profiles and functions
- * (`cursorAuthProfile`, `deepseekAuthProfile`, `antigravityAuthGuidance`,
- * `reasonixAuthProfile`, `claudeAuthGuidance`)
+ * de-branding change: the five guidance-text functions
+ * (`cursorAuthGuidance`, `deepseekAuthGuidance`, `antigravityAuthGuidance`,
+ * `antigravityQuotaGuidance`, `reasonixAuthGuidance`, `claudeAuthGuidance`)
  * and `genericAuthGuidance` took an implicit product name baked into nine
  * literal strings (e.g. "expose CURSOR_API_KEY in the <product>'s process
  * environment" — see `archived provenance ledger` for the exact original text). Each
@@ -29,11 +29,25 @@ import { deepseekAuthProfile } from './defs/deepseek/auth.js';
 import { antigravityAuthProfile } from './defs/antigravity/auth.js';
 import { reasonixAuthProfile } from './defs/reasonix/auth.js';
 
+export { claudeAuthGuidance, isClaudeAuthFailureText } from './defs/claude/auth.js';
+export { cursorAuthGuidance, isCursorAuthFailureText } from './defs/cursor-agent/auth.js';
+export { deepseekAuthGuidance, isDeepSeekAuthFailureText } from './defs/deepseek/auth.js';
+export { antigravityAuthGuidance, antigravityQuotaGuidance, isAntigravityAuthFailureText } from './defs/antigravity/auth.js';
+export { reasonixAuthGuidance, isReasonixAuthFailureText } from './defs/reasonix/auth.js';
+
+
 export type AgentAuthProbeResult = {
   status: 'ok' | 'missing' | 'unknown';
   message?: string;
-  // Bounded stderr context used by detection diagnostics.
+  // Output captured from the probe child process. Exposed so callers like
+  // a connection-test layer can fold the probe's own stderr/exit context
+  // into their structured diagnostics — the probe runs before a smoke
+  // spawn, so without this the diagnostics block would otherwise drop the
+  // probe output entirely.
+  stdoutTail?: string;
   stderrTail?: string;
+  exitCode?: number | null;
+  signal?: string | null;
 };
 
 type TailoredAuthClassifier = {
@@ -60,6 +74,7 @@ export function classifyAgentAuthFailure({ agentId, text }: { agentId: string; t
   if (!classifier?.isFailure?.({ text: text }) || !classifier.guidance) return null;
   return { status: 'missing', message: classifier.guidance({ hostName: hostName }) };
 }
+
 
 // A bare HTTP status number (`500`, `429`, …) is too noisy to trust on its own
 // — agent stderr is full of unrelated numbers (`line 500`, `read 502 bytes`,
@@ -123,12 +138,14 @@ const PROBE_TAIL_BYTES = 400;
 function tailString(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  return trimmed.slice(-PROBE_TAIL_BYTES);
+  return trimmed.length > PROBE_TAIL_BYTES ? trimmed.slice(-PROBE_TAIL_BYTES) : trimmed;
 }
 
-function withProbeTails({ base, stderrText }: { base: AgentAuthProbeResult; stderrText: string }): AgentAuthProbeResult {
+function withProbeTails(base: AgentAuthProbeResult, stdoutText: string, stderrText: string): AgentAuthProbeResult {
   const result: AgentAuthProbeResult = { ...base };
+  const stdoutTail = tailString(stdoutText);
   const stderrTail = tailString(stderrText);
+  if (stdoutTail) result.stdoutTail = stdoutTail;
   if (stderrTail) result.stderrTail = stderrTail;
   return result;
 }
@@ -162,6 +179,26 @@ function hasProbeSatisfyingApiKey(def: Pick<RuntimeAgentDef, 'id'>, env: Runtime
   return hasNonEmptyEnv(env, TAILORED_AUTH_CLASSIFIERS.get(def.id)?.apiKeyEnv ?? []);
 }
 
+// Classify an auth-probe's combined output into a missing-auth result, or
+// null when the output does not look like an auth failure. Agents with a
+// tailored classifier use only that (null === authenticated); every other
+// adapter that opts into probing falls back to the generic, agent-agnostic
+// HTTP/text classifier so it still gets a usable signal without bespoke
+// regexes.
+function classifyProbedAuthFailure(
+  def: Pick<RuntimeAgentDef, 'id' | 'name'>,
+  text: string,
+  hostName: string,
+): AgentAuthProbeResult | null {
+  if (TAILORED_AUTH_CLASSIFIERS.get(def.id)?.isFailure) {
+    return classifyAgentAuthFailure({ agentId: def.id, text: text }, { hostName: hostName });
+  }
+  if (classifyAgentServiceFailure({ text: text }) === 'AGENT_AUTH_REQUIRED') {
+    return { status: 'missing', message: genericAuthGuidance(def.name || def.id, hostName) };
+  }
+  return null;
+}
+
 type AuthProbeDef = Pick<RuntimeAgentDef, 'id' | 'name' | 'authProbe'>;
 type AuthProbeSpec = NonNullable<RuntimeAgentDef['authProbe']>;
 
@@ -169,20 +206,15 @@ function stringOrEmpty(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-// A tailored classifier's null result is authoritative; only other agents
-// use the generic matcher. Missing-auth results carry bounded stderr context.
+// Classify the probe's combined output and, on a missing-auth result, attach
+// the exit context and the stdout/stderr tails.
 function probedFailureWithContext(
-  { def, output, stderrText }: { def: AuthProbeDef; output: string; stderrText: string },
+  { def, output, stdoutText, stderrText, exitCode, signal }: { def: AuthProbeDef; output: string; stdoutText: string; stderrText: string; exitCode: number | null; signal: string | null },
   { hostName }: { hostName: string },
 ): AgentAuthProbeResult | null {
-  let failure: AgentAuthProbeResult | null = null;
-  if (TAILORED_AUTH_CLASSIFIERS.get(def.id)?.isFailure) {
-    failure = classifyAgentAuthFailure({ agentId: def.id, text: output }, { hostName });
-  } else if (classifyAgentServiceFailure({ text: output }) === 'AGENT_AUTH_REQUIRED') {
-    failure = { status: 'missing', message: genericAuthGuidance(def.name || def.id, hostName) };
-  }
+  const failure = classifyProbedAuthFailure(def, output, hostName);
   if (!failure) return null;
-  return withProbeTails({ base: failure, stderrText });
+  return withProbeTails({ ...failure, exitCode, signal }, stdoutText, stderrText);
 }
 
 async function runAuthProbe(
@@ -198,7 +230,7 @@ async function runAuthProbe(
   const stderrText = stringOrEmpty(stderr);
   const output = `${stdoutText}\n${stderrText}`;
   return (
-    probedFailureWithContext({ def, output, stderrText }, { hostName }) ?? { status: 'ok' }
+    probedFailureWithContext({ def, output, stdoutText, stderrText, exitCode: 0, signal: null }, { hostName }) ?? { status: 'ok' }
   );
 }
 
@@ -209,19 +241,30 @@ function probeRejectionResult(
   const err = error as NodeJS.ErrnoException & {
     stdout?: unknown;
     stderr?: unknown;
+    code?: string | number;
+    signal?: string;
   };
   const stdoutText = stringOrEmpty(err.stdout);
   const stderrText = stringOrEmpty(err.stderr);
   const output = [err.message, stdoutText, stderrText].join('\n');
-  const failure = probedFailureWithContext({ def, output, stderrText }, { hostName });
+  // util.promisify(execFile) attaches `code` and `signal` to the
+  // rejection error. `code` may be a number (real non-zero exit) or a
+  // Node ErrnoException string ("ENOENT"); only the numeric form is
+  // meaningful as an exit code.
+  const exitCode = typeof err.code === 'number' ? err.code : null;
+  const signal = typeof err.signal === 'string' ? err.signal : null;
+  const failure = probedFailureWithContext({ def, output, stdoutText, stderrText, exitCode, signal }, { hostName });
   if (failure) return failure;
-  return withProbeTails({
-    base: {
+  return withProbeTails(
+    {
       status: 'unknown',
       message: `${def.name || def.id} authentication status could not be verified with \`${def.id} ${probe.args.join(' ')}\`.`,
+      exitCode,
+      signal,
     },
+    stdoutText,
     stderrText,
-  });
+  );
 }
 
 // Run an adapter's declared authentication probe (a cheap, side-effect-free

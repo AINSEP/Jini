@@ -1,3 +1,4 @@
+import type { LegacyGoogleStreamState } from './defs/gemini/event-stream.js';
 /** @module json-event-stream-shared
  * Shared types and pure helpers of the multi-CLI JSON event parser: what `json-event-stream.ts`
  * (the dispatcher) and each agent's `defs/<agent>/event-stream.ts` handler both use. Internal to
@@ -22,6 +23,7 @@ export type ParserState = {
   cursor: CursorStreamState;
   opencode: OpenCodeStreamState;
   codex: CodexStreamState;
+  legacyGoogle: LegacyGoogleStreamState;
 };
 
 export type Usage = {
@@ -179,4 +181,13 @@ export function todoWriteInputFromItems({ items }: { items: unknown[] }, _option
     .map(todoFromItem)
     .filter((todo): todo is JsonObject => todo !== null);
   return todos.length > 0 ? { todos } : null;
+}
+
+export function todoWriteInputFromParsedValue({ value }: { value: unknown }, _optional: Record<string, never> = {}): JsonObject | null {
+  if (Array.isArray(value)) return todoWriteInputFromItems({ items: value });
+  const record = getRecord({ value });
+  if (!record) return null;
+  if (Array.isArray(record.todos)) return todoWriteInputFromItems({ items: record.todos });
+  if (Array.isArray(record.todo)) return todoWriteInputFromItems({ items: record.todo });
+  return null;
 }

@@ -1,5 +1,5 @@
-import { createDsmlArtifactTextSuppressor } from './text-suppression.js';
 import { clearDsmlArtifactSuppression } from './session-state.js';
+import { createDsmlArtifactTextSuppressor } from './text-suppression.js';
 import type { UnknownRecord } from './types.js';
 import { isAcpCompletedStatus, isAcpTerminalFailureStatus, acpToolCallId, isAcpArtifactWriteLabel, isAcpArtifactWriteUpdate, acpArtifactWritePath } from './updates.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
@@ -52,10 +52,13 @@ export function mirrorArtifactWriteToolEvent({
     type: 'tool_use',
     id: toolCallId,
     name: 'Write',
-    input: { file_path: st.path ?? toolCallId },
+    input: { file_path: artifactWriteFilePath({ path: st.path, toolCallId }) },
   } });
   effects.send({ event: 'agent', payload: { type: 'tool_result', toolUseId: toolCallId, isError: failed } });
+  state.emittedConcreteToolEvent = true;
 }
+
+function artifactWriteFilePath({ path, toolCallId }: { path: string | null; toolCallId: string }, _optional: Record<string, never> = {}): string { return path ?? toolCallId; }
 
 /** Arms the DSML artifact suppressor when a tool_call/tool_call_update completes an artifact write, or disarms it once its owning write call terminally fails. */
 export function updateDsmlSuppressorForToolCall({
@@ -94,6 +97,10 @@ export function handleToolCallUpdate({
   effects: AcpSessionEffects;
   update: UnknownRecord;
 }, _optional: Record<string, never> = {}): void {
+  // The turn did real work (a tool call / file edit), which is valid output even
+  // when the model emits no closing assistant text. Track it so the prompt-complete
+  // handler does not misreport such a turn as "no output / model unavailable".
+  state.emittedToolCall = true;
   const toolCallId = acpToolCallId({ update });
   if (toolCallId && isAcpArtifactWriteLabel({ update })) {
     state.acpArtifactWriteToolCallIds.add(toolCallId);

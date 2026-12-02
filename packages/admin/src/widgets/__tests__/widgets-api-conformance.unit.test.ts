@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createMemoryWidgetsApi } from '../adapters/memory.js';
-import { runWidgetsApiConformance } from './fixtures/widgets-api.conformance.js';
+import { runWidgetsApiConformance } from '../conformance/widgets-api.conformance.js';
 import type { AdminWidgetsPort } from '../ports.js';
 
 const EXPECTED_CHECKS = [

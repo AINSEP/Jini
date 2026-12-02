@@ -1,7 +1,50 @@
-/** ACP status and artifact-write classification. */
+/** @module agent-protocol/acp/updates
+ * ACP session-update classification helpers: status normalisation,
+ * artifact-write detection, AMR retry/stderr failure promotion (via the
+ * injectable `AccountFailureClassifier` port), and raw event-shape
+ * diagnostics. Depends on acp/types, acp/json, and acp/account-failure;
+ * consumed exclusively by acp/session.ts.
+ */
 import type { UnknownRecord } from './types.js';
-import { asObject } from './json.js';
+import { asObject, acpValueKind, objectKeys, extractAcpUpdateText } from './json.js';
+import {
+  accountFailureDetails,
+  noopAccountFailureClassifier,
+  type AccountFailure,
+  type AccountFailureClassifier,
+} from './account-failure.js';
 
+/**
+ * Produces a shallow diagnostic snapshot of an ACP update object for the
+ * `acp_raw_event_shape` diagnostic event. Captures key presence, value kinds,
+ * and content structure without serialising the full update, so the payload
+ * stays bounded in size. Emitted only for AMR sessions where unknown shapes
+ * may require debugging.
+ *
+ * @param update - A parsed ACP `session/update` params object.
+ * @returns A flat diagnostic object suitable for inclusion in an agent event payload.
+ */
+export function acpRawEventShape({ update }: { update: UnknownRecord }, _optional: Record<string, never> = {}) {
+  const { content, rawInput, locations } = update;
+  return {
+    sessionUpdate: typeof update.sessionUpdate === 'string' ? update.sessionUpdate : null,
+    keys: objectKeys({ value: update }),
+    contentKind: acpValueKind({ value: content }),
+    contentKeys: objectKeys({ value: content }),
+    hasText: Boolean(extractAcpUpdateText({ update })),
+    hasTopLevelText: typeof update.text === 'string' && update.text.length > 0,
+    hasTopLevelDelta: typeof update.delta === 'string' && update.delta.length > 0,
+    hasTopLevelMessage: update.message !== undefined,
+    hasToolCallId: acpToolCallId({ update }) !== null,
+    hasRawInput: rawInput !== undefined,
+    rawInputKind: acpValueKind({ value: rawInput }),
+    rawInputKeys: objectKeys({ value: rawInput }),
+    locationsKind: acpValueKind({ value: locations }),
+    locationsCount: Array.isArray(locations) ? locations.length : undefined,
+    status: typeof update.status === 'string' ? update.status : undefined,
+    titlePresent: typeof update.title === 'string' && update.title.length > 0,
+  };
+}
 /**
  * Normalises the `status` field of an ACP update to a lowercase,
  * whitespace-and-punctuation-stripped token. Returns `''` when the field
@@ -32,6 +75,115 @@ const ACP_TERMINAL_FAILURE_STATUSES: ReadonlySet<string> = new Set(['failed', 'f
 export function isAcpTerminalFailureStatus({ update }: { update: UnknownRecord }, _optional: Record<string, never> = {}): boolean {
   const status = acpUpdateStatus({ update });
   return ACP_TERMINAL_FAILURE_STATUSES.has(status);
+}
+/**
+ * Returns `true` when the update's status is `'retry'`. Signals that the AMR
+ * agent wants to restart the request; the session promoter maps this to a
+ * structured error payload via `promotedAmrRetryStatusPayload`.
+ */
+export function isAcpRetryStatus({ update }: { update: UnknownRecord }, _optional: Record<string, never> = {}): boolean {
+  return acpUpdateStatus({ update }) === 'retry';
+}
+/**
+ * Recursively collects all text-bearing leaf values from an ACP update
+ * (strings, numbers, booleans) up to 4 levels deep. Used to produce a flat
+ * text corpus for an injected `AccountFailureClassifier` to pattern-match
+ * against, without requiring knowledge of a specific agent's response shape.
+ *
+ * @param value - Any value from a parsed ACP session update.
+ * @param depth - Current recursion depth (max 4); callers omit this.
+ * @returns A flat array of trimmed non-empty string representations.
+ */
+export function acpUpdateDiagnosticText({ value }: { value: unknown }, { depth = 0 }: { depth?: number | undefined } = {}): string[] {
+  if (depth > 4) return [];
+  if (typeof value === 'string') return value.trim() ? [value] : [];
+  if (typeof value === 'number' || typeof value === 'boolean') return [String(value)];
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => acpUpdateDiagnosticText({ value: item }, { depth: depth + 1 }));
+  }
+  const obj = asObject({ value });
+  return obj ? objectDiagnosticText({ obj, depth }) : [];
+}
+/** Keys `acpUpdateDiagnosticText` descends into on an object, in order. */
+const DIAGNOSTIC_TEXT_KEYS = [
+  'type',
+  'status',
+  'code',
+  'message',
+  'detail',
+  'details',
+  'error',
+  'recovery',
+  'pauseReason',
+  'content',
+  'text',
+  'rawInput',
+] as const;
+/** Collects diagnostic text from each present `DIAGNOSTIC_TEXT_KEYS` entry of `obj`. */
+function objectDiagnosticText({ obj, depth }: { obj: UnknownRecord; depth: number }): string[] {
+  const parts: string[] = [];
+  for (const key of DIAGNOSTIC_TEXT_KEYS) {
+    if (key in obj) {
+      parts.push(...acpUpdateDiagnosticText({ value: obj[key] }, { depth: depth + 1 }));
+    }
+  }
+  return parts;
+}
+/**
+ * Promotes an AMR `retry` status update into a structured error payload when
+ * the update's diagnostic text matches a known account-failure pattern (e.g.
+ * quota exceeded, auth failure), as decided by `classifier`. Returns `null`
+ * when the update is not a retry, or when `classifier` finds no match.
+ *
+ * @param update - A parsed ACP `session/update` params object.
+ * @param classifier - The account-failure classifier to consult; defaults to
+ *   `noopAccountFailureClassifier`, under which this always returns `null`.
+ * @returns A structured error payload with `message` and `error`, or `null`.
+ */
+export function promotedAmrRetryStatusPayload(
+  { update }: { update: UnknownRecord }, { classifier = noopAccountFailureClassifier }: { classifier?: AccountFailureClassifier | undefined } = {},
+) {
+  if (!isAcpRetryStatus({ update })) return null;
+  const diagnosticText = acpUpdateDiagnosticText({ value: update }).join('\n');
+  const failure = classifier.classify({ text: diagnosticText });
+  if (!failure) return null;
+  return promotedFailurePayload({ failure, promotedBy: 'agent_runtime_acp_retry_status' });
+}
+/**
+ * Scans a rolling tail of AMR stderr output for known retry/session-failure
+ * signals and, when found, promotes a match (via `classifier`) to a
+ * structured error payload. Returns `null` when the chunk does not contain
+ * the expected markers or does not match a known failure pattern.
+ *
+ * @param chunk - A tail slice of accumulated stderr bytes from the AMR subprocess.
+ * @param classifier - The account-failure classifier to consult; defaults to
+ *   `noopAccountFailureClassifier`, under which this always returns `null`.
+ * @returns A structured error payload, or `null` when not applicable.
+ */
+export function promotedAmrStderrPayload(
+  { chunk }: { chunk: string }, { classifier = noopAccountFailureClassifier }: { classifier?: AccountFailureClassifier | undefined } = {},
+) {
+  if (!/opencode_event_stream_failure|session\.status/i.test(chunk)) return null;
+  if (!/\bretry\b/i.test(chunk)) return null;
+  const failure = classifier.classify({ text: chunk });
+  if (!failure) return null;
+  return promotedFailurePayload({ failure, promotedBy: 'agent_runtime_acp_stderr_retry_status' });
+}
+/** Shapes a classified account failure into the non-retryable error payload
+ * both AMR promoters emit, tagged with which promoter produced it. */
+function promotedFailurePayload({ failure, promotedBy }: { failure: AccountFailure; promotedBy: string }) {
+  return {
+    message: failure.message,
+    error: {
+      code: failure.code,
+      message: failure.message,
+      retryable: false,
+      details: {
+        ...accountFailureDetails({ failure }),
+        promoted_by: promotedBy,
+      },
+    },
+  };
 }
 /**
  * Extracts and trims the `toolCallId` string from an ACP update, or returns

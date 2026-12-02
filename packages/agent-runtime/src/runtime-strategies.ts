@@ -1,3 +1,4 @@
+import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
 /** @file The vendor behaviour a runtime hands the daemon for one definition, as `AgentRuntimePort['strategies']`.
  * The daemon asks for it by definition and never names a CLI: a dialect or a delivery strategy the definition already
  * declares (`eventParser`, `externalMcpInjection`) selects the implementation here, in the one package that owns vendors. */
@@ -44,6 +45,7 @@ type ToolCallReceipt = (required: { event: Record<string, unknown> }) => Record<
 /** Keyed by the stream dialect (`RuntimeAgentDef.eventParser`) that `json-event-stream.ts` already dispatches on. A
  * dialect is not a CLI: any definition declaring it gets the receipt. */
 const RECEIPT_BY_DIALECT: ReadonlyMap<string, ToolCallReceipt> = new Map([
+  ['legacy-google-stream-json', geminiToolCallReceipt],
   ['opencode', openCodeToolCallReceipt],
 ]);
 

@@ -1,5 +1,5 @@
 import { AdminApiError, describeApiError } from '@jini-ai/core/admin-runtime';
-import type { AdminWidget, AdminWidgetPlacement, WidgetTypeOption, WidgetsTranslate, WidgetSlugRedirectPath, WidgetEditorParams } from './models.js';
+import type { AdminWidget, AdminWidgetType, AdminWidgetPlacement, WidgetTypeOption, WidgetsTranslate, WidgetSlugRedirectPath, WidgetEditorParams } from './models.js';
 import { widgetsEnglish } from './messages.en.js';
 export const WIDGETS_LIBRARY_RESOURCE = 'widgets-library';
 // Regions are a separate list; placement editors use baseVersion rather than live refresh.
@@ -73,4 +73,14 @@ export function widgetEditorGate({ error, isNew, widget, loading, widgetType, ty
 /** Match the original save identity, including the query type on /new. */
 export function widgetEntityKey({ params }: { params: WidgetEditorParams }, _optional: Record<string, never> = {}): string {
   return `${params.widgetId ?? ''}::${params.widgetType ?? ''}::${params.widgetId === null}`;
+}
+
+/** Missing loaded data deliberately resolves to undefined, matching the original editor. */
+export function resolveEditorWidgetType({ isNew, queryWidgetType, widget }: { isNew: boolean; queryWidgetType: string | null; widget: AdminWidget | null }, _optional: Record<string, never> = {}): AdminWidgetType | null | undefined {
+  return isNew ? queryWidgetType : widget?.widgetType;
+}
+
+/** Catch a garbage ?type= before a live create editor can save it; existing types are server-validated. */
+export function widgetInstanceGuard(required: WidgetInstanceGuardInput, _optional: Record<string, never> = {}): WidgetInstanceGuard | null {
+  return widgetEditorGate(required).guard;
 }

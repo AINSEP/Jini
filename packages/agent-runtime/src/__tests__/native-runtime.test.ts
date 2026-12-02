@@ -1,6 +1,7 @@
+import { setAcpModelProbe } from '../acp-model-probe.js';
 import { offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 /** Host isolation and explicit policy tests use real runtime owners with injected ACP/probe effects. */
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { createAgentRuntimeState } from '../runtime-state.js';
 import { AGENT_DEFS } from '../registry.js';
@@ -114,6 +115,8 @@ it('shares detection within a host and drains an in-flight scan before clearing 
   a.state.capabilities.set('kimi', { feature: true });
   a.state.capabilityProbes.set('pending-help', gate);
   a.state.modelCatalog.set('cached-catalog', { retryAt: 10 });
+  a.state.liveModelCache.set('kimi', new Set(['cached']));
+  a.state.liveModelOrder.set('kimi', ['cached']);
   a.state.claudeModels.set('scope', { expiresAt: 1, value: Promise.resolve(null) });
   b.state.capabilities.set('kimi', { feature: false });
   const disposal = a.dispose({});
@@ -123,7 +126,7 @@ it('shares detection within a host and drains an in-flight scan before clearing 
   await disposal;
   expect(a.dispose({})).toBe(disposal);
   expect([a.state.detections.size, a.state.capabilities.size, a.state.capabilityProbes.size,
-    a.state.claudeModels.size, a.state.modelCatalog.size]).toEqual([0, 0, 0, 0, 0]);
+    a.state.liveModelCache.size, a.state.liveModelOrder.size, a.state.claudeModels.size, a.state.modelCatalog.size]).toEqual([0, 0, 0, 0, 0, 0, 0]);
   expect(a.state.executable.toolchainDirs).toBeNull();
   expect(b.state.capabilities.get('kimi')).toEqual({ feature: false });
   await expect(a.detectAgents({})).rejects.toThrow('Agent runtime is disposed');
@@ -170,4 +173,22 @@ it('disposal waits for an in-flight model-catalog refresh before clearing the st
   release();
   await disposal;
   expect(state.modelCatalog.size).toBe(0);
+});
+
+afterEach(() => setAcpModelProbe({ probe: null }));
+it('binds every ACP definition to the host probe, unaffected by the legacy setter', async () => {
+  const a = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-a') });
+  const b = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-b') });
+  setAcpModelProbe({ probe: arrayProbe('legacy') });
+  // AMR lists models through Vela's own catalog command, not an ACP probe.
+  const defs = AGENT_DEFS.filter(def => def.streamFormat === 'acp-json-rpc' && def.fetchModels && def.id !== 'amr');
+  expect(defs.map(def => def.id)).toContain('auggie');
+  for (const def of defs) {
+    const required = { resolvedBin: '/fake/cli', env: {} };
+    expect(await a.getAgentDef({ id: def.id })!.fetchModels!(required)).toEqual(rows('host-a'));
+    expect(await b.getAgentDef({ id: def.id })!.fetchModels!(required)).toEqual(rows('host-b'));
+    // The compatibility definition still delegates to its process-level wrapper.
+    expect(await def.fetchModels!(required)).toEqual(rows('legacy'));
+  }
+  await Promise.all([a.dispose({}), b.dispose({})]);
 });

@@ -43,7 +43,7 @@ describe('ACP resume failure discriminator', () => {
       message: 'stdin write failed: initial write failed',
       error: expect.objectContaining({ details: { kind: 'resume_failed', sessionId: 'prior-session' } }),
     })]);
-    expect(f.controller.completedSuccessfully()).toBe(false);
+    expect(f.controller.hasFatalError()).toBe(true);
   });
 
   it.each([
@@ -59,7 +59,7 @@ describe('ACP resume failure discriminator', () => {
         f.frame({ id: 2, result: {} });
         // An empty LoadSessionResponse acknowledges the requested session id.
         expect(f.errorPayloads()).toEqual([]);
-        expect(f.errorPayloads()).toEqual([]);
+        expect(f.controller.hasFatalError()).toBe(false);
         expect(f.controller.getDurableSessionId()).toBe('prior-session');
         f.controller.abort();
         return;
@@ -77,7 +77,7 @@ describe('ACP resume failure discriminator', () => {
         expect(g.errorPayloads()).toEqual([expect.objectContaining({ error: expect.objectContaining({
           details: expect.objectContaining({ kind: 'resume_failed', sessionId: 'prior-session' }),
         }) })]);
-        expect(g.controller.completedSuccessfully()).toBe(false);
+        expect(g.controller.hasFatalError()).toBe(true);
         expect(g.child.kill).toHaveBeenCalledWith('SIGTERM');
         f.controller.abort();
         return;
@@ -87,7 +87,7 @@ describe('ACP resume failure discriminator', () => {
       code: 'AGENT_EXECUTION_FAILED',
       details: expect.objectContaining({ kind: 'resume_failed', sessionId: 'prior-session' }),
     }) })]);
-    expect(f.controller.completedSuccessfully()).toBe(false);
+    expect(f.controller.hasFatalError()).toBe(true);
     expect(f.child.kill).toHaveBeenCalledWith('SIGTERM');
   });
 
@@ -119,6 +119,32 @@ describe('ACP resume failure discriminator', () => {
     }) })]);
   });
 
+  it('marks promoted stderr account errors before acknowledgement', () => {
+    const f = createFixture({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE', accountFailureClassifier: {
+      classify: () => ({ code: 'AUTH_REQUIRED', message: 'Sign in', action: 'sign_in' }),
+    } });
+    f.child.stderr.write('opencode_event_stream_failure: retry, authentication required');
+    expect(f.errorPayloads()).toEqual([expect.objectContaining({ error: expect.objectContaining({
+      code: 'AUTH_REQUIRED', details: {
+        kind: 'resume_failed', sessionId: 'prior-session',
+        cause: expect.objectContaining({ kind: 'account_failure', action: 'sign_in' }),
+      },
+    }) })]);
+  });
+
+  it('marks promoted retry updates before acknowledgement', () => {
+    const f = createFixture({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE', accountFailureClassifier: {
+      classify: () => ({ code: 'AUTH_REQUIRED', message: 'Sign in', action: 'sign_in' }),
+    } });
+    f.initialize();
+    f.frame({ method: 'session/update', params: { update: {
+      sessionUpdate: 'status_update', status: 'retry', message: 'authentication required',
+    } } });
+    expect(f.errorPayloads()).toEqual([expect.objectContaining({ error: expect.objectContaining({
+      code: 'AUTH_REQUIRED', details: expect.objectContaining({ kind: 'resume_failed' }),
+    }) })]);
+  });
+
   it('keeps errors after a successful load out of the resume-failure category', () => {
     const f = createFixture();
     f.initialize();
@@ -136,6 +162,6 @@ describe('ACP resume failure discriminator', () => {
     resumed.controller.abort();
     vi.advanceTimersByTime(100);
     expect(resumed.errorPayloads()).toEqual([]);
-    expect(resumed.errorPayloads()).toEqual([]);
+    expect(resumed.controller.hasFatalError()).toBe(false);
   });
 });

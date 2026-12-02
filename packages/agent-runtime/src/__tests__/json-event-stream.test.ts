@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createJsonEventStreamHandler } from '../json-event-stream.js';
-import { safeParseJson, stringifyContent } from '../json-event-stream-shared.js';
 
 /**
  * Behavioral replay tests against synthetic traces shaped like real Codex
- * `exec --json`, OpenCode `run --format json`, and Cursor CLI
+ * `exec --json`, OpenCode `run --format json`, Gemini CLI `--output-format
+ * stream-json`, Kimi's OpenAI-chat-style JSONL, and Cursor CLI
  * (`cursor-agent --output-format stream-json`) output (per this file's own
  * parser branches). Same network-access limitation as `claude-stream.test.ts`
  * applies — see that file's header comment.
@@ -649,6 +649,287 @@ describe('createJsonEventStreamHandler (opencode)', () => {
   });
 });
 
+describe('createJsonEventStreamHandler (gemini)', () => {
+  it('carries an incomplete artifact tag across chunks while preserving distinct surrounding text', () => {
+    const events: Record<string, unknown>[] = [];
+    const handler = createJsonEventStreamHandler({ kind: 'legacy-google-stream-json', onEvent: (event) => events.push(event) });
+    handler.feed({ chunk: `${JSON.stringify({ type: 'tool_use', tool_id: 'write-17', tool_name: 'write_file', parameters: { file_path: 'index.html', content: 'saved file 29' } })}\n` });
+    handler.feed({ chunk: `${JSON.stringify({ type: 'message', role: 'assistant', content: 'Prefix marker 41 <art' })}\n` });
+    expect(events.filter((event) => event.type === 'text_delta')).toEqual([
+      { type: 'text_delta', delta: 'Prefix marker 41 ' },
+    ]);
+    handler.feed({ chunk: `${JSON.stringify({ type: 'message', role: 'assistant', content: 'ifact id="echo-53">hidden echo 67</artifact>Suffix marker 79' })}\n` });
+    handler.flush();
+    expect(events.filter((event) => event.type === 'text_delta')).toEqual([
+      { type: 'text_delta', delta: 'Prefix marker 41 ' },
+      { type: 'text_delta', delta: 'Suffix marker 79' },
+    ]);
+  });
+
+  it('replays an init → user message (swallowed) → assistant text → tool_use → tool_result → usage result trace', () => {
+    const events = feed('legacy-google-stream-json', [
+      { type: 'init', model: 'gemini-2.5-pro' },
+      { type: 'message', role: 'user', content: 'hello' },
+      { type: 'message', role: 'assistant', content: 'Looking into it.' },
+      {
+        type: 'tool_use',
+        tool_id: 'tool_1',
+        tool_name: 'read_file',
+        parameters: { path: 'a.txt' },
+      },
+      { type: 'tool_result', tool_id: 'tool_1', output: 'file contents' },
+      {
+        type: 'result',
+        status: 'ok',
+        stats: { input_tokens: 10, output_tokens: 4, cached: 2, duration_ms: 120 },
+      },
+    ]);
+
+    expect(events.map((e) => e.type)).toEqual(['status', 'text_delta', 'tool_use', 'tool_result', 'usage']);
+    expect(events[0]).toEqual({ type: 'status', label: 'initializing', model: 'gemini-2.5-pro' });
+    expect(events[1]).toEqual({ type: 'text_delta', delta: 'Looking into it.' });
+    expect(events[2]).toEqual({ type: 'tool_use', id: 'tool_1', name: 'read_file', input: { path: 'a.txt' } });
+    expect(events[3]).toEqual({ type: 'tool_result', toolUseId: 'tool_1', content: 'file contents', isError: false });
+    expect(events[4]).toMatchObject({
+      type: 'usage',
+      usage: { input_tokens: 10, output_tokens: 4, cached_read_tokens: 2 },
+      durationMs: 120,
+    });
+  });
+
+  it('emits an init status with an undefined model when init has no model field', () => {
+    const events = feed('legacy-google-stream-json', [{ type: 'init' }]);
+    expect(events[0]).toEqual({ type: 'status', label: 'initializing', model: undefined });
+  });
+
+  it('emits a null-input tool_use when a gemini tool_use has no parameters field at all', () => {
+    const events = feed('legacy-google-stream-json', [
+      { type: 'tool_use', tool_id: 'tool_noparams', tool_name: 'list_dir' },
+    ]);
+    expect(events[0]).toEqual({ type: 'tool_use', id: 'tool_noparams', name: 'list_dir', input: null });
+  });
+
+  it('falls through to raw for an assistant message with empty content', () => {
+    const events = feed('legacy-google-stream-json', [{ type: 'message', role: 'assistant', content: '' }]);
+    expect(events).toEqual([{ type: 'raw', line: JSON.stringify({ type: 'message', role: 'assistant', content: '' }) }]);
+  });
+
+  it('emits a native TodoWrite tool_use for a write_todos tool call', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_2',
+        tool_name: 'write_todos',
+        parameters: { todos: [{ content: 'plan the work', status: 'pending' }] },
+      },
+    ]);
+    expect(events).toEqual([
+      {
+        type: 'tool_use',
+        id: 'tool_2:todo-native',
+        name: 'TodoWrite',
+        input: { todos: [{ content: 'plan the work', status: 'pending' }] },
+      },
+    ]);
+  });
+
+  it('falls back to a plain tool_use for write_todos when the parsed input has no usable todo list', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_3',
+        tool_name: 'write_todos',
+        parameters: { nothing: 'useful' },
+      },
+    ]);
+    expect(events).toEqual([{ type: 'tool_use', id: 'tool_3', name: 'write_todos', input: { nothing: 'useful' } }]);
+  });
+
+  it('suppresses the very next assistant text once a file-write tool_use has fired', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_4',
+        tool_name: 'write_file',
+        parameters: { file_path: 'index.html', content: '<html></html>' },
+      },
+      {
+        type: 'message',
+        role: 'assistant',
+        content: '<artifact identifier="a" type="text/html">echoed content</artifact>',
+      },
+    ]);
+    const toolUse = events.find((e) => e.type === 'tool_use')!;
+    expect(toolUse).toMatchObject({ name: 'write_file' });
+    expect(events.some((e) => e.type === 'text_delta')).toBe(false);
+  });
+
+  it('recovers a partial artifact-open tag split across two assistant-text chunks', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_5',
+        tool_name: 'write_file',
+        parameters: { file_path: 'index.html', content: '<html></html>' },
+      },
+      { type: 'message', role: 'assistant', content: 'Wrote it. <artif' },
+      { type: 'message', role: 'assistant', content: 'act>hidden</artifact> visible after' },
+    ]);
+    const deltas = events.filter((e) => e.type === 'text_delta').map((e) => e.delta);
+    expect(deltas).toEqual(['Wrote it. ', ' visible after']);
+  });
+
+  it('passes assistant text through unmodified when suppressNextArtifactText has no tag to find', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_6',
+        tool_name: 'write_file',
+        parameters: { file_path: 'index.html', content: '<html></html>' },
+      },
+      { type: 'message', role: 'assistant', content: 'Just plain text, no tags at all.' },
+    ]);
+    const textDelta = events.find((e) => e.type === 'text_delta')!;
+    expect(textDelta.delta).toBe('Just plain text, no tags at all.');
+  });
+
+  it('does not suppress a file-write tool_use for a tool name outside the write set', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_7',
+        tool_name: 'read_file',
+        parameters: { file_path: 'index.html' },
+      },
+      { type: 'message', role: 'assistant', content: '<artifact>should pass through</artifact>' },
+    ]);
+    const textDelta = events.find((e) => e.type === 'text_delta')!;
+    expect(textDelta.delta).toBe('<artifact>should pass through</artifact>');
+  });
+
+  it('surfaces a tool_result error using the error object message and flags isError', () => {
+    const events = feed('legacy-google-stream-json', [
+      { type: 'tool_result', tool_id: 'tool_8', error: { message: 'permission denied' } },
+    ]);
+    expect(events[0]).toEqual({ type: 'tool_result', toolUseId: 'tool_8', content: 'permission denied', isError: true });
+  });
+
+  it('stringifies a non-string tool_result output', () => {
+    const events = feed('legacy-google-stream-json', [
+      { type: 'tool_result', tool_id: 'tool_9', output: { rows: 3 }, status: 'ok' },
+    ]);
+    expect(events[0]).toEqual({ type: 'tool_result', toolUseId: 'tool_9', content: JSON.stringify({ rows: 3 }), isError: false });
+  });
+
+  it('flags a tool_result as an error via status=error even with no error object', () => {
+    const events = feed('legacy-google-stream-json', [
+      { type: 'tool_result', tool_id: 'tool_10', output: 'nope', status: 'error' },
+    ]);
+    expect(events[0]).toMatchObject({ isError: true });
+  });
+
+  it('downgrades a warning-severity error frame to a status event', () => {
+    const events = feed('legacy-google-stream-json', [{ type: 'error', severity: 'WARNING', message: 'quota nearing limit' }]);
+    expect(events[0]).toEqual({ type: 'status', label: 'warning', detail: 'quota nearing limit' });
+  });
+
+  it('emits a fatal error event for a non-warning error frame using the default message', () => {
+    const events = feed('legacy-google-stream-json', [{ type: 'error' }]);
+    expect(events[0]).toMatchObject({ type: 'error', message: 'Google stream error' });
+  });
+
+  it('surfaces a result with an error status as an error event', () => {
+    const events = feed('legacy-google-stream-json', [{ type: 'result', status: 'error', error: { message: 'ran out of quota' } }]);
+    expect(events[0]).toEqual({ type: 'error', message: 'ran out of quota', raw: JSON.stringify({ type: 'result', status: 'error', error: { message: 'ran out of quota' } }) });
+  });
+
+  it('swallows a result event with no stats object', () => {
+    const events = feed('legacy-google-stream-json', [{ type: 'result', status: 'ok' }]);
+    expect(events).toEqual([]);
+  });
+
+  it('falls through to raw for an unrecognized legacy Google stream event shape', () => {
+    const events = feed('legacy-google-stream-json', [{ type: 'session.summary' }]);
+    expect(events).toEqual([{ type: 'raw', line: JSON.stringify({ type: 'session.summary' }) }]);
+  });
+
+  it('flushes pending artifact text still buffered when the stream ends mid-tag', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_11',
+        tool_name: 'write_file',
+        parameters: { file_path: 'index.html', content: '<html></html>' },
+      },
+      { type: 'message', role: 'assistant', content: 'trailing partial <artif' },
+    ]);
+    const deltas = events.filter((e) => e.type === 'text_delta').map((e) => e.delta);
+    // The partial "<artif" candidate never resolves before flush(), so it is
+    // flushed back out rather than silently dropped.
+    expect(deltas).toEqual(['trailing partial ', '<artif']);
+  });
+});
+
+describe('createJsonEventStreamHandler (kimi)', () => {
+  it('replays tool_calls → tool result → assistant text', () => {
+    const events = feed('kimi', [
+      {
+        role: 'assistant',
+        tool_calls: [
+          { id: 'call_1', function: { name: 'bash', arguments: '{"command":"ls"}' } },
+        ],
+      },
+      { role: 'tool', tool_call_id: 'call_1', content: 'index.html' },
+      { role: 'assistant', content: 'Here is the listing.' },
+    ]);
+    expect(events.map((e) => e.type)).toEqual(['tool_use', 'tool_result', 'text_delta']);
+    expect(events[0]).toEqual({ type: 'tool_use', id: 'call_1', name: 'bash', input: { command: 'ls' } });
+    expect(events[1]).toEqual({ type: 'tool_result', toolUseId: 'call_1', content: 'index.html', isError: false });
+    expect(events[2]).toEqual({ type: 'text_delta', delta: 'Here is the listing.' });
+  });
+
+  it('skips malformed tool_calls entries lacking an id or function name', () => {
+    const events = feed('kimi', [
+      {
+        role: 'assistant',
+        tool_calls: [
+          { function: { name: 'bash' } }, // no id
+          { id: 'call_2' }, // no function/name
+          { id: '  ', function: { name: 'bash' } }, // blank id
+          { id: 'call_3', function: { name: '   ' } }, // blank name
+          { id: 'call_4', function: { name: 'grep', arguments: { pattern: 'foo' } } },
+        ],
+      },
+    ]);
+    expect(events).toEqual([{ type: 'tool_use', id: 'call_4', name: 'grep', input: { pattern: 'foo' } }]);
+  });
+
+  it('emits a null-input tool_use when a tool_calls entry has no arguments field at all', () => {
+    const events = feed('kimi', [
+      {
+        role: 'assistant',
+        tool_calls: [{ id: 'call_5', function: { name: 'noop' } }],
+      },
+    ]);
+    expect(events).toEqual([{ type: 'tool_use', id: 'call_5', name: 'noop', input: null }]);
+  });
+
+  it('falls through to raw when tool_call_id is blank on a tool-role message', () => {
+    const events = feed('kimi', [{ role: 'tool', tool_call_id: '   ', content: 'x' }]);
+    expect(events).toEqual([{ type: 'raw', line: JSON.stringify({ role: 'tool', tool_call_id: '   ', content: 'x' }) }]);
+  });
+
+  it('swallows a session.resume_hint meta message', () => {
+    const events = feed('kimi', [{ role: 'meta', type: 'session.resume_hint', sessionId: 'abc' }]);
+    expect(events).toEqual([]);
+  });
+
+  it('falls through to raw for an unrecognized kimi shape', () => {
+    const events = feed('kimi', [{ role: 'system', content: 'be nice' }]);
+    expect(events).toEqual([{ type: 'raw', line: JSON.stringify({ role: 'system', content: 'be nice' }) }]);
+  });
+});
+
 describe('createJsonEventStreamHandler (cursor-agent)', () => {
   it('replays a system-init status', () => {
     const events = feed('cursor-agent', [{ type: 'system', subtype: 'init', model: 'cursor-large' }]);
@@ -784,7 +1065,7 @@ describe('createJsonEventStreamHandler (dispatch/plumbing)', () => {
   });
 
   it('treats a non-record top-level JSON value (e.g. a bare array) as unhandled and falls back to raw', () => {
-    const events = feed('codex', [[] as unknown]);
+    const events = feed('legacy-google-stream-json', [[] as unknown]);
     expect(events).toEqual([{ type: 'raw', line: '[]' }]);
   });
 });
@@ -1010,14 +1291,103 @@ describe('normalizeTodoStatus / todoWriteInputFromItems (via codex todo_list ite
   });
 });
 
+describe('todoWriteInputFromParsedValue (via gemini write_todos)', () => {
+  it('accepts a top-level array of todos directly, without a wrapping object', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_arr',
+        tool_name: 'write_todos',
+        parameters: [{ content: 'bare array item', status: 'pending' }],
+      },
+    ]);
+    expect(events).toEqual([
+      {
+        type: 'tool_use',
+        id: 'tool_arr:todo-native',
+        name: 'TodoWrite',
+        input: { todos: [{ content: 'bare array item', status: 'pending' }] },
+      },
+    ]);
+  });
+
+  it('accepts the singular `todo` key as an alternate to `todos`', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_singular',
+        tool_name: 'write_todos',
+        parameters: { todo: [{ content: 'singular key item', status: 'pending' }] },
+      },
+    ]);
+    expect(events).toEqual([
+      {
+        type: 'tool_use',
+        id: 'tool_singular:todo-native',
+        name: 'TodoWrite',
+        input: { todos: [{ content: 'singular key item', status: 'pending' }] },
+      },
+    ]);
+  });
+
+  it('falls back to a plain tool_use when the parsed parameters are neither an array nor a record', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_string_params',
+        tool_name: 'write_todos',
+        parameters: 'just a plain non-JSON string',
+      },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'tool_string_params', name: 'write_todos', input: 'just a plain non-JSON string' },
+    ]);
+  });
+});
+
+describe('isFileWriteToolUse fallback path (via gemini tool_use)', () => {
+  it('still suppresses artifact echo text for a write tool whose path has no recognized extension but a string content field', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_noext',
+        tool_name: 'write_file',
+        parameters: { file_path: 'no-extension-here', content: 'hello world' },
+      },
+      { type: 'message', role: 'assistant', content: '<artifact>echoed</artifact>' },
+    ]);
+    expect(events.some((e) => e.type === 'text_delta')).toBe(false);
+  });
+
+  it('does not suppress artifact echo text for a write tool with neither a recognized extension nor string content/new_string', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_nomatch',
+        tool_name: 'write_file',
+        parameters: { file_path: 'no-extension-here', content: 42 },
+      },
+      { type: 'message', role: 'assistant', content: '<artifact>not suppressed</artifact>' },
+    ]);
+    const textDelta = events.find((e) => e.type === 'text_delta')!;
+    expect(textDelta.delta).toBe('<artifact>not suppressed</artifact>');
+  });
+});
+
 describe('remaining narrow branch closures across handlers', () => {
   it('safeParseJson falls through to null for a non-string, non-object, non-null parameters value', () => {
-    expect(safeParseJson({ value: 42 })).toBeNull();
+    // gemini tool_use `parameters` as a bare number: safeParseJson(42) hits its
+    // `typeof value !== 'string'` true branch and returns null, then the `??`
+    // chain falls back to the raw numeric parameters value.
+    const events = feed('legacy-google-stream-json', [
+      { type: 'tool_use', tool_id: 'tool_num', tool_name: 'inspect', parameters: 42 },
+    ]);
+    expect(events).toEqual([{ type: 'tool_use', id: 'tool_num', name: 'inspect', input: 42 }]);
   });
 
   it('stringifyContent returns empty string for a null/undefined tool_result output with no error', () => {
-    expect(stringifyContent({ value: null })).toBe('');
-    expect(stringifyContent({ value: undefined })).toBe('');
+    const events = feed('legacy-google-stream-json', [{ type: 'tool_result', tool_id: 'tool_nothing' }]);
+    expect(events).toEqual([{ type: 'tool_result', toolUseId: 'tool_nothing', content: '', isError: false }]);
   });
 
   it('omits the "for connector X" suffix when connectorId is present but an empty string', () => {
@@ -1061,6 +1431,35 @@ describe('remaining narrow branch closures across handlers', () => {
     expect(events).toEqual([{ type: 'tool_use', id: 'call_num', name: 'calc', input: 42 }]);
   });
 
+  it('omits durationMs on a gemini usage result when stats has no duration_ms', () => {
+    const events = feed('legacy-google-stream-json', [
+      { type: 'result', status: 'ok', stats: { input_tokens: 1 } },
+    ]);
+    expect(events[0]).toEqual({ type: 'usage', usage: { input_tokens: 1 }, durationMs: undefined });
+  });
+
+  it('treats a non-record top-level JSON value as unhandled for kimi and falls back to raw', () => {
+    const events = feed('kimi', [[] as unknown]);
+    expect(events).toEqual([{ type: 'raw', line: '[]' }]);
+  });
+
+  it('skips a non-record entry in a tool_calls array', () => {
+    const events = feed('kimi', [
+      {
+        role: 'assistant',
+        tool_calls: ['not an object', { id: 'call_ok', function: { name: 'bash', arguments: 'ls' } }],
+      },
+    ]);
+    expect(events).toEqual([{ type: 'tool_use', id: 'call_ok', name: 'bash', input: 'ls' }]);
+  });
+
+  it('falls back to the raw arguments value when safeParseJson cannot parse a numeric tool_calls argument', () => {
+    const events = feed('kimi', [
+      { role: 'assistant', tool_calls: [{ id: 'call_num', function: { name: 'compute', arguments: 7 } }] },
+    ]);
+    expect(events).toEqual([{ type: 'tool_use', id: 'call_num', name: 'compute', input: 7 }]);
+  });
+
   it('extractCursorText returns empty text for a truthy non-record message, and for a non-array message.content', () => {
     const nonRecordMessage = feed('cursor-agent', [{ type: 'assistant', message: 'just a string, not an object' }]);
     expect(nonRecordMessage).toEqual([{ type: 'raw', line: JSON.stringify({ type: 'assistant', message: 'just a string, not an object' }) }]);
@@ -1083,6 +1482,23 @@ describe('remaining narrow branch closures across handlers', () => {
     expect(events).toEqual([
       { type: 'tool_use', id: 'todo_mixed', name: 'TodoWrite', input: { todos: [{ content: 'valid one', status: 'pending' }] } },
     ]);
+  });
+
+  it('withholds artifact text across a chunk boundary that falls between the open tag and the close tag', () => {
+    const events = feed('legacy-google-stream-json', [
+      {
+        type: 'tool_use',
+        tool_id: 'tool_split_close',
+        tool_name: 'write_file',
+        parameters: { file_path: 'index.html', content: '<html></html>' },
+      },
+      // Open AND close both absent from this first chunk after the tag opens.
+      { type: 'message', role: 'assistant', content: '<artifact>no close tag in this chunk' },
+      { type: 'message', role: 'assistant', content: ' still no close' },
+      { type: 'message', role: 'assistant', content: ' now it closes</artifact> and trails off' },
+    ]);
+    const deltas = events.filter((e) => e.type === 'text_delta').map((e) => e.delta);
+    expect(deltas).toEqual([' and trails off']);
   });
 
   it('treats a non-record top-level JSON value as unhandled for cursor-agent and falls back to raw', () => {
@@ -1293,13 +1709,47 @@ describe('pinned behaviour before the complexity refactor', () => {
     expect(message(42)).toBe('OpenCode error');
   });
 
-  it('falls back to raw for opencode frames whose required fields are missing', () => {
+  it('handles kimi tool calls with blank ids or names, trimmed values and string arguments', () => {
+    const events = feed('kimi', [
+      { role: 'assistant', tool_calls: [
+        { id: ' a ', function: { name: ' read ', arguments: '{"p":1}' } },
+        { id: '  ', function: { name: 'x' } },
+        { id: 'b', function: { name: '' } },
+        { id: 'c' },
+        'junk',
+        { id: 'd', function: { name: 'w', arguments: 'not json' } },
+      ] },
+      { role: 'assistant', tool_calls: 'nope', content: 'hello' },
+      { role: 'assistant', content: '' },
+      { role: 'tool', tool_call_id: '   ', content: 'x' },
+      { role: 'tool', tool_call_id: ' t1 ', content: { ok: true } },
+      { role: 'meta', type: 'session.resume_hint' },
+      { role: 'meta', type: 'other' },
+    ]);
+    expect(events).toEqual([
+      { type: 'tool_use', id: 'a', name: 'read', input: { p: 1 } },
+      { type: 'tool_use', id: 'd', name: 'w', input: 'not json' },
+      { type: 'text_delta', delta: 'hello' },
+      { type: 'raw', line: JSON.stringify({ role: 'assistant', content: '' }) },
+      { type: 'raw', line: JSON.stringify({ role: 'tool', tool_call_id: '   ', content: 'x' }) },
+      { type: 'tool_result', toolUseId: 't1', content: '{"ok":true}', isError: false },
+      { type: 'raw', line: JSON.stringify({ role: 'meta', type: 'other' }) },
+    ]);
+  });
+
+  it('falls back to raw for opencode and gemini frames whose required fields are missing', () => {
     const openCodeFrames = [
       { type: 'text', part: { text: '' } },
       { type: 'tool_use', part: { tool: 'x' } },
       { type: 'unknown' },
     ];
     expect(feed('opencode', openCodeFrames)).toEqual(openCodeFrames.map(frame => ({ type: 'raw', line: JSON.stringify(frame) })));
-
+    const geminiFrames = [
+      { type: 'message', role: 'assistant', content: '' },
+      { type: 'tool_use', tool_id: 'x' },
+      { type: 'tool_result' },
+      { type: 'unknown' },
+    ];
+    expect(feed('legacy-google-stream-json', geminiFrames)).toEqual(geminiFrames.map(frame => ({ type: 'raw', line: JSON.stringify(frame) })));
   });
 });

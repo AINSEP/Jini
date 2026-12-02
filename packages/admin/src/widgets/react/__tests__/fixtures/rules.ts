@@ -1,3 +1,4 @@
+import type { AdminWidget } from '../../../models.js';
 import * as rules from '../../../rules.js';
 import { t as translate } from './widgets-i18n.js';
 import { widgetTypes, slugRedirectPath } from './catalog.js';
@@ -10,3 +11,5 @@ export const movePlacement = <T>(items: T[], index: number, direction: -1 | 1) =
 export const buildDraftPlacement = (widgetInstanceId: string) => rules.buildDraftPlacement({ widgetInstanceId });
 export const widgetSlugRedirectPath = (params: Parameters<typeof rules.widgetSlugRedirectPath>[0]) => rules.widgetSlugRedirectPath(params, { slugRedirectPath });
 export const widgetEditorGate = (state: Omit<Parameters<typeof rules.widgetEditorGate>[0], 'types'>) => rules.widgetEditorGate({ ...state, types: widgetTypes });
+
+export const resolveEditorWidgetType = (isNew: boolean, queryWidgetType: string | null, widget: AdminWidget | null) => rules.resolveEditorWidgetType({ isNew, queryWidgetType, widget });

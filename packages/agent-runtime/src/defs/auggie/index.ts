@@ -1,3 +1,4 @@
+import { acpModelFetcher } from '../shared.js';
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 /**
  * @module defs/auggie
@@ -16,6 +17,7 @@ export const auggieAgentDef = {
     id: 'auggie',
     name: 'Auggie CLI',
     bin: 'auggie',
+    fetchModels: acpModelFetcher({ args: ['--acp'] }),
     versionArgs: ['--version'],
     fallbackModels: [DEFAULT_MODEL_OPTION],
     buildArgs: () => ['--acp'],

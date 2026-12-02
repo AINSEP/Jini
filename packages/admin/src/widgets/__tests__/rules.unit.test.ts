@@ -2,7 +2,16 @@ import { buildDraftPlacement as buildPlacement } from "../rules.js";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../react/__tests__/fixtures/api.js";
-import { buildDraftPlacement, isKnownWidgetType, movePlacement, widgetConfigFieldErrors, widgetSlugRedirectPath, widgetTypeLabel } from "../react/__tests__/fixtures/rules.js";
+import type { AdminWidget } from "../models.js";
+import {
+  buildDraftPlacement,
+  isKnownWidgetType,
+  movePlacement,
+  resolveEditorWidgetType,
+  widgetConfigFieldErrors,
+  widgetSlugRedirectPath,
+  widgetTypeLabel,
+} from "../react/__tests__/fixtures/rules.js";
 
 /**
  * @file Pure-logic coverage for `features/widgets/rules.ts` — shared by all four widgets screens
@@ -71,6 +80,26 @@ describe("widgetConfigFieldErrors", () => {
     expect(widgetConfigFieldErrors(new ApiError("nope", 403, "FORBIDDEN"))).toEqual([]);
     expect(widgetConfigFieldErrors(new Error("plain"))).toEqual([]);
     expect(widgetConfigFieldErrors("not an error")).toEqual([]);
+  });
+});
+
+describe("resolveEditorWidgetType", () => {
+  const WIDGET = { widgetType: "text" } as AdminWidget;
+
+  it("while creating (isNew), reads the ?type= query param", () => {
+    expect(resolveEditorWidgetType(true, "gallery", null)).toBe("gallery");
+  });
+
+  it("while creating with no query param, is null", () => {
+    expect(resolveEditorWidgetType(true, null, null)).toBeNull();
+  });
+
+  it("once a widget exists, reads its own stored type instead of the query param", () => {
+    expect(resolveEditorWidgetType(false, "gallery", WIDGET)).toBe("text");
+  });
+
+  it("once a widget exists but hasn't loaded yet, is undefined (no widget to read a type from)", () => {
+    expect(resolveEditorWidgetType(false, "gallery", null)).toBeUndefined();
   });
 });
 
@@ -149,6 +178,7 @@ describe("widgetSlugRedirectPath", () => {
     expect(widgetSlugRedirectPath({ requestedId: "00000000-0000-0000-0000-000000000000", widget: WIDGET })).toBeNull();
   });
 });
+
 
 it("uses supplied entropy for decimal fallback placement IDs at a fixed time", () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(123);

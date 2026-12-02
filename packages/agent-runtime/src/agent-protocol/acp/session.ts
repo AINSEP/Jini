@@ -17,16 +17,32 @@
 import { createJsonLineStream } from '../core/json-line-stream.js';
 import type { UnknownRecord } from './types.js';
 import { DEFAULT_STAGE_TIMEOUT_MS } from './constants.js';
-import { asObject, extractAcpUpdateText } from './json.js';
+import { asObject } from './json.js';
 import { rpcErrorMessage, isJsonRpcId, sendRpcError } from './rpc.js';
+import { promotedAmrRetryStatusPayload } from './updates.js';
 import { currentModelFromSessionResult } from './models.js';
 import { buildAcpEffects, buildAcpController, createAcpRun, failRun, resetStageTimer, sendInitialize, wireAcpProcessListeners, type AcpRun } from './session-run.js';
 import { replyPermission } from './session-permission.js';
+import { noopAccountFailureClassifier } from './account-failure.js';
 import { type AcpSessionEffects, type AcpSessionState, type AttachAcpSessionOptions, type ResolvedAcpSessionOptions, type AcpSessionController } from './session-types.js';
 import { handleThoughtChunkUpdate, handleMessageChunkUpdate } from './session-text-updates.js';
 import { handleToolCallUpdate } from './session-tool-updates.js';
 import { handleRpcError, routeResultById } from './session-results.js';
 import { handleUsageUpdate } from './session-usage.js';
+/** Promotes an AMR retry-status `session/update` into a structured account-failure error, if the classifier matches. Returns `true` when it did (and thus failed the session). */
+export function tryPromoteAmrRetryStatus({
+  effects,
+  update,
+}: {
+  effects: AcpSessionEffects;
+  update: UnknownRecord;
+}, _optional: Record<string, never> = {}): boolean {
+  const promotedPayload = promotedAmrRetryStatusPayload({ update }, { classifier: effects.accountFailureClassifier });
+  if (!promotedPayload) return false;
+  effects.failWithPayload(promotedPayload);
+  return true;
+}
+
 /** Top-level `session/update` dispatcher: emits a generic status for non-streaming update kinds, then routes to the matching per-kind handler. */
 export function handleSessionUpdate({
   state,
@@ -38,12 +54,14 @@ export function handleSessionUpdate({
   update: UnknownRecord;
 }, _optional: Record<string, never> = {}): void {
   applyModelChangeUpdate({ state, effects, update });
+  if (effects.modelUnavailableErrorCode && tryPromoteAmrRetryStatus({ effects, update })) return;
   if (update.sessionUpdate !== 'agent_message_chunk' && update.sessionUpdate !== 'agent_thought_chunk') {
     effects.send({ event: 'agent', payload: {
       type: 'status',
       label: String(update.sessionUpdate || 'session_update'),
       elapsedMs: Date.now() - effects.runStartedAt,
     } });
+    effects.emitAcpRawShapeDiagnostic(update);
   }
   routeSessionUpdateKind({ state, effects, update });
 }
@@ -87,11 +105,12 @@ function routeSessionUpdateKind({
     handleUsageUpdate({ state, effects, update });
     return;
   }
-  if (update.sessionUpdate === 'agent_thought_chunk' || update.sessionUpdate === 'agent_message_chunk') {
-    const text = extractAcpUpdateText({ update });
-    if (!text) return;
-    const handleText = update.sessionUpdate === 'agent_thought_chunk' ? handleThoughtChunkUpdate : handleMessageChunkUpdate;
-    handleText({ state, effects, text });
+  if (update.sessionUpdate === 'agent_thought_chunk') {
+    handleThoughtChunkUpdate({ state, effects, update });
+    return;
+  }
+  if (update.sessionUpdate === 'agent_message_chunk') {
+    handleMessageChunkUpdate({ state, effects, update });
     return;
   }
   if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
@@ -103,7 +122,11 @@ function resolveAcpSessionOptionDefaults(options: AttachAcpSessionOptions): Reso
   return {
     imagePaths: options.imagePaths ?? [],
     envFormat: options.envFormat ?? 'array',
+    clientName: options.clientName ?? 'agent-runtime',
+    clientVersion: options.clientVersion ?? 'runtime-adapter',
     stageTimeoutMs: options.cliParity && options.permissionMode === 'bypass' ? 0 : options.stageTimeoutMs ?? DEFAULT_STAGE_TIMEOUT_MS,
+    executionProfile: options.executionProfile ?? 'filesystem',
+    accountFailureClassifier: options.accountFailureClassifier ?? noopAccountFailureClassifier,
   };
 }
 
@@ -129,7 +152,7 @@ function resolveAcpSessionOptionDefaults(options: AttachAcpSessionOptions): Reso
  * and to abort the in-progress turn.
  *
  * @param options - See `AttachAcpSessionOptions` for all fields.
- * @returns A controller with `getDurableSessionId`,
+ * @returns A controller with `hasFatalError`, `getDurableSessionId`,
  *   `completedSuccessfully`, and `abort` methods.
  */
 export function attachAcpSession(requiredArgs: Pick<AttachAcpSessionOptions, "child" | "prompt" | "send">, optionalArgs: Omit<AttachAcpSessionOptions, "child" | "prompt" | "send"> = {}): AcpSessionController {
@@ -154,6 +177,9 @@ function handleAcpMessage({ run, effects, raw, rawLine }: {
   resetStageTimer({ run, label: 'response' });
   const obj = asObject({ value: raw });
   if (!obj) return;
+  // First well-formed ACP JSON-RPC message = CLI ready. Caller dedupes, so
+  // re-notifying on later messages is harmless.
+  run.options.onCliReady?.();
   routeAcpMessage({ run, effects, obj, rawLine });
 }
 

@@ -10,11 +10,22 @@ import type { ArtifactTextSuppressor } from './tagged-text-suppression.js';
  */
 import path from 'node:path';
 import type { JsonRpcId, UnknownRecord, TimerHandle, AcpChildProcess } from './types.js';
-import { createToolCallTextSuppressor } from './text-suppression.js';
+import {
+  createToolCallTextSuppressor,
+} from './text-suppression.js';
 import type { createJsonLineStream } from '../core/json-line-stream.js';
-import { ACP_RAW_EVENT_SHAPE_DIAGNOSTIC_LIMIT, acpInitializeParams } from './constants.js';
+import {
+  ACP_RAW_EVENT_SHAPE_DIAGNOSTIC_LIMIT,
+  acpInitializeParams,
+  AMR_STDERR_RETRY_TAIL_LIMIT,
+} from './constants.js';
 import { asObject } from './json.js';
-import { sendRpc, sendRpcResult, formatUsage } from './rpc.js';
+import {
+  sendRpc,
+  sendRpcResult,
+  formatUsage,
+} from './rpc.js';
+import { acpRawEventShape, promotedAmrStderrPayload } from './updates.js';
 import { buildPromptBlocks } from './session-params.js';
 import { createAcpSessionState } from './session-state.js';
 import type { AcpSessionController, AcpSessionEffects, AcpSessionState, AttachAcpSessionOptions, ResolvedAcpSessionOptions } from './session-types.js';
@@ -40,7 +51,9 @@ export interface AcpRun {
   runStartedAt: number;
   effectiveCwd: string;
   emittedFirstTokenStatus: boolean;
+  rawAcpShapeDiagnosticCount: number;
   artifactSuppressionDiagnosticCount: number;
+  amrStderrRetryTail: string;
   finished: boolean;
   fatal: boolean;
   aborted: boolean;
@@ -52,7 +65,7 @@ export interface AcpRun {
   toolCallTextSuppressionSummary: SuppressionSummary;
 }
 
-type FailOptions = { details?: unknown; retryable?: boolean };
+type FailOptions = { forceModelUnavailable?: boolean; details?: unknown; retryable?: boolean };
 
 function emptySuppressionSummary(): SuppressionSummary {
   return { suppressedChars: 0, suppressedChunks: 0, openedBlocks: 0, closedBlocks: 0 };
@@ -77,7 +90,9 @@ export function createAcpRun({ options, resolved }: {
     runStartedAt: Date.now(),
     effectiveCwd: path.resolve(cwd || process.cwd()),
     emittedFirstTokenStatus: false,
+    rawAcpShapeDiagnosticCount: 0,
     artifactSuppressionDiagnosticCount: 0,
+    amrStderrRetryTail: '',
     finished: false,
     fatal: false,
     aborted: false,
@@ -100,7 +115,7 @@ export function clearStageTimer({ run }: { run: AcpRun }, _optional: Record<stri
 }
 
 export function resetStageTimer({ run, label }: { run: AcpRun } & { label: string }, _optional: Record<string, never> = {}): void {
-  clearStageTimer({ run });
+  if (run.stageTimer) clearTimeout(run.stageTimer);
   const { stageTimeoutMs } = run.resolved;
   // `stageTimeoutMs <= 0` disables the watchdog. Mirrors a typical outer
   // run-level inactivity watchdog's escape hatch. Without this, a caller
@@ -110,6 +125,28 @@ export function resetStageTimer({ run, label }: { run: AcpRun } & { label: strin
   run.stageTimer = setTimeout(() => {
     failRun({ run, message: `ACP ${label} timed out after ${stageTimeoutMs}ms` });
   }, stageTimeoutMs);
+}
+
+function amrModelUnavailablePayload(message: string) {
+  return {
+    message,
+    error: {
+      code: 'AMR_MODEL_UNAVAILABLE',
+      message,
+      retryable: false,
+      details: { kind: 'amr_model', action: 'choose_model' },
+    },
+  };
+}
+
+function isModelUnavailableError(message: string): boolean {
+  const value = message.toLowerCase();
+  return (
+    value.includes('model not found') ||
+    value.includes('providermodelnotfounderror') ||
+    value.includes('unknown model') ||
+    value.includes('invalid model')
+  );
 }
 
 /** Emits a failure, tagging an unacknowledged resume without losing its cause.
@@ -141,7 +178,16 @@ function sendFailure(run: AcpRun, payload: UnknownRecord): void {
   } });
 }
 
-// Terminal handlers run only while the parser has an active run.
+// Both call sites of `failWithPayload` (the session/update retry-status promotion and the
+// stderr promotion) are already nested inside a scope gated by `finished`
+// at their own entry point (the parser callback's own `if (aborted ||
+// finished) return;`, and the stderr handler's `if (!modelUnavailableErrorCode
+// || finished) return;`), and neither is re-entrant within a single
+// synchronous call — so `failWithPayload` can never actually be invoked a
+// second time once `finished` is true. The origin file carried its own
+// `if (finished) return;` re-entry guard here anyway; removed per this
+// package's coverage-driven dead-branch discipline (verified unreachable
+// by tracing every call site — see archived provenance ledger), not suppressed.
 export function failWithPayload({ run, payload }: { run: AcpRun; payload: UnknownRecord }, _optional: Record<string, never> = {}): void {
   run.finished = true;
   run.fatal = true;
@@ -165,7 +211,7 @@ function buildFailurePayload({ message, options }: { message: string; options: F
       message,
       retryable: options.retryable ?? false,
       // Every real call site that reaches this branch (the
-      // RPC-error path) always
+      // RPC-error path and the no-visible-output path) always
       // supplies `details` whenever it supplies `retryable`, and
       // `retryable` is itself derived from the same `details`
       // source at the RPC-error call site — so `options.details`
@@ -181,7 +227,16 @@ function buildFailurePayload({ message, options }: { message: string; options: F
 
 export function failRun({ run, message }: { run: AcpRun; message: string }, options: FailOptions = {}): void {
   if (run.finished) return;
-  failWithPayload({ run, payload: buildFailurePayload({ message, options }) });
+  run.finished = true;
+  run.fatal = true;
+  clearStageTimer({ run });
+  const useModelUnavailable =
+    run.options.modelUnavailableErrorCode &&
+    (options.forceModelUnavailable || isModelUnavailableError(message));
+  sendFailure(run, useModelUnavailable
+    ? amrModelUnavailablePayload(message)
+    : buildFailurePayload({ message, options }));
+  releaseChild({ run, release: () => { if (!run.child.killed) run.child.kill('SIGTERM'); } });
 }
 
 export function writeRpc({ run, ...rpc }: { run: AcpRun } & { id: JsonRpcId; method: string; params: unknown; timeoutLabel: string }, _optional: Record<string, never> = {}): void {
@@ -193,6 +248,21 @@ export function writeRpc({ run, ...rpc }: { run: AcpRun } & { id: JsonRpcId; met
   }
 }
 
+function emitAcpRawShapeDiagnostic(run: AcpRun, update: UnknownRecord): void {
+  if (!run.options.modelUnavailableErrorCode) return;
+  if (run.rawAcpShapeDiagnosticCount >= ACP_RAW_EVENT_SHAPE_DIAGNOSTIC_LIMIT) return;
+  run.rawAcpShapeDiagnosticCount += 1;
+  sendAgent({ run,
+    payload: {
+    type: 'diagnostic',
+    name: 'acp_raw_event_shape',
+    source: ACP_JSON_RPC_SOURCE,
+    elapsedMs: Date.now() - run.runStartedAt,
+    shape: acpRawEventShape({ update }),
+  },
+  });
+}
+
 // All three call sites guard against an empty `delta` before calling this
 // (the finishCleanPrompt flush, the `if (outputDelta)` branch, and the
 // plain-else branch which is only reached after an earlier `if
@@ -202,6 +272,7 @@ export function writeRpc({ run, ...rpc }: { run: AcpRun } & { id: JsonRpcId; met
 // discipline (verified unreachable by tracing every call site — see
 // archived provenance ledger), not suppressed.
 function emitVisibleTextDelta(run: AcpRun, { delta }: { delta: string }): void {
+  run.state.emittedVisibleTextChunk = true;
   if (!run.emittedFirstTokenStatus) {
     run.emittedFirstTokenStatus = true;
     sendAgent({ run,
@@ -268,19 +339,29 @@ function noteArtifactTextSuppression(run: AcpRun, { reason }: { reason: string }
 function emitArtifactTextSuppressionSummary(run: AcpRun): void {
   const summary = run.artifactTextSuppressionSummary;
   if (summary.suppressedChars <= 0) return;
+  if (run.resolved.executionProfile === 'filesystem') {
+    sendAgent({ run,
+      payload: {
+      type: 'diagnostic',
+      name: 'unexpected_text_artifact_in_filesystem_run',
+      source: ACP_JSON_RPC_SOURCE,
+      elapsedMs: Date.now() - run.runStartedAt,
+      suppressedChars: summary.suppressedChars,
+      suppressedChunks: summary.suppressedChunks,
+      openedBlocks: summary.openedBlocks,
+      closedBlocks: summary.closedBlocks,
+    },
+    });
+  }
   sendAgent({ run,
     payload: {
     type: 'diagnostic',
-    name: 'unexpected_text_artifact_in_filesystem_run',
+    name: 'acp_artifact_text_suppression_summary',
     source: ACP_JSON_RPC_SOURCE,
     elapsedMs: Date.now() - run.runStartedAt,
-    suppressedChars: summary.suppressedChars,
-    suppressedChunks: summary.suppressedChunks,
-    openedBlocks: summary.openedBlocks,
-    closedBlocks: summary.closedBlocks,
+    ...summary,
   },
   });
-  emitSuppressionSummary({ run, summary, name: 'acp_artifact_text_suppression_summary' });
 }
 
 function noteToolCallTextSuppression(run: AcpRun, { reason }: { reason: string }): void {
@@ -294,23 +375,17 @@ function noteToolCallTextSuppression(run: AcpRun, { reason }: { reason: string }
   });
 }
 
-function emitSuppressionSummary({ run, summary, name }: {
-  run: AcpRun; summary: SuppressionSummary; name: string;
-}, _optional: Record<string, never> = {}): void {
+function emitToolCallTextSuppressionSummary(run: AcpRun): void {
+  if (run.toolCallTextSuppressionSummary.suppressedChars <= 0) return;
   sendAgent({ run,
     payload: {
     type: 'diagnostic',
-    name,
+    name: 'acp_tool_call_text_suppression_summary',
     source: ACP_JSON_RPC_SOURCE,
     elapsedMs: Date.now() - run.runStartedAt,
-    ...summary,
+    ...run.toolCallTextSuppressionSummary,
   },
   });
-}
-
-function emitToolCallTextSuppressionSummary(run: AcpRun): void {
-  if (run.toolCallTextSuppressionSummary.suppressedChars <= 0) return;
-  emitSuppressionSummary({ run, summary: run.toolCallTextSuppressionSummary, name: 'acp_tool_call_text_suppression_summary' });
 }
 
 function sendPrompt(run: AcpRun): void {
@@ -397,10 +472,14 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
     emitVisibleTextDelta: (delta) => emitVisibleTextDelta(run, { delta }),
     noteArtifactTextSuppression: (reason) => noteArtifactTextSuppression(run, { reason }),
     noteToolCallTextSuppression: (reason) => noteToolCallTextSuppression(run, { reason }),
+    emitAcpRawShapeDiagnostic: (update) => emitAcpRawShapeDiagnostic(run, update),
     toolCallTextSuppressor: run.toolCallTextSuppressor,
     runStartedAt: run.runStartedAt,
+    modelUnavailableErrorCode: options.modelUnavailableErrorCode,
+    accountFailureClassifier: resolved.accountFailureClassifier,
     model: options.model,
     effort: options.effort,
+    onSessionInit: options.onSessionInit,
     resumeSessionId: options.resumeSessionId,
     effectiveCwd: run.effectiveCwd,
     mcpServers: options.mcpServers,
@@ -410,13 +489,22 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
 
 type JsonLineParser = ReturnType<typeof createJsonLineStream>;
 
+function handleStderrChunk(run: AcpRun, { chunk }: { chunk: string }): void {
+  if (!run.options.modelUnavailableErrorCode || run.finished) return;
+  run.amrStderrRetryTail = `${run.amrStderrRetryTail}${String(chunk)}`.slice(
+    -AMR_STDERR_RETRY_TAIL_LIMIT,
+  );
+  const promotedPayload = promotedAmrStderrPayload({ chunk: run.amrStderrRetryTail }, { classifier: run.resolved.accountFailureClassifier });
+  if (promotedPayload) failWithPayload({ run, payload: promotedPayload });
+}
+
 function handleChildClose(run: AcpRun, { parser, exit }: {
   parser: JsonLineParser;
   exit: { code: number | null; signal: NodeJS.Signals | null };
 }): void {
   clearStageTimer({ run });
   parser.flush();
-  if (!run.finished) {
+  if (!run.finished && !run.aborted && !run.fatal) {
     failRun({
       run,
       message: `ACP session exited before completion (code=${exit.code ?? 'null'}, signal=${exit.signal ?? 'none'})`,
@@ -429,7 +517,7 @@ export function wireAcpProcessListeners({ run, parser }: { run: AcpRun; parser: 
   const { child, stdin } = run;
   child.stdout?.on('data', (chunk: string) => parser.feed({ chunk: chunk }));
   child.stderr?.setEncoding('utf8');
-  child.stderr?.on('data', () => {}); // Drain stderr so a full pipe cannot block the child.
+  child.stderr?.on('data', (chunk: string) => handleStderrChunk(run, { chunk }));
   child.on('close', (code, signal) => handleChildClose(run, { parser, exit: { code, signal } }));
   child.on('error', (err: Error) => failRun({ run, message: err.message }));
   stdin.on('error', (err: Error) => failRun({ run, message: `stdin error: ${err.message}` }));
@@ -440,7 +528,7 @@ export function sendInitialize({ run }: { run: AcpRun }, _optional: Record<strin
   writeRpc({ run,
     id: 1,
     method: 'initialize',
-    params: acpInitializeParams({ clientName: 'agent-runtime' }),
+    params: acpInitializeParams({ clientName: run.resolved.clientName }, { clientVersion: run.resolved.clientVersion }),
     timeoutLabel: 'initialize',
   });
 }
@@ -500,6 +588,13 @@ function abortRun(run: AcpRun): void {
 /** The public handle `attachAcpSession` returns for one run. */
 export function buildAcpController({ run }: { run: AcpRun }, _optional: Record<string, never> = {}): AcpSessionController {
   return {
+    /** Returns `true` when the session ended with a fatal protocol or transport error, allowing the caller to surface the failure. */
+    hasFatalError() {
+      return run.fatal;
+    },
+    // The durable upstream session handle to persist for resume, or null when
+    // none was reported (older agents, or a handshake that never established a
+    // session). Mirrors pi-rpc's getLastSessionPath().
     /** Returns the durable upstream session id (e.g. a vendor bridge's own session id) to persist for next-turn resume, or `null` when the agent did not report one. */
     getDurableSessionId() {
       return run.state.durableSessionId;

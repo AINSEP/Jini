@@ -16,10 +16,14 @@ function parseCursorAgentModelLine({ line }: { line: string }): RuntimeModelOpti
   return { id, label: match[2]?.trim() || id };
 }
 
+export function parseCursorAgentModels(required: { stdout: string }, _optional: Record<string, never> = {}): RuntimeModelOption[] | null {
+  return parseCursorAgentListing(required, { rejectNoModelsBanner: false });
+}
+
 // Account-bound output can contain a no-model banner even on an otherwise valid-looking row.
-function parseCursorAgentListing({ stdout }: { stdout: string }): RuntimeModelOption[] | null {
+function parseCursorAgentListing({ stdout }: { stdout: string }, { rejectNoModelsBanner = true }: { rejectNoModelsBanner?: boolean } = {}): RuntimeModelOption[] | null {
   const output = String(stdout || '');
-  if (/no models available/i.test(output)) return null;
+  if (rejectNoModelsBanner && /no models available/i.test(output)) return null;
   const out = [DEFAULT_MODEL_OPTION];
   const seen = new Set<string>([DEFAULT_MODEL_OPTION.id]);
   for (const rawLine of output.split('\n')) {
@@ -64,6 +68,12 @@ export const cursorAgentDef = {
       // "unknown option '--trust'" and exit 1, which kills Test and task
       // execution (issue #4461). Gate on the probe like claude/codebuddy do.
       '--trust': 'trust',
+    },
+    // See `parseCursorAgentListing` for the unauthenticated "No models available" fallback.
+    listModels: {
+      args: ['models'],
+      timeoutMs: 5000,
+      parse: parseCursorAgentListing,
     },
     fallbackModels: [
       DEFAULT_MODEL_OPTION,

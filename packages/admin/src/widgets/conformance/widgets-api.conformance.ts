@@ -1,5 +1,5 @@
-import type { AdminWidgetsPort } from '../../ports.js';
-import type { AdminWidget } from '../../models.js';
+import type { AdminWidgetsPort } from '../ports.js';
+import type { AdminWidget } from '../models.js';
 interface ConformanceProbe {
   api: AdminWidgetsPort;
   assert: (condition: boolean, name: string) => void;
