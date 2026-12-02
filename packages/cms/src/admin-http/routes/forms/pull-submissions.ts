@@ -28,13 +28,6 @@ export class FormsPullFailedError extends Error {
   }
 }
 
-/** The optional `targetId` from the JSON body, or the reason it was refused. @complexity O(1). */
-function parseTargetId({ body }: { body: unknown }, _optional = {}): { ok: true; targetId?: string } | { ok: false } {
-  const raw = body !== null && typeof body === "object" ? (body as Record<string, unknown>).targetId : undefined;
-  if (raw === undefined) return { ok: true };
-  return typeof raw === "string" && raw.length > 0 && raw.length <= 64 ? { ok: true, targetId: raw } : { ok: false };
-}
-
 /** Keep pull failures correlated with the server log, inside the route's outer fallback. */
 async function pullReport(
   { pull, workspaceId, targetId }: { pull: FormSubmissionsPullPort; workspaceId: string; targetId?: string | undefined },
@@ -60,8 +53,9 @@ export const formsPullSubmissionsRoute = defineJsonRoute<FormsPullSubmissionsInp
   parse: (raw) => ok({ value: { body: raw.body } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeForms({ authorize, permission: FORMS_MANAGE, entityType: "form_submission" });
-    const parsed = parseTargetId({ body: input.body });
-    if (!parsed.ok) {
+    const body = input.body;
+    const targetId = body !== null && typeof body === "object" ? (body as Record<string, unknown>).targetId : undefined;
+    if (targetId !== undefined && (typeof targetId !== "string" || targetId.length === 0 || targetId.length > 64)) {
       throw new RouteRefusalError({ status: 400, body: {
         error: "targetId must be a hosting target id of 1-64 characters, or omitted to pull from every published site", code: "FORMS_FIELD_VALIDATION_ERROR",
         details: { fieldErrors: [{ field: "targetId", reason: "must be 1-64 characters" }] },
@@ -70,6 +64,6 @@ export const formsPullSubmissionsRoute = defineJsonRoute<FormsPullSubmissionsInp
     if (!deps.formSubmissionsPull) {
       throw new RouteRefusalError({ status: 503, body: { error: "pulling form submissions is not available on this site's server; restart the site, then try again", code: "FORMS_PULL_UNAVAILABLE" } });
     }
-    return ok({ value: await pullReport({ pull: deps.formSubmissionsPull, workspaceId: deps.workspaceId, targetId: parsed.targetId }) });
+    return ok({ value: await pullReport({ pull: deps.formSubmissionsPull, workspaceId: deps.workspaceId, targetId }) });
   },
 });

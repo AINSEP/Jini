@@ -7,7 +7,6 @@ import { parseSitemapXml, filterSitemapEntries } from '../../rules.js';
 import type { SitemapModalController, SitemapModalInputs, SitemapModalStatus, SitemapState } from '../../models.js';
 import type { AdminSeoPort } from '../../ports.js';
 import { useSeoPorts } from './SeoPorts.hooks.js';
-export type { SitemapModalController, SitemapModalInputs } from '../../models.js';
 /** Disabled outranks a failed fetch, which outranks a loaded document; anything else is still loading. */
 function sitemapStatus({ enabled, query }: { enabled: boolean; query: { error?: unknown; data?: unknown } }): SitemapModalStatus {
   if (!enabled) return 'disabled';

@@ -57,18 +57,12 @@ export function parseWidgetPreviewBody({ raw }: { raw: unknown }, _optional: Rec
   return { widgetType: body.widgetType, content: body.content as JsonObject };
 }
 
-/** `widgets.read` on the `widget` type, no entity id. A mount without an authorizer is a wiring bug.
- * @complexity O(1) plus the injected authorizer. */
-async function authorizePreview({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<void> {
-  if (!authorize) throw new Error("widget preview route has no authorizer");
-  await authorize({ permission: "widgets.read", entityType: "widget" });
-}
-
 /** Permission, body, render — inside one ladder, as the hand-written route's `try` held all three.
  * @complexity O(n) in the body size plus the injected renderer. */
 async function previewOrRefuse({ body, deps, authorize }: { body: unknown; deps: WidgetPreviewRouteDeps; authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<WidgetPreviewOutput> {
   try {
-    await authorizePreview({ authorize });
+    if (!authorize) throw new Error("widget preview route has no authorizer");
+    await authorize({ permission: "widgets.read", entityType: "widget" });
     const input = parseWidgetPreviewBody({ raw: body });
     if (!input) rejectRoute({ status: 400, error: "widgetType and content are required", code: "VALIDATION_ERROR" });
     return await deps.renderPreview({ input });

@@ -12,3 +12,13 @@ export function arr({ value }: { value: JsonValue | undefined }, _optional = {})
 export function obj({ value }: { value: JsonValue | undefined }, _optional = {}): JsonObject | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value : undefined;
 }
+
+/** Reads a collection entry's `ext.site` field without coercion; missing envelope levels yield
+ * `undefined`. Shared by memory queries, public rendering and widgets. @complexity O(1). */
+export function siteFieldValue(
+  { row, field }: { row: { fieldsJson: unknown }; field: string },
+  _optional: Record<string, never> = {},
+): unknown {
+  const fields = row.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null | undefined;
+  return fields?.ext?.site?.[field];
+}

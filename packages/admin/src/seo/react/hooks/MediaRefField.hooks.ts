@@ -10,7 +10,6 @@ import { SEO_KEYS } from './SeoQuery.hooks.js';
 import type { MediaRefFieldController, SeoTranslator } from '../../models.js';
 import type { AdminSeoPort } from '../../ports.js';
 import { useSeoPorts, useSeoOptions } from './SeoPorts.hooks.js';
-export type { MediaRefFieldController } from '../../models.js';
 export function useMediaRefField(
   { value, onChange, api }: { value: string; onChange: (value: string) => void; api: AdminSeoPort }, { t }: { t?: SeoTranslator | undefined } = {},
 ): MediaRefFieldController {

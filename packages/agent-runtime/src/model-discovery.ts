@@ -126,9 +126,6 @@ function rowEvidence(row: DiscoveredModel | undefined): string | undefined {
 function isConcreteId(id: string | undefined): id is string {
   return Boolean(id) && modelIdentityKind({ id: id as string }) === 'concrete';
 }
-function catalogSelection({ context, catalog, configSelection }: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; configSelection: string | undefined }): string | undefined {
-  return context.model || context.resumedModelId || catalog.defaultSelectionId || configSelection;
-}
 /** Offline hints carry no alias metadata, so only an exact ID match is trustworthy. */
 function isOfflineLabelMatch({ catalog, row, selection }: { catalog: ModelCatalogSnapshot; row: DiscoveredModel | undefined; selection: string }): boolean {
   return catalog.freshness === 'offline-fallback' && row !== undefined && row.id !== selection;
@@ -138,7 +135,7 @@ function resolveFromCatalog(
   { context, catalog, configSelection, fingerprint, resolvedAt }: { context: ModelDiscoveryContext; catalog: ModelCatalogSnapshot; configSelection: string | undefined; fingerprint: string; resolvedAt: string },
 ): DefaultModelResolution {
   if (missingResumedModel(context)) return RESUMED_MODEL_REQUIRED;
-  const selection = catalogSelection({ context, catalog, configSelection });
+  const selection = context.model || context.resumedModelId || catalog.defaultSelectionId || configSelection;
   if (!selection) return { status: 'unresolved', reason: 'Native metadata did not resolve a default; pick a concrete model.' };
   const row = findRow(catalog.models, selection);
   if (isOfflineLabelMatch({ catalog, row, selection })) return { status: 'unresolved', selectionId: selection, reason: 'Offline hints cannot resolve a display name or alias.' };

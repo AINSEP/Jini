@@ -7,11 +7,8 @@
 
 import { isNonArrayRecord } from "@jini-ai/core/records";
 
-/** Widget types whose config is media content and so can be overridden per placement. */
-const PLACEMENT_CONTENT_TYPES: readonly string[] = ["media", "gallery"];
-
 export function supportsPlacementContent({ widgetType }: { widgetType: string | null | undefined }, _options = {}): boolean {
-  return typeof widgetType === "string" && PLACEMENT_CONTENT_TYPES.includes(widgetType);
+  return widgetType === "media" || widgetType === "gallery";
 }
 
 /** The Style dialog's override draft: whether this spot has its own content, and that content. */

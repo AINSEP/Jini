@@ -1,10 +1,6 @@
 import { join } from 'node:path';
 import { defaultReadMcpJsonFile, defaultWriteMcpJsonFile, mergeMcpJsonContent, type McpServerEntryLike } from './mcp-json.js';
 
-export function buildClaudeMcpDelivery<Entry extends McpServerEntryLike>({ cwd, runId, serverEntry }: { cwd: string; runId: string; serverEntry: Entry }): { kind: 'claude-mcp-json'; mcpJsonPath: string; serverEntry: Entry } {
-  return { kind: 'claude-mcp-json', mcpJsonPath: mcpJsonPathForRun(cwd, runId), serverEntry };
-}
-
 /**
  * This run's own MCP config path, inside `cwd` but deliberately **not** `cwd/.mcp.json`.
  *
@@ -27,22 +23,22 @@ export function buildClaudeMcpDelivery<Entry extends McpServerEntryLike>({ cwd, 
  * 128-character prefix, which no id shape this daemon mints can produce.
  * @complexity O(n) in the run id's length.
  */
-function mcpJsonPathForRun(cwd: string, runId: string): string {
+export function buildClaudeMcpDelivery<Entry extends McpServerEntryLike>({ cwd, runId, serverEntry }: { cwd: string; runId: string; serverEntry: Entry }): { kind: 'claude-mcp-json'; mcpJsonPath: string; serverEntry: Entry } {
   const safeRunId = runId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 128);
-  return join(cwd, `.mcp.jini-${safeRunId}.json`);
+  return { kind: 'claude-mcp-json', mcpJsonPath: join(cwd, `.mcp.jini-${safeRunId}.json`), serverEntry };
 }
 
 /**
  * The `'claude-mcp-json'` mechanism's one effect: writes (merging, never clobbering — see
  * {@link mergeMcpJsonContent}) this run's own config — the project's own servers merged with this
- * run's `jini` bridge entry — to the run-scoped path ({@link mcpJsonPathForRun}) the def was already
+ * run's `jini` bridge entry — to the run-scoped path ({@link buildClaudeMcpDelivery}) the def was already
  * handed via `RuntimeContext.mcpJsonPath`, so the def's own `--mcp-config <path>`
  * argv has a real file to point at by spawn time, instead of auto-discovering `cwd/.mcp.json` (which
  * needs an interactive trust prompt a headless spawn can never answer — confirmed live 2026-07-30,
  * see `@jini-ai/agent-runtime`'s `defs/claude/index.ts`).
  *
  * Reads `cwd/.mcp.json` and writes `delivery.mcpJsonPath`: the project's file is a merge source only,
- * never a write target. See {@link mcpJsonPathForRun} for why one file per run is load-bearing rather
+ * never a write target. See {@link buildClaudeMcpDelivery} for why one file per run is load-bearing rather
  * than cosmetic, and why the read and write paths must differ.
  *
  * A no-op for every other delivery mechanism, which is expressed by the caller simply not having a

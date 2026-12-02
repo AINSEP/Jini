@@ -15,6 +15,7 @@ import type { ContentTypeFieldDef, ContentTypeRecord } from "@jini-ai/core/contr
 import type { EntryRecord } from "../../../../../entries/index.js";
 import type { parseCollectionListConfig, humanizeFieldName, entryPublicHref, EntryDisplayListPort, ParseCollectionListConfigResult } from "../../../../../entries/site/public-list.js";
 import type { formatDateLabel, resolveSiteTimeZoneSafely, SiteTimeZonePort } from "../../../../../widgets/date-label.js";
+import { siteFieldValue as collectionEntryFieldValue } from "../../../../../core/value-readers.js";
 
 /**
  * The other CMS domains' functions collection-marker resolution calls, grouped by owning domain and
@@ -87,21 +88,6 @@ export interface CollectionListsRenderDeps {
  * fallback rather than firing an unbounded number of content-type/entry queries per request.
  */
 const MAX_DISTINCT_COLLECTION_MARKERS_PER_PAGE = 10;
-
-/**
- * Reads one custom field's value out of an entry's namespaced `fields.ext.site.<name>` bag, the
- * route-layer twin of `repo.sqlite.ts`'s `json_extract($.ext.site.<name>)` and
- * Jini's `TrashAwareInMemoryEntryRepo`'s own private `siteFieldValue` — duplicated rather than imported
- * because both of those live inside `features/entries/`'s repo-adapter internals with no barrel
- * re-export, and this route-level display mapping must not deep-import across that feature boundary
- * just to read a value out of a record it already has in hand.
- *
- * @complexity O(1).
- */
-function collectionEntryFieldValue({ row, field }: { row: EntryRecord; field: string }, _optional = {}): unknown {
-  const fields = row.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null | undefined;
-  return fields?.ext?.site?.[field];
-}
 
 /**
  * Reduces one fetched {@link EntryRecord} plus the content type's resolved display fields

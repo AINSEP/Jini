@@ -5,6 +5,7 @@ import { getWidgetTypeRegistration } from "../registry.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { WidgetInstanceView, WidgetResolveResult, WidgetResolver } from "../types.js";
 import { formatDateLabel, resolveSiteTimeZoneSafely, type SiteTimeZonePort } from "../date-label.js";
+import { siteFieldValue } from "../../core/value-readers.js";
 
 /**
  * @file `recent-entries` widget resolver — extended by the
@@ -86,15 +87,6 @@ interface RecentEntryItemProps {
   readonly fields: ReadonlyArray<{ readonly name: string; readonly label: string; readonly kind: string; readonly value: unknown }>;
 }
 
-/** Route-layer twin of `repo.sqlite.ts`'s `json_extract($.ext.site.<name>)` / `trash-aware-memory-
- *  repo.ts`'s own private `siteFieldValue` — duplicated for the same module-boundary reason
- *  `pages.ts`'s `collectionEntryFieldValue` already documents (no barrel re-export of either
- *  internal helper). @complexity O(1). */
-function entryFieldValue(entry: EntryRecord, name: string): unknown {
-  const fields = entry.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null | undefined;
-  return fields?.ext?.site?.[name];
-}
-
 /** Both feeds share title, routing and dates; mixed feeds supply no display fields.
  *  Prefer publishedAt, falling back to updatedAt in the same site time zone.
  *  @complexity O(f) over the displayed field count. */
@@ -107,7 +99,7 @@ function toCollectionItemProps({ entry, fields, collectionList, timeZone }: {
     href: collectionList.entryPublicHref(entry.type, entry.slug),
     dateIso,
     dateLabel: formatDateLabel({ iso: dateIso }, { timeZone }),
-    fields: fields.map((f) => ({ name: f.name, label: collectionList.humanizeFieldName(f.name), kind: f.kind, value: entryFieldValue(entry, f.name) })),
+    fields: fields.map((f) => ({ name: f.name, label: collectionList.humanizeFieldName(f.name), kind: f.kind, value: siteFieldValue({ row: entry, field: f.name }) })),
   };
 }
 

@@ -35,12 +35,23 @@ export function createSecurityDictionary(
     otherCredentialRemoveDialogBody,
   };
 
-  function removeDialogTitle({ locale, name }: { locale: string; name: string }, _options = {}): string {
-    return interpolate({ template: bindName(localeEntry({ table: REMOVE_DIALOG_TITLE_TEMPLATE, locale })), vars: { name } });
+  /** The Remove confirm dialog's three pieces of copy (`rules.ts`'s own "Remove from {productName}, never
+   *  Revoke" load-bearing constraint — `development/todos.md:1208`) — kept as templates rather than
+   *  built from `t()` fragments plus raw JSX spans, since the load-bearing FACT here (removing here
+   *  does not revoke there) is exactly the kind of sentence that must not fragment across a
+   *  flat-dictionary boundary and risk a future translator reordering it into something that drops or
+   *  inverts the claim. */
+  function removeDialogTitle({ name }: { locale: string; name: string }, _options = {}): string {
+    return interpolate({ template: bindName('Remove "{name}" from {productName}?'), vars: { name } });
   }
 
-  function removeDialogBody({ locale, credentialLabel, vendor }: { locale: string; credentialLabel: string; vendor: string }, _options = {}): string {
-    return interpolate({ template: bindName(localeEntry({ table: REMOVE_DIALOG_BODY_TEMPLATE, locale })), vars: { credentialLabel, vendor } });
+  /** Two placeholders, not one: `{credentialLabel}` (what the saved row is FOR — `AccessTokenProviderInfo.label`,
+   *  e.g. "GitHub Pages") and `{vendor}` (who actually issues/revokes it — `AccessTokenProviderInfo.vendorLabel`,
+   *  e.g. "GitHub"). Collapsing both into one `{provider}` placeholder was the owner-reported bug: this
+   *  sentence told an operator to revoke "on GitHub Pages", which has no revoke console of its own. See
+   *  `rules.ts`'s `AccessTokenProviderInfo.vendorLabel` doc for the full reasoning. */
+  function removeDialogBody({ credentialLabel, vendor }: { locale: string; credentialLabel: string; vendor: string }, _options = {}): string {
+    return interpolate({ template: bindName("This deletes {productName}'s saved copy of this {credentialLabel} token. It does NOT revoke the token on {vendor} — it stays valid there until you revoke it yourself."), vars: { credentialLabel, vendor } });
   }
 
   /** The Tier-2 Remove dialog's body, per store — the non-replaceable `external-mcp` store gets its own
@@ -109,23 +120,6 @@ export function accessTokenMakeDefaultErrorMessage({ error }: { locale: string; 
 export function accessTokenDuplicateNameMessage({ name, provider }: { locale: string; name: string; provider: string }, _options = {}): string {
   return interpolate({ template: 'A token named "{name}" already exists for {provider}.', vars: { name, provider } });
 }
-
-/** The Remove confirm dialog's three pieces of copy (`rules.ts`'s own "Remove from {productName}, never
- *  Revoke" load-bearing constraint — `development/todos.md:1208`) — kept as templates rather than
- *  built from `t()` fragments plus raw JSX spans, since the load-bearing FACT here (removing here
- *  does not revoke there) is exactly the kind of sentence that must not fragment across a
- *  flat-dictionary boundary and risk a future translator reordering it into something that drops or
- *  inverts the claim. */
-const REMOVE_DIALOG_TITLE_TEMPLATE: Record<string, string> = { en: 'Remove "{name}" from {productName}?' };
-
-/** Two placeholders, not one: `{credentialLabel}` (what the saved row is FOR — `AccessTokenProviderInfo.label`,
- *  e.g. "GitHub Pages") and `{vendor}` (who actually issues/revokes it — `AccessTokenProviderInfo.vendorLabel`,
- *  e.g. "GitHub"). Collapsing both into one `{provider}` placeholder was the owner-reported bug: this
- *  sentence told an operator to revoke "on GitHub Pages", which has no revoke console of its own. See
- *  `rules.ts`'s `AccessTokenProviderInfo.vendorLabel` doc for the full reasoning. */
-const REMOVE_DIALOG_BODY_TEMPLATE: Record<string, string> = {
-  en: "This deletes {productName}'s saved copy of this {credentialLabel} token. It does NOT revoke the token on {vendor} — it stays valid there until you revoke it yourself.",
-};
 
 /** `external-mcp`'s Remove body — the shared {@link removeDialogBody} does not fit: there is no
  *  vendor console to revoke on, and what is lost (a sealed OAuth secret the read API never returns)

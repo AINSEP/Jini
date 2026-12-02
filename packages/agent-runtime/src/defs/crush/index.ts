@@ -11,7 +11,7 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  * No `externalMcpInjection`: Crush reads MCP servers from its `crush.json` config, with no
  * per-run flag to point it elsewhere.
  */
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const crushAgentDef = {
@@ -24,18 +24,12 @@ export const crushAgentDef = {
     // Models come from the providers the user configured in Crush; there is no stable default
     // list to ship, so the picker offers the CLI default and accepts any typed id.
     fallbackModels: [DEFAULT_MODEL_OPTION],
-    buildArgs: ({}, { options = {} } = {}) => {
-      const args = ['run', '--quiet'];
-      // See `RuntimeBuildOptions.permissionMode`'s doc: bypass is the default (unchanged
-      // behavior) unless a caller explicitly opts into a restricted run.
-      if (options.permissionMode !== 'restricted') {
-        args.push('--yolo');
-      }
-      if (options.model && options.model !== 'default') {
-        args.push('--model', options.model);
-      }
-      return args;
-    },
+    // Restricted runs retain the CLI's permission checks; bypass remains the default.
+    buildArgs: ({}, { options = {} } = {}) => [
+      'run', '--quiet',
+      ...(options.permissionMode !== 'restricted' ? ['--yolo'] : []),
+      ...nonDefaultFlag({ flag: '--model', value: options.model }),
+    ],
     promptViaStdin: true,
     streamFormat: 'plain',
 } satisfies RuntimeAgentDef;

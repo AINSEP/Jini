@@ -162,26 +162,6 @@ function hasProbeSatisfyingApiKey(def: Pick<RuntimeAgentDef, 'id'>, env: Runtime
   return hasNonEmptyEnv(env, TAILORED_AUTH_CLASSIFIERS.get(def.id)?.apiKeyEnv ?? []);
 }
 
-// Classify an auth-probe's combined output into a missing-auth result, or
-// null when the output does not look like an auth failure. Agents with a
-// tailored classifier use only that (null === authenticated); every other
-// adapter that opts into probing falls back to the generic, agent-agnostic
-// HTTP/text classifier so it still gets a usable signal without bespoke
-// regexes.
-function classifyProbedAuthFailure(
-  def: Pick<RuntimeAgentDef, 'id' | 'name'>,
-  text: string,
-  hostName: string,
-): AgentAuthProbeResult | null {
-  if (TAILORED_AUTH_CLASSIFIERS.get(def.id)?.isFailure) {
-    return classifyAgentAuthFailure({ agentId: def.id, text: text }, { hostName: hostName });
-  }
-  if (classifyAgentServiceFailure({ text: text }) === 'AGENT_AUTH_REQUIRED') {
-    return { status: 'missing', message: genericAuthGuidance(def.name || def.id, hostName) };
-  }
-  return null;
-}
-
 type AuthProbeDef = Pick<RuntimeAgentDef, 'id' | 'name' | 'authProbe'>;
 type AuthProbeSpec = NonNullable<RuntimeAgentDef['authProbe']>;
 
@@ -189,13 +169,18 @@ function stringOrEmpty(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
-// Classify the probe's combined output and, on a missing-auth result, attach
-// bounded stderr context.
+// A tailored classifier's null result is authoritative; only other agents
+// use the generic matcher. Missing-auth results carry bounded stderr context.
 function probedFailureWithContext(
   { def, output, stderrText }: { def: AuthProbeDef; output: string; stderrText: string },
   { hostName }: { hostName: string },
 ): AgentAuthProbeResult | null {
-  const failure = classifyProbedAuthFailure(def, output, hostName);
+  let failure: AgentAuthProbeResult | null = null;
+  if (TAILORED_AUTH_CLASSIFIERS.get(def.id)?.isFailure) {
+    failure = classifyAgentAuthFailure({ agentId: def.id, text: output }, { hostName });
+  } else if (classifyAgentServiceFailure({ text: output }) === 'AGENT_AUTH_REQUIRED') {
+    failure = { status: 'missing', message: genericAuthGuidance(def.name || def.id, hostName) };
+  }
   if (!failure) return null;
   return withProbeTails({ base: failure, stderrText });
 }

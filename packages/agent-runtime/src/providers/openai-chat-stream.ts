@@ -1,4 +1,5 @@
 import { emitGuardedTextDelta } from '../role-marker-guard.js';
+import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { type OpenAiStreamState, type OpenAiTurnEvent, type PendingToolCall, type OpenAiToolCall } from './openai-chat-types.js';
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -60,14 +61,7 @@ export function handleOpenAiChoiceDelta({ state, choice, onEvent }: { state: Ope
 /** Parses one accumulated tool call's `argsJson`, falling back to `{}` for empty or malformed JSON — mirrors Anthropic's identical fallback for `input_json_delta` accumulation in `anthropic-messages.ts`. */
 export function resolveOpenAiToolCalls({ pending }: { pending: ReadonlyMap<number, PendingToolCall> }, _optional: Record<string, never> = {}): OpenAiToolCall[] {
   return Array.from(pending.values()).map((call) => {
-    let input: unknown = {};
-    if (call.argsJson.trim()) {
-      try {
-        input = JSON.parse(call.argsJson);
-      } catch {
-        input = {};
-      }
-    }
-    return { id: call.id, name: call.name, input };
+    const input: unknown = parseJsonOrUndef({ s: call.argsJson });
+    return { id: call.id, name: call.name, input: input === undefined ? {} : input };
   });
 }

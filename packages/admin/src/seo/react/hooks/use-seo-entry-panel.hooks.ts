@@ -9,7 +9,6 @@ import { inheritedXFor, ogImageInherited } from '../../rules.js';
 import type { SeoEntryPanelController, SeoTranslator, SeoErrorFormatter } from '../../models.js';
 import type { AdminSeoPort } from '../../ports.js';
 import { useSeoOptions, useSeoPorts } from './SeoPorts.hooks.js';
-export type { SeoEntryPanelController } from '../../models.js';
 export function useSeoEntryPanel({ api, entryId }: { api: AdminSeoPort; entryId: string }, { t, describeError }: { t?: SeoTranslator | undefined; describeError?: SeoErrorFormatter | undefined } = {}): SeoEntryPanelController {
   const cached = useSeoEntryQuery({ api, entryId });
   const translator = useRef(t);

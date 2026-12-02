@@ -33,19 +33,6 @@ function assertCreateBody({ body }: { body: Record<string, unknown> }, _options:
   if (!VALID_STATUS_CODES.includes(body.statusCode as RedirectStatusCode)) refuse("statusCode must be one of 301/302/307/308");
 }
 
-/** Reads the five body fields off an already-validated body; `override`/`priority` are kept only
- *  when they carry the right primitive type. @complexity O(1). */
-function createInputFrom({ body }: { body: Record<string, unknown> }, _options: Record<string, never> = {}): RedirectCreateInput {
-  return {
-    matchType: body.matchType as RedirectMatchType,
-    fromPattern: body.fromPattern as string,
-    toTarget: body.toTarget as string,
-    statusCode: body.statusCode as RedirectStatusCode,
-    override: typeof body.override === "boolean" ? body.override : undefined,
-    priority: typeof body.priority === "number" ? body.priority : undefined,
-  };
-}
-
 /**
  * POST a new manual redirect rule (api.spec.md `CREATE_REDIRECT`). Gated by
  * `admin.redirects.manage`. `matchType:'regex'` is a valid request shape per
@@ -59,7 +46,14 @@ export const redirectCreateRoute = defineJsonRoute<RedirectCreateInput, AdminRed
   parse: (raw) => {
     const body = (raw.body ?? {}) as Record<string, unknown>;
     assertCreateBody({ body });
-    return ok({ value: createInputFrom({ body }) });
+    return ok({ value: {
+      matchType: body.matchType as RedirectMatchType,
+      fromPattern: body.fromPattern as string,
+      toTarget: body.toTarget as string,
+      statusCode: body.statusCode as RedirectStatusCode,
+      override: typeof body.override === "boolean" ? body.override : undefined,
+      priority: typeof body.priority === "number" ? body.priority : undefined,
+    } });
   },
   handle: async ({ input, deps, context, authorize }) => {
     const actorId = redirectActorId({ context });

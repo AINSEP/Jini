@@ -26,17 +26,6 @@ export interface PluginUninstallRouteDeps {
   uninstallErrors: PluginUninstallErrors;
 }
 
-/** The ladder, top to bottom, exactly as the hand-written route ordered it. @complexity O(1). */
-function uninstallRungs(errors: PluginUninstallErrors, _optional: Record<string, never> = {}) {
-  return [
-    { is: errors.notFound, status: 404, code: "PLUGIN_NOT_FOUND" },
-    { is: errors.notUninstallable, status: 422, code: "PLUGIN_NOT_UNINSTALLABLE" },
-    { is: errors.enabled, status: 409, code: "PLUGIN_ENABLED" },
-    { is: errors.alreadyInTrash, status: 409, code: "PLUGIN_IN_TRASH" },
-    { is: errors.unsafePath, status: 400, code: "PLUGIN_ID_INVALID" },
-  ] as const;
-}
-
 /**
  * `PLUGIN_UNINSTALL` moves a site plugin to the 60-day Trash. The package directory is shared by
  * every workspace on this site, while the Trash row belongs to the workspace making the request.
@@ -54,7 +43,14 @@ export const pluginUninstallRoute = defineJsonRoute<{ pluginId: string }, { plug
       const result = await deps.uninstallPlugin({ discovery, input: { pluginId: input.pluginId, workspaceId: deps.workspaceId, at, actor: { principalId } } });
       return ok({ value: { pluginId: input.pluginId, trashed: result.trashed } });
     } catch (err) {
-      return rejectPluginError({ err, rungs: uninstallRungs(deps.uninstallErrors) });
+      const errors = deps.uninstallErrors;
+      return rejectPluginError({ err, rungs: [
+        { is: errors.notFound, status: 404, code: "PLUGIN_NOT_FOUND" },
+        { is: errors.notUninstallable, status: 422, code: "PLUGIN_NOT_UNINSTALLABLE" },
+        { is: errors.enabled, status: 409, code: "PLUGIN_ENABLED" },
+        { is: errors.alreadyInTrash, status: 409, code: "PLUGIN_IN_TRASH" },
+        { is: errors.unsafePath, status: 400, code: "PLUGIN_ID_INVALID" },
+      ] });
     }
   },
 });

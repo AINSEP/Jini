@@ -1,6 +1,7 @@
 import { resetRecoveryProgress } from "./durable-run-queries.js";
 
 import { dedupeToolUsesById } from "../../core/tool-events.js";
+import { isTerminalRunStatus, type ChatRunStatus } from "../../core/messages.js";
 import { sql, type ExpressionBuilder } from "kysely";
 import { messageReadVersion } from "../sql/read-version.js";
 import { spliceEventsJson } from "./events-json.js";
@@ -41,10 +42,6 @@ export type * from "../../core/durable-runs/ledger-contracts.js";
 import type { RunRef, RunProgress, ChatRunLedger, CheckpointOptions, CheckpointState, InterruptedChatTurn } from "../../core/durable-runs/ledger-contracts.js";
 import { runLockKey } from "../../core/durable-runs/run-lock.js";
 export { runLockKey } from "../../core/durable-runs/run-lock.js";
-
-function isTerminal(status: unknown): boolean {
-  return typeof status === "string" && (TERMINAL_STATUSES as readonly string[]).includes(status);
-}
 
 type MessagesBuilder = ExpressionBuilder<ChatDatabase, "ai_chat_messages">;
 
@@ -134,7 +131,7 @@ async function isSettled({ kernel, run }: { kernel: LedgerKernel; run: RunRef })
       .where("run_id", "=", run.runId)
       .executeTakeFirst()
   );
-  return isTerminal(row?.run_status);
+  return isTerminalRunStatus({ status: row?.run_status as ChatRunStatus | undefined });
 }
 
 /** One guarded delta UPDATE, no saved-column read or parse. A miss is deliberately indistinguishable

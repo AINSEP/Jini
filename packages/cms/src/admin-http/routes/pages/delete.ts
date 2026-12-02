@@ -13,25 +13,6 @@ interface PageDeleteRouteDeps extends ContentWriteBaseDeps, PageLookupDeps {
   postErrors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest };
 }
 
-/** Trashes the page as one `delete` command whose inverse clears the marker; the pre-trash page is kept for the rollback. @complexity O(1) plus the gateway. */
-async function trashPageCommand(
-  { deps, actorId, input }: { deps: PageDeleteRouteDeps; actorId: string; input: { pageId: string; idempotencyKey: string | undefined } },
-  _optional: Record<string, never> = {},
-) {
-  const { pageId } = input;
-  let prior!: ContentEntry;
-  return runContentCommand({ deps, command: {
-    actorId, idempotencyKey: input.idempotencyKey, summary: `Delete page ${pageId}`, entityId: pageId, operation: "delete",
-    captureInverse: async () => {
-      prior = await findPageOrNotFound({ deps, pageId });
-      return { deletedAt: null };
-    },
-    execute: () => deps.trashEntry({ workspaceId: deps.workspaceId, id: pageId, actorId }),
-    // The gateway completes captureInverse before executing or rolling back the mutation.
-    rollback: () => deps.restoreEntry({ prior, actorId }),
-  } });
-}
-
 /**
  * DELETE a Page — a soft delete through the command gateway, mirroring the post delete (`content.write`,
  * `Idempotency-Key` via `readHeaders: ["idempotency-key"]`, inline drain, the trashed row as the body).
@@ -44,7 +25,18 @@ export const pageDeleteRoute = defineJsonRoute<{ pageId: string; idempotencyKey:
   handle: async ({ input, deps, context }) => {
     const actorId = contentWriteActorId({ context, family: "pages" });
     try {
-      const result = await trashPageCommand({ deps, actorId, input });
+      const { pageId } = input;
+      let prior!: ContentEntry;
+      const result = await runContentCommand({ deps, command: {
+        actorId, idempotencyKey: input.idempotencyKey, summary: `Delete page ${pageId}`, entityId: pageId, operation: "delete",
+        captureInverse: async () => {
+          prior = await findPageOrNotFound({ deps, pageId });
+          return { deletedAt: null };
+        },
+        execute: () => deps.trashEntry({ workspaceId: deps.workspaceId, id: pageId, actorId }),
+        // The gateway completes captureInverse before executing or rolling back the mutation.
+        rollback: () => deps.restoreEntry({ prior, actorId }),
+      } });
       await deps.drainOutbox();
       return ok({ value: deps.toAdminPostResponse({ post: result.post }) });
     } catch (err) {

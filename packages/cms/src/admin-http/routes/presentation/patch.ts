@@ -42,22 +42,6 @@ export interface PresentationPatchRouteDeps {
   toPresentationResponse: (required: PresentationPatchResponseFields) => object;
 }
 
-/**
- * The PATCH body's `activeThemeId`, defaulting to `""` for a missing/non-object body or a missing
- * field. The write's own allowlist check then turns that into a validation error naming the empty
- * string, so a malformed body reads as "no theme id" rather than a raw parse failure.
- */
-function readActiveThemeId({ body }: { body: unknown }, _optional: Record<string, never> = {}): string {
-  return String((body as { activeThemeId?: unknown } | null)?.activeThemeId ?? "");
-}
-
-/** The write's failure ladder: validation/styling → flat 400, a missing row → flat 404, else rethrow. */
-function rejectPatchError({ err, deps }: { err: unknown; deps: PresentationPatchRouteDeps }, _optional: Record<string, never> = {}): never {
-  if (err instanceof PresentationSettingsValidationError || deps.isThemeStylingRequired({ err })) rejectRoute({ status: 400, error: (err as Error).message });
-  if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: err.message });
-  throw err;
-}
-
 /** The response, recomputed from the NEWLY active theme so both template pickers follow the switch.
  * @complexity O(t) in the discovered theme count. */
 function patchResponse({ settings, deps }: { settings: PresentationSettingsRecord; deps: PresentationPatchRouteDeps }, _optional: Record<string, never> = {}): object {
@@ -80,7 +64,8 @@ function patchResponse({ settings, deps }: { settings: PresentationSettingsRecor
 export const presentationPatchRoute = defineJsonRoute<{ activeThemeId: string }, object, PresentationPatchRouteDeps, PresentationRoutePrincipal>({
   method: "patch",
   path: "/api/admin/v1/workspaces/:workspaceId/presentation",
-  parse: (raw) => ok({ value: { activeThemeId: readActiveThemeId({ body: raw.body }) } }),
+  // Missing values become ""; the write's allowlist supplies the validation refusal.
+  parse: (raw) => ok({ value: { activeThemeId: String((raw.body as { activeThemeId?: unknown } | null)?.activeThemeId ?? "") } }),
   handle: async ({ input, deps, context, authorize }) => {
     // One ladder over the whole request, as the hand-written route's single `try` covered it.
     try {
@@ -89,7 +74,9 @@ export const presentationPatchRoute = defineJsonRoute<{ activeThemeId: string },
       const { settings } = await deps.setActiveTheme({ activeThemeId: input.activeThemeId, actorId: context.id });
       return ok({ value: patchResponse({ settings, deps }) });
     } catch (err) {
-      return rejectPatchError({ err, deps });
+      if (err instanceof PresentationSettingsValidationError || deps.isThemeStylingRequired({ err })) rejectRoute({ status: 400, error: (err as Error).message });
+      if (err instanceof PresentationSettingsNotFoundError) rejectRoute({ status: 404, error: err.message });
+      throw err;
     }
   },
 });

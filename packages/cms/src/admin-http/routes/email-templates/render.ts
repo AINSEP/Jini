@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import {
-  authorizeEmailTemplates, emailTemplateBody, emailTemplateIdParam, EMAIL_TEMPLATE_RENDER_PERMISSION, EMAIL_TEMPLATES_BASE, rejectEmailTemplateError,
+  authorizeEmailTemplates, emailTemplateBody, emailTemplateIdParam, EMAIL_TEMPLATE_RENDER_PERMISSION, EMAIL_TEMPLATES_BASE, runEmailTemplateOperation,
   type EmailTemplateErrorDeps, type EmailTemplateRoutePrincipal,
 } from "./shared.js";
 
@@ -21,10 +21,6 @@ export const emailTemplateRenderRoute = defineJsonRoute<{ templateId: string; bo
   parse: (raw) => ok({ value: { templateId: emailTemplateIdParam(raw.params), body: emailTemplateBody({ raw: raw.body }) } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeEmailTemplates({ authorize, permission: EMAIL_TEMPLATE_RENDER_PERMISSION });
-    try {
-      return ok({ value: await deps.renderTemplate({ id: input.templateId, values: input.body.values }) });
-    } catch (err) {
-      return rejectEmailTemplateError({ err, deps });
-    }
+    return runEmailTemplateOperation({ deps, operation: () => deps.renderTemplate({ id: input.templateId, values: input.body.values }) });
   },
 });

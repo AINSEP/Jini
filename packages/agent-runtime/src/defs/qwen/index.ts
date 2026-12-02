@@ -20,15 +20,12 @@ export const qwenAgentDef = {
     // Qwen Code reads from piped stdin when no positional prompt is supplied.
     // Current Qwen treats/rejects a bare `-` rather than needing it as a stdin sentinel.
     buildArgs: ({ prompt: _prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra, options = {} } = {}) => {
-      const args = [];
       // See `RuntimeBuildOptions.permissionMode`'s doc: bypass is the default (unchanged
       // behavior) unless a caller explicitly opts into a restricted run.
-      if (options.permissionMode !== 'restricted') {
-        args.push('--yolo');
-      }
-      args.push(...nonDefaultFlag({ flag: '--model', value: options.model }));
-
-      return args;
+      return [
+        ...(options.permissionMode !== 'restricted' ? ['--yolo'] : []),
+        ...nonDefaultFlag({ flag: '--model', value: options.model }),
+      ];
     },
     promptViaStdin: true,
     streamFormat: 'plain',

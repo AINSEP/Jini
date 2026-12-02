@@ -1,9 +1,11 @@
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { classifyExternalMcpOAuthError } from "./oauth-error.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { ExternalMcpOAuthDisconnectEnvelope } from "@jini-ai/core/contracts/site/cms-external-mcp";
 
 import {
-  authorizeExternalMcp, externalMcpParam, invalidServerMapping, rejectExternalMcpError, secretStoreMapping,
-  type ExternalMcpCodedError, type ExternalMcpErrorMapping, type ExternalMcpErrorPredicate, type ExternalMcpFieldError,
+  authorizeExternalMcp, externalMcpParam,
+  type ExternalMcpCodedError, type ExternalMcpErrorPredicate, type ExternalMcpFieldError,
   type ExternalMcpRoutePrincipal,
 } from "./shared.js";
 
@@ -25,48 +27,6 @@ export interface ExternalMcpOAuthDisconnectRouteDeps {
   isReauthRequiredError: ExternalMcpErrorPredicate<ExternalMcpReauthRequiredError>;
   isSecretStoreUnconfiguredError: ExternalMcpErrorPredicate<{ message: string }>;
   isOAuthError: ExternalMcpErrorPredicate<ExternalMcpProviderOAuthError>;
-}
-
-/** The provider refusal body: retry facts the operator can act on. @complexity O(1). */
-function providerOAuthBody({ err }: { err: ExternalMcpProviderOAuthError }, _optional: Record<string, never> = {}): unknown {
-  return {
-    error: err.message,
-    code: err.code,
-    details: {
-      retryable: err.retryable,
-      operatorAction: err.operatorAction,
-      ...(err.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: err.retryAfterSeconds }),
-    },
-  };
-}
-
-/** The family's OAuth error ladder, in the host's order; unmapped → the host's 500. @complexity O(1). */
-function oauthErrorMappings({ deps }: { deps: ExternalMcpOAuthDisconnectRouteDeps }, _optional: Record<string, never> = {}): readonly ExternalMcpErrorMapping[] {
-  return [
-    {
-      matches: deps.isApiConnectionError,
-      status: ({ err }) => ((err as ExternalMcpCodedError).code === "access-denied" ? 403 : 400),
-      body: ({ err }) => ({ error: (err as ExternalMcpCodedError).message, code: (err as ExternalMcpCodedError).code }),
-    },
-    invalidServerMapping({ isValidationError: deps.isValidationError }),
-    {
-      matches: deps.isReauthRequiredError,
-      status: () => 409,
-      body: ({ err }) => {
-        const reauth = err as ExternalMcpReauthRequiredError;
-        return { error: reauth.message, code: reauth.code, details: { retryable: false, settingsLink: reauth.settingsLink } };
-      },
-    },
-    secretStoreMapping({ isSecretStoreUnconfiguredError: deps.isSecretStoreUnconfiguredError }),
-    {
-      matches: deps.isOAuthError,
-      // 502 for "we could not reach them", 400 for "they refused us or we asked wrongly" — the two
-      // demand different things of the operator (wait/check network vs. check configuration), and
-      // collapsing them would tell someone behind a flaky network that their client id is wrong.
-      status: ({ err }) => ((err as ExternalMcpProviderOAuthError).code === "OAUTH_PROVIDER_UNREACHABLE" ? 502 : 400),
-      body: ({ err }) => providerOAuthBody({ err: err as ExternalMcpProviderOAuthError }),
-    },
-  ];
 }
 
 /**
@@ -94,7 +54,9 @@ export const externalMcpOAuthDisconnectRoute = defineJsonRoute<{ serverId: strin
     try {
       await deps.disconnect({ serverId: input.serverId });
     } catch (err) {
-      return rejectExternalMcpError({ err, mappings: oauthErrorMappings({ deps }) });
+      const reply = classifyExternalMcpOAuthError({ error: err, deps });
+      if (reply) throw new RouteRefusalError(reply);
+      throw err;
     }
     return ok({ value: { disconnected: true, restartRequired: true } });
   },

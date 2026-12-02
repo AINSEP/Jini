@@ -59,22 +59,14 @@ export function targetForKind(
   return TARGET_FOR_KIND[kind]({ prev });
 }
 
-function isUnavailablePageSelection(
-  { entryId, pages, selected }: { entryId?: string | undefined; pages?: readonly MenuPageChoice[] | undefined; selected?: MenuPageChoice | undefined },
-  _optional = {},
-): boolean {
-  return Boolean(entryId && pages && (!selected || selected.status !== "published"));
-}
-
 export function pageLinkState(
   { entryId, label, pages, t }: { entryId?: string | undefined; label?: string | undefined; pages?: readonly MenuPageChoice[] | undefined; t: (key: string) => string },
   _optional = {},
 ) {
   const selected = pages?.find((page) => page.id === entryId);
-  const unavailable = isUnavailablePageSelection({ entryId, pages, selected });
   return {
     value: entryId ?? "",
-    unavailable,
+    unavailable: Boolean(entryId && pages && (!selected || selected.status !== "published")),
     choices: [
       { id: "", title: t("Choose a page…") },
       ...(entryId && !selected ? [{ id: entryId, title: label || t("Page not published") }] : []),

@@ -1,6 +1,6 @@
 import { createControllerStore } from '@jini-ai/core/admin-runtime';
 import type { SourceControlApiPort } from '../ports.js';
-import type { SourceControlState, SourceControlDraft, SourceControlCredential, SourceControlConnection, SourceControlProviderInfo } from '../models.js';
+import type { SourceControlState, SourceControlDraft, SourceControlCredential, SourceControlProviderInfo } from '../models.js';
 import { blankSourceControlDraft, sourceControlProviders, defaultSourceControlCredential, sourceControlReady, buildSourceControlConnection, sourceControlSummary, sourceControlErrorMessage } from '../rules.js';
 /** The provider and draft a save would submit, or null when the loaded state cannot accept a save for `providerId`. */
 function readySaveTarget({ state, providerId }: { state: SourceControlState; providerId: string }): { info: SourceControlProviderInfo; draft: SourceControlDraft } | null {
@@ -30,16 +30,14 @@ export function createSourceControlController({ api, permissions = [] }: { api: 
       (async () => { try { const providers = await api.providers({}, { signal: store.signal }); if (ticket === generation) store.set({ patch: { providers, catalogError: null } }); } catch { if (ticket === generation) store.set({ patch: { catalogError: 'Provider catalog unavailable' } }); } })(),
     ]); if (ticket === generation) store.set({ patch: { loading: false } });
   }
-  /** Replaces the provider's current default credential, or creates one labelled 'default'. */
-  function writeCredential({ current, connection }: { current: SourceControlCredential | undefined; connection: SourceControlConnection }) {
-    return current ? api.update({ id: current.id, patch: { connection } }, { signal: store.signal }) : api.create({ label: 'default', connection }, { signal: store.signal });
-  }
   async function save({ providerId }: { providerId: string }, _optional = {}) {
     const state = store.getSnapshot(), target = canWrite() ? readySaveTarget({ state, providerId }) : null;
     if (!target) return false;
     const current = defaultSourceControlCredential({ credentials: state.credentials, providerId }), connection = buildSourceControlConnection(target); patchDraft(providerId, { saving: true, error: null });
     try {
-      const row = await writeCredential({ current, connection });
+      let row: SourceControlCredential;
+      if (current) row = await api.update({ id: current.id, patch: { connection } }, { signal: store.signal });
+      else row = await api.create({ label: 'default', connection }, { signal: store.signal });
       if (store.signal.aborted) return false;
       credentialRevision++;
       // One round trip per write: splice the summary, then erase accepted secret drafts immediately.

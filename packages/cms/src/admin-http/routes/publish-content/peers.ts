@@ -42,21 +42,6 @@ export interface PublishPeerErrorClasses {
   secretStoreUnconfigured: PublishErrorClass;
 }
 
-/** Maps the feature's typed store errors to HTTP. Every case is a specific status — a validation
- *  refusal must never read as a server fault, and a duplicate label must never read as a validation
- *  error the operator can fix by retyping the same value. Anything else is rethrown, so a raw
- *  driver error falls through to the host's approved request wording rather than being echoed. */
-function peerErrorMappings({ classes }: { classes: PublishPeerErrorClasses }, _optional: Record<string, never> = {}): readonly PublishErrorMapping[] {
-  return [
-    { errorClass: classes.validation, status: 400, code: "VALIDATION_ERROR" },
-    { errorClass: classes.duplicateLabel, status: 409, code: "DUPLICATE_LABEL" },
-    { errorClass: classes.notFound, status: 404, code: "PEER_NOT_FOUND" },
-    // The site key is unset/misconfigured. Operator-actionable and NOT a leak: the message names the
-    // configuration failure, never the plaintext that failed to seal.
-    { errorClass: classes.secretStoreUnconfigured, status: 503, code: "SECRET_STORE_UNCONFIGURED" },
-  ];
-}
-
 const PEER_FIELDS = ["label", "baseUrl", "remoteWorkspaceId", "apiKey"] as const;
 /** The editable peer fields, each forwarded as submitted (the host store validates them). */
 export type PublishPeerFields = Partial<Record<(typeof PEER_FIELDS)[number], unknown>>;
@@ -92,7 +77,14 @@ async function guardedPeerCall<T>(
   try {
     return await run();
   } catch (err) {
-    return rejectPublishError({ err, mappings: peerErrorMappings({ classes: peerErrors }) });
+    const mappings: readonly PublishErrorMapping[] = [
+      { errorClass: peerErrors.validation, status: 400, code: "VALIDATION_ERROR" },
+      { errorClass: peerErrors.duplicateLabel, status: 409, code: "DUPLICATE_LABEL" },
+      { errorClass: peerErrors.notFound, status: 404, code: "PEER_NOT_FOUND" },
+      // The site-key diagnosis is actionable and never contains plaintext that failed to seal.
+      { errorClass: peerErrors.secretStoreUnconfigured, status: 503, code: "SECRET_STORE_UNCONFIGURED" },
+    ];
+    return rejectPublishError({ err, mappings });
   }
 }
 

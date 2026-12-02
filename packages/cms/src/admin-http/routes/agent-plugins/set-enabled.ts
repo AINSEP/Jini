@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { AdminAgentPluginSetEnabledEnvelope } from "@jini-ai/core/contracts/site/cms-agent-plugins";
 
-import { agentPluginRowFields, type AgentPluginRowCandidate } from "../../http/agent-plugins.js";
+import { agentPluginRowFields } from "../../http/agent-plugins.js";
 import {
   agentPluginActorId, authorizeAgentPlugins, pluginIdParam, rejectSetEnabledError,
   type AgentPluginCandidatesLoader, type AgentPluginRoutePrincipal, type AgentPluginSetEnabledCopy, type AgentPluginSetEnabledDiagnosticSink, type AgentPluginSetEnabledErrorPredicates,
@@ -154,27 +154,18 @@ export const agentPluginSetEnabledRoute = defineJsonRoute<AgentPluginSetEnabledI
         await deps.notifyPluginLowered({ pluginId });
       }
 
-      return ok({ value: updatedRow({ candidate, enabled: written.enabled }, { warnings: written.warnings }) });
+      const { enabled: committedEnabled, warnings = [] } = written;
+      return ok({ value: {
+        warnings,
+        agentPlugin: {
+          id: candidate.id,
+          provides: candidate.provides,
+          enabled: committedEnabled,
+          ...agentPluginRowFields({ candidate }),
+        },
+      } });
     } catch (error) {
       return rejectSetEnabledError({ error, pluginId, isError: deps.isError, diagnose: deps.diagnose, copy: deps.copy });
     }
   },
 });
-
-/** The `list.ts` row shape, for one plugin, so the client can replace a row in place rather than
- *  re-fetching the whole list after a toggle. `enabled` comes from the record just written, not
- *  from the pre-write read. @complexity O(1). */
-function updatedRow(
-  { candidate, enabled }: { candidate: AgentPluginRowCandidate; enabled: boolean },
-  { warnings = [] }: { warnings?: readonly string[] | undefined } = {},
-): AdminAgentPluginSetEnabledEnvelope {
-  return {
-    warnings,
-    agentPlugin: {
-      id: candidate.id,
-      provides: candidate.provides,
-      enabled,
-      ...agentPluginRowFields({ candidate }),
-    },
-  };
-}

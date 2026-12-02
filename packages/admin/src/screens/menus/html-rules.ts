@@ -9,13 +9,10 @@ export function menuHtmlEmbed({ slug }: { slug: string }, _optional = {}): strin
 
 /** Best href the admin knows without a server round-trip: a URL's own href, a page link's last
  *  known public path, else `#` for the author to fill in (routes and terms resolve server-side). */
-function starterHref(item: AdminMenuItem): string {
-  const { target } = item;
-  return target.href || target.lastKnownHref || "#";
-}
-
 function starterLink(item: AdminMenuItem): string {
-  return `<a href="${escapeHtml({ text: starterHref(item) })}">${escapeHtml({ text: item.label ?? "" })}</a>`;
+  const { target } = item;
+  const href = target.href || target.lastKnownHref || "#";
+  return `<a href="${escapeHtml({ text: href })}">${escapeHtml({ text: item.label ?? "" })}</a>`;
 }
 
 function starterTree({ items, depth }: { items: readonly AdminMenuItem[]; depth: number }, _optional = {}): string[] {

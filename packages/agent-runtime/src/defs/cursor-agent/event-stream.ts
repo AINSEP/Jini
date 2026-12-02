@@ -16,26 +16,6 @@ function extractCursorText(message: unknown): string {
     .join('');
 }
 
-function emitCursorTextDelta(text: string, onEvent: StreamEventHandler, state: ParserState): void {
-  // Timestamped assistant events WITHOUT `model_call_id` are cursor-agent's
-  // real-time incremental deltas (`--stream-partial-output`): the final turn
-  // text is the in-order concatenation of every such delta. Emit each one
-  // verbatim — do NOT dedupe by content. Legitimately repeated deltas
-  // (`"ha"`, `"ha"` -> `"haha"`) or a delta that happens to be a prefix of
-  // earlier text are real content, not duplicates; content-based prefix or
-  // equality checks would silently drop them. Duplicate suppression and
-  // dropped-chunk recovery belong to the buffered terminal replay paths
-  // (`model_call_id` and no-timestamp events) via reconcileCursorTurnReplay.
-  //
-  // No `!text` guard: this function's only real call site
-  // (`handleCursorAssistant`, below) already returns early on `if (!text) return
-  // false;` before ever calling in, so `text` is always non-empty here. The
-  // guard was dead code for the one real caller; removed rather than padded
-  // with a test.
-  state.cursor.textSoFar += text;
-  onEvent({ type: 'text_delta', delta: text });
-}
-
 /**
  * Reconcile a Cursor terminal replay against the text already emitted for the
  * CURRENT turn. A terminal replay (either a `model_call_id` message or a
@@ -70,7 +50,10 @@ function handleCursorAssistant({ obj, onEvent, state }: { obj: JsonObject; onEve
   if (typeof obj.model_call_id !== 'string') {
     if (!text) return false;
     if (typeof obj.timestamp_ms === 'number') {
-      emitCursorTextDelta(text, onEvent, state);
+      // Timestamped partial output is incremental: repeated chunks are real text.
+      // Only terminal replays below may deduplicate or recover a missing suffix.
+      state.cursor.textSoFar += text;
+      onEvent({ type: 'text_delta', delta: text });
       return true;
     }
   }

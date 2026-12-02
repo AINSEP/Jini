@@ -418,7 +418,7 @@ export interface McpJsonInjectionOptions extends RunHomeSeams {
   readonly credential?: ({ runId }: { readonly runId: string }) => string | Promise<string>;
   /** Reads the project's own `cwd/.mcp.json` so this driver merges its servers in rather than dropping them. Rejecting (ENOENT or otherwise) is treated as "no existing file" — see `writeMcpJsonForRun`. This file is only ever *read*. @default the real `fs.promises.readFile` (utf8) */
   readonly readFile?: ({ path }: { readonly path: string }) => Promise<string>;
-  /** Writes the merged content to this run's own config path (see {@link mcpJsonPathForRun}), never to the project's `.mcp.json`. @default the real `fs.promises.writeFile` (utf8) */
+  /** Writes the merged content to this run's own config path (see {@link buildClaudeMcpDelivery}), never to the project's `.mcp.json`. @default the real `fs.promises.writeFile` (utf8) */
   readonly writeFile?: ({ path, content }: { readonly path: string; readonly content: string }) => Promise<void>;
   /**
    * Removes this run's config file once the run is over — it holds a live per-run bearer token, so

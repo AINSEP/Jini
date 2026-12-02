@@ -118,59 +118,43 @@ export function WidgetsLibraryHeader({ t, headerActions, createType, setCreateTy
   );
 }
 
-/** Back link, title and Save of the widget instance editor. */
-export function WidgetInstanceEditorHeader({ t, isNew, message, error, saving, save, onBackClick }: { t: Translate; isNew: boolean; message: string | null; error: string | null; saving: boolean; save: () => void; onBackClick: (event: MouseEvent<HTMLAnchorElement>) => void }, _optional: Record<string, never> = {}) {
-  // `page-header-split` (`styles.css`) — same shared idiom Pages/Posts/Forms already use:
-  // back link alone at the left rail, title block centred. Widgets never grew a separate
-  // `.editor-action-row` below a toolbar, so Save/status stay IN the header instead of an
-  // empty third rail — `.page-header-actions` (`styles.css`) pins that rail to the right and
-  // gives it its own narrow-container stacking row alongside the back link (owner,
-  // 2026-09-22: "put the back button on the left, like the other editors" — this used to be a
-  // plain `.page-header`/`.page-actions` row with Back and Save both crowded at the right;
-  // the narrow-viewport "title, then a button row underneath" layout it already had is kept
-  // as-is, since that's the layout the owner said they liked).
+/** Editors keep Back, title and Save in separate rails (owner, 2026-09-22).
+ * Shared page-header-split CSS also retains the narrow-screen title/action stacking. */
+function WidgetEditorHeader({ t, title, description, handle, agentLabel, backLink, actions }: {
+  t: Translate; title: ReactNode; description: string; handle: string; agentLabel: string; backLink: ReactNode; actions: ReactNode;
+}) {
   return (
-    <div
-      className="page-header page-header-split"
-      {...agentHandle({ handle: "widget-instance-header" }, {
-        role: "region",
-        label: "Widget editor header — the back link, the widget's title, and the Save button",
-      })}
-    >
-      <WidgetBackLink t={t} href="/admin/widgets" destination="Widgets" handle="widget-instance-back" agentLabel="Back to Widgets" onClick={onBackClick} />
+    <div className="page-header page-header-split"
+      {...agentHandle({ handle }, { role: "region", label: agentLabel })}>
+      {backLink}
       <div className="page-header-text">
         <p className="page-kicker">{t("Content")}</p>
-        <h1 className="page-title">{t(isNew ? "New widget" : "Edit widget")}</h1>
-        <p className="page-description">{t("Configure this widget's title and settings.")}</p>
+        <h1 className="page-title">{title}</h1>
+        <p className="page-description">{t(description)}</p>
       </div>
-      <WidgetRegionEditorHeaderActions message={message} error={error} saving={saving} onSave={save} t={t} handle="widget-instance-save" agentLabel="Save this widget" />
+      {actions}
     </div>
+  );
+}
+
+/** Back link, title and Save of the widget instance editor. */
+export function WidgetInstanceEditorHeader({ t, isNew, message, error, saving, save, onBackClick }: { t: Translate; isNew: boolean; message: string | null; error: string | null; saving: boolean; save: () => void; onBackClick: (event: MouseEvent<HTMLAnchorElement>) => void }, _optional: Record<string, never> = {}) {
+  return (
+    <WidgetEditorHeader t={t} title={t(isNew ? "New widget" : "Edit widget")}
+      description="Configure this widget's title and settings."
+      handle="widget-instance-header" agentLabel="Widget editor header — the back link, the widget's title, and the Save button"
+      backLink={<WidgetBackLink t={t} href="/admin/widgets" destination="Widgets" handle="widget-instance-back" agentLabel="Back to Widgets" onClick={onBackClick} />}
+      actions={<WidgetRegionEditorHeaderActions message={message} error={error} saving={saving} onSave={save} t={t} handle="widget-instance-save" agentLabel="Save this widget" />} />
   );
 }
 
 /** Back link, title and Save of the region editor. */
 export function WidgetRegionEditorHeader({ t, regionKey, message, error, saving, onSave }: { t: Translate; regionKey: string; message: string | null; error: string | null; saving: boolean; onSave: () => void }) {
-  // `page-header-split` (`styles.css`) — same shared idiom Pages/Posts/Forms already use:
-  // back link alone at the left rail, title block centred. Widget Regions never grew a
-  // separate `.editor-action-row` below a toolbar, so Save/status (`.page-header-actions`)
-  // stay IN the header instead of an empty third rail (owner, 2026-09-22: "put the back
-  // button on the left, like the other editors" — see `WidgetRegionEditorHeaderActions`'s own
-  // comment for why the back link moved out of that component).
   return (
-    <div
-      className="page-header page-header-split"
-      {...agentHandle({ handle: "widget-region-editor-header" }, {
-        role: "region",
-        label: "Widget region editor header — the back link, the region's title, and the Save button",
-      })}
-    >
-      <WidgetBackLink t={t} href="/admin/widgets/regions" destination="Regions" handle="widget-region-editor-back" agentLabel="Back to Widget Regions" />
-      <div className="page-header-text">
-        <p className="page-kicker">{t("Content")}</p>
-        <h1 className="page-title">{t("Region:")} {regionKey}</h1>
-        <p className="page-description">{t("Manage which widgets appear in this region and their order.")}</p>
-      </div>
-      <WidgetRegionEditorHeaderActions message={message} error={error} saving={saving} onSave={onSave} t={t} handle="widget-region-editor-save" agentLabel="Save this region's placements" />
-    </div>
+    <WidgetEditorHeader t={t} title={<>{t("Region:")} {regionKey}</>}
+      description="Manage which widgets appear in this region and their order."
+      handle="widget-region-editor-header" agentLabel="Widget region editor header — the back link, the region's title, and the Save button"
+      backLink={<WidgetBackLink t={t} href="/admin/widgets/regions" destination="Regions" handle="widget-region-editor-back" agentLabel="Back to Widget Regions" />}
+      actions={<WidgetRegionEditorHeaderActions message={message} error={error} saving={saving} onSave={onSave} t={t} handle="widget-region-editor-save" agentLabel="Save this region's placements" />} />
   );
 }

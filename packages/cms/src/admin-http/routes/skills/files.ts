@@ -36,11 +36,6 @@ interface SkillFilesEnvelope {
   limits: AdminPluginFileLimitsDto;
 }
 
-/** The last path segment of a reader-relative path (posix, never a trailing slash). @complexity O(n). */
-function fileName(relativePath: string): string {
-  return relativePath.slice(relativePath.lastIndexOf("/") + 1);
-}
-
 /**
  * GET one skill's files — the read-only sibling of plugin files: resolve an installed id before
  * joining any path. Disabled skills are listed too (inspecting a skill is how one decides to enable it).
@@ -58,7 +53,7 @@ export const skillFilesRoute = defineJsonRoute<{ toolId: string }, SkillFilesEnv
     // realpath containment, no symlink following, and the same count/byte caps as Plugins.
     const { files, truncated } = await deps.readSkillFiles({ directory: skill.directory });
     // Install records are server bookkeeping, including copies in nested skill folders.
-    const visibleFiles = files.filter((file) => fileName(file.relativePath) !== deps.installRecordFileName);
+    const visibleFiles = files.filter(({ relativePath }) => relativePath.slice(relativePath.lastIndexOf("/") + 1) !== deps.installRecordFileName);
     return ok({ value: { toolId: input.toolId, files: visibleFiles, truncated, limits: deps.fileLimits } });
   },
 });

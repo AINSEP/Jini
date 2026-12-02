@@ -1,3 +1,4 @@
+import { classifyExternalMcpOAuthError } from "./oauth-error.js";
 import type { RateLimitResult } from '@jini-ai/core/contracts/server';
 
 /**
@@ -16,26 +17,13 @@ export function externalMcpErrorStatus({ error, deps }: { error: unknown; deps: 
   secretStoreUnconfigured: abstract new (...args: never[]) => Error;
   oauth: abstract new (...args: never[]) => Error & { code: string; retryable: boolean; operatorAction: string; retryAfterSeconds?: number | undefined };
 } }, _optional = {}): { status: number; body: unknown } | undefined {
-  if (error instanceof deps.apiConnection) return { status: error.code === 'access-denied' ? 403 : 400, body: { error: error.message, code: error.code } };
-  if (error instanceof deps.validation) return { status: 400, body: { error: error.message, code: 'INVALID_MCP_SERVER', details: { field: error.field } } };
-  if (error instanceof deps.reauth) return { status: 409, body: { error: error.message, code: error.code, details: { retryable: false, settingsLink: error.settingsLink } } };
-  if (error instanceof deps.secretStoreUnconfigured) {
-    // Same status and code `routes/external-mcp/put.ts` already answers with for this class, so an
-    // admin client has one contract to handle rather than two. It matters here because the routes
-    // that still surface it — connect and the callback, which must OPEN the blob to authenticate to
-    // the token endpoint — otherwise fall through to a bare 500 "internal error", which tells an
-    // operator whose site key has rotated nothing about the one thing they can act on.
-    return { status: 503, body: { error: error.message, code: 'SECRET_STORE_UNCONFIGURED' } };
-  }
-  if (error instanceof deps.oauth) return {
-    // Unreachable providers warrant retry; a provider refusal requires configuration changes.
-    status: error.code === 'OAUTH_PROVIDER_UNREACHABLE' ? 502 : 400,
-    body: { error: error.message, code: error.code, details: {
-      retryable: error.retryable, operatorAction: error.operatorAction,
-      ...(error.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: error.retryAfterSeconds }),
-    } },
-  };
-  return undefined;
+  return classifyExternalMcpOAuthError({ error, deps: {
+    isApiConnectionError: (candidate): candidate is { err: InstanceType<typeof deps.apiConnection> } => candidate.err instanceof deps.apiConnection,
+    isValidationError: (candidate): candidate is { err: InstanceType<typeof deps.validation> } => candidate.err instanceof deps.validation,
+    isReauthRequiredError: (candidate): candidate is { err: InstanceType<typeof deps.reauth> } => candidate.err instanceof deps.reauth,
+    isSecretStoreUnconfiguredError: (candidate): candidate is { err: InstanceType<typeof deps.secretStoreUnconfigured> } => candidate.err instanceof deps.secretStoreUnconfigured,
+    isOAuthError: (candidate): candidate is { err: InstanceType<typeof deps.oauth> } => candidate.err instanceof deps.oauth,
+  } });
 }
 
 export async function runWithExternalMcpRateLimit({ deps, run }: {

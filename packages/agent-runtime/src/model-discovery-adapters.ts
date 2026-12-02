@@ -9,7 +9,7 @@ import { nativeAcpModelProbe } from './acp-model-probe.js';
 import {
   type AcpModelProbe,
 } from '@jini-ai/core/contracts/agents';
-import { CLAUDE_CODE_INITIALIZE_ARGS, CLAUDE_CODE_INITIALIZE_REQUEST } from './claude-code-models.js';
+import { CLAUDE_CODE_INITIALIZE_ARGS, CLAUDE_CODE_INITIALIZE_REQUEST, initializeModelsFromLine } from './claude-code-models.js';
 import { listProviderModels, type ProviderModelsInput } from './providers/model-catalog.js';
 import { ambientCommandShell, execAgentFile, type AmbientCommandShell } from './invocation.js';
 import { scheduleProbeProcess } from './probe-scheduler.js';
@@ -55,15 +55,6 @@ function withDefaultSelection(defaultSelectionId: string | undefined): { default
   return defaultSelectionId ? { defaultSelectionId } : {};
 }
 type ClaudeModelRow = { value?: unknown; resolvedModel?: unknown; displayName?: unknown } | null;
-/** The model rows of one successful initialize control response, or null for any other line. */
-function claudeInitializeRows(line: string): ClaudeModelRow[] | null {
-  let obj: Record<string, unknown> | null;
-  try { obj = JSON.parse(line) as Record<string, unknown>; } catch { return null; }
-  if (obj?.type !== 'control_response') return null;
-  const response = obj.response as { subtype?: string; response?: { models?: unknown } } | undefined;
-  const rows = response?.subtype === 'success' ? response.response?.models : undefined;
-  return Array.isArray(rows) ? rows : null;
-}
 /** One selection row, plus its concrete resolved row when the selection is an alias. */
 /** A selection that resolves to another id is an alias; an unresolved one is classified by shape. */
 function selectionIdentityKind(id: string, resolvedId: string | undefined) {
@@ -83,10 +74,11 @@ function claudeRowModels(id: string, resolvedId: string | undefined, displayName
   if (!resolvedId || modelIdentityKind({ id: resolvedId }) !== 'concrete') return { models: [] };
   return { models: [{ id: resolvedId, label: resolvedId, identityKind: 'concrete' }], defaultId: resolvedId };
 }
-function claudeInitializeResult(rows: readonly ClaudeModelRow[]): ModelProbeResult {
+function claudeInitializeResult(rows: readonly unknown[]): ModelProbeResult {
   const models: DiscoveredModel[] = [];
   let defaultSelectionId: string | undefined;
-  for (const row of rows) {
+  for (const raw of rows) {
+    const row = raw as ClaudeModelRow;
     if (!row || typeof row.value !== 'string') continue;
     const id = row.value.trim();
     const resolvedId = typeof row.resolvedModel === 'string' ? row.resolvedModel.trim() : undefined;
@@ -102,7 +94,7 @@ function claudeInitializeResult(rows: readonly ClaudeModelRow[]): ModelProbeResu
  */
 export function parseClaudeInitializeMetadata({ stdout }: { stdout: string }, _optional: Record<string, never> = {}): ModelProbeResult | null {
   for (const line of stdout.split('\n')) {
-    const rows = claudeInitializeRows(line);
+    const rows = initializeModelsFromLine({ line });
     if (rows) return claudeInitializeResult(rows);
   }
   return null;

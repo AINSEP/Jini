@@ -1,4 +1,4 @@
-import type { AdminDescriptorI18n, AdminPublishTargetCredentialSpec, AdminPublishTargetDescriptor, AdminPublishTargetField } from "../../deployment/api/deployment-api.types.js";
+import type { AdminDescriptorI18n, AdminPublishTargetDescriptor, AdminPublishTargetField } from "../../deployment/api/deployment-api.types.js";
 import type { AdminSourceControlProviderDescriptor } from "../../source-control/api/source-control-api.types.js";
 
 /**
@@ -56,18 +56,16 @@ function localizeCredential<C extends { help?: string; userHelp?: string; fields
 export function localizePublishTargets({ targets, locale }: { targets: readonly AdminPublishTargetDescriptor[] | undefined; locale: string }, _optional: Record<string, never> = {}): AdminPublishTargetDescriptor[] | undefined {
   return targets?.map((target) => {
     const text: Text = ({ english }, _optional = {}) => descriptorText({ i18n: target.i18n, locale, english });
-    const credential: AdminPublishTargetCredentialSpec | undefined =
-      target.credential === undefined
-        ? undefined
-        : {
-            ...localizeCredential(target.credential, text),
-            ...(target.credential.vendorLabel !== undefined ? { vendorLabel: text({ english: target.credential.vendorLabel }) } : {}),
-          };
     return {
       ...target,
       label: text({ english: target.label }),
       configFields: target.configFields.map((field) => localizeField(field, text)),
-      ...(credential !== undefined ? { credential } : {}),
+      ...(target.credential !== undefined ? {
+        credential: {
+          ...localizeCredential(target.credential, text),
+          ...(target.credential.vendorLabel !== undefined ? { vendorLabel: text({ english: target.credential.vendorLabel }) } : {}),
+        },
+      } : {}),
       ...(target.projectName !== undefined
         ? { projectName: { label: text({ english: target.projectName.label }), ...(target.projectName.help !== undefined ? { help: text({ english: target.projectName.help }) } : {}) } }
         : {}),

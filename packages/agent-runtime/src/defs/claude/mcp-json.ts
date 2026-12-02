@@ -1,14 +1,11 @@
 import { promises as fsPromises } from 'node:fs';
+import { getRecord } from '../../json-event-stream-shared.js';
 
 /** The `.mcp.json` `mcpServers` entry a bridge delivery carries; the daemon's richer entry type is assignable to this. */
 export interface McpServerEntryLike {
   readonly command: string;
   readonly args: string[];
   readonly env: Readonly<Record<string, string>>;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -26,13 +23,12 @@ export function mergeMcpJsonContent({ existingRaw, serverEntry, serverName }: { 
   let doc: Record<string, unknown> = {};
   if (existingRaw !== undefined) {
     try {
-      const parsed: unknown = JSON.parse(existingRaw);
-      if (isRecord(parsed)) doc = parsed;
+      doc = getRecord({ value: JSON.parse(existingRaw) }) ?? {};
     } catch {
       doc = {};
     }
   }
-  const existingServers = isRecord(doc.mcpServers) ? doc.mcpServers : {};
+  const existingServers = getRecord({ value: doc.mcpServers }) ?? {};
   const mcpServers = { ...existingServers, [serverName]: serverEntry };
   return `${JSON.stringify({ ...doc, mcpServers }, null, 2)}\n`;
 }

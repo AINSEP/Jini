@@ -148,14 +148,6 @@ async function importSiteBackup({ backend, body, parseInput, principalId, signal
   return backend.importBackup({ ...input, principalId: principal }, { signal: signal() });
 }
 
-function readSiteImportOwner({ backend, principalId, importId }: {
-  backend: { get: (required: { principalId: string; importId: string }) => SiteImportView };
-  principalId: () => string; importId: () => string;
-}, _optional = {}) {
-  const imported = backend.get({ principalId: principalId(), importId: importId() });
-  return ownerSetupBody({ imported });
-}
-
 export async function completeSiteImportOwner({ body, backend: readBackend, principalId, importId, signal, refusal }: {
   body: () => unknown;
   backend: () => { completeOwner: (required: { principalId: string; importId: string; adminPassword: unknown; savedKeysPassword?: unknown }, optional?: { signal?: AbortSignal }) => Promise<SiteImportView> } | undefined;
@@ -221,7 +213,7 @@ function answerSiteImportFailure({ error: caught, step, request, required }: {
 export function registerSiteImportRoutes(required: {
   workspaceId: string;
   mount(required: { method: "get" | "post"; path: string; handle: (request: SiteImportRequestFacts) => Promise<void> }): void;
-  backend: () => (Parameters<typeof importSiteBackup>[0]["backend"] & Parameters<typeof readSiteImportOwner>[0]["backend"] & NonNullable<ReturnType<Parameters<typeof completeSiteImportOwner>[0]["backend"]>> & SiteImportListRouteDeps & { upload(required: { principalId: string; archive: Uint8Array }): Promise<unknown> }) | undefined;
+  backend: () => (Parameters<typeof importSiteBackup>[0]["backend"] & { get: (required: { principalId: string; importId: string }) => SiteImportView } & NonNullable<ReturnType<Parameters<typeof completeSiteImportOwner>[0]["backend"]>> & SiteImportListRouteDeps & { upload(required: { principalId: string; archive: Uint8Array }): Promise<unknown> }) | undefined;
   parseInput: Parameters<typeof importSiteBackup>[0]["parseInput"];
   refusal: Parameters<typeof completeSiteImportOwner>[0]["refusal"];
   mapHistoryError: (error: unknown) => void;
@@ -312,7 +304,9 @@ function registerOwnerRoutes(required: Parameters<typeof registerSiteImportRoute
     try {
       const backend = await gateImportOwner({ required, request, step: required.steps.ownerGet });
       if (!backend) return;
-      request.json(readSiteImportOwner({ backend, principalId: request.principalId, importId: request.importId }), 200);
+      const { principalId, importId } = request;
+      const imported = backend.get({ principalId: principalId(), importId: importId() });
+      request.json(ownerSetupBody({ imported }), 200);
     } catch (error) { answerSiteImportFailure({ required, request, error, step: required.steps.ownerGet }); }
   } });
   required.mount({ method: "post", path, handle: async request => {

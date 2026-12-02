@@ -89,11 +89,6 @@ function parseTodoItem({ todo }: { todo: unknown }, _optional: {} = {}): TodoIte
 
 type ToolUseEvent = Extract<AgentEvent, { kind: 'tool_use' }>;
 
-/** The newest plan-tool `tool_use` in one turn's events, scanning from the end. */
-function latestTodoWriteEvent({ events }: { events: readonly AgentEvent[] | undefined }, _optional: {} = {}): ToolUseEvent | undefined {
-  return events?.findLast((event): event is ToolUseEvent => event.kind === 'tool_use' && isTodoWriteToolName({ name: event.name }));
-}
-
 /** The newest message holding a plan-tool call, with that call; messages are scanned newest first. */
 function latestTodoWriteInMessages<T extends { events?: AgentEvent[] | undefined }>(
   { messages }: { messages: ReadonlyArray<T> | undefined },
@@ -101,7 +96,7 @@ function latestTodoWriteInMessages<T extends { events?: AgentEvent[] | undefined
 ): { message: T; event: ToolUseEvent } | null {
   for (let mi = (messages?.length ?? 0) - 1; mi >= 0; mi -= 1) {
     const message = messages![mi]!;
-    const event = latestTodoWriteEvent({ events: message.events });
+    const event = message.events?.findLast((event): event is ToolUseEvent => event.kind === 'tool_use' && isTodoWriteToolName({ name: event.name }));
     if (event) return { message, event };
   }
   return null;

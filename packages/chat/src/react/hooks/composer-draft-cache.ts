@@ -41,6 +41,7 @@
  */
 
 import type { ChatAttachment } from '../../core/index.js';
+import { browserStorage } from '../util/browser-storage.js';
 
 /** Cap on distinct conversations tracked at once, per tier; see the module doc's `@tradeoffs`. */
 export const MAX_CACHED_CONVERSATION_DRAFTS = 50;
@@ -109,22 +110,6 @@ function setBounded<V>(map: Map<string, V>, { key, value }: { key: string; value
 }
 
 /**
- * The origin's `localStorage`, or `null` when it cannot be used.
- *
- * @returns `null` in a non-browser runtime (SSR, a node-environment test) and in a browser that
- * throws on the property access itself — Safari and Chrome both do that with site data blocked,
- * which is why this is a try/catch rather than a `typeof` check alone.
- * @complexity Time/space: O(1).
- */
-function storage(): Storage | null {
-  try {
-    return typeof localStorage === 'undefined' ? null : localStorage;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Reads the entry at `prefix + conversationId` and hands its parsed JSON to `decode`.
  *
  * Anything `decode` rejects (returns `null` for) is treated as foreign or corrupt and deleted rather
@@ -136,7 +121,7 @@ function storage(): Storage | null {
  * @complexity Time/space: O(n) in the stored entry's length (the JSON parse) plus `decode`.
  */
 function readStoredEnvelope<T>(prefix: string, { conversationId, decode }: { conversationId: string; decode: (parsed: unknown) => T | null }): T | null {
-  const store = storage();
+  const store = browserStorage({});
   if (!store) return null;
   const key = `${prefix}${conversationId}`;
   try {
@@ -179,7 +164,7 @@ function decodeStoredDraft(parsed: unknown): string | null {
  * O(n) in the same.
  */
 function pruneStored(prefix: string, keep: number): void {
-  const store = storage();
+  const store = browserStorage({});
   if (!store) return;
   try {
     const entries = storedEntries(store, { prefix });
@@ -229,7 +214,7 @@ function storedTimestamp(store: Storage, { key }: { key: string }): number {
  * when this introduces a new key at the cap. Space O(n) in the envelope's size.
  */
 function writeStoredEnvelope(prefix: string, { conversationId, envelope }: { conversationId: string; envelope: StoredDraft | StoredAttachments | StoredFolders | null }): boolean {
-  const store = storage();
+  const store = browserStorage({});
   if (!store) return false;
   const key = `${prefix}${conversationId}`;
   try {
