@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import { afterEach, test } from "vitest";
+import { afterEach, test, vi } from "vitest";
 
 import { SpanKind, SpanStatusCode, trace } from "@opentelemetry/api";
 import { InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from "@opentelemetry/sdk-trace-base";
@@ -22,6 +22,34 @@ import { PluginProviderStartupError } from "@jini-ai/core/contracts/plugin-sdk";
 import { OBSERVABILITY_CONTEXT, describeTelemetryFailure, hostScope, withHost } from "./observability-host.js";
 import { createOtelFactories as otelFactories, createOtelObservabilityAdapter as otelAdapter } from "../observability-opentelemetry/opentelemetry.js";
 import plugin, { createOpenTelemetryProvider as openTelemetryProvider, otlpAuthHeaders, otlpHeadersOf } from "../observability-opentelemetry/index.js";
+
+test.each(['Authorization=', 'Authorization=   ', 'Authorization=Bearer first\nsecond',
+  'Authorization=Bearer first\rsecond', 'Authorization=Bearer first\u2028second', 'Authorization=Bearer first\u2029second'])
+('OTLP header text rejects empty or multiline credentials: %j', value => {
+  assert.throws(() => otlpHeadersOf({ value }), { name: 'TypeError', message: 'headers must be Name=Value pairs separated by commas' });
+});
+
+test('a provider accepts a borrowed OTLP exporter and flushes its completed spans through that exporter', async () => {
+  const owner = createOtelFactories({});
+  const borrower = createOtelFactories({});
+  const exporter = owner.exporterFactory.create({ endpoint: 'https://collector.invalid/v1/traces' });
+  assert.ok(exporter instanceof OTLPExporterBase);
+  const batches: ReadableSpan[][] = [];
+  const send = vi.spyOn(exporter, 'export').mockImplementation((spans, done) => {
+    batches.push(spans as ReadableSpan[]); done({ code: 0 });
+  });
+  try {
+    const tracer = borrower.tracerProviderFactory.create({ serviceName: 'borrowed-service', exporter }).getTracer({ name: 'borrowed-tracer' });
+    const span = tracer.startSpan({ name: 'borrowed-operation', kind: 'internal', attributes: { attempt: 7 } });
+    span.end({});
+    await borrower.shutdown();
+    assert.equal(send.mock.calls.length, 1);
+    assert.deepEqual(batches.flat().map(span => ({ name: span.name, attempt: span.attributes.attempt,
+      service: span.resource.attributes['service.name'] })), [
+      { name: 'borrowed-operation', attempt: 7, service: 'borrowed-service' },
+    ]);
+  } finally { await borrower.shutdown(); await owner.shutdown(); await exporter.shutdown(); send.mockRestore(); }
+});
 
 /** In-memory span processors mean "no network", but the port also records metrics (operation.completed,
  * agent.run.*), and without explicit readers the adapter builds a real OTLP metric reader against the
