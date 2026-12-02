@@ -79,6 +79,7 @@ interface SurfaceState {
   readonly surfaceProperties?: Record<string, unknown>;
   readonly components: Map<string, ComponentInstance>;
   dataModel: unknown;
+  readonly sendDataModel: boolean;
   readonly pendingActions: Map<string, PendingAction>;
 }
 
@@ -249,6 +250,7 @@ function handleCreateSurface(ctx: InterpreterCtx, message: Extract<AgentToRender
     components: new Map(),
     ...(message.createSurface.surfaceProperties === undefined ? {} : { surfaceProperties: message.createSurface.surfaceProperties }),
     dataModel: dataModel ?? {},
+    sendDataModel: message.createSurface.sendDataModel ?? false,
     pendingActions: new Map(),
   };
   ctx.surfaces.set(surfaceId, surface);
